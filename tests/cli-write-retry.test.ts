@@ -9,7 +9,7 @@ import { ControlStore } from '@alpacawork/db';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { FileJournal } from '@alpacawork/backend/test-dist/control/file-journal.js';
 import { readServerSettings } from '@alpacawork/backend/test-dist/server-settings.js';
-import { callerWorkspace, claudeConversation, call } from './coordinator-caller.fixture.ts';
+import { callerWorkspace, call } from './coordinator-caller.fixture.ts';
 import { cliRun } from './helpers/http-cli.ts';
 import { reconcileLinks } from './return-handling.fixture.ts';
 
@@ -149,7 +149,7 @@ test('a real screen authorization refusal makes one request and keeps one Proble
   const before = inspect(w.root, db => db.prepare('SELECT count(*) AS n FROM coordinator_refusals').get()!.n);
   const p = await proxy(t, target, []);
   const result = await cliRun(p.url, ['task', 'report', '--task', task.id, '--state', 'doing',
-    '--expected-task-hash', task.hash], claudeConversation('refused-screen'));
+    '--expected-task-hash', task.hash], screen.env);
   assert.equal(result.code, 2, result.stderr); assert.equal(JSON.parse(result.stderr).error.retry, 'fix');
   assert.equal(p.sent.length, 1);
   assert.equal(inspect(w.root, db => db.prepare('SELECT count(*) AS n FROM coordinator_refusals').get()!.n), Number(before) + 1);

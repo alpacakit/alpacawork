@@ -3,9 +3,11 @@ import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import { closeSync, constants, fstatSync, openSync, readFileSync, writeSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { hasCode, platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { isDigest, type TaskActor } from '@alpacawork/raw';
+import { COORDINATOR_SOURCES, isDigest } from '@alpacawork/raw';
+import { localCaller } from '@alpacawork/contract/access-boundaries';
+import { COORDINATOR_RUN_TOKEN_ENV } from '@alpacawork/contract/agent-environment';
 import { runIdSchema } from '@alpacawork/contract/fields';
-import { isAutomationRun } from '@alpacawork/contract/run';
+import { isAutomationRun, isCoordinatorRun } from '@alpacawork/contract/run';
 import { RunStore } from '@alpacawork/runs';
 import type { Caller } from './authorize.js';
 import { RunEventImporter } from '../runs/event-importer.js';
@@ -78,7 +80,7 @@ export function verifyRunCredential(root: string, runId: string, token: string):
   return timingSafeEqual(expected, Buffer.from(token, 'hex'));
 }
 
-type Provider = Exclude<Extract<TaskActor, { kind: 'main' }>['provider'], 'mcp'>;
+export const outsideProviders = COORDINATOR_SOURCES.filter(source => source !== 'mcp' && source !== 'screen');
 /**
  * What a request says about its caller, for resolveCaller to decide: a Run's credential, or the agent conversation it
  * comes from (HTTP sends them as headers; the local CLI has them in its environment). `replayOpId` names a `task report`
@@ -87,18 +89,27 @@ type Provider = Exclude<Extract<TaskActor, { kind: 'main' }>['provider'], 'mcp'>
 export type CallerClaim = {
   run?: { runId: string; token: string };
   program?: string;
-  direct?: { provider: Provider; conversationId: string };
+  direct?: { provider: (typeof outsideProviders)[number]; conversationId: string };
   replayOpId?: string;
   mcp?: true;
 };
 
+/** Local management accepts human or Task Run credentials. Release authorization decides the Task Run's grant. */
+export function localManagementClaim(env: Readonly<Record<string, string | undefined>>): CallerClaim {
+  if (COORDINATOR_RUN_TOKEN_ENV in env)
+    throw new Problem(PROBLEM_CODE.forbidden, 'Screen coordinators cannot use local management commands');
+  if (env.ALPACAWORK_PROGRAM_TOKEN !== undefined)
+    throw new Problem(PROBLEM_CODE.forbidden, 'Automation programs cannot use local management commands');
+  return localCaller.claimsRun(env)
+    ? { run: { runId: env.ALPACAWORK_RUN ?? '', token: env.ALPACAWORK_RUN_TOKEN ?? '' } } : {};
+}
+
 /**
- * Who calls: the only place that says it. A Run is known by its credential, as a current placement of its
- * Task (an owner Run only while its placement is the Task's responsible); a report sent again under its operation ID is
- * still its Run's after the Run ended with it. A conversation of a Task's or automation's Run is never the coordinator:
- * it is refused by resolveCaller. The conversation a coordinator Run runs in is the screen's; any other is an outside
- * Claude Code or Codex conversation. A Run's conversation can call before its session is imported, so one no Run owns
- * is looked up again after an import while a Run runs without its session. A screen coordinator carries its Run ID; an outside conversation needs no registration. Anyone else is a person. `store` reads the control database (null while there is none).
+ * The credential identifies the Run. Its record determines whether it calls as the screen coordinator, as an
+ * automation, or as a current Task placement. An operation replay may outlive the Task Run that reported it.
+ * Only an unmanaged Claude Code or Codex conversation may call as an outside coordinator. A managed session can
+ * call before its session is imported, so a session with no known owner is looked up again after an import.
+ * A caller without an identity is a person. `store` reads the control database (null while there is none).
  *
  * A write identifies its caller once before it begins, where the import may run, and again inside its transaction on
  * `store` borrowing the write's connection: there the import never runs (`importedSessions`) and nothing else opens.
@@ -112,19 +123,18 @@ export function resolveCaller(root: string, claim: CallerClaim, store: RunStore 
   if (!claim.direct) return { kind: 'human' };
   const { provider, conversationId } = claim.direct;
   if (!store) return { kind: 'coordinator', source: provider, conversation: conversationId };
-  let owner = store.sessionOwner([conversationId]);
-  if (owner === null && importing && importedSessions(root, store)) owner = store.sessionOwner([conversationId]);
-  if (owner === 'task_run' || owner === 'automation_run')
+  let owner = store.sessionOwner(conversationId);
+  if (owner === null && importing && importedSessions(root, store)) owner = store.sessionOwner(conversationId);
+  if (owner !== null)
     throw new Problem(PROBLEM_CODE.forbidden, 'This conversation belongs to an alpacawork Run', { conversation: owner },
       { reason: { kind: 'conversation_belongs_alpacawork_run' } });
-  if (owner === null) return { kind: 'coordinator', source: provider, conversation: conversationId };
-  return { kind: 'coordinator', source: 'screen', provider, conversation: owner.coordinator, runId: owner.runId };
+  return { kind: 'coordinator', source: provider, conversation: conversationId };
 }
 
 /** Whether resolving this claim could run the import, which writes: such a caller is resolved on the server's main thread. */
 export function resolvingMayImport(claim: CallerClaim, store: RunStore | null): boolean {
   if (claim.run || !claim.direct || !store) return false;
-  return store.sessionOwner([claim.direct.conversationId]) === null &&
+  return store.sessionOwner(claim.direct.conversationId) === null &&
     store.connection.prepare("SELECT 1 FROM runs WHERE state='running' AND session_id IS NULL LIMIT 1").get() !== undefined;
 }
 
@@ -134,13 +144,15 @@ function runCaller(root: string, credential: { runId: string; token: string }, r
     throw new Problem(PROBLEM_CODE.forbidden, 'Run credential is missing or invalid', undefined, { reason: { kind: 'run_credential_missing_or_invalid' } });
   const found = store?.credentialOf(credential.runId);
   if (!store || !found) throw new Problem(PROBLEM_CODE.forbidden, 'Run is not a current placement', undefined, { reason: { kind: 'run_not_current_placement' } });
-  if (isAutomationRun(found.run)) {
-    const caller = resolveAutomationRunCaller(store.connection, found.run);
+  const { run, placement } = found;
+  if (isCoordinatorRun(run))
+    return { kind: 'coordinator', source: 'screen', conversation: run.conversationId, runId: run.id };
+  if (isAutomationRun(run)) {
+    const caller = resolveAutomationRunCaller(store.connection, run);
     if (!caller)
       throw new Problem(PROBLEM_CODE.forbidden, 'Run is not a current placement', undefined, { reason: { kind: 'run_not_current_placement' } });
     return caller;
   }
-  const { run, placement } = found;
   const current = run.state === 'running' && placement !== null && placement.active && placement.taskId === run.task &&
     (run.role !== 'owner' || placement.responsible);
   if (!current && !(replayOpId !== undefined && store.connection.prepare(`SELECT 1 FROM cli_operations o
@@ -153,9 +165,8 @@ function runCaller(root: string, credential: { runId: string; token: string }, r
 
 /**
  * A Run learns its session from its own output, so its conversation can call before the session is imported: while a
- * Run runs without one, import once, so that a Task Run's conversation is not taken for an outside coordinator, nor a
- * coordinator Run's for an outside conversation. Never inside a write: the request was identified before it, and an
- * import there would acknowledge events its write may still roll back.
+ * Run runs without one, import once to distinguish managed sessions from outside conversations.
+ * Never import inside a write: it could acknowledge events the write may still roll back.
  */
 function importedSessions(root: string, store: RunStore): boolean {
   if (store.connection.isTransaction) return false;

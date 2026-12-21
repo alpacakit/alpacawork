@@ -111,7 +111,7 @@ export async function setup(t: TestContext, limits: Partial<AgentsSettings['limi
     const snapshot = launchSnapshot(settings.config, agent, extra.resumes ? 'resume' : 'start', path, {}, extra.resumes ? tx.get(extra.resumes)?.launch : undefined);
     assert.equal(snapshot.ok, true); if (!snapshot.ok) throw new Error(snapshot.code);
     const workerCount = tx.all().filter(item => item.role === 'worker').length;
-    const requestId = extra.requestId ?? randomUUID();
+    const requestId = extra.requestId ?? randomUUID(), targetTask = extra.task ?? taskId;
     const placementId = extra.placementId ?? (role === 'worker'
       ? memberPlacementIds[workerCount % memberPlacementIds.length]! : ownerPlacementId);
     // A caller Run's Request comes from its placement and waits in its Task's open wait cycle, as admission records it.
@@ -120,12 +120,12 @@ export async function setup(t: TestContext, limits: Partial<AgentsSettings['limi
     const tasks = new TaskRepository(root, store.connection);
     const waitCycleId = sender ? new ReturnLifecycle(store.connection, tx, tasks.related(sender.task).tasks,
       tasks.projectFor(sender.task)).cycleFor(sender.task) : null;
-    tx.insertRequest({ id: requestId, taskId, placementId,
+    tx.insertRequest({ id: requestId, taskId: targetTask, placementId,
       placementRevision: 1, taskHash: '0'.repeat(64), waitCycleId, headRunId: null, mode: 'new',
       body: 'fixture work', purpose: 'instruction',
       author: sender ? { kind: 'placement', placementId: sender.placementId } : { kind: 'human' }, submittedAt: now(), deliveryState: 'queued' });
     grantFixtureRequest(store, tx, requestId);
-    const run = tx.create({ task: taskId, agent, role,
+    const run = tx.create({ task: targetTask, agent, role,
       placementId,
       requestId, resumes: null, continues: false,
       caller: null, cwd: root, launch: agent === 'missing' ? { ...snapshot.launch, argv: [join(root, 'does-not-exist')] } : snapshot.launch, ...extra,

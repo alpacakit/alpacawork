@@ -709,7 +709,7 @@ test('a CLI call from an automation Run conversation with the Run mark stripped 
 
   // Verify the session was imported on demand during the refusal above and owned specifically as an automation Run.
   assert.equal(h.store.runtimeGet(autoRun.id)?.session?.id, sessionId);
-  assert.equal(h.store.sessionOwner([sessionId]), 'automation_run');
+  assert.equal(h.store.sessionOwner(sessionId), 'automation_run');
 
   // After session import, a direct call from the same conversation is still refused with automation_run detail.
   assert.throws(

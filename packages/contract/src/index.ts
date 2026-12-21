@@ -57,3 +57,4 @@ export * from './deliverables.js';
 export * from './model-rules.js';
 export * from './change-history.js';
 export * from './change-reason.js';
+export * from './resume-continuation.js';

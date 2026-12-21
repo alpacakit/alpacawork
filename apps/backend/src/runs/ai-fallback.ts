@@ -13,6 +13,7 @@ import { queuedStart } from './execution-control.js';
 import { appliedSessionValues, isConversationAgent, unresumableLaunchReason, type LaunchChangeReason } from './session-continuation.js';
 import type { EndObservation } from './result-observation.js';
 import { aiHolds, heldAi, holdFor, laterRows, startableAis, type AiHold } from './ai-holds.js';
+import { strictResume } from '../control/resume-stop.js';
 
 /** Previous answers come from the conversation's stored Requests and Runs, never a provider transcript. */
 function priorContext(db: DatabaseSync, run: RunRecord, first: number) {
@@ -156,6 +157,7 @@ export function reserveAiFallback(store: RunStore, tx: RunTransaction, run: Runt
   if (isAutomationRun(run) || !end.handoffSafe || run.stop_requested || run.state !== 'running' ||
       end.finalResult.state === 'unreadable' || end.finalResult.state === 'too_large') return;
   const db = store.connection;
+  if (isTaskRun(run) && strictResume(db, run.requestId)) return;
   const saved = db.prepare(`SELECT q.ai_stack,q.placement_revision,q.delivery_state,
     (${currentRequestRun('q.id')}) AS current_run FROM requests q WHERE q.id=?`).get(run.requestId);
   if (typeof saved?.ai_stack !== 'string' || saved.current_run !== runNumber(run.id) ||
@@ -228,6 +230,7 @@ export function bindUnheldAi<Run extends RuntimeRunRecord>(store: RunStore, tx: 
   if (isAutomationRun(candidate) || candidate.state !== 'queued' || isCoordinatorRun(candidate) && (candidate.attempt ?? 0) === 0 ||
     !heldAi(holds, { agent: candidate.agent, values: candidate.launch.values })) return run;
   const db = store.connection;
+  if (isTaskRun(candidate) && strictResume(db, candidate.requestId)) return run;
   const saved = db.prepare('SELECT q.ai_stack,r.prompt FROM requests q JOIN runs r ON r.request_id=q.id WHERE r.id=?').get(runNumber(candidate.id));
   if (typeof saved?.ai_stack !== 'string' || typeof saved.prompt !== 'string' ||
     db.prepare("SELECT 1 FROM run_inputs WHERE instruction_run_no=? AND state<>'not_sent'").get(runNumber(candidate.id))) return run;

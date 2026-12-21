@@ -272,7 +272,6 @@ const buildBusinessReasonOptions = () => [
   z.object({ kind: z.literal('invalid_x_alpacawork_cwd') }).strict(),
   z.object({ kind: z.literal('coordinator_run_not_running') }).strict(),
   z.object({ kind: z.literal('coordinator_request_not_delivered') }).strict(),
-  z.object({ kind: z.literal('coordinator_run_changed') }).strict(),
   z.object({ kind: z.literal('only_screen_source_request') }).strict(),
   z.object({ kind: z.literal('only_coordinator_quotes_user') }).strict(),
   z.object({ kind: z.literal('workspace_has_no_active_project') }).strict(),

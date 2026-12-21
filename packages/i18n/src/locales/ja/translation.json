@@ -172,7 +172,6 @@
       "coordinator_message_not_conversation": "このコーディネーターのメッセージは指定された会話にありません",
       "coordinator_message_too_large": "コーディネーターのメッセージが大きすぎます",
       "coordinator_request_not_delivered": "このメッセージは現在のコーディネーターのRunに届いていません。",
-      "coordinator_run_changed": "操作の待機中にコーディネーターのRunが変わりました。現在の状態を読み直してから操作してください。",
       "coordinator_run_does_not_exist": "コーディネーターのRunがありません",
       "coordinator_run_not_running": "このコーディネーターのRunは実行中ではありません。",
       "coordinator_seen_ids_must_be_completed_answers": "既読にする対象は、この会話で返答が確定したメッセージにしてください",

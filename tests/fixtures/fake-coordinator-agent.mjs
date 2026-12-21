@@ -74,7 +74,7 @@ if (bridge && /^create-immediately:P\d+$/.test(message)) {
   const cli = new URL('../../apps/cli/dist/cli.js', import.meta.url).pathname;
   const child = spawn(process.execPath, [cli, '--server', process.env.ALPACAWORK_SERVER, 'task', 'new', '--from-user',
     '--parent', message.slice('create-immediately:'.length), '--title', 'Cold-start task', '--op-id', randomUUID(),
-    '--source-request', requestId], { env: { ...process.env, CODEX_THREAD_ID: session }, stdio: ['ignore', 'pipe', 'pipe'] });
+    '--source-request', requestId, '--quote', message], { stdio: ['ignore', 'pipe', 'pipe'] });
   let stdout = '', stderr = '';
   child.stdout.on('data', chunk => { stdout += chunk; });
   child.stderr.on('data', chunk => { stderr += chunk; });
