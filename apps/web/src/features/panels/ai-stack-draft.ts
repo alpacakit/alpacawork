@@ -55,7 +55,7 @@ const refuses = (offer: SelectionOffer, values: Readonly<Values>): boolean => {
 };
 /** The row's values the contract refuses (a value its agent no longer offers, or a row it no longer has), by key. */
 const refusedKeys = (offer: SelectionOffer, values: Readonly<Values>): string[] => {
-  const model = Object.hasOwn(values, 'model') ? { model: values.model! } : {};
+  const model: Values = Object.hasOwn(values, 'model') ? { model: values.model! } : {};
   const validModel = refuses(offer, model) ? {} : model;
   return Object.entries(values).filter(([key, value]) => refuses(offer, { ...validModel, [key]: value })).map(([key]) => key);
 };

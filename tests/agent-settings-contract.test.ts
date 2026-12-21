@@ -141,7 +141,8 @@ test('explicit → previous → new-key default, including explicit and previous
 });
 test('disappeared previous values: reject rather than replace with the current default', () => {
   const compiled = compileAgentSetting('codex', defaultAgentSetting('codex'));
-  assert.throws(() => resolveAgentSelection(compiled, {}, { effort: 'old-effort' }), (error: unknown) => {
+  const { model } = resolveAgentSelection(compiled).values;
+  assert.throws(() => resolveAgentSelection(compiled, {}, { model: model!, effort: 'old-effort' }), (error: unknown) => {
     assert.ok(error instanceof SelectionRequired); assert.equal(error.code, 'selection_required');
     assert.deepEqual(error.problems, [{ key: 'effort', previous: 'old-effort', candidates: agentChoices(compiled).find(choice => choice.key === 'effort')!.candidates, reason: 'invalid_value', recovery: 'select_value' }]); return true;
   });

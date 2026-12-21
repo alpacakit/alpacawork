@@ -509,7 +509,7 @@ export function launchProfile(key: string, rows: Record<string, string[]>, optio
     return { key: row, candidates, initial: candidates[0] ?? null, required, active: true };
   });
   const model = choices.find(choice => choice.key === "model");
-  return { key, offer: { model, params: Object.keys(rows),
+  return { key, offer: { ...(model && { model }), params: Object.keys(rows),
     models: Object.fromEntries((model?.candidates ?? [null]).map(value => [value ?? "-", choices.filter(choice => choice !== model)
       .map(choice => ({ ...choice, active: !Object.hasOwn(without, value ?? "-") || !without[value ?? "-"]!.includes(choice.key) }))])) } };
 }

@@ -81,7 +81,7 @@ export function selectionOffer(compiled: CompiledAgentSetting): SelectionOffer {
     });
     return [key, choices];
   }));
-  return { model, models, params: keys };
+  return { ...(model && { model }), models, params: keys };
 }
 export function offeredChoices(offer: SelectionOffer, model = offer.model?.initial ?? null): AgentChoice[] {
   const key = modelKey(model);
