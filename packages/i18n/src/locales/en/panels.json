@@ -1007,6 +1007,7 @@
     "deleting": "Deletion pending",
     "endsOn": "Until {{date}}",
     "unavailableCandidates": "Unavailable: {{count}}",
+    "allocationConflict": "Another change used the next row IDs. Reload the settings before saving again.",
     "fallbackModels": "Fallbacks: {{models}}",
     "unsaved": "Unsaved changes: {{count}}"
   }

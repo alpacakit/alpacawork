@@ -4,7 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { type ModelRuleEdit, type ModelRuleKey, type ModelWorkKey, type ModelRuleOrder, type ModelRuleRow, modelOrderKey, modelRulesReadResultSchema, modelRulesResultSchema, requestModelPickSchema } from '@alpacawork/contract';
+import { type ModelRuleEdit, type ModelRuleKey, type ModelWorkKey, type ModelRuleOrder, type ModelRuleRow, modelOrderKey,
+  modelRulesGetInput, modelRulesReadResultSchema, modelRulesResultSchema, requestModelPickSchema } from '@alpacawork/contract';
 import { ControlStore } from '@alpacawork/db';
 import { parseAgentsSettings, readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { defaultCoordinatorAiStack, ModelRules, modelRootKey } from '@alpacawork/backend/test-dist/control/model-rules.js';
@@ -12,11 +13,12 @@ import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/chec
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { assignResponsible, currentTaskHash, initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
 import { call, callerWorkspace } from './coordinator-caller.fixture.ts';
+import { applyModelRowLayout } from '../scripts/data-patches/model-row-tree.ts';
 
 const at = '2026-12-20T00:00:00.000Z';
 const until = '2026-12-21T09:00:00+09:00';
 const ruleKey = (project: string | null, key: ModelWorkKey) => ({ kind: 'order' as const, project, ...key });
-const workKey: ModelWorkKey = { coordinator: false, work: 'W11', target: null };
+const workKey: ModelWorkKey = { coordinator: false, work: 'W5', target: null };
 const say = { agent: 'claude', values: { model: 'sonnet', effort: 'high' } };
 const effort = { agent: 'claude', values: { model: 'opus', effort: 'low' } };
 const spare = { agent: 'codex', values: { model: 'gpt-6.2-sol' } };
@@ -29,7 +31,7 @@ function fixture(t: TestContext) {
   t.after(() => { store.close(); rmSync(root, { recursive: true, force: true }); });
   const model = (now = at, config = configure()) => new ModelRules(store.connection, config, now);
   const add = (changes: ModelRuleEdit[], now = at) => store.write(() => model(now).set(changes));
-  add([edit({ kind: 'row', project: null, work: 'W11' }, definition('Build'))]);
+  add([edit({ kind: 'row', project: null, work: 'W5' }, definition('Build'))]);
   return { root, project, store, model, add };
 }
 
@@ -38,15 +40,15 @@ const edit = (key: ModelRuleKey, content: ModelRuleOrder | ModelRuleRow) => ({
   key, content, expectedVersion: 0, expectedActiveVersion: null, reason: 'Set fixture work order',
 });
 
-function addCatalogItem(db: DatabaseSync, task: string, folder: string) {
+function addCatalogItem(db: DatabaseSync, task: string, folder: string, item = 1) {
   const parent = db.prepare("SELECT id FROM tasks WHERE external_id='P1'").get()!.id!;
   const id = String(db.prepare('SELECT id FROM tasks WHERE external_id=?').get(task)!.id);
   const revision = Number(db.prepare(`INSERT INTO check_catalog_events(project_task_id,entry,kind,definition,at,actor)
-    VALUES (?,'K1','added',?,?,'{"kind":"human"}')`).run(parent,
+    VALUES (?,?,'added',?,?,'{"kind":"human"}')`).run(parent, `K${item}`,
       JSON.stringify({ path: folder, text: 'Check the behavior', when: 'When making changes', pass: 'The command works', how: 'self', from: [] }), at).lastInsertRowid);
-  appendChecklistEvent(db, id, { kind: 'added', item: 1, at, run: null, because: null,
+  appendChecklistEvent(db, id, { kind: 'added', item, at, run: null, because: null,
     detail: { text: 'Check the behavior', pass: 'The command works', how: 'self', path: null,
-      source: { kind: 'catalog', check: 'K1', project: 'P1', revision } } });
+      source: { kind: 'catalog', check: `K${item}`, project: 'P1', revision } } });
 }
 
 test('model versions and their reasons commit together, with no duplicate effects or reasons in receipts', t => {
@@ -79,7 +81,7 @@ test('model versions and their reasons commit together, with no duplicate effect
   const read = (key: ModelRuleKey) => rules.get(key, undefined, undefined, true, rule => rule.project === null).history!;
   assert.deepEqual(read(keys[0]!)[0]!.reason, { status: 'restricted' });
   const initial = read({ kind: 'row', project: null, work: 'W1' })[0]!
-  assert.equal(initial.reason.status, 'recorded');
+  assert.deepEqual(initial.reason, { status: 'recorded', source: 'system', text: 'Initialize work rows' });
   assert.deepEqual(rules.list({ text: 'Initialize work rows' }, () => true).rows, []);
   const next = changes.map(change => ({ ...change, ...revision(rules, change.key), reason: body }));
   assert.deepEqual(save(next).rows, []);
@@ -322,9 +324,9 @@ test('expiry is evaluated at read time, and a stale effective version rejects th
   assert.equal(expired.view(root).activeVersion, null);
   assert.equal(expired.view(root).expiry, 'expired');
   const update = { ...edit(key, { prefix: [spare], exclude: [], preferTo: [] }), expectedVersion: 2 };
-  assert.throws(() => add([edit({ kind: 'row', project, work: 'W12' }, definition('Verify')),
+  assert.throws(() => add([edit({ kind: 'row', project, work: 'W6' }, definition('Verify')),
     { ...update, expectedActiveVersion: temporary[0]!.activeVersion }], expiredAt), /changed; reload/);
-  assert.equal(expired.view({ kind: 'row', project, work: 'W12' }).latestVersion, 0);
+  assert.equal(expired.view({ kind: 'row', project, work: 'W6' }).latestVersion, 0);
   const restored = store.write(() => expired.restore({
     key, expectedVersion: 2, expectedActiveVersion: normal.activeVersion, to: 2, reason: 'Restore the prior order',
   })).rows[0]!;
@@ -395,7 +397,7 @@ test('explicit orders, policy, check, folders, row, parent, and default share on
   const { root, project, model, store, add } = fixture(t);
   const task = seedFixtureTask(root, project, 'Build and verify');
   store.write(db => addCatalogItem(db, task.id, 'Quality/Code'));
-  add([edit({ kind: 'row', project: null, work: 'W12' }, definition('Detail', 'W11'))]);
+  add([edit({ kind: 'row', project: null, work: 'W6' }, definition('Detail', 'W5'))]);
   const rules = model();
   const key = rules.keyFor(task.id, project, { work: 'Build/Detail', item: 'C1' });
   const specific = ruleKey(null, key);
@@ -437,26 +439,26 @@ test('explicit orders, policy, check, folders, row, parent, and default share on
 test('row names release on delete and restoration validates parent and live references', t => {
   const { model, add, project, store } = fixture(t);
   const rules = model();
-  const row = { kind: 'row', project: null, work: 'W11' } as const;
-  const child = { ...row, work: 'W12' };
-  add([edit(child, definition('Detail', 'W11'))]);
+  const row = { kind: 'row', project: null, work: 'W5' } as const;
+  const child = { ...row, work: 'W6' };
+  add([edit(child, definition('Detail', 'W5'))]);
   const remove = (work: string, expectedVersion: number) =>
     store.write(() => rules.delete({ work, expectedVersion, reason: 'Retire fixture row' }));
-  assert.throws(() => remove('W11', 1), (error: any) => error.detail.children[0].work === 'W12');
+  assert.throws(() => remove('W5', 1), (error: any) => error.detail.children[0].work === 'W6');
   remove('Build/Detail', 1);
-  const override = modelOrderKey(project, 'W11');
+  const override = modelOrderKey(project, 'W5');
   add([edit(override, { prefix: [say], exclude: [], preferTo: [] })]);
-  assert.throws(() => remove('W11', 1), (error: any) => error.detail.overrides[0].work === 'W11');
+  assert.throws(() => remove('W5', 1), (error: any) => error.detail.overrides[0].work === 'W5');
   add([{ ...revision(rules, override), content: { prefix: [], exclude: [], preferTo: [], cleared: true } }]);
-  remove('W11', 1);
+  remove('W5', 1);
   const restore = (work: string) => store.write(() => rules.restore({ work, to: 1, expectedVersion: 2, reason: 'Restore fixture row' }));
-  assert.throws(() => restore('W12'), (error: any) => error.detail.work === 'W11');
-  add([edit({ ...row, project, work: 'W13' }, definition('Build'))]);
-  assert.throws(() => restore('W11'), (error: any) => error.detail.kind === 'duplicate_work_name');
-  store.write(() => rules.delete({ work: 'W13', project, expectedVersion: 1, reason: 'Release duplicate name' }));
-  restore('W11');
-  restore('W12');
-  assert.equal(rules.keyFor(undefined, project, { work: 'Build/Detail' }).work, 'W12');
+  assert.throws(() => restore('W6'), (error: any) => error.detail.work === 'W5');
+  add([edit({ ...row, project, work: 'W7' }, definition('Build'))]);
+  assert.throws(() => restore('W5'), (error: any) => error.detail.kind === 'duplicate_work_name');
+  store.write(() => rules.delete({ work: 'W7', project, expectedVersion: 1, reason: 'Release duplicate name' }));
+  restore('W5');
+  restore('W6');
+  assert.equal(rules.keyFor(undefined, project, { work: 'Build/Detail' }).work, 'W6');
 });
 
 test('the CLI creates a work row and order together, renames the row, and restores both kinds of version', async t => {
@@ -508,4 +510,110 @@ test('the CLI creates a work row and order together, renames the row, and restor
   } finally { receiptStore.close(); }
   assert.equal((await cli('get', '--root', '--role', 'coordinator')).rows[0].key.coordinator, true);
   assert.equal((await cli('preview')).key.work, null);
+});
+
+test('the command combines a definition and order only when creating a row', t => {
+  const { model, store } = fixture(t);
+  const rules = model();
+  const set = (options: Parameters<ModelRules['commandEdits']>[0]) =>
+    store.write(() => rules.set(rules.commandEdits(options), { reason: 'Model configuration' }));
+  assert.equal(set({ work: 'Publish', description: 'Publish a report', aiStack: [say], expectedVersion: 0 }).rows.length, 2);
+  set({ work: 'Publish', aiStack: [spare], expectedVersion: 1 });
+  for (const expectedVersion of [1, 2]) {
+    assert.throws(() => set({ work: 'Publish', rename: 'Ship', aiStack: [say], expectedVersion }),
+      { code: 'invalid_input', message: /separate commands/ });
+  }
+  assert.equal(rules.get(rules.commandKey({ work: 'Publish' })).rows[0]?.latestVersion, 2);
+});
+
+test('a stale workspace row allocation is a conflict even when another scope took the ID', t => {
+  const { model, add, project } = fixture(t);
+  const rules = model();
+  add([edit({ kind: 'row', project, work: 'W6' }, definition('Project row'))]);
+  const root = edit(modelRootKey(), { prefix: [say], exclude: [], preferTo: [] });
+  assert.throws(() => add([root, edit({ kind: 'row', project: null, work: 'W6' }, definition('Workspace row'))]),
+    { code: 'conflict', detail: { kind: 'model_row_allocation', nextWork: 'W7' } });
+  assert.equal(rules.view(root.key).latestVersion, 0);
+  add([root, edit({ kind: 'row', project: null, work: 'W7' }, definition('Workspace row'))]);
+});
+
+test('a review uses the item and category orders only if all nominated checks share the item folder', t => {
+  const { root, project, model, store, add } = fixture(t);
+  const task = seedFixtureTask(root, project, 'Review a change');
+  store.write(db => {
+    addCatalogItem(db, task.id, 'Quality/Code');
+    addCatalogItem(db, task.id, 'Quality/Code', 2);
+    addCatalogItem(db, task.id, 'Quality/Docs', 3);
+    const id = String(db.prepare('SELECT id FROM tasks WHERE external_id=?').get(task.id)!.id);
+    appendChecklistEvent(db, id, { kind: 'added', item: 4, at, run: null, because: null,
+      detail: { text: 'One-off check', pass: 'The flow works', how: 'self', path: null } });
+  });
+  const rules = model();
+  const input = { work: 'Build', item: 'C1' };
+  const standing = rules.keyFor(task.id, project, input);
+  const order = (candidate: typeof say) => ({ prefix: [candidate], exclude: [], preferTo: [] });
+  add([edit(ruleKey(project, standing), order(effort)), edit(modelOrderKey(project, 'W5'), order(say))]);
+  const selected = (options: Parameters<ModelRules['keyFor']>[2], inherit = false) =>
+    rules.select({ project, key: rules.keyFor(task.id, project, options, inherit ? { key: standing } : undefined) }).rows[0]?.values.model;
+  assert.equal(selected(input), 'opus');
+  assert.equal(selected({ ...input, review: ['C1', 'C2'] }), 'opus');
+  assert.equal(selected({ ...input, review: ['C1', 'C3'] }), 'sonnet');
+  assert.equal(selected({ ...input, review: ['C1', 'C4'] }), 'sonnet');
+  assert.equal(selected({ work: 'Build', review: ['C1'] }), 'sonnet');
+  assert.equal(selected({ review: ['C3'] }, true), 'sonnet');
+});
+
+test('row definition mutations require the scope that owns the row', t => {
+  const { model, project, store } = fixture(t);
+  const rules = model();
+  const fields = { work: 'W5', expectedVersion: 1, reason: 'Update the row' };
+  const refusingScope = { ...fields, project };
+  assert.throws(() => rules.commandEdits({ ...refusingScope, rename: 'Ship' }), /own scope/);
+  assert.throws(() => rules.commandEdits({ ...refusingScope, description: 'Ship a report' }), /own scope/);
+  assert.throws(() => store.write(() => rules.delete(refusingScope)), /own scope/);
+  store.write(() => rules.delete(fields));
+  const restore = { ...fields, to: 1, expectedVersion: 2 };
+  assert.throws(() => store.write(() => rules.restore({ ...restore, project })), /own scope/);
+  store.write(() => rules.restore(restore));
+  assert.equal(rules.commandKey({ project, work: 'Build' }).work, 'W5');
+});
+
+test('two individually valid long row names can be addressed as a path', t => {
+  const { model, add } = fixture(t);
+  const parent = 'P'.repeat(200);
+  const child = 'C'.repeat(199);
+  add([
+    edit({ kind: 'row', project: null, work: 'W6' }, definition(parent)),
+    edit({ kind: 'row', project: null, work: 'W7' }, definition(child, 'W6')),
+  ]);
+  const rules = model();
+  assert.equal(rules.commandKey(modelRulesGetInput.parse({ work: `${parent}/${child}` })).work, 'W7');
+  for (const work of [`${parent}t/${child}`, `${parent}/${child}tt`, `third/${parent}/${child}`])
+    assert.equal(modelRulesGetInput.safeParse({ work }).success, false);
+});
+
+test('the layout patch refuses incomplete or deep layouts without writing any versions', t => {
+  const { root, store, add, model } = fixture(t);
+  const rules = model();
+  const apply = () => store.write(db => applyModelRowLayout(db, root));
+  const count = () => store.connection.prepare('SELECT count(*) AS count FROM model_rule_versions').get()?.count;
+  const initial = count();
+  assert.throws(apply, /Required workspace row is missing/);
+  assert.equal(count(), initial);
+  const oldRows = ['調べ物', '設計', '実装', '文章', '簡単な作業', 'ブラウザ'].map((name, index) =>
+    edit({ kind: 'row', project: null, work: `W${6 + index}` }, definition(name)));
+  add([...oldRows, edit({ kind: 'row', project: null, work: 'W12' }, definition('Child', 'W6'))]);
+  const complete = count();
+  assert.throws(apply, /Cannot move a row that contains other rows/);
+  assert.equal(count(), complete);
+  const remove = (work: string, expectedVersion: number) =>
+    store.write(() => rules.delete({ work, expectedVersion, reason: 'Remove a fixture row' }));
+  remove('W12', 1);
+  assert.equal(apply().length, 6);
+  remove('W6', 2);
+  const restore = (to: number) =>
+    store.write(() => rules.restore({ work: 'W6', to, expectedVersion: 3, reason: 'Restore this fixture row' }));
+  assert.throws(() => restore(1), /keeps its parent/);
+  restore(2);
+  assert.equal(rules.commandKey({ work: '実行する/調べ物' }).work, 'W6');
 });

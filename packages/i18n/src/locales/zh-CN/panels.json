@@ -989,6 +989,7 @@
     "deleting": "待删除",
     "endsOn": "截至 {{date}}",
     "unavailableCandidates": "不可用的候选项：{{count}}",
+    "allocationConflict": "其他更改已使用接下来的行 ID。请重新加载设置，再次保存。",
     "fallbackModels": "备用模型：{{models}}",
     "unsaved": "未保存的更改：{{count}}"
   }

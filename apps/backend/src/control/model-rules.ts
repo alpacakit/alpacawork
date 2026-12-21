@@ -194,28 +194,42 @@ export class ModelRules {
     });
   }
 
-  keyFor(task: string | undefined, project: string | null, input: ModelPickInputs,
-    standing?: Pick<PlacementModelPick, 'key'>): ModelWorkKey {
-    if (input.work === undefined && input.item === undefined && standing) {
-      if (standing.key.work) this.resolveWork(project, standing.key.work);
-      return standing.key;
-    }
-    const { work, item } = input;
-    if (item !== undefined && work === undefined) throw invalid('--item requires --work');
-    const id = work === undefined ? null : this.resolveWork(project, work)!.key.work!;
-    if (item === undefined) return { ...taskKey(), work: id };
-    if (task === undefined) throw invalid('--item requires --task');
+  private checklistSelection(task: string, item: string) {
     const added = taskChecklistEvents(this.db, task, checklistNumber(item)).find(event => event.kind === 'added');
-    if (!added || added.detail.source?.kind !== 'catalog')
-      throw invalid(`Checklist item ${item} has no reusable check`, { item });
-    const source = added.detail.source;
-    const definition = this.db.prepare(`SELECT json_extract(definition, '$.path') AS path FROM check_catalog_events c
+    const source = added?.detail.source?.kind === 'catalog' ? added.detail.source : undefined;
+    const definition = source && this.db.prepare(`SELECT json_extract(definition, '$.path') AS path FROM check_catalog_events c
       LEFT JOIN tasks p ON p.id=c.project_task_id
       WHERE c.entry=? AND p.external_id IS ? AND c.seq<=?
         AND c.kind IN ('added','promoted','changed') ORDER BY c.seq DESC LIMIT 1`).get(source.check, source.project, source.revision);
-    const folder = added.detail.path ?? definition?.path;
-    if (typeof folder !== 'string' || !folder) throw invalid(`Checklist item ${item} has no folder`, { item });
-    return { ...taskKey(), work: id, target: { kind: 'check', project: source.project, check: source.check, folder } };
+    const path = added?.detail.path ?? definition?.path;
+    return { source, folder: typeof path === 'string' && path ? path : null };
+  }
+
+  keyFor(task: string | undefined, project: string | null, input: ModelPickInputs & { review?: readonly string[] },
+    standing?: Pick<PlacementModelPick, 'key'>): ModelWorkKey {
+    const inherited = input.work === undefined && input.item === undefined ? standing?.key : undefined;
+    const { work = inherited?.work ?? undefined, item, review } = input;
+    if (item !== undefined && work === undefined) throw invalid('--item requires --work');
+    const key = inherited ?? { ...taskKey(), work: work === undefined ? null : this.resolveWork(project, work)!.key.work! };
+    if (inherited?.work) this.resolveWork(project, inherited.work);
+    let target = key.target;
+    if (item !== undefined) {
+      if (task === undefined) throw invalid('--item requires --task');
+      const { source, folder } = this.checklistSelection(task, item);
+      if (!source) throw invalid(`Checklist item ${item} has no reusable check`, { item });
+      if (!folder) throw invalid(`Checklist item ${item} has no folder`, { item });
+      target = { kind: 'check', project: source.project, check: source.check, folder };
+    }
+    if (target && review?.length && (!task || review.some(check => this.checklistSelection(task, check).folder !== target?.folder)))
+      target = null;
+    return { ...key, target };
+  }
+
+  private rowWriteKey(row: Pick<ModelRuleVersion, 'key' | 'content'>, scope: string | null) {
+    const key = row.key;
+    if (key.kind !== 'row') throw new Error('A model row definition was required');
+    if (key.project !== scope) throw invalid('Edit this row definition in its own scope', { key });
+    return key;
   }
 
   commandKey({ key, root, project, role, work, folder, check }: ModelRuleSelector,
@@ -233,7 +247,7 @@ export class ModelRules {
     const row = definition ?? (work === undefined ? null : this.resolveWork(scope, work, { deleted: action !== 'set' }));
     if (row && (action === 'delete' || rowOf(row).deleted)) {
       if (folder || check) throw invalid('A row definition has no check or folder');
-      return row.key;
+      return action === 'get' ? row.key : this.rowWriteKey(row, scope);
     }
     let target: OrderKey['target'] = folder ? { kind: 'folder', folder } : null;
     if (check) {
@@ -270,8 +284,8 @@ export class ModelRules {
     let orderKey: ModelRuleKey | undefined;
     if (row && (rename !== undefined || description !== undefined)) {
       if (root || key || role || folder || check) throw invalid('Edit a row definition without a check or another selector');
-      const rowKey = row.key;
-      if (rowKey.project !== scope) throw invalid('Edit this row definition in its own scope', { key: rowKey });
+      if (orderOptions || content !== undefined) throw invalid('Edit the row definition and its order in separate commands');
+      const rowKey = this.rowWriteKey(row, scope);
       const previous = rowOf(row);
       edits.push({ key: rowKey, content: { ...previous, name: rename ?? previous.name,
         description: description ?? previous.description }, ...this.stamp(rowKey, expectedVersion),
@@ -296,10 +310,6 @@ export class ModelRules {
         .filter(([, value]) => value !== undefined)) });
     }
     if (!edits.length) throw invalid('Pass a row definition or order to save');
-    if (edits.length > 1 && edits.some(edit => (this.find(edit.key)?.version ?? 0) !== expectedVersion ||
-        (this.effective(this.find(edit.key))?.id ?? null) !== edit.expectedActiveVersion))
-      throw new Problem(PROBLEM_CODE.conflict, 'The row definition or order changed; reload before saving',
-        { rows: edits.map(({ key }) => this.view(key)) });
     return edits;
   }
 
@@ -591,10 +601,10 @@ export class ModelRules {
       }
       if (!canRead({ kind: 'model-rule', targetId: JSON.stringify(snapshot.key), project: snapshot.key.project }))
         return { ...snapshot, reason: { status: 'restricted' as const } };
-      const legacy = this.db.prepare('SELECT reason FROM model_rule_versions WHERE id=?').get(snapshot.id);
-      if (typeof legacy?.reason !== 'string') throw new Error('Missing model rule history');
+      const versionReason = this.db.prepare('SELECT reason FROM model_rule_versions WHERE id=?').get(snapshot.id);
+      if (typeof versionReason?.reason !== 'string') throw new Error('Missing model rule history');
       const source = snapshot.origin === 'automatic' ? 'system' as const : 'user' as const;
-      return { ...snapshot, reason: { status: 'recorded' as const, source, text: legacy.reason } };
+      return { ...snapshot, reason: { status: 'recorded' as const, source, text: versionReason.reason } };
     };
     const versions = (key: ModelRuleKey) => this.db.prepare(
       `SELECT ${versionColumns} FROM model_rule_versions WHERE ${keyWhere} ORDER BY version DESC`,
@@ -730,8 +740,10 @@ export class ModelRules {
       if (until || edit.trial) throw invalid('A row definition cannot expire or be a trial');
       const row = parse(modelRuleRowSchema, input);
       const before = this.definition(key.work);
-      if (before && (before.key.project !== key.project || rowOf(before).parent !== row.parent))
-        throw invalid('A row keeps its project and parent', { key: before.key });
+      if (before) {
+        this.rowWriteKey(before, key.project);
+        if (rowOf(before).parent !== row.parent) throw invalid('A row keeps its parent', { key: before.key });
+      }
       if ('to' in edit && (!before || !rowOf(before).deleted || row.deleted))
         throw invalid('Choose a live version of a deleted row');
       if (!before && row.deleted || before && rowOf(before).deleted && !('to' in edit))
@@ -826,13 +838,15 @@ export class ModelRules {
     if (!hasModelRuleReasons({ changes, reason })) throw invalid('Provide one change reason or a reason for each rule');
     const unique = new Set(changes.map(edit => keyId(edit.key)));
     if (unique.size !== changes.length) throw invalid('A batch may edit each model rule only once');
-    const latest = changes.map(edit => this.assertWritable(edit));
-    const newWork = changes.flatMap(({ key }, index) =>
-      key.kind === 'row' && !latest[index] ? [Number(key.work.slice(1))] : []).sort((a, b) => a - b);
+    const newWork = changes.flatMap(({ key, expectedVersion }) =>
+      key.kind === 'row' && expectedVersion === 0 ? [Number(key.work.slice(1))] : []).sort((a, b) => a - b);
     if (newWork.length) {
-      const next = Number(this.nextWork().slice(1));
-      if (newWork.some((number, index) => number !== next + index)) throw invalid('New rows use the next workspace row IDs');
+      const nextWork = this.nextWork();
+      const next = Number(nextWork.slice(1));
+      if (newWork.some((number, index) => number !== next + index))
+        throw new Problem(PROBLEM_CODE.conflict, 'New row IDs changed; reload before saving', { kind: 'model_row_allocation', nextWork });
     }
+    const latest = changes.map(edit => this.assertWritable(edit));
     const each = <T>(apply: (edit: RuleEdit, index: number) => T) => changes.map((edit, index) => {
       try { return apply(edit, index); }
       catch (error) {
@@ -884,7 +898,6 @@ export class ModelRules {
   delete(input: { work: string; project?: string; expectedVersion: number; reason: string }, write: RuleWrite = {}) {
     const key = this.commandKey(input, 'delete');
     const row = this.find(key)!;
-    if (key.project !== (input.project ?? null)) throw invalid('Delete the row in its own scope', { key });
     if (rowOf(row).deleted) throw invalid('The row is already deleted', { key });
     return this.set([{ key, content: { ...rowOf(row), deleted: true },
       ...this.stamp(key, input.expectedVersion), reason: input.reason }], write);

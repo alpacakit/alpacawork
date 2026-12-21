@@ -989,6 +989,7 @@
     "deleting": "削除予定",
     "endsOn": "{{date}} まで",
     "unavailableCandidates": "使えない候補 {{count}} 件",
+    "allocationConflict": "別の変更で新しい行の番号が変わりました。最新の設定を読み直してから保存してください。",
     "fallbackModels": "予備 {{models}}",
     "unsaved": "未保存 {{count}} 件"
   }

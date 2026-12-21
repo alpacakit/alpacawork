@@ -7,6 +7,7 @@ import {
   modelRowNameSchema,
   modelRuleKeySchema,
   modelRuleReferenceSchema,
+  modelRowAllocationConflictSchema,
   modelRuleRowSchema,
   modelRulesReadResultSchema,
   type ModelOrderKey,
@@ -42,6 +43,7 @@ import {
   id,
   issue,
   removeNewWork,
+  renumberNewWork,
   modelTable,
   parseModelSaveRefusal,
   serialize,
@@ -58,6 +60,7 @@ type Editor = NonNullable<ReturnType<typeof modelRulesReadResultSchema.parse>['e
 type SaveFailure =
   | { kind: 'message'; text: string }
   | { kind: 'blocked' }
+  | { kind: 'allocation' }
   | { kind: 'refusal'; refusal: ModelSaveRefusal; fallbackKey?: ModelRuleKey };
 const sectionOf = (key: ModelRuleKey) => (key.work ? JSON.stringify([key.work]) : id(key));
 const same = (a: Target, b: Target) => JSON.stringify(a) === JSON.stringify(b);
@@ -288,6 +291,10 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       discard();
       await client.invalidateQueries({ queryKey: ['model-settings', root] });
     } catch (error) {
+      if (error instanceof ApiError && modelRowAllocationConflictSchema.safeParse(error.detail).success) {
+        fail({ kind: 'allocation' });
+        return;
+      }
       const stale = error instanceof ApiError && modelRuleReferenceSchema.safeParse(error.detail);
       if (stale && stale.success) {
         setConflict(stale.data.key);
@@ -569,6 +576,8 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     ? ''
     : failure.kind === 'blocked'
       ? t('models.saveBlocked')
+      : failure.kind === 'allocation'
+        ? t('models.allocationConflict')
       : failure.kind === 'message'
         ? failure.text
         : failure.refusal.kind === 'work_in_use'
@@ -675,6 +684,18 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
                 (failureMessage || (attempted && issues.length > 0)) && (
                   <FieldError className="mt-0">
                     {failureMessage} {t('models.kept')}
+                    {failure?.kind === 'allocation' && (
+                      <Button variant="ref" className="ms-1.5" onClick={async () => {
+                        const latest = await query.refetch();
+                        const nextWork = latest.data?.editor?.nextWork;
+                        if (!latest.isSuccess || !nextWork) return;
+                        const next = renumberNewWork(drafts, reasons, nextWork);
+                        const edited = [...drafts.values()].find(row => sectionOf(row.key) === section)?.key.work;
+                        if (edited && next.newIds.has(edited)) expand(JSON.stringify([next.newIds.get(edited)]));
+                        updateDrafts(next.drafts, next.reasons);
+                        fail(undefined);
+                      }}>{t('models.retry')}</Button>
+                    )}
                     {conflict && (
                       <Button
                         variant="ref"
@@ -713,7 +734,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
               <Button variant="outline" disabled={!dirty || pending || uncertain} onClick={discard}>
                 {t('settings.discard')}
               </Button>
-              <Button disabled={disabled || pending || (!uncertain && (!dirty || !hasReasons || !!conflict))} onClick={submit}>
+              <Button disabled={disabled || pending || (!uncertain && (!dirty || !hasReasons || !!conflict || failure?.kind === 'allocation'))} onClick={submit}>
                 {t(uncertain ? 'settings.server.checkSave' : 'settings.server.save')}
               </Button>
             </SettingsActions>

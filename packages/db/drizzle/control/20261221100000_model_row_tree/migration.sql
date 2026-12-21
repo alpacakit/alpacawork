@@ -28,12 +28,13 @@ FROM model_picks WHERE pick->'$.inputs.placement.input' IS NOT NULL;
 
 CREATE TEMP TABLE model_names AS
 WITH latest AS (
-  SELECT project, content, row_number() OVER (PARTITION BY project ORDER BY version DESC) AS priority
+  SELECT project, content, change_id, version, row_number() OVER (PARTITION BY project ORDER BY version DESC) AS priority
   FROM model_rule_versions WHERE kind='policy' AND state='normal'
 ), declared AS (
   SELECT project, w.value AS name,
     (SELECT json_extract(d.value, '$.text') FROM json_each(l.content, '$.descriptions') d
-      WHERE json_extract(d.value, '$.work')=w.value LIMIT 1) AS description
+      WHERE json_extract(d.value, '$.work')=w.value LIMIT 1) AS description,
+    l.project IS NULL AND l.version=1 AND l.change_id='initial-model-rules' AS initial
   FROM latest l, json_each(l.content, '$.works') w WHERE priority=1
 ), seeds(name, description, sort) AS (VALUES
   ('指揮する', 'タスクの責任者として進め、結果を判断する', 1),
@@ -46,13 +47,14 @@ WITH latest AS (
     FROM model_rule_versions WHERE kind='order' AND work<>'*'
     UNION ALL SELECT pick->>'$.project', pick->>'$.key.work', NULL FROM model_picks
     UNION ALL SELECT project, input->>'$.work', NULL FROM model_pick_inputs
-    UNION ALL SELECT i.project, c.value->>'$.key.work', NULL
+    UNION ALL SELECT c.value->>'$.project', c.value->>'$.key.work', NULL
       FROM model_pick_inputs i, json_each(i.input, '$.policyCandidates') c
   ) WHERE name IS NOT NULL GROUP BY project, name
 ), live AS (
   SELECT d.project, d.name, coalesce(d.description, u.description, '') AS description, 5 AS sort
     FROM declared d LEFT JOIN used u ON u.project IS d.project AND u.name=d.name
-  WHERE d.project IS NOT NULL OR d.name NOT IN (SELECT name FROM seeds)
+  WHERE (d.project IS NOT NULL OR d.name NOT IN (SELECT name FROM seeds))
+    AND (NOT d.initial OR EXISTS (SELECT 1 FROM used WHERE name=d.name))
   UNION ALL SELECT NULL, name, description, sort FROM seeds
 ), names AS (
   SELECT * FROM live

@@ -6,10 +6,14 @@ import { checkPathSchema } from './checklists.js';
 import { projectIdSchema, taskIdSchema } from './fields.js';
 
 const title = z.string().trim().min(1).max(200).regex(/^[^\r\n]+$/);
-const work = title;
 export const modelRowIdSchema = z.string().regex(/^W[1-9]\d*$/);
 export const modelRowNameSchema = title.refine(value => !/[\/#]/.test(value) && !/^W\d+$/.test(value),
   'A row name cannot contain / or # or look like a row ID');
+const work = z.string().trim().pipe(z.union([
+  modelRowIdSchema,
+  z.string().transform(value => value.split('/')).pipe(z.array(modelRowNameSchema).min(1).max(2))
+    .transform(parts => parts.join('/')),
+]));
 const item = z.string().regex(/^C[1-9]\d*$/);
 const catalogCheck = z.string().regex(/^K[1-9]\d*$/);
 const version = z.number().int().positive();
@@ -113,6 +117,9 @@ export const modelRulesDeleteInput = z.strictObject({
 });
 // Expose version references without editable content or reasons.
 export const modelRuleReferenceSchema = modelRuleStampSchema.extend({ key: modelRuleKeySchema }).strip();
+export const modelRowAllocationConflictSchema = z.strictObject({
+  kind: z.literal('model_row_allocation'), nextWork: modelRowIdSchema,
+});
 export const modelRulesResultSchema = z.object({
   rows: z.array(modelRuleReferenceSchema),
   hidden: z.array(modelRuleKeySchema).optional(), changeId: z.string().min(1),

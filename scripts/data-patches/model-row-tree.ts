@@ -1,4 +1,5 @@
 import { isAbsolute, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { DatabaseSync } from 'node:sqlite';
 import { modelOrderKey, modelRuleRowSchema, type ModelRowKey } from '@alpacawork/contract';
 import { ControlStore, holdControlWriter } from '@alpacawork/db';
@@ -36,6 +37,8 @@ function plan(db: DatabaseSync, root: string) {
   return moves.map(([from, group, name, description]) => {
     const row = topLevel(from);
     const parent = topLevel(group);
+    if (rows.some(child => child.content.parent === row.work))
+      throw new Error(`Cannot move a row that contains other rows: ${from}`);
     if (rows.some(row => row.content.parent === parent.work && row.content.name === name))
       throw new Error(`Destination already exists: ${group}/${name}`);
     const browser = from === 'ブラウザ';
@@ -47,7 +50,7 @@ function plan(db: DatabaseSync, root: string) {
   });
 }
 
-function apply(db: DatabaseSync, root: string) {
+export function applyModelRowLayout(db: DatabaseSync, root: string) {
   const changes = plan(db, root);
   const at = Date.now();
   const actor = { kind: 'system' };
@@ -72,16 +75,18 @@ function apply(db: DatabaseSync, root: string) {
   return changes;
 }
 
-const [workspace, flag, ...extra] = process.argv.slice(2);
-if (!workspace || !isAbsolute(workspace) || flag !== undefined && flag !== '--apply' || extra.length)
-  throw new Error('Usage: node scripts/data-patches/model-row-tree.ts /absolute/workspace [--apply]');
-const root = resolve(workspace);
-const release = holdControlWriter(root);
-try {
-  const store = new ControlStore(root, { busyTimeoutMs: 1000 }, flag !== '--apply');
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const [workspace, flag, ...extra] = process.argv.slice(2);
+  if (!workspace || !isAbsolute(workspace) || flag !== undefined && flag !== '--apply' || extra.length)
+    throw new Error('Usage: node scripts/data-patches/model-row-tree.ts /absolute/workspace [--apply]');
+  const root = resolve(workspace);
+  const release = holdControlWriter(root);
   try {
-    const changes = flag === '--apply' ? store.write(db => apply(db, root)) : store.read(db => plan(db, root));
-    console.log(JSON.stringify({ workspace: root, applied: flag === '--apply',
-      rows: changes.map(({ row, before, after, browser }) => ({ id: row.work, before, after, browser })) }));
-  } finally { store.close(); }
-} finally { release(); }
+    const store = new ControlStore(root, { busyTimeoutMs: 1000 }, flag !== '--apply');
+    try {
+      const changes = flag === '--apply' ? store.write(db => applyModelRowLayout(db, root)) : store.read(db => plan(db, root));
+      console.log(JSON.stringify({ workspace: root, applied: flag === '--apply',
+        rows: changes.map(({ row, before, after, browser }) => ({ id: row.work, before, after, browser })) }));
+    } finally { store.close(); }
+  } finally { release(); }
+}

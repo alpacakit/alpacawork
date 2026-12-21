@@ -120,15 +120,19 @@ export function removeNewWork(
   for (const row of drafts.values()) {
     if ('definition' in row && row.definition.parent === work) removed.add(row.key.work);
   }
-  const kept = [...drafts].filter(([, row]) => !row.key.work || !removed.has(row.key.work));
+  const kept = new Map([...drafts].filter(([, row]) => !row.key.work || !removed.has(row.key.work)));
+  return renumberNewWork(kept, reasons, nextWork);
+}
+
+export function renumberNewWork(drafts: Map<string, Draft>, reasons: Map<string, string>, nextWork: string) {
   const newIds = new Map<string, string>();
-  for (const [, row] of kept) {
+  for (const row of drafts.values()) {
     if ('definition' in row && !row.base)
       newIds.set(row.key.work, `W${Number(nextWork.slice(1)) + newIds.size}`);
   }
   const renamed = new Map<string, Draft>();
   const keptReasons = new Map<string, string>();
-  for (const [old, row] of kept) {
+  for (const [old, row] of drafts) {
     const work = row.key.work;
     const next = { ...row };
     if (work && newIds.has(work)) next.key = { ...next.key, work: newIds.get(work)! };
@@ -140,7 +144,7 @@ export function removeNewWork(
     const reason = reasons.get(old);
     if (reason !== undefined) keptReasons.set(key, reason);
   }
-  return { drafts: renamed, reasons: keptReasons };
+  return { drafts: renamed, reasons: keptReasons, newIds };
 }
 
 export function serialize(row: Draft, agents: AgentDraft[]): ModelRuleEdit {

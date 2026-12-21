@@ -1025,6 +1025,7 @@
     "deleting": "Eliminación pendiente",
     "endsOn": "Hasta el {{date}}",
     "unavailableCandidates": "No disponibles: {{count}}",
+    "allocationConflict": "Otro cambio usó los siguientes ID de fila. Vuelve a cargar los ajustes antes de guardar de nuevo.",
     "fallbackModels": "Alternativas: {{models}}",
     "unsaved": "Cambios sin guardar: {{count}}"
   }

@@ -1025,6 +1025,7 @@
     "deleting": "Exclusão pendente",
     "endsOn": "Até {{date}}",
     "unavailableCandidates": "Indisponíveis: {{count}}",
+    "allocationConflict": "Outra alteração usou os próximos IDs de linha. Recarregue as configurações antes de salvar novamente.",
     "fallbackModels": "Alternativas: {{models}}",
     "unsaved": "Alterações não salvas: {{count}}"
   }
