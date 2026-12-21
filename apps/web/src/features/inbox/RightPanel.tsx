@@ -40,6 +40,9 @@ import type { RightPlacement } from "./column-width";
 import { deskModel, DeskTabsContext, useVisibleTaskTab } from "./desk-tabs";
 import { RightDock, type DockContent } from "./RightDock";
 import { MoreLine, WidgetDisclosure } from "./WidgetDisclosure";
+import { deliverableTurns, type TurnVersion } from "./deliverable-turns";
+import { DeliverableTurnList } from "./DeliverableTurnList";
+import { useTaskDeliverableVersions } from "@/features/reader/deliverable-data";
 import { tabOwner, type TabRef } from "./tab-kinds";
 import {
   openInboxAutomationRun,
@@ -825,6 +828,7 @@ export const Widgets = memo(function Widgets({
               label={label}
               detail={detail}
               shelves={shelves}
+              turns={turns}
               arrived={arrived}
               phone={phone}
             />
@@ -1037,6 +1041,7 @@ function ArtifactsWidgetCard({
   label,
   detail,
   shelves,
+  turns,
   arrived,
   phone,
 }: {
@@ -1045,6 +1050,7 @@ function ArtifactsWidgetCard({
   label: string;
   detail: TaskDetail | undefined;
   shelves: FileShelves | undefined;
+  turns: readonly TurnBoundary[];
   arrived: Arrived;
   phone?: boolean;
 }) {
@@ -1052,6 +1058,10 @@ function ArtifactsWidgetCard({
   const [moreOpen, setMoreOpen] = useState(false);
   const openPaths = useOpenTabKeys(taskId, "file");
   const openDeliverables = useOpenTabKeys(taskId, "deliverable");
+  const entities = useMemo(() => [...card.rows, ...card.rest].flatMap((item) => item.kind === "deliverable" ? [item.item] : []), [card]);
+  const entityIds = useMemo(() => entities.map((item) => item.id), [entities]);
+  const versions = useTaskDeliverableVersions(taskId, entityIds);
+  const byTurn = useMemo(() => versions && deliverableTurns(entities, (id) => versions.get(id), turns), [entities, versions, turns]);
 
   const hasDeliverableEntities =
     card.rows.some((item) => item.kind === "deliverable") || card.rest.some((item) => item.kind === "deliverable");
@@ -1093,9 +1103,22 @@ function ArtifactsWidgetCard({
     return null;
   };
 
+  const turnRow = (entry: { item: DeliverableSummary; version?: TurnVersion }) => (
+    <DeliverableEntityRow
+      key={entry.item.id + "@" + (entry.version?.number ?? "latest")}
+      taskId={taskId}
+      item={entry.item}
+      version={entry.version}
+      inTab={openDeliverables.has(entry.item.id)}
+      fresh={arrived(card.key, entry.item.id)}
+    />
+  );
+
   return (
     <WidgetSection card={card} label={label} count={card.count} folds={phone}>
-      {!hasDeliverableEntities && artifactFiles && moreCount > 0 ? (
+      {hasDeliverableEntities && byTurn ? (
+        <DeliverableTurnList taskId={taskId} index={byTurn} row={turnRow} phone={phone} />
+      ) : !hasDeliverableEntities && artifactFiles && moreCount > 0 ? (
         <>
           <DisclosureBody open={!moreOpen}>
             <ul className="m-0 flex list-none flex-col p-0">
@@ -1125,7 +1148,7 @@ function ArtifactsWidgetCard({
           )}
         </>
       )}
-      {moreCount > 0 && (
+      {moreCount > 0 && !(hasDeliverableEntities && byTurn) && (
         <MoreLine
           label={moreOpen ? t("inbox.widgets.collapse") : t("inbox.widgets.more", { n: moreCount })}
           open={moreOpen}
@@ -1553,19 +1576,29 @@ function CheckFigure({ summary }: { summary: ChecklistSummary }) {
 const DeliverableEntityRow = memo(function DeliverableEntityRow({
   taskId,
   item,
+  version,
   inTab,
   fresh,
 }: {
   taskId: string;
   item: DeliverableSummary;
+  /** The version a turn left; without it the row shows the latest. */
+  version?: TurnVersion;
   inTab: boolean;
   fresh: boolean;
 }) {
   const { t, i18n } = useTranslation("reader");
-  const active = useOverviewTab(taskId, (ref) => ref.kind === "deliverable" && ref.deliverableId === item.id);
-  const hasThumb = item.latest !== null && !!item.thumbnail;
+  // Under a turn the turn's head gives the time, so the row's line is left to the name.
+  const number = version?.number ?? item.latest;
+  const past = number !== null && number !== item.latest;
+  const active = useOverviewTab(taskId, (ref) => ref.kind === "deliverable" && ref.deliverableId === item.id
+    && (ref.version ?? item.latest) === number);
+  const thumbnail = version ? version.thumbnail : item.thumbnail;
+  const hasThumb = number !== null && !!thumbnail;
   const badge = deliverableTypeBadge(item.primary_path);
-  const ng = item.verdict_summary?.ng ?? 0;
+  const ng = version ? version.verdict_counts.ng : item.verdict_summary?.ng ?? 0;
+  const change = version ? version.change : item.change;
+  const at = version ? null : item.updated_at;
 
   return (
     <li>
@@ -1573,9 +1606,10 @@ const DeliverableEntityRow = memo(function DeliverableEntityRow({
         type="button"
         data-inbox-scan-row="card"
         data-deliverable-row={item.id}
+        data-deliverable-version={number ?? undefined}
         data-active={active || undefined}
         aria-current={active ? "true" : undefined}
-        onClick={() => openInboxDeliverable(taskId, item.id)}
+        onClick={() => openInboxDeliverable(taskId, item.id, past ? { version: number! } : undefined)}
         className="flex w-full min-w-0 cursor-pointer items-center gap-(--inbox-sp-2) text-left"
       >
         <span className="grid h-7 w-9 flex-none place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-[var(--inbox-line)] bg-[var(--inbox-fill)] text-micro font-semibold text-muted">
@@ -1584,7 +1618,7 @@ const DeliverableEntityRow = memo(function DeliverableEntityRow({
               alt=""
               loading="lazy"
               className="size-full object-cover"
-              src={deliverablePartPath(item.id, item.latest!, item.thumbnail!)}
+              src={deliverablePartPath(item.id, number!, thumbnail!)}
             />
           ) : (
             <span className="font-mono">{badge}</span>
@@ -1608,27 +1642,27 @@ const DeliverableEntityRow = memo(function DeliverableEntityRow({
                 className="size-(--inbox-dot) flex-none self-center rounded-(--inbox-r-full) bg-[var(--inbox-line-strong)]"
               />
             )}
-            {item.updated_at && (
+            {at && (
               <time
-                dateTime={item.updated_at}
+                dateTime={at}
                 data-widget-meta
                 className="flex-none tabular-nums"
               >
-                {formatLogTime(item.updated_at, i18n.language)}
+                {formatLogTime(at, i18n.language)}
               </time>
             )}
           </span>
           <span data-widget-meta className="flex min-w-0 items-center gap-(--inbox-sp-1) tabular-nums">
-            {item.latest !== null && <span className="flex-none">{t("deliverable.version", { n: item.latest })}</span>}
+            {number !== null && <span className="flex-none">{t("deliverable.version", { n: number })}</span>}
             {ng > 0 && (
               <span className="inline-flex flex-none items-center gap-(--inbox-sp-0) font-medium text-(--sent-back)">
                 <VerdictSquare kind="ng" />
                 <span>NG {ng}</span>
               </span>
             )}
-            {item.change && (
-              <span className="min-w-0 flex-1 truncate text-soft" title={item.change}>
-                · {item.change}
+            {change && (
+              <span className="min-w-0 flex-1 truncate text-soft" title={change}>
+                · {change}
               </span>
             )}
           </span>

@@ -10,6 +10,7 @@
     "conversationNone": "Sin traspaso ni compactación"
   },
   "deliverable": {
+    "beforeTurns": "Entregables anteriores a estos turnos ({{n}})",
     "history": "Historial de versiones",
     "older": "Mostrar versiones anteriores",
     "import": "Importada en la migración",

@@ -720,7 +720,40 @@ function EarlierChecks({
   );
 }
 
-const TURN_SUMMARY_ROW = "flex w-full min-w-0 flex-col gap-1.5 rounded-md px-2 py-2.5 text-left";
+export const TURN_SUMMARY_ROW = "flex w-full min-w-0 flex-col gap-1.5 rounded-md px-2 py-2.5 text-left";
+
+/**
+ * The head every turn row in the overview shares: the turn's tag, the live mark, the time the turn began, and the
+ * report's title. Checks and deliverables both start their turn rows with it, so a turn reads the same in each.
+ */
+export function TurnRowHead({ number, live, at, title, quiet = false, lines = 2 }: {
+  number: number;
+  live: boolean;
+  at: string | null;
+  title: string;
+  /** The title stands in for a missing report. */
+  quiet?: boolean;
+  lines?: 1 | 2;
+}) {
+  const { t, clock } = useTurnWords();
+  return (
+    <>
+      <span data-turn-summary-meta className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+        <TurnTag n={number} />
+        {live && (
+          <span className="inline-flex items-center gap-1 font-medium text-working">
+            <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-working" />
+            {t("turns.checklist.turnView.currentTurn")}
+          </span>
+        )}
+        {at && <time dateTime={at} className="ms-auto whitespace-nowrap text-soft tabular-nums">{clock(at)}</time>}
+      </span>
+      {title && (
+        <span className={`${lines === 1 ? "line-clamp-1" : "line-clamp-2"} w-full break-words text-sm ${quiet ? "text-soft" : "font-medium text-ink"}`}>{title}</span>
+      )}
+    </>
+  );
+}
 
 function TurnSummaryRow({ row, onClick, focused, open, accordionJump }: {
   row: IndexedTurn;
@@ -729,7 +762,7 @@ function TurnSummaryRow({ row, onClick, focused, open, accordionJump }: {
   open?: boolean;
   accordionJump?: boolean;
 }) {
-  const { t, clock } = useTurnWords();
+  const { t } = useTurnWords();
   const title = row.title || (row.live ? "" : t("turns.checklist.turnView.noReport"));
   const end = onClick && (
     <span className={TURN_HEADER_END}>
@@ -738,19 +771,7 @@ function TurnSummaryRow({ row, onClick, focused, open, accordionJump }: {
   );
   const content = (
     <>
-      <span data-turn-summary-meta className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-        <TurnTag n={row.number} />
-        {row.live && (
-          <span className="inline-flex items-center gap-1 font-medium text-working">
-            <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-working" />
-            {t("turns.checklist.turnView.currentTurn")}
-          </span>
-        )}
-        <time dateTime={row.from} className="ms-auto whitespace-nowrap text-soft tabular-nums">{clock(row.from)}</time>
-      </span>
-      {title && (
-        <span className={`line-clamp-2 w-full break-words text-sm ${row.title ? "font-medium text-ink" : "text-soft"}`}>{title}</span>
-      )}
+      <TurnRowHead number={row.number} live={row.live} at={row.from} title={title} quiet={!row.title} />
       <TurnCheckBand counts={countsOf(row.checks)} origin={originSummary(row.checks, t)} end={end} compact="list" />
     </>
   );

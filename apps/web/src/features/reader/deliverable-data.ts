@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { keepPreviousData, useInfiniteQuery, useQuery, type QueryClient, type UseQueryOptions } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { keepPreviousData, useInfiniteQuery, useQueries, useQuery, type QueryClient, type UseQueryOptions } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { z } from "zod";
 import {
@@ -302,6 +302,25 @@ export function useDeliverableReviews(
 
 export function useTaskDeliverables(task?: string) {
   return useDeliverableRead(listSchema, { task: task ?? "", active: "true" }, !!task);
+}
+
+/**
+ * Every listed deliverable's versions, by deliverable ID, for placing them in turns; `undefined` until all are read.
+ * One read per deliverable (the newest 200 versions each), shared with nothing else.
+ */
+export function useTaskDeliverableVersions(task: string, ids: readonly string[]) {
+  const root = useWorkspaceInfo(info => info.root);
+  // A combine that keeps its identity lets the query layer hand back the same map until a version list changes.
+  const combine = useCallback((results: readonly { data?: HistoryRow[] }[]) => results.every(result => result.data)
+    ? new Map(ids.map((id, index) => [id, results[index]!.data!]))
+    : undefined, [ids]);
+  return useQueries({
+    queries: ids.map(id => ({
+      ...deliverableReadOptions(root, historyPage, { id, versions: "true", limit: "200" }, task),
+      enabled: !!root && !!task,
+    })),
+    combine,
+  });
 }
 
 export function useDeliverableHistory(id: string, task: string, filter: HistoryFilter) {
