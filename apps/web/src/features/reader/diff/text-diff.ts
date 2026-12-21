@@ -49,13 +49,13 @@ export type TextDiffLine =
   | { kind: "del"; oldLine: number; newLine: null; text: string }
   | { kind: "change"; oldLine: number; newLine: number; pieces: WordPiece[] };
 
-export type TextDiffFold = {
+type TextDiffFold = {
   kind: "fold";
   id: string;
   rows: Extract<TextDiffLine, { kind: "ctx" }>[];
 };
 
-export type TextDiffBlock =
+type TextDiffBlock =
   | { kind: "lines"; rows: TextDiffLine[] }
   | TextDiffFold;
 
@@ -71,24 +71,17 @@ export type TextDiffModel =
       removed: number;
       changed: number;
       maxLineNumber: number;
-      hasFolds: boolean;
     };
 
-export type TextDiffOptions = {
+type TextDiffOptions = {
   /** Force a clean `before -> after` replacement for atomic single-line values such as enums, versions, or schedules. */
   atomic?: boolean;
-  /** Number of unchanged lines kept around each changed line in multiline diffs. */
-  contextLines?: number;
-  /** Minimum total length of a single-line diff before long unchanged runs are excerpted by default. */
-  inlineExcerptThreshold?: number;
-  /** Characters kept around each change when excerpting a long single-line diff. */
-  inlineContextChars?: number;
 };
 
-const DEFAULT_CONTEXT_LINES = 1;
+const CONTEXT_LINES = 1;
 const MIN_FOLD_LINES = 2;
-const DEFAULT_INLINE_EXCERPT_THRESHOLD = 240;
-const DEFAULT_INLINE_CONTEXT_CHARS = 60;
+const INLINE_EXCERPT_THRESHOLD = 240;
+const INLINE_CONTEXT_CHARS = 60;
 
 const normalizeNewlines = (text: string) => text.replace(/\r\n?/g, "\n");
 const withTrailingNewline = (text: string) => (text.endsWith("\n") ? text : `${text}\n`);
@@ -145,10 +138,8 @@ export function buildTextDiff(
     if (!hasSharedWords(pieces)) {
       return { kind: "replace", before: a, after: b };
     }
-    const threshold = options.inlineExcerptThreshold ?? DEFAULT_INLINE_EXCERPT_THRESHOLD;
-    const contextChars = options.inlineContextChars ?? DEFAULT_INLINE_CONTEXT_CHARS;
-    const candidate = excerpt(pieces, contextChars);
-    const truncated = Math.max(a.length, b.length) > threshold && candidate.some((piece) => piece.kind === "gap");
+    const candidate = excerpt(pieces, INLINE_CONTEXT_CHARS);
+    const truncated = Math.max(a.length, b.length) > INLINE_EXCERPT_THRESHOLD && candidate.some((piece) => piece.kind === "gap");
     return { kind: "inline", pieces, excerptPieces: truncated ? candidate : pieces, truncated };
   }
 
@@ -209,7 +200,6 @@ export function buildTextDiff(
   }
 
   const maxLineNumber = Math.max(1, oldLine - 1, newLine - 1);
-  const contextLines = options.contextLines ?? DEFAULT_CONTEXT_LINES;
   const changedIndices: number[] = [];
   merged.forEach((row, index) => {
     if (row.kind !== "ctx") changedIndices.push(index);
@@ -223,14 +213,13 @@ export function buildTextDiff(
       removed,
       changed,
       maxLineNumber,
-      hasFolds: false,
     };
   }
 
   const visible = new Array<boolean>(merged.length).fill(false);
   for (const index of changedIndices) {
-    const start = Math.max(0, index - contextLines);
-    const stop = Math.min(merged.length - 1, index + contextLines);
+    const start = Math.max(0, index - CONTEXT_LINES);
+    const stop = Math.min(merged.length - 1, index + CONTEXT_LINES);
     for (let i = start; i <= stop; i++) visible[i] = true;
   }
 
@@ -246,7 +235,6 @@ export function buildTextDiff(
   }
 
   const blocks: TextDiffBlock[] = [];
-  let hasFolds = false;
   for (let i = 0; i < merged.length;) {
     if (visible[i]) {
       const rows: TextDiffLine[] = [];
@@ -267,9 +255,8 @@ export function buildTextDiff(
         id: `fold-${rows[0]!.newLine}-${start}`,
         rows,
       });
-      hasFolds = true;
     }
   }
 
-  return { kind: "lines", blocks, added, removed, changed, maxLineNumber, hasFolds };
+  return { kind: "lines", blocks, added, removed, changed, maxLineNumber };
 }

@@ -103,7 +103,6 @@ describe("buildTextDiff", () => {
     expect(model.changed).toBe(1);
     expect(model.added).toBe(0);
     expect(model.removed).toBe(0);
-    expect(model.hasFolds).toBe(true);
 
     const folds = model.blocks.filter((b) => b.kind === "fold");
     expect(folds).toHaveLength(2);
@@ -130,7 +129,7 @@ describe("buildTextDiff", () => {
     expect(model.kind).toBe("lines");
     if (model.kind !== "lines") return;
     // Lines 2 and 4 are context (distance 1); line 3 alone would be a 1-line gap, so it stays visible without folding.
-    expect(model.hasFolds).toBe(false);
+    expect(model.blocks.some((b) => b.kind === "fold")).toBe(false);
     expect(model.changed).toBe(2);
   });
 });
@@ -161,8 +160,9 @@ describe("TextDiff and FieldDiffList components", () => {
       "keep after",
     ].join("\n");
 
-    const model = buildTextDiff(before, after);
-    const { container, rerender } = render(<TextDiff model={model} />);
+    const { container } = render(
+      <FieldDiffList changes={[{ label: "policy", before, after }]} />,
+    );
     const foldButton = container.querySelector<HTMLButtonElement>("button[data-line-band]");
     expect(foldButton).toBeTruthy();
     expect(foldButton?.getAttribute("aria-label")).toBeNull();
@@ -176,10 +176,6 @@ describe("TextDiff and FieldDiffList components", () => {
     expect(document.activeElement).not.toBe(document.body);
     expect(document.activeElement?.getAttribute("data-line-id")).toBe("b0-r0");
     expect(document.activeElement?.textContent).toContain("unchanged 1");
-
-    rerender(<TextDiff model={buildTextDiff(before, after)} showAll />);
-    expect(container.querySelector("button[data-line-band]")).toBeNull();
-    expect(container.textContent).toContain("unchanged 1");
   });
 
   test("collapses individually opened folds when toggling Changes only and reflects full state when all folds are opened", () => {

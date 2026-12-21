@@ -188,7 +188,7 @@ function FieldDiffRow({
       <div className={cn("border-t border-rule/70", !fullBleed && "px-2.5 py-2")}>
         <TextDiff
           model={model}
-          showAll={model.kind === "inline" ? showAllInline : false}
+          showFullInline={model.kind === "inline" ? showAllInline : undefined}
           openedFolds={model.kind === "lines" ? openedFolds : undefined}
           onOpenFold={model.kind === "lines" ? openFold : undefined}
           compact={compact}
@@ -199,7 +199,7 @@ function FieldDiffRow({
   );
 }
 
-export function CodeDiffDisclosure({
+function CodeDiffDisclosure({
   change,
   defaultOpen = false,
 }: {

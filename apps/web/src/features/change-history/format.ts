@@ -296,10 +296,8 @@ function parseCodeFiles(text: string | null): Map<string, string> {
   return files;
 }
 
-export type CodeDiffSummary = FilesPatchSummary;
-
 /** Builds a git-style unified patch for `DiffBlock` from serialized automation code strings. */
-export function buildCodeDiff(before: string | null, after: string | null): CodeDiffSummary {
+export function buildCodeDiff(before: string | null, after: string | null): FilesPatchSummary {
   return buildFilesPatch(parseCodeFiles(before), parseCodeFiles(after));
 }
 

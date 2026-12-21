@@ -7,12 +7,13 @@ import type { TextDiffLine, TextDiffModel } from "./text-diff";
 
 const WHOLE_COLLAPSE_THRESHOLD = 8;
 const WHOLE_PREVIEW_LINES = 6;
+const EMPTY_FOLDS: ReadonlySet<string> = new Set();
 
 type TextDiffProps = {
   model: TextDiffModel;
-  /** Expand all folded unchanged lines and excerpts. */
-  showAll?: boolean;
-  /** Controlled set of individually expanded fold block IDs (when omitted, managed internally). */
+  /** Expand an excerpted single-line inline diff to show all unchanged characters. */
+  showFullInline?: boolean;
+  /** Controlled set of expanded fold block IDs for multiline diffs. */
   openedFolds?: ReadonlySet<string>;
   /** Called when the user activates a fold band to reveal its unchanged lines. */
   onOpenFold?: (id: string) => void;
@@ -20,7 +21,6 @@ type TextDiffProps = {
   compact?: boolean;
   /** Fallback text when both sides are empty. */
   emptyLabel?: string;
-  className?: string;
 };
 
 function lineId(blockIndex: number, rowIndex: number): string {
@@ -56,20 +56,16 @@ function toLineRow(row: TextDiffLine, id: string, compact: boolean): Line {
  */
 export function TextDiff({
   model,
-  showAll = false,
-  openedFolds,
+  showFullInline = false,
+  openedFolds = EMPTY_FOLDS,
   onOpenFold,
   compact = false,
   emptyLabel = "—",
-  className,
 }: TextDiffProps) {
   const { t } = useTranslation("reader");
-  const [localOpenedFolds, setLocalOpenedFolds] = useState<ReadonlySet<string>>(() => new Set());
   const [wholeExpanded, setWholeExpanded] = useState(false);
   const frameRef = useRef<HTMLDivElement>(null);
   const pendingFocusLineId = useRef<string | null>(null);
-
-  const effectiveOpenedFolds = openedFolds ?? localOpenedFolds;
 
   useLayoutEffect(() => {
     const targetId = pendingFocusLineId.current;
@@ -82,12 +78,12 @@ export function TextDiff({
   });
 
   if (model.kind === "empty") {
-    return <span className={cn("text-soft", className)}>{emptyLabel}</span>;
+    return <span className="text-soft">{emptyLabel}</span>;
   }
 
   if (model.kind === "whole") {
     const canFold = model.lines.length > WHOLE_COLLAPSE_THRESHOLD;
-    const folded = canFold && !showAll && !wholeExpanded;
+    const folded = canFold && !wholeExpanded;
     const visibleText = folded ? model.lines.slice(0, WHOLE_PREVIEW_LINES).join("\n") : model.text;
     const remaining = model.lines.length - WHOLE_PREVIEW_LINES;
     const added = model.side === "add";
@@ -99,7 +95,6 @@ export function TextDiff({
         className={cn(
           "min-w-0 border-s-3",
           added ? "border-done bg-diff-add/50" : "border-error bg-diff-del/50",
-          className,
         )}
       >
         <div className="px-2.5 py-2 whitespace-pre-wrap [overflow-wrap:anywhere] text-ink">
@@ -109,7 +104,7 @@ export function TextDiff({
             <del className="no-underline">{visibleText}</del>
           )}
         </div>
-        {canFold && !showAll && (
+        {canFold && (
           <button
             type="button"
             data-text-diff-whole-toggle=""
@@ -132,7 +127,7 @@ export function TextDiff({
     return (
       <div
         data-text-diff="replace"
-        className={cn("min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-ink", className)}
+        className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-ink"
       >
         <del data-diff-piece="del" className={DIFF_DEL_CLASS}>{model.before}</del>
         <span aria-hidden="true" className="mx-1.5 select-none text-muted">→</span>
@@ -145,29 +140,22 @@ export function TextDiff({
     return (
       <div
         data-text-diff="inline"
-        className={cn("min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-ink", className)}
+        className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-ink"
       >
-        <DiffPieces pieces={showAll ? model.pieces : model.excerptPieces} />
+        <DiffPieces pieces={showFullInline ? model.pieces : model.excerptPieces} />
       </div>
     );
   }
 
   const openFold = (foldId: string, firstRevealedLineId: string) => {
+    if (!onOpenFold) return;
     pendingFocusLineId.current = firstRevealedLineId;
-    if (onOpenFold) {
-      onOpenFold(foldId);
-    } else {
-      setLocalOpenedFolds((current) => {
-        const next = new Set(current);
-        next.add(foldId);
-        return next;
-      });
-    }
+    onOpenFold(foldId);
   };
 
   const rows: (Line | Band)[] = [];
   model.blocks.forEach((block, blockIndex) => {
-    if (block.kind === "fold" && !showAll && !effectiveOpenedFolds.has(block.id)) {
+    if (block.kind === "fold" && !openedFolds.has(block.id)) {
       const firstId = lineId(blockIndex, 0);
       rows.push({
         kind: "band",
@@ -190,7 +178,7 @@ export function TextDiff({
   });
 
   return (
-    <div data-text-diff="lines" className={cn("min-w-0", className)}>
+    <div data-text-diff="lines" className="min-w-0">
       <LineRows
         frame={frameRef}
         rows={rows}
