@@ -305,7 +305,6 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
   const status = automation.editStatus;
   const reason = status.state === "awaiting" ? status.reason : null;
   const reviewFirst = needsBefore(latest, live);
-  const showPermissionReason = addsAccess(latest, live) || (reason === "permission_change" && automation.editApproval.effective === "auto");
   const enable = () => reviewFirst ? onRead()
     : always ? act.mutate({ act: "enable-without-review", automation })
     : act.mutate({ act: "enable", automation });
@@ -340,7 +339,7 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
         onChange={event => setAlways(event.target.checked)} />
       {t("approval.alwaysSkip")}
     </label>}
-    {showPermissionReason &&
+    {addsAccess(latest, live) &&
       <p data-automation-why className="m-0 mt-2 text-sm text-muted">{t("approval.permissionRequired")}</p>}
     <DisclosureBody open={diff} release><VersionDiff id={automation.id} before={live.digest} after={latest.digest} /></DisclosureBody>
   </BandFrame>;
