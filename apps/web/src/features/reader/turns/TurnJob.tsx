@@ -20,7 +20,7 @@ import { watchCut } from "@/lib/words-cut";
 import { useHandOver } from "../hand-over";
 import type { WorkNote, WorkRow } from "@/domain/work-rows";
 import type { MarkdownTask } from "../MarkdownBody";
-import { AgentNames, changedStateHeading } from "../feed-context";
+import { AgentNames, historyRecordHeading } from "../feed-context";
 import { forgetInnerScroll, noteExplicitScroll, readInnerScroll, rememberInnerScroll, type ReadingSurface } from "../reading-position";
 import { followReference } from "@/state/reader-position";
 import { ReportBody } from "../ReportBody";
@@ -342,11 +342,14 @@ function RecordRow({ rowKey, row, at, sender, receiver, named, reading, readingA
   const sameEnd = !!end && end.party === start.party && end.taskId === start.taskId && (end.role === "member") === (start.role === "member");
   const recipient = receiver ? name(receiver) : end && !sameEnd ? said(end) : undefined;
   const saidAs = carriesAnswer(row) ? "answer" : report.kind === "dialogue" ? "request" : report.kind === "report" && report.set === "done" ? "done" : report.kind;
+  const kind = t(`reportFeed.row.kind.${saidAs}`);
   const original = report.note?.title ?? (answer ? report.answerText ?? report.quote ?? report.text : report.text);
   const picks = report.picks?.map(pick => pick.choice).join(" · ");
-  const text = report.changed ? changedStateHeading(report.changed, t, ui)
-    : compact(taskStatement([picks, answer ? answerWithoutPicks(original, report.picks) : original].filter(Boolean).join(" · "), reading.taskId));
   const body = report.note?.description ?? report.description;
+  const text = historyRecordHeading({
+    changed: report.changed, body, kind,
+    title: () => compact(taskStatement([picks, answer ? answerWithoutPicks(original, report.picks) : original].filter(Boolean).join(" · "), reading.taskId)),
+  }, t, ui);
   const more = !!body && body.trim() !== text;
   const detail = useVerdictDetails(verdict, jump);
   const outcome = report.kind === "question" ? row.outcome : null;
@@ -360,7 +363,7 @@ function RecordRow({ rowKey, row, at, sender, receiver, named, reading, readingA
   const extra = detail.reason || detail.after || options;
   const completion = verdict && <VerdictCompletion verdict={verdict} />;
   const renderText = (text: string) => <ReportBody text={text} sourceTaskId={report.taskId} parentTask={reading.task} onFollow={reading.onFollow} variant="note" />;
-  return <DetailRow rowKey={rowKey} at={at} kind={t(`reportFeed.row.kind.${saidAs}`)} sender={sender} senderName={senderName} from={from} receiver={receiver} receiverName={receiverName} emphasized={emphasized}
+  return <DetailRow rowKey={rowKey} at={at} kind={kind} sender={sender} senderName={senderName} from={from} receiver={receiver} receiverName={receiverName} emphasized={emphasized}
     recipient={recipient} text={text} outcome={tail || used ? <>{tail && <span className="block truncate">{tail}</span>}{used && <Usage job={used} />}</> : undefined}
     named={named} more={more || !!extra} replacesPreview={!!body?.trimStart().startsWith(text.slice(0, 40))} readingAnchor={readingAnchor} readingSurface={reading.surface}
     open={open} onOpenChange={onOpenChange}

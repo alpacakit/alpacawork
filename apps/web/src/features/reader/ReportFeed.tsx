@@ -109,7 +109,7 @@ import { TaskAbout, type ContextTask } from "./TaskAbout";
 import { MediaThumb } from "./TaskMedia";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { useConnection } from "@/data/connection";
-import { AgentNames, changedStateHeading, DayBase, FeedWords, Today, useFeedClock, useFeedWords } from "./feed-context";
+import { AgentNames, DayBase, FeedWords, historyRecordHeading, Today, useFeedClock, useFeedWords } from "./feed-context";
 import { lightRow, scrollReport } from "./scroll-report";
 import { openInboxCheck, shownHistoryMove, useInboxStore } from "@/features/inbox/state";
 import { cancelWorkAfterSend, showWorkAfterSend } from "./work-after-send";
@@ -1310,11 +1310,15 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
     : reply ? firstReportLine(report.description ?? "")
     : asked ? taskStatement(asked, home)
     : report.carriedOn ? carriedOnWords(report, names, t, ui)
-    : report.changed ? changedStateHeading(report.changed, t, ui)
-    : report.cause ? causeReason(report.cause, ui)
-    : report.kind === "error" || report.kind === "run_end" ? t(`history.reasons.${report.text}`, { defaultValue: t("history.reasons.unknown") })
-    : report.kind === "answer" ? answerLine(taskStatement(report.quote ?? report.answerText ?? report.description ?? report.text, home)) || kindWord
-    : recordHeading(report) || kindWord;
+    : historyRecordHeading({
+      changed: report.changed, body: report.note?.description ?? report.description, kind: kindWord,
+      title: () => {
+        if (report.cause) return causeReason(report.cause, ui);
+        if (report.kind === "error" || report.kind === "run_end") return t(`history.reasons.${report.text}`, { defaultValue: t("history.reasons.unknown") });
+        if (report.kind === "answer") return answerLine(taskStatement(report.quote ?? report.answerText ?? report.description ?? report.text, home)) || kindWord;
+        return recordHeading(report);
+      },
+    }, t, ui);
   const received = report.consumedBy?.length ? t("reportFeed.received") : null;
   const context = { task, gallery, onFollow };
   // The other Task the row names: where an instruction passed on went, or the Task at either end of any other row.

@@ -82,8 +82,8 @@
   "reportForm": {
     "chooseAgain": "A tarefa mudou. Escolha o status novamente",
     "heading": "Mudar o status de {{id}}",
-    "memo": "Nota para o histórico (opcional)",
-    "memoHint": "Adicione detalhes ou imagens em Markdown",
+    "memo": "Nota para o Histórico (opcional)",
+    "memoHint": "Motivo ou nota (aceita Markdown)",
     "restoreChoice": "Retirar adiamento ({{state}})",
     "statePick": "Mudar status",
     "statePickHint": "Mudar o status de {{id}}",

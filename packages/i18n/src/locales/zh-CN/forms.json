@@ -82,8 +82,8 @@
   "reportForm": {
     "chooseAgain": "任务已发生变化。请重新选择状态",
     "heading": "更改 {{id}} 的状态",
-    "memo": "留在历史记录中的备注（选填）",
-    "memoHint": "可用 Markdown 添加详情或图片",
+    "memo": "写入历史的备注（选填）",
+    "memoHint": "原因或简短说明（支持 Markdown）",
     "restoreChoice": "取消搁置（状态：{{state}}）",
     "statePick": "更改状态",
     "statePickHint": "更改 {{id}} 的状态",

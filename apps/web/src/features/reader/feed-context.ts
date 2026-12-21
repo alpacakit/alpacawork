@@ -4,6 +4,7 @@ import { stateWord } from "@/components/ui/tone";
 import type { TaskState } from "@/data/types";
 import type { ModelName } from "@/domain/agent-label";
 import { dayClock, dayClockLabel } from "@/domain/day-clock";
+import { firstReportLine } from "@/domain/report-labels";
 
 /**
  * The feed's words, read once by the feed for every row under it: a row's own `useTranslation` made a copy of the i18n
@@ -16,8 +17,12 @@ export function useFeedWords(): FeedWordsValue {
   if (!words) throw new Error("A feed row is drawn outside its feed");
   return words;
 }
-export const changedStateHeading = (state: TaskState, t: TFunction<"reader">, ui: TFunction<"ui">) =>
-  t("reportFeed.row.changedTo", { state: stateWord(state, ui) });
+export function historyRecordHeading({ changed, title, body, kind }: {
+  changed?: TaskState; title: () => string; body: string | null; kind: string;
+}, t: TFunction<"reader">, ui: TFunction<"ui">): string {
+  if (changed) return t("reportFeed.row.changedTo", { state: stateWord(changed, ui) });
+  return title() || firstReportLine(body ?? "") || kind;
+}
 
 /** Model identities for the agents named in this History feed. */
 export const AgentNames = createContext<readonly ModelName[]>([]);

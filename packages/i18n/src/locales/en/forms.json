@@ -83,7 +83,7 @@
     "chooseAgain": "The task has changed. Choose its state again",
     "heading": "Change the state of {{id}}",
     "memo": "Note for History (optional)",
-    "memoHint": "Add details or images in Markdown",
+    "memoHint": "Reason or note (Markdown supported)",
     "restoreChoice": "Remove hold (state: {{state}})",
     "statePick": "Change state",
     "statePickHint": "Change the state of {{id}}",

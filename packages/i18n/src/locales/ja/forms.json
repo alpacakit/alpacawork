@@ -83,7 +83,7 @@
     "chooseAgain": "状態が変わりました。選び直してください",
     "heading": "{{id}} の状態を変更",
     "memo": "履歴に残すメモ（任意）",
-    "memoHint": "詳しい内容や画像を Markdown で",
+    "memoHint": "理由やひとこと（Markdown が使えます）",
     "restoreChoice": "保留を解除（状態: {{state}}）",
     "statePick": "状態を変更",
     "statePickHint": "{{id}}の状態を変更",

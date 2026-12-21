@@ -82,8 +82,8 @@
   "reportForm": {
     "chooseAgain": "La tarea cambió. Elige su estado de nuevo",
     "heading": "Cambiar el estado de {{id}}",
-    "memo": "Nota para el historial (opcional)",
-    "memoHint": "Añade detalles o imágenes en Markdown",
+    "memo": "Nota para el Historial (opcional)",
+    "memoHint": "Motivo o nota (admite Markdown)",
     "restoreChoice": "Quitar la pausa (estado: {{state}})",
     "statePick": "Cambiar estado",
     "statePickHint": "Cambiar el estado de {{id}}",
