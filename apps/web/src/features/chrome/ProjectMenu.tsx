@@ -15,12 +15,11 @@ import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import { projectDialogSurface } from "@/features/panels/lazy";
 import { usePreloadWhenOpen, preloadOnIntent } from "@/lib/lazy-surface";
-import { useWidthBucket } from "@/lib/element-width";
 import { cn } from "@/lib/utils";
 import { inboxTip } from "@/features/inbox/ui/tooltip";
 import { UpdateMark } from "@/features/update/UpdateView";
 import { moveMenuFocus } from "./menu-move";
-import { projectHeaderRegion, resolveProjectHeaderDisplay } from "./project-header-display";
+import type { ProjectHeaderKind, ProjectHeaderStage } from "./project-header-display";
 
 /** The name of what the list shows: the project in view, else every project (the only one's name while there is one). */
 export function useViewName(): string | null {
@@ -95,25 +94,19 @@ export function useProjectShortcuts() {
  * then has no ▾.
  */
 const PROJECT_MENU_SURFACES = [projectDialogSurface] as const;
-const COMPACT_LABEL = "text-sm";
-const identityWidth = (width: number) => width;
+export const PROJECT_COMPACT_LABEL_CLASS = "text-sm";
 
-export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
-  className?: string;
-  onOpen?: () => void;
-  menuOpen?: boolean;
-  triggerRef?: React.RefObject<HTMLButtonElement | null>;
-}) {
+export interface ProjectHeaderDisplay {
+  stage: ProjectHeaderStage;
+  label: string | null;
+}
+
+/** Shared project header label state read by both `ListHeader` (for layout measurement) and `ProjectMenu`. */
+export function useProjectHeaderData() {
   const { t } = useTranslation("chrome");
-  const name = useViewName();
+  const name = useViewName() ?? "";
   const projects = useProjects();
   const project = useViewStore((state) => state.project);
-  const [open, setOpen] = useState(false);
-  usePreloadWhenOpen(open, PROJECT_MENU_SURFACES);
-  // The phone's menu icon carries the dot; the menu assigns unread counts to their projects.
-  const elsewhere = useUnreadWaitingElsewhere();
-  const ownTrigger = useRef<HTMLButtonElement>(null);
-  const trigger = triggerRef ?? ownTrigger;
   const marks = useProjectMarks();
   const activeProject = project !== null
     ? projects.find(({ id }) => id === project) ?? null
@@ -121,56 +114,51 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
   const activeMark = activeProject
     ? (marks.get(activeProject.id) ?? { name: activeProject.title, color: activeProject.color })
     : (project !== null ? marks.get(project) : undefined);
-  const kind = activeProject || project !== null ? "single" : "all";
-  const short = kind === "all" ? t("projects.allShort") : activeProject?.alias;
-  const heading = useRef<HTMLHeadingElement>(null);
-  const textRoom = useRef<HTMLSpanElement>(null);
-  const fullLabel = useRef<HTMLSpanElement>(null);
-  const shortLabel = useRef<HTMLSpanElement>(null);
-  const fullWidth = useWidthBucket(fullLabel, identityWidth, { initialWidth: Infinity, ignoreZero: true });
-  const shortWidth = useWidthBucket(shortLabel, identityWidth, {
-    active: Boolean(short),
-    initialWidth: Infinity,
-    ignoreZero: true,
-  });
-  const region = useWidthBucket(heading, projectHeaderRegion, { ignoreZero: true });
-  const display = useWidthBucket(
-    textRoom,
-    width => resolveProjectHeaderDisplay(width,
-      { label: name ?? "", width: fullWidth },
-      short ? { label: short, width: shortWidth } : undefined,
-      { kind, region }),
-    { equal: (a, b) => a.stage === b.stage && a.label === b.label },
-  );
-  const showAllMark = kind === "all" && (!onOpen || display.stage === 3);
-  const markSize = display.stage === 3 ? 24 : 20;
+  const kind: ProjectHeaderKind = activeProject || project !== null ? "single" : "all";
+  const shortLabel = kind === "all" ? t("projects.allShort") : activeProject?.alias?.trim() || undefined;
+  return { name, kind, shortLabel, activeProject, activeMark };
+}
+
+export function ProjectMenu({ className, onOpen, menuOpen, triggerRef, display }: {
+  className?: string;
+  onOpen?: () => void;
+  menuOpen?: boolean;
+  triggerRef?: React.RefObject<HTMLButtonElement | null>;
+  display?: ProjectHeaderDisplay;
+}) {
+  const { t } = useTranslation("chrome");
+  const { name, kind, activeProject, activeMark } = useProjectHeaderData();
+  const [open, setOpen] = useState(false);
+  usePreloadWhenOpen(open, PROJECT_MENU_SURFACES);
+  // The phone's menu icon carries the dot; the menu assigns unread counts to their projects.
+  const elsewhere = useUnreadWaitingElsewhere();
+  const ownTrigger = useRef<HTMLButtonElement>(null);
+  const trigger = triggerRef ?? ownTrigger;
+  const resolved: ProjectHeaderDisplay = display ?? { stage: 1, label: name || null };
+  const showAllMark = kind === "all" && (!onOpen || resolved.stage === 3);
+  const markSize = resolved.stage === 3 ? 24 : 20;
   const desktopTip = !onOpen
     ? activeProject
       ? `${activeProject.title} (${activeProject.id})`
-      : (display.label !== name ? name : undefined)
+      : (resolved.label !== name ? name : undefined)
     : undefined;
   return <>
     <h1
-      ref={heading}
       data-project-heading
       data-project-marked={kind === "single" || !onOpen || undefined}
       className={cn("relative min-w-0", className)}
-      title={name ?? undefined}
+      title={name || undefined}
     >
-      <span ref={textRoom} data-project-text-room aria-hidden="true" className="invisible pointer-events-none absolute top-0 h-0 overflow-clip">
-        <span ref={fullLabel} data-project-measure={name} />
-        {short && <span ref={shortLabel} data-project-measure={short} className={COMPACT_LABEL} />}
-      </span>
       <button
         ref={trigger}
         type="button"
         data-project-trigger=""
         data-bar-menu-trigger={onOpen ? "" : undefined}
         data-guide-part={onOpen ? "settings" : undefined}
-        data-project-stage={display.stage}
+        data-project-stage={resolved.stage}
         aria-haspopup={onOpen ? "dialog" : "menu"}
         aria-expanded={onOpen ? (menuOpen ?? false) : open}
-        aria-label={name ?? undefined}
+        aria-label={name || undefined}
         aria-description={onOpen && elsewhere ? t("projects.elsewhereUnread") : undefined}
         onClick={() => onOpen ? onOpen() : setOpen((value) => !value)}
         className="flex min-w-0 items-center text-left hover:bg-hover aria-expanded:bg-hover"
@@ -199,8 +187,8 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
             <Icon name="rows" className={markSize === 24 ? "size-3.5" : "size-3"} />
           </span>
         )}
-        {display.label !== null && (
-          <span dir="auto" className={cn("min-w-0 cap-truncate", display.stage === 2 && COMPACT_LABEL)}>{display.label}</span>
+        {resolved.label !== null && (
+          <span dir="auto" className={cn("min-w-0 cap-truncate", resolved.stage === 2 && PROJECT_COMPACT_LABEL_CLASS)}>{resolved.label}</span>
         )}
         {!onOpen && <Icon name="down" className="size-(--project-chevron-size) flex-none text-muted" />}
       </button>

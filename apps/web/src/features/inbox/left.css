@@ -277,7 +277,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
 /* Frameless quiet history navigation: no outer box, no center divider, whitespace grouping only. */
 [data-history-buttons] {
   --history-target: var(--inbox-history-target, 28px);
-  --history-block: var(--history-target);
+  --history-block: var(--inbox-ctrl-h);
   gap: var(--inbox-sp-0);
 }
 [data-history-buttons] > button {
@@ -315,77 +315,83 @@ html[data-page-inbox-chat-held] [data-inbox] {
 :dir(rtl) [data-history-buttons] svg { transform: scaleX(-1); }
 
 :is([data-inbox-left-head], [data-inbox-search]) {
-  --inbox-project-pad: 6px;
-  --inbox-header-gap: var(--inbox-sp-2);
+  --inbox-project-pad: 4px;
+  --inbox-header-gap: 6px;
   --project-gap: 4px;
   --project-menu-sep: 6px;
   --project-chevron-size: 0.875rem;
   --project-menu-size: 18px;
+  --usage-ring-size: 24px;
+  --inbox-history-target: 28px;
   gap: var(--inbox-header-gap);
 }
 [data-inbox-header-status] {
-  gap: calc(var(--inbox-header-gap) / 2);
+  gap: var(--inbox-sp-1);
 }
 [data-inbox-header-status]:empty {
   display: none;
 }
-/* Shared header width allocation: the project heading (or search field) gives up width first, while the operations
-   beside it keep their sizes. Only the limits control shrinks, and only its stopped time, down to its rings. */
+/* Single-row header layout: `resolveHeaderLayout` owns progressive folding, stopped-limit wording, and project stages,
+   so the CSS keeps fixed comfortable control sizes and never wraps `[data-inbox-left-head]`. */
+[data-inbox-left-head] {
+  flex-wrap: nowrap;
+}
 [data-inbox-left-head] > [data-project-heading] {
-  --project-heading-min: calc(24px + var(--project-gap) + var(--project-chevron-size) + var(--inbox-project-pad));
-  min-inline-size: var(--project-heading-min);
+  flex: 1 1 0%;
+  min-inline-size: calc(24px + var(--project-gap) + var(--project-chevron-size) + var(--inbox-project-pad));
 }
 [data-inbox="sheet"] [data-inbox-left-head] > [data-project-heading] {
-  --project-heading-min: calc(var(--project-menu-size) + var(--project-menu-sep) + var(--project-gap) + 24px + var(--inbox-project-pad));
-  min-inline-size: var(--project-heading-min);
+  min-inline-size: calc(var(--project-menu-size) + var(--project-menu-sep) + var(--project-gap) + 24px + var(--inbox-project-pad));
 }
 [data-inbox-header-actions] {
   display: flex;
-  flex: 0 0 auto;
-  min-inline-size: 0;
-  max-inline-size: 100%;
+  flex: none;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--inbox-header-gap);
+  margin-inline-start: auto;
 }
 [data-inbox-header-trailing] {
   display: flex;
   flex: none;
   align-items: center;
-  gap: var(--inbox-header-gap);
+  gap: var(--inbox-sp-1);
 }
-:is([data-inbox-left-head], [data-inbox-search]) :is([data-inbox-header-status], [data-limits-trigger]) {
-  flex: 0 1 auto;
-  min-inline-size: 0;
+[data-inbox-header-status] :is([data-offline-mark], [data-limits-trigger]) {
+  flex: none;
+  height: var(--inbox-ctrl-h);
+  min-height: 0;
+  padding-block: 0;
 }
 [data-inbox-header-status] [data-offline-mark] {
-  flex: none;
+  --inbox-button-pad: 0px;
+  width: 28px;
 }
-[data-project-heading] {
-  --project-mark-room: 0px;
-  --project-disclosure-room: calc(var(--project-chevron-size) + var(--project-gap));
-  --project-dot-size: 6px;
+[data-inbox-header-status] [data-limits-trigger] {
+  --inbox-button-pad: var(--inbox-sp-1);
+  gap: var(--inbox-sp-1);
+}
+[data-inbox-header-status] [data-limits-trigger][data-limits-has-stopped] {
+  gap: 6px;
+  padding-inline-end: 10px;
+}
+/* Intrinsic text probes inherit exact heading typography inside the zero-footprint probe wrapper. */
+[data-header-probe="project-full"] {
   font-size: var(--inbox-fs-lead);
   line-height: var(--inbox-lh-lead);
   font-weight: var(--inbox-fw-strong);
   letter-spacing: 0;
 }
-[data-project-heading][data-project-marked] {
-  --project-mark-room: calc(20px + var(--project-gap));
+[data-header-probe="project-short"] {
+  font-weight: var(--inbox-fw-strong);
+  letter-spacing: 0;
 }
-[data-inbox="sheet"] [data-project-heading] {
-  --project-disclosure-room: calc(var(--project-menu-size) + var(--project-menu-sep) + var(--project-gap));
-}
-/* The text probe has the same room as the labelled trigger, even when the visible trigger is only a mark. */
-[data-project-text-room] {
-  inset-inline: 0 calc(var(--inbox-project-pad) + var(--project-mark-room) + var(--project-disclosure-room));
-}
-[data-project-measure] {
-  position: absolute;
-  inline-size: max-content;
-  white-space: nowrap;
-}
-[data-project-measure]::before {
-  content: attr(data-project-measure);
+[data-project-heading] {
+  --project-dot-size: 6px;
+  font-size: var(--inbox-fs-lead);
+  line-height: var(--inbox-lh-lead);
+  font-weight: var(--inbox-fw-strong);
+  letter-spacing: 0;
 }
 [data-inbox-left-head] [data-project-trigger] {
   height: var(--inbox-ctrl-h);
@@ -421,6 +427,15 @@ html[data-page-inbox-chat-held] [data-inbox] {
   margin: 0;
   gap: var(--inbox-sp-1);
 }
+[data-inbox] [data-header-overflow-trigger][data-active],
+[data-inbox] [data-header-overflow-trigger][data-active]:hover {
+  background: var(--inbox-tint);
+  color: var(--inbox-ink);
+}
+[data-inbox] [data-header-overflow-trigger][aria-expanded="true"]:not([data-active]) {
+  background: var(--inbox-hover);
+  color: var(--inbox-ink);
+}
 [data-inbox-view-count] {
   position: absolute;
   inset-block-start: calc(var(--inbox-sp-0) * -1);
@@ -448,13 +463,13 @@ html[data-page-inbox-chat-held] [data-inbox] {
   padding-inline: calc(var(--inbox-sp-1) - var(--inbox-hair));
 }
 
-/* Keep enough space to type. The controls wrap together when the field needs the full row. */
+/* Keep enough space to type. The controls wrap together onto a tidy second line only when search is expanded and narrow. */
 [data-inbox] [data-inbox-search] {
   flex-wrap: wrap;
   min-block-size: var(--inbox-bar-h);
   block-size: auto;
-  padding-block-start: var(--inbox-sp-0);
-  padding-block-end: calc(var(--inbox-sp-0) - var(--inbox-hair));
+  padding-block-start: calc((var(--inbox-bar-h) - var(--inbox-ctrl-h)) / 2);
+  padding-block-end: calc((var(--inbox-bar-h) - var(--inbox-ctrl-h)) / 2 - var(--inbox-hair));
   align-content: center;
   row-gap: var(--inbox-sp-1);
 }
@@ -462,6 +477,9 @@ html[data-page-inbox-chat-held] [data-inbox] {
   flex: 1 1 13rem;
   min-inline-size: min(13rem, 100%);
   gap: var(--inbox-header-gap);
+}
+[data-inbox-search-field] > label {
+  height: var(--inbox-ctrl-h);
 }
 [data-inbox-search] [data-inbox-header-actions] {
   display: flex;
@@ -484,6 +502,11 @@ html[data-page-inbox-chat-held] [data-inbox] {
 }
 [data-inbox-search] [data-search-input]::-webkit-search-cancel-button {
   appearance: none;
+}
+@container inbox-left-stage (max-width: 280px) {
+  [data-inbox-search] [data-search-shortcut] {
+    display: none;
+  }
 }
 
 /* ── The task list ──
@@ -723,64 +746,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-task-list] [data-inbox-stacked-row] [data-unread] {
   background: var(--changed);
 }
-/* The column's controls grow together, leaving the heading the rest of the row at every width. */
-[data-inbox-left-stage] :is([data-inbox-left-head], [data-inbox-search]) {
-  --inbox-ctrl-h: clamp(20px, calc(7cqi + 4px), 32px);
-  --inbox-header-gap: clamp(2px, calc(3.75cqi - 7px), 8px);
-  --usage-ring-size: clamp(18px, calc(3.75cqi + 9px), 24px);
-  --inbox-history-target: clamp(20px, calc(4cqi + 12px), 28px);
-}
-[data-inbox-left-stage] :is([data-inbox-left-head], [data-inbox-search]) [data-history-buttons] {
-  gap: calc(var(--inbox-header-gap) / 4);
-}
-[data-inbox-left-stage] [data-inbox-left-head] [data-inbox-views] {
-  gap: calc(var(--inbox-header-gap) / 2);
-}
-[data-inbox-left-stage] [data-inbox-header-status] {
-  --inbox-button-pad: clamp(2px, calc(2cqi - 2px), 6px);
-}
-[data-inbox-left-stage] [data-inbox-header-status] :is([data-offline-mark], [data-limits-trigger]) {
-  height: var(--inbox-ctrl-h);
-  padding-block: 0;
-}
-[data-inbox-left-stage] [data-inbox-header-status] [data-offline-mark] {
-  --inbox-button-pad: 0px;
-  width: var(--inbox-ctrl-h);
-}
-[data-inbox-left-stage] [data-inbox-header-status] [data-limits-trigger] {
-  --inbox-limits-gap: calc(var(--inbox-header-gap) * 0.75);
-  gap: var(--inbox-limits-gap);
-  /* The rings and their padding never shrink; only a stopped time gives way to the available room. */
-  min-inline-size: calc(
-    var(--limits-ring-count, 1) * var(--usage-ring-size, 1.5rem)
-    + var(--limits-ring-count, 1) * var(--inbox-limits-gap)
-    - var(--inbox-limits-gap)
-    + 2 * var(--inbox-button-pad, 0px)
-  );
-}
-/* Single-row desktop header by default at every width: the project heading yields down to its mark first, and the
-   controls scale with the column. Only when active controls together exceed the narrow column's width does the action
-   group wrap cleanly onto a second line, keeping history aligned with its row while a single row stays at --inbox-bar-h. */
-[data-inbox-left] [data-inbox-left-head] {
-  flex-wrap: wrap;
-  height: auto;
-  min-block-size: var(--inbox-bar-h);
-  padding-block-start: var(--inbox-sp-0);
-  padding-block-end: calc(var(--inbox-sp-0) - var(--inbox-hair));
-  align-content: center;
-  row-gap: var(--inbox-sp-1);
-}
-[data-inbox-left] [data-inbox-left-head] > [data-project-heading] {
-  flex: 1 1 var(--project-heading-min);
-}
-[data-inbox-left] [data-inbox-left-head] > [data-inbox-header-actions] {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  row-gap: var(--inbox-sp-1);
-  margin-inline-start: auto;
-}
-
-/* The phone frame lays the same controls over the list in a 48px bar with a unified left anchor. */
+/* The phone frame lays the same controls over the list in a 48px single-row bar with fixed comfortable touch sizes. */
 [data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search], [data-inbox-task-list], [data-inbox-list-skeleton]) {
   --spacing-list-mark: var(--inbox-list-mark);
   --spacing-list-lead: var(--inbox-list-lead);
@@ -789,13 +755,26 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) {
   --inbox-bar-h: 48px;
   --inbox-ctrl-h: 40px;
-  --inbox-header-gap: clamp(4px, calc(6vw - 15px), 8px);
-  padding-inline: clamp(10px, calc(3vw + 0.4px), var(--inbox-gutter));
+  --inbox-header-gap: 6px;
+  --inbox-project-pad: 6px;
+  --project-gap: 4px;
+  --project-menu-sep: 6px;
+  padding-inline: var(--inbox-gutter);
+}
+[data-inbox="sheet"] [data-inbox-header-actions] {
+  gap: var(--inbox-sp-1);
 }
 [data-inbox="sheet"] [data-inbox-search] input {
   font-size: 16px;
 }
-[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) :is([data-limits-trigger], [data-offline-mark]) {
+[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) [data-offline-mark] {
+  width: 36px;
+  min-width: 36px;
+  height: var(--inbox-ctrl-h);
+  padding-inline: 0;
+  margin-inline: 0;
+}
+[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) [data-limits-trigger] {
   min-width: 36px;
   height: var(--inbox-ctrl-h);
   margin-inline: 0;

@@ -20,8 +20,10 @@ export function dismissSearch(scope?: string, { restoreFocus = false }: { restor
   else if (isSearchShown(view)) view.toggleSearch();
   if (restoreFocus) {
     requestAnimationFrame(() => {
-      // Desktop returns focus to the bar's search button; on a phone, where search lives in the menu, focus lands on ☰.
-      const opener = findVisible("[data-search-toggle]") ?? findVisible("[data-bar-menu-trigger]");
+      // Desktop returns focus to the bar's search button (or overflow menu when narrow); on a phone, focus lands on ☰.
+      const opener = findVisible("[data-search-toggle]")
+        ?? findVisible("[data-header-overflow-trigger]")
+        ?? findVisible("[data-bar-menu-trigger]");
       opener?.focus();
     });
   }

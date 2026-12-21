@@ -121,7 +121,7 @@ test("limits show the full account and update time, without the stack's model, o
   }
 });
 
-test("history and two limit rings fit beside the project switcher in a narrow desktop column", async ({ page, runtime }) => {
+test("history, two limit rings, and progressive overflow stay on a single desktop row across widths", async ({ page, runtime }) => {
   const agents: AgentLimits[] = (["opencode", "claude"] as const).map(adapter => ({
     adapter, state: "ok", account: null, failedAt: null, observedAt: SAMPLE_NOW,
     windows: [{ kind: "weekly", minutes: 10_080, model: null, usedPercent: 30, resetsAt: null }],
@@ -132,6 +132,7 @@ test("history and two limit rings fit beside the project switcher in a narrow de
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(runtime.origin);
   const header = page.locator("[data-inbox-left-head]");
+  const overflowTrigger = header.locator("[data-header-overflow-trigger]");
   const setWidth = (width: number) => page.locator("main#main").evaluate((main, width) => main.style.setProperty("--inbox-left-w", `${width}px`), width);
   const expectFits = (label: string, selector?: string) =>
     expect.poll(() => headerProblems(page, selector), { message: label }).toEqual([]);
@@ -151,22 +152,61 @@ test("history and two limit rings fit beside the project switcher in a narrow de
     await expectFits(`single-row left column at ${width}px with two limit rings`);
     await expectSingleRow(`single-row height and alignment at ${width}px`);
   }
+
+  // Wide shows all controls inline; narrow folds secondary controls into the overflow menu without duplicates.
+  await setWidth(520);
+  await expect(overflowTrigger).toHaveCount(0);
+  await expect(header.locator('[data-face="analysis"]')).toBeVisible();
+  await setWidth(360);
+  await expect(overflowTrigger).toBeVisible();
+  await expect(header.locator('[data-face="inbox"]')).toBeVisible();
+  await expect(header.locator('[data-face="analysis"]')).toHaveCount(0);
+  await overflowTrigger.click();
+  const overflowMenu = page.locator("[data-header-overflow-menu]");
+  await expect(overflowMenu).toBeVisible();
+  await expect(overflowMenu.locator('[data-header-overflow-face="analysis"]')).toBeVisible();
+  await expect(overflowMenu.locator("[data-header-overflow-search]")).toHaveCount(0);
+  await overflowMenu.locator('[data-header-overflow-face="analysis"]').click();
+  await expect(overflowMenu).toHaveCount(0);
+  await expect(overflowTrigger).toHaveAttribute("data-active", "true");
+  await header.locator('[data-face="inbox"]').click();
+
   await page.locator("[data-inbox-open-other]").click();
+  await setWidth(520);
   await expect(header.locator("[data-history-back]")).toBeEnabled();
 
-  for (const width of [520, 300, 240]) {
+  for (const width of [520, 360, 300, 240]) {
     await setWidth(width);
-    await expectFits(`left column at ${width}px with two limit rings`);
+    await expectFits(`left column at ${width}px with history and two limit rings`);
+    await expectSingleRow(`single-row height with history at ${width}px`);
   }
+
+  // At 240px with history + 2 rings, history folds into the overflow menu and remains operable.
+  await setWidth(240);
+  await expect(header.locator("[data-history-buttons]")).toHaveCount(0);
+  await overflowTrigger.click();
+  await expect(overflowMenu.locator("[data-header-overflow-back]")).toBeEnabled();
+  await expect(overflowMenu.locator("[data-header-overflow-search]")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(overflowMenu).toHaveCount(0);
+
   await page.context().setOffline(true);
   await expect(header.locator("[data-offline-mark]")).toBeVisible();
-  for (const width of [520, 300, 240]) {
+  for (const width of [520, 360, 300, 240]) {
     await setWidth(width);
     await expectFits(`left column at ${width}px offline with two limit rings`);
+    await expectSingleRow(`single-row height offline at ${width}px`);
   }
   for (const width of [520, 300, 240]) {
     await setWidth(width);
-    await page.locator("[data-search-toggle]").click();
+    if (width === 520) {
+      await expect(header).toHaveAttribute("data-header-mode", "full");
+      await header.locator("[data-search-toggle]").click();
+    } else {
+      await expect(overflowTrigger).toBeVisible();
+      await overflowTrigger.click();
+      await overflowMenu.locator("[data-header-overflow-search]").click();
+    }
     const searchHeader = page.locator("[data-inbox-search]");
     await expect(searchHeader).toBeVisible();
     await expectFits(`search header at ${width}px offline with two limit rings`, "[data-inbox-search]");
@@ -176,11 +216,13 @@ test("history and two limit rings fit beside the project switcher in a narrow de
     expect(box!.width, `search input at ${width}px`).toBeGreaterThanOrEqual(120);
     await page.getByRole("search").getByRole("button", { name: "Close search" }).click();
     await expect(header).toBeVisible();
+    if (width === 520) await expect(header.locator("[data-search-toggle]")).toBeFocused();
+    else await expect(overflowTrigger).toBeFocused();
   }
   await page.context().setOffline(false);
 });
 
-test("with every agent stopped, the project switch, history and limit controls stay apart across narrow headers", async ({ page, runtime, browser }) => {
+test("with every agent stopped, the header stays single-row across desktop and phone widths and exposes full reset details", async ({ page, runtime, browser }) => {
   const limits = (): { agents: AgentLimits[]; stack: { adapter: AgentLimits["adapter"]; model: string | null }[] } => {
     const agents = (["opencode", "claude"] as const).map((adapter, at) => ({
       adapter, state: "ok" as const, account: null, failedAt: null, observedAt: SAMPLE_NOW,
@@ -192,14 +234,24 @@ test("with every agent stopped, the project switch, history and limit controls s
   const useStoppedLimits = (target: Page) => target.route("**/api/limits*", route => route.fulfill({ json: limits() }));
   const expectHeaderFits = (target: Page, label: string, selector = "[data-inbox-left-head]") =>
     expect.poll(() => headerProblems(target, selector), { message: label }).toEqual([]);
-  const expectStoppedReading = async (target: Page, label: string, withTime: boolean) => {
+  const expectSingleRow = (target: Page, label: string, selector = "[data-inbox-left-head]") =>
+    expect.poll(() => target.locator(selector).evaluate(head => {
+      const barH = parseFloat(getComputedStyle(head).getPropertyValue("--inbox-bar-h"));
+      const height = head.getBoundingClientRect().height;
+      const centers = [...head.querySelectorAll<HTMLElement>("button")]
+        .filter(button => button.getClientRects().length)
+        .map(button => { const box = button.getBoundingClientRect(); return (box.top + box.bottom) / 2; });
+      const spread = centers.length ? Math.max(...centers) - Math.min(...centers) : 0;
+      return height <= barH + 0.5 && spread <= 2;
+    }), { message: label }).toBe(true);
+  const expectStoppedWholeIfShown = async (target: Page, label: string) => {
     const stopped = target.locator("[data-limits-stopped]");
-    const reading = withTime ? /\d{1,2}\/\d{1,2}.*\d{1,2}:\d{2}/ : /\d{1,2}\/\d{1,2}/;
+    if (!(await stopped.count())) return;
     await expect.poll(() => stopped.evaluate(element => ({
       text: element.textContent ?? "",
       whole: element.scrollWidth <= element.clientWidth + 0.5
         && element.getBoundingClientRect().right <= element.closest("[data-limits-trigger]")!.getBoundingClientRect().right + 0.5,
-    })), { message: label }).toMatchObject({ whole: true, text: expect.stringMatching(reading) });
+    })), { message: label }).toMatchObject({ whole: true, text: expect.stringMatching(/\d{1,2}\/\d{1,2}/) });
     await expect(stopped, label).not.toContainText("…");
   };
 
@@ -209,24 +261,20 @@ test("with every agent stopped, the project switch, history and limit controls s
   const header = page.locator("[data-inbox-left-head]");
   const trigger = page.locator("header [data-limits-trigger]");
   await expect(trigger).toHaveAttribute("aria-label", /Stopped until /);
-  for (const width of [520, 300, 240]) {
+  for (const width of [520, 360, 300, 240]) {
     await page.locator("main#main").evaluate((main, width) => main.style.setProperty("--inbox-left-w", `${width}px`), width);
     await expectHeaderFits(page, `desktop stopped without history, left ${width}px`);
+    await expectSingleRow(page, `desktop stopped single-row without history, left ${width}px`);
+    await expectStoppedWholeIfShown(page, `desktop stopped without history, left ${width}px`);
   }
   await page.locator("[data-inbox-open-other]").click();
+  await page.locator("main#main").evaluate((main) => main.style.setProperty("--inbox-left-w", "520px"));
   await expect(header.locator("[data-history-back]")).toBeEnabled();
-  for (const width of [520, 300, 240]) {
+  for (const width of [520, 360, 300, 240]) {
     await page.locator("main#main").evaluate((main, width) => main.style.setProperty("--inbox-left-w", `${width}px`), width);
     await expectHeaderFits(page, `desktop stopped with history, left ${width}px`);
-    await expectStoppedReading(page, `desktop stopped with history, left ${width}px`, width <= 300);
-    await expect.poll(() => header.evaluate(element => {
-      const buttons = [...element.querySelectorAll<HTMLElement>("button")].filter(button => button.getClientRects().length);
-      const center = (button: HTMLElement) => { const box = button.getBoundingClientRect(); return (box.top + box.bottom) / 2; };
-      const back = element.querySelector<HTMLElement>("[data-history-back]");
-      if (!back) return true;
-      const backY = center(back);
-      return buttons.some(button => button !== back && !button.closest("[data-history-buttons]") && Math.abs(center(button) - backY) <= 2);
-    }), { message: `history stays aligned with its row when stopped at ${width}px` }).toBe(true);
+    await expectSingleRow(page, `desktop stopped single-row with history, left ${width}px`);
+    await expectStoppedWholeIfShown(page, `desktop stopped with history, left ${width}px`);
   }
   await expect(trigger).toHaveAttribute("aria-label", /Stopped until /);
   await trigger.click();
@@ -238,10 +286,11 @@ test("with every agent stopped, the project switch, history and limit controls s
   await expect(dialog).toHaveCount(0);
   await page.context().setOffline(true);
   await expect(page.locator("[data-inbox-left-head] [data-offline-mark]")).toBeVisible();
-  for (const width of [520, 300, 240]) {
+  for (const width of [520, 360, 300, 240]) {
     await page.locator("main#main").evaluate((main, width) => main.style.setProperty("--inbox-left-w", `${width}px`), width);
     await expectHeaderFits(page, `desktop stopped offline with history, left ${width}px`);
-    await expectStoppedReading(page, `desktop stopped offline with history, left ${width}px`, width <= 300);
+    await expectSingleRow(page, `desktop stopped offline single-row with history, left ${width}px`);
+    await expectStoppedWholeIfShown(page, `desktop stopped offline with history, left ${width}px`);
   }
   await page.context().setOffline(false);
 
@@ -255,13 +304,16 @@ test("with every agent stopped, the project switch, history and limit controls s
     for (const width of [390, 320]) {
       await phone.setViewportSize({ width, height: 900 });
       await expectHeaderFits(phone, `phone stopped without history, ${width}px`);
+      await expectSingleRow(phone, `phone stopped single-row without history, ${width}px`);
+      await expectStoppedWholeIfShown(phone, `phone stopped without history, ${width}px`);
     }
     await phone.locator("[data-inbox-open-other]").click();
     await expect(phone.locator("[data-history-back]")).toBeEnabled();
     for (const width of [390, 320]) {
       await phone.setViewportSize({ width, height: 900 });
       await expectHeaderFits(phone, `phone stopped with history, ${width}px`);
-      await expectStoppedReading(phone, `phone stopped with history, ${width}px`, false);
+      await expectSingleRow(phone, `phone stopped single-row with history, ${width}px`);
+      await expectStoppedWholeIfShown(phone, `phone stopped with history, ${width}px`);
     }
     await expect(phone.locator("header [data-limits-trigger]")).toHaveAttribute("aria-label", /Stopped until /);
     await phone.locator("[data-list-scroll]").first().evaluate(element => { element.scrollTop = 0; element.dispatchEvent(new Event("scroll")); });

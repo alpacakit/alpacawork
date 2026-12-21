@@ -500,6 +500,7 @@
     "otherHeading": "Other tasks",
     "searchOpen": "Search",
     "searchClose": "Close search",
+    "moreActions": "More actions",
     "right": {
       "ok": "OK {{n}}",
       "ng": "NG {{n}}"

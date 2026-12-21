@@ -487,6 +487,7 @@
     "otherHeading": "その他のタスク",
     "searchOpen": "検索",
     "searchClose": "検索を閉じる",
+    "moreActions": "その他の操作",
     "right": {
       "ok": "OK {{n}}",
       "ng": "NG {{n}}"

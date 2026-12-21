@@ -142,9 +142,13 @@ export function stoppedWords(window: LimitWindow, now: number, locale: string, t
     { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }).format(at) });
 }
 
-/** The first stopped wording that fits the room the header has for it, or null when even the word does not fit. */
-export function resolveStoppedForm(room: number, widths: Readonly<Record<StoppedForm, number>>): StoppedForm | null {
-  return STOPPED_FORMS.find(form => widths[form] <= room + 0.1) ?? null;
+/** The first stopped wording in `forms` that fits the room the header has for it, or null when none fits. */
+export function resolveStoppedForm(
+  room: number,
+  widths: Readonly<Record<StoppedForm, number>>,
+  forms: readonly StoppedForm[] = STOPPED_FORMS,
+): StoppedForm | null {
+  return forms.find(form => Number.isFinite(widths[form]) && widths[form] <= room + 0.1) ?? null;
 }
 
 /** When the menu's figures were read: the oldest of the agents whose latest read worked. One whose latest read failed

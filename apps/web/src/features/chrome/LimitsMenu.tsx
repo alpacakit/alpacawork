@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -10,110 +10,33 @@ import { notify } from "@/lib/notify";
 import { Popup } from "@/components/ui/popup";
 import { useFrameSelector } from "@/data/workspace-store";
 import { resources } from "@/data/resources";
-import { barLimit, barLimits, type BarLimit, besideModelWindow, limitsReadAt, limitTone, readWords, resetWords, resolveStoppedForm, staleWords, STOPPED_FORMS, stoppedWords, type StoppedForm, windowLabel } from "@/domain/limits";
+import { barLimit, barLimits, type BarLimit, besideModelWindow, limitsReadAt, limitTone, readWords, resetWords, staleWords, STOPPED_FORMS, stoppedWords, type StoppedForm, windowLabel } from "@/domain/limits";
 import { AGENT_NAMES } from "@/domain/agent-names";
 import { useNow } from "@/state/clock";
 import { openSettings } from "@/state/dialog-store";
 import { cn } from "@/lib/utils";
 import { TONE_FILL, TONE_TEXT, UsageRing, percentText } from "@/components/ui/usage-ring";
-import { contentWidth, useWidthBucket } from "@/lib/element-width";
-import { projectHeaderLabelMin } from "./project-header-display";
 
 /* Hallmark · component: plan limits in the bar · genre: modern-minimal · theme: the app's own tokens (working, warn, error, line) */
 
-const identityWidth = (width: number) => width;
-const px = (value: string) => { const size = parseFloat(value); return Number.isFinite(size) ? size : 0; };
-const drawn = (element: Element | null): element is HTMLElement => !!element && element.getClientRects().length > 0;
-interface StoppedCandidate {
-  room: number;
-  requireClock: boolean;
-}
-interface StoppedRooms {
-  /** Candidate widths in order of layout compactness: one row with a heading label, one row with mark only,
-   *  and — when the header allows wrapping — a wrapped row beside trailing buttons, then its own wrapped row. */
-  candidates: readonly StoppedCandidate[];
-}
-const ROOMLESS: StoppedRooms = { candidates: [{ room: Infinity, requireClock: false }] };
-
-/** The width the header has for the stopped words, with every other control at its own size. Single-row layouts
- *  share the row with the project heading first; when a wrapping desktop header cannot fit any reset time on one row,
- *  it tries the wrapped action row beside trailing controls before claiming a row of its own. */
-function stoppedRoom(trigger: HTMLButtonElement): StoppedRooms {
-  const header = trigger.closest<HTMLElement>("[data-inbox-left-head]");
-  if (!header || !(header.getBoundingClientRect().width > 0)) return ROOMLESS;
-  const triggerStyle = getComputedStyle(trigger);
-  const stopped = trigger.querySelector<HTMLElement>("[data-limits-stopped]");
-  const parts = [...trigger.children].filter((child): child is HTMLElement =>
-    child !== stopped && child instanceof HTMLElement && getComputedStyle(child).position !== "absolute" && drawn(child));
-  const triggerGap = px(triggerStyle.columnGap);
-  const chrome = px(triggerStyle.paddingLeft) + px(triggerStyle.paddingRight)
-    + parts.reduce((sum, part) => sum + part.getBoundingClientRect().width, 0) + triggerGap * parts.length;
-  const history = header.querySelector<HTMLElement>("[data-history-buttons]");
-  const offline = header.querySelector<HTMLElement>("[data-offline-mark]");
-  const historyWidth = drawn(history) ? history.getBoundingClientRect().width : 0;
-  const offlineWidth = drawn(offline) ? offline.getBoundingClientRect().width : 0;
-  const headerStyle = getComputedStyle(header);
-  const heading = header.querySelector<HTMLElement>("[data-project-heading]");
-  const headingFloor = heading ? px(getComputedStyle(heading).minInlineSize) || heading.getBoundingClientRect().width : 0;
-  const trailing = header.querySelector<HTMLElement>("[data-inbox-header-trailing]");
-  const trailingItems = trailing ? [...trailing.children].filter((child): child is HTMLElement => drawn(child)) : [];
-  const trailingWidth = trailingItems.reduce((sum, item) => sum + item.getBoundingClientRect().width, 0);
-  const gap = px(headerStyle.columnGap);
-  const count = 2 + (historyWidth > 0 ? 1 : 0) + (offlineWidth > 0 ? 1 : 0) + trailingItems.length;
-  const gaps = gap * (count - 1) - (offlineWidth > 0 ? gap / 2 : 0);
-  const headerWidth = contentWidth(header);
-  const full = headerWidth - headingFloor - historyWidth - offlineWidth - trailingWidth - chrome - gaps;
-  const preferred = full - (projectHeaderLabelMin(headingFloor) - headingFloor);
-  if (headerStyle.flexWrap !== "wrap") {
-    return { candidates: [{ room: preferred, requireClock: false }, { room: full, requireClock: false }] };
-  }
-  const actions = header.querySelector<HTMLElement>("[data-inbox-header-actions]");
-  const status = trigger.closest<HTMLElement>("[data-inbox-header-status]");
-  const actionGap = actions ? px(getComputedStyle(actions).columnGap) : gap;
-  const statusGap = status ? px(getComputedStyle(status).columnGap) : gap / 2;
-  const ownGaps = (historyWidth > 0 ? actionGap : 0) + (offlineWidth > 0 ? statusGap : 0);
-  const wrappedOwn = headerWidth - historyWidth - offlineWidth - chrome - ownGaps;
-  const trailingGaps = trailingItems.length > 0 ? actionGap + gap * (trailingItems.length - 1) : 0;
-  const wrappedRow = wrappedOwn - trailingWidth - trailingGaps;
-  return {
-    candidates: [
-      { room: preferred, requireClock: false },
-      { room: full, requireClock: false },
-      { room: wrappedRow, requireClock: true },
-      { room: wrappedOwn, requireClock: true },
-    ],
-  };
-}
-
-/** Follows the header's layout, so a changed width, history or connection state picks a wording that still fits. */
-function useStoppedRoom(trigger: RefObject<HTMLButtonElement | null>, active: boolean): StoppedRooms {
-  const [room, setRoom] = useState(ROOMLESS);
-  useLayoutEffect(() => {
-    if (!active) return;
-    const element = trigger.current;
-    if (!element) return;
-    const measure = () => {
-      const next = stoppedRoom(element);
-      setRoom(current => next.candidates.length === current.candidates.length
-        && next.candidates.every((candidate, index) => {
-          const prev = current.candidates[index]!;
-          return candidate.requireClock === prev.requireClock
-            && (candidate.room === prev.room || Math.abs(candidate.room - prev.room) < 0.25);
-        })
-        ? current : next);
-    };
-    measure();
-    const header = element.closest<HTMLElement>("[data-inbox-left-head]");
-    if (!header || typeof ResizeObserver === "undefined" || typeof MutationObserver === "undefined") return;
-    const resized = new ResizeObserver(measure);
-    const watched = new Set<Element>([header, element]);
-    for (const node of header.querySelectorAll("[data-project-heading], [data-history-buttons], [data-offline-mark], [data-inbox-header-trailing], [data-search-toggle], [data-inbox-views]")) watched.add(node);
-    for (const node of watched) resized.observe(node);
-    const changed = new MutationObserver(measure);
-    changed.observe(header, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "data-project-marked"] });
-    return () => { resized.disconnect(); changed.disconnect(); };
-  });
-  return room;
+/** Shared bar-limits query and derived display state read by `ListHeader` (for layout) and `LimitsMenu`. */
+export function useBarLimitsData() {
+  const { t, i18n } = useTranslation("chrome");
+  // The bar is drawn before the first index: the limits are read once it names the workspace.
+  const root = useFrameSelector(data => data?.info.root ?? null);
+  const limits = useQuery({ ...resources.agentLimits(root ?? ""), enabled: !!root });
+  useNow();
+  const now = Date.now();
+  const data = limits.data ?? null;
+  const agents = data?.agents ?? [];
+  const shown = data ? barLimit(data, now) : null;
+  const stopped = shown?.kind === "stopped" ? shown.window : null;
+  const bar = data && shown ? (stopped ? [shown] : barLimits(data, now)) : [];
+  const stoppedLabels = stopped
+    ? Object.fromEntries(STOPPED_FORMS.map(form =>
+      [form, stoppedWords(stopped, now, i18n.language, t, form)])) as Record<StoppedForm, string>
+    : null;
+  return { data, agents, shown, bar, stopped, stoppedLabels, now };
 }
 
 /** A rounded label must not show 100% while the provider still reports room. */
@@ -212,74 +135,36 @@ function BarAgent({ limit }: { limit: BarLimit }) {
 
 /**
  * The bar's plan limits: up to two agents tasks run on (`barLimits`), each as a ring and its mark, with no names: the
- * marks say whose they are. While every agent is stopped, it shows only the one that works again first, and until when,
- * so the time reads as that agent's. The windows, percents and reset times are in the label and the menu.
- * A press opens every agent's windows with when each resets and the account each is signed in as. Nothing shows until
- * some agent's limits are known.
+ * marks say whose they are. While every agent is stopped, it shows only the one that works again first, with a reset
+ * time beside the ring only when the header layout Owner (`stoppedForm`) grants surplus room; otherwise the full time
+ * stays in `aria-label` and opens in the popup. Nothing shows until some agent's limits are known.
  */
-export function LimitsMenu() {
+export function LimitsMenu({ stoppedForm }: { stoppedForm?: StoppedForm | null }) {
   const { t, i18n } = useTranslation("chrome");
-  // The bar is drawn before the first index: the limits are read once it names the workspace.
-  const root = useFrameSelector(data => data?.info.root ?? null);
-  const limits = useQuery({ ...resources.agentLimits(root ?? ""), enabled: !!root });
+  const { data, agents, shown, bar, stoppedLabels, now } = useBarLimitsData();
   // A refresh asks every agent again now: no model is called, so it costs no tokens, only a second or two.
   const { refresh, refreshing } = useRefreshAgentLimits();
-  useNow();
-  const now = Date.now();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const agents = limits.data?.agents ?? [];
-  const shown = limits.data ? barLimit(limits.data, now) : null;
-  const stopped = shown?.kind === "stopped" ? shown.window : null;
-  const stoppedLabels = stopped ? Object.fromEntries(STOPPED_FORMS.map(form =>
-    [form, stoppedWords(stopped, now, i18n.language, t, form)])) as Record<StoppedForm, string> : null;
-  const probes = {
-    full: useRef<HTMLSpanElement>(null),
-    compact: useRef<HTMLSpanElement>(null),
-    short: useRef<HTMLSpanElement>(null),
-    brief: useRef<HTMLSpanElement>(null),
-    word: useRef<HTMLSpanElement>(null),
-  };
-  const widths: Record<StoppedForm, number> = {
-    full: useWidthBucket(probes.full, identityWidth, { active: !!stopped, initialWidth: Infinity, ignoreZero: true }),
-    compact: useWidthBucket(probes.compact, identityWidth, { active: !!stopped, initialWidth: Infinity, ignoreZero: true }),
-    short: useWidthBucket(probes.short, identityWidth, { active: !!stopped, initialWidth: Infinity, ignoreZero: true }),
-    brief: useWidthBucket(probes.brief, identityWidth, { active: !!stopped, initialWidth: Infinity, ignoreZero: true }),
-    word: useWidthBucket(probes.word, identityWidth, { active: !!stopped, initialWidth: Infinity, ignoreZero: true }),
-  };
-  const rooms = useStoppedRoom(trigger, !!stopped);
-  const fitForm = (room: number, requireClock: boolean): StoppedForm | null => {
-    const form = resolveStoppedForm(room, widths);
-    if (!form || form === "word") return null;
-    return requireClock && form === "brief" ? null : form;
-  };
-  // Prefer keeping one row (any dated wording); once wrapping is needed, keep the clock time on the wrapped row.
-  const stoppedForm: StoppedForm | null = stoppedLabels
-    ? rooms.candidates.map(candidate => fitForm(candidate.room, candidate.requireClock)).find(form => form !== null)
-      ?? resolveStoppedForm(rooms.candidates.at(-1)?.room ?? Infinity, widths)
-    : null;
-  const stoppedLabel = stoppedLabels && stoppedForm ? stoppedLabels[stoppedForm] : null;
-  if (!shown || !limits.data) return null;
+  if (!shown || !data) return null;
+  const resolvedForm = stoppedForm === undefined ? "full" : stoppedForm;
+  const stoppedLabel = stoppedLabels && resolvedForm ? stoppedLabels[resolvedForm] : null;
   // The menu marks the window the bar's agent of now shows, so its figure is found there.
   const shownWindow = "window" in shown ? shown.window : null;
-  const bar = stopped ? [shown] : barLimits(limits.data, now);
   const label = bar.map(limit => barWords(limit, AGENT_NAMES[limit.agent.adapter].short, now, i18n.language, t)).join("\n");
   const stackLabel = t("limits.openStack", { title: t("panels:agentSettings.aiStack.title") });
   const read = readWords(limitsReadAt(agents), now, t);
   const status = refreshing ? t("limits.refreshing") : read;
   return <>
     <Button ref={trigger} variant="ghost" size="bar" data-limits-trigger
+      data-limits-has-stopped={stoppedLabel ? "" : undefined}
       style={{ "--limits-ring-count": bar.length } as CSSProperties}
       aria-haspopup="dialog" aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen(value => !value)}
-      className={cn("relative w-auto min-w-0 gap-1.5 px-1.5 narrow:w-auto narrow:min-w-9", stopped && "pr-2.5")}>
+      className={cn("relative w-auto min-w-0 gap-1 px-1 narrow:w-auto narrow:min-w-9", stoppedLabel && "gap-1.5 pr-2.5")}>
       {/* Words end flush with their box, while a mark or a ring has air inside its own: a button ending in the time keeps
           a wider right edge, so the time does not sit against it. */}
       {bar.map(limit => <BarAgent key={limit.agent.adapter} limit={limit} />)}
       {stoppedLabel && <span data-limits-stopped className="shrink-0 whitespace-nowrap text-sm text-error">{stoppedLabel}</span>}
-      {/* Every wording is measured in the bar's own lettering, so the header can pick the fullest one that fits it. */}
-      {stoppedLabels && <span aria-hidden="true" className="pointer-events-none invisible absolute top-0 start-0 h-0 overflow-clip whitespace-nowrap text-sm">
-        {STOPPED_FORMS.map(form => <span key={form} ref={probes[form]} className="inline-block whitespace-nowrap">{stoppedLabels[form]}</span>)}
-      </span>}
     </Button>
     {/* The heading's line is as high as its button, so the box is shorter over it: the title stands as far from the top
         edge as from the side. The button's box is wider than its mark, so it is pulled out to end the mark where the
