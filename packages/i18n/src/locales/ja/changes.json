@@ -137,6 +137,16 @@
     "gitNote": "実ファイルの履歴と切り戻しは Git で管理されます。アプリの復元では Git コミットを変更しません。",
     "relatedTitle_other": "同じタスクの関連変更（{{count}}件）",
     "reason": "変更理由",
+    "systemReason": "システムが設定を更新しました",
+    "systemReasons": {
+      "consecutive_failures": "実行が連続で失敗したため停止",
+      "program_contract_changed": "自動化の実行仕様が変わったため停止",
+      "program_disabled": "自動化プログラムが停止を指定",
+      "ai_unavailable": "AI を利用できないため停止",
+      "builtin_install": "標準の自動化を追加",
+      "builtin_update": "標準の自動化を新版に更新",
+      "builtin_enable": "標準の自動化を有効化"
+    },
     "reasonEmpty": "変更理由の記録なし",
     "reasonRestricted": "閲覧制限のため変更理由を表示できません",
     "sameOperationTitle": "同じ操作で変更した履歴",

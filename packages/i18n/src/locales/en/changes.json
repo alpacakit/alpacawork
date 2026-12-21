@@ -141,6 +141,16 @@
     "relatedTitle_one": "{{count}} related change in the same task",
     "relatedTitle_other": "{{count}} related changes in the same task",
     "reason": "Change reason",
+    "systemReason": "The system updated this setting",
+    "systemReasons": {
+      "consecutive_failures": "Stopped after consecutive run failures",
+      "program_contract_changed": "Stopped because the automation contract changed",
+      "program_disabled": "The automation program requested a stop",
+      "ai_unavailable": "Stopped because AI was unavailable",
+      "builtin_install": "Added a built-in automation",
+      "builtin_update": "Updated a built-in automation to a new version",
+      "builtin_enable": "Enabled a built-in automation"
+    },
     "reasonEmpty": "No change reason recorded",
     "reasonRestricted": "Change reason hidden due to access restrictions",
     "sameOperationTitle": "Changed in the same operation",

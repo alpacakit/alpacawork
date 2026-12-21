@@ -91,7 +91,8 @@ export function useChangeHistoryDetail(seq: number | null, enabled: boolean) {
   return useQuery({
     queryKey: ["change-history-detail", root, seq] as const,
     enabled: Boolean(root) && enabled && seq !== null,
-    staleTime: 30_000,
+    staleTime: 0,
+    gcTime: 0,
     queryFn: ({ signal }) => api.request(`change-history/${seq}`, historyDetailSchema, signal),
   });
 }

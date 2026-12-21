@@ -137,6 +137,16 @@
     "gitNote": "文件历史和回滚由 Git 管理；应用设置恢复不会修改 Git 提交。",
     "relatedTitle_other": "同一任务中的关联变更（{{count}} 项）",
     "reason": "更改原因",
+    "systemReason": "系统已更新此设置",
+    "systemReasons": {
+      "consecutive_failures": "因连续运行失败而停止",
+      "program_contract_changed": "因自动化运行规范变更而停止",
+      "program_disabled": "自动化程序请求停止",
+      "ai_unavailable": "因 AI 不可用而停止",
+      "builtin_install": "已添加内置自动化",
+      "builtin_update": "已将内置自动化更新到新版本",
+      "builtin_enable": "已启用内置自动化"
+    },
     "reasonEmpty": "未记录更改原因",
     "reasonRestricted": "由于访问权限限制，无法显示更改原因",
     "sameOperationTitle": "同一操作中的其他变更",

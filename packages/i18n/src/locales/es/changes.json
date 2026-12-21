@@ -145,6 +145,16 @@
     "relatedTitle_many": "{{count}} cambios relacionados en la misma tarea",
     "relatedTitle_other": "{{count}} cambios relacionados en la misma tarea",
     "reason": "Motivo del cambio",
+    "systemReason": "El sistema actualizó esta configuración",
+    "systemReasons": {
+      "consecutive_failures": "Se detuvo tras varios fallos de ejecución consecutivos",
+      "program_contract_changed": "Se detuvo porque cambió el contrato de automatización",
+      "program_disabled": "El programa de automatización solicitó detenerse",
+      "ai_unavailable": "Se detuvo porque la IA no estaba disponible",
+      "builtin_install": "Se añadió una automatización integrada",
+      "builtin_update": "Se actualizó una automatización integrada a una nueva versión",
+      "builtin_enable": "Se activó una automatización integrada"
+    },
     "reasonEmpty": "Sin motivo del cambio registrado",
     "reasonRestricted": "Motivo del cambio oculto por restricciones de acceso",
     "sameOperationTitle": "Cambiado en la misma operación",

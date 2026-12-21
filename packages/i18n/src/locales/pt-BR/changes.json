@@ -145,6 +145,16 @@
     "relatedTitle_many": "{{count}} alterações relacionadas na mesma tarefa",
     "relatedTitle_other": "{{count}} alterações relacionadas na mesma tarefa",
     "reason": "Motivo da alteração",
+    "systemReason": "O sistema atualizou esta configuração",
+    "systemReasons": {
+      "consecutive_failures": "Interrompida após falhas consecutivas de execução",
+      "program_contract_changed": "Interrompida porque o contrato da automação mudou",
+      "program_disabled": "O programa de automação solicitou a interrupção",
+      "ai_unavailable": "Interrompida porque a IA estava indisponível",
+      "builtin_install": "Uma automação integrada foi adicionada",
+      "builtin_update": "Uma automação integrada foi atualizada para uma nova versão",
+      "builtin_enable": "Uma automação integrada foi ativada"
+    },
     "reasonEmpty": "Nenhum motivo de alteração registrado",
     "reasonRestricted": "Motivo da alteração oculto por restrições de acesso",
     "sameOperationTitle": "Alterado na mesma operação",

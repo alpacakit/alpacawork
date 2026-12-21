@@ -135,7 +135,7 @@ export function ChangeHistoryRowDetail({
     >
       {/* Factual metadata row: actor, target ID, live version, affected projects, Git ref/status */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted">
-        <span className="font-mono tabular-nums text-soft">{entry.target.id}</span>
+        {!isModelRule && <span className="font-mono tabular-nums text-soft">{entry.target.id}</span>}
         <span>{t("detail.actor", { actor: formatActor(entry.actor, t) })}</span>
         {entry.project && (
           <span>{t("detail.project", { project: projectNames.get(entry.project) ?? entry.project })}</span>
@@ -177,7 +177,9 @@ export function ChangeHistoryRowDetail({
           <h4 className="m-0 mb-1 text-xs font-semibold text-muted">{t("detail.reason")}</h4>
           {reason?.status === "recorded" ? (
             <p data-change-reason-text className="m-0 whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
-              {reason.text}
+              {reason.source === "system"
+                ? t(`detail.systemReasons.${reason.text}`, { defaultValue: t("detail.systemReason") })
+                : reason.text}
             </p>
           ) : reason?.status === "restricted" ? (
             <p data-change-reason-restricted className="m-0 flex items-start gap-1.5 text-muted [overflow-wrap:anywhere]">
