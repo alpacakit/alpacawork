@@ -260,10 +260,11 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
   return (
     <header
       ref={header}
-      style={headerLayoutVars(surface)}
+      style={headerLayoutVars(surface, open && layout.compactSearch)}
       role={open ? "search" : undefined}
       data-inbox-left-head={open ? undefined : ""}
       data-inbox-search={open ? "" : undefined}
+      data-header-search-compact={open && layout.compactSearch ? "" : undefined}
       data-header-mode={open ? undefined : layout.mode}
       data-inbox-controls
       className="relative flex flex-none items-center"

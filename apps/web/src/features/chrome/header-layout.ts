@@ -71,6 +71,8 @@ export interface HeaderLayout {
   limitsRingCount: 0 | 1 | 2;
   /** Whether the desktop `⌘ K` hint fits inside the expanded `<SearchField>` without cramping input or hiding actions. */
   showSearchShortcut: boolean;
+  /** Tightens search field chrome when the expanded rail leaves very narrow room beside inbox and primary ring. */
+  compactSearch: boolean;
   showSecondaryViewsInline: boolean;
   showInboxInline: boolean;
   showOverflowMenu: boolean;
@@ -384,6 +386,7 @@ function resolveSearchHeaderLayout(input: HeaderLayoutInput, spec: HeaderSpec): 
     input.hasHistory && fits(true, showOfflineInline, limitsRingCount, showInboxInline, false);
   const showSearchShortcut =
     input.surface === "desktop" && fits(showHistoryInline, showOfflineInline, limitsRingCount, showInboxInline, true);
+  const compactSearch = input.surface === "desktop" && input.width < 220;
 
   return {
     mode: "full",
@@ -391,6 +394,7 @@ function resolveSearchHeaderLayout(input: HeaderLayoutInput, spec: HeaderSpec): 
     showOfflineInline,
     limitsRingCount,
     showSearchShortcut,
+    compactSearch,
     showSecondaryViewsInline: false,
     showInboxInline,
     showOverflowMenu: false,
@@ -406,14 +410,16 @@ export function resolveHeaderLayout(input: HeaderLayoutInput): HeaderLayout {
 
   const mode: HeaderMode = input.surface === "phone" ? "full" : chooseDesktopMode(input, spec);
   const isDesktop = input.surface === "desktop";
+  const showHistoryInline = input.hasHistory && (!isDesktop || mode !== "fold-all");
   const fullRings = fullLimitsRingCount(input.limits);
 
-  // In the narrowest desktop mode (`fold-all`), protect the right-anchored inbox tray and `⋯` menu by shedding
-  // secondary status indicators in priority order so the header never clips past its right edge.
+  // In folded desktop modes (`fold-views` and `fold-all`), protect the right-anchored inbox tray and `⋯` menu by
+  // shedding secondary status indicators in priority order so the header never clips past its right edge.
   let limitsRingCount: 0 | 1 | 2 = fullRings;
   let showOfflineInline = input.offline;
-  if (isDesktop && mode === "fold-all") {
-    const fixed = projectMarkOnlyWidth("desktop") + spec.sectionGap + trailingWidth("fold-all", "desktop", spec);
+  if (isDesktop && mode !== "full") {
+    const historyReserve = showHistoryInline ? historyWidth(spec) + spec.actionsGap : 0;
+    const fixed = projectMarkOnlyWidth("desktop") + spec.sectionGap + historyReserve + trailingWidth(mode, "desktop", spec);
     const fitted = fitStatusCluster(Math.max(0, input.width - fixed), input.offline, fullRings, spec);
     limitsRingCount = fitted.limitsRingCount;
     showOfflineInline = fitted.showOfflineInline;
@@ -442,10 +448,11 @@ export function resolveHeaderLayout(input: HeaderLayoutInput): HeaderLayout {
 
   return {
     mode,
-    showHistoryInline: input.hasHistory && (!isDesktop || mode !== "fold-all"),
+    showHistoryInline,
     showOfflineInline,
     limitsRingCount,
     showSearchShortcut: false,
+    compactSearch: false,
     showSecondaryViewsInline: isDesktop && mode === "full",
     showInboxInline: true,
     showOverflowMenu: isDesktop && mode !== "full",
@@ -462,6 +469,7 @@ export function headerLayoutEqual(a: HeaderLayout, b: HeaderLayout): boolean {
     && a.showOfflineInline === b.showOfflineInline
     && a.limitsRingCount === b.limitsRingCount
     && a.showSearchShortcut === b.showSearchShortcut
+    && a.compactSearch === b.compactSearch
     && a.showSecondaryViewsInline === b.showSecondaryViewsInline
     && a.showInboxInline === b.showInboxInline
     && a.showOverflowMenu === b.showOverflowMenu
@@ -472,18 +480,24 @@ export function headerLayoutEqual(a: HeaderLayout, b: HeaderLayout): boolean {
 }
 
 const SURFACE_STYLE_CACHE: Readonly<Record<HeaderSurface, CSSProperties>> = {
-  desktop: buildHeaderVars("desktop"),
-  phone: buildHeaderVars("phone"),
+  desktop: buildHeaderVars("desktop", false),
+  phone: buildHeaderVars("phone", false),
 };
 
-function buildHeaderVars(surface: HeaderSurface): CSSProperties {
+const DESKTOP_COMPACT_SEARCH_STYLE: CSSProperties = buildHeaderVars("desktop", true);
+
+function buildHeaderVars(surface: HeaderSurface, compactSearch: boolean): CSSProperties {
   const spec = HEADER_SPECS[surface];
+  const sectionGap = compactSearch ? 4 : spec.sectionGap;
+  const actionsGap = compactSearch ? 4 : spec.actionsGap;
+  const searchPad = compactSearch ? 6 : SEARCH_FIELD_SPEC.paddingX;
+  const searchGap = compactSearch ? 0 : SEARCH_FIELD_SPEC.gap;
   return {
     "--inbox-bar-h": `${spec.barHeight}px`,
     "--inbox-ctrl-h": `${spec.controlSize}px`,
-    "--inbox-header-gap": `${spec.sectionGap}px`,
+    "--inbox-header-gap": `${sectionGap}px`,
     "--inbox-header-cluster-gap": `${spec.clusterGap}px`,
-    "--inbox-actions-gap": `${spec.actionsGap}px`,
+    "--inbox-actions-gap": `${actionsGap}px`,
     "--inbox-history-target": `${spec.historyTarget}px`,
     "--inbox-history-gap": `${spec.historyGap}px`,
     "--inbox-offline-w": `${spec.offlineWidth}px`,
@@ -499,13 +513,13 @@ function buildHeaderVars(surface: HeaderSurface): CSSProperties {
     "--project-menu-sep": `${spec.projectMenuSep}px`,
     "--project-mark-only-min": `${projectMarkOnlyWidth(surface)}px`,
     "--inbox-search-border": `${SEARCH_FIELD_SPEC.borderWidth}px`,
-    "--inbox-search-pad": `${SEARCH_FIELD_SPEC.paddingX}px`,
-    "--inbox-search-gap": `${SEARCH_FIELD_SPEC.gap}px`,
+    "--inbox-search-pad": `${searchPad}px`,
+    "--inbox-search-gap": `${searchGap}px`,
     "--inbox-search-icon": `${SEARCH_FIELD_SPEC.iconSize}px`,
   } as CSSProperties;
 }
 
 /** Stable inline CSS custom properties tying rendered header geometry directly to `HEADER_SPECS`. */
-export function headerLayoutVars(surface: HeaderSurface): CSSProperties {
-  return SURFACE_STYLE_CACHE[surface];
+export function headerLayoutVars(surface: HeaderSurface, compactSearch = false): CSSProperties {
+  return compactSearch && surface === "desktop" ? DESKTOP_COMPACT_SEARCH_STYLE : SURFACE_STYLE_CACHE[surface];
 }

@@ -155,6 +155,13 @@ test("narrow desktop columns drop to mark-only rather than truncating a project 
   expect(railOpenOffline.showInboxInline).toBe(true);
   expect(railOpenOffline.showOfflineInline).toBe(true);
   expect(railOpenOffline.limitsRingCount).toBe(1);
+
+  // Same 202px content width WITHOUT history (mode: fold-views) must run the same status budget check and never clip the tray
+  const railOpenNoHistoryOffline = desktop(202, { hasHistory: false, offline: true, project: NO_ALIAS_PROJECT });
+  expect(railOpenNoHistoryOffline.mode).toBe("fold-views");
+  expect(railOpenNoHistoryOffline.showInboxInline).toBe(true);
+  expect(railOpenNoHistoryOffline.showOfflineInline).toBe(true);
+  expect(railOpenNoHistoryOffline.limitsRingCount).toBe(1);
 });
 
 test("stopped limits spend only surplus width on desktop reset text and collapse to ring-only on phone", () => {
@@ -292,6 +299,16 @@ test("search open stays single-row, keeps inbox and primary limits entry visible
   expect(narrowSearch.showSearchShortcut).toBe(false);
   expect(narrowSearch.showOverflowMenu).toBe(false);
   expect(narrowSearch.stoppedForm).toBeNull();
+  expect(narrowSearch.compactSearch).toBe(false);
+
+  // Desktop 240px with hover rail open during search (content 186px): switches to compactSearch so input stays readable beside inbox and primary ring
+  const railOpenSearch = desktop(186, {
+    searchOpen: true,
+    limits: { kind: "stopped", widths: STOPPED_WIDTHS },
+  });
+  expect(railOpenSearch.showInboxInline).toBe(true);
+  expect(railOpenSearch.limitsRingCount).toBe(1);
+  expect(railOpenSearch.compactSearch).toBe(true);
 
   // Phone 390px (content 366px): keeps inbox and both limit rings inline during search
   const phone390Search = resolveHeaderLayout({

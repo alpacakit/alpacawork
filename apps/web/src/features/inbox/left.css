@@ -463,6 +463,15 @@ html[data-page-inbox-chat-held] [data-inbox] {
   width: var(--inbox-search-icon);
   height: var(--inbox-search-icon);
 }
+[data-inbox-search][data-header-search-compact] [data-inbox-search-field] > label > svg {
+  display: none;
+}
+[data-inbox-search][data-header-search-compact] [data-header-action="search-close"] {
+  width: 24px;
+}
+[data-inbox-search][data-header-search-compact] [data-search-input] {
+  font-size: 12px;
+}
 [data-inbox-search] :is([data-limits-stopped], [data-inbox-header-actions]:empty) {
   display: none;
 }
