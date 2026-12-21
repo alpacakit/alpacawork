@@ -12,7 +12,12 @@ import { TestWorkspace, screenData, dto, tree, openReference, pointerCanHover } 
 
 beforeAll(() => {
   // These tests resolve files without a layout engine. The browser check covers loading as they scroll into view.
-  vi.stubGlobal("IntersectionObserver", undefined);
+  vi.stubGlobal("IntersectionObserver", class extends IntersectionObserver {
+    constructor(private notify: IntersectionObserverCallback) { super(notify); }
+    override observe(target: Element) {
+      if (target instanceof HTMLImageElement) this.notify([{ target, isIntersecting: true } as IntersectionObserverEntry], this);
+    }
+  });
   return startI18n();
 });
 afterAll(() => vi.unstubAllGlobals());
