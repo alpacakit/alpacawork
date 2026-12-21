@@ -80,6 +80,7 @@ export function FieldDiffList({
                 model={model}
                 variant={variant}
                 compact={compact}
+                showWholeBadge={hasComparison}
               />
             ))}
           </div>
@@ -102,18 +103,46 @@ function FieldDiffRow({
   model,
   variant,
   compact,
+  showWholeBadge,
 }: {
   change: HistoryValue;
   model: ReturnType<typeof buildTextDiff>;
   variant: "detail" | "restore";
   compact: boolean;
+  showWholeBadge: boolean;
 }) {
   const { t } = useTranslation("changes");
-  const [showAll, setShowAll] = useState(false);
+  const [openedFolds, setOpenedFolds] = useState<ReadonlySet<string>>(() => new Set());
+  const [showAllInline, setShowAllInline] = useState(false);
 
+  const foldIds = useMemo(
+    () => (model.kind === "lines" ? model.blocks.flatMap((block) => (block.kind === "fold" ? [block.id] : [])) : []),
+    [model],
+  );
   const canToggleFull =
-    (model.kind === "lines" && model.hasFolds) || (model.kind === "inline" && model.truncated);
+    (model.kind === "lines" && foldIds.length > 0) || (model.kind === "inline" && model.truncated);
+  const isShowingFull =
+    model.kind === "lines"
+      ? foldIds.length > 0 && foldIds.every((id) => openedFolds.has(id))
+      : showAllInline;
   const fullBleed = model.kind === "lines" || model.kind === "whole";
+
+  const toggleFull = () => {
+    if (model.kind === "lines") {
+      setOpenedFolds(isShowingFull ? new Set() : new Set(foldIds));
+    } else if (model.kind === "inline") {
+      setShowAllInline((current) => !current);
+    }
+  };
+
+  const openFold = (id: string) => {
+    setOpenedFolds((current) => {
+      if (current.has(id)) return current;
+      const next = new Set(current);
+      next.add(id);
+      return next;
+    });
+  };
 
   const stats =
     model.kind === "lines" ? (
@@ -121,7 +150,7 @@ function FieldDiffRow({
         added={model.added + model.changed}
         deleted={model.removed + model.changed}
       />
-    ) : model.kind === "whole" ? (
+    ) : model.kind === "whole" && showWholeBadge ? (
       <span className={cn("font-medium", model.side === "add" ? "text-done" : "text-error")}>
         {model.side === "add" ? t("reader:diff.added") : t("reader:diff.removed")}
       </span>
@@ -148,18 +177,20 @@ function FieldDiffRow({
           <button
             type="button"
             data-text-diff-full-toggle=""
-            aria-pressed={showAll}
-            onClick={() => setShowAll((current) => !current)}
+            aria-pressed={isShowingFull}
+            onClick={toggleFull}
             className="shrink-0 cursor-pointer rounded-xs px-1.5 py-0.5 text-xs text-muted hover:bg-hover hover:text-ink active:bg-press narrow:min-h-8"
           >
-            {showAll ? t("reader:diff.showChangesOnly") : t("reader:diff.showFull")}
+            {isShowingFull ? t("reader:diff.showChangesOnly") : t("reader:diff.showFull")}
           </button>
         )}
       </div>
       <div className={cn("border-t border-rule/70", !fullBleed && "px-2.5 py-2")}>
         <TextDiff
           model={model}
-          showAll={showAll}
+          showAll={model.kind === "inline" ? showAllInline : false}
+          openedFolds={model.kind === "lines" ? openedFolds : undefined}
+          onOpenFold={model.kind === "lines" ? openFold : undefined}
           compact={compact}
           emptyLabel={t("diff.empty")}
         />

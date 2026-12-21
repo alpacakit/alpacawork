@@ -1,6 +1,7 @@
-import { useState, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
+import { LineRows, type Band, type Line } from "../viewer/LineRows";
 import { DIFF_DEL_CLASS, DIFF_INS_CLASS, DiffPieces } from "./DiffPieces";
 import type { TextDiffLine, TextDiffModel } from "./text-diff";
 
@@ -11,6 +12,10 @@ type TextDiffProps = {
   model: TextDiffModel;
   /** Expand all folded unchanged lines and excerpts. */
   showAll?: boolean;
+  /** Controlled set of individually expanded fold block IDs (when omitted, managed internally). */
+  openedFolds?: ReadonlySet<string>;
+  /** Called when the user activates a fold band to reveal its unchanged lines. */
+  onOpenFold?: (id: string) => void;
   /** Narrow layout (omits line-number gutter to maximize reading width, e.g. in drawers). */
   compact?: boolean;
   /** Fallback text when both sides are empty. */
@@ -18,26 +23,63 @@ type TextDiffProps = {
   className?: string;
 };
 
+function lineId(blockIndex: number, rowIndex: number): string {
+  return `b${blockIndex}-r${rowIndex}`;
+}
+
+function toLineRow(row: TextDiffLine, id: string, compact: boolean): Line {
+  const lineNumber = row.kind === "del" ? row.oldLine : row.newLine;
+  const content =
+    row.kind === "change" ? (
+      <DiffPieces pieces={row.pieces} />
+    ) : row.kind === "add" ? (
+      <ins className="no-underline">{row.text || <br />}</ins>
+    ) : row.kind === "del" ? (
+      <del className="no-underline">{row.text || <br />}</del>
+    ) : (
+      <span className="text-muted">{row.text || <br />}</span>
+    );
+
+  return {
+    kind: "line",
+    id,
+    numbers: compact ? [] : [lineNumber],
+    tone: row.kind === "ctx" ? undefined : row.kind,
+    focusable: true,
+    text: <span className="block ps-1.5">{content}</span>,
+  };
+}
+
 /**
  * Shared diff renderer for plain text and Markdown values (policies, checks, model rules, restore previews).
- * Reuses the reader diff visual vocabulary (`--diff-*` tokens, `DiffPieces`, and subgrid line alignment).
+ * Reuses the reader diff visual vocabulary (`--diff-*` tokens, `DiffPieces`, and `LineRows`).
  */
 export function TextDiff({
   model,
   showAll = false,
+  openedFolds,
+  onOpenFold,
   compact = false,
   emptyLabel = "—",
   className,
 }: TextDiffProps) {
   const { t } = useTranslation("reader");
-  const [foldState, setFoldState] = useState<{ model: TextDiffModel; opened: Set<string>; wholeExpanded: boolean }>(() => ({
-    model,
-    opened: new Set(),
-    wholeExpanded: false,
-  }));
-  if (foldState.model !== model) {
-    setFoldState({ model, opened: new Set(), wholeExpanded: false });
-  }
+  const [localOpenedFolds, setLocalOpenedFolds] = useState<ReadonlySet<string>>(() => new Set());
+  const [wholeExpanded, setWholeExpanded] = useState(false);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const pendingFocusLineId = useRef<string | null>(null);
+
+  const effectiveOpenedFolds = openedFolds ?? localOpenedFolds;
+
+  useLayoutEffect(() => {
+    const targetId = pendingFocusLineId.current;
+    if (!targetId) return;
+    const target = frameRef.current?.querySelector<HTMLElement>(`[data-line-id="${targetId}"]`);
+    if (target) {
+      target.focus({ preventScroll: true });
+      pendingFocusLineId.current = null;
+    }
+  });
 
   if (model.kind === "empty") {
     return <span className={cn("text-soft", className)}>{emptyLabel}</span>;
@@ -45,7 +87,7 @@ export function TextDiff({
 
   if (model.kind === "whole") {
     const canFold = model.lines.length > WHOLE_COLLAPSE_THRESHOLD;
-    const folded = canFold && !showAll && !foldState.wholeExpanded;
+    const folded = canFold && !showAll && !wholeExpanded;
     const visibleText = folded ? model.lines.slice(0, WHOLE_PREVIEW_LINES).join("\n") : model.text;
     const remaining = model.lines.length - WHOLE_PREVIEW_LINES;
     const added = model.side === "add";
@@ -72,9 +114,7 @@ export function TextDiff({
             type="button"
             data-text-diff-whole-toggle=""
             aria-expanded={!folded}
-            onClick={() =>
-              setFoldState((current) => ({ ...current, wholeExpanded: !current.wholeExpanded }))
-            }
+            onClick={() => setWholeExpanded((current) => !current)}
             className="flex w-full cursor-pointer items-center gap-1.5 border-t border-rule/80 bg-well/60 px-2.5 py-1 text-left text-xs text-muted hover:bg-hover active:bg-press narrow:min-h-10"
           >
             <span>
@@ -112,128 +152,53 @@ export function TextDiff({
     );
   }
 
-  const digits = Math.max(2, String(model.maxLineNumber).length);
-  const gridStyle = {
-    "--digits": `${digits}ch`,
-    "--wide": "calc(var(--digits) + 0.875rem) 2ch minmax(0, 1fr)",
-    "--narrow": "2ch minmax(0, 1fr)",
-  } as CSSProperties;
-
-  const openFold = (id: string) => {
-    setFoldState((current) => {
-      const opened = new Set(current.opened);
-      opened.add(id);
-      return { ...current, opened };
-    });
+  const openFold = (foldId: string, firstRevealedLineId: string) => {
+    pendingFocusLineId.current = firstRevealedLineId;
+    if (onOpenFold) {
+      onOpenFold(foldId);
+    } else {
+      setLocalOpenedFolds((current) => {
+        const next = new Set(current);
+        next.add(foldId);
+        return next;
+      });
+    }
   };
 
-  return (
-    <div
-      data-text-diff="lines"
-      style={gridStyle}
-      className={cn(
-        "grid min-w-0",
-        compact ? "grid-cols-(--narrow)" : "grid-cols-(--wide) narrow:grid-cols-(--narrow)",
-        className,
-      )}
-    >
-      {model.blocks.map((block, blockIndex) => {
-        if (block.kind === "fold" && !showAll && !foldState.opened.has(block.id)) {
-          const label = block.heading
-            ? t("diff.omittedLinesInSection", { count: block.rows.length, section: block.heading })
-            : t("diff.omittedLines", { count: block.rows.length });
-          return (
-            <button
-              key={block.id}
-              type="button"
-              data-text-diff-fold={block.id}
-              aria-label={t("diff.expandOmitted")}
-              onClick={() => openFold(block.id)}
-              className="col-span-full flex w-full min-w-0 cursor-pointer items-center gap-1.5 border-y border-rule bg-well/70 px-2.5 py-1 text-left text-xs text-muted hover:bg-hover active:bg-press first:border-t-0 last:border-b-0 narrow:min-h-10"
-            >
-              <span aria-hidden="true" className="shrink-0 select-none">⋯</span>
-              <span className="min-w-0 truncate">{label}</span>
-            </button>
-          );
-        }
-
-        const rows = block.rows;
-        return rows.map((row, rowIndex) => (
-          <TextDiffRow
-            key={`${blockIndex}-${rowIndex}-${row.kind}-${row.oldLine ?? "n"}-${row.newLine ?? "n"}`}
-            row={row}
-            compact={compact}
-          />
-        ));
-      })}
-    </div>
-  );
-}
-
-function TextDiffRow({ row, compact }: { row: TextDiffLine; compact: boolean }) {
-  const numberHidden = compact ? "hidden" : "narrow:hidden";
-  const lineNumber = row.kind === "del" ? row.oldLine : row.newLine;
-  const rowGround =
-    row.kind === "add" ? "bg-diff-add" : row.kind === "del" ? "bg-diff-del" : undefined;
-  const gutterGround =
-    row.kind === "add"
-      ? "bg-diff-add-number text-done"
-      : row.kind === "del"
-        ? "bg-diff-del-number text-error"
-        : "text-soft";
-  const sign =
-    row.kind === "add" ? "+" : row.kind === "del" ? "−" : row.kind === "change" ? "·" : "";
-  const signTone =
-    row.kind === "add"
-      ? "text-done"
-      : row.kind === "del"
-        ? "text-error"
-        : row.kind === "change"
-          ? "text-muted"
-          : "text-soft";
+  const rows: (Line | Band)[] = [];
+  model.blocks.forEach((block, blockIndex) => {
+    if (block.kind === "fold" && !showAll && !effectiveOpenedFolds.has(block.id)) {
+      const firstId = lineId(blockIndex, 0);
+      rows.push({
+        kind: "band",
+        id: block.id,
+        onClick: () => openFold(block.id, firstId),
+        content: (
+          <>
+            <span aria-hidden="true" className="shrink-0 select-none">⋯</span>
+            <span className="min-w-0 truncate">
+              {t("diff.showUnchangedLines", { count: block.rows.length })}
+            </span>
+          </>
+        ),
+      });
+      return;
+    }
+    block.rows.forEach((row, rowIndex) => {
+      rows.push(toLineRow(row, lineId(blockIndex, rowIndex), compact));
+    });
+  });
 
   return (
-    <div
-      data-text-diff-line={row.kind}
-      className={cn("col-span-full grid min-h-[1lh] grid-cols-subgrid", rowGround)}
-    >
-      <span
-        aria-hidden="true"
-        className={cn(
-          "select-none py-0.5 pe-2 text-end font-mono tabular-nums",
-          gutterGround,
-          numberHidden,
-        )}
-      >
-        {lineNumber}
-      </span>
-      <span
-        aria-hidden="true"
-        className={cn(
-          "select-none py-0.5 text-center font-mono font-medium",
-          row.kind === "add" && "bg-diff-add-number",
-          row.kind === "del" && "bg-diff-del-number",
-          signTone,
-        )}
-      >
-        {sign}
-      </span>
-      <span
-        className={cn(
-          "min-w-0 py-0.5 ps-1.5 pe-2.5 whitespace-pre-wrap [overflow-wrap:anywhere]",
-          row.kind === "ctx" ? "text-muted" : "text-ink",
-        )}
-      >
-        {row.kind === "change" ? (
-          <DiffPieces pieces={row.pieces} />
-        ) : row.kind === "add" ? (
-          <ins className="no-underline">{row.text || <br />}</ins>
-        ) : row.kind === "del" ? (
-          <del className="no-underline">{row.text || <br />}</del>
-        ) : (
-          row.text || <br />
-        )}
-      </span>
+    <div data-text-diff="lines" className={cn("min-w-0", className)}>
+      <LineRows
+        frame={frameRef}
+        rows={rows}
+        signs="gutter"
+        maxNumber={model.maxLineNumber}
+        hideNumbersOnNarrow={!compact}
+        className="font-sans text-xs text-ink [--pad:--spacing(2.5)] narrow:[--pad:--spacing(2.5)]"
+      />
     </div>
   );
 }

@@ -144,19 +144,16 @@
     "collapseLines": "Show less",
     "copied": "Copied",
     "deleted": "Deleted",
-    "expandOmitted": "Show unchanged lines",
     "line": "Line {{line}}",
     "new": "New",
-    "omittedLines_one": "{{count}} unchanged line",
-    "omittedLines_other": "{{count}} unchanged lines",
-    "omittedLinesInSection_one": "{{count}} unchanged line ({{section}})",
-    "omittedLinesInSection_other": "{{count}} unchanged lines ({{section}})",
     "removed": "Removed",
     "renamed": "Renamed",
     "showChangesOnly": "Changes only",
     "showFull": "Show full text",
     "showMoreLines_one": "Show {{count}} more line",
-    "showMoreLines_other": "Show {{count}} more lines"
+    "showMoreLines_other": "Show {{count}} more lines",
+    "showUnchangedLines_one": "Show {{count}} unchanged line",
+    "showUnchangedLines_other": "Show {{count}} unchanged lines"
   },
   "diffCard": {
     "binary": "binary",

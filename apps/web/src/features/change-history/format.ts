@@ -158,10 +158,6 @@ function resolveLimitsValue(raw: string, t: TFunction<"changes">): string | null
   return parts.length > 0 ? parts.join(t("join")) : raw;
 }
 
-export function formatLimitsValue(raw: string, t: TFunction<"changes">): string {
-  return resolveLimitsValue(raw, t) ?? t("diff.empty");
-}
-
 function modelSettingsValue(
   label: "modelOrder" | "modelPolicy" | "modelTrial",
   raw: string,
@@ -251,10 +247,6 @@ export function resolveDiffValue(
     return [formatVersionNumber(value, t), at].join(t("join"));
   }
   return value;
-}
-
-export function formatDiffValue(change: HistoryValue, side: "before" | "after", t: TFunction<"changes">, language: string): string {
-  return resolveDiffValue(change, side, t, language) ?? t("diff.empty");
 }
 
 export function formatActor(actor: string | null, t: TFunction<"changes">): string {

@@ -1,6 +1,6 @@
 import { createTwoFilesPatch, diffLines } from "diff";
 import { pairChanges } from "./diff-files";
-import { excerpt, similar, wordChanges, type ExcerptPiece, type WordPiece } from "./word-changes";
+import { excerpt, hasSharedWords, similar, wordChanges, type ExcerptPiece, type WordPiece } from "./word-changes";
 
 /**
  * Unified git-style patch and line change counts for two file maps (used by automation version diffs and change history
@@ -52,8 +52,6 @@ export type TextDiffLine =
 export type TextDiffFold = {
   kind: "fold";
   id: string;
-  /** Nearest Markdown heading applying to the lines that follow this fold, when present. */
-  heading: string | null;
   rows: Extract<TextDiffLine, { kind: "ctx" }>[];
 };
 
@@ -91,7 +89,6 @@ const DEFAULT_CONTEXT_LINES = 1;
 const MIN_FOLD_LINES = 2;
 const DEFAULT_INLINE_EXCERPT_THRESHOLD = 240;
 const DEFAULT_INLINE_CONTEXT_CHARS = 60;
-const MARKDOWN_HEADING = /^#{1,6}\s+(.+)$/;
 
 const normalizeNewlines = (text: string) => text.replace(/\r\n?/g, "\n");
 const withTrailingNewline = (text: string) => (text.endsWith("\n") ? text : `${text}\n`);
@@ -107,15 +104,6 @@ function splitWholeLines(text: string): string[] {
   const lines = normalized.split("\n");
   if (normalized.endsWith("\n") && lines.length > 1) lines.pop();
   return lines;
-}
-
-function extractHeading(line: string): string | null {
-  const match = MARKDOWN_HEADING.exec(line.trim());
-  return match ? match[1]!.trim() : null;
-}
-
-function hasSharedWords(pieces: readonly WordPiece[]): boolean {
-  return pieces.some((piece) => piece.kind === "same" && piece.text.trim().length > 0);
 }
 
 type RawRow =
@@ -257,22 +245,6 @@ export function buildTextDiff(
     i = end;
   }
 
-  // Track the nearest Markdown heading up through each row to label folds preceding a change.
-  const headingsAt = new Array<string | null>(merged.length).fill(null);
-  let lastHeading: string | null = null;
-  for (let i = 0; i < merged.length; i++) {
-    const row = merged[i]!;
-    if (row.kind === "ctx" || row.kind === "add") {
-      const found = extractHeading(row.text);
-      if (found) lastHeading = found;
-    } else if (row.kind === "change") {
-      const afterText = row.pieces.map((p) => (p.kind === "del" ? "" : p.text)).join("");
-      const found = extractHeading(afterText);
-      if (found) lastHeading = found;
-    }
-    headingsAt[i] = lastHeading;
-  }
-
   const blocks: TextDiffBlock[] = [];
   let hasFolds = false;
   for (let i = 0; i < merged.length;) {
@@ -290,12 +262,9 @@ export function buildTextDiff(
         rows.push(merged[i] as Extract<TextDiffLine, { kind: "ctx" }>);
         i += 1;
       }
-      const followedByChange = i < merged.length;
-      const heading = followedByChange ? headingsAt[i - 1] ?? null : null;
       blocks.push({
         kind: "fold",
         id: `fold-${rows[0]!.newLine}-${start}`,
-        heading,
         rows,
       });
       hasFolds = true;

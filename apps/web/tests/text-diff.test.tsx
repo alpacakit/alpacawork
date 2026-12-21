@@ -1,6 +1,7 @@
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
+import { FieldDiffList } from "../src/features/change-history/FieldDiffList";
 import { TextDiff } from "../src/features/reader/diff/TextDiff";
 import { buildFilesPatch, buildTextDiff } from "../src/features/reader/diff/text-diff";
 
@@ -67,7 +68,7 @@ describe("buildTextDiff", () => {
     expect(longInline.excerptPieces.some((p) => p.kind === "gap")).toBe(true);
   });
 
-  test("pairs similar modified lines in multiline prose, folds long unchanged runs with Markdown headings, and keeps single-line gaps visible", () => {
+  test("pairs similar modified lines in multiline prose, folds unchanged runs, and keeps single-line gaps visible", () => {
     const before = [
       "## 基本方針",
       "- ルール1",
@@ -106,10 +107,7 @@ describe("buildTextDiff", () => {
 
     const folds = model.blocks.filter((b) => b.kind === "fold");
     expect(folds).toHaveLength(2);
-    expect(folds[0]!.heading).toBe("レビューとマージ");
     expect(folds[0]!.rows.length).toBeGreaterThanOrEqual(2);
-    // Trailing fold has no following change, so it carries no section heading.
-    expect(folds[1]!.heading).toBeNull();
 
     const changeRow = model.blocks
       .flatMap((b) => (b.kind === "lines" ? b.rows : []))
@@ -137,7 +135,7 @@ describe("buildTextDiff", () => {
   });
 });
 
-describe("TextDiff component", () => {
+describe("TextDiff and FieldDiffList components", () => {
   beforeAll(async () => {
     await startI18n();
     await i18n.changeLanguage("en");
@@ -145,23 +143,19 @@ describe("TextDiff component", () => {
 
   afterEach(cleanup);
 
-  test("expands folded unchanged blocks individually and supports showAll", () => {
+  test("expands a fold through LineRows, keeps its visible label as accessible name, and moves focus to the first revealed line", () => {
     const before = [
-      "## Intro",
       "unchanged 1",
       "unchanged 2",
       "unchanged 3",
-      "## Rules",
       "keep before",
       "use old limit",
       "keep after",
     ].join("\n");
     const after = [
-      "## Intro",
       "unchanged 1",
       "unchanged 2",
       "unchanged 3",
-      "## Rules",
       "keep before",
       "use new limit",
       "keep after",
@@ -169,19 +163,101 @@ describe("TextDiff component", () => {
 
     const model = buildTextDiff(before, after);
     const { container, rerender } = render(<TextDiff model={model} />);
-    const foldButton = container.querySelector<HTMLButtonElement>("[data-text-diff-fold]");
+    const foldButton = container.querySelector<HTMLButtonElement>("button[data-line-band]");
     expect(foldButton).toBeTruthy();
-    expect(foldButton?.textContent).toContain("Rules");
+    expect(foldButton?.getAttribute("aria-label")).toBeNull();
+    expect(foldButton?.textContent).toContain("Show 3 unchanged lines");
     expect(container.textContent).not.toContain("unchanged 1");
 
+    foldButton!.focus();
     fireEvent.click(foldButton!);
     expect(container.textContent).toContain("unchanged 1");
-    expect(container.querySelector("[data-text-diff-fold]")).toBeNull();
+    expect(container.querySelector("button[data-line-band]")).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement?.getAttribute("data-line-id")).toBe("b0-r0");
+    expect(document.activeElement?.textContent).toContain("unchanged 1");
 
-    // Fresh model with showAll renders all rows immediately without fold buttons.
     rerender(<TextDiff model={buildTextDiff(before, after)} showAll />);
-    expect(container.querySelector("[data-text-diff-fold]")).toBeNull();
+    expect(container.querySelector("button[data-line-band]")).toBeNull();
     expect(container.textContent).toContain("unchanged 1");
+  });
+
+  test("collapses individually opened folds when toggling Changes only and reflects full state when all folds are opened", () => {
+    const before = [
+      "top 1",
+      "top 2",
+      "top 3",
+      "before mid",
+      "old rule",
+      "after mid",
+      "bottom 1",
+      "bottom 2",
+      "bottom 3",
+    ].join("\n");
+    const after = [
+      "top 1",
+      "top 2",
+      "top 3",
+      "before mid",
+      "new rule",
+      "after mid",
+      "bottom 1",
+      "bottom 2",
+      "bottom 3",
+    ].join("\n");
+
+    const { container } = render(
+      <FieldDiffList changes={[{ label: "policy", before, after }]} />,
+    );
+
+    const toggle = () => container.querySelector<HTMLButtonElement>("[data-text-diff-full-toggle]")!;
+    const folds = () => container.querySelectorAll<HTMLButtonElement>("button[data-line-band]");
+
+    expect(folds()).toHaveLength(2);
+    expect(toggle().textContent).toBe("Show full text");
+
+    // Open the first fold individually, then toggle Show full -> Changes only: both folds must collapse again.
+    fireEvent.click(folds()[0]!);
+    expect(folds()).toHaveLength(1);
+    expect(toggle().textContent).toBe("Show full text");
+
+    fireEvent.click(toggle());
+    expect(folds()).toHaveLength(0);
+    expect(toggle().textContent).toBe("Changes only");
+
+    fireEvent.click(toggle());
+    expect(folds()).toHaveLength(2);
+    expect(toggle().textContent).toBe("Show full text");
+
+    // Opening all folds individually switches the header toggle to Changes only.
+    fireEvent.click(folds()[0]!);
+    fireEvent.click(folds()[0]!);
+    expect(folds()).toHaveLength(0);
+    expect(toggle().textContent).toBe("Changes only");
+  });
+
+  test("omits redundant Added badges on pure-creation items while showing Added when paired with comparisons", () => {
+    const pureCreation = render(
+      <FieldDiffList
+        changes={[
+          { label: "text", before: null, after: "New check" },
+          { label: "pass", before: null, after: "Passes criteria" },
+        ]}
+      />,
+    );
+    expect(pureCreation.container.querySelector("[data-change-diff-stats]")).toBeNull();
+    pureCreation.unmount();
+
+    const mixedUpdate = render(
+      <FieldDiffList
+        changes={[
+          { label: "text", before: "Old check", after: "New check" },
+          { label: "command", before: null, after: "pnpm test:web" },
+        ]}
+      />,
+    );
+    const commandRow = mixedUpdate.container.querySelector('[data-change-diff-row="command"]');
+    expect(commandRow?.querySelector("[data-change-diff-stats]")?.textContent).toContain("Added");
   });
 
   test("folds long whole additions and expands on click", () => {

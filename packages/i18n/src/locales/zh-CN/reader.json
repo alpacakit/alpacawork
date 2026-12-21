@@ -135,16 +135,14 @@
     "collapseLines": "收起",
     "copied": "已复制",
     "deleted": "已删除",
-    "expandOmitted": "展开未修改的行",
     "line": "第 {{line}} 行",
     "new": "新增",
-    "omittedLines_other": "省略 {{count}} 行未修改内容",
-    "omittedLinesInSection_other": "省略 {{count}} 行未修改内容（{{section}}）",
     "removed": "删除",
     "renamed": "已重命名",
     "showChangesOnly": "仅显示变更",
     "showFull": "显示全文",
-    "showMoreLines_other": "显示其余 {{count}} 行"
+    "showMoreLines_other": "显示其余 {{count}} 行",
+    "showUnchangedLines_other": "显示 {{count}} 行未修改内容"
   },
   "diffCard": {
     "binary": "二进制",

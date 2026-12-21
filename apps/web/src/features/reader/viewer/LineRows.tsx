@@ -12,21 +12,25 @@ export type Line = {
   kind: "line";
   id: string;
   numbers: readonly (number | null)[];
-  tone?: "add" | "del" | "raw";
+  tone?: "add" | "del" | "change" | "raw";
   flag?: "ng" | "ok";
+  /** Allows programmatic focus (for example, moving focus to the first line revealed when expanding a fold). */
+  focusable?: boolean;
   text: ReactNode;
 };
-/** A band across the rows: a hunk's start, saying the function it is in; null where git names none, a thin gap. */
-export type Band = { kind: "band"; id: string; content: ReactNode };
+/** A band across the rows: a hunk's start, or an interactive fold band when `onClick` is provided. */
+export type Band = { kind: "band"; id: string; content: ReactNode; onClick?: () => void };
 
-const SIGN = { add: "+", del: "−" } as const;
+const SIGN = { add: "+", del: "−", change: "·" } as const;
 const GROUND = { add: "bg-diff-add", del: "bg-diff-del" } as const;
 /** A changed row's number and +/−, a step deeper than its letters' ground, so a run of changes reads down the edge. */
 const EDGE = { add: "bg-diff-add-number", del: "bg-diff-del-number" } as const;
 const FLAG_GROUND = { ng: "bg-verdict-ng-wash", ok: "bg-verdict-ok-wash" } as const;
 const FLAG_EDGE = { ng: "border-l-2 border-(--sent-back)", ok: "border-l-2 border-done" } as const;
-const NUMBER = "select-none pe-2 text-end text-aside tabular-nums";
-const BAND = "col-span-full min-w-0 border-y border-rule bg-well px-4 py-1 text-xs text-aside first:border-t-0 narrow:px-3";
+const NUMBER = "select-none pe-2 text-end font-mono text-aside tabular-nums";
+const BAND_BASE = "col-span-full min-w-0 border-y border-rule bg-well py-1 text-xs text-aside first:border-t-0";
+const BAND_LINE = `${BAND_BASE} px-(--pad)`;
+const BAND_SIDE = `${BAND_BASE} px-4 narrow:px-3`;
 
 export type DiffSigns = "gutter" | "patch";
 
@@ -34,41 +38,81 @@ export type DiffSigns = "gutter" | "patch";
  * Lines fold at the frame's edge by default. Numbers and gutter signs are excluded from selection.
  * Patch signs are selectable ASCII prefixes, in the same grid cell as the text so they copy on the same line.
  */
-export function LineRows({ rows, signs, wrap = true, frame, className }: { rows: readonly (Line | Band)[]; signs?: DiffSigns; wrap?: boolean; frame?: Ref<HTMLDivElement>; className?: string }) {
+export function LineRows({
+  rows,
+  signs,
+  wrap = true,
+  maxNumber,
+  hideNumbersOnNarrow = false,
+  frame,
+  className,
+}: {
+  rows: readonly (Line | Band)[];
+  signs?: DiffSigns;
+  wrap?: boolean;
+  /** Reserves number-column width for folded lines not yet in `rows` so expanding a fold never shifts columns. */
+  maxNumber?: number;
+  /** Hides line-number columns on narrow viewports so prose diffs keep maximum reading width. */
+  hideNumbersOnNarrow?: boolean;
+  frame?: Ref<HTMLDivElement>;
+  className?: string;
+}) {
   const lines = rows.filter((row): row is Line => row.kind === "line");
   const columns = lines[0]?.numbers.length ?? 1;
-  const widest = lines.reduce((most, line) => Math.max(most, ...line.numbers.map(number => number ?? 0)), 0);
+  const narrowColumns = hideNumbersOnNarrow ? 0 : Math.min(1, columns);
+  const widest = Math.max(maxNumber ?? 0, lines.reduce((most, line) => Math.max(most, ...line.numbers.map(number => number ?? 0)), 0));
   const numbers = (count: number) => Array.from({ length: count }, (_, at) => at ? "calc(var(--digits) + 1rem)" : "calc(var(--digits) + var(--pad) + 0.5rem)").join(" ");
   const gutter = signs === "gutter";
   const patch = signs === "patch";
-  const sign = gutter ? (columns === 0 ? " calc(var(--pad) + 2ch)" : " 2ch") : "";
+  const signFor = (count: number) => gutter ? (count === 0 ? " calc(var(--pad) + 2ch)" : " 2ch") : "";
   // The first column reaches from the frame's edge: its widest number starts at the room the viewer's head and headings
   // keep at the left (--pad), so a line's number lines up under the title; the others are a number and its room apart.
   return <div ref={frame} data-line-rows="" style={{ "--digits": `${String(widest).length}ch`,
-    "--wide": `${numbers(columns)}${sign} 1fr`, "--narrow": `${numbers(Math.min(1, columns))}${sign} 1fr` } as CSSProperties}
+    "--wide": `${numbers(columns)}${signFor(columns)} 1fr`, "--narrow": `${numbers(narrowColumns)}${signFor(narrowColumns)} 1fr` } as CSSProperties}
     className={cn("grid grid-cols-(--wide) font-mono text-sm [--pad:--spacing(4)] narrow:grid-cols-(--narrow) narrow:[--pad:--spacing(3)]", !wrap && "w-max min-w-full", className)}>
     {rows.map(row => {
-      if (row.kind === "band") return <div key={row.id} data-line-band="" className={BAND}>{row.content}</div>;
+      if (row.kind === "band") {
+        return row.onClick ? (
+          <button
+            key={row.id}
+            type="button"
+            data-line-band=""
+            data-line-band-id={row.id}
+            onClick={row.onClick}
+            className={cn(
+              BAND_LINE,
+              "flex w-full cursor-pointer items-center gap-1.5 text-left hover:bg-hover active:bg-press last:border-b-0 narrow:min-h-10",
+            )}
+          >
+            {row.content}
+          </button>
+        ) : (
+          <div key={row.id} data-line-band="" className={BAND_LINE}>{row.content}</div>
+        );
+      }
       const { tone } = row;
-      const signColour = tone === "add" ? "text-done" : tone === "del" ? "text-error" : undefined;
+      const diffTone = tone === "add" || tone === "del" ? tone : undefined;
+      const signColour = tone === "add" ? "text-done" : tone === "del" ? "text-error" : tone === "change" ? "text-muted" : undefined;
       return <div
         key={row.id}
+        tabIndex={row.focusable ? -1 : undefined}
         data-line={tone ?? "ctx"}
         data-line-id={row.id}
         data-diff-flagged={row.flag}
         className={cn(
           "col-span-full grid min-h-[1lh] grid-cols-subgrid",
-          row.flag ? cn(FLAG_GROUND[row.flag], FLAG_EDGE[row.flag]) : tone === "raw" ? "text-aside" : tone && GROUND[tone],
+          row.flag ? cn(FLAG_GROUND[row.flag], FLAG_EDGE[row.flag]) : tone === "raw" ? "text-aside" : diffTone && GROUND[diffTone],
+          row.focusable && "focus:outline-none focus-visible:outline-2 focus-visible:outline-ink focus-visible:-outline-offset-2",
         )}
       >
         {tone !== "raw" && <>
-          {row.numbers.map((number, i) => <span key={i} className={cn(NUMBER, tone && EDGE[tone], i < columns - 1 && "narrow:hidden")}>{number}</span>)}
-          {gutter && <span aria-hidden="true" className={cn("select-none text-center", columns === 0 && "ps-(--pad)", tone && EDGE[tone],
+          {row.numbers.map((number, i) => <span key={i} className={cn(NUMBER, diffTone && EDGE[diffTone], i < columns - narrowColumns && "narrow:hidden")}>{number}</span>)}
+          {gutter && <span aria-hidden="true" className={cn("select-none text-center font-mono", columns === 0 ? "ps-(--pad)" : narrowColumns === 0 && "narrow:ps-(--pad)", diffTone && EDGE[diffTone],
             signColour)}>{tone && SIGN[tone]}</span>}
         </>}
         <span className={cn("min-w-0 pe-(--pad)", tone === "raw" ? "col-span-full ps-(--pad)" : !columns && !gutter ? "ps-(--pad)" : patch && columns > 0 && "ps-2",
           wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre")}>
-          {patch && tone && tone !== "raw" && <span className={signColour}>{tone === "del" ? "-" : "+"}</span>}
+          {patch && diffTone && <span className={signColour}>{diffTone === "del" ? "-" : "+"}</span>}
           {/* An empty grid cell contributes no line break to a selection. */}
           {patch && !tone && row.text === "" ? <br /> : row.text}
         </span>
@@ -101,7 +145,7 @@ export function SideRows({ rows, frame, className }: { rows: readonly (SideLine 
   return <div ref={frame} data-line-rows="" data-side-rows="" style={{ "--digits": `${String(widest).length}ch` } as CSSProperties}
     className={cn("grid grid-cols-[calc(var(--digits)+1.5rem)_2ch_1fr_calc(var(--digits)+1rem)_2ch_1fr] font-mono text-sm", className)}>
     {rows.map(row => row.kind === "band"
-      ? <div key={row.id} data-line-band="" className={BAND}>{row.content}</div>
+      ? <div key={row.id} data-line-band="" className={BAND_SIDE}>{row.content}</div>
       : <div key={row.id} data-line-id={row.id} className="col-span-full grid min-h-[1lh] grid-cols-subgrid">{half(row.left, "left")}{half(row.right, "right")}</div>)}
   </div>;
 }
