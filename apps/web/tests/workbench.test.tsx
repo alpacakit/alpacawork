@@ -129,9 +129,11 @@ test("the right column offers Files when a task has work files and no deliverabl
   // The tab's body is the center's content, as History is, so the reader's own button styles apply inside it too.
   await waitFor(() => expect(document.querySelector('[data-inbox-center] [data-widget-page="files"]')).toBeTruthy());
 
-  // Escape returns from the tab to History once the pointer has left the column's temporary opening.
+  // Escape returns from the tab to History once the pointer has left the column's temporary opening and the preview
+  // has finished closing: while it still closes, Escape belongs to the preview.
   fireEvent.pointerLeave(document.querySelector("[data-inbox-right]")!, { pointerType: "mouse" });
   await waitFor(() => expect(document.querySelector("[data-inbox-right]")!.getAttribute("data-inbox-right")).toBe("closed"));
+  await waitFor(() => expect(document.querySelector("[data-inbox-right-panel]")!.hasAttribute("data-exiting")).toBe(false));
   fireEvent.keyDown(document, { key: "Escape" });
   expect(useViewStore.getState().reader).toMatchObject({ open: true, pane: "task" });
   expect(new URLSearchParams(location.search).get("tab")).toBeNull();
