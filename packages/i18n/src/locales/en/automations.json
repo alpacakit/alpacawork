@@ -20,6 +20,23 @@
   "actions": {
     "disable": "Turn off"
   },
+  "approval": {
+    "alwaysSkip": "Skip review for future versions of this automation",
+    "auto": "No review",
+    "followGlobal": "Same as global ({{value}})",
+    "followProject": "Same as “{{project}}” ({{value}})",
+    "globalHint": "When AI edits an automation, the previous version keeps running until you review the new version. Even when off, edits that add permissions or destinations still need review.",
+    "globalLabel": "Review new versions of automations before switching",
+    "inherit": "Same as parent setting",
+    "manual": "Review first",
+    "permissionRequired": "This edit adds permissions or destinations, so it needs review.",
+    "projectLabel": "New version review for automations",
+    "readFailed": "Could not load the new version review setting",
+    "rowLabel": "New version review",
+    "globalDialogTitle": "Change automation review setting?",
+    "dialogTitle": "Change new version review for {{id}} “{{name}}”?",
+    "dialogConfirm": "Change"
+  },
   "ai": {
     "agent": "Agent run: {{ai}}",
     "coordinator": "Coordinator run: {{ai}}",
@@ -32,7 +49,6 @@
     "stopping": "Stopping"
   },
   "band": {
-    "acknowledgeOn": "Review findings and turn on",
     "aiUnavailable": "Could not use {{ai}}.",
     "awaitingTitle": "New version available ({{time}})",
     "beforeNewTitle": "Before turning on the new version",
@@ -53,7 +69,6 @@
     "intentNothing": "No tasks created or external sends",
     "madeByAsk": "Request: “{{words}}”",
     "readRuns": "View history",
-    "review": "AI review",
     "switchVersion": "Switch to the new version",
     "tried": "Trial result",
     "turnOn": "Turn on",
@@ -289,16 +304,6 @@
     "withDetail": "{{reason}} {{detail}}",
     "builtinAiUnavailable": "An enabled AI is required to extract rules from instructions."
   },
-  "review": {
-    "close": "Close",
-    "must": "Fix: {{text}}",
-    "note": "Note: {{text}}",
-    "ok": "No findings",
-    "open": "Details",
-    "running": "AI reviewing…",
-    "unavailable": "Could not review (AI could not run)",
-    "noRequiredFixes": "No fixes are required"
-  },
   "runs": {
     "title": "Run history",
     "arrived": "Data",
@@ -356,7 +361,6 @@
       "program_start_failed": "Could not start the program",
       "program_timeout": "Stopped at its time limit",
       "program_unavailable": "This machine could not run the program",
-      "review_unavailable": "Could not complete AI review",
       "run_cancelled": "Stopped because it was turned off, modified, or cancelled",
       "schedule_expired": "The scheduled time had passed",
       "signal_expired": "Expired after waiting 7 days",

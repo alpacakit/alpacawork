@@ -24,7 +24,7 @@ import { useNarrow, useViewStore } from "@/state/view-store";
 import { ChangeHistoryDetailPane } from "./ChangeHistoryDetailPane";
 import { ChangeHistoryRowDetail } from "./ChangeHistoryRowDetail";
 import { useChangeHistoryList } from "./data";
-import { actionLabel, formatDayHeading, formatEntryClock, kindIcon, kindLabel } from "./format";
+import { actionLabel, formatDayHeading, formatEntryClock, historyEntryTitle, kindIcon, kindLabel } from "./format";
 import {
   chunkTodayEntries,
   groupEntriesByDay,
@@ -50,6 +50,10 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
   const { t, i18n } = useTranslation("changes");
   const projectId = useViewStore((state) => state.project);
   const projects = useProjects();
+  const projectNames = useMemo(
+    () => new Map(projects.map((project) => [project.id, project.title])),
+    [projects],
+  );
   const cachedAutomations = useCachedAutomationList().data?.automations;
   const activeProject = useMemo(
     () => (projectId ? projects.find((project) => project.id === projectId) ?? null : null),
@@ -87,11 +91,12 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
   // Resolve a readable name for the scoped target banner (preferring loaded history entries, then project/automation catalogs).
   const scopedTargetLabel = useMemo(() => {
     if (!place.target) return null;
-    const fromEntries = entries.find(
+    const matchedEntry = entries.find(
       (entry) => entry.target.id === place.target && (!place.kind || entry.target.kind === place.kind),
-    )?.title;
+    );
+    const fromEntries = matchedEntry ? historyEntryTitle(matchedEntry, t, projectNames) : undefined;
     const fromProject =
-      place.kind === "project-policy"
+      place.kind === "project-policy" || place.kind === "automation-approval"
         ? projects.find((project) => project.id === place.target)?.title
         : undefined;
     const fromAutomation =
@@ -480,7 +485,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                                       {t("minor.summary", { count: chunk.entries.length })}
                                     </span>
                                     <span className="min-w-0 truncate text-soft">
-                                      {chunk.entries[0]!.title}
+                                      {historyEntryTitle(chunk.entries[0]!, t, projectNames)}
                                     </span>
                                   </span>
                                   <DisclosureChevron open={minorExpanded} />
@@ -544,7 +549,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                           </div>
                           {!dayOpen && group.entries[0] && (
                             <p className="m-0 mt-0.5 truncate text-xs text-soft">
-                              {group.entries[0].title}
+                              {historyEntryTitle(group.entries[0], t, projectNames)}
                             </p>
                           )}
                         </div>
@@ -683,6 +688,11 @@ function TimelineRow({
   onRequestRestore: (request: HistoryRestoreInput, anchor: HistoryEntry) => void;
 }) {
   const { t, i18n } = useTranslation("changes");
+  const projects = useProjects();
+  const projectNames = useMemo(
+    () => new Map(projects.map((project) => [project.id, project.title])),
+    [projects],
+  );
   const related = useMemo(
     () => (expanded ? relatedTaskEntries(allEntries, entry) : []),
     [expanded, allEntries, entry],
@@ -708,7 +718,7 @@ function TimelineRow({
           <span>{kindLabel(t, entry.target.kind)}</span>
         </span>
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink narrow:order-last narrow:basis-full narrow:whitespace-normal narrow:[overflow-wrap:anywhere]">
-          {entry.title}
+          {historyEntryTitle(entry, t, projectNames)}
         </span>
         <Tag className="flex-none">{actionLabel(t, entry.action)}</Tag>
         <DisclosureChevron open={expanded} />

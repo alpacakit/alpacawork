@@ -7,6 +7,7 @@ import { FieldHint } from '@/components/ui/field';
 import { SettingSection } from '@/components/settings/SettingSection';
 import { SettingRow } from '@/components/settings/SettingRow';
 import { SettingControl } from '@/components/settings/SettingControl';
+import { ChangeReasonDialog } from '@/components/settings/ChangeReasonDialog';
 import { ThemeOptions } from '@/components/settings/ThemeOptions';
 import { usePersonalSettings, visibleSettingValue } from '@/data/personal-settings';
 import { intentKey, useWriteIntent } from '@/data/write-intent';
@@ -16,6 +17,8 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { ReadFailure } from "@/components/ui/loadable";
 import { useReadState, useWriteDisabled } from '@/data/queries';
+import { useAutomationApproval, useSetAutomationApproval } from '@/features/automations/approval-data';
+import { problemText } from '@/features/forms/problem-text';
 import { resources } from '@/data/resources';
 import { useConnection } from '@/data/connection';
 import { useDialogStore } from '@/state/dialog-store';
@@ -151,6 +154,55 @@ function HowItWorksRow() {
   </SettingRow>;
 }
 
+/** Global default for whether edits to running automations need approval; asks for a change reason before saving. */
+function AutomationEditApprovalRow() {
+  const { t } = useTranslation(['panels', 'automations']);
+  const approval = useAutomationApproval(null);
+  const save = useSetAutomationApproval(null);
+  const writeDisabled = useWriteDisabled();
+  const [pending, setPending] = useState<'manual' | 'auto' | null>(null);
+  if (approval.isError) {
+    return <div data-global-automation-approval="error" className="border-t border-line py-2">
+      <ReadFailure what={t('automations:approval.readFailed')} error={approval.error} retry={() => void approval.refetch()} />
+    </div>;
+  }
+  if (approval.isPending) {
+    return <RegionSkeleton shape="settingRows" rows={1} />;
+  }
+  const current = approval.data?.editApproval.effective ?? 'manual';
+  const locked = writeDisabled || save.isPending;
+  const label = t('automations:approval.globalLabel');
+  return <SettingRow id="setting-automation-edit-approval" label={label}
+    hint={t('automations:approval.globalHint')}
+    status={save.isPending ? t('panels:settings.personal.saving') : undefined}>
+    <span data-global-automation-approval={current}>
+      <Switch id="setting-automation-edit-approval" aria-label={label} checked={current === 'manual'} disabled={locked}
+        onCheckedChange={on => {
+          const next = on ? 'manual' : 'auto';
+          if (next === current) return;
+          save.reset();
+          setPending(next);
+        }} />
+    </span>
+    {pending && (
+      <ChangeReasonDialog
+        title={t('automations:approval.globalDialogTitle')}
+        description={<p className="m-0 text-sm text-muted">
+          {t(`automations:approval.${current}`)} → {t(`automations:approval.${pending}`)}
+        </p>}
+        confirmLabel={t('automations:approval.dialogConfirm')}
+        cancelLabel={t('automations:cancel')}
+        pending={save.isPending}
+        error={save.isError ? problemText(save.error) : undefined}
+        dialogData={{ 'data-global-automation-approval-confirm': pending }}
+        confirmData={{ 'data-global-automation-approval-confirm-yes': '' }}
+        onCancel={() => { save.reset(); setPending(null); }}
+        onConfirm={reason => save.mutate({ approval: pending, reason }, { onSuccess: () => setPending(null) })}
+      />
+    )}
+  </SettingRow>;
+}
+
 /** Whether this person's values are still being read: their rows stand as placeholders meanwhile. */
 const usePersonalLoading = () => usePersonalSettings(state => state.status === 'idle' || state.status === 'loading');
 
@@ -209,6 +261,7 @@ export function GeneralSettingsTab({ definitions = personalSettings, children }:
         : shown(definitions).filter(item => item.group === 'display').map(item => <PersonalSettingRow key={item.key} definition={item} />)}
       <GuideRow />
       <HowItWorksRow />
+      <AutomationEditApprovalRow />
       <TelemetrySection />
       {children}
     </div>

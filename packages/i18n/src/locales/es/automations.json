@@ -22,6 +22,23 @@
   "actions": {
     "disable": "Desactivar"
   },
+  "approval": {
+    "alwaysSkip": "Omitir la revisión de las próximas versiones de esta automatización",
+    "auto": "Sin revisión",
+    "followGlobal": "Igual que global ({{value}})",
+    "followProject": "Igual que «{{project}}» ({{value}})",
+    "globalHint": "Cuando la IA edita una automatización, la versión anterior sigue en ejecución hasta que revises la versión nueva. Aunque esté desactivada, las ediciones que añaden permisos o destinos siguen requiriendo revisión.",
+    "globalLabel": "Revisar la versión nueva de las automatizaciones antes de cambiar",
+    "inherit": "Igual que el ajuste superior",
+    "manual": "Revisar antes",
+    "permissionRequired": "Esta edición añade permisos o destinos, por lo que requiere revisión.",
+    "projectLabel": "Revisión de la versión nueva en automatizaciones",
+    "readFailed": "No se pudo cargar la configuración de revisión de la versión nueva",
+    "rowLabel": "Revisión de la versión nueva",
+    "globalDialogTitle": "¿Cambiar la revisión de automatizaciones?",
+    "dialogTitle": "¿Cambiar la revisión de la versión nueva de {{id}} «{{name}}»?",
+    "dialogConfirm": "Cambiar"
+  },
   "ai": {
     "agent": "Ejecución de agente: {{ai}}",
     "coordinator": "Ejecución del coordinador: {{ai}}",
@@ -34,7 +51,6 @@
     "stopping": "Deteniéndose"
   },
   "band": {
-    "acknowledgeOn": "Revisar observaciones y activar",
     "aiUnavailable": "No se pudo usar {{ai}}.",
     "awaitingTitle": "Hay una versión nueva ({{time}})",
     "beforeNewTitle": "Antes de activar la versión nueva",
@@ -55,7 +71,6 @@
     "intentNothing": "No crea tareas ni realiza envíos externos",
     "madeByAsk": "Solicitud: «{{words}}»",
     "readRuns": "Ver historial",
-    "review": "Revisión de IA",
     "switchVersion": "Cambiar a la versión nueva",
     "tried": "Resultado de prueba",
     "turnOn": "Activar",
@@ -300,16 +315,6 @@
     "withDetail": "{{reason}} {{detail}}",
     "builtinAiUnavailable": "Se necesita una IA activada para extraer reglas de las instrucciones."
   },
-  "review": {
-    "close": "Cerrar",
-    "must": "Corregir: {{text}}",
-    "note": "Nota: {{text}}",
-    "ok": "Sin observaciones",
-    "open": "Ver detalles",
-    "running": "Revisión de IA en curso…",
-    "unavailable": "No se pudo revisar (la IA no pudo ejecutarse)",
-    "noRequiredFixes": "No hay correcciones obligatorias"
-  },
   "runs": {
     "title": "Historial de ejecuciones",
     "arrived": "Datos",
@@ -369,7 +374,6 @@
       "program_start_failed": "No se pudo iniciar el programa",
       "program_timeout": "Se detuvo al alcanzar el límite de tiempo",
       "program_unavailable": "Este equipo no pudo ejecutar el programa",
-      "review_unavailable": "No se pudo completar la revisión de IA",
       "run_cancelled": "Se detuvo por desactivación, cambio o cancelación",
       "schedule_expired": "Ya había pasado la hora prevista",
       "signal_expired": "Caducó tras esperar 7 días",

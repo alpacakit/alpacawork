@@ -280,23 +280,16 @@ test('coordinator.run runs with coordinator prompt/policy, allows the 4 writes &
   const listedSeedRun = listedRuns.runs.find(r => r.number === seedRunNumber);
   assert.deepEqual(listedSeedRun?.tasks.map(task => task.id), [out.preExistingTaskId]);
 
-  // Verify pre-enable review Run and other-project automation Run return not_found via runs.get.
-  const reviewRunId = f.store(runs => {
-    const row = runs.connection.prepare(
-      `SELECT id FROM runs WHERE json_extract(record,'$.role')='automation' AND json_extract(record,'$.automation.projectId') IS NULL ORDER BY id DESC LIMIT 1`,
-    ).get() as { id: number } | undefined;
-    return row ? `R${row.id}` : null;
-  });
-  assert.ok(reviewRunId, 'expected a pre-enable review automation Run');
+  // Verify other-project coordinator.run and agent.run Runs return not_found via runs.get.
   const scopeErrorFile = join(f.root, 'runs-get-scope.json');
   const otherAutoId = await f.enable('Other project reader', {
     on: scheduled, limits: { perDay: 5 },
   }, `
     import { writeFileSync } from 'node:fs';
-    /** Verify runs.get refuses out-of-scope and review Runs. */
+    /** Verify runs.get refuses out-of-scope automation Runs. */
     export async function run(_event, context) {
       const errors = {};
-      for (const [label, id] of [['otherProjectCoord', ${JSON.stringify(out.coord1.runId)}], ['reviewRun', ${JSON.stringify(reviewRunId)}]]) {
+      for (const [label, id] of [['otherProjectCoord', ${JSON.stringify(out.coord1.runId)}], ['otherProjectAgent', ${JSON.stringify(out.agentRes.runId)}]]) {
         try {
           await context.runs.get({ runId: id });
         } catch (err) {
@@ -311,7 +304,7 @@ test('coordinator.run runs with coordinator prompt/policy, allows the 4 writes &
   assert.equal(otherSettled.run.state, 'done');
   assert.deepEqual(JSON.parse(readFileSync(scopeErrorFile, 'utf8')), {
     otherProjectCoord: 'not_found',
-    reviewRun: 'not_found',
+    otherProjectAgent: 'not_found',
   });
 });
 
@@ -936,8 +929,8 @@ test('automationRunListTasks and coordinatorCallTaskIds break same-millisecond t
     control.write(db => {
       db.prepare(`INSERT INTO automation_bundles(digest,contract_version,files) VALUES (?,1,'[]')`).run(digest);
       db.prepare(`INSERT INTO automations(id,number,project_task_id,name,latest_digest,revision) VALUES ('auto-tie',1,NULL,'Tie test',?,1)`).run(digest);
-      db.prepare(`INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,ai_uses,direct_fetch,review)
-        VALUES ('auto-tie',?,?, '{"kind":"human"}','{}','{}','[]','{"named":{},"default":[]}',0,'{}')`).run(digest, sameAt);
+      db.prepare(`INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,ai_uses,direct_fetch)
+        VALUES ('auto-tie',?,?, '{"kind":"human"}','{}','{}','[]','{"named":{},"default":[]}',0)`).run(digest, sameAt);
       db.prepare(`INSERT INTO automation_runs(automation_id,number,digest,mode,trigger_kind,trigger_ref,state,at,last_at,finished_at)
         VALUES ('auto-tie',1,?,'live','schedule','r1','done',?,?,?)`).run(digest, sameAt, sameAt, sameAt);
       db.prepare(`INSERT INTO automation_runs(automation_id,number,digest,mode,trigger_kind,trigger_ref,state,at,last_at,finished_at)

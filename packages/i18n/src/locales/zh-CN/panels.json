@@ -275,7 +275,6 @@
   "host": {
     "automationPreview": "自动化预览",
     "automationPreviewOf": "{{id}}（预览）",
-    "automationReviewOf": "{{id}}（AI 复查）",
     "calm": "余量充足",
     "cpu": "CPU",
     "disk": "磁盘可用空间",

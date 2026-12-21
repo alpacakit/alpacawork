@@ -3,7 +3,8 @@
   "openItemHistory": "Historial de cambios de este elemento",
   "join": ", ",
   "scope": {
-    "allProjects": "Todos los proyectos"
+    "allProjects": "Todos los proyectos",
+    "global": "Global"
   },
   "tabs": {
     "backToTimeline": "Volver a los cambios",
@@ -14,7 +15,8 @@
     "automation": "Automatización",
     "project-policy": "Política del proyecto",
     "git": "Git",
-    "model-rule": "Reglas de modelos"
+    "model-rule": "Reglas de modelos",
+    "automation-approval": "Revisión de automatizaciones"
   },
   "action": {
     "created": "Creado",
@@ -68,7 +70,8 @@
     "modelState": "Duración",
     "modelExpiry": "Activa hasta",
     "modelTrial": "Revisor de la prueba",
-    "modelReturnVersion": "Versión de retorno"
+    "modelReturnVersion": "Versión de retorno",
+    "editApproval": "Revisión de la versión nueva"
   },
   "actor": {
     "unknown": "Desconocido",
@@ -153,7 +156,8 @@
       "ai_unavailable": "Se detuvo porque la IA no estaba disponible",
       "builtin_install": "Se añadió una automatización integrada",
       "builtin_update": "Se actualizó una automatización integrada a una nueva versión",
-      "builtin_enable": "Se activó una automatización integrada"
+      "builtin_enable": "Se activó una automatización integrada",
+      "auto_apply_edit": "Se aplicó automáticamente sin revisión"
     },
     "reasonEmpty": "Sin motivo del cambio registrado",
     "reasonRestricted": "Motivo del cambio oculto por restricciones de acceso",
@@ -165,7 +169,8 @@
     "openCheck": "Abrir verificación",
     "openAutomation": "Abrir automatización",
     "openProjectPolicy": "Abrir configuración del proyecto",
-    "openDeliverable": "Abrir entregable"
+    "openDeliverable": "Abrir entregable",
+    "openGeneralSettings": "Abrir configuración general"
   },
   "diff": {
     "field": "Campo",

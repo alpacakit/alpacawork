@@ -4,6 +4,7 @@ import { stringify } from "yaml";
 import { z } from "zod";
 import { DEFAULT_FIELDS, PROJECT_POLICY, PROJECT_SUMMARY, hardLimit, projectColorSchema, titleSchema,
   type ModelRuleEdit, type ServerSettings, type ValuesPatch } from "@alpacawork/contract";
+import { automationApprovalSettingInputSchema } from "@alpacawork/contract/automation-program";
 import { readServerAgents, serverAgentDraftSchema, stackKind, STACK_FIELDS } from './server-agent-draft';
 import { readStack, syncAiStacks, writeStack } from './ai-stack-draft';
 import { taskWriteResultSchema, type ControlTaskHeadDTO } from "@alpacawork/contract/control";
@@ -59,7 +60,8 @@ const summarySchema = z.string().superRefine((value, context) => {
  * use in order (`ownFields` false: inherited from above, as `fields` shows them) and its own values (summary, policy) as typed.
  */
 export const projectDraftSchema = z.object({ title: titleSchema, color: projectColorSchema, cwd: z.string(),
-  fields: z.array(z.string()), ownFields: z.boolean(), summary: summarySchema, policy: z.string() });
+  fields: z.array(z.string()), ownFields: z.boolean(), summary: summarySchema, policy: z.string(),
+  editApproval: automationApprovalSettingInputSchema });
 export type ProjectDraft = z.infer<typeof projectDraftSchema>;
 /** The project's own values as a draft holds them, from the values its Task was read with. */
 export function draftValues(values: Readonly<Record<string, unknown>>): Pick<ProjectDraft, ProjectValueKey> {

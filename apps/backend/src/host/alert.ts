@@ -25,7 +25,6 @@ export function hostPushEvent(episode: EpisodeDraft, sample: HostSample, languag
       : isAutomationRun(run) ? formatAutomationRunTitle(run.title, {
         preview: t('server:hostAlert.automationPreview'),
         previewFor: id => t('server:hostAlert.automationPreviewOf', { id }),
-        reviewFor: id => t('server:hostAlert.automationReviewOf', { id }),
       }) : run.title)))].slice(0, 3);
   const heaviest = !sample.runs.length ? t('server:hostAlert.noRuns')
     : t('server:hostAlert.heaviest', { tasks: tasks.join(t('server:hostAlert.taskSeparator')), count: sample.runs.length });

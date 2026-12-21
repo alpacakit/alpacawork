@@ -280,7 +280,6 @@
   "host": {
     "automationPreview": "Automation preview",
     "automationPreviewOf": "{{id}} (preview)",
-    "automationReviewOf": "{{id}} (AI review)",
     "calm": "Plenty of headroom",
     "cpu": "CPU",
     "disk": "Disk free",

@@ -5,7 +5,7 @@ import {
   automationProgramSaveResultSchema, automationProgramViewResultSchema, type AutomationConfig,
 } from '@alpacawork/contract/automation-program';
 import { conversationHeaders } from './coordinator-caller.fixture.ts';
-import { listChangeHistory, readChangeHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
+import { listChangeHistory, planChangeRestore, readChangeHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
 import { automationServerFixture } from './helpers/automation-fixture.ts';
 
 const config: AutomationConfig = { on: { event: 'signal' }, timezone: 'UTC', limits: { perDay: 5 } };
@@ -28,8 +28,7 @@ test('automation configuration requires reasons from AI callers and records supp
       (SELECT count(*) FROM automations) AS automations,
       (SELECT count(*) FROM change_history WHERE kind='automation') AS history,
       (SELECT count(*) FROM change_reasons) AS reasons,
-      (SELECT count(*) FROM change_operations) AS operations,
-      (SELECT count(*) FROM automation_save_requests) AS requests`).get()!,
+      (SELECT count(*) FROM change_operations) AS operations`).get()!,
   }));
   const automationRow = (id: string) => f.store(({ connection: db }) => ({
     ...db.prepare('SELECT name,latest_digest,live_digest,deleted,revision FROM automations WHERE external_id=?').get(id)!,
@@ -102,7 +101,7 @@ test('automation configuration requires reasons from AI callers and records supp
   assert.deepEqual({ counts: counts(), automation: automationRow(id) }, beforeEnable);
 
   const enabled = automationProgramViewResultSchema.parse(await optional('enable', {
-    automation: id, expectedHash: view.hash, acknowledgeReview: true,
+    automation: id, expectedHash: view.hash,
   }, 'activated')).automation;
   view = (await f.getAutomation(id)).automation;
   assert.equal(view.enabled, true);
@@ -113,11 +112,7 @@ test('automation configuration requires reasons from AI callers and records supp
   await optional('disable', { automation: id }, 'deactivated');
   view = (await f.getAutomation(id)).automation;
   assert.equal(view.enabled, false);
-  const changeCounts = () => {
-    const { requests: _requests, ...rest } = counts();
-    return rest;
-  };
-  const besideNoop = changeCounts();
+  const besideNoop = counts();
   await f.postAuto('disable', { automation: id, reason: 'Noop disable' });
   assert.equal(automationRow(id).live_digest, null);
   view = (await f.getAutomation(id)).automation;
@@ -127,12 +122,55 @@ test('automation configuration requires reasons from AI callers and records supp
   view = (await f.getAutomation(id)).automation;
   await f.postAuto('restore', { automation: id, expectedHash: view.hash, version: view.latest.digest, reason: 'Noop restore' });
   view = (await f.getAutomation(id)).automation;
-  assert.deepEqual(changeCounts(), besideNoop, 'operations without a settings change do not save a reason or history');
+  assert.deepEqual(counts(), besideNoop, 'operations without a settings change do not save a reason or history');
 
   const restored = automationProgramViewResultSchema.parse(await optional('restore', {
     automation: id, expectedHash: view.hash, version: created.automation.latest.digest,
   }, 'restored')).automation;
   assert.equal(restored.latest.digest, created.automation.latest.digest);
+  view = (await f.getAutomation(id)).automation;
+
+  // Edit approval writes are human-only (AI callers get 403) and record change history with optional human reasons.
+  const approvalHistory = () => f.store(({ connection: db }) => db.prepare(`SELECT h.kind,h.target_id,h.action,r.body,o.kind AS operation_kind
+    FROM change_history h JOIN change_reasons r ON r.id=h.reason_id JOIN change_operations o ON o.id=r.operation_id
+    WHERE h.kind='automation-approval' OR (h.kind='automation' AND h.target_id=? AND o.kind='automation/approval/set')
+    ORDER BY h.seq`).all(id).map(row => ({ ...row })));
+  const beforeApproval = counts();
+  for (const input of [
+    { approval: 'auto' },
+    { approval: 'auto', reason: '   ' },
+    { under: f.project, approval: 'manual' },
+    { automation: id, expectedHash: view.hash, approval: 'auto' },
+  ]) {
+    const response = await f.postAutoRaw('approval/set', input, coordinator);
+    assert.equal(response.status, 403);
+  }
+  assert.deepEqual(counts(), beforeApproval);
+
+  await f.postAuto('approval/set', { approval: 'auto', reason: 'Global auto reason' });
+  await f.postAuto('approval/set', { under: f.project, approval: 'manual', reason: 'Project manual reason' });
+  await f.postAuto('approval/set', { automation: id, expectedHash: view.hash, approval: 'auto', reason: 'Automation auto reason' });
+  assert.deepEqual(approvalHistory(), [
+    { kind: 'automation-approval', target_id: 'global', action: 'updated', body: 'Global auto reason', operation_kind: 'automation/approval/set' },
+    { kind: 'automation-approval', target_id: f.project, action: 'updated', body: 'Project manual reason', operation_kind: 'automation/approval/set' },
+    { kind: 'automation', target_id: id, action: 'updated', body: 'Automation auto reason', operation_kind: 'automation/approval/set' },
+  ]);
+  f.store(({ connection: db }) => {
+    for (const seq of db.prepare(`SELECT h.seq FROM change_history h JOIN change_reasons r ON r.id=h.reason_id
+      JOIN change_operations o ON o.id=r.operation_id WHERE o.kind='automation/approval/set' ORDER BY h.seq`).all()) {
+      const detail = readChangeHistory(db, Number(seq.seq), () => true);
+      assert.equal(detail.canUndo, false, `approval history entry ${seq.seq} must not offer undo`);
+    }
+  });
+  // Human callers may omit a reason on approval settings as well.
+  await f.postAuto('approval/set', { approval: 'manual' });
+  f.store(({ connection: db }) => {
+    const latestGlobal = listChangeHistory(db, { kind: 'automation-approval', target: 'global', limit: 1 }).entries[0]!;
+    const detail = readChangeHistory(db, latestGlobal.seq, () => true);
+    assert.deepEqual(detail.reason, { status: 'missing' });
+    assert.equal(detail.canUndo, false);
+    assert.equal(detail.canRestorePoint, false);
+  });
   view = (await f.getAutomation(id)).automation;
 
   const beforeDelete = { counts: counts(), automation: automationRow(id) };
@@ -148,5 +186,91 @@ test('automation configuration requires reasons from AI callers and records supp
 
   assert.deepEqual(reasonRows(f, id), [
     { action: 'created', source: 'user', body: 'First reason', operation_kind: 'automation/new' },
+    { action: 'updated', source: 'user', body: 'Automation auto reason', operation_kind: 'automation/approval/set' },
   ]);
+});
+
+test('canUndo and canRestorePoint match selectable restore items across approval and version sequences', async t => {
+  const f = await automationServerFixture(t);
+  const assertMatchesPlan = (seq: number, label: string, expected: { canUndo: boolean; canRestorePoint: boolean }) => {
+    f.store(({ connection: db }) => {
+      const detail = readChangeHistory(db, seq, () => true);
+      const undoItems = planChangeRestore(db, { seq, mode: 'undo' }).items;
+      const pointItems = planChangeRestore(db, { seq, mode: 'point' }).items;
+      const undoReady = undoItems.some(item => item.status === 'ready');
+      const pointReady = pointItems.some(item => item.status === 'ready');
+      assert.equal(detail.canUndo, undoReady, `${label}: canUndo must match selectable undo items`);
+      assert.equal(detail.canRestorePoint, pointReady, `${label}: canRestorePoint must match selectable point items`);
+      assert.equal(detail.canUndo, expected.canUndo, `${label}: unexpected canUndo`);
+      assert.equal(detail.canRestorePoint, expected.canRestorePoint, `${label}: unexpected canRestorePoint`);
+    });
+  };
+  const latestSeq = (filter: { kind: 'automation-approval' | 'automation'; target: string }) =>
+    f.store(({ connection: db }) => listChangeHistory(db, { ...filter, limit: 1 }).entries[0]!.seq);
+
+  // 1. Global and project approval-only changes (alone, then changed again).
+  await f.postAuto('approval/set', { approval: 'auto' });
+  const globalFirst = latestSeq({ kind: 'automation-approval', target: 'global' });
+  assertMatchesPlan(globalFirst, 'global approval alone', { canUndo: false, canRestorePoint: false });
+  await f.postAuto('approval/set', { approval: 'manual' });
+  const globalSecond = latestSeq({ kind: 'automation-approval', target: 'global' });
+  assertMatchesPlan(globalFirst, 'global approval after another approval change', { canUndo: false, canRestorePoint: false });
+  assertMatchesPlan(globalSecond, 'global approval latest', { canUndo: false, canRestorePoint: false });
+
+  await f.postAuto('approval/set', { under: f.project, approval: 'auto' });
+  const projectFirst = latestSeq({ kind: 'automation-approval', target: f.project });
+  assertMatchesPlan(projectFirst, 'project approval alone', { canUndo: false, canRestorePoint: false });
+  await f.postAuto('approval/set', { under: f.project, approval: 'inherit' });
+  const projectSecond = latestSeq({ kind: 'automation-approval', target: f.project });
+  assertMatchesPlan(projectFirst, 'project approval after another approval change', { canUndo: false, canRestorePoint: false });
+  assertMatchesPlan(projectSecond, 'project approval latest', { canUndo: false, canRestorePoint: false });
+
+  // 2. Individual approval-only changes (alone, then changed again).
+  const created = automationProgramSaveResultSchema.parse(await f.postAuto('new', {
+    under: f.project, name: 'Restore rule check', files: files('v1'),
+  })).automation;
+  const id = created.id;
+  let view = automationProgramViewResultSchema.parse(await f.postAuto('enable', {
+    automation: id, expectedHash: created.hash,
+  })).automation;
+
+  await f.postAuto('approval/set', { automation: id, expectedHash: view.hash, approval: 'auto' });
+  const individualFirst = latestSeq({ kind: 'automation', target: id });
+  assertMatchesPlan(individualFirst, 'individual approval alone', { canUndo: false, canRestorePoint: false });
+  view = (await f.getAutomation(id)).automation;
+  await f.postAuto('approval/set', { automation: id, expectedHash: view.hash, approval: 'manual' });
+  const individualSecond = latestSeq({ kind: 'automation', target: id });
+  assertMatchesPlan(individualFirst, 'individual approval after another approval change', { canUndo: false, canRestorePoint: false });
+  assertMatchesPlan(individualSecond, 'individual approval latest', { canUndo: false, canRestorePoint: false });
+
+  // 3. Check-and-switch flow (save v2 -> set auto -> enable v2).
+  view = (await f.getAutomation(id)).automation;
+  view = automationProgramSaveResultSchema.parse(await f.postAuto('save', {
+    automation: id, expectedHash: view.hash, files: files('v2'),
+  })).automation;
+  const afterApproval = await f.postAuto('approval/set', { automation: id, expectedHash: view.hash, approval: 'auto' }) as { automation: { hash: string } };
+  const switchApprovalSeq = latestSeq({ kind: 'automation', target: id });
+  view = automationProgramViewResultSchema.parse(await f.postAuto('enable', {
+    automation: id, expectedHash: afterApproval.automation.hash,
+  })).automation;
+  const switchEnableSeq = latestSeq({ kind: 'automation', target: id });
+  assertMatchesPlan(switchApprovalSeq, 'check-and-switch approval entry', { canUndo: false, canRestorePoint: false });
+  assertMatchesPlan(switchEnableSeq, 'check-and-switch enable entry', { canUndo: false, canRestorePoint: false });
+
+  // 4. Revert individual setting to inherit, then save v3 (reproduction of dead undo button).
+  await f.postAuto('approval/set', { automation: id, expectedHash: view.hash, approval: 'inherit' });
+  const revertInheritSeq = latestSeq({ kind: 'automation', target: id });
+  view = (await f.getAutomation(id)).automation;
+  await f.postAuto('save', { automation: id, expectedHash: view.hash, files: files('v3') });
+  const saveV3Seq = latestSeq({ kind: 'automation', target: id });
+
+  assertMatchesPlan(revertInheritSeq, 'revert to inherit after later v3 save', { canUndo: false, canRestorePoint: true });
+  assertMatchesPlan(switchApprovalSeq, 'check-and-switch approval after later v3 save', { canUndo: false, canRestorePoint: true });
+  assertMatchesPlan(switchEnableSeq, 'check-and-switch enable after later v3 save', { canUndo: false, canRestorePoint: true });
+  assertMatchesPlan(saveV3Seq, 'non-approval latest v3 save', { canUndo: true, canRestorePoint: false });
+  f.store(({ connection: db }) => {
+    const undoPlan = planChangeRestore(db, { seq: revertInheritSeq, mode: 'undo' });
+    assert.equal(undoPlan.items.length, 1);
+    assert.equal(undoPlan.items[0]!.status, 'changed-later');
+  });
 });

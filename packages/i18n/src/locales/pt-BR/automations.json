@@ -22,6 +22,23 @@
   "actions": {
     "disable": "Desligar"
   },
+  "approval": {
+    "alwaysSkip": "Dispensar a revisão das próximas versões desta automação",
+    "auto": "Sem revisão",
+    "followGlobal": "Igual à global ({{value}})",
+    "followProject": "Igual a “{{project}}” ({{value}})",
+    "globalHint": "Quando a IA edita uma automação, a versão anterior continua em execução até você revisar a nova versão. Mesmo com esta opção desativada, edições que adicionam permissões ou destinos ainda exigem revisão.",
+    "globalLabel": "Revisar a nova versão das automações antes de trocar",
+    "inherit": "Igual à configuração acima",
+    "manual": "Revisar antes",
+    "permissionRequired": "Esta edição adiciona permissões ou destinos, por isso precisa de revisão.",
+    "projectLabel": "Revisão da nova versão para automações",
+    "readFailed": "Não foi possível carregar a configuração de revisão da nova versão",
+    "rowLabel": "Revisão da nova versão",
+    "globalDialogTitle": "Alterar a revisão de automações?",
+    "dialogTitle": "Alterar a revisão da nova versão de {{id}} “{{name}}”?",
+    "dialogConfirm": "Alterar"
+  },
   "ai": {
     "agent": "Execução de agente: {{ai}}",
     "coordinator": "Execução do coordenador: {{ai}}",
@@ -34,7 +51,6 @@
     "stopping": "Parando"
   },
   "band": {
-    "acknowledgeOn": "Revisar apontamentos e ligar",
     "aiUnavailable": "Não foi possível usar {{ai}}.",
     "awaitingTitle": "Nova versão disponível ({{time}})",
     "beforeNewTitle": "Antes de ligar a nova versão",
@@ -55,7 +71,6 @@
     "intentNothing": "Nenhuma tarefa criada ou envio externo",
     "madeByAsk": "Pedido: “{{words}}”",
     "readRuns": "Ver histórico",
-    "review": "Revisão de IA",
     "switchVersion": "Trocar para a nova versão",
     "tried": "Resultado do teste",
     "turnOn": "Ligar",
@@ -300,16 +315,6 @@
     "withDetail": "{{reason}} {{detail}}",
     "builtinAiUnavailable": "É necessário ter uma IA ativada para extrair regras das instruções."
   },
-  "review": {
-    "close": "Fechar",
-    "must": "Corrigir: {{text}}",
-    "note": "Nota: {{text}}",
-    "ok": "Sem apontamentos",
-    "open": "Ver detalhes",
-    "running": "Revisão de IA em andamento…",
-    "unavailable": "Não foi possível revisar (a IA não pôde executar)",
-    "noRequiredFixes": "Não há correções obrigatórias"
-  },
   "runs": {
     "title": "Histórico de execuções",
     "arrived": "Dados",
@@ -369,7 +374,6 @@
       "program_start_failed": "Não foi possível iniciar o programa",
       "program_timeout": "Parada ao atingir o limite de tempo",
       "program_unavailable": "Esta máquina não conseguiu executar o programa",
-      "review_unavailable": "Não foi possível concluir a revisão da IA",
       "run_cancelled": "Parada por desligamento, alteração ou cancelamento",
       "schedule_expired": "O horário previsto já havia passado",
       "signal_expired": "Expirou após aguardar 7 dias",

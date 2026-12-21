@@ -1,6 +1,7 @@
 import type { Caller } from '@alpacawork/contract/command-access';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import { changeReasonInputSchema, changeReasonSchema, type ChangeHistoryKind, type HistoryEntry, type HistoryReason } from '@alpacawork/contract';
+import type { AutomationEditApproval } from '@alpacawork/contract/automation-program';
 import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { checkFieldsAt, type Scope } from './check-catalog-state.js';
 
@@ -75,7 +76,13 @@ export function readStoredChangeReason(db: DatabaseSync, reasonId: number | null
   return { status: 'recorded', source: reason.source as ReasonSource, text: String(reason.body) };
 }
 
-export type AutomationStateVersion = { name: string; latest: string; live: string | null; deleted: boolean };
+export type AutomationStateVersion = {
+  name: string;
+  latest: string;
+  live: string | null;
+  editApproval: AutomationEditApproval | null;
+  deleted: boolean;
+};
 export type AutomationSnapshot = AutomationStateVersion & {
   id: string;
   uuid: string;
@@ -83,20 +90,39 @@ export type AutomationSnapshot = AutomationStateVersion & {
 };
 
 function storeAutomationStateVersion(db: DatabaseSync, state: AutomationSnapshot): number {
-  const row = db.prepare(`INSERT INTO automation_state_versions(target_id,automation_id,name,latest_digest,live_digest,deleted)
-    VALUES (?,?,?,?,?,?) RETURNING id`).get(state.id, state.uuid, state.name, state.latest, state.live, +state.deleted)!;
+  const row = db.prepare(`INSERT INTO automation_state_versions(target_id,automation_id,name,latest_digest,live_digest,edit_approval,deleted)
+    VALUES (?,?,?,?,?,?,?) RETURNING id`).get(state.id, state.uuid, state.name, state.latest, state.live, state.editApproval, +state.deleted)!;
   return Number(row.id);
 }
 
 export function readAutomationStateVersion(db: DatabaseSync, id: number | null): AutomationStateVersion | null {
   if (id === null) return null;
-  const row = db.prepare('SELECT name,latest_digest,live_digest,deleted FROM automation_state_versions WHERE id=?').get(id);
+  const row = db.prepare('SELECT name,latest_digest,live_digest,edit_approval,deleted FROM automation_state_versions WHERE id=?').get(id);
   if (!row) throw new Error(`Automation state version is missing: ${id}`);
   return decodeAutomationState(row);
 }
 
 function decodeAutomationState(row: Record<string, SQLOutputValue>): AutomationStateVersion {
-  return { name: String(row.name), latest: String(row.latest_digest), live: row.live_digest as string | null, deleted: row.deleted === 1 };
+  return {
+    name: String(row.name),
+    latest: String(row.latest_digest),
+    live: row.live_digest as string | null,
+    editApproval: (row.edit_approval ?? null) as AutomationEditApproval | null,
+    deleted: row.deleted === 1,
+  };
+}
+
+function storeApprovalVersion(db: DatabaseSync, targetId: string, editApproval: AutomationEditApproval | null): number {
+  const row = db.prepare('INSERT INTO automation_approval_versions(target_id,edit_approval) VALUES (?,?) RETURNING id')
+    .get(targetId, editApproval)!;
+  return Number(row.id);
+}
+
+export function readApprovalVersion(db: DatabaseSync, id: number | null): AutomationEditApproval | null {
+  if (id === null) return null;
+  const row = db.prepare('SELECT edit_approval FROM automation_approval_versions WHERE id=?').get(id);
+  if (!row) throw new Error(`Automation approval version is missing: ${id}`);
+  return (row.edit_approval ?? null) as AutomationEditApproval | null;
 }
 
 type EntryInput = {
@@ -119,17 +145,21 @@ type EntryInput = {
   reasonId?: number | null;
   beforeModelVersionId?: number | null;
   afterModelVersionId?: number;
+  beforeApprovalVersionId?: number | null;
+  afterApprovalVersionId?: number;
 };
 
 function insertHistoryEntry(db: DatabaseSync, input: EntryInput): number {
   const result = db.prepare(`INSERT INTO change_history(at,kind,target_id,project,title,action,actor,task,minor,
-    before_check_seq,after_check_seq,before_version_id,after_version_id,task_version_id,git_json,source_key,reason_id,before_model_version_id,after_model_version_id)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    before_check_seq,after_check_seq,before_version_id,after_version_id,task_version_id,git_json,source_key,reason_id,
+    before_model_version_id,after_model_version_id,before_approval_version_id,after_approval_version_id)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
     Math.trunc(input.at), input.kind, input.targetId, input.project, input.title, input.action, input.actor, input.task,
     input.minor ? 1 : 0, input.beforeCheckSeq ?? null, input.afterCheckSeq ?? null,
     input.beforeVersionId ?? null, input.afterVersionId ?? null, input.taskVersionId ?? null,
     input.gitJson ?? null, input.sourceKey ?? null, input.reasonId ?? null,
-    input.beforeModelVersionId ?? null, input.afterModelVersionId ?? null);
+    input.beforeModelVersionId ?? null, input.afterModelVersionId ?? null,
+    input.beforeApprovalVersionId ?? null, input.afterApprovalVersionId ?? null);
   return Number(result.lastInsertRowid);
 }
 
@@ -152,7 +182,7 @@ export function recordProjectPolicyHistory(db: DatabaseSync, input: {
 }
 
 function sameAutomationState(a: AutomationStateVersion, b: AutomationStateVersion): boolean {
-  return a.name === b.name && a.latest === b.latest && a.live === b.live && a.deleted === b.deleted;
+  return a.name === b.name && a.latest === b.latest && a.live === b.live && a.editApproval === b.editApproval && a.deleted === b.deleted;
 }
 
 export function recordAutomationHistory(db: DatabaseSync, input: {
@@ -167,7 +197,7 @@ export function recordAutomationHistory(db: DatabaseSync, input: {
   if (before && sameAutomationState(before, after)) return null;
   let beforeVersionId: number | null = null;
   if (before) {
-    const previous = db.prepare(`SELECT v.id,v.name,v.latest_digest,v.live_digest,v.deleted
+    const previous = db.prepare(`SELECT v.id,v.name,v.latest_digest,v.live_digest,v.edit_approval,v.deleted
       FROM change_history h JOIN automation_state_versions v ON v.id=h.after_version_id
       WHERE h.kind='automation' AND h.target_id=? ORDER BY h.seq DESC LIMIT 1`).get(after.id);
     if (previous) {
@@ -185,6 +215,31 @@ export function recordAutomationHistory(db: DatabaseSync, input: {
     action: input.action, actor: normalizeHistoryActor(input.actor), task: null,
     beforeVersionId, afterVersionId: storeAutomationStateVersion(db, after),
     reasonId: typeof input.reasonId === 'function' ? input.reasonId() : input.reasonId,
+  });
+}
+
+export function recordAutomationApprovalHistory(db: DatabaseSync, input: {
+  targetId: string;
+  project: string | null;
+  title: string;
+  before: AutomationEditApproval | null;
+  after: AutomationEditApproval | null;
+  at: number;
+  actor: unknown;
+  reasonId: number | null;
+}): number | null {
+  if (input.before === input.after) return null;
+  const previous = db.prepare(`SELECT v.id,v.edit_approval
+    FROM change_history h JOIN automation_approval_versions v ON v.id=h.after_approval_version_id
+    WHERE h.kind='automation-approval' AND h.target_id=? ORDER BY h.seq DESC LIMIT 1`).get(input.targetId);
+  const beforeApprovalVersionId = previous && ((previous.edit_approval ?? null) as AutomationEditApproval | null) === input.before
+    ? Number(previous.id)
+    : storeApprovalVersion(db, input.targetId, input.before);
+  const afterApprovalVersionId = storeApprovalVersion(db, input.targetId, input.after);
+  return insertHistoryEntry(db, {
+    at: input.at, kind: 'automation-approval', targetId: input.targetId, project: input.project,
+    title: input.title, action: 'updated', actor: normalizeHistoryActor(input.actor), task: null,
+    beforeApprovalVersionId, afterApprovalVersionId, reasonId: input.reasonId,
   });
 }
 

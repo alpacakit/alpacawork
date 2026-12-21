@@ -396,8 +396,8 @@ export class FileJournal {
     if (outcome) return outcome;
     const store = this.store();
     try { return store.read(db => {
-      const { receipt, automation } = readOperationSlot(db, opId);
-      if (receipt || automation)
+      const { receipt } = readOperationSlot(db, opId);
+      if (receipt)
         throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to different input', undefined,
           { reason: { kind: 'operation_id_belongs_different_input' } });
       return null;
@@ -460,8 +460,8 @@ export class FileJournal {
       if (task.uuid !== p.task.uuid) throw new Problem(PROBLEM_CODE.conflict, 'Task changed before reservation', undefined, { reason: { kind: 'task_changed_before_reservation' } });
     }
     if (prior) return savedOutcome(prior, p.fingerprint, p.kind);
-    const { receipt, automation } = readOperationSlot(db, p.opId);
-    if (receipt || automation) throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID is already used', undefined, { reason: { kind: 'operation_id_already_used' } });
+    const { receipt } = readOperationSlot(db, p.opId);
+    if (receipt) throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID is already used', undefined, { reason: { kind: 'operation_id_already_used' } });
     const paths = [p.source, p.destination].filter((path): path is string => !!path);
     for (const path of paths) {
       const automation = projectAutomationPath(path);
@@ -639,9 +639,9 @@ export class FileJournal {
     if (existing) return existing as FileOutcome<T>;
     const store=this.store();
     try { return store.read(db=>{
-      const { receipt: row, automation } = readOperationSlot(db, opId);
-      if (!row && !automation) return null;
-      if (automation || row?.operation !== operation || row.fingerprint !== wanted)
+      const { receipt: row } = readOperationSlot(db, opId);
+      if (!row) return null;
+      if (row.operation !== operation || row.fingerprint !== wanted)
         throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to different input', undefined,
           { reason: { kind: 'operation_id_belongs_different_input' } });
       return {state:'published',status:Number(row.status),body:JSON.parse(String(row.response_json)) as T,replayed:true};
