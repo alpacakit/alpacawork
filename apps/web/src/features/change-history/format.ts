@@ -1,4 +1,4 @@
-import type { ChangeHistoryKind, HistoryEntry, HistoryGit, HistoryRestorePlan, HistoryValue } from "@alpacawork/contract";
+import type { ChangeHistoryKind, HistoryEntry, HistoryGit, HistoryRestorePlan, HistoryValue, ModelRuleKey } from "@alpacawork/contract";
 import { createTwoFilesPatch } from "diff";
 import type { TFunction } from "i18next";
 import type { IconName } from "@/components/ui/icon";
@@ -13,6 +13,8 @@ export function kindIcon(kind: ChangeHistoryKind): IconName {
       return "play";
     case "project-policy":
       return "settings";
+    case "model-rule":
+      return "agent";
     case "git":
       return "code";
   }
@@ -24,6 +26,25 @@ export function targetOpenIcon(kind: ChangeHistoryKind): IconName {
 
 export function kindLabel(t: TFunction<"changes">, kind: ChangeHistoryKind): string {
   return t(`kind.${kind}`);
+}
+
+/** Where a model rule applies, in the same words the model settings use. */
+export function modelRuleTargetLabel(
+  t: TFunction<"changes">,
+  key: ModelRuleKey,
+  projects: ReadonlyMap<string, string>,
+): string {
+  const projectName = (project: string | null) => project ? projects.get(project) ?? project : t("panels:models.global");
+  if (key.kind === "policy") return [projectName(key.project), t("panels:models.policy")].join(" › ");
+  const role = key.role === "*"
+    ? t(key.project || key.work ? "panels:models.any" : "panels:models.default")
+    : t(`panels:models.${key.role}`);
+  const target = key.target
+    ? key.target.kind === "folder"
+      ? `${t("panels:models.folder")} · ${key.target.folder}`
+      : [key.target.check, key.target.folder].filter(Boolean).join(" · ")
+    : null;
+  return [projectName(key.project), key.work, role, target].filter(Boolean).join(" › ");
 }
 
 export function actionLabel(t: TFunction<"changes">, action: HistoryEntry["action"]): string {

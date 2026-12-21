@@ -119,7 +119,7 @@ export function restoreAttemptKey(root: string, payload: HistoryRestoreApply): s
   const items = [...payload.items]
     .sort((a, b) => a.seq - b.seq)
     .map((item) => [item.seq, item.expected]);
-  return JSON.stringify([root, payload.token, payload.seq, payload.mode, items]);
+  return JSON.stringify([root, payload.token, payload.seq, payload.mode, items, payload.reason.trim()]);
 }
 
 function shouldKeepPendingAttempt(error: unknown): boolean {

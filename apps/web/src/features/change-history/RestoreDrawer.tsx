@@ -9,6 +9,7 @@ import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Tag } from "@/components/ui/tag";
+import { ChangeReasonField, changeReasonText } from "@/components/settings/ChangeReasonField";
 import { errorText } from "@/data/client";
 import { useProjects, useWriteDisabled } from "@/data/queries";
 import { formatLogTime } from "@/domain/time";
@@ -55,6 +56,7 @@ export function RestoreDrawer({
   const [selectedSeqs, setSelectedSeqs] = useState<Set<number>>(() => new Set());
   const [minorOpen, setMinorOpen] = useState(false);
   const [conflictNotice, setConflictNotice] = useState(false);
+  const [reason, setReason] = useState("");
 
   const plan = planQuery.data;
 
@@ -70,12 +72,13 @@ export function RestoreDrawer({
     );
   }, [plan?.token]);
 
-  // Reset transient notices when opening a different request.
+  // Reset transient notices and the reason when opening or closing a request.
   useEffect(() => {
     setConflictNotice(false);
     setMinorOpen(false);
+    setReason("");
     apply.reset();
-  }, [request?.seq, request?.mode]);
+  }, [request?.seq, request?.mode, open]);
 
   if (!open || !request) return null;
 
@@ -90,6 +93,8 @@ export function RestoreDrawer({
   ).length;
   const needsSelectionHint =
     request.mode === "point" && selectableItems.length > 0 && chosenItems.length === 0;
+  const reasonMissing = changeReasonText(reason) === "";
+  const showReason = Boolean(plan) && selectableItems.length > 0 && !writeDisabled;
 
   const openAutomation = (entry: HistoryEntry) => {
     onClose();
@@ -106,13 +111,14 @@ export function RestoreDrawer({
   };
 
   const submitRestore = () => {
-    if (!plan || chosenItems.length === 0 || writeDisabled || apply.isPending) return;
+    if (!plan || chosenItems.length === 0 || writeDisabled || apply.isPending || reasonMissing) return;
     setConflictNotice(false);
     apply.mutate(
       {
         seq: plan.request.seq,
         mode: plan.request.mode,
         token: plan.token,
+        reason: changeReasonText(reason),
         items: chosenItems.map((item) => ({ seq: item.entry.seq, expected: item.expected })),
       },
       {
@@ -311,43 +317,50 @@ export function RestoreDrawer({
           )}
         </DialogBody>
 
-        <footer className="flex flex-none flex-wrap items-center justify-between gap-2 border-t border-line bg-raised px-5 py-3 narrow:px-4">
-          <span
-            data-change-restore-count
-            aria-live="polite"
-            className="text-xs font-medium text-muted tabular-nums"
-          >
-            {needsSelectionHint
-              ? t("restore.noneSelectedSummary")
-              : t("restore.selectedSummary", { count: chosenItems.length })}
-          </span>
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={apply.isPending}
-              className="narrow:min-h-10"
-              onClick={onClose}
+        <footer className="flex flex-none flex-col gap-2 border-t border-line bg-raised px-5 py-3 narrow:px-4">
+          {showReason && (
+            <ChangeReasonField id={`change-restore-reason-${request.seq}`} value={reason} onChange={setReason}
+              disabled={apply.isPending} />
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span
+              data-change-restore-count
+              aria-live="polite"
+              className="text-xs font-medium text-muted tabular-nums"
             >
-              {t("restore.cancel")}
-            </Button>
-            <Button
-              type="button"
-              data-change-restore-submit
-              disabled={
-                !plan ||
-                planQuery.isFetching ||
-                chosenItems.length === 0 ||
-                writeDisabled ||
-                apply.isPending
-              }
-              className="narrow:min-h-10"
-              onClick={submitRestore}
-            >
-              {apply.isPending
-                ? t("restore.submitting")
-                : t("restore.submit", { count: chosenItems.length })}
-            </Button>
+              {needsSelectionHint
+                ? t("restore.noneSelectedSummary")
+                : t("restore.selectedSummary", { count: chosenItems.length })}
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={apply.isPending}
+                className="narrow:min-h-10"
+                onClick={onClose}
+              >
+                {t("restore.cancel")}
+              </Button>
+              <Button
+                type="button"
+                data-change-restore-submit
+                disabled={
+                  !plan ||
+                  planQuery.isFetching ||
+                  chosenItems.length === 0 ||
+                  writeDisabled ||
+                  apply.isPending ||
+                  reasonMissing
+                }
+                className="narrow:min-h-10"
+                onClick={submitRestore}
+              >
+                {apply.isPending
+                  ? t("restore.submitting")
+                  : t("restore.submit", { count: chosenItems.length })}
+              </Button>
+            </div>
           </div>
         </footer>
       </DrawerContent>

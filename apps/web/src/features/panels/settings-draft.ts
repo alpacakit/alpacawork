@@ -72,13 +72,20 @@ export function draftValues(values: Readonly<Record<string, unknown>>): Pick<Pro
  * What a project's settings change on its Task, against the hash they were read with: its title, colour and own values
  * (null clearing one); in this PC's config.yaml, its code location (`null` inherits it).
  */
-export type ProjectUpdate = { task: string; title?: string; color?: string; values?: ValuesPatch; cwd?: string | null; expectedTaskHash: string };
+export type ProjectUpdate = { task: string; title?: string; color?: string; values?: ValuesPatch; cwd?: string | null; reason?: string; expectedTaskHash: string };
+/** A policy that only differs by surrounding whitespace clears or keeps the same stored value. */
+const policyValue = (policy?: string) => (policy?.trim() ? policy : "");
+/** Whether a draft changes the project's policy, the one value whose save must also carry a change reason. */
+export const projectPolicyChanged = (was: ProjectDraft | null | undefined, sent: Pick<ProjectDraft, "policy">) =>
+  was !== null && was !== undefined && policyValue(sent.policy) !== policyValue(was.policy);
 /** What a save writes on the Task: each key only when it changed; a value emptied is cleared. */
-export function projectChange(was: ProjectDraft, sent: ProjectDraft): Pick<ProjectUpdate, "title" | "color" | "values"> {
-  const values: ValuesPatch = Object.fromEntries(projectValueKeys.filter((key) => sent[key] !== was[key])
+export function projectChange(was: ProjectDraft, sent: ProjectDraft, reason = ""): Pick<ProjectUpdate, "title" | "color" | "values" | "reason"> {
+  const values: ValuesPatch = Object.fromEntries(projectValueKeys.filter((key) => key === "policy"
+    ? projectPolicyChanged(was, sent) : sent[key] !== was[key])
     .map((key) => [PROJECT_VALUES[key], sent[key].trim() ? sent[key] : null]));
   return { ...sent.title === was.title ? {} : { title: sent.title }, ...sent.color === was.color ? {} : { color: sent.color },
-    ...Object.keys(values).length ? { values } : {} };
+    ...Object.keys(values).length ? { values } : {},
+    ...("project_policy" in values ? { reason: reason.trim() } : {}) };
 }
 /** Whether a save changes the project's own fields: their order or membership, or whether it inherits them. */
 export const schemaChanged = (was: ProjectDraft, sent: ProjectDraft) =>

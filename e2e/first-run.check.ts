@@ -144,7 +144,12 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     const policy = width === 1440 ? "" : "Use the repository guide.";
     await expect(project.locator("[data-setup-finish]")).toBeEnabled();
     await expect(project.locator("#project-policy")).toHaveValue("");
-    if (policy) await project.locator("#project-policy").fill(policy);
+    if (policy) {
+      await project.locator("#project-policy").fill(policy);
+      await expect(project.locator("#setup-project-reason")).toBeVisible();
+      await expect(project.locator("[data-setup-finish]")).toBeDisabled();
+      await project.locator("#setup-project-reason").fill("Use the repository guide");
+    }
     await project.locator("#project-name").fill("My project");
     await project.locator("[data-setup-finish]").click();
 

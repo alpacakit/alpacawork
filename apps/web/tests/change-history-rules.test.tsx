@@ -8,6 +8,7 @@ import {
   formatDiffValue,
   formatLimitsValue,
   formatVersionNumber,
+  modelRuleTargetLabel,
   restoreItemEffect,
 } from "../src/features/change-history/format";
 import {
@@ -221,6 +222,14 @@ describe("change history formatting, Git labels, code diffs, and restore effects
     expect(formatVersionNumber("2", t)).toBe("Version 2");
     expect(formatDiffValue({ label: "savedVersion", before: "2", after: "1" }, "before", t, "en")).toBe("Version 2");
     expect(formatDiffValue({ label: "liveVersion", before: "1", after: null }, "before", t, "en")).toBe("Version 1");
+    const projectNames = new Map([["P1", "Project Alpha"]]);
+    expect(modelRuleTargetLabel(t, { kind: "order", project: "P1", role: "review", work: "translate", target: null }, projectNames))
+      .toBe("Project Alpha › translate › Review");
+    expect(modelRuleTargetLabel(t, { kind: "policy", project: null }, projectNames)).toBe("Global › Advanced settings");
+    expect(modelRuleTargetLabel(t, {
+      kind: "order", project: null, role: "review", work: "translate",
+      target: { kind: "folder", folder: "screens/phone" },
+    }, projectNames)).toBe("Global › translate › Review › Category · screens/phone");
 
     expect(
       displayGitRef(

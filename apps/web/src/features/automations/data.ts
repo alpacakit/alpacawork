@@ -158,6 +158,8 @@ function rereadAutomations(client: ReturnType<typeof useQueryClient>, root: stri
 export type AutomationAct = "enable" | "disable" | "delete" | "discard" | "hook-create" | "hook-rotate";
 const ACT_COMMAND: Record<AutomationAct, string> = { enable: "enable", disable: "disable", delete: "delete", discard: "restore", "hook-create": "hook/new", "hook-rotate": "hook/rotate" };
 
+const changeReason = (reason: string | undefined) => (reason ?? "").trim();
+
 /**
  * Sends one act. The answer is shown at once (the list and the one open take it), and the version's move reads
  * everything again. A refusal (it changed since it was read…) is said by the toast every failed write shows.
@@ -168,9 +170,10 @@ export function useAutomationAct({ errorToast }: { errorToast?: false } = {}) {
   return useMutation({ meta: errorToast === false ? { errorToast } : undefined, onError: error => {
     // Refused because it changed since it was read: what it is now is read at once, to act on again.
     if (error instanceof ApiError && error.retry === "reread") rereadAutomations(client, root);
-  }, mutationFn: async ({ act, automation, acknowledge }: { act: AutomationAct; automation: Pick<Automation, "id" | "hash"> & { live?: { digest?: string } | null }; acknowledge?: boolean }) => {
-    const body = act === "disable" ? { automation: automation.id }
-      : { automation: automation.id, expectedHash: automation.hash, ...act === "discard" ? { version: automation.live?.digest } : {}, ...acknowledge ? { acknowledgeReview: true } : {} };
+  }, mutationFn: async ({ act, automation, acknowledge, reason }: { act: AutomationAct; automation: Pick<Automation, "id" | "hash"> & { live?: { digest?: string } | null }; acknowledge?: boolean; reason?: string }) => {
+    const changing = act !== "hook-create" && act !== "hook-rotate";
+    const body = act === "disable" ? { automation: automation.id, ...changing ? { reason: changeReason(reason) } : {} }
+      : { automation: automation.id, expectedHash: automation.hash, ...act === "discard" ? { version: automation.live?.digest } : {}, ...acknowledge ? { acknowledgeReview: true } : {}, ...changing ? { reason: changeReason(reason) } : {} };
     const answer = await api.request(commandRoute(`automation/${ACT_COMMAND[act]}`), automationProgramViewResultSchema, undefined, body, crypto.randomUUID(), workspaceWriteBasis());
     // Deleted, it leaves the list.
     if (act === "delete") {

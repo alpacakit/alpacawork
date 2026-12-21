@@ -548,6 +548,10 @@
     "write": "Introducir JSON manualmente",
     "writeLabel": "Datos de prueba (JSON)"
   },
+  "toggleDialog": {
+    "enableTitle": "¿Activar {{id}} «{{name}}»?",
+    "disableTitle": "¿Desactivar {{id}} «{{name}}»?"
+  },
   "weekday": {
     "0": "dom",
     "1": "lun",

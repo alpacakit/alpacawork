@@ -13,7 +13,8 @@
     "check": "Check",
     "automation": "Automation",
     "project-policy": "Project policy",
-    "git": "Git"
+    "git": "Git",
+    "model-rule": "Model rules"
   },
   "action": {
     "created": "Created",
@@ -61,7 +62,13 @@
     "howText": "Verification instructions",
     "code": "Code",
     "savedVersion": "Saved version",
-    "liveVersion": "Live version"
+    "liveVersion": "Live version",
+    "modelOrder": "AI priority order",
+    "modelPolicy": "Advanced settings",
+    "modelState": "Duration",
+    "modelExpiry": "Active until",
+    "modelTrial": "Trial reviewer",
+    "modelReturnVersion": "Return version"
   },
   "actor": {
     "unknown": "Unknown",
@@ -112,9 +119,14 @@
     "loadMore": "Load older changes",
     "loadingMore": "Loading..."
   },
+  "reason": {
+    "label": "Change reason (required)",
+    "placeholder": "Reason for this change",
+    "required": "Enter a change reason."
+  },
   "empty": {
     "title": "No changes recorded yet",
-    "body": "Changes to checks, automations, project policies, and Git references will appear here.",
+    "body": "Changes to checks, automations, project policies, model rules, and Git references will appear here.",
     "filteredTitle": "No matching changes",
     "filteredBody": "Try clearing or adjusting the search query, kind, or date filter."
   },
@@ -128,6 +140,12 @@
     "gitNote": "File history and reverts are managed in Git; app restore does not modify Git commits.",
     "relatedTitle_one": "{{count}} related change in the same task",
     "relatedTitle_other": "{{count}} related changes in the same task",
+    "reason": "Change reason",
+    "reasonEmpty": "No change reason recorded",
+    "reasonRestricted": "Change reason hidden due to access restrictions",
+    "sameOperationTitle": "Changed in the same operation",
+    "appliesTo": "Applies to",
+    "openModelSettings": "Open model settings",
     "restoreUndo": "Undo this change…",
     "restorePoint": "Restore changes made after this…",
     "openCheck": "Open check",

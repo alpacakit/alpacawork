@@ -13,7 +13,8 @@
     "check": "检查",
     "automation": "自动化",
     "project-policy": "项目策略",
-    "git": "Git"
+    "git": "Git",
+    "model-rule": "模型表"
   },
   "action": {
     "created": "创建",
@@ -61,7 +62,13 @@
     "howText": "验证说明",
     "code": "代码",
     "savedVersion": "已保存版本",
-    "liveVersion": "运行版本"
+    "liveVersion": "运行版本",
+    "modelOrder": "AI 优先顺序",
+    "modelPolicy": "高级设置",
+    "modelState": "有效期",
+    "modelExpiry": "到期时间",
+    "modelTrial": "试用检查人",
+    "modelReturnVersion": "恢复版本"
   },
   "actor": {
     "unknown": "未知",
@@ -109,9 +116,14 @@
     "loadMore": "加载更早的变更",
     "loadingMore": "加载中..."
   },
+  "reason": {
+    "label": "更改原因（必填）",
+    "placeholder": "填写此次更改的原因",
+    "required": "请输入更改原因。"
+  },
   "empty": {
     "title": "尚无变更记录",
-    "body": "检查、自动化、项目策略和 Git 引用的变更将按时间顺序显示在此处。",
+    "body": "检查、自动化、项目策略、模型表和 Git 引用的变更将按时间顺序显示在这里。",
     "filteredTitle": "没有符合条件的变更",
     "filteredBody": "请尝试清除或调整搜索关键词、类型或日期筛选。"
   },
@@ -124,6 +136,12 @@
     "affectedProjects": "影响项目：{{projects}}",
     "gitNote": "文件历史和回滚由 Git 管理；应用设置恢复不会修改 Git 提交。",
     "relatedTitle_other": "同一任务中的关联变更（{{count}} 项）",
+    "reason": "更改原因",
+    "reasonEmpty": "未记录更改原因",
+    "reasonRestricted": "由于访问权限限制，无法显示更改原因",
+    "sameOperationTitle": "同一操作中的其他变更",
+    "appliesTo": "适用范围",
+    "openModelSettings": "打开模型设置",
     "restoreUndo": "撤销这项更改…",
     "restorePoint": "撤销此后的更改…",
     "openCheck": "打开检查",
