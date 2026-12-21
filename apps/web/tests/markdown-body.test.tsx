@@ -15,7 +15,18 @@ beforeAll(() => {
   vi.stubGlobal("IntersectionObserver", class extends IntersectionObserver {
     constructor(private notify: IntersectionObserverCallback) { super(notify); }
     override observe(target: Element) {
-      if (target instanceof HTMLImageElement) this.notify([{ target, isIntersecting: true } as IntersectionObserverEntry], this);
+      if (!(target instanceof HTMLImageElement)) return;
+      const rect = target.getBoundingClientRect();
+      const entry: IntersectionObserverEntry = {
+        target,
+        time: performance.now(),
+        boundingClientRect: rect,
+        intersectionRect: rect,
+        intersectionRatio: 1,
+        isIntersecting: true,
+        rootBounds: null,
+      };
+      this.notify([entry], this);
     }
   });
   return startI18n();
