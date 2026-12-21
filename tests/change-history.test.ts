@@ -28,7 +28,7 @@ const caller = { kind: 'human' } as const;
 
 test('a restore can submit selections across more than one history page', () => {
   const items = Array.from({ length: 120 }, (_, index) => ({ seq: index + 2, expected: index + 2 }));
-  const request = { seq: 1, mode: 'point' as const, token: 'confirmation-token', items };
+  const request = { seq: 1, mode: 'point' as const, token: 'confirmation-token', items, reason: 'Restore selected settings' };
   assert.deepEqual(historyRestoreApplySchema.parse(request).items, items);
 });
 
@@ -494,7 +494,7 @@ export async function run() { return { summary: 'ok' }; }
     assert.throws(() => store.write(db => db.prepare(`INSERT INTO automation_state_versions(target_id,automation_id,name,latest_digest,live_digest,deleted)
       VALUES ('A1',?,'Wrong version',?,?,0)`).run(uuid, ...digests)), /FOREIGN KEY constraint failed/);
   }
-  assert.throws(() => store.write(db => db.prepare(`INSERT INTO change_history(at,kind,target_id,title,action,after_version_id)
-    SELECT at,kind,?,'Wrong state',action,after_version_id FROM change_history WHERE seq=?`).run(secondAutomation.id, entry!.seq)),
+  assert.throws(() => store.write(db => db.prepare(`INSERT INTO change_history(at,kind,target_id,title,action,after_version_id,reason_id)
+    SELECT at,kind,?,'Wrong state',action,after_version_id,reason_id FROM change_history WHERE seq=?`).run(secondAutomation.id, entry!.seq)),
   /FOREIGN KEY constraint failed/);
 });

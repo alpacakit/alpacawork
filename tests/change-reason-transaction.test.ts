@@ -1,17 +1,63 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { checkListResultSchema, checkWriteResultSchema, historyRestorePlanSchema, historyRestoreResultSchema } from '@alpacawork/contract';
 import { PROBLEM_CODE } from '@alpacawork/core';
-import { ControlStore } from '@alpacawork/db';
+import { ControlStore, controlDatabasePath, packagedMigrationFiles, standardMigrationHistorySQL } from '@alpacawork/db';
 import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle-commands.js';
-import { readChangeHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
+import { listChangeHistory, readChangeHistory, recordGitHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
 import { FileJournal } from '@alpacawork/backend/test-dist/control/file-journal.js';
+import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
 import { callerWorkspace } from './coordinator-caller.fixture.ts';
 import { currentTaskHash, seedFixtureTask } from './helpers/control-fixture.ts';
 
+test('migrating a workspace preserves earlier model reasons and searchable history', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'alpacawork-reason-migration-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const path = controlDatabasePath(root);
+  mkdirSync(dirname(path), { recursive: true });
+  const db = new DatabaseSync(path);
+  const at = '2026-12-20T01:00:00.000Z';
+  let existed;
+  try {
+    db.exec(standardMigrationHistorySQL('control'));
+    const record = db.prepare('INSERT INTO __drizzle_migrations(hash,created_at,name,applied_at) VALUES (?,?,?,?)');
+    for (const migration of packagedMigrationFiles('control')) {
+      if (migration.name === '20261221030900_configuration_change_reasons') break;
+      for (const sql of migration.sql) db.exec(sql);
+      record.run(migration.hash, migration.folderMillis, migration.name, at);
+    }
+    existed = db.prepare('SELECT id,version,reason FROM model_rule_versions WHERE reason IS NOT NULL').all();
+    assert.ok(existed.length);
+    db.prepare(`INSERT INTO change_history(seq,at,kind,target_id,title,action,git_json)
+      VALUES (47,?,'git','PR#17','Historic release annotation','referenced',?)`)
+      .run(Date.parse(at), JSON.stringify({ type: 'pr', ref: 'PR#17', url: 'https://github.com/example/release/pull/17', status: 'open' }));
+  } finally { db.close(); }
+
+  await maintenance(root, 'migrate');
+  const store = new ControlStore(root);
+  try {
+    const versions = store.read(connection =>
+      connection.prepare('SELECT id,version,reason FROM model_rule_versions WHERE reason IS NOT NULL').all());
+    assert.deepEqual(versions, existed);
+    assert.deepEqual(store.read(connection => connection.prepare('PRAGMA foreign_key_check').all()), []);
+    const search = () => store.read(connection => listChangeHistory(connection, { q: 'release annotation', limit: 20 })).entries;
+    assert.deepEqual(search().map(entry => entry.seq), [47]);
+    store.write(connection => recordGitHistory(connection, {
+      at: Date.parse(at) + 1, project: null, actor: null, task: null, title: 'New release annotation',
+      git: { type: 'pr', ref: 'PR#18', url: 'https://github.com/example/release/pull/18', status: 'open' },
+    }));
+    assert.deepEqual(search().map(entry => entry.seq), [48, 47]);
+  } finally { store.close(); }
+});
+
 test('bulk restore commits one reason with both settings and rolls everything back if the second write fails', async t => {
   const { root, project, start } = callerWorkspace(t);
+  const { id: sourceTask } = seedFixtureTask(root, project, 'Synthetic release procedure');
   const url = await start();
   const store = new ControlStore(root);
   t.after(() => store.close());
@@ -34,7 +80,7 @@ test('bulk restore commits one reason with both settings and rolls everything ba
   })));
   const check = checkWriteResultSchema.parse(await ok(post('commands/checklist/set', {
     project, path: 'Release', when: 'Before release', text: 'Review the release', pass: 'Review is recorded', how: 'self',
-    expectedRevision: folder.revision, reason: 'Record the release review',
+    expectedRevision: folder.revision, sourceTasks: [sourceTask], reason: 'Record the release review',
   })));
   await ok(savePolicy('Review before release.'));
   const baseline = store.read(db => Number(db.prepare('SELECT max(seq) AS seq FROM change_history').get()!.seq));
@@ -61,7 +107,7 @@ test('bulk restore commits one reason with both settings and rolls everything ba
   store.write(db => db.exec(`CREATE TRIGGER fail_policy_restore BEFORE INSERT ON change_history
     WHEN NEW.kind='project-policy' AND NEW.action='restored'
     BEGIN SELECT RAISE(ABORT,'simulated policy write failure'); END`));
-  assert.equal((await post('change-history/restore', input)).status, 500);
+  assert.equal((await post('change-history/restore', input)).status, 503);
   assert.deepEqual(snapshot(), before);
   store.write(db => db.exec('DROP TRIGGER fail_policy_restore'));
 
