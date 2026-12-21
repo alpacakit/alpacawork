@@ -91,6 +91,7 @@ function makeModelRows() {
 function mockModelsApi(options: {
   coordinatorAvailable?: boolean;
   nextWork?: () => string;
+  addedOrders?: () => Promise<ReturnType<typeof rowView>[]>;
   onSet: (body: { changes: Array<{ key: ModelRuleKey; content?: unknown }> }) => Response;
 }) {
   const { globalRow, defaultOrder, coordinatorOrder, projectWorkOrder } = makeModelRows();
@@ -112,6 +113,7 @@ function mockModelsApi(options: {
       const rows = scope === PROJECT_TASK
         ? [globalRow, defaultOrder, coordinatorOrder, projectWorkOrder]
         : [globalRow, defaultOrder, coordinatorOrder];
+      if (options.addedOrders) rows.push(...await options.addedOrders());
       return answer({
         rows,
         editor: {
@@ -229,8 +231,8 @@ test("no_launch_candidates refusal shows the affected setting and recovery guida
   await openModelsTab();
 
   fireEvent.click(screen.getByRole("button", { name: "Edit model order for “Coordinator AI”" }));
-  const fixedCheckbox = screen.getByRole("checkbox", { name: /Fixed order/ });
-  fireEvent.click(fixedCheckbox);
+  const fixedSwitch = screen.getByRole("switch", { name: /Fixed order/ });
+  fireEvent.click(fixedSwitch);
   fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Pin coordinator" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
 
@@ -243,8 +245,8 @@ test("no_launch_candidates refusal shows the affected setting and recovery guida
   });
   expect(screen.getByRole("button", { name: "Go to the row" })).toBeTruthy();
 
-  // Fix by unchecking fixed order and re-saving with the kept draft reason.
-  fireEvent.click(fixedCheckbox);
+  // Turn fixed order off and re-save with the kept draft reason.
+  fireEvent.click(fixedSwitch);
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
 
   await waitFor(() => expect(bodies).toHaveLength(2));
@@ -262,17 +264,59 @@ test("the model order controls show availability and mark only the order being e
 
   const defaultHeading = screen.getByRole("button", { name: "Edit model order for “Default”" });
   const coordinatorHeading = screen.getByRole("button", { name: "Edit model order for “Coordinator AI”" });
-  expect(defaultHeading.textContent).toContain("opus high");
+  expect(defaultHeading.textContent).toContain("opus(high)");
   expect(coordinatorHeading.textContent).toContain("No AI available");
 
   // Edit only Default AI and collapse it: Draft appears only on Default AI, not on Coordinator AI.
   fireEvent.click(defaultHeading);
-  fireEvent.click(screen.getByRole("checkbox", { name: /Fixed order/ }));
+  fireEvent.click(screen.getByRole("switch", { name: /Fixed order/ }));
   fireEvent.click(defaultHeading);
 
   expect(defaultHeading.textContent).toContain("Draft");
   expect(coordinatorHeading.textContent).not.toContain("Draft");
   expect(coordinatorHeading.textContent).toContain("No AI available");
+});
+
+test("a saved custom order stays in the editor until the new version can be read", async () => {
+  const key = modelOrderKey(null, "W1");
+  const version = rowView(key, 5, {
+    prefix: [{ agent: "claude", values: { model: "opus", effort: "high" } }], exclude: [], preferTo: [],
+  });
+  let written = false;
+  let reloadStarted = false;
+  let releaseReload!: () => void;
+  const reload = new Promise<void>(resolve => { releaseReload = resolve; });
+  mockModelsApi({
+    addedOrders: async () => {
+      if (!written) return [];
+      reloadStarted = true;
+      await reload;
+      return [version];
+    },
+    onSet: () => {
+      written = true;
+      return answer({ rows: [{ key, latestVersion: 1, activeVersion: 5 }], changeId: "saved" });
+    },
+  });
+
+  await act(async () => { await activateLocale("en"); });
+  await openModelsTab();
+  const order = screen.getByRole<HTMLButtonElement>("button", { name: "Edit model order for “Build”" });
+  fireEvent.click(order);
+  fireEvent.click(screen.getByRole("button", { name: "Set custom order" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Set Build order" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+  try {
+    await waitFor(() => expect(reloadStarted).toBe(true));
+    expect(order.matches(":disabled")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Set custom order" })).toBeNull();
+  } finally {
+    await act(async () => { releaseReload(); });
+  }
+
+  await waitFor(() => expect(order.matches(":disabled")).toBe(false));
+  expect(order.getAttribute("aria-expanded")).toBe("true");
+  expect(screen.queryByRole("button", { name: "Set custom order" })).toBeNull();
 });
 
 test("reload after a row ID conflict keeps new parents, children, and the reason together", async () => {

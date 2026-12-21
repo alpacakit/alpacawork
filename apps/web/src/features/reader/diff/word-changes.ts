@@ -39,6 +39,11 @@ export function similar(before: string, after: string): boolean {
   return total > 0 && 2 * shared / total >= SIMILAR;
 }
 
+/** Whether `pieces` keeps at least one non-whitespace shared run (otherwise the two strings changed wholesale). */
+export function hasSharedWords(pieces: readonly WordPiece[]): boolean {
+  return pieces.some(piece => piece.kind === "same" && piece.text.trim().length > 0);
+}
+
 /** The pieces of `before` and `after` in reading order: same, then removed and added where they differ. */
 export function wordChanges(before: string, after: string): WordPiece[] {
   let start = 0;

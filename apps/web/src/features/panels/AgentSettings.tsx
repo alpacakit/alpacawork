@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, defaultAgentOrder } from '@alpacawork/contract/agent-adapters';
 import { AgentMark } from '@/components/ui/agent-mark';
 import { Button } from '@/components/ui/button';
-import { Caret } from '@/components/ui/caret';
+import { DisclosureChevron } from '@/components/ui/disclosure';
 import { FieldError, FieldHint } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -127,7 +127,7 @@ function AgentSettingsCard({ agent, onChange, onRemove, issues, nextId, environm
           <label htmlFor={`${id}-enabled`} className="text-sm">{t(agent.enabled === false ? 'agentSettings.disabled' : 'agentSettings.enabled')}</label>
         </div>
         <Button type="button" variant="quiet" size="icon" aria-expanded={expanded} aria-controls={`${id}-body`}
-          aria-label={t(expanded ? 'agentSettings.collapse' : 'agentSettings.expand', { name: agent.name })} onClick={() => setExpanded(value => !value)}><Caret open={expanded} /></Button>
+          aria-label={t(expanded ? 'agentSettings.collapse' : 'agentSettings.expand', { name: agent.name })} onClick={() => setExpanded(value => !value)}><DisclosureChevron open={expanded} /></Button>
       </div>
     </div>
     {expanded && <div id={`${id}-body`} className="mt-5 space-y-5">

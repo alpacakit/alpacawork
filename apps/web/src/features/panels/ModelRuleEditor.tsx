@@ -12,9 +12,12 @@ import { FieldError } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import { AgentLabel } from '@/features/people/AgentLabel';
+import { launchName, modelLabel } from '@/domain/agent-label';
 import { AiStack } from './AiStack';
 import { activeStackRows, pinStackOrder, syncAiStacks, type StackRowDraft } from './ai-stack-draft';
-import type { AgentDraft } from './agent-settings-draft';
+import { draftAdapter, type AgentDraft } from './agent-settings-draft';
 import {
   id,
   draftOf,
@@ -32,13 +35,17 @@ export type EditorContext = {
   scopes: Scope[];
   name: (scope: Scope) => string;
   orderSource: (key: ModelOrderKey) => string;
-  inheritedFrom: (key: ModelOrderKey, source: ModelOrderKey) => string;
   agents: AgentDraft[];
   change: (...rows: Draft[]) => void;
   dirty: boolean;
 };
-export const summary = (rows: StackRowDraft[]) =>
+const summary = (rows: StackRowDraft[]) =>
   rows.map((row) => [row.values.model || row.agent, row.values.effort, row.values.fast].filter(Boolean).join(' ')).join(' → ');
+export function candidateModelName(candidate: StackRowDraft, agents: AgentDraft[]) {
+  const profile = agents.find(agent => agent.name === candidate.agent);
+  return launchName({ ...candidate, adapter: (profile && draftAdapter(profile)) ?? candidate.agent });
+}
+
 const pinRows = (rows: StackRowDraft[]) => rows.map(({ automatic: _, ...candidate }) => candidate);
 
 function ModelDisclosureSummary({ children }: { children: ReactNode }) {
@@ -238,7 +245,7 @@ function Advanced({ row, context }: { row: OrderDraft; context: EditorContext })
 
 export function ModelRuleEditor({ rule, context }: { rule: ModelOrderKey; context: EditorContext }) {
   const { t } = useTranslation('panels');
-  const { table, agents, change, name, orderSource, inheritedFrom } = context;
+  const { table, agents, change, name, orderSource } = context;
   const row = table.read(rule);
   const active = table.resolve(rule);
   const local = active && id(active.key) === id(rule);
@@ -252,7 +259,14 @@ export function ModelRuleEditor({ rule, context }: { rule: ModelOrderKey; contex
           { tasks: row.fixed, coordinator: row.fixed }).coordinatorAiStack
       : common && !rule.coordinator ? active?.rows ?? row.rows : row.rows;
   const visible = activeStackRows(rows, agents);
+  const showInherited = !local && !common && (rule.project || inherited || row.order.cleared);
+  const candidates = showInherited ? inherited?.rows ?? [] : [];
+  const models = candidates.map(candidate => candidateModelName(candidate, agents));
   const continuation = table.continuation(rule, active);
+  const follows = !!continuation.length && <p className="text-sm text-muted">
+    {t('models.continuation', { names: continuation.map(key => t('models.quotedName', { name: orderSource(key) })).join(' → ') })}
+    {shared?.order.prefix.length && shared.rows.length ? <span className="block">{summary(shared.rows)}</span> : null}
+  </p>;
   const clear = () => change({ ...(draftOf(rule, row.base, null)), order: clearedOrder });
   const copy = () => {
     const source = inherited ?? draftOf(rule);
@@ -272,28 +286,21 @@ export function ModelRuleEditor({ rule, context }: { rule: ModelOrderKey; contex
     <div className="grid min-w-0 gap-2" data-rule={id(rule)}>
       {row.base?.expiry === 'expired' && <div className="text-sm text-muted">{t('models.expired')}</div>}
       {row.base?.reviewTarget && <div className="text-sm text-warn">{t('models.missingTarget')}</div>}
-      {!common && local && (
-        <div>
-          <Button variant="outline" onClick={clear}>
-            {inherited && inherited.key.project !== rule.project
-              ? t('models.revert', { name: name(inherited.key.project) })
-              : t('models.clear')}
-          </Button>
-        </div>
-      )}
-      {!local && !common && (rule.project || inherited || row.order.cleared) ? (
+      {showInherited ? (
         <>
-          <div className="text-sm text-muted">
-            {inherited ? t('models.inherit', { name: inheritedFrom(rule, inherited.key) }) : t('models.default')}
-          </div>
-          {inherited?.rows.map((candidate, index) => (
-            <div className="flex gap-3 border-b border-line py-1 text-sm" key={candidate.id}>
-              <span className="shrink-0 text-muted">
-                {index ? t('agentSettings.aiStack.fallback', { n: index }) : t('agentSettings.aiStack.first')}
-              </span>
-              <span className="min-w-0 wrap-anywhere">{candidate.agent} · {summary([candidate])}</span>
-            </div>
-          ))}
+          {!!candidates.length && (
+            <ol className="list-none border-b border-line p-0 text-sm">
+              {candidates.map((candidate, index) => (
+                <li className="flex items-center gap-3 border-t border-line py-2" key={candidate.id}>
+                  <span className="shrink-0 text-muted">
+                    {index ? t('agentSettings.aiStack.fallback', { n: index }) : t('agentSettings.aiStack.first')}
+                  </span>
+                  <AgentLabel agent={candidate.agent} label={modelLabel(models[index]!.full, models)} />
+                </li>
+              ))}
+            </ol>
+          )}
+          {follows}
           <div>
             <Button variant="outline" onClick={copy}>
               {t('models.override')}
@@ -315,6 +322,7 @@ export function ModelRuleEditor({ rule, context }: { rule: ModelOrderKey; contex
             agents={agents}
             onChange={(next) => change({ ...row, rows: pinStackOrder(next, rows, agents) })}
           />
+          {follows}
           {rows.length > visible.length && (
             <span className="text-sm text-muted">
               {t('models.disabled', {
@@ -325,24 +333,29 @@ export function ModelRuleEditor({ rule, context }: { rule: ModelOrderKey; contex
               })}
             </span>
           )}
-          <label className="text-sm">
-            <input type="checkbox" checked={row.fixed} onChange={(event) => change({
+          <label className="flex w-fit items-center gap-2 text-sm narrow:min-h-11">
+            <Switch size="sm" checked={row.fixed} onCheckedChange={(fixed) => change({
               ...row,
-              fixed: event.target.checked,
-              rows: event.target.checked ? pinRows(rows) : row.rows,
-            })} />{' '}
+              fixed,
+              rows: fixed ? pinRows(rows) : row.rows,
+            })} />
             {t('models.fixedHint')}
           </label>
           {row.fixed && !visible.length && (
             <FieldError className="mt-0">{t('models.unavailable')}</FieldError>
           )}
+          {!common && local && (
+            <div>
+              <Button variant="outline" onClick={clear}>
+                {inherited && inherited.key.project !== rule.project
+                  ? t('models.revert', { name: name(inherited.key.project) })
+                  : t('models.clear')}
+              </Button>
+            </div>
+          )}
           <Advanced row={row} context={context} />
         </>
       )}
-      {!!continuation.length && <p className="text-sm text-muted">
-        {t('models.continuation', { names: continuation.map(key => t('models.quotedName', { name: orderSource(key) })).join(' → ') })}
-        {shared?.order.prefix.length && shared.rows.length ? <span className="block">{summary(shared.rows)}</span> : null}
-      </p>}
     </div>
   );
 }

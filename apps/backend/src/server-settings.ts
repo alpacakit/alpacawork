@@ -10,7 +10,7 @@ import { ControlStore, readControlDatabase } from '@alpacawork/db';
 import { CONFIG_FILE, digest, type TaskActor } from '@alpacawork/raw';
 import { PROBLEM_CODE, Problem, errorBody } from '@alpacawork/core';
 import { adapterCatalog, agentSettingSchemaFor, agentsSchema, ABSOLUTE_COMMAND_MESSAGE, modelRuleOrderSchema,
-  AgentUnavailable, InvalidAgentSelection, resolveOfferedSelection, requestSelectionOffer,
+  selectableAgentOffer,
   type ServerAgentChoices, type ServerSettings, type ServerInspection } from '@alpacawork/contract';
 import type { ConfigSetValues } from '@alpacawork/contract/config-yaml';
 import { parseConfig, requireConfigBytes } from './config.js';
@@ -63,18 +63,8 @@ function agentChoices(root: string, receipt: SettingsReceipt, readable = receipt
   if (receipt.error) return { modelLists, offers: {} };
   const config = { limits: receipt.limits, agents: receipt.agents, modelLists };
   const offers = Object.fromEntries(Object.keys(config.agents).flatMap(key => {
-    try {
-      const offer = requestSelectionOffer(compileProfile(config, key));
-      const starts = offer.model ? offer.model.candidates.map(model => ({ model })) : [{}];
-      const acceptsRequest = starts.some(selection => {
-        try { resolveOfferedSelection(offer, selection); return true; }
-        catch (error) { if (error instanceof InvalidAgentSelection) return false; throw error; }
-      });
-      return acceptsRequest ? [[key, offer]] : [];
-    } catch (error) {
-      if (error instanceof AgentUnavailable) return [];
-      throw error;
-    }
+    const offer = selectableAgentOffer(compileProfile(config, key));
+    return offer ? [[key, offer]] : [];
   }));
   return { modelLists, offers };
 }

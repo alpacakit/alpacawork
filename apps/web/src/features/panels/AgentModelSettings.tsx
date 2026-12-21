@@ -1,8 +1,8 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
-import { Caret, DisclosureSummary } from '@/components/ui/caret';
-import { DisclosureBody } from '@/components/ui/disclosure';
+import { DisclosureSummary } from '@/components/ui/caret';
+import { DisclosureBody, TreeDisclosureChevron } from '@/components/ui/disclosure';
 import { Message } from '@/components/ui/message';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
@@ -65,7 +65,7 @@ function ModelRow({ agent, model, aliases, choices, listed, enabled, fresh, onCh
     : row.key === 'effort' ? [t('agentModels.automatic')] : []);
   const patch = (change: NonNullable<AgentDraft['models']>[string]) => onChange(changeModel(agent, model, change));
   const rowFace = <>
-    <span className="grid w-2.5 flex-none place-items-center">{expandable && <Caret open={open} className="mr-0" />}</span>
+    <span className="grid w-2.5 flex-none place-items-center text-muted">{expandable && <TreeDisclosureChevron open={open} />}</span>
     <span className="flex min-w-0 flex-col [overflow-wrap:anywhere]">
       <span className="font-semibold">{model}</span>
       {aliases?.map(alias => <span key={alias} className="min-w-0 font-mono text-xs text-muted">{alias}</span>)}
@@ -78,7 +78,7 @@ function ModelRow({ agent, model, aliases, choices, listed, enabled, fresh, onCh
         onCheckedChange={use => { setOpen(false); patch({ use }); }} />
     </label>}
     {expandable ? <details open={open} onToggle={event => setOpen(event.currentTarget.open)} className={listed ? 'min-w-0' : 'col-span-full min-w-0'}>
-      <DisclosureSummary aria-controls={`${id}-options`} className={`${modelRow} focus-visible:ring-1 focus-visible:ring-inset`}>
+      <DisclosureSummary aria-controls={`${id}-options`} className={`${modelRow} rounded-sm hover:bg-hover focus-visible:ring-1 focus-visible:ring-inset`}>
         {rowFace}
         <span className="ms-auto text-end text-sm font-semibold" hidden={open}>{summary.join(' · ')}</span>
       </DisclosureSummary>
@@ -166,8 +166,8 @@ export function AgentModelSettings({ agent, onChange, refresh, onEdit, focusId, 
       {visible.map(render)}
       {!!unused.length && <>
         <details className={`group/unused ${rowDivider}`} open={showUnused} onToggle={event => setShowUnused(event.currentTarget.open)}>
-          <DisclosureSummary className="min-h-control-sm gap-2 bg-lit px-3 py-1 text-sm text-muted group-not-open/unused:rounded-b-md narrow:min-h-control-sm">
-            <Caret open={showUnused} />{t('agentModels.unused', { count: unused.length })}
+          <DisclosureSummary className="min-h-control-sm gap-2 px-3 py-1 text-sm text-muted hover:bg-hover group-not-open/unused:rounded-b-md narrow:min-h-control-sm">
+            <TreeDisclosureChevron open={showUnused} />{t('agentModels.unused', { count: unused.length })}
           </DisclosureSummary>
         </details>
         <DisclosureBody open={showUnused}>{unused.map(render)}</DisclosureBody>

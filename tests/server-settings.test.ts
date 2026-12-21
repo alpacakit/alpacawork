@@ -9,12 +9,12 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
-import { BUNDLED_AGENT_MODELS, DEFAULT_LIMITS, DEFAULT_SCHEMA, serverAgentChoicesSchema, serverSettingsSchema, type Limits } from '@alpacawork/contract';
+import { BUNDLED_AGENT_MODELS, DEFAULT_LIMITS, DEFAULT_SCHEMA, serverAgentChoicesSchema, serverSettingsSchema, resolveAgentSelection, type Limits, type Selection } from '@alpacawork/contract';
 import { checkAgentsText, configSetInput } from '@alpacawork/contract/config-yaml';
 import { RESTORE_HEADER, recoveryIdentitySchema } from '@alpacawork/contract/recovery';
 import { Problem, errorBody, parseInput } from '@alpacawork/core';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
-import { readAgentsSettings, validateAgentSelection } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { compileProfile, readAgentsSettings, validateAgentSelection } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { readServerSettings, saveServerSettings } from '@alpacawork/backend/test-dist/server-settings.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
@@ -199,23 +199,6 @@ test('HTTP reads and saves the server settings against the config.yaml hash', as
     }
     assert.deepEqual(got.modelLists, { claude: BUNDLED_AGENT_MODELS.claude, codex: BUNDLED_AGENT_MODELS.codex });
     assert.equal(got.modelLists.claude?.fetchedAt, null);
-    const settings = readAgentsSettings(root);
-    assert.ok(settings.ok);
-    assert.equal(Object.hasOwn(got.offers, 'codex'), false);
-    assert.throws(() => validateAgentSelection(settings.config, 'codex', {}), { reason: { kind: 'agent_unavailable' } });
-    for (const [key, { model, models }] of Object.entries(got.offers)) {
-      assert.ok(model?.candidates.length);
-      for (const candidate of model.candidates) {
-        if (candidate === null) continue;
-        assert.doesNotThrow(() => validateAgentSelection(settings.config, key, { model: candidate }));
-        for (const option of models[candidate] ?? []) {
-          for (const value of option.candidates) {
-            assert.doesNotThrow(() => validateAgentSelection(settings.config, key, { model: candidate, [option.key]: value }));
-          }
-        }
-      }
-      assert.throws(() => validateAgentSelection(settings.config, key, { model: 'unoffered' }), { reason: { kind: 'invalid_selection', name: 'model', value: 'unoffered' } });
-    }
     assert.deepEqual(got.offers['claude-manual']?.model?.candidates, ['opus', 'sonnet']);
     assert.ok(got.offers.claude?.model?.candidates.includes('opus'));
     const inspected = await (await fetch(new URL('/api/commands/config/inspect', server.url))).json() as object;
@@ -244,30 +227,92 @@ test('config get keeps readable lists but omits offers when the config cannot ad
   assert.deepEqual(settings.offers, {});
 });
 
-test('config get offers only models whose required options can be selected', async t => {
-  const { root } = setup(t, stringify({ agents: { pi: {
-    params: { model: ['alpha', 'beta'], effort: ['high'] },
-    options: { base: 'a'.repeat(64), start: '--model {model} --thinking {effort} -o {result}',
-      resume: '--model {model} --thinking {effort} -o {result} --session {session}' },
-    initialModel: 'alpha', models: { alpha: { off: ['high'] } },
-  } } }));
+test('every config offer admits its initial values and every combination of active candidates', async t => {
+  const { initializeModelLists, modelListSourceKey, releaseModelLists } =
+    await import('@alpacawork/backend/test-dist/agents/model-lists.js');
+  const options = (model: string, effort: string, fast = '') => ({
+    base: 'a'.repeat(64),
+    start: `${model} ${effort} ${fast} -o {result}`,
+    resume: `${model} ${effort} ${fast} -o {result} --session {session}`,
+  });
+  const codex = {
+    options: options('--model {model}', '--effort {effort}', '[--fast {fast}]'),
+    initialModel: 'alpha',
+    models: { alpha: { off: ['high'] }, beta: {}, gamma: {}, delta: { use: false }, epsilon: {} },
+  };
+  const noValidEffort = { adapter: 'codex' as const, options: options('', '--effort {effort}'), models: { gamma: {} } };
+  const agents = {
+    codex,
+    'no-valid-effort': noValidEffort,
+    'no-valid-model': { ...noValidEffort, options: codex.options },
+    'disabled-codex': { ...codex, adapter: 'codex', enabled: false },
+    pi: { params: { model: ['alpha', 'beta'], effort: ['high'] },
+      options: options('--model {model}', '--thinking {effort}'),
+      models: { alpha: { off: ['high'] } }, initialModel: 'alpha' },
+    'optional-model': { adapter: 'pi', params: { model: ['-', 'beta'], effort: ['-', 'high'] },
+      without: { beta: ['effort'] } },
+    'unused-model': { adapter: 'pi', options: options('', '[--thinking {effort}]') },
+  };
+  const { root } = setup(t, stringify({ agents }, { aliasDuplicateObjects: false }));
+  const environment = { cwd: root, env: { PATH: root, HOME: root } };
+  const list = {
+    models: [
+      { id: 'alpha', aliases: [], options: { effort: { values: ['high'], recommended: 'high' } } },
+      { id: 'beta', aliases: [], options: { effort: { values: ['-', null, 'high', 'low'], recommended: '-' },
+        fast: { values: [null, '-', 'fast', 'ultrafast'], recommended: null } } },
+      { id: 'gamma', aliases: [], options: { effort: { values: ['-', null], recommended: null } } },
+      { id: 'delta', aliases: [], options: { effort: { values: ['high'], recommended: 'high' } } },
+      { id: 'epsilon', aliases: [], options: { effort: { values: ['high'], recommended: 'high' },
+        fast: { values: ['-', 'fast'], recommended: 'fast' } } },
+    ],
+    recommendedModel: 'alpha', fetchedAt: '2026-12-21T00:00:00.000Z', sources: { cli: 'ok', 'models.dev': 'ok' },
+  };
+  writeFileSync(join(root, '.alpacawork', 'agent-model-lists.json'), JSON.stringify({
+    [modelListSourceKey('codex', codex, environment)]: list,
+  }));
+  await initializeModelLists(root, environment);
+  t.after(() => releaseModelLists(root));
+
   const { offers } = await readServerSettings(root);
   const settings = readAgentsSettings(root);
-  assert.ok(settings.ok);
-  const ids = ['alpha', 'beta'].filter(model => {
-    try { validateAgentSelection(settings.config, 'pi', { model }); return true; }
-    catch (error) {
-      assert.ok(error instanceof Problem && error.reason?.kind === 'invalid_selection');
-      return false;
+  if (!settings.ok) throw settings.error;
+  assert.deepEqual(Object.keys(offers), ['codex', 'pi', 'optional-model', 'unused-model']);
+  assert.deepEqual(offers.codex?.model?.candidates, ['beta', 'epsilon']);
+  assert.equal(offers.codex?.model?.initial, 'beta');
+  assert.deepEqual(offers.codex?.models.beta?.map(option => option.candidates), [['high', 'low'], [null, 'fast', 'ultrafast']]);
+  assert.throws(() => validateAgentSelection(settings.config, 'codex', { model: 'epsilon', fast: null }),
+    { reason: { kind: 'invalid_selection', name: 'fast', value: null } });
+  assert.deepEqual(offers.pi?.model?.candidates, ['beta']);
+  assert.deepEqual(offers['optional-model']?.model?.candidates, [null, 'beta']);
+  assert.equal(offers['optional-model']?.models.beta?.find(option => option.key === 'effort')?.active, false);
+  assert.equal(Object.hasOwn(offers['unused-model']!, 'model'), false);
+  assert.throws(() => validateAgentSelection(settings.config, 'unused-model', { model: null }),
+    { reason: { kind: 'invalid_selection', name: 'model', value: null } });
+  assert.throws(() => validateAgentSelection(settings.config, 'disabled-codex', {}),
+    { reason: { kind: 'agent_unavailable' } });
+  assert.throws(() => resolveAgentSelection(compileProfile(settings.config, 'no-valid-effort')),
+    { reason: 'required_option', key: 'effort' });
+  assert.throws(() => resolveAgentSelection(compileProfile(settings.config, 'no-valid-model')),
+    { reason: 'no_models', key: 'model' });
+
+  for (const name of Object.keys(offers)) {
+    const offer = offers[name]!;
+    const admit = (selection: Selection) => assert.doesNotThrow(
+      () => validateAgentSelection(settings.config, name, selection), `${name}: ${JSON.stringify(selection)}`);
+    admit({});
+    for (const model of offer.model?.candidates ?? [null]) {
+      const selection: Selection = offer.model ? { model } : {};
+      const choices = offer.models[model ?? '-']!.filter(option => option.active);
+      admit(selection);
+      admit({ ...selection, ...Object.fromEntries(choices.map(option => [option.key, option.initial])) });
+      const combinations = choices.reduce<Selection[]>((prior, option) =>
+        prior.flatMap(base => option.candidates.map(value => ({ ...base, [option.key]: value }))), [selection]);
+      for (const combination of combinations) admit(combination);
     }
-  });
-  assert.deepEqual(ids, ['beta']);
-  assert.deepEqual(offers.pi?.model?.candidates, ids);
-  assert.equal(offers.pi?.model?.initial, 'beta');
-  assert.doesNotThrow(() => validateAgentSelection(settings.config, 'pi', {}));
+  }
 });
 
-test('config refresh-models returns the same choices as config get, including a profile without a model', async t => {
+test('config refresh-models returns the same choices as config get', async t => {
   const { root } = setup(t, 'agents:\n  pi: {}\n  claude: {}\n');
   // The only listed profile has no executable in the isolated PATH.
   const server = await startServer(root, 0, { scheduleModelRefresh: false, agentInspection: { cwd: root, env: { PATH: root, HOME: root } } });
@@ -281,12 +326,6 @@ test('config refresh-models returns the same choices as config get, including a 
     assert.deepEqual(refreshed, { modelLists, offers });
     assert.equal(modelLists.claude?.fetchedAt, null);
     assert.ok(offers.claude?.model?.candidates.includes('opus'));
-    const pi = offers.pi!;
-    assert.deepEqual(pi.model?.candidates, [null]);
-    assert.ok(pi.models['-']?.find(choice => choice.key === 'effort')?.candidates.includes('high'));
-    const settings = readAgentsSettings(root);
-    assert.ok(settings.ok);
-    assert.doesNotThrow(() => validateAgentSelection(settings.config, 'pi', { effort: 'high' }));
   } finally { await server.close(); }
 });
 

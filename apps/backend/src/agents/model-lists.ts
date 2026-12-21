@@ -134,7 +134,7 @@ export function modelListsForAgents(root: string, agents: Record<string, AgentSe
 
 const discovery = z.object({
   family: z.string().min(1).optional(), release_date: z.string().optional(),
-  reasoning_options: z.array(z.object({ type: z.string().min(1), values: z.array(z.string().min(1)) })).optional(),
+  reasoning_options: z.array(z.object({ type: z.string().min(1), values: z.array(z.string().min(1).nullable()) })).optional(),
   status: z.string().optional(),
 });
 type Remote = z.infer<typeof discovery>;
@@ -160,8 +160,8 @@ function providerModels(adapter: BuiltinAdapterId, models: Record<string, Remote
 
 const codexOutput = z.object({
   models: z.array(z.object({
-    slug: z.string().min(1), visibility: z.string().min(1), default_reasoning_level: z.string().min(1),
-    supported_reasoning_levels: z.array(z.object({ effort: z.string().min(1) })),
+    slug: z.string().min(1), visibility: z.string().min(1), default_reasoning_level: z.string().min(1).nullable(),
+    supported_reasoning_levels: z.array(z.object({ effort: z.string().min(1).nullable() })),
     service_tiers: z.array(z.object({ id: z.string().min(1) })).optional(),
   })),
 });

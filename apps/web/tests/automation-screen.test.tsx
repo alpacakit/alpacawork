@@ -130,7 +130,7 @@ test("a new version waits beside the one running, what differs marked; dropping 
   });
   opened("A3");
   windowOn(data, "A3");
-  expect([...document.querySelectorAll("[data-automation-differs]")].map(mark => mark.textContent)).toEqual(["1", "3"]);
+  expect([...document.querySelectorAll('[data-automation-band="awaiting"] [data-diff-piece]')].map(mark => mark.textContent)).toEqual(["1", "3"]);
   fireEvent.click(document.querySelector("[data-automation-diff]")!);
   await waitFor(() => expect(text('[data-automation-source-diff] [data-line="del"]')).toContain("old()"));
   expect(text('[data-automation-source-diff] [data-line="add"]')).toContain("new()");

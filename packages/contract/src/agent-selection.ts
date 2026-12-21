@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { selectedValueSchema } from '@alpacawork/core/selection';
 /** Admission's selection policy, also used by future browser controls. No configuration or I/O. */
 import { followsModelList, selectionSchema, type Selection, type CompiledAgentSetting, type WrittenAgentSetting, type ModelSetting } from './agent-settings.js';
 
@@ -37,18 +38,29 @@ export const selectionOfferSchema = z.strictObject({
   params: z.array(z.string()),
 });
 export type SelectionOffer = z.infer<typeof selectionOfferSchema>;
-const candidate = (value: string) => value === '-' ? null : value;
+const normalizeCandidate = (value: string | null) => value === '-' ? null : value;
 const modelKey = (model: string | null) => model ?? '-';
 
+function acceptsChoiceValue(choice: AgentChoice | undefined, value: string | null): boolean {
+  return !!choice && (!choice.required || value !== null) &&
+    selectedValueSchema.safeParse(value).success && choice.candidates.includes(value);
+}
+
+function unavailableChoice(choices: AgentChoice[]): AgentChoice | undefined {
+  return choices.find(choice => !acceptsChoiceValue(choice, choice.initial));
+}
+
 function choice(key: string, values: (string | null)[], recommended: string | null, required: boolean,
-  edited: ModelSetting = {}, active = true): AgentChoice {
-  const allowed = values.filter(value => !edited.off?.includes(value ?? '-'));
-  const candidates = allowed.length || required ? allowed : [null];
+  edited: ModelSetting, active: boolean, omission = true): AgentChoice {
+  const unblocked = values.map(normalizeCandidate).filter(value => !edited.off?.includes(value ?? '-'));
+  const candidates = [...new Set(unblocked)].filter(value => omission || value !== null);
+  const option: AgentChoice = { key, candidates, initial: null, required, active };
+  option.candidates = !unblocked.length && !required ? [null] : candidates.filter(value => acceptsChoiceValue(option, value));
   const written = edited[key];
   const preferred = typeof written === 'string' ? written : null;
-  const initial = (typeof written === 'string' || written === null) && candidates.includes(preferred) ? preferred
-    : candidates.includes(recommended) ? recommended : candidates[0] ?? null;
-  return { key, candidates, initial, required, active };
+  option.initial = (typeof written === 'string' || written === null) && acceptsChoiceValue(option, preferred) ? preferred
+    : acceptsChoiceValue(option, recommended) ? recommended : option.candidates[0] ?? null;
+  return option;
 }
 
 export function selectionOffer(compiled: CompiledAgentSetting): SelectionOffer {
@@ -58,9 +70,9 @@ export function selectionOffer(compiled: CompiledAgentSetting): SelectionOffer {
   const activeKeys = keys.filter(key => key !== 'model' && references.all.has(key));
   const listed = modelList?.models.filter(model => setting.models === undefined ||
     (Object.hasOwn(setting.models, model.id) ? setting.models[model.id]!.use !== false : USE_NEW_MODELS)) ?? [];
-  const modelValues = params ? (params.model?.map(candidate) ?? []) : listed.map(model => model.id);
+  const modelValues = params ? (params.model?.map(normalizeCandidate) ?? []) : listed.map(model => normalizeCandidate(model.id));
   if (params && modelValues.length === 0 && !references.required.has('model')) modelValues.push(null);
-  const recommendedModel = setting.initialModel !== undefined ? candidate(setting.initialModel)
+  const recommendedModel = setting.initialModel !== undefined ? normalizeCandidate(setting.initialModel)
     : (params ? modelValues[0] : modelList?.recommendedModel) ?? modelValues[0] ?? null;
   const hasModel = references.all.has('model') && keys.includes('model');
   const models = Object.fromEntries((hasModel ? modelValues : [null]).map(modelId => {
@@ -71,23 +83,28 @@ export function selectionOffer(compiled: CompiledAgentSetting): SelectionOffer {
     const choices = activeKeys.map(key => {
       const required = references.required.has(key);
       if (params) {
-        const values = (params[key] ?? []).map(candidate);
-        return choice(key, values, values[0] ?? null, required, edited, !hidden.includes(key));
+        const values = params[key] ?? [];
+        return choice(key, values, normalizeCandidate(values[0] ?? null), required, edited, !hidden.includes(key));
       }
       const option = entry?.options[key];
       const values = option?.values ?? [];
-      const recommended = option?.recommended ?? null;
-      return choice(key, required || recommended !== null ? values : [null, ...values],
-        recommended, required, edited, !!option || required);
+      // A listed option offers omission when its source recommends omitting it.
+      const omission = option?.recommended == null;
+      return choice(key, omission ? [null, ...values] : values, normalizeCandidate(option?.recommended ?? null),
+        required, edited, !!option || required, omission);
     });
     return [modelKey(modelId), choices];
   }));
   // Keep option rows in settings so an excluded required value can be restored.
   const required = !params || references.required.has('model');
-  const candidates = hasModel ? modelValues.filter(modelId => (!required || modelId !== null) &&
-    models[modelKey(modelId)]!.every(option => !option.required || option.initial !== null)) : [];
-  const model: AgentChoice | undefined = hasModel ? { key: 'model', candidates,
-    initial: candidates.includes(recommendedModel) ? recommendedModel : candidates[0] ?? null, required, active: true } : undefined;
+  const model: AgentChoice | undefined = hasModel ? {
+    key: 'model', candidates: modelValues, initial: null, required, active: true,
+  } : undefined;
+  if (model) {
+    model.candidates = modelValues.filter(value => acceptsChoiceValue(model, value) &&
+      !unavailableChoice(models[modelKey(value)]!));
+    model.initial = acceptsChoiceValue(model, recommendedModel) ? recommendedModel : model.candidates[0] ?? null;
+  }
   return { ...(model && { model }), models, params: keys };
 }
 export function offeredChoices(offer: SelectionOffer, model = offer.model?.initial ?? null): AgentChoice[] {
@@ -123,7 +140,7 @@ export function duplicateListedAgent(compiled: CompiledAgentSetting): WrittenAge
   const models = Object.fromEntries(choicesByModel.map(([model, choices]) => {
     const active = choices.filter(selected => selected.active);
     const off = [...new Set(active.flatMap(selected => [...union.get(selected.key)!].filter(value =>
-      !selected.candidates.includes(candidate(value)))))];
+      !selected.candidates.includes(normalizeCandidate(value)))))];
     return [model, { ...Object.fromEntries(active.map(selected => [selected.key, selected.initial])), ...(off.length && { off }) }];
   }));
   const { context } = compiled.setting;
@@ -157,6 +174,13 @@ export function requestSelectionOffer(compiled: CompiledAgentSetting): Selection
   return selectionOffer(compiled);
 }
 
+/** The public configuration lists profiles with a usable initial selection. */
+export function selectableAgentOffer(compiled: CompiledAgentSetting): SelectionOffer | undefined {
+  if (compiled.setting.enabled === false) return undefined;
+  const offer = selectionOffer(compiled);
+  return unavailableChoice(offeredChoices(offer)) ? undefined : offer;
+}
+
 /** Explicit commands → conversation's previous values → defaults for newly introduced keys.
  * A removed/unused old key requires a new conversation; never silently discard it.
  */
@@ -175,16 +199,16 @@ export function resolveOfferedSelection(offer: SelectionOffer, explicit: Selecti
     : Object.hasOwn(previous, 'model') ? previous.model! : offer.model?.initial ?? null;
   if (offer.model && !offer.model.candidates.length)
     throw new InvalidAgentSelection('model', model, [], 'No model is available', 'no_models');
-  if (Object.hasOwn(explicit, 'model') && !offer.model?.candidates.includes(model))
+  if (Object.hasOwn(explicit, 'model') && !acceptsChoiceValue(offer.model, model))
     throw new InvalidAgentSelection('model', model, offer.model?.candidates ?? []);
-  if (offer.model && !offer.model.candidates.includes(model))
+  if (offer.model && !acceptsChoiceValue(offer.model, model))
     throw new SelectionRequired([{ key: 'model', previous: model, candidates: offer.model.candidates,
       reason: invalidValueReason(model), recovery: 'select_value' }]);
   const choices = offeredChoices(offer, model);
   const byKey = new Map(choices.map(choice => [choice.key, choice]));
   for (const [key, value] of Object.entries(explicit)) {
     const selected = byKey.get(key);
-    if (!selected || !selected.candidates.includes(value)) throw new InvalidAgentSelection(key, value, selected?.candidates ?? []);
+    if (!acceptsChoiceValue(selected, value)) throw new InvalidAgentSelection(key, value, selected?.candidates ?? []);
   }
   const sameModel = (previous.model ?? null) === model;
   const problems: SelectionProblem[] = [];
@@ -193,7 +217,7 @@ export function resolveOfferedSelection(offer: SelectionOffer, explicit: Selecti
     const selected = byKey.get(key);
     if (!selected) problems.push({ key, previous: value, candidates: [],
       reason: offer.params.includes(key) ? 'unused' : 'removed', recovery: 'new_conversation' });
-    else if (sameModel && !selected.candidates.includes(value)) problems.push({ key, previous: value, candidates: selected.candidates,
+    else if (sameModel && !acceptsChoiceValue(selected, value)) problems.push({ key, previous: value, candidates: selected.candidates,
       reason: invalidValueReason(value), recovery: 'select_value' });
   }
   if (problems.length) throw new SelectionRequired(problems);
@@ -201,7 +225,10 @@ export function resolveOfferedSelection(offer: SelectionOffer, explicit: Selecti
     const { key } = selected;
     const value = key === 'model' ? model : Object.hasOwn(explicit, key) ? explicit[key]!
       : sameModel && Object.hasOwn(previous, key) ? previous[key]! : selected.initial;
-    if (selected.required && value === null) throw new InvalidAgentSelection(key, value, selected.candidates, 'Required option is unavailable', 'required_option');
+    if (!acceptsChoiceValue(selected, value)) {
+      if (selected.required) throw new InvalidAgentSelection(key, value, selected.candidates, 'Required option is unavailable', 'required_option');
+      throw new InvalidAgentSelection(key, value, selected.candidates, 'No selectable value is available');
+    }
     return [key, value];
   }));
   return { values, effective: effectiveAgentValues(offer, values), choices };

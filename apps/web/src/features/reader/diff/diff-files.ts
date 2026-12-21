@@ -1,7 +1,7 @@
 import { acceptsDiffInput, parseReportDiff, type ReportDiffChange } from "@alpacawork/contract/report-diff";
 import { describeDiff, gitFilePaths } from "./diff-source";
 import type { Change, DiffDocument, DiffPart, LineChange, SourceLine, StructuredDiffDocument } from "./diff-types";
-import { excerpt, similar, wordChanges, type ExcerptPiece, type WordPiece } from "./word-changes";
+import { excerpt, hasSharedWords, similar, wordChanges, type ExcerptPiece, type WordPiece } from "./word-changes";
 
 /**
  * What the diff viewer reads of one diff file (pure): its files in git's order, each with what was done to it and how
@@ -282,7 +282,7 @@ export function codeRows(diff: StructuredDiffDocument, { fileId, includeRaw = fa
     if (step.kind !== "pair") continue;
     const pieces = wordChanges(text[step.del]!.text, text[step.add]!.text);
     // A line that shares no letters with the one in its place is changed whole: its ground says so already.
-    if (!pieces.some(piece => piece.kind === "same" && piece.text.trim())) continue;
+    if (!hasSharedWords(pieces)) continue;
     (rows[step.del] as LineRow).words = changedRanges(pieces, "del");
     (rows[step.add] as LineRow).words = changedRanges(pieces, "add");
   }

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { BUNDLED_AGENT_MODELS } from './bundled-agent-models.js';
 import { type BuiltinAdapterId } from './agent-adapters.js';
 
-const option = z.strictObject({ values: z.array(z.string()), recommended: z.string().nullable() });
+const option = z.strictObject({ values: z.array(z.string().nullable()), recommended: z.string().nullable() });
 export const listedModelSchema = z.strictObject({
   id: z.string().min(1), aliases: z.array(z.string()), options: z.record(z.string(), option),
 });
