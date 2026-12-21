@@ -596,7 +596,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
             });
   const failureDestination = failure?.kind === 'refusal' ? refusalDestination(failure.refusal, failure.fallbackKey) : undefined;
   return (
-    <div ref={top} className="min-w-0 wrap-anywhere">
+    <div ref={top} className="@container/model-table min-w-0 wrap-anywhere">
       <fieldset disabled={pending || uncertain || disabled} className="min-w-0 border-0 p-0">
         <div className="mb-4 grid min-w-0 gap-2">
           <label className="grid min-w-0 gap-1 text-sm text-muted sm:max-w-sm">
@@ -620,7 +620,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
         {!scope && <div className="mb-5">
           {stack(modelOrderKey(null, null, null, true), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'))}
         </div>}
-        <div className="@container/model-table grid min-w-0 gap-3">
+        <div className="grid min-w-0 gap-3">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div className="min-w-0">
               <h2 className="text-lg font-semibold">{t('models.works')}</h2>
