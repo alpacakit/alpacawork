@@ -504,4 +504,37 @@ describe("motion rules", () => {
       spy.restore();
     }
   });
+
+  test("glideFlowAround skips siblings placed above or beside the folding element and glides only flow below it", () => {
+    const spy = installAnimateSpy(false);
+    try {
+      const card = document.createElement("div");
+      const head = document.createElement("div");
+      head.style.display = "grid";
+      const foot = document.createElement("div");
+      const turnTrigger = document.createElement("button");
+      const thumb = document.createElement("div");
+      const body = document.createElement("div");
+      head.append(foot, turnTrigger, thumb);
+      card.append(head, body);
+      document.body.append(card);
+
+      setBox(card, { left: 0, top: 100, width: 400, height: 300 });
+      setBox(head, { left: 0, top: 100, width: 400, height: 90 });
+      setBox(foot, { left: 0, top: 170, width: 400, height: 20 });
+      setBox(turnTrigger, { left: 300, top: 108, width: 64, height: 18 });
+      setBox(thumb, { left: 320, top: 140, width: 48, height: 32 });
+      setBox(body, { left: 0, top: 190, width: 400, height: 210 });
+
+      const flow = glideFlowAround(foot, { from: 0, to: -20 }, { duration: 180, easing: "ease-out" });
+
+      expect(flow.siblingGlides.map(glide => glide.element)).toEqual([body]);
+      expect(spy.calls.some(call => call.target === turnTrigger)).toBe(false);
+      expect(spy.calls.some(call => call.target === thumb)).toBe(false);
+      flow.cleanup();
+      expectNoLayoutAnimations(spy.calls);
+    } finally {
+      spy.restore();
+    }
+  });
 });

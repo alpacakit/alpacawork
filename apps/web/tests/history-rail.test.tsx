@@ -293,7 +293,7 @@ test("every row's line runs the whole row in its party's colour, and only the ra
   const end = /\[&(>ol>li:last-child:not\(:has\(>article>\[data-yours\]\)\))\]:pb-4/.exec(turn("D1").className);
   expect(end).not.toBeNull();
   expect(turn("D0").className).not.toContain(end![0]);
-  expect(reply("D0").querySelector("button[aria-expanded]")?.className).toMatch(/\bp[by]-2\.5\b/);
+  expect(reply("D0").querySelector("[data-record-head]")?.className).toMatch(/\bp[by]-2\.5\b/);
   // What stands on a ground keeps the room outside it that words keep inside a row: your words' ground, so a ground's
   // edge stands as far from the next row as words do.
   const yours = document.querySelector<HTMLElement>("[data-turn] [data-record][data-yours]")!;
