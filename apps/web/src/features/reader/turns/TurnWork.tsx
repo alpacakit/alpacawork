@@ -201,7 +201,7 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   // Standalone (resultless turn): a box on --work-frame under WorkRow's head. Embedded inside a framed footer tray:
   // shares the tray ground open and closed; the enclosing tray owns dividers between non-empty bands.
   const divider = inTray ? "" : "border-t border-rule";
-  const frame = embedded ? `${divider} text-xs` : "mt-2 overflow-clip rounded-md bg-work-frame text-xs";
+  const frame = embedded ? `${divider} text-xs` : "row-frame row-stack mt-2 overflow-clip bg-work-frame text-xs [--row-frame-radius:var(--radius-md)]";
   const openSurface = inTray ? "border-t border-rule" : "bg-work-frame";
   const tallies = tallyOf(rows);
   const title = <span className={embedded ? "history-footer-title" : "font-semibold text-ink"}>{t("turns.work")}</span>;
@@ -278,10 +278,11 @@ function TurnWorkHeader({ embedded, open, onToggle, children }: {
   const end = <span className={`${TURN_HEADER_END}${onToggle ? "" : " opacity-40"}`}><DisclosureChevron open={open} /></span>;
   const line = <TurnHeaderLine end={end}>{children}</TurnHeaderLine>;
   const layout = embedded ? "history-footer-head" : "block min-h-11 w-full px-(--history-inset) py-2.5 text-left";
-  const press = embedded ? "hover:bg-(--card-hover)" : "aria-expanded:hover:bg-(--card-hover) group-data-opens/work:group-hover/work:bg-(--card-hover)";
+  const press = embedded ? "focus-inset not-active:hover:bg-(--card-hover)"
+    : "frame-row not-active:aria-expanded:hover:bg-(--card-hover) not-active:group-data-opens/work:group-hover/work:bg-(--card-hover)";
   const head = onToggle
     ? <button type="button" data-turn-work-head aria-expanded={open} onClick={onToggle}
-        className={`${layout} ${press} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink`}>{line}</button>
+        className={`${layout} ${press} active:bg-press focus-visible:outline-2 focus-visible:outline-ink`}>{line}</button>
     : <div className={layout}>{line}</div>;
   return embedded ? <div className="history-footer-band">{head}</div> : head;
 }

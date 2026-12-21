@@ -67,7 +67,7 @@
 }
 [data-inbox-center-pane] [data-inbox-center] [data-reader-head-row] {
   margin-inline: calc(var(--inbox-sp-2) * -1);
-  padding-inline-end: 0;
+  padding-inline-end: calc(2 * var(--inbox-ring));
 }
 [data-inbox-center-pane] [data-inbox-center] [data-reader-content] {
   padding-inline: var(--inbox-pad-read);

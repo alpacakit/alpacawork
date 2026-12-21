@@ -444,7 +444,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                             {t("day.count", { count: group.entries.length })}
                           </span>
                         </div>
-                        <div className="overflow-hidden rounded-md border border-line bg-bg divide-y divide-rule">
+                        <div className="row-frame row-stack overflow-hidden border-line bg-bg divide-y divide-rule [--row-frame-border:1px] [--row-frame-radius:var(--radius-md)]">
                           {chunks.map((chunk) => {
                             if (chunk.kind === "entry") {
                               return (
@@ -467,7 +467,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                             const minorExpanded =
                               containsExpanded || Boolean(openMinorChunks[chunk.id]);
                             return (
-                              <div key={chunk.id} data-change-minor-group={chunk.id} className="bg-well/55">
+                              <div key={chunk.id} data-change-minor-group={chunk.id} className="row-stack bg-well/55">
                                 <button
                                   type="button"
                                   data-change-disclosure
@@ -480,7 +480,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                                       [chunk.id]: !minorExpanded,
                                     }));
                                   }}
-                                  className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-1.5 text-left text-xs text-muted hover:bg-row-hover narrow:min-h-10 narrow:px-3"
+                                  className="frame-row flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-1.5 text-left text-xs text-muted hover:bg-row-hover active:bg-press narrow:min-h-10 narrow:px-3"
                                 >
                                   <span className="flex min-w-0 items-center gap-2">
                                     <span className="inline-flex flex-none items-center rounded-sm border border-line/80 bg-bg px-1.5 py-0.5 text-xs font-medium text-muted">
@@ -493,7 +493,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                                   <DisclosureChevron open={minorExpanded} />
                                 </button>
                                 {minorExpanded && (
-                                  <div className="divide-y divide-rule border-t border-rule bg-bg">
+                                  <div className="row-stack divide-y divide-rule border-t border-rule bg-bg">
                                     {chunk.entries.map((minorEntry) => (
                                       <TimelineRow
                                         key={minorEntry.seq}
@@ -528,7 +528,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                       key={group.dayKey}
                       data-change-day={group.dayKey}
                       aria-label={headingText}
-                      className="overflow-hidden rounded-md border border-line bg-bg"
+                      className="row-frame row-stack overflow-hidden border-line bg-bg [--row-frame-border:1px] [--row-frame-radius:var(--radius-md)]"
                     >
                       <button
                         type="button"
@@ -539,7 +539,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                           captureAnchor(`[data-change-day-toggle="${group.dayKey}"]`);
                           setOpenDays((prev) => ({ ...prev, [group.dayKey]: !dayOpen }));
                         }}
-                        className="block w-full cursor-pointer bg-well/50 px-3.5 text-left hover:bg-row-hover narrow:px-3"
+                        className="frame-row block w-full cursor-pointer bg-well/50 px-3.5 text-left hover:bg-row-hover active:bg-press narrow:px-3"
                       >
                         <span className="flex min-h-10 items-center justify-between gap-2 narrow:min-h-11">
                           <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -560,8 +560,8 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                       </button>
 
                       {dayOpen && (
-                        <div className="border-t border-rule">
-                          <div className="divide-y divide-rule">
+                        <div className="row-stack border-t border-rule">
+                          <div className="row-stack divide-y divide-rule">
                             {slice.items.map((entry) => (
                               <TimelineRow
                                 key={entry.seq}
@@ -702,7 +702,7 @@ function TimelineRow({
   );
 
   return (
-    <div data-change-row={entry.seq} data-change-kind={entry.target.kind}>
+    <div data-change-row={entry.seq} data-change-kind={entry.target.kind} className="row-stack">
       <button
         type="button"
         data-change-disclosure
@@ -710,7 +710,7 @@ function TimelineRow({
         aria-expanded={expanded}
         onClick={onToggle}
         className={cn(
-          "grid w-full cursor-pointer grid-cols-[3rem_auto_minmax(0,1fr)_auto_auto] items-center gap-3 px-3.5 py-2.5 text-left transition-colors narrow:min-h-11 narrow:grid-cols-[3rem_auto_minmax(0,1fr)_auto] narrow:gap-x-2 narrow:gap-y-1 narrow:px-3",
+          "frame-row grid w-full cursor-pointer grid-cols-[3rem_auto_minmax(0,1fr)_auto_auto] items-center gap-3 px-3.5 py-2.5 text-left transition-colors active:bg-press narrow:min-h-11 narrow:grid-cols-[3rem_auto_minmax(0,1fr)_auto] narrow:gap-x-2 narrow:gap-y-1 narrow:px-3",
           expanded ? "bg-row-picked" : "hover:bg-row-hover",
         )}
       >

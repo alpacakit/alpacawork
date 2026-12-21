@@ -568,6 +568,10 @@ test("Escape closes the hovered project rail, returns focus to its handle, and k
     await expect(handle).toHaveAttribute("aria-expanded", "false");
     await expect.poll(bodyX).toBeLessThanOrEqual(-55.5);
     await expect(handle).toBeFocused();
+    expect(await handle.evaluate(element => {
+      const style = getComputedStyle(element);
+      return element.getBoundingClientRect().left - parseFloat(style.outlineWidth) - parseFloat(style.outlineOffset);
+    })).toBeGreaterThanOrEqual(-0.5);
     await page.keyboard.press("Enter");
     await expect(handle).toHaveAttribute("aria-expanded", "true");
     await expect.poll(bodyX).toBeGreaterThanOrEqual(-0.01);

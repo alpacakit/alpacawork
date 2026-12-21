@@ -51,7 +51,7 @@ export const ReaderHeader = memo(function ReaderHeader({ ref, task, mode, onFoll
   return (
     // On a phone's sheet the header moves the sheet as its grip does.
     <header ref={ref} {...sheet?.grip} className={`${readerHeadBox(mode)} @container/reader border-transparent data-scrolled:border-rule`}>
-      <div data-reader-head-row className={`-ml-1 flex min-w-0 items-start -mr-3 narrow:ml-0 overflow-x-clip pr-3 text-xs whitespace-nowrap text-muted ${HEAD_MARK_GAP}`}>
+      <div data-reader-head-row className={`-ml-1 flex min-w-0 items-start -mr-3 narrow:ml-0 pr-3 text-xs whitespace-nowrap text-muted ${HEAD_MARK_GAP}`}>
         <div data-reader-head-flow className={`flex min-w-0 flex-1 items-center overflow-x-clip @max-[480px]/reader:flex-wrap ${HEAD_MARK_GAP} ${HEAD_ROW}`}>
           <nav ref={path} data-reader-path aria-label={t("readerHeader.path")} className="flex h-head min-w-min flex-[1_1_0%] flex-row-reverse flex-wrap content-start items-center justify-end gap-x-0.5 gap-y-2 overflow-clip [overflow-clip-margin:0.25rem] narrow:h-11 narrow:gap-x-0">
             <PathProject task={task} />
@@ -168,7 +168,7 @@ export const FrameButtons = memo(function FrameButtons() {
   return <span data-reader-frame-buttons className={`flex flex-none items-center ${HEAD_MARK_GAP} ${HEAD_ROW}`}>
     {sheet && <FrameButton data-reader-grow icon={sheet.whole ? "minimize" : "maximize"}
       label={t(sheet.whole ? "sheet.toShare" : "sheet.toWhole")} pressed={sheet.whole} onPress={sheet.toggleWhole} />}
-    <FrameButton icon="close" label={t("readerHeader.close")} title={t("readerHeader.closeShort")} onPress={closeReaderStep} />
+    <FrameButton data-reader-frame-close icon="close" label={t("readerHeader.close")} title={t("readerHeader.closeShort")} onPress={closeReaderStep} />
   </span>;
 });
 

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { z } from "zod";
 import { deliverablePartPath, deliverableStoredPart } from "@alpacawork/contract";
@@ -135,24 +135,46 @@ function SamePartGrid({ id, version, parts, onOpenWholePart }: {
   parts: readonly StoredPart[];
   onOpenWholePart?: (label: string) => void;
 }) {
+  const grid = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
+  const canObserve = typeof IntersectionObserver !== "undefined";
+  useEffect(() => {
+    if (!canObserve || !grid.current) return;
+    // The reserved thumbnail boxes provide the scroll boundary. Load the visible images directly
+    // and leave the rest unfetched until their boxes enter the comparison viewport.
+    const observer = new IntersectionObserver(entries => {
+      const labels: string[] = [];
+      for (const { isIntersecting, target } of entries) {
+        if (!isIntersecting) continue;
+        labels.push((target as HTMLElement).dataset.sameImage!);
+        observer.unobserve(target);
+      }
+      if (labels.length) setSeen(previous => new Set([...previous, ...labels]));
+    });
+    for (const box of grid.current.querySelectorAll("[data-same-image]")) observer.observe(box);
+    return () => observer.disconnect();
+  }, [canObserve, parts]);
+
   return (
-    <div data-same-parts="" className="flex flex-wrap content-start gap-x-(--inbox-sp-3) gap-y-(--inbox-sp-4)">
+    <div ref={grid} data-same-parts="" className="flex flex-wrap content-start gap-x-(--inbox-sp-3) gap-y-(--inbox-sp-4)">
       {parts.map(part => {
         const kind = classifyDeliverablePart(part);
         const url = deliverablePartPath(id, version, part.label);
         return (
-          <figure key={part.label} data-same-part={part.label} className="m-0 flex min-w-[132px] max-w-full flex-col gap-(--inbox-sp-1)">
+          <figure key={part.label} data-same-part={part.label} className="m-0 flex w-[196px] max-w-full flex-col gap-(--inbox-sp-1) narrow:w-[150px]">
             <button
               type="button"
               disabled={!onOpenWholePart}
               onClick={() => onOpenWholePart?.(part.label)}
               className="block max-w-full cursor-pointer border-0 bg-transparent p-0 text-left disabled:cursor-default"
             >
-              <div className="h-[196px] max-w-full overflow-hidden rounded-(--inbox-r-sm) border border-line bg-(--bg) narrow:h-[150px]">
+              <div data-same-image={kind === "image" ? part.label : undefined}
+                className="aspect-square w-full overflow-hidden rounded-(--inbox-r-sm) border border-line bg-(--bg)">
                 {kind === "image" ? (
-                  <img src={url} alt={part.label} loading="lazy" className="mx-auto block h-full w-auto max-w-full object-contain" />
+                  <img src={!canObserve || seen.has(part.label) ? url : undefined} alt={part.label}
+                    className="block size-full object-contain" />
                 ) : (
-                  <span className="flex h-full w-[150px] items-center justify-center text-muted">
+                  <span className="flex size-full items-center justify-center text-muted">
                     <Icon name="file" className="size-5" />
                   </span>
                 )}
@@ -722,6 +744,7 @@ export function DeliverablePartCompare({
 
       {showNoFileChanges ? (
         <SamePartGrid
+          key={`${id}@${toVersion}`}
           id={id}
           version={toVersion}
           parts={unchangedParts}

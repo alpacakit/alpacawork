@@ -6,6 +6,31 @@
 @utility border-t-hairline {
   border-top-width: 0.5px;
 }
+
+@utility focus-inset {
+  --inbox-focus-offset: calc(-1 * var(--inbox-ring, 2px));
+  &:focus-visible { outline-offset: var(--inbox-focus-offset); }
+}
+
+/* Full-width controls follow the inner corners of their frame through nested row groups. */
+@utility row-frame {
+  --row-inner-radius: max(0px, calc(var(--row-frame-radius) - var(--row-frame-border, 0px)));
+  --row-start-radius: var(--row-inner-radius);
+  --row-end-radius: var(--row-inner-radius);
+  border-radius: var(--row-frame-radius);
+  border-width: var(--row-frame-border, 0px);
+}
+.row-stack > :not(:first-child) { --row-start-radius: 0px; }
+.row-stack > :has(~ :not([data-disclosure-body][data-open="false"])) { --row-end-radius: 0px; }
+
+@utility frame-row {
+  @apply focus-inset;
+  border-start-start-radius: var(--row-start-radius, 0px);
+  border-start-end-radius: var(--row-start-radius, 0px);
+  border-end-start-radius: var(--row-end-radius, 0px);
+  border-end-end-radius: var(--row-end-radius, 0px);
+}
+
 /* Words boxed from their capitals to their baseline, so a row that centres its items (items-center, place-items-center)
    centres the letters as drawn, not their line box with the font's room above and below. Its baseline stays the words'
    own, so it lines up on a baseline too. A browser without text-box keeps the whole line box, about 1px lower. */

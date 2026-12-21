@@ -304,6 +304,7 @@ function RailHandle({ buttonRef, open, onToggle, label, description }: {
       ref={buttonRef}
       type="button"
       data-inbox-rail-handle
+      className="focus-inset"
       aria-label={label}
       aria-description={description}
       aria-expanded={open}
