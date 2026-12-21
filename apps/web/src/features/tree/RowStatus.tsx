@@ -85,9 +85,9 @@ export function StatusTime({ task }: { task: Task }) {
  * time, in grey: the time beside it is the one word of the row in the working colour. The server counts them, so a child
  * no page has loaded counts too. Out of reach it is what was last received.
  */
-function RunningRuns({ task, stacked }: { task: Task; stacked: boolean }) {
+export function RunningRuns({ task, stacked, className }: { task: Task; stacked: boolean; className?: string }) {
   if (!runningRunsSaid(task)) return null;
-  return <RunFigures data-row-running-runs={runningRunsSaid(task)} className="ml-1.5" tasks={[task]} speed={stacked && <RowTokenSpeed task={task} inline />} />;
+  return <RunFigures data-row-running-runs={runningRunsSaid(task)} className={cn("ml-1.5", className)} tasks={[task]} speed={stacked && <RowTokenSpeed task={task} inline />} />;
 }
 
 /**
@@ -211,7 +211,7 @@ function TimeTip({ shown, mark, heading, long, body, className, data }: {
 const rowWarning = (task: Task) => task.rowFacts.status?.kind !== "unclear" ? task.rowFacts.warning : undefined;
 
 /** A warning beside the time, in ink. Cut before the title. */
-function StatusNotes({ task, className }: { task: Task; className?: string }) {
+export function StatusNotes({ task, className }: { task: Task; className?: string }) {
   const { t } = useTranslation("tree");
   const warning = rowWarning(task);
   return warning
@@ -273,7 +273,7 @@ export function WaitedNote({ waited, className }: { waited: ReturnType<typeof us
  * with how many under it are said so.
  * Its press lists them all, each a press that opens it. A row waiting for no such task says none.
  */
-function AwaitedNote({ task }: { task: Task }) {
+export function AwaitedNote({ task }: { task: Task }) {
   return task.homeRow?.section === "awaited" ? <AwaitedBadge task={task} /> : null;
 }
 
@@ -373,7 +373,7 @@ export function RowKindWord({ task }: { task: Task }) {
 function StoppedAgent({ task }: { task: Task }) {
   const people = usePeopleStatusFor(task.id);
   const owner = crewOf(task.id, people).responsible;
-  return owner ? <CapCentred className="mr-[-0.1em]"><AgentMark name={owner.profileKey} label className="size-[1em]" /></CapCentred> : null;
+  return owner ? <CapCentred className="flex-none"><AgentMark name={owner.profileKey} label className="size-[1em]" /></CapCentred> : null;
 }
 
 function KindWord({ task }: { task: Task }) {

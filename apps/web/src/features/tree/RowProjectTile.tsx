@@ -1,15 +1,25 @@
-import { ProjectTile } from "@/components/ui/project-tile";
-import { CapCentred } from "@/components/ui/text-mark";
 import { useMarksTasks, useProjectMarks } from "@/data/project-marks";
 
 /**
- * A list row's project, before its ID, when the list holds more than one project (useMarksTasks). A reader hears
- * its name with the row, before the row's own ID; the row's press lies over it, so it has no hover of its own.
+ * Quiet inline project indicator for task list rows when multiple projects are in view.
+ * Uses a small color swatch paired with the project's readable name rather than a heavy monogram tile.
  */
 export function RowProjectTile({ project }: { project: string }) {
   const shows = useMarksTasks();
   const mark = useProjectMarks().get(project);
   if (!shows || !mark) return null;
-  // Centred on the capitals of the ID after it, in a line that stands its words on their baseline too.
-  return <CapCentred><ProjectTile name={mark.name} color={mark.color} size={16} label={mark.name} /></CapCentred>;
+  return (
+    <span
+      data-project-tile
+      aria-label={mark.name}
+      className="inline-flex min-w-0 max-w-32 shrink items-center gap-1.5 text-xs"
+    >
+      <span
+        aria-hidden="true"
+        className="size-1.5 flex-none rounded-[2px]"
+        style={{ backgroundColor: mark.color }}
+      />
+      <span className="min-w-0 truncate">{mark.name}</span>
+    </span>
+  );
 }

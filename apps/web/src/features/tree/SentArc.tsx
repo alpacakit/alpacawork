@@ -26,6 +26,23 @@ export function SentWord({ task }: { task: Pick<Task, "id" | "state" | "stateLog
   return marked ? <SentWords marked={marked} /> : null;
 }
 
+/** Compact inline pending ring for icon-free task rows while a sent instruction or state change is in flight. */
+export function SentSpinner({ task }: { task: Pick<Task, "id" | "state" | "stateLog" | "rowFacts"> }) {
+  const marked = useSentMark(task);
+  const offline = useOfflineShown();
+  if (!marked) return null;
+  return (
+    <span
+      data-sent-mark
+      aria-hidden="true"
+      className={cn(
+        "block size-2.5 flex-none rounded-full border-[1.5px]",
+        offline ? "border-muted/25 border-t-muted" : "animate-spin border-working/25 border-t-working",
+      )}
+    />
+  );
+}
+
 function SentWords({ marked }: { marked: SentMark }) {
   const { t } = useTranslation("tree");
   return <span className="sr-only">{marked === "state" ? t("sent.stateChange") : t("sent.pending")}</span>;
