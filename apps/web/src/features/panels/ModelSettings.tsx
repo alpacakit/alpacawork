@@ -108,8 +108,12 @@ function ModelRowNameField({ value, onChange, duplicate, autoFocus }: {
   </div>;
 }
 
-function ModelRow({ title, description, order, toggle, tag, status, edit, action, removal, children, stack = false }: {
-  stack?: boolean;
+// A pressed part's ground reaches past its words, so the words, the lines between rows and the headings share one edge.
+const HANGING_PRESS = 'w-full rounded-sm px-2 py-2 text-start enabled:cursor-pointer enabled:hover:bg-hover narrow:min-h-11';
+
+function ModelRow({ title, description, order, toggle, tag, status, edit, removal, children, standalone = false }: {
+  /** Stands alone under no list heading, so its name is the heading. */
+  standalone?: boolean;
   title: string;
   description?: string;
   order: ReactNode;
@@ -117,74 +121,74 @@ function ModelRow({ title, description, order, toggle, tag, status, edit, action
   tag?: string;
   status?: string;
   edit?: { label: string; open: boolean; toggle: () => void };
-  action?: ReactNode;
   removal?: { active: boolean; note: ReactNode };
   children?: ReactNode;
 }) {
   const removed = removal?.active;
   const label = <>
-    <span className={cn("flex flex-wrap items-baseline gap-x-1.5", SETTING_HEADING)}>
-      <span className="inline-flex min-w-0 max-w-full items-start gap-1.5">
+    <span className={cn("flex flex-wrap items-center gap-x-1.5", standalone ? SETTING_HEADING : 'text-base font-medium')}>
+      <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
         <span className={cn('min-w-0 wrap-anywhere', removed && 'text-muted line-through')}>{title}</span>
-        {edit && <Icon name="edit" className={cn('size-4 flex-none text-muted', removed && 'invisible')} />}
+        {edit && <Icon name="edit" className={cn('size-3.5 flex-none text-soft', removed && 'invisible')} />}
       </span>
       {tag && <Tag className="max-w-full whitespace-normal">{tag}</Tag>}
     </span>
-    {description && <span className={cn('mt-type-close block text-sm font-normal text-muted', removed && 'line-through')}>{description}</span>}
+    {description && <span className={cn('block text-sm font-normal text-pretty text-muted [word-break:auto-phrase]', removed && 'line-through')}>{description}</span>}
     {status && <span className={cn('block text-xs font-normal text-muted', removed && 'invisible')}>{status}</span>}
   </>;
   return (
     <section className="min-w-0">
-      <div className={cn('relative grid min-w-0 items-start py-1 @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)] @sm/model-table:gap-x-2', removed && 'bg-hover')}>
-        {toggle && <div className="absolute end-full top-1 w-(--model-tree-step)">{toggle}</div>}
+      <div className={cn('-mx-2 grid min-w-0 items-start rounded-sm py-1 @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)]', removed && 'bg-hover')}>
         <div className="flex min-w-0 items-start">
-          <h3 tabIndex={-1} className="min-w-0 flex-1" aria-label={tag ? undefined : title}>
+          <h3 tabIndex={-1} className={cn('min-w-0', !toggle && 'flex-1')} aria-label={tag ? undefined : title}>
             {edit
-              ? <button type="button" disabled={removed} className="w-full rounded-sm px-2 py-2 text-start font-normal enabled:cursor-pointer enabled:hover:bg-hover narrow:min-h-11"
+              ? <button type="button" disabled={removed} className={cn(HANGING_PRESS, 'font-normal')}
                   aria-label={edit.label} aria-expanded={edit.open} onClick={edit.toggle}>{label}</button>
-              : <span className={cn("block py-2", !stack && "px-2")}>{label}</span>}
+              : <span className="block p-2">{label}</span>}
           </h3>
-          {action && <div className={cn('shrink-0', removed && 'invisible')} inert={removed}>{action}</div>}
+          {toggle}
         </div>
         {/* Both states size the same grid track, including any wrapped notice. */}
-        <div className="grid min-w-0">
+        <div className="grid min-w-0 @max-sm/model-table:-mt-2">
           <div className={cn('col-start-1 row-start-1 min-w-0', removed && 'invisible')} aria-hidden={removed} inert={removed}>{order}</div>
           {removal && <div className={cn('col-start-1 row-start-1 min-w-0 self-center', !removed && 'invisible')}
             aria-hidden={!removed} inert={!removed}>{removal.note}</div>}
         </div>
       </div>
-      {children && <div className={cn("grid min-w-0 gap-3 pb-3", !stack && "ps-2")}>{children}</div>}
+      {children && <div className="grid min-w-0 gap-3 pt-1 pb-4">{children}</div>}
     </section>
   );
 }
 
 function ModelChildren({ children, id, hidden }: { children: ReactNode; id?: string; hidden?: boolean }) {
-  return <ul id={id} hidden={hidden} className="relative list-none divide-y divide-line border-t border-line p-0 ps-(--model-tree-step) before:pointer-events-none before:absolute before:inset-y-0 before:start-0 before:border-s before:border-line">
+  return <ul id={id} hidden={hidden} className="ms-6 list-none divide-y divide-line border-t border-line p-0">
     {children}
   </ul>;
 }
 
-function ModelOrderButton({ label, open, onClick, preview, inherited, notes }: {
+/** What a row runs on. A row with an order of its own reads in ink; one that follows another stays quiet and says whom. */
+function ModelOrderButton({ label, open, onClick, preview, inherited, notes, ruleKey }: {
   label: string;
   open: boolean;
   onClick: () => void;
   preview?: { agent: string; model: ModelLabel };
   inherited?: string;
   notes: { text: string; warning?: boolean }[];
+  ruleKey: string;
 }) {
   const { t } = useTranslation('panels');
   const description = useId();
+  const lines = inherited ? [{ text: inherited, warning: false }, ...notes] : notes;
   return (
-    <button type="button"
-      className="flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-sm px-2 py-2 text-start enabled:hover:bg-hover narrow:min-h-11"
+    <button type="button" data-model-order={ruleKey}
+      className={cn(HANGING_PRESS, 'flex min-w-0 items-center justify-between gap-2')}
       aria-label={label} aria-describedby={description} aria-expanded={open} onClick={onClick}>
-      <span id={description} className="grid min-w-0 gap-0.5">
-        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
+      <span id={description} className="grid min-w-0">
+        <span className={cn('flex min-h-[1lh] min-w-0 items-center text-base', inherited ? 'text-muted' : 'font-medium')}>
           {preview ? <AgentLabel agent={preview.agent} label={preview.model} wrap /> : t('models.unavailable')}
-          {inherited && <Tag className="max-w-full" title={inherited}><span className="truncate">{inherited}</span></Tag>}
         </span>
-        {!!notes.length && <span className="text-xs text-muted wrap-anywhere @xl/model-table:truncate">
-          {notes.map(({ text, warning }, index) => (
+        {!!lines.length && <span className="text-sm text-muted wrap-anywhere [text-spacing-trim:trim-start]">
+          {lines.map(({ text, warning }, index) => (
             <span key={text} className={warning ? 'text-warn' : undefined}>{index > 0 && ' · '}{text}</span>
           ))}
         </span>}
@@ -216,7 +220,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   const [removals, setRemovals] = useState(new Map<string, StagedChange>());
   const [batch, setBatch] = useState<{ stage: StagedChange; label: string }>();
   const deletedHeading = useId();
-  const [removalFocus, setRemovalFocus] = useState<{ key: string; action: 'remove' | 'undo' }>();
+  const [removalFocus, setRemovalFocus] = useState<{ key: string; action: 'undo' | 'order' }>();
   const [workName, setName] = useState('');
   const [drafts, setDrafts] = useState(new Map<string, Draft>());
   const [reason, setReason] = useState('');
@@ -394,8 +398,8 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   }, [jump, editor]);
   useEffect(() => {
     if (!removalFocus) return;
-    const button = [...top.current?.querySelectorAll<HTMLButtonElement>('[data-model-removal]') ?? []]
-      .find(button => button.dataset.modelRemoval === removalFocus.action && button.dataset.ruleKey === removalFocus.key);
+    const button = [...top.current?.querySelectorAll<HTMLButtonElement>('[data-model-undo], [data-model-order]') ?? []]
+      .find(button => (removalFocus.action === 'undo' ? button.dataset.modelUndo : button.dataset.modelOrder) === removalFocus.key);
     button?.focus();
     setRemovalFocus(undefined);
   }, [removalFocus]);
@@ -504,7 +508,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     const stage = removals.get(encoded);
     if (!stage) return;
     undo(stage);
-    setRemovalFocus({ key: encoded, action: 'remove' });
+    setRemovalFocus({ key: modelRuleId(modelOrderKey(key.project, key.work, key.kind === 'order' ? key.target : null)), action: 'order' });
     const next = new Map(removals);
     next.delete(encoded);
     setRemovals(next);
@@ -580,16 +584,16 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       ...(unavailable ? [{ text: t('models.unavailableCandidates', { count: unavailable }), warning: true }] : []),
       ...(current?.fixed ? [{ text: t('models.fixed') }] : []),
       ...(deadline ? [{ text: deadline }] : []),
-      ...(fallback ? [{ text: t('models.fallbackModels', { models: fallback }) }] : []),
+      ...(fallback && !inherited ? [{ text: t('models.fallbackModels', { models: fallback }) }] : []),
     ];
-    return <ModelOrderButton preview={preview(key, source)} inherited={inherited} notes={notes} label={t('models.editOrder', { name: title })}
+    return <ModelOrderButton ruleKey={modelRuleId(key)} preview={preview(key, source)} inherited={inherited} notes={notes} label={t('models.editOrder', { name: title })}
       open={section === sectionOf(key) && !definitionOpen && same(target, key.target)} onClick={() => openOrder(key)} />;
   };
-  const stack = (key: ModelOrderKey, title: string, description: string) => {
+  const stack = (key: ModelOrderKey, title: string, description: string, standalone = false) => {
     const open = section === sectionOf(key);
     return (
       <div className="min-w-0 border-b border-line">
-        <ModelRow stack title={title} description={description} order={orderButton(key, title)}>
+        <ModelRow standalone={standalone} title={title} description={description} order={orderButton(key, title)}>
           {open && <ModelRuleEditor rule={key} context={context} />}
         </ModelRow>
       </div>
@@ -661,11 +665,8 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   };
   const removeButton = (key: ModelRuleKey, label: string) => {
     const text = t(key.kind === 'row' ? 'models.deleteNamed' : 'models.clearNamed', { name: label });
-    return <Button variant="quiet" size="bar" type="button" aria-label={text} title={text}
-      data-model-removal="remove" data-rule-key={modelRuleId(key)} onClick={() => stageRemoval(key)}
-      className="size-11 text-soft hover:text-ink focus-visible:text-ink">
-      <Icon name="close" className="size-4" />
-    </Button>;
+    return <Button variant="quiet" type="button" className="justify-self-start narrow:min-h-11"
+      onClick={() => stageRemoval(key)}>{text}</Button>;
   };
   const removalNote = (key: ModelRuleKey, definitionDeleted: boolean, canUndo = true) => {
     const id = modelRuleId(key);
@@ -673,7 +674,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     return <div className="flex items-center justify-between gap-x-2 px-2 text-xs text-muted">
       <span className="min-w-0">{t(definitionDeleted ? 'models.willDelete' : 'models.willClear')}</span>
       <Button variant="ref" className={cn('min-h-10 shrink-0', !undoAvailable && 'invisible')} aria-hidden={!undoAvailable} disabled={!undoAvailable}
-        data-model-removal={undoAvailable ? 'undo' : undefined} data-rule-key={id}
+        data-model-undo={undoAvailable ? id : undefined}
         onClick={() => undoRemoval(key)}>{t('models.undoDelete')}</Button>
     </div>;
   };
@@ -730,9 +731,11 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       return <ModelRow title={title} tag={t(item.kind === 'folder' ? 'models.checkCategory' : 'models.check')}
         description={item.kind === 'check' ? checkText(item) : undefined}
         removal={{ active: removed, note: removalNote(key, false, !row.definition.deleted) }}
-        action={hasLocalOrder(key) && removeButton(key, title)}
         order={orderButton(key, title, removed ? source : undefined)}>
-        {!removed && active && !definitionOpen && same(target, item) && editOrder(item)}
+        {!removed && active && !definitionOpen && same(target, item) && <>
+          {editOrder(item)}
+          {hasLocalOrder(key) && removeButton(key, title)}
+        </>}
       </ModelRow>;
     };
     const cleared = removesRule(drafts.get(modelRuleId(order)));
@@ -745,8 +748,6 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
           order={orderButton(order, definitionName, source)}
           removal={{ active: removed, note: removalNote(removalKey, row.definition.deleted || own && !cleared,
             !row.definition.parent || !table.definition(row.definition.parent)?.definition.deleted) }}
-          action={!row.restore && (own || hasLocalOrder(order)) &&
-            removeButton(own ? row.key : order, definitionName)}
           status={source.isDraft(row.key) && !source.isDraft(order) ? t('models.draft') : undefined}
           edit={own ? {
             label: t('models.editRow', { name: definitionName }),
@@ -758,7 +759,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
             },
           } : undefined}
           toggle={hasChildren && (
-            <button type="button" className="grid h-9 w-full cursor-pointer place-items-center rounded-full text-muted enabled:hover:bg-hover enabled:hover:text-ink disabled:cursor-default narrow:h-11"
+            <button type="button" className="mt-1 grid size-8 flex-none cursor-pointer place-items-center rounded-sm text-muted enabled:hover:bg-hover enabled:hover:text-ink disabled:cursor-default narrow:mt-0 narrow:size-11"
               aria-expanded={expanded} aria-controls={`model-children-${work}`}
               aria-label={t(expanded ? 'models.fold' : 'models.unfold', { name: definitionName })}
               onClick={() => {
@@ -769,24 +770,27 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
               <TreeDisclosureChevron open={expanded} />
             </button>
           )}>
-          {!removed && active && definitionOpen && own && (
+          {removed || !active ? null : definitionOpen ? own && (
             <div data-rule={modelRuleId(row.key)} className="grid min-w-0 gap-3">
-              <fieldset className="grid min-w-0 gap-3" disabled={row.definition.deleted || !!row.restore}>
+              <fieldset className="grid min-w-0 gap-3" disabled={!!row.restore}>
                 <ModelRowNameField value={row.definition.name} duplicate={!row.restore && !!duplicateOf(row)} onChange={name =>
                   change({ ...row, definition: { ...row.definition, name } })} />
                 <Description value={row.definition.description} update={description =>
                   change({ ...row, definition: { ...row.definition, description } })} />
               </fieldset>
-              {!row.restore && !row.definition.parent && adding?.parent !== work &&
-                <div>
+              {!row.restore && <div className="flex flex-wrap items-center justify-between gap-2">
+                {!row.definition.parent && adding?.parent !== work &&
                   <Button type="button" variant="outline" className="narrow:min-h-11" onClick={() => startRow(work)}>
                     {t('models.addChild')}
-                  </Button>
-                </div>}
-              {adding?.parent === work && !row.definition.deleted && addRow(work)}
+                  </Button>}
+                {removeButton(row.key, definitionName)}
+              </div>}
+              {adding?.parent === work && addRow(work)}
             </div>
-          )}
-          {!removed && active && !definitionOpen && !target && editOrder(null)}
+          ) : !target && <>
+            {editOrder(null)}
+            {!own && !row.restore && hasLocalOrder(order) && removeButton(order, definitionName)}
+          </>}
         </ModelRow>
         {hasChildren && (
           <ModelChildren id={`model-children-${work}`} hidden={!expanded}>
@@ -856,9 +860,9 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     ? refusalDestination(failure.refusal, failure.fallbackKey) : undefined;
   return (
     <div ref={top} className="@container/model-table min-w-0 wrap-anywhere">
-      <fieldset disabled={pending || uncertain || disabled || !!restoring} className="min-w-0 border-0 p-0">
-        <div className="mb-4 grid min-w-0 gap-2">
-          <label className="grid min-w-0 gap-1 text-sm text-muted sm:max-w-sm">
+      <fieldset disabled={pending || uncertain || disabled || !!restoring} className="min-w-0 border-0 p-0 [--model-value-width:max(10.5rem,40cqi)]">
+        <div className="mb-8 grid min-w-0 gap-2">
+          <label className="grid min-w-0 items-center gap-y-1 text-sm text-muted @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)]">
             {t('models.scope')}
             <NativeSelect className="w-full min-w-0" value={scope ?? ''} onChange={event => {
               setScope(event.target.value || null);
@@ -876,17 +880,17 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
           </label>
           <p className="text-sm text-muted">{t(scope ? 'models.projectHint' : 'models.globalHint')}</p>
         </div>
-        <div className="min-w-0 [--model-tree-step:--spacing(7)] narrow:[--model-tree-step:--spacing(8)] @sm/model-table:[--model-value-width:max(10.5rem,34cqi)] @xl/model-table:[--model-value-width:40cqi]">
-          {!scope && <div className="mb-5">
-            {stack(modelOrderKey(null, null, null, true), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'))}
+        <div className="min-w-0">
+          {!scope && <div className="mb-8">
+            {stack(modelOrderKey(null, null, null, true), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'), true)}
           </div>}
-          <div className="grid min-w-0 gap-3">
-            <div className="flex flex-wrap items-end justify-between gap-2">
-              <div className="min-w-0">
-                <h2 className={SETTING_HEADING}>{t('models.works')}</h2>
-                <p className="mt-type-close text-sm text-muted">{t('models.workGuide')}</p>
-              </div>
-              <div className="flex items-center gap-1">
+          <div className="min-w-0">
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <h2 className={cn('min-w-0 flex-1', SETTING_HEADING)}>{t('models.works')}</h2>
+              <Input type="search" aria-label={t('models.filter')} placeholder={t('models.filter')}
+                className="narrow:min-h-11 @max-xl/model-table:order-last @xl/model-table:w-56"
+                value={filter} onChange={event => setFilter(event.target.value)} />
+              <div className="flex items-center gap-2">
                 {adding?.parent !== null && <Button type="button" variant="outline" className="narrow:min-h-11"
                   onClick={() => startRow(null)}>{t('models.add')}</Button>}
                 <Popover open={menu} onOpenChange={setMenu}>
@@ -910,8 +914,6 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
                 </Popover>
               </div>
             </div>
-            <Input type="search" aria-label={t('models.filter')} placeholder={t('models.filter')} className="w-full narrow:min-h-11"
-              value={filter} onChange={event => setFilter(event.target.value)} />
             {showDeleted && (
               <DeletedModelRows heading={deletedHeading} scope={scope} query={deleted} live={workById}
                 close={() => setShowDeleted(false)} restore={restoreRow} error={restoreError}
@@ -919,7 +921,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
             )}
             {stack(modelOrderKey(scope), t('models.default'), t('models.defaultHint'))}
             {adding?.parent === null && addRow(null)}
-            {topRows.length > 0 && <ul className="min-w-0 list-none divide-y divide-line p-0 ps-(--model-tree-step)">
+            {topRows.length > 0 && <ul className="min-w-0 list-none divide-y divide-line p-0">
               {topRows.map(row => workBranch(row, matches(row)))}
             </ul>}
             {queryText && !topRows.length && <p className="text-sm text-muted">{t('models.noMatch')}</p>}
