@@ -75,9 +75,6 @@
     "tomorrow": "Mañana",
     "yesterday": "Ayer"
   },
-  "dot": {
-    "attention": "Error"
-  },
   "duration": {
     "days_one": "{{count}} día",
     "days_many": "{{count}} días",

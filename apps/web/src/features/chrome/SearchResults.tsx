@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useHomeList, useReadIds, useProjects } from "@/data/queries";
 import { homeTaskSection } from "@/domain/tasks";
 import { type ListWidthTier } from "@/features/inbox/HomeTaskList";
-import { TaskRow } from "@/features/inbox/TaskRow";
+import { TaskRow, type RowSearch } from "@/features/inbox/TaskRow";
 import { useMarkShownRead } from "@/features/shell/actions";
 import { currentReader } from "@/state/view-store";
 import { openGathered, useGathered } from "./gathered";
@@ -26,6 +26,15 @@ export function SearchResults({ widthTier }: { widthTier: ListWidthTier }) {
   const sentinel = useRef<HTMLDivElement>(null);
   usePageSentinel(sentinel, { hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError, fetchNextPage });
   const needle = words.trim().toLocaleLowerCase();
+  // One object for each line (and one for none), so a row is drawn again only when what it shows changes.
+  const searchFor = useMemo(() => {
+    const made = new Map<string | undefined, RowSearch>();
+    return (hit: string | undefined) => {
+      const search = made.get(hit) ?? { needle, hit };
+      made.set(hit, search);
+      return search;
+    };
+  }, [needle]);
   const readIds = useReadIds();
   const home = useHomeList();
   const listed = useMemo(() => new Map(home.rows.map(row => [row.taskId, row])), [home.rows]);
@@ -66,7 +75,7 @@ export function SearchResults({ widthTier }: { widthTier: ListWidthTier }) {
     {tasks && <ul data-inbox-rows="search" className="m-0 flex list-none flex-col p-0" onKeyDown={onKeyDown}>
       {tasks.map((task) => {
         const row = listed.get(task.id) ?? null;
-        return <TaskRow key={task.id} task={task} row={row} dated={false} needle={needle} hit={lines[task.id]} compactSpeed={widthTier !== "wide"}
+        return <TaskRow key={task.id} task={task} row={row} dated={false} search={searchFor(lines[task.id])} compactSpeed={widthTier !== "wide"}
           section={homeTaskSection(row?.section ?? task.rowFacts.position ?? undefined, task.state)} />;
       })}
     </ul>}

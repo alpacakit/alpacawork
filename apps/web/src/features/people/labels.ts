@@ -6,7 +6,7 @@ import { placedOn, type PeopleIndex } from "@/domain/people";
 import type { LiveRunActivityDTO } from "@alpacawork/contract";
 import { minutesSince } from "@/domain/time";
 import { useNow } from "@/state/clock";
-import { stateSince, type TaskIndex } from "@/domain/tasks";
+import { type TaskIndex } from "@/domain/tasks";
 import { workWords } from '@/domain/work-words';
 import { outputIsQuiet } from '@/domain/run-activity';
 
@@ -14,12 +14,11 @@ import { outputIsQuiet } from '@/domain/run-activity';
 function ownFinishFacts(taskId: string, people: PeopleIndex, now: number): OwnFinish | null {
   const control = people.tasks.get(taskId);
   if (!control) return null;
-  const since = stateSince(control);
   const placed = placedOn(taskId, people);
   return finishFacts({ state: control.state, position: control.rowFacts.position,
     interrupted: placed.some((placement) => placement.runtime.displayState === "attention"),
     working: people.runsByTask.get(taskId)?.some((run) => run.state === "running") ?? false,
-    estimate: estimateOf(control, now), since: since ? Date.parse(since) : null });
+    estimate: estimateOf(control, now) });
 }
 
 /** What is known of when a task reports, with the tasks under it (domain/finish-words finishOf). */

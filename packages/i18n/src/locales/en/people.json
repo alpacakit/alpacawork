@@ -71,9 +71,6 @@
     "tomorrow": "Tomorrow",
     "yesterday": "Yesterday"
   },
-  "dot": {
-    "attention": "Error"
-  },
   "duration": {
     "days_one": "{{count}} day",
     "days_other": "{{count}} days",

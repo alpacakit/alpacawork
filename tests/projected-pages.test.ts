@@ -30,7 +30,7 @@ test('closed pages slice aggregate order without enumerating records and reject 
 test('search reads ID, title and values within scope and expires only with its required projection version', () => {
   const project = bundle('P1'), nested = bundle('P2', 'P1');
   const titleMatch = bundle('T1', 'P2'); titleMatch.task.meta.title = 'Needle title';
-  const valueMatch = bundle('T2', 'P2'); valueMatch.task.values = { goal: 'A needle in the field' };
+  const valueMatch = bundle('T2', 'P2'); valueMatch.task.values = { goal: 'A long preamble before the needle in the field' };
   const unrelated = bundle('T3', 'P1'); unrelated.task.meta.title = 'Other';
   const nonmatching = bundle('T4', 'P2');
   const records = new FakeRecords([project, nested, titleMatch, valueMatch, unrelated, nonmatching]);
@@ -44,7 +44,8 @@ test('search reads ID, title and values within scope and expires only with its r
   assert.deepEqual(page.ancestors.map(row => row.id), ['P2', 'P1']);
   const second = reads.search({ ...first, pv: pv(2) }, 'needle', 'P2', page.nextAfter!, 1);
   assert.equal(second.rows[0]!.id, 'T2');
-  assert.match(second.lines.T2!, /needle/);
+  // Little is kept before the words, so a narrow row shows them.
+  assert.equal(second.lines.T2, '…ore the needle in the field');
   assert.equal(second.sourcePv, 1, 'the unchanged prepared scope keeps the frame it was made from');
   assert.equal(reads.search(first, 'T3', 'P2').total, 0);
   assert.equal(reads.search(first, 'T2', 'P2').total, 1);

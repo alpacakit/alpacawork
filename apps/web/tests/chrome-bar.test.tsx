@@ -281,7 +281,7 @@ test("a search result says its state in the words the list says, and marks an un
   // A working child with no estimate asks the user: the list and the tree say Question, and so does its result.
   const asking = taskFixture({ id: "T2", parentId: "T1", state: "doing",
     ball: userBall("question", "Lask", at, { questionId: "Lask" }) });
-  const finished = taskFixture({ id: "T3", state: "done", log: [logEntry({ id: "Ldone", kind: "reported", toState: "done", fromState: "doing" })] });
+  const finished = taskFixture({ id: "T3", state: "done", title: "The next step", log: [logEntry({ id: "Ldone", kind: "reported", toState: "done", fromState: "doing" })] });
   // A member's Run failed while its owner asks the user: still a question, as the list says, not the member's error.
   const memberFailed = taskFixture({ id: "T6", state: "doing", ball: userBall("question", "Lask6", at, { questionId: "Lask6" }) });
   const member = { id: "P6", taskId: "T6", agentId: "A-P6", profileKey: "codex", responsible: false, active: true, revision: 1,
@@ -302,4 +302,7 @@ test("a search result says its state in the words the list says, and marks an un
   expect(word("T7").textContent).toBe(i18n.t("tree:row.review"));
   expect(document.querySelector('[data-row="T2"] [data-inbox-row-title][data-unread]')).not.toBeNull();
   expect(document.querySelector('[data-row="T3"] [data-unread]')).toBeNull();
+  // A title with the words in it is cut around them on screen, and still read out whole.
+  expect(document.querySelector('[data-result="T3"] mark')!.textContent).toBe("x");
+  expect(screen.getByRole("button", { name: "The next step" })).toBe(document.querySelector('[data-result="T3"]'));
 });

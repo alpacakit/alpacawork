@@ -67,9 +67,6 @@
     "tomorrow": "明日",
     "yesterday": "昨日"
   },
-  "dot": {
-    "attention": "エラー"
-  },
   "duration": {
     "days_other": "{{count}}日",
     "hours": "{{hours}}時間{{minutes}}分",

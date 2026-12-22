@@ -11,7 +11,7 @@ import { childrenOf, type TaskIndex } from "./tasks";
  */
 export type FinishFacts =
   | { kind: "estimate"; estimate: TaskEstimate } | { kind: "unknown"; working: boolean } | { kind: "pending" }
-  | { kind: "reported"; at: number | null } | { kind: "stopped" } | { kind: "done"; at: number }
+  | { kind: "reported" } | { kind: "stopped" } | { kind: "done" }
   | { kind: "subtree"; at: number; count: number; open: number };
 /**
  * What one task's own state and records say of its end (finishFacts): the words above, or that it has not started, which
@@ -59,12 +59,11 @@ const countsEstimate = (position: HomeSection | null) => position === "doing" ||
  * (`working`: a Run of its own runs), or, not started, only that; a Run that needs attention does not stop it. Any other
  * unfinished task says only its review or a stop, else nothing (null), and is a wait on the user.
  */
-export function finishFacts({ state, position, interrupted, working, estimate, since }: {
+export function finishFacts({ state, position, interrupted, working, estimate }: {
   state: TaskState; position: HomeSection | null; interrupted: boolean; working: boolean; estimate: TaskEstimate | null;
-  since: number | null;
 }): OwnFinish | null {
-  if (state === "done") return since === null ? null : { kind: "done", at: since };
-  if (state === "waiting") return interrupted ? { kind: "stopped" } : { kind: "reported", at: since };
+  if (state === "done") return { kind: "done" };
+  if (state === "waiting") return interrupted ? { kind: "stopped" } : { kind: "reported" };
   if (countsEstimate(position)) {
     if (position === "todo") return { kind: "unstarted" };
     if (!estimate) return { kind: "unknown", working };

@@ -368,7 +368,9 @@ html[data-page-inbox-chat-held] [data-inbox] {
   color: var(--inbox-ink-3);
   transition: transform var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-inbox-task-list] [data-disclosure-button] {
+/* "Mark all read" on the search results' head is words that act too: it is pressed as a section's name is. */
+[data-inbox-task-list] [data-disclosure-button],
+[data-results-read] {
   border-radius: var(--inbox-r-sm);
   text-decoration: none;
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
@@ -381,7 +383,8 @@ html[data-page-inbox-chat-held] [data-inbox] {
     background: var(--inbox-hover);
   }
 }
-[data-inbox-task-list] [data-disclosure-button]:not([data-inbox-doing-toggle]):active {
+[data-inbox-task-list] [data-disclosure-button]:not([data-inbox-doing-toggle]):active,
+[data-results-read]:active {
   background: var(--inbox-press);
 }
 
@@ -572,16 +575,20 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
   font-feature-settings: "halt";
 }
 /* "Mark all read" is words on the head's line; its press area takes the room above the line and the gap under it. */
+/* The padding is the pressed ground's room around the words; the margin gives it back, so the words stay where they were. */
 [data-results-read] {
   position: relative;
   flex: none;
+  margin: calc(-1 * var(--inbox-sp-0)) calc(-1 * var(--inbox-sp-1));
+  padding: var(--inbox-sp-0) var(--inbox-sp-1);
   color: var(--inbox-ink-2);
   cursor: pointer;
 }
 [data-results-read]::before {
   content: "";
   position: absolute;
-  inset: calc(-1 * var(--inbox-sp-2)) calc(-1 * var(--inbox-sp-2)) calc(-1 * var(--inbox-sp-1));
+  inset: calc(var(--inbox-sp-0) - var(--inbox-sp-2)) calc(var(--inbox-sp-1) - var(--inbox-sp-2))
+    calc(var(--inbox-sp-0) - var(--inbox-sp-1));
 }
 @media (hover: hover) {
   [data-results-read]:hover {
@@ -591,7 +598,7 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
 }
 /* On the phone the press area is a bar high and still ends where it did, above the first row. The head makes the room
    over its words that the list's own top room (--inbox-sp-2) does not give. */
-[data-inbox="sheet"] [data-results-head] {
+[data-inbox="sheet"] [data-results-head]:has([data-results-read]) {
   padding-block-start: calc(var(--inbox-bar-h) - var(--inbox-lh-meta) - var(--inbox-sp-1) - var(--inbox-sp-2));
 }
 [data-inbox="sheet"] [data-results-read]::before {
