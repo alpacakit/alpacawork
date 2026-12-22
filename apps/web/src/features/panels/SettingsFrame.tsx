@@ -114,13 +114,17 @@ function ModalBar({ title, description, children }: BarProps) {
   </>;
 }
 
+/* A settings body is the containing block of everything it scrolls (`relative`). Without it an absolute box inside,
+   such as screen-reader-only text far down the page, hangs off the window, and the window itself can then be
+   scrolled, taking its title and tabs out of sight with nothing to bring them back. */
+
 /** A page's head (its name, what it is, then words to ask an agent) is drawn here alone, over its body.
  * The scrolling box fills a pane that clips, so its focus ring is drawn inside it, round its corner. */
 function FaceBody({ children, heading, description, examples, ...props }: BodyProps) {
   const guidance = useSettingsGuidance();
   const hasExamples = Boolean(examples && guidance?.examples.length);
   return <ScrollEdgeBox tabIndex={0} data-slot="settings-body" data-settings-face-scroll {...props}
-    className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-ee-pane px-5 [scrollbar-gutter:stable_both-edges] focus-visible:focus-inset", props.className)}>
+    className={cn("relative min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-ee-pane px-5 [scrollbar-gutter:stable_both-edges] focus-visible:focus-inset", props.className)}>
     <div className={cn(COLUMN.body, "py-6")}>
       {heading && <h2 className={cn("m-0 text-lg font-semibold text-ink", !description && !hasExamples && "mb-6")}>{heading}</h2>}
       {description && <p className={cn("m-0 text-sm text-muted [word-break:auto-phrase]", heading ? "mt-2" : "mt-0", !hasExamples && "mb-6")}>{description}</p>}
@@ -132,7 +136,7 @@ function FaceBody({ children, heading, description, examples, ...props }: BodyPr
 
 function ModalBody({ children, heading: _heading, description, examples: _examples, ...props }: BodyProps) {
   const { kind } = useContext(Surface);
-  return <DialogBody {...props} className={cn(kind === "settings" && "border-t-0 pt-5", props.className)}>
+  return <DialogBody {...props} className={cn("relative", kind === "settings" && "border-t-0 pt-5", props.className)}>
     {kind === "settings" && description && <p className="mt-0 mb-6 text-sm text-muted [word-break:auto-phrase]">{description}</p>}
     {children}
   </DialogBody>;

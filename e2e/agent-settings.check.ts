@@ -142,6 +142,8 @@ test.describe('AI stack controls on a phone', () => {
     const pi = page.locator('[data-ai-stack="tasks"] [data-ai-stack-row="pi"]');
     const agent = pi.getByLabel('Primary: Agent');
     await expect(agent).toHaveValue('pi');
+    // Nothing in the opened order may make the window itself scroll: its title and tabs would leave the screen.
+    expect(await page.locator('[data-slot=dialog-content]').evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);
     const [agentBox, effortBox] = await Promise.all([
       pi.locator('label').filter({ has: page.getByLabel('Primary: Agent') }).boundingBox(),
       pi.locator('label').filter({ has: page.getByLabel('Primary: Effort') }).boundingBox(),
