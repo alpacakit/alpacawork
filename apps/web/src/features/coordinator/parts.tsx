@@ -4,7 +4,7 @@ import { i18n } from "@alpacawork/i18n";
 import type { CoordinatorTurn } from "@/data/coordinator";
 import { resolveReference } from "@/domain/tasks";
 import { taskTokens } from "./editor/wire";
-import { memo, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { memo, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { WorkspaceContext } from '@/data/workspace-store';
 import { useConversation } from './coordinator';
 import { paceKey, workPacer, type Pace } from './work-pace';
@@ -21,11 +21,10 @@ import { cn } from '@/lib/utils';
 import { useConnection } from '@/data/connection';
 
 /**
- * The words of a running turn: its recent work's name while the pacer shows it for this turn, else the turn's own, then
- * the whole seconds since the message was sent (`at`, kept with the message, so neither the work nor a remount, reload
- * or reconnect restarts them). With no running turn given, the turn's own words alone.
+ * The words of a running turn: its recent work's name while the pacer shows it for this turn, else the turn's own, as
+ * with no running turn given. The seconds after them are WorkSeconds.
  */
-export function useWorkingWords(turn?: { id: string; at: string }): string {
+export function useWorkingWords(turn?: { id: string }): string {
   const { t } = useTranslation('ui');
   const store = useContext(WorkspaceContext);
   const pacer = store ? workPacer(store) : idle;
@@ -33,19 +32,12 @@ export function useWorkingWords(turn?: { id: string; at: string }): string {
   const conversation = useConversation(state => state.conversation?.id);
   // The hold starts when the words reach the DOM, not when a value arrives or a timer fires.
   useLayoutEffect(() => pacer.committed(pace.version), [pacer, pace.version]);
-  const words = pace.label && conversation && turn && pace.key === paceKey(conversation, turn.id)
+  return pace.label && conversation && turn && pace.key === paceKey(conversation, turn.id)
     ? workNameWords(pace.label) : t('coordinatorCard.thinking');
-  return useWorkingFor(turn?.at, words);
 }
-/** `words` with the whole seconds since `at` after them, drawn again each second; `words` alone without `at`. */
-function useWorkingFor(at: string | undefined, words: string): string {
-  const { t } = useTranslation('ui');
-  const seconds = useSecondsSince(at);
-  return seconds === null ? words : t('coordinatorCard.working', { words, seconds });
-}
-/** Whole seconds since `at`, drawn again on each whole second after it; null without `at`. */
-function useSecondsSince(at: string | undefined): number | null {
-  const start = at === undefined ? Number.NaN : Date.parse(at);
+/** Whole seconds since `at`, drawn again on each whole second after it; null when it is no time. */
+function useSecondsSince(at: string): number | null {
+  const start = Date.parse(at);
   const [, tick] = useReducer((count: number) => count + 1, 0);
   useEffect(() => {
     if (Number.isNaN(start)) return;
@@ -56,10 +48,14 @@ function useSecondsSince(at: string | undefined): number | null {
   }, [start]);
   return Number.isNaN(start) ? null : Math.max(0, Math.floor((Date.now() - start) / 1000));
 }
-/** The seconds a turn has been at work, on their own: their tick draws them alone, not the work line they end. */
-const WorkSeconds = memo(function WorkSeconds({ at }: { at: string }) {
+/**
+ * The seconds a turn has been at work, since its message was sent (`at`, kept with the message, so neither the work nor a
+ * remount, reload or reconnect restarts them). On their own: their tick draws them alone, not the words they end.
+ */
+export const WorkSeconds = memo(function WorkSeconds({ at }: { at: string }) {
+  const { t } = useTranslation('ui');
   const seconds = useSecondsSince(at);
-  return seconds === null ? null : <span data-work-seconds className="flex-none cap-box text-muted tabular-nums">{seconds}s</span>;
+  return seconds === null ? null : <span data-work-seconds className="flex-none cap-box text-muted tabular-nums">{t('coordinatorCard.seconds', { seconds })}</span>;
 });
 const none: Pace = { key: null, label: null, version: 0 };
 /** Before the first index there is no workspace and nothing to pace. */
@@ -67,12 +63,12 @@ const idle = { subscribe: () => () => {}, snapshot: () => none, committed: (_ver
 const noStore = () => () => {};
 
 /** A mark while waiting for an answer: a quiet pulse of opacity alone. */
-function Pulse({ children }: { children: string }) {
-  return <span data-ask-thinking className="cap-box text-muted tabular-nums motion-safe:animate-pulse">{children}</span>;
+function Pulse({ children }: { children: ReactNode }) {
+  return <span data-ask-thinking className="cap-box text-muted motion-safe:animate-pulse">{children}</span>;
 }
-/** The running turn on one line where the work is not shown: its recent work's rounded name and the seconds (useWorkingWords). */
+/** The running turn on one line where the work is not shown: its recent work's rounded name (useWorkingWords) and the seconds. */
 export function Thinking({ turn }: { turn: { id: string; at: string } }) {
-  return <Pulse>{useWorkingWords(turn)}</Pulse>;
+  return <Pulse>{useWorkingWords(turn)}{' '}<WorkSeconds at={turn.at} /></Pulse>;
 }
 
 /* Hallmark · component: a turn's work in the open conversation, from its run to its answer · genre: modern-minimal ·

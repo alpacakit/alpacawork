@@ -1,4 +1,5 @@
 import { setConversationState, SERVED, servedTurn } from './conversation-fixture';
+import { readWords } from './read-words';
 import { useRef } from 'react';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -144,7 +145,7 @@ test('the folded pill and message say waiting before dispatch, then sending only
   act(() => { const attempt = begin(root, id)!; expect(attempt).not.toBeNull(); attempt.check(); });
   expect(document.querySelector('[data-coordinator-local=sending]')).toBe(row);
   expect(row.textContent).toContain('Sending…');
-  expect(document.querySelector('[data-coordinator-pill]')!.textContent).toBe('Sending…');
+  expect(readWords(document.querySelector('[data-coordinator-pill]')!)).toBe('Sending…');
   expect(document.querySelector('[data-coordinator-pill]')!.getAttribute('data-coordinator-pill-state')).toBe('running');
   clock.mockRestore();
 });
@@ -255,7 +256,7 @@ test(`folded ${unfinished} remains visible ahead of a newer ${terminal} row`, ()
     sending: ['Sending…', 'running'], unknown: ['Could not confirm whether it arrived.', 'unread'],
     withdrawing: ['Cancelling…', 'running'], withdrawUnknown: ['Could not confirm whether it was cancelled.', 'unread'] }[unfinished];
   const pill = document.querySelector('[data-coordinator-pill]')!;
-  expect(pill.textContent).toBe(expected[0]);
+  expect(readWords(pill)).toBe(expected[0]);
   expect(pill.getAttribute('data-coordinator-pill-state')).toBe(expected[1]);
 });
 test('when all local rows are finished the folded line shows the latest outcome', () => {

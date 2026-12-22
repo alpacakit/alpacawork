@@ -7,6 +7,7 @@ import { Message } from "@/components/ui/message";
 import { cn } from "@/lib/utils";
 import { DisclosureBody, isDisclosureMoving, onArrival } from "@/components/ui/disclosure";
 import { closingFoldSummary } from "@/components/ui/fold-motion";
+import { PassingLight } from "@/components/ui/passing-light";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useWaited } from "@/components/ui/loadable";
 import { cancelFramedBox, duration, easing, glideFramedBox, isFramedBoxMoving, reducedMotion } from "@/lib/motion";
@@ -16,7 +17,7 @@ import { keepPressedRow } from "@/features/reader/reading-position";
  * soft, muted, error, working, line) · states: folded (one line: the moving mark and the agent's words for its step,
  * else what it runs) · open (every step so far, one line each) · a step opened (what it ran and what came back, in
  * full) · a step done (✓), failed (red ✗) or of an unknown outcome (?) · reading · not readable · reduced motion (the
- * mark's three dots stand still) */
+ * mark's three dots stand still, no light passes over the words) */
 
 /** Codex names its items by their type; said as the tool names other agents give. Any other tool keeps its own name. */
 const ITEM_NAMES: Record<string, string> = { command_execution: "Bash", file_change: "Edit", web_search: "WebSearch", mcp_tool_call: "MCP", collab_tool_call: "Agent" };
@@ -32,15 +33,16 @@ const TARGET = "flex-1 min-w-[8ch]";
  * centring its parts centres the letters as drawn: the agent's words, a command's monospace, the marks and the chevron
  * beside them stand on one middle, whichever fonts draw them and whatever their size.
  */
-const LINE = "flex min-h-lh min-w-0 items-center gap-1.5";
-/** A tool's name gives way before what it ran: it never takes more than this of the line. */
-const TOOL = "max-w-[40%] flex-none cap-truncate text-muted";
+const LINE = "@container flex min-h-lh min-w-0 items-center gap-1.5";
+/** A tool's name gives way before what it ran: it never takes more than this of the line (LINE, the container). */
+const TOOL = "max-w-[40cqi] flex-none cap-truncate text-muted";
 
 /**
  * An agent at work: three dots go once round, gather into one and part again. It says only that the agent is going,
  * where one agent's work is open to read; under reduced motion the three dots stand still. The dots are boxes of
  * their own moved by transforms alone, so the motion runs on the compositor and lays out or paints nothing while it
  * goes. It moves on the work beat (lib/work-beat.ts), in step with every other sign of work, and stands between beats.
+ * At rest the three point sideways, as far over its middle as under it, so it stands level with the words beside it.
  * Drawn the same each time, it is not drawn again with what it stands beside.
  */
 export const WorkMark = memo(function WorkMark({ className }: { className?: string }) {
@@ -48,7 +50,7 @@ export const WorkMark = memo(function WorkMark({ className }: { className?: stri
   // and change a disclosure's measured height; the dots stay well inside the box, so nothing seen is clipped.
   return <span aria-hidden data-work-mark className={cn("relative inline-block size-3.5 flex-none self-center overflow-clip text-working", className)}>
     <span className="absolute inset-0 motion-safe:animate-mark-weave-turn">
-      {[0, 1, 2].map(arm => <span key={arm} className="absolute inset-0" style={{ rotate: `${arm * 120}deg` }}>
+      {[0, 1, 2].map(arm => <span key={arm} className="absolute inset-0" style={{ rotate: `${90 + arm * 120}deg` }}>
         <span className="absolute top-[37.5%] left-[37.5%] size-1/4 rounded-full bg-current [translate:0_-133.333%] motion-safe:animate-mark-weave-dot" />
       </span>)}
     </span>
@@ -78,8 +80,8 @@ const LineWords = memo(function LineWords({ line }: { line: RunStepPreview }) {
 
 /**
  * What an agent is doing now, on one line that keeps its height: the moving mark, then its latest step, or `idle` (the
- * words for an agent that has run nothing yet). `label` takes the step's place where the steps are listed under it (how
- * many there are). `end` closes the line (seconds, a chevron).
+ * words for an agent that has run nothing yet), with a light passing over them (PassingLight). `label` takes the step's
+ * place where the steps are listed under it (how many there are). `end` closes the line (seconds, a chevron).
  */
 export function WorkLine({ step, idle, label, end, className, ...data }: { step: RunStepPreview | undefined; idle?: ReactNode; label?: string; end?: ReactNode; className?: string;
   [data: `data-${string}`]: true | undefined }) {
@@ -88,8 +90,8 @@ export function WorkLine({ step, idle, label, end, className, ...data }: { step:
   // with a command a pixel taller than one without; their capitals centre instead (LINE).
   return <div data-work-line {...data} className={cn(LINE, "text-soft", className)}>
     <WorkMark />
-    {label !== undefined ? <span className="min-w-0 flex-1 cap-truncate">{label}</span>
-      : step ? <LineWords line={step} /> : <span className="min-w-0 flex-1 cap-truncate">{idle}</span>}
+    <PassingLight className="mr-auto">{label === undefined && step ? <LineWords line={step} />
+      : <span className="min-w-0 flex-1 cap-truncate">{label ?? idle}</span>}</PassingLight>
     {end}
   </div>;
 }
@@ -277,7 +279,7 @@ const StepRow = memo(function StepRow({ run, step, generation, open, toggle, aga
   }, [shown]);
   return <li ref={item} data-run-step={step.state} className="min-w-0">
     <button type="button" aria-expanded={open} onClick={event => toggle(step, event.currentTarget)}
-      className="box-content flex min-h-lh w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-sm py-0.5 text-left text-soft outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-ring narrow:py-1.5">
+      className="@container box-content flex min-h-lh w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-sm py-0.5 text-left text-soft outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-ring narrow:py-1.5">
       <span data-run-step-mark className={cn("w-2.5 flex-none cap-box text-center font-sans", step.state === "failed" ? "text-error" : step.state === "running" ? "text-working motion-safe:animate-pulse" : "text-muted")}>
         {/* The running step's dot is drawn, not a character: a ● sits where its font puts it, the row centres a box. */}
         {step.state === "running" ? <span aria-hidden className="mx-auto block size-1.25 rounded-full bg-current" />
