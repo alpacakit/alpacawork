@@ -1128,6 +1128,7 @@
       "trial": "A prueba hasta {{date}}, con {{reviewer}} como revisor",
       "until": "En uso hasta {{date}}",
       "endless": "Se quitó la fecha de fin",
+      "trialEnded": "Terminó la prueba y se quitó la fecha de fin",
       "same": "Igual que la versión anterior"
     },
     "chooseTarget": "Elige una comprobación o categoría",

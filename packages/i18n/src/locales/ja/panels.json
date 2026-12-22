@@ -1094,6 +1094,7 @@
       "trial": "{{date}} まで試しに使う（点検役: {{reviewer}}）",
       "until": "{{date}} まで使う",
       "endless": "期限をなくした",
+      "trialEnded": "試しを終え、期限をなくした",
       "same": "1つ前の版と同じ内容"
     },
     "chooseTarget": "チェックかカテゴリを選ぶ",

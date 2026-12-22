@@ -67,7 +67,7 @@ test('a version says what it changed against the one before', () => {
     const { added, removed, ...rest } = orderChanges(before, after, []);
     return { ...rest, added: added.map(row => row.agent), removed: removed.map(row => row.agent) };
   };
-  const same = { first: false, added: [], removed: [], changed: [], reordered: false, fixed: false, endless: false, excluded: [], allowed: [], preferred: [], yielded: [] };
+  const same = { first: false, added: [], removed: [], changed: [], reordered: false, fixed: false, ended: undefined, excluded: [], allowed: [], preferred: [], yielded: [] };
   expect(said(undefined, order(a, b))).toEqual({ ...same, first: true });
   expect(said(order(a, b), order(b, a, 'stop'))).toEqual({ ...same, reordered: true, fixed: true });
   // Adding or removing alone does not count as a new order of those that stay.
@@ -83,7 +83,20 @@ test('a version says what it changed against the one before', () => {
   // What a name does not say is told by the setting: here fast alone.
   const fast = (fast: string | null) => ({ agent: 'codex', values: { model: 'gpt-6.2-sol', effort: 'medium', fast } });
   expect(orderChanges(order(fast(null)), order(fast('on')), []).changed.map(each => each.settings)).toEqual([[{ key: 'fast', from: null, to: 'on' }]]);
-  expect(orderChanges({ ...order(a), state: 'temporary' }, order(a), [])).toMatchObject({ endless: true });
+  expect(orderChanges({ ...order(a), state: 'temporary' }, order(a), [])).toMatchObject({ ended: 'temporary' });
+  // The same AI may stand twice: one more, one fewer or one edited is not a new order, and trading places is only that.
+  const [high, medium] = [at('high'), at('medium')];
+  const told = (before: unknown[], after: unknown[]) => {
+    const { added, removed, changed, reordered } = orderChanges(order(...before), order(...after), []);
+    return [added.length, removed.length, changed.map(({ from, to }) => `${from.values.effort}>${to.values.effort}`).join(), reordered];
+  };
+  expect(told([high, b], [high, b, high])).toEqual([1, 0, '', false]);
+  expect(told([high, b, high], [b, high])).toEqual([0, 1, '', false]);
+  expect(told([high, b, medium], [high, b, high])).toEqual([0, 0, 'medium>high', false]);
+  expect(told([high, high], [medium, high])).toEqual([0, 0, 'high>medium', false]);
+  expect(told([high, b, medium], [medium, b, high])).toEqual([0, 0, '', true]);
+  expect(told([high, b], [b, medium])).toEqual([0, 0, 'high>medium', true]);
+
 });
 
 test('an AI an unsaved order excludes is not the one it starts from', () => {

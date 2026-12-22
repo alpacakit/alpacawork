@@ -1111,6 +1111,7 @@
       "trial": "On trial until {{date}}, reviewed by {{reviewer}}",
       "until": "Used until {{date}}",
       "endless": "Removed the end date",
+      "trialEnded": "Ended the trial and removed the end date",
       "same": "Same as the version before"
     },
     "chooseTarget": "Choose a check or category",

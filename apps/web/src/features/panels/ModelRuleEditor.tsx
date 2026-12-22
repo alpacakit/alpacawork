@@ -22,7 +22,7 @@ import { useChoiceText } from '@/features/forms/choice-text';
 import { AiStack, StackCard, useStackRole } from './AiStack';
 import { activeStackRows, launched, pinStackOrder, rowChoices, syncAiStacks, type StackRowDraft } from './ai-stack-draft';
 import { draftAdapter, type AgentDraft } from './agent-settings-draft';
-import { draftOf, excludes, fromVersion, orderChanges, rootOrder, type Draft, type OrderDraft, type Scope, type modelTable } from './model-draft';
+import { draftOf, excludes, fromVersion, launchSettings, orderChanges, rootOrder, type Draft, type OrderDraft, type Scope, type modelTable } from './model-draft';
 
 export type EditorContext = {
   table: ReturnType<typeof modelTable>;
@@ -134,13 +134,16 @@ function HistoryEntry({ version, previous, row, context }: {
   const said = () => {
     if (now.order.cleared) return [t('models.cleared')];
     const before = previous && at(previous);
-    const { first, added, removed, changed, reordered, fixed, endless, excluded, allowed, preferred, yielded } = orderChanges(before, now, agents);
+    const { first, added, removed, changed, reordered, fixed, ended, excluded, allowed, preferred, yielded } = orderChanges(before, now, agents);
     const known = [...before?.rows ?? [], ...now.rows].map(entry => ({ agent: entry.agent, full: candidateModelName(entry, agents).full }));
     const named = (entry: StackRowDraft) => {
       const { full } = candidateModelName(entry, agents);
       return known.some(other => other.agent !== entry.agent && other.full === full) ? `${full} · ${entry.agent}` : full;
     };
-    const names = (rows: StackRowDraft[]) => list(rows.map(named));
+    /** With the settings a name leaves out, so two ways to run one model never read the same. */
+    const described = (entry: StackRowDraft) => [named(entry), ...Object.entries(launchSettings(entry, agents))
+      .filter(([key]) => key !== 'model' && key !== 'effort').map(([key, value]) => value === key ? value : `${choice.row(key)}: ${value}`)].join(' · ');
+    const names = (rows: StackRowDraft[]) => list(rows.map(described));
     const lines = [
       ...(first ? [t('models.change.first')] : []),
       ...(added.length ? [t('models.change.added', { names: names(added) })] : []),
@@ -158,7 +161,7 @@ function HistoryEntry({ version, previous, row, context }: {
       ...(yielded.length ? [t('models.change.yielded', { names: list(yielded.map(name)) })] : []),
       ...(now.state !== 'normal' ? [t(now.state === 'trial' ? 'models.change.trial' : 'models.change.until',
         { date: moment(now.until, i18n.resolvedLanguage!), reviewer: names(now.reviewer) })] : []),
-      ...(endless ? [t('models.change.endless')] : []),
+      ...(ended ? [t(ended === 'trial' ? 'models.change.trialEnded' : 'models.change.endless')] : []),
     ];
     return lines.length ? lines : [t('models.change.same')];
   };

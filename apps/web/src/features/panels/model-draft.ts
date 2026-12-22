@@ -209,36 +209,71 @@ export function fromVersion(key: ModelOrderKey, base: ModelRuleView | undefined,
 }
 
 const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+type Setting = { key: string; from: string | null; to: string | null };
+type RowChanges = { added: StackRowDraft[]; removed: StackRowDraft[]; reordered: boolean;
+  changed: { from: StackRowDraft; to: StackRowDraft; settings: Setting[] }[] };
+/** What an AI launches with, as far as the settings now know it, without the choices left at none. */
+export const launchSettings = (row: StackRowDraft, agents: AgentDraft[]) => Object.fromEntries(
+  Object.entries({ ...row.values, ...launched(agents, row) }).filter((entry): entry is [string, string] => entry[1] !== null)
+    .sort(([a], [b]) => a < b ? -1 : 1));
+
 /**
- * What an order changed against the version before it. A cleared or missing version before makes it the first. AIs are
- * told apart by all they launch with, not only by the model and effort their names say.
+ * How one list of AIs became another, pairing each row with at most one other. Rows are told apart by all they launch
+ * with, and the same AI may stand twice. Rows that keep their places are paired first, then those that moved. The same
+ * model run another way is one change of that AI, not one removed and another added.
  */
+function rowChanges(before: StackRowDraft[], after: StackRowDraft[], agents: AgentDraft[]): RowChanges {
+  const read = (rows: StackRowDraft[]) => rows.map(row => {
+    const settings = launchSettings(row, agents);
+    return { row, settings, id: JSON.stringify([row.agent, settings]) };
+  });
+  const [was, now] = [read(before), read(after)];
+  type Row = (typeof was)[number];
+  const count = (rows: Row[], id: string) => rows.filter(each => each.id === id).length;
+  const lost = (each: Row) => count(was, each.id) > count(now, each.id), gained = (each: Row) => count(now, each.id) > count(was, each.id);
+  const same = (from: Row, to: Row) => from.id === to.id;
+  const edited = (from: Row, to: Row) => from.row.agent === to.row.agent && from.settings.model === to.settings.model && lost(from) && gained(to);
+  // The fewest edits that turn the rows from `i` on into those from `j` on.
+  const edits = Array.from({ length: was.length + 1 }, () => Array<number>(now.length + 1).fill(0));
+  const paired = (i: number, j: number) => same(was[i]!, now[j]!) ? edits[i + 1]![j + 1]! : edited(was[i]!, now[j]!) ? edits[i + 1]![j + 1]! + 1 : Infinity;
+  for (let i = was.length; i >= 0; i--) for (let j = now.length; j >= 0; j--) {
+    if (i === was.length || j === now.length) edits[i]![j] = was.length - i + now.length - j;
+    else edits[i]![j] = Math.min(paired(i, j), edits[i + 1]![j]! + 1, edits[i]![j + 1]! + 1);
+  }
+  const pairs: [Row, Row][] = [], removed: Row[] = [], added: Row[] = [];
+  let i = 0, j = 0;
+  while (i < was.length && j < now.length) {
+    if (paired(i, j) === edits[i]![j]) pairs.push([was[i++]!, now[j++]!]);
+    else if (edits[i + 1]![j]! + 1 === edits[i]![j]) removed.push(was[i++]!);
+    else added.push(now[j++]!);
+  }
+  removed.push(...was.slice(i));
+  added.push(...now.slice(j));
+  const inPlace = pairs.length;
+  for (const alike of [same, edited]) for (const from of [...removed]) {
+    const to = added.find(each => alike(from, each));
+    if (!to) continue;
+    pairs.push([from, to]);
+    removed.splice(removed.indexOf(from), 1);
+    added.splice(added.indexOf(to), 1);
+  }
+  return {
+    added: added.map(each => each.row), removed: removed.map(each => each.row), reordered: pairs.length > inPlace,
+    changed: pairs.filter(([from, to]) => !same(from, to)).map(([from, to]) => ({ from: from.row, to: to.row,
+      settings: [...new Set([...Object.keys(from.settings), ...Object.keys(to.settings)])]
+        .map(key => ({ key, from: from.settings[key] ?? null, to: to.settings[key] ?? null })).filter(each => each.from !== each.to) })),
+  };
+}
+
+/** What an order changed against the version before it. A cleared or missing version before makes it the first. */
 export function orderChanges(before: OrderDraft | undefined, after: OrderDraft, agents: AgentDraft[]) {
   const first = !before || !!before.order.cleared;
-  const was = first ? { rows: [], fixed: false, state: 'normal', order: { exclude: [], preferTo: [] } as Pick<ModelRuleOrder, 'exclude' | 'preferTo'> } : before;
-  const settings = (row: StackRowDraft) => Object.fromEntries(Object.entries({ ...row.values, ...launched(agents, row) })
-    .filter(([, value]) => value !== null).sort(([a], [b]) => a < b ? -1 : 1));
-  const id = (row: StackRowDraft) => JSON.stringify([row.agent, settings(row)]);
-  const missing = (rows: StackRowDraft[], others: StackRowDraft[]) => rows.filter(row => !others.some(other => id(other) === id(row)));
-  const gained = first ? [] : missing(after.rows, was.rows), lost = missing(was.rows, after.rows);
-  // The same model run another way is one change of that AI, not one removed and another added.
-  const changed: { from: StackRowDraft; to: StackRowDraft; settings: { key: string; from: string | null; to: string | null }[] }[] = [];
-  for (const from of lost) {
-    const to = gained.find(row => row.agent === from.agent && settings(row).model === settings(from).model && !changed.some(each => each.to === row));
-    if (!to) continue;
-    const [then, now] = [settings(from), settings(to)];
-    changed.push({ from, to, settings: [...new Set([...Object.keys(then), ...Object.keys(now)])]
-      .map(key => ({ key, from: then[key] ?? null, to: now[key] ?? null })).filter(each => each.from !== each.to) });
-  }
-  const added = gained.filter(row => !changed.some(each => each.to === row)), removed = lost.filter(row => !changed.some(each => each.from === row));
+  const was = first ? { rows: after.rows, fixed: false, state: 'normal', order: { exclude: [], preferTo: [] } as Pick<ModelRuleOrder, 'exclude' | 'preferTo'> } : before;
   const differing = <T>(now: T[], then: T[]) => now.filter(each => !then.some(other => equal(each, other)));
-  const settled = (row: StackRowDraft) => id(changed.find(each => each.from === row)?.to ?? row);
-  const kept = (rows: StackRowDraft[], others: StackRowDraft[]) => rows.filter(row => !others.includes(row)).map(settled);
   return {
-    first, added, removed, changed,
-    reordered: !first && !equal(kept(was.rows, removed), kept(after.rows, added)),
+    first, ...rowChanges(was.rows, after.rows, agents),
     fixed: was.fixed !== after.fixed,
-    endless: was.state !== 'normal' && after.state === 'normal',
+    ended: after.state === 'normal' && was.state !== 'normal' ? was.state : undefined,
     excluded: differing(after.order.exclude, was.order.exclude), allowed: differing(was.order.exclude, after.order.exclude),
     preferred: differing(after.order.preferTo, was.order.preferTo), yielded: differing(was.order.preferTo, after.order.preferTo),
   };
