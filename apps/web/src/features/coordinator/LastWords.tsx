@@ -33,7 +33,7 @@ export const COORDINATOR_PILL_FRAME = "flex h-9 max-w-full items-center gap-2 ro
  * it failed or was stopped), unread until its end has been on screen (`read`: read-boundary).
  * Said by the one way into the folded conversation over the input (LastWordsPill).
  */
-/** `saying`: what it says while running: the work, how the message goes, or that its answer is being relayed. */
+/** `saying`: what it says while running: the work, how the message goes, or that what it answers is asked for. */
 type LastWords = { running: true; said: null; unread: false; saying: string; waiting?: never }
   | { running: false; said: string | null; unread: boolean; waiting?: boolean; saying?: never };
 type Speaking = { turn: SentTurn; line: DeliveryLine };
@@ -49,7 +49,7 @@ function speaking(shown: Shown, facts: DeliveryFacts): Speaking | undefined {
   return lines.filter(({ line }) => !waits(line)).at(-1) ?? lines.at(-1);
 }
 const waits = (line: DeliveryLine) => line.kind === 'waiting' || line.kind === 'outcome' && line.turn.stage === 'queued';
-function lastWords(shown: Shown, now: Speaking | undefined, relaying: string | undefined, read: boolean, working: string, t: TFunction<'ui'>): LastWords {
+function lastWords(shown: Shown, now: Speaking | undefined, requesting: string | undefined, read: boolean, working: string, t: TFunction<'ui'>): LastWords {
   const mine = latestOutgoing(shown.local);
   const last = shown.thread.at(-1);
   // The last turn's own words: its answer's first sentence, or that it failed or was stopped (not an older answer).
@@ -58,13 +58,13 @@ function lastWords(shown: Shown, now: Speaking | undefined, relaying: string | u
   const unread = !read && !!answer;
   if (now) {
     const words = deliveryLineWords(now.line, t) ?? '';
-    // A message on its way or at work whose answer is yet to be taken says that it is relayed, over its own words.
-    if (now.line.kind === 'working') return { running: true, said: null, unread: false, saying: relaying ?? working };
+    // A message on its way or at work whose answer is yet to be taken says what the answered task's row says, over its own words.
+    if (now.line.kind === 'working') return { running: true, said: null, unread: false, saying: requesting ?? working };
     // An answer not read yet stays the notice over a message that only waits.
     if (waits(now.line)) return unread ? { running: false, said: answer, unread } : { running: false, said: words, unread: false, waiting: true };
     if (now.line.kind === 'outcome' && now.line.turn.stage !== 'sending') return { running: false, said: words, unread: true };
     const withdrawing = now.line.kind === 'moving' && now.line.key === 'coordinatorCard.withdrawing';
-    return { running: true, said: null, unread: false, saying: withdrawing ? words : relaying ?? words };
+    return { running: true, said: null, unread: false, saying: withdrawing ? words : requesting ?? words };
   }
   // A send that did not go, when nothing is under way, is the conversation's last word.
   if (mine) return { running: false, said: localDeliveryText(mine, t), unread: true };
@@ -88,10 +88,10 @@ function useLastWords(): LastWords {
   const working = useWorkingWords(atWork);
   // The seconds are counted at work alone, as the line at work counts them: before serve holds it, the message has only
   // its sender's time.
-  const relayed = useWorkingFor(atWork?.at, t('coordinatorCard.passingOn'));
+  const requesting = useWorkingFor(atWork?.at, t('tree:status.requesting'));
   const answering = useWorkspaceSelector(data => !!now && answerOnItsWay(now.turn, taskIndex(data.tasks).byId));
   const read = useConversation(state => state.read);
-  return lastWords(shown, now, answering ? relayed : undefined, read, working, t);
+  return lastWords(shown, now, answering ? requesting : undefined, read, working, t);
 }
 /** Keep both sides of the translated title intact, including verbs that follow the title. */
 function TitledLine({ line, title, id }: { line: "created" | "started"; title: string; id: string }) {

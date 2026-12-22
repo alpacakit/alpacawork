@@ -114,7 +114,6 @@
     "notReached": "la comprobación no pudo conectar con el servidor",
     "open": "Abrir coordinador",
     "openExchange": "Expandir el intercambio ({{time}})",
-    "passingOn": "Enviando",
     "popOut": "Abrir en una ventana aparte",
     "popOutFailed": "No se pudo abrir una ventana aparte",
     "popOutHint": "Abrir en una ventana aparte (queda por encima de las demás apps)",

@@ -108,7 +108,6 @@
     "notReached": "the check could not reach the server",
     "open": "Open coordinator",
     "openExchange": "Expand the exchange at {{time}}",
-    "passingOn": "Relaying",
     "popOut": "Open in a separate window",
     "popOutFailed": "Could not open a separate window",
     "popOutHint": "Open in a separate window (stays on top of other apps)",

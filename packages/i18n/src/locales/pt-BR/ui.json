@@ -114,7 +114,6 @@
     "notReached": "a verificação não conseguiu acessar o servidor",
     "open": "Abrir coordenador",
     "openExchange": "Expandir a troca ({{time}})",
-    "passingOn": "Enviando",
     "popOut": "Abrir em outra janela",
     "popOutFailed": "Não foi possível abrir outra janela",
     "popOutHint": "Abrir em outra janela (permanece acima dos outros apps)",
