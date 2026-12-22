@@ -209,8 +209,9 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
       // Re-create the range of an already acquired report after leaving its pane cleared the old range.
       const restoredHeld = !!(place.heldRange && feed && acquired() && area.scrollTop < place.scroll - 1);
       if (restoredHeld) restoreHeldScrollLimit(area, place.scroll);
-      // Settle when the saved position is reached, or when the held scroll limit was clamped to keep actual content in view.
-      if ((Math.abs(area.scrollTop - place.scroll) <= 1 || (restoredHeld && atHeldScrollLimit(area, area.scrollTop))) && acquired()) {
+      // Settle when the saved position is reached, or when the held scroll limit was clamped to a safe floor or the natural bottom.
+      const atLimit = restoredHeld && (atHeldScrollLimit(area, area.scrollTop) || area.scrollTop >= area.scrollHeight - area.clientHeight - 1);
+      if ((Math.abs(area.scrollTop - place.scroll) <= 1 || atLimit) && acquired()) {
         const body = reference?.closest<HTMLElement>("[data-turn-whole]");
         if (body && place.referenceScroll !== undefined) body.scrollTop = place.referenceScroll;
         settle();

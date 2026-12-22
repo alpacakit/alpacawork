@@ -136,7 +136,7 @@ const restoredIn = new WeakMap<HTMLElement, { apply: (restored: number) => void;
 /** Each reading column's explicit-scroll owner: tracks active programmatic jumps and records intentional scroll writes. */
 const explicitIn = new WeakMap<HTMLElement, { begin: () => () => void; note: () => void }>();
 /** The scrollport range used by both a held report and restoration of a previously held position. */
-const scrollRangeIn = new WeakMap<HTMLElement, { keep: (top: number) => void; covers: (top: number) => boolean }>();
+const scrollRangeIn = new WeakMap<HTMLElement, { keep: (top: number) => void; naturalLimit: () => number | null; covers: (top: number) => boolean }>();
 
 /**
  * Consumes whether `area` just resumed its live anchored position for `place` after being hidden,
@@ -162,7 +162,11 @@ export function reserveReadingScroll(area: HTMLElement, top: number) {
 
 export function restoreHeldScrollLimit(area: HTMLElement, top: number) {
   cancelResetReadingScroll(area);
-  reserveReadingScroll(area, top);
+  const range = scrollRangeIn.get(area);
+  const naturalLimit = range?.naturalLimit() ?? null;
+  // Do not extend a restored held scroll floor past the natural bottom into blank space.
+  const floor = naturalLimit !== null ? Math.min(top, naturalLimit) : top;
+  range?.keep(floor);
   area.scrollTop = top;
   const col = columnsIn.get(area);
   if (col) col.top = area.scrollTop;
@@ -396,6 +400,18 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       const keepVisible = Math.min(height, MIN_VISIBLE_CONTENT_PX);
       return Math.max(0, Math.floor(topIn(targetRow) + height - keepVisible - stickyInset));
     };
+    const naturalBottomLimit = (): number | null => {
+      const feedEl = getFeed();
+      if (!feedEl || area.clientHeight <= 0) return null;
+      const { allRows } = getRows(feedEl);
+      for (let i = allRows.length - 1; i >= 0; i--) {
+        const row = allRows[i]!;
+        if (live(row) && row.offsetHeight > 0) {
+          return Math.max(0, Math.floor(topIn(row) + row.offsetHeight - area.clientHeight));
+        }
+      }
+      return null;
+    };
     const keepScrollRange = (top: number, anchorRow?: HTMLElement) => {
       let next = foldFlow ? 0 : Math.ceil(Math.max(0, top));
       if (next > 0) {
@@ -407,8 +423,11 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       if (next > 0) area.style.setProperty("--reader-scroll-floor", `${next}px`);
       else area.style.removeProperty("--reader-scroll-floor");
     };
-    scrollRangeIn.set(area, { keep: keepScrollRange, covers: top =>
-      scrollFloor > 0 && Math.abs(scrollFloor - top) <= 1 && Math.abs(area.scrollHeight - area.clientHeight - scrollFloor) <= 1,
+    scrollRangeIn.set(area, {
+      keep: keepScrollRange,
+      naturalLimit: naturalBottomLimit,
+      covers: top =>
+        scrollFloor > 0 && Math.abs(scrollFloor - top) <= 1 && Math.abs(area.scrollHeight - area.clientHeight - scrollFloor) <= 1,
     });
     const topIn = (row: HTMLElement) => layoutTop(row) - layoutTop(area);
     // A row still read in the column: not one gone and drawn only as it fades out (inert, out of the flow), or in one.

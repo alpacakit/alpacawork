@@ -266,9 +266,9 @@ test('returning to the same hidden PreservedSurface keeps live scroll once settl
   expect(readerHistoryPosition).not.toHaveBeenCalled();
 });
 
-test('held scroll restoration clamps to keep the last live row visible below sticky day headers and settles', async () => {
+test('held scroll restoration clamps to the natural bottom instead of opening blank space below rows', async () => {
   vi.mocked(readerHistoryPosition).mockReturnValueOnce({
-    ...original, pane: 'task', scroll: 1800, heldRange: true,
+    ...original, pane: 'task', scroll: 5000, heldRange: true,
   });
   function ReadingWithRow({ acquired }: { acquired: boolean }) {
     const content = useRef<HTMLDivElement>(null);
@@ -294,23 +294,21 @@ test('held scroll restoration clamps to keep the last live row visible below sti
   const dayHead = view.container.querySelector<HTMLElement>('.day-head')!;
   Object.defineProperty(area, 'offsetTop', { configurable: true, get: () => 0 });
   Object.defineProperty(dayHead, 'offsetHeight', { configurable: true, get: () => 24 });
-  const limit = () => Math.max(500, parseFloat(area.style.getPropertyValue('--reader-scroll-floor')) || 0);
+  const naturalMax = 138;
+  const limit = () => Math.max(naturalMax, parseFloat(area.style.getPropertyValue('--reader-scroll-floor')) || 0);
   let scroll = 0;
   Object.defineProperties(area, {
-    clientHeight: { configurable: true, get: () => 400 },
-    // Simulate trailing feed padding past the last row (bottom 1021 vs last row bottom 997).
-    scrollHeight: { configurable: true, get: () => Math.max(1021, limit() + 400) },
+    clientHeight: { configurable: true, get: () => 1000 },
+    // Tall viewport: natural bottom is 138 while the last row ends at 997.
+    scrollHeight: { configurable: true, get: () => Math.max(1000 + naturalMax, limit() + 1000) },
     scrollTop: { configurable: true, get: () => scroll, set: value => { scroll = Math.min(value, limit()); } },
   });
 
   await flush();
   view.rerender(<ReadingWithRow acquired />);
-  const lastRow = view.container.querySelector<HTMLElement>('[data-report-key="request:original"]')!;
   await flush();
-  // The last live row must still have visible content below the sticky day header, and the restoration must settle.
-  expect(area.style.getPropertyValue('--reader-scroll-floor')).toBe('925px');
-  expect(area.scrollTop).toBe(925);
-  const visibleRowHeight = (lastRow.offsetTop + lastRow.offsetHeight) - (area.scrollTop + dayHead.offsetHeight);
-  expect(visibleRowHeight).toBeGreaterThanOrEqual(48);
+  // No artificial blank floor is added during restoration; scrollTop stops at the natural bottom and settles.
+  expect(area.style.getPropertyValue('--reader-scroll-floor')).toBe('');
+  expect(area.scrollTop).toBe(naturalMax);
   expect(area.hasAttribute('data-placing')).toBe(false);
 });
