@@ -10,6 +10,6 @@ test('a seat continuation never closes, so it must not stay an unclosed sent can
   t.after(() => { reader.close(); release(); });
   const delivered = await h.deliver();
   await h.consume(delivered.run);
-  const candidates = reader.read(db => unclosedSent(db, h.root, [h.task.id]).get(h.task.id)!);
+  const candidates = reader.read(db => unclosedSent(db, [h.task.id]).get(h.task.id)!);
   assert(!candidates.includes(delivered.request), 'the consumed continuation is still a candidate');
 });

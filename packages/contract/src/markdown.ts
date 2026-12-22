@@ -297,8 +297,6 @@ export function markdownDocument(text: string): { blocks: MarkdownBlock[]; media
   return { blocks, media };
 }
 
-export const markdownMedia = (text: string) => markdownDocument(text).media;
-
 /** Original Markdown, ending only at one of the renderer's complete blocks. A first oversized block stays whole. */
 export function markdownHead(text: string, limit = 600): string {
   const ends: number[] = [];

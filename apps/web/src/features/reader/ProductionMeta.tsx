@@ -9,11 +9,9 @@ import { TurnWordsScope } from "./turns/task-facts";
 export function ProductionMeta({
   run,
   source,
-  className,
 }: {
   run: RunWorkSummary | null;
   source: string;
-  className?: string;
 }) {
   const { t } = useTranslation("reader");
   const sourceText = source === "import" ? t("deliverable.import") : source === "person" ? t("deliverable.person") : "—";
@@ -21,10 +19,7 @@ export function ProductionMeta({
   return (
     <div
       data-production-meta=""
-      className={cn(
-        "rounded-box border border-line bg-well px-3 py-2 text-sm text-soft",
-        className,
-      )}
+      className="rounded-box border border-line bg-well px-3 py-2 text-sm text-soft"
     >
       {run ? (
         <TurnWordsScope>

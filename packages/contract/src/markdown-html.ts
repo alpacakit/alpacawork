@@ -50,9 +50,6 @@ export const isHtmlTag = (name: string) => Object.hasOwn(PERMITTED, name) || SIL
 /** Whether a tag's name is one that is drawn. */
 export const isDrawnTag = (name: string) => Object.hasOwn(PERMITTED, name);
 
-/** Whether a text holds anything this reads as HTML, so a line without it costs nothing. */
-export const mayHoldHtml = (text: string) => /<(?:!--|\/?[A-Za-z])/.test(text);
-
 
 type Range = { start: number; end: number; inner: [number, number] | null; node?: (children: InlineNode[]) => InlineNode };
 const EMPHASIS = /\*\*(.+?)\*\*/g;

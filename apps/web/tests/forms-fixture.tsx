@@ -35,8 +35,6 @@ export const errorToasts = () => useToasts.getState().toasts.filter(toast => toa
 /** Every toast goes, through notify (so its clock goes too): one test's toasts are not the next one's. */
 export const clearToasts = () => { for (const toast of useToasts.getState().toasts) notify.dismiss(toast.id); };
 
-export const alertText = () => screen.queryByRole("alert")?.textContent ?? "";
-
 export function reportData(hash = "a".repeat(64)) { return screenData(tree({ tasks: [dto({ hash })] })); }
 
 

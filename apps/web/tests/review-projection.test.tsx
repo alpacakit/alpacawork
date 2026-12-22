@@ -1,4 +1,4 @@
-import { setConversationState, snapshotJson } from './conversation-fixture';
+import { setConversationState } from './conversation-fixture';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { startI18n, i18n } from '@alpacawork/i18n';

@@ -9,7 +9,7 @@
 import { finishRecords, type RecordWork } from './record-work.js';
 import { isDeepStrictEqual } from 'node:util';
 import { controlReplySchema, taskViewRowSchema, type ControlRunDTO, type PlacementDTO, type TaskViewRunDTO, type TaskViewRowDTO } from '@alpacawork/contract/control';
-import { isRunEnded, runUsage, sumUsage, userTurn, PARENT_VISIBLE_EVENTS, eventOf, type Ball } from '@alpacawork/contract';
+import { isRunEnded, runUsage, sumUsage, userTurn, PARENT_VISIBLE_EVENTS, eventOf } from '@alpacawork/contract';
 import { taskRowFields } from '@alpacawork/contract/control';
 import { compareRunIds, hasContinuableSession, isRunMoving, runFailureResolution, type ReadRunRecord } from '@alpacawork/contract/run';
 import { FACETS } from './projection-contract.js';
@@ -35,32 +35,6 @@ import { resetPosition } from './task-summary.js';
 export { resetPosition };
 import type { AffectedSet, AggregateContribution, BallRecordsReader, DeriveTask, Facet, ProjectedTaskSummary, RecordsChange, RecordsReader, TaskBundle,
   TaskDerived, TaskId, TaskSummary } from './projection-contract.js';
-
-// ---------------------------------------------------------------------------------------------------------------------
-// Recording reads (the dependency test's hook)
-
-/** One read of the records or the aggregates: the method and its arguments. */
-export type RecordedRead = { readonly from: string; readonly method: string; readonly args: readonly unknown[] };
-/**
- * `target` with every method call recorded in `sink` under `from` ('records', 'aggregate'), the result unchanged. The
- * dependency test wraps the records it hands deriveTask and the view and History reads, then checks every Task read
- * against `affected`.
- */
-export function recordReads<T extends object>(target: T, sink: RecordedRead[], from: string): T {
-  return new Proxy(target, {
-    get(object, property, receiver) {
-      const value = Reflect.get(object, property, receiver);
-      if (typeof value !== 'function') {
-        if (typeof property === 'string') sink.push({ from, method: property, args: [] });
-        return value;
-      }
-      return (...args: unknown[]) => {
-        if (typeof property === 'string') sink.push({ from, method: property, args });
-        return value.apply(object, args);
-      };
-    },
-  });
-}
 
 // ---------------------------------------------------------------------------------------------------------------------
 // A seat and ball source over the records, reading only what the rules ask for
@@ -197,12 +171,6 @@ export function recordsSource(records: BallRecordsReader): BallSource {
 
 function taskBallFacts(records: RecordsReader, task: TaskId): BallFacts | null {
   return runRecordsAvailable(records) ? ballFactsOf(recordsSource(records), task) : null;
-}
-
-/** A Task's ball at the records' point (null when nobody's move is awaited). */
-export function ballOfTask(records: RecordsReader, task: TaskId): Ball | null {
-  const facts = taskBallFacts(records, task);
-  return facts && ballOf(facts);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

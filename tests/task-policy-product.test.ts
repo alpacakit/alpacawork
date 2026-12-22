@@ -25,7 +25,7 @@ test('an admitted owner start, failure, question answer and withdrawal preserve 
   f.end(queued, 'failed');
   const current = await f.get(task.id);
   assert.deepEqual([current.meta.baseState, current.meta.hold, current.meta.state], ['error', true, 'held']);
-  const tree = await readControlTree(f.root);
+  await readControlTree(f.root);
   assert.equal((await readWorkspaceProjection(f.root)).index.home.find(row => row.taskId === task.id)?.section, 'held');
 });
 

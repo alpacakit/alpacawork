@@ -3,7 +3,7 @@ import { coordinatorSnapshotSchema } from "@alpacawork/contract/coordinator";
 import { prepareQuestion as prepare, askAgain } from './question-fixture.ts';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { test, expect, open, openCoordinator, fakeMicrophone, writeCoordinator, settleMotion, configureVoice } from './fixtures.ts';
+import { test, expect, open, openCoordinator, writeCoordinator, settleMotion, configureVoice } from './fixtures.ts';
 import { applyPageClock } from './page-clock.ts';
 import { startFakeCoordinator, foldConversation } from './coordinator-fixture.ts';
 import { RunStore } from '@alpacawork/runs';

@@ -6,7 +6,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { CapCentred } from '@/components/ui/text-mark';
 import { SettingRow } from '@/components/settings/SettingRow';
 import { useAgentExecutable } from '@/data/queries';
-import { cn } from '@/lib/utils';
 import { draftAdapter, type AgentDraft, type AgentDraftIssue } from './agent-settings-draft';
 import { agentDraftIssueText } from './agent-settings-issues';
 import { addAgentGuide, agentNotice, agentObservation, executableChoices, inspectablePath, withCommand, type AgentObservations } from './agent-status';

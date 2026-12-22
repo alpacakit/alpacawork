@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterAll, expect, test, vi } from "vitest";
 import { checkAgentsText } from "@alpacawork/contract/config-yaml";
 import { defaultUiLocale, uiLocales } from "@alpacawork/core/ui-language";
-import { activateLocale, i18n } from "@alpacawork/i18n";
+import { activateLocale } from "@alpacawork/i18n";
 import type { ModelRuleKey, ModelRuleView } from "@alpacawork/contract";
 import { SettingsDialog } from "./settings-fixture";
 import { Toaster } from "../src/components/ui/toaster";

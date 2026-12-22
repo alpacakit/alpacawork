@@ -2523,6 +2523,11 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     if (dirty.width) {
       dirty.width = false;
       width.current = root.clientWidth;
+      // A new width moves the items sideways, and a gone one is drawn from where it was last read. Only that side is read
+      // again: their places up and down, which moves are planned from, stay.
+      for (const spot of spots.current.values()) {
+        if (spot.item.isConnected) ({ left: spot.left, width: spot.width } = spot.item.getBoundingClientRect());
+      }
     }
     if (dirty.scroll) {
       dirty.scroll = false;

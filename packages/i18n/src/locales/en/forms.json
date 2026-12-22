@@ -15,10 +15,6 @@
   },
   "draft": {
     "checking": "Checking…",
-    "closeKeep": "Close · keep draft",
-    "discard": "Discard draft",
-    "discardConfirm": "Discard this draft? This cannot be undone.",
-    "reviewLatest": "Review the latest version and keep editing",
     "saving": "Saving…",
     "storageUnavailable": "Draft storage is unavailable. Sending is paused to prevent duplicates. Keep this page open and copy your draft."
   },

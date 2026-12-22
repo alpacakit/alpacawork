@@ -9,7 +9,7 @@ import { Icon } from "@/components/ui/icon";
 import { Tag } from "@/components/ui/tag";
 import { TextMark } from "@/components/ui/text-mark";
 import { answerInDraft, currentInputDraftDocument, focusCoordinator, useInputDraftKey, useInputDraftLocked, useInputDraftSelector } from '@/features/coordinator/editor/draft';
-import { answersIn, toggleAnswer, choiceAnswer, sameAnswer, sameQuestion, type Answer } from '@/features/coordinator/editor/document';
+import { answersIn, toggleAnswer, choiceAnswer, sameAnswer, sameQuestion } from '@/features/coordinator/editor/document';
 import { useWriteDisabled } from '@/data/queries';
 import { MarkdownBody, type MarkdownTask, type ReadGallery } from "./MarkdownBody";
 import { questionChoiceKey, questionNoteKey } from "./markdown-gallery";

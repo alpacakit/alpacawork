@@ -147,9 +147,6 @@ export function seatOutcome(work: TurnWork, seat: string): SeatOutcome | null {
     adopted, reports: reported.length, failed: failed.length,
     afterFailure: lastFailure ? reported.filter(job => job.report!.at > lastFailure).at(-1)?.report?.at ?? null : null };
 }
-/** How many pieces of work a seat was asked for, a request to put one right not counted again. */
-export const askedOf = (work: TurnWork, seat: string) => new Set(work.jobs.filter(job => job.seat === seat)
-  .flatMap(job => job.requests.filter(request => !request.again).map(request => request.id))).size;
 
 /** The seats in the order their rows stand: a child's lines together. */
 export function listedSeats(work: TurnWork): TurnSeat[] {

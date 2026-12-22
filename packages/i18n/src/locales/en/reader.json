@@ -258,10 +258,6 @@
       "stopped_before_start": "Stopped before it began.",
       "timeout": "The time limit was reached. Work remains unfinished.",
       "unknown": "No stop reason was recorded."
-    },
-    "waiting": {
-      "held": "On hold",
-      "review": "$t(ui:state.waitingReview)"
     }
   },
   "image": {
@@ -553,13 +549,6 @@
     "and": ", ",
     "anew": "Started a new conversation",
     "answerNotReceived": "Not received yet",
-    "asked": {
-      "none": "Request"
-    },
-    "askedAgain": {
-      "none": "<b>Fix requested</b>"
-    },
-    "askedFrom": "From",
     "because": {
       "another_ai": " (another AI took over)",
       "asked": " (on request)",
@@ -649,7 +638,6 @@
       "failed": "Ended with an error",
       "interrupted": "Ended before completion",
       "leftSentBack": "Ended while sent back",
-      "reported": "Reported",
       "sentBack": "Sent back again",
       "working": "Fixing"
     },
@@ -774,11 +762,7 @@
     "placedFor": "Why {{model}}:",
     "placedWhy": "Why this model:",
     "reason": "Reason:",
-    "reported": {
-      "none": "Reported the result"
-    },
     "requestAnswer": "Answered the question “{{title}}”",
-    "requestAt": "Request at {{at}}",
     "responsible": {
       "released": "Owner released",
       "replaced": "Owner changed"
@@ -917,10 +901,6 @@
     "verdict": {
       "onCompletion": "On the completion report",
       "question": "Question “{{title}}”"
-    },
-    "whole": {
-      "report": "Full report",
-      "request": "Full request"
     },
     "within": " ({{what}})",
     "work": "Work details",

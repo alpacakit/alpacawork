@@ -18,7 +18,7 @@ import {
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
-import { writeTaskValues } from '@alpacawork/backend/test-dist/control/task-values-store.js';
+import { writeTaskValues } from './helpers/task-values.ts';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { saveChangeReason, systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
@@ -314,7 +314,7 @@ test('automation point restore reuses the saved version and preserves the live v
   const versions = [bundle('0 21 * * *', 'Nightly two', 3), bundle('0 22 * * *', 'Nightly three', 2)]
     .sort((a, b) => a.digest.localeCompare(b.digest));
   const v2 = versions[0]!, v3 = versions[1]!;
-  const t0 = '2026-12-19T01:00:00.000Z', t1 = '2026-12-19T02:00:00.000Z', t2 = '2026-12-19T05:00:00.000Z';
+  const t0 = '2026-12-19T01:00:00.000Z', t2 = '2026-12-19T05:00:00.000Z';
   const store = new ControlStore(root);
   t.after(() => store.close());
   const created = store.write(db => createBundleAutomation(db, project, 'Nightly triage', v1, human, t0, 'Synthetic setup'));

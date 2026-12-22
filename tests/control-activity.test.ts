@@ -10,7 +10,7 @@ import { RunStore } from '@alpacawork/runs';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
-import { AGENTS_TEMPLATE } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { AGENTS_TEMPLATE } from './helpers/agents-template.ts';
 import { recordReportedContext } from '@alpacawork/backend/test-dist/agents/context-reported.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { runFolder } from '@alpacawork/contract/run';

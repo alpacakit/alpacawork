@@ -319,7 +319,7 @@ test("an unconfirmed save is checked by sending the same operation again", async
 
 test("fields are moved and taken out in place, a system field cannot be, and their order is saved before the values", async () => {
   const fetcher = serve([written(goal("# Goal\n", SAVED_1))]);
-  fetcher.mockImplementation(async (url: unknown, init?: RequestInit) => {
+  fetcher.mockImplementation(async (url: unknown) => {
     if (String(url).includes("/api/commands/field/list")) return answer(fieldList());
     if (String(url).includes("/api/commands/field/get")) return answer(tasksSchema());
     if (String(url).includes("/api/commands/automation/approval/get")) return answer({ project: PROJECT_TASK, editApproval: { setting: null, effective: "manual", source: { kind: "global" }, inherited: { value: "manual", source: { kind: "global" } } } });

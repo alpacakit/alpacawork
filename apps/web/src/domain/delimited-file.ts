@@ -2,7 +2,7 @@ import Papa from "papaparse";
 import { decodeText } from "./text-bytes";
 import { DELIMITED_MAX_CELLS, DELIMITED_MAX_ROWS } from "./delimited-meta";
 
-export { DELIMITED_MAX_BYTES, DELIMITED_MAX_ROWS, DELIMITED_MAX_CELLS, DELIMITED_PAGE_ROWS, isDelimitedFile } from "./delimited-meta";
+export { DELIMITED_MAX_BYTES, DELIMITED_MAX_ROWS, DELIMITED_MAX_CELLS, DELIMITED_PAGE_ROWS } from "./delimited-meta";
 type DelimitedResult = { kind: "decoded"; rows: string[][]; columns: number; truncated: boolean; malformed: boolean; uneven: boolean }
   | { kind: "encoding-error" };
 

@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { readControlTree } from './helpers/control-tree.ts';
-import { deriveEvents } from '@alpacawork/backend/test-dist/receiver/push.js';
+import { deriveEvents } from './helpers/push-events.ts';
 import { defaultSettings, personalSettings } from '@alpacawork/contract';
 import { config, cli, pass, fixture, userBall } from './return-repro.fixture.ts';
 test('a depth refusal holds one returned seat while a different seat still wakes', async (t) => {

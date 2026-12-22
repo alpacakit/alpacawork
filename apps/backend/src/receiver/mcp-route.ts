@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { jsonInput } from '@alpacawork/contract';
 import { CLI_CONTRACT, CONTRACT_HEADER } from '@alpacawork/contract/client-contract';
 import { isAutomationAiCaller, type Caller } from '@alpacawork/contract/command-access';
-import { byteInputFromMcp, byteRequest, commandCatalog, type Command } from '@alpacawork/contract/commands';
+import { byteInputFromMcp, byteRequest, commandCatalog } from '@alpacawork/contract/commands';
 import {
   mcpFileReadOptions, mcpFlagGuide, mcpInlineFileBytes, mcpPath, mcpProtocolVersions, mcpReadTool,
   mcpRelayHeader, mcpSourceHeader, mcpWriteTool, type McpFileReadOptions,

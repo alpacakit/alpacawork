@@ -81,7 +81,7 @@ export function fieldLabel(t: TFunction<"changes">, label: HistoryValue["label"]
   return t(`field.${label}`);
 }
 
-export function formatEntryClock(atMs: number, _language?: string): string {
+export function formatEntryClock(atMs: number): string {
   return formatClock(new Date(atMs).toISOString());
 }
 

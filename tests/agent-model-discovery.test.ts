@@ -8,10 +8,10 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setImmediate as tick, setTimeout as delay } from 'node:timers/promises';
 import { parse, stringify } from 'yaml';
-import { BUNDLED_AGENT_MODELS, resolveOfferedSelection, selectionOffer, type AgentModelLists, type AgentSetting } from '@alpacawork/contract';
+import { BUNDLED_AGENT_MODELS, type AgentModelLists, type AgentSetting } from '@alpacawork/contract';
 import { META_DIRECTORY } from '@alpacawork/raw';
 import { releaseVercelPricing } from '@alpacawork/backend/test-dist/agents/vercel-pricing.js';
-import { compileProfile, readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { initializeModelLists, modelListSourceKey, modelListsForAgents, refreshModelLists, releaseModelLists } from '@alpacawork/backend/test-dist/agents/model-lists.js';
 
 type Agents = Record<string, AgentSetting>;

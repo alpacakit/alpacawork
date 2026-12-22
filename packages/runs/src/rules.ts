@@ -66,10 +66,6 @@ export function automationRunDeadline(
   const overall = overallAutomationDeadline(run);
   return run.state === 'queued' ? Math.min(overall, Date.parse(run.created_at) + AUTOMATION_QUEUE_WAIT_MAX_MS) : overall;
 }
-export const automationRemainingMs = (
-  run: Pick<AutomationRunRecord, 'state' | 'created_at' | 'automation'>,
-  nowMs = Date.now(),
-): number => Math.max(0, automationRunDeadline(run) - nowMs);
 export const automationDeadlineExceeded = (
   run: Pick<AutomationRunRecord, 'state' | 'created_at' | 'automation'>,
   nowMs = Date.now(),

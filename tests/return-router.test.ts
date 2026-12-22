@@ -1,4 +1,4 @@
-import { decideValues, seedValues } from './helpers/task-values.ts';
+import { seedValues } from './helpers/task-values.ts';
 import { stringify } from 'yaml';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 /**
@@ -21,14 +21,13 @@ import { RequestService } from '@alpacawork/backend/test-dist/control/requests.j
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { comment as recordComment } from '@alpacawork/backend/test-dist/control/task-questions.js';
-import { ReturnLifecycle, returnDisposition, returnReceipt, unknownReceipts } from '@alpacawork/backend/test-dist/control/return-lifecycle.js';
+import { ReturnLifecycle, returnDisposition, returnReceipts, unknownReceipts } from '@alpacawork/backend/test-dist/control/return-lifecycle.js';
 import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
 import { TaskTransition } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { seatSourceIn } from '@alpacawork/backend/test-dist/control/wake.js';
 import { seatFactsOf } from '@alpacawork/backend/test-dist/control/wake.js';
-import { reconcileStateLinks } from '@alpacawork/backend/test-dist/control/task-reports.js';
+import { reconcileStateLinks } from './helpers/state-links.ts';
 import { readControlTree } from './helpers/control-tree.ts';
-import { DatabaseSync } from 'node:sqlite';
 import { RunStore } from '@alpacawork/runs';
 import { questionText, userTurn } from '@alpacawork/contract';
 import { runNumber } from '@alpacawork/contract/run';
@@ -989,7 +988,7 @@ test('receipts preserve joined, missing and not-sent evidence, and a page reads 
   const records = h.store.read();
   const delivery = (wakeRequestId: string) =>
     ({ wakeRequestId, reservedAt: new Date().toISOString(), receivedAt: null, consumedAt: null, releasedAt: null, releaseReason: null });
-  const receipt = (wakeRequestId: string) => returnReceipt(h.store.connection, records, delivery(wakeRequestId));
+  const receipt = (wakeRequestId: string) => returnReceipts(h.store.connection, records, [delivery(wakeRequestId)]).get(wakeRequestId)!;
   const page = [first.requestId, second.requestId, 'missing-request', second.requestId].map(delivery);
   let reads = 0;
   const prepare = h.store.connection.prepare.bind(h.store.connection), counted = new WeakSet<object>();

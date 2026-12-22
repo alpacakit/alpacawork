@@ -1,4 +1,3 @@
-import { commandFetch as fetch } from "../tests/helpers/command-fetch.ts";
 import { commandPost } from "./command-post.ts";
 /**
  * In a real browser: an answer sent from the coordinator on a question, delivered only after the person went back

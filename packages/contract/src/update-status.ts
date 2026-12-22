@@ -23,7 +23,6 @@ export type UpdatePhase = z.infer<typeof updatePhaseSchema>;
 export const updateCompletionSchema = z.object({
   opId: z.uuid(), version, requiresNoRuns: z.boolean(), webBuild: z.string().min(1).nullable(),
 }).strict();
-export type UpdateCompletion = z.infer<typeof updateCompletionSchema>;
 export const updateStatusSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('unmanaged') }).strict(),
   z.object({ kind: z.literal('managed'), automatic: z.boolean(), phase: updatePhaseSchema,
@@ -40,6 +39,5 @@ export const updateReviewSchema = z.discriminatedUnion('kind', [
     resume: z.object({ opId: z.uuid(), candidateId, reviewDigest }).strict().nullable() }).strict(),
   z.object({ kind: z.literal('unavailable') }).strict(),
 ]);
-export type UpdateReview = z.infer<typeof updateReviewSchema>;
 /** A confirmed or cancelled operation as the update entries answer it. */
 export const updateOperationSchema = z.looseObject({ opId: z.string().min(1), terminal: z.string().nullable() });

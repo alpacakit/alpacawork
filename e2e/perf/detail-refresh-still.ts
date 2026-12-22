@@ -12,6 +12,8 @@ import { commandFetch as fetch } from '../../tests/helpers/command-fetch.ts';
 const out = resolve(process.argv[2] ?? '/tmp/detail-refresh-still'); mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
 const expiry = setTimeout(() => { console.error('detail-refresh-still expired'); process.exit(3); }, 8 * 60_000);
+/** A task the sample's list opens with a row of its own. */
+const TASK = 'T113';
 const logs = (tag: string) => Array.from({ length: 6 }, (_, at) => ({ id: `detail-refresh-still-${tag}-${at}`, kind: 'reported' as const,
   at: `2026-09-2${at < 3 ? 4 : 5}T1${at}:0${at}:00+09:00`, actor: { kind: 'human' }, fromState: null, toState: null,
   title: `A report written while the panel was closed (${at + 1})`, description: 'So the reports reach past the screen.' }));
@@ -42,17 +44,17 @@ try { for (const width of [1440, 390]) {
     const reader = page.locator('aside[data-reader-mode]');
     // The line shows once a read has lasted a second, over what was read before: not on a first read's placeholder.
     const open = async (id: string, shows: string) => {
-      await page.locator(`[data-row="${id}"] [data-row-title]`).first().click();
+      await page.locator(`[data-row="${id}"] [data-inbox-line-open]`).first().click();
       await reader.locator(shows).first().waitFor();
     };
     // Read for the first time, and again once reports came while it was closed.
-    await open('T111', '[data-skeleton]'); release();
+    await open(TASK, '[data-skeleton]'); release();
     await reader.locator('[data-report-feed] li[data-motion-key]').first().waitFor();
     await reader.locator('[data-reading-line]').waitFor({ state: 'detached' });
     await reader.getByRole('button', { name: 'Close details' }).click(); await reader.waitFor({ state: 'detached' });
-    patchTask(runtime.root, 'T111', { logs: logs(String(width)) });
+    patchTask(runtime.root, TASK, { logs: logs(String(width)) });
     await page.waitForTimeout(900);
-    await open('T111', '[data-reading-line]');
+    await open(TASK, '[data-reading-line]');
     await shoot('reading');
     // Scrolled down the reports while it still reads: the line goes with the rule, a day's divider stands at the top.
     await reader.locator('[data-reader-content]').evaluate(each => { each.scrollTop = 400; });
@@ -63,7 +65,7 @@ try { for (const width of [1440, 390]) {
     await reader.getByRole('button', { name: 'Close details' }).click(); await reader.waitFor({ state: 'detached' });
     // A task with no Task tree row: a project's own task without children, read for the first time.
     const made = await fetch(runtime.origin + '/api/commands/task/new', { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ parent: 'P1', title: 'A task on its own', userRequested: true }) });
+      body: JSON.stringify({ parent: 'P1', title: 'A task on its own' }) });
     const alone = (await made.json()).task as { id: string };
     await page.goto(`${runtime.origin}/?task=${alone.id}&agent=1`);
     await reader.locator('[data-skeleton]').first().waitFor();

@@ -34,7 +34,7 @@ test('named and complete Request reads retain their read point through Run attac
     submittedAt: new Date().toISOString(), deliveryState: 'queued' });
   writer.write(tx => tx.insertRequest(request('kept')));
   reader.readRequests(project);
-  const latest = (store = reader) => latestUserRequests(store.connection, root, [task.id]).get(task.id)?.id;
+  const latest = (store = reader) => latestUserRequests(store.connection, [task.id]).get(task.id)?.id;
   assert.equal(reader.readDecisions(() => latest()), 'kept');
   const readIn = (tx: Pick<RunTransaction, 'getRequest' | 'getRequests' | 'requests'>) => {
     const single = tx.getRequest('kept'), named = tx.getRequests(['kept', 'kept', 'missing']);

@@ -50,16 +50,12 @@ export const MAX_FILE_BYTES = attachmentBytes({ attachment_mib: LIMIT_MAXIMUM.at
 export const limitsShape = Object.fromEntries(LIMIT_KEYS.map(key => [key, limit(key)])) as
   Record<keyof typeof DEFAULT_LIMITS, z.ZodNumber>;
 export type Limits = { [K in keyof typeof DEFAULT_LIMITS]: number };
-/** The product's name: what the screen is called when no one top project names it. */
-export const DEFAULT_PROJECT_NAME = 'alpacawork';
 /** The part of config.yaml a config/set writes besides the agents block. */
 export const configEditSchema = z.object({
   limits: z.object(limitsShape).strict(),
   /* jev: jevSettingsSchema.optional() */
 }).strict();
 
-/** Strict settings are validated in the context of their profile key. */
-export const agentSchema = agentSettingShapeSchema;
 export const agentsSchema = agentSettingsSchema;
 
 /** Read-only adapter metadata, derived from the built-in catalog. */

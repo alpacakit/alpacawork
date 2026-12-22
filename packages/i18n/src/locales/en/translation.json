@@ -184,7 +184,6 @@
       "cwd_must_existing_directory": "cwd must be an existing directory: {{cwd}}",
       "database_busy": "The database is busy. Wait a moment and try again",
       "database_could_not_opened_existing_files_preserved": "Could not open the database. Existing files are kept",
-      "database_could_not_read_existing_files_preserved": "Could not read the database. Existing files are kept",
       "database_initialization_busy_retry_after_current_opener": "The database is being initialized. Try again after the current process finishes",
       "database_migration_failed_existing_database_preserved": "Database migration failed. The existing database is kept",
       "database_migration_required": "The database needs an explicit migration. The existing database is kept",

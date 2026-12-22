@@ -6,7 +6,7 @@ import type { RecoveryGrant } from './journal.js';
 import { spawnSync } from 'node:child_process';
 /** Release build, inspection, retention and explicit recovery commands. */
 import { existsSync, mkdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { codecs, defineEntry, defineEntryEndpoint, defineEntryNode, defineParameter, optional } from '@alpacakit/channels';
 import { bindCliOptions } from '@alpacawork/cli-kit';
 import { PROBLEM_CODE, Problem, parseInput, platform } from '@alpacawork/core';

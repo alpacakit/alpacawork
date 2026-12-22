@@ -2,10 +2,10 @@ import { displayReadFacts, restoreReadScope, cutReadScope, readScope, readerPres
 import { requestRead } from '../src/data/read-demand';
 import { basisForRead } from '../src/data/connection';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
-import { QueryClient, QueryObserver, onlineManager } from '@tanstack/react-query';
+import { QueryObserver, onlineManager } from '@tanstack/react-query';
 import { taskProjectedViewSchema, type ProjectedIndexDTO, type RequiredPvDTO } from '@alpacawork/contract/control';
 import { defaultSettings } from '@alpacawork/contract';
-import { captureReadProof, configureReadRetention, evaluateRead, getReadProof, observeReadProofs, readCodec, readGroup, recordReadProof } from '../src/data/read-model';
+import { captureReadProof, evaluateRead, getReadProof, observeReadProofs, readCodec, readGroup, recordReadProof } from '../src/data/read-model';
 import { api, acceptPersonalRead, captureResourceRead, applyReadEvidence, assessRead, discardReadResources, indexKey, observeReadRefusals, receiveFullIndex, recoverReads, resources, readerTaskRow, showWrittenTask } from '../src/data/resources';
 import { readEntry, taskReadState } from '../src/data/read-model';
 import { queryClient } from '../src/data/query-client';

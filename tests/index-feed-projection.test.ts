@@ -9,10 +9,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setupIndexFixture as setup } from './helpers/index-fixture.ts';
 import {
-  bodyHash, controlRunSchema, controlTreeSchema, taskHistoryWindowSchema as taskHistorySchema,
+  controlRunSchema, controlTreeSchema, taskHistoryWindowSchema as taskHistorySchema,
   type ControlTreeDTO,
 } from '@alpacawork/contract/control';
-import { canonicalValues, PARENT_VISIBLE_EVENTS, type Ball, type TaskValues } from '@alpacawork/contract';
+import { PARENT_VISIBLE_EVENTS, type Ball } from '@alpacawork/contract';
 import { readControlTree } from './helpers/control-tree.ts';
 import { snapshotReads } from './helpers/snapshot-projection.ts';
 

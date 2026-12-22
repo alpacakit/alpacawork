@@ -1,5 +1,5 @@
 import { afterAll,afterEach,beforeAll,beforeEach,expect,test,vi } from "vitest";
-import { cleanup,render } from "@testing-library/react";
+import { cleanup } from "@testing-library/react";
 import { i18n,startI18n } from "@alpacawork/i18n";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -9,9 +9,8 @@ import { formatClock } from "../src/domain/time";
 import { finishFacts,finishOf,finishWords,type OwnFinish } from "../src/domain/finish-words";
 import { indexTasks } from "../src/domain/tasks";
 import { finishFactsFor } from "../src/features/people/labels";
-import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { useViewStore } from "../src/state/view-store";
-import { TestWorkspace,dto,logEntry,run,screenData,tree,homeFixture } from "./fixtures";
+import { dto,logEntry,run,screenData,tree,homeFixture } from "./fixtures";
 // Clock users may have been imported by an earlier file in a shared worker.
 vi.hoisted(() => vi.resetModules());
 
@@ -64,8 +63,6 @@ const data = (specs: Spec[], people: People = {}) => {
   }) });
   return screenData(value);
 };
-/** The list: a parent nobody's run is going under is in Working, which is never folded. */
-const list = (specs: Spec[], people: People = {}) => render(<TestWorkspace data={data(specs, people)}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
 const parent = (spec: Partial<Spec> = {}): Spec => ({ id: "T1", state: "doing", ...spec });
 const kid = (id: string, spec: Partial<Spec> = {}): Spec => ({ id, parentId: "T1", ...spec });
 

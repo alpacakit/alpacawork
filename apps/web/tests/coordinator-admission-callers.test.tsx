@@ -116,12 +116,11 @@ for (const meaning of ['answers', 'intent'] as const) for (const matches of [tru
     console.info('real Card recovery', JSON.stringify({ meaning, matches, requests, remaining: entry?.values.stage ?? null }));
   });
 
-for (const raw of [JSON.stringify({task:'T1',action:'approve'}), '{broken JSON'])
- test(`historical retry meaning stays input and cannot become a new request: ${raw}`,async()=>{
+test('operation words whose captured meaning is missing stay input and cannot become a request',async()=>{
   const {draftKey}=await import('../src/features/forms/draft-store');
   const {markReaderOperation}=await import('../src/features/coordinator/editor/document');
   const data=screenData(served()), key=draftKey(root,'coordinator',cid);
-  const values={doc:JSON.stringify(markReaderOperation(textDocument('Original historical words'))),requestId:'retained-input',readerRetry:raw};
+  const values={doc:JSON.stringify(markReaderOperation(textDocument('Original operation words'))),requestId:'retained-input'};
   useDraftStore.setState({entries:{[key]:{status:'editing',values}}});
   setConversationState({root,conversation:conversation(),open:true,expanded:true,read:true});
   const posts:unknown[]=[];

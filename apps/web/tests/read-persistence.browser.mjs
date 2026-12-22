@@ -866,7 +866,7 @@ try {
         } else {
           window.ownerRaw = raw;
           if (s.evaluateRead(raw, { key: ['index'], data: raw, proof: s.captureReadProof(raw, ['index']) }).state !== 'current') throw Error('Expected raw structure proof');
-          if (mode === 'consumed') s.readNormalized(['index'], raw);
+          if (mode === 'consumed') s.readCheckpointIndex(raw);
         }
       } finally { schema.safeParse = parse; }
     }, { index, mode });
@@ -880,15 +880,6 @@ try {
     const retained = await a.evaluate(() => ({ raw: !!window.rawWeak.deref(), normalized: !!window.normalizedWeak.deref() }));
     assert.equal(retained.raw, true);
     assert.equal(retained.normalized, mode !== 'consumed', 'only unpublished output has a strong owner');
-    if (mode === 'consumed') {
-      await a.evaluate(() => {
-        const s = window.s, schema = s.readCodec(['index']), parse = schema.safeParse;
-        schema.safeParse = function(...args) { const result = parse.apply(this, args); if (result.success) window.freshWeak = new WeakRef(result.data); return result; };
-        try { s.readNormalized(['index'], window.ownerRaw); } finally { schema.safeParse = parse; }
-      });
-      await collect();
-      assert.equal(await a.evaluate(() => !!window.freshWeak.deref()), false, 'fresh fallback output is never stored in the proof');
-    }
     await a.evaluate(mode => { if (mode === 'query-clear') window.ownerClient.clear(); else delete window.ownerRaw; }, mode);
     await collect();
     const released = await a.evaluate(() => ({ raw: !!window.rawWeak.deref(), normalized: !!window.normalizedWeak.deref() }));

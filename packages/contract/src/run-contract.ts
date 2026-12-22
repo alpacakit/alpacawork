@@ -32,15 +32,15 @@ export type RunResultState = z.infer<typeof runResultStateSchema>;
 /** A bounded display projection of the last complete agent stdout event. */
 export const runActivityKindSchema = z.enum(['output', 'tool_start', 'tool_end', 'message', 'result', 'error']);
 export { workCommandSchema, runWorkSchema, type WorkCommand } from './work-contract.js';
-export { workNameSchema, workLabelSchema, type WorkName, type WorkLabel } from './work-contract.js';
-export { rawDigestSchema, stepHeadSchema, type StepHead, runStepSchema, runStepsSchema, runStepKindSchema, RUN_STEP_LIMIT, RUN_STEP_TEXT_LIMIT, RUN_TOOL_ID_LIMIT,
+export { workLabelSchema, type WorkName, type WorkLabel } from './work-contract.js';
+export { type StepHead, runStepsSchema, RUN_STEP_LIMIT, RUN_STEP_TEXT_LIMIT, RUN_TOOL_ID_LIMIT,
   RUN_TOOL_NAME_LIMIT, RUN_NOTE_LIMIT, type RunStep, type RunStepKind, type RunStepLine } from './work-contract.js';
 export { latestStepOf, type RunStepPreview } from './work-contract.js';
-export { runStepsPageSchema, runStepEntrySchema, runStepDetailSchema, runStepTextSchema, RUN_STEPS_PAGE_LIMIT,
+export { runStepsPageSchema, runStepDetailSchema, RUN_STEPS_PAGE_LIMIT,
   RUN_STEP_FULL_TEXT_LIMIT, type RunStepsPage, type RunStepEntry, type RunStepDetail, type RunStepText } from './work-contract.js';
-export { stepJournalEntrySchema, stepTimeSourceSchema, stepFingerprintSchema, stepOutputSchema,
+export { stepJournalEntrySchema,
   type StepJournalEntry, type StepTimeSource, type StepFingerprint, type StepOutput } from './work-contract.js';
-export { clipRunText, previewRunLine, previewToolInput, toolInputText, toolInputDocument, toolInputParts, inputDocument, fullRunText, runOutputSize, toolResultText, toolArgumentText, type InputParts } from './work-preview.js';
+export { clipRunText, previewRunLine, previewToolInput, toolInputDocument, inputDocument, fullRunText, runOutputSize, toolResultText, toolArgumentText } from './work-preview.js';
 import { runWorkSchema, runStepsSchema, RUN_NOTE_LIMIT, RUN_TOOL_NAME_LIMIT } from './work-contract.js';
 import { runOutputSchema } from './run-output.js';
 export { runOutputSpeed, OUTPUT_WINDOW_SECONDS, SAMPLE_COUNT as OUTPUT_BARS, type RunOutput, type RunOutputSpeed } from './run-output.js';
@@ -238,11 +238,7 @@ export const runRoleSchema = z.enum(['owner', 'worker', 'coordinator', 'automati
 export type RunRole = z.infer<typeof runRoleSchema>;
 export const RUN_ROLE = runRoleSchema.enum;
 export const AUTOMATION_SDK_RUN_KINDS = ['agent', 'coordinator'] as const;
-export const AUTOMATION_RUN_KINDS = AUTOMATION_SDK_RUN_KINDS;
 export const automationSdkRunKindSchema = z.enum(AUTOMATION_SDK_RUN_KINDS);
-export type AutomationSdkRunKind = z.infer<typeof automationSdkRunKindSchema>;
-export const automationRunKindSchema = automationSdkRunKindSchema;
-export type AutomationRunKind = AutomationSdkRunKind;
 /**
  * Identity and hard time bounds for an automation AI call (`agent.run` or `coordinator.run`).
  * Two mutually exclusive ownership shapes:

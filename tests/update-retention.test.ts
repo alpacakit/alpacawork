@@ -10,7 +10,7 @@ import { once } from 'node:events';
 import { platform } from '@alpacawork/core';
 import { prune } from '../apps/backend/test-dist/release/switch.js';
 import { holdReleases } from '../apps/backend/test-dist/release/layout.js';
-import { readUpdateRecord, saveUpdateRecord, updateTarget } from '../apps/backend/test-dist/release/update-record.js';
+import { saveUpdateRecord } from '../apps/backend/test-dist/release/update-record.js';
 import { RECOVERY_PROTOCOL } from '../apps/backend/test-dist/release/journal.js';
 import { pendingUpdateReferences } from '../apps/backend/test-dist/release/npm-retention.js';
 import { releaseArtifacts } from './helpers/release-switch-fixture.ts';

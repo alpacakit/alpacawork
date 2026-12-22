@@ -4,11 +4,13 @@ import assert from 'node:assert/strict';
 import { z } from 'zod';
 import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, defaultParamKeys, type AdapterDescription } from '@alpacawork/contract/agent-adapters';
 import { SYSTEM_VARIABLE_NAMES } from '@alpacawork/contract/agent-variables';
-import { defaultAgentSetting, compileAgentSetting, agentSettingSchemaFor, agentSettingsSchema, type AgentSetting } from '@alpacawork/contract/agent-settings';
+import { compileAgentSetting, agentSettingSchemaFor, agentSettingsSchema, type AgentSetting } from '@alpacawork/contract/agent-settings';
+import { defaultAgentSetting } from './helpers/agent-settings.ts';
 import { prepareAgentLaunch, prepareCoordinatorLaunch, InvalidLaunchAdmission, ConversationAdapterMismatch,
-  agentLaunchSchema, agentInvocationSchema, type LaunchAdmission } from '@alpacawork/contract/agent-launch';
+  agentLaunchSchema, type LaunchAdmission } from '@alpacawork/contract/agent-launch';
 import { resolveAgentSelection, SelectionRequired, InvalidAgentSelection, type SelectionProblem } from '@alpacawork/contract/agent-selection';
-import { parseLaunchOptions, resolveLaunchOptions, resolveLaunchArgv, MissingOptionValue, InvalidLaunchOptions } from '@alpacawork/contract/launch-options';
+import { parseLaunchOptions, resolveLaunchArgv, MissingOptionValue, InvalidLaunchOptions } from '@alpacawork/contract/launch-options';
+import { resolveLaunchOptions } from './helpers/launch-options.ts';
 const path = '/synthetic/bin';
 const edited = (params: Record<string, string[]>, start: string, resume = start): AgentSetting =>
   ({ params: { model: [], ...params }, options: { base: 'a'.repeat(64), start, resume } });

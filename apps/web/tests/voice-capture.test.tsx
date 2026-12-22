@@ -5,7 +5,6 @@ import { startI18n, i18n } from '@alpacawork/i18n';
 beforeAll(() => startI18n());
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { captureVoice } from '../src/features/reader/voice-capture';
-import { VoiceFailure } from '../src/features/reader/voice-stream';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 const turn = () => new Promise(resolve => setTimeout(resolve, 0));

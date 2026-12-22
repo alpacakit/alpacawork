@@ -9,7 +9,6 @@ import {useWriteIntentStore,intentKey} from '../src/data/write-intent';
 import {receiveFullIndex,discardReadResources} from '../src/data/resources';
 import {useConnection} from '../src/data/connection';
 import {seedPersonal} from './read-fixtures';
-import {problemResponse} from './problem';
 beforeAll(()=>startI18n());
 beforeEach(()=>{queryClient.clear();useWriteIntentStore.setState({entries:{},unavailable:false});seedPersonal({root:'/fixture',values:defaultSettings(),revision:'r1'});});
 afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();usePersonalSettings.setState(usePersonalSettings.getInitialState(),true);});

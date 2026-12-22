@@ -56,13 +56,13 @@ export const turnSentence = (turn: ReasonedTurn, t: TFunction<"ui">, causeWords?
  * Continue with the same AI, with another AI, or Stop: requests go to the coordinator, Stop reports directly. A failure's
  * known `cause` names what it was.
  */
-export function TurnReason({ turn, task, cause, className }: { turn: ReasonedTurn; task?: Task; cause?: ErrorCause | null; className?: string }) {
+export function TurnReason({ turn, task, cause }: { turn: ReasonedTurn; task?: Task; cause?: ErrorCause | null }) {
   const { t, i18n } = useTranslation("ui");
   const now = useNow();
   const words = turnSentence(turn, t, cause ? causeSentence(cause, t, now, i18n.language) : null);
   const actions = task ? turnActions(turn) : [];
   // The buttons stand on their own row under the sentence, so the sentence keeps its line height to its last line.
-  return <span data-turn-reason={turn.reason} data-turn-cause={turn.reason === "failed" && cause ? cause.cause : undefined} className={className}>
+  return <span data-turn-reason={turn.reason} data-turn-cause={turn.reason === "failed" && cause ? cause.cause : undefined}>
     {actions.length ? <><span className="block">{words}</span>
       {turn.reason === "failed" && cause && isUsageLimit(cause.cause) && <AutoResumeLine task={task!} />}
       <TurnActions actions={actions} task={task!} /></> : words}

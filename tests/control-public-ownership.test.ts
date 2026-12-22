@@ -6,7 +6,6 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { type TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import * as db from '@alpacawork/db';
@@ -89,7 +88,6 @@ const publicEntries = (subject: typeof db, root: string) => {
     dedicatedRead: () => subject.openControlDatabase(root, options, true).close(),
     dedicatedMaintenance: () => subject.openControlMaintenanceDatabase(root, options).close(),
     commonWrite: () => subject.openDatabase(file, 'control', options).$client.close(),
-    commonRead: () => subject.openDatabaseReadOnly(file, 'control', options).$client.close(),
     stoppedHistory: () => subject.inspectDatabaseHistory(file, 'control', options),
     commonMaintenance: () => subject.migrateExistingDatabase(file, 'control', options),
   };

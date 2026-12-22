@@ -109,25 +109,13 @@ export function EndWord({ end, chained, quiet }: { end: End; chained?: boolean; 
     <span className="inline-flex" style={{ color: tone }}><Icon name={END_ICON[end]} className="size-3.5" /></span>{word}</span>;
 }
 
-/** Skills and MCP, named: the mark, what they are, and their names. */
-export function Uses({ skills, mcp }: { skills: readonly string[]; mcp: readonly { name: string; calls: number }[] }) {
-  const { reader: t } = useFeedWords();
-  return <>{skills.length > 0 && <Use kind="skill" flow="hang" names={skills.join(t("turns.and"))} />}
-    {mcp.length > 0 && <Use kind="mcp" flow="hang" names={mcp.map(each => each.calls > 1 ? `${each.name} ×${each.calls}` : each.name).join(t("turns.and"))} />}</>;
-}
 /**
- * A skill or MCP where a record names it: its mark, what it is, then its names, or what is known in their place (`said`,
- * quieter than names), and `then` after a dot. Every record draws it so, by its room: `line` runs on in a line of words,
- * `hang` wraps its words beside the mark, `one` keeps one line and cuts it.
+ * A skill or MCP where a record names it: its mark, what it is, then its names, on one line, cut where it does not fit.
  */
-export function Use({ kind, names, said, then, flow, className = "" }: {
-  kind: "skill" | "mcp"; names?: string; said?: string; then?: string; flow: "line" | "hang" | "one"; className?: string;
-}) {
+export function Use({ kind, names, className = "" }: { kind: "skill" | "mcp"; names: string; className?: string }) {
   const { reader: t } = useFeedWords();
-  const words = <>{kind === "skill" ? t("turns.skills") : "MCP"} {names ? <span className="text-row-words">{names}</span> : said}{then && ` · ${then}`}</>;
-  if (flow === "line") return <span className={`text-soft ${className}`}><UseMark kind={kind} /> {words}</span>;
-  return <span className={`inline-flex min-w-0 gap-1 text-soft ${flow === "hang" ? "items-start" : "items-center"} ${className}`}>
-    <UseMark kind={kind} /><span className={`min-w-0 ${flow === "one" ? "cap-truncate" : ""}`}>{words}</span></span>;
+  return <span className={`inline-flex min-w-0 items-center gap-1 text-soft ${className}`}>
+    <UseMark kind={kind} /><span className="min-w-0 cap-truncate">{kind === "skill" ? t("turns.skills") : "MCP"} <span className="text-row-words">{names}</span></span></span>;
 }
 /** How a Run ended without a result, as its record says: who stopped it, or what went wrong. */
 export type Ending = NonNullable<TurnJob["ending"]>["outcome"];

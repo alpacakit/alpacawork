@@ -18,14 +18,6 @@ export function saveRunSkills(db: DatabaseSync, batch: readonly RunTallyObservat
     save.run(tally.v, tally.state, JSON.stringify(Object.keys(tally.skills).sort()), observedAt, runNumber(id), since);
 }
 
-export function observedSkillNames(db: DatabaseSync, project: string | null): string[] {
-  return db.prepare(`SELECT DISTINCT name.value AS skill FROM analysis_run_skills s
-    JOIN runs r ON r.id=s.run_id JOIN tasks t ON t.external_id=r.task_id
-    JOIN tasks p ON p.id=t.project_task_id, json_each(s.names) name
-    WHERE s.parser_version=? AND (? IS NULL OR p.external_id=?) ORDER BY skill`)
-    .all(TALLY_VERSION, project, project).map(row => String(row.skill));
-}
-
 export type SkillMatch = 'match' | 'miss' | 'pending' | 'unavailable';
 
 function readSkillEvidence(db: DatabaseSync, tasks: readonly string[], latest: number, since: number | null) {

@@ -1,10 +1,10 @@
 /** Agent replies stay independent of process outcome, including large output and termination. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { readRunFiles } from '@alpacawork/backend/test-dist/runs/view.js';
-import { alive, setup, until } from './runs-runtime.fixture.ts';
+import { setup, until } from './runs-runtime.fixture.ts';
 
 test('Runs that read more than 16 MiB of images end by their final event and keep their reply', async t => {
   const h = await setup(t, { parallel: 8 });

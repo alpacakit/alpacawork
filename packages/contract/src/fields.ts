@@ -8,7 +8,7 @@ import { TASK_KIND, TASK_STATE, TASK_BASE_STATES } from '@alpacawork/raw/task-en
 import { MAX_TASK_ID_LENGTH, TASK_SEGMENT, parseTaskId } from '@alpacawork/raw/task-id';
 import { MAX_QUOTE_LENGTH, taskLogSchema } from '@alpacawork/raw/task-log-schema';
 import {
-  BODY_MARK_PATTERN, DIGEST_PATTERN, ESTIMATE_MINUTES, MAX_CONTROL_BODY, MAX_DETAIL_LENGTH, MAX_INSTRUCTION_BYTES, MAX_TITLE_LENGTH,
+  BODY_MARK_PATTERN, DIGEST_PATTERN, ESTIMATE_MINUTES, MAX_DETAIL_LENGTH, MAX_INSTRUCTION_BYTES, MAX_TITLE_LENGTH,
   RUN_ID_PATTERN,
 } from '@alpacawork/raw/values';
 export { MAX_DETAIL_LENGTH } from '@alpacawork/raw/values';
@@ -67,8 +67,6 @@ export const reportTitleSchema = oneLine('Title');
 /** Why an urgent comment or report wakes its requester now: one line, as a report title is. */
 export const urgentReasonSchema = oneLine('Urgent reason');
 export const descriptionSchema = bounded(MAX_DETAIL_LENGTH, characters, 'characters', true);
-/** Bodies and instructions count UTF-8 bytes, as they are stored and delivered. A body may be empty. */
-export const bodySchema = bounded(MAX_CONTROL_BODY, bytes, 'UTF-8 bytes', false);
 export const instructionSchema = bounded(MAX_INSTRUCTION_BYTES, bytes, 'UTF-8 bytes', true);
 /** A person's words recorded by the coordinator, counted as Task titles are. */
 export const quoteTextSchema = bounded(MAX_QUOTE_LENGTH, characters, 'characters', true);

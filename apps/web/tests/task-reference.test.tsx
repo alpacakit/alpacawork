@@ -7,7 +7,6 @@ import { taskReferencesIn, textDocument } from '../src/features/coordinator/edit
 import { queryClient } from '../src/data/query-client';
 import { useConnection } from '../src/data/connection';
 import { resources, observeReadRefusals } from '../src/data/resources';
-import { readerTaskRow } from '../src/data/resources';
 import { dto, pointerCanHover, screenData, TestWorkspace, tree, viewsOf } from './fixtures';
 
 function SentMessage({ text }: { text: string }) {

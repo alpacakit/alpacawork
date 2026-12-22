@@ -1,8 +1,7 @@
 import { snapshotGroup } from '../../apps/backend/test-dist/release/recovery-data.js';
 /** A target executable for release boundary tests. Its database stands in for the separately tested SQL Owner. */
-import { appendFileSync, existsSync, readFileSync, readlinkSync, writeFileSync, writeSync, mkdirSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, readlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { createHash } from 'node:crypto';
 
 const [mode, workspace, receiptInput] = process.argv.slice(2);
 if(mode==='recovery-protocol'){console.log('1');process.exit(0);}

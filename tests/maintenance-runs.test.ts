@@ -1,11 +1,12 @@
 /** Real stopped maintenance over current synthetic data and copied packaged SQL. */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
-import { controlDatabasePath, databaseState, openDatabase, holdControlWriter, prepareControlConnection } from '@alpacawork/db';
+import { controlDatabasePath, openDatabase, holdControlWriter, prepareControlConnection } from '@alpacawork/db';
+import { databaseState } from './helpers/database-state.ts';
 import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 import { releaseFixture } from './helpers/release-fixture.ts';

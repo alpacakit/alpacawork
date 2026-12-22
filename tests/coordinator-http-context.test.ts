@@ -13,7 +13,7 @@ import { RunStore } from '@alpacawork/runs';
 import { taskHistoryWindowSchema } from '@alpacawork/contract/control';
 import { touch } from '@alpacawork/db';
 import { commandFetch } from './helpers/command-fetch.ts';
-import { messagePart, eventually, records, fixture, boundaryEvidence, assertQuestionContext } from './helpers/coordinator-http-fixture.ts';
+import { messagePart, eventually, fixture, boundaryEvidence, assertQuestionContext } from './helpers/coordinator-http-fixture.ts';
 
 test('a press goes as the words the screen showed, with its intent and versions as the screen operation; serve adds no words', async t => {
   const h = await fixture(t), conversationId = (await h.get()).id, id = crypto.randomUUID();

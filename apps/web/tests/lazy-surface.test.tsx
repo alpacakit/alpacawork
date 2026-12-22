@@ -168,7 +168,7 @@ describe("defineLazySurface", () => {
 
     // When the retry fails too (as with a cached failed shared chunk), offer Reload page instead.
     fireEvent.click(retryButton);
-    const reloadButton = await screen.findByRole("button", { name: "Reload page" });
+    await screen.findByRole("button", { name: "Reload page" });
     expect(screen.getByRole("alert").getAttribute("data-lazy-recovery")).toBe("reload");
     expect(load).toHaveBeenCalledTimes(2);
 

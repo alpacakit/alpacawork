@@ -7,13 +7,11 @@ import { receiverClock } from './helpers/receiver-clock.ts';
 import { currentTaskHash, currentTaskLog, initializeControlFixture } from './helpers/control-fixture.ts';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { ServerResponse, request as httpRequest, type ClientRequest } from 'node:http';
 import { Socket } from 'node:net';
-import { fileURLToPath } from 'node:url';
 import { constants, mkdirSync, mkdtempSync, realpathSync, rmSync, readFileSync, writeFileSync, openSync, closeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PROBLEM_CODE, Problem, tryLock, unlock } from '@alpacawork/core';
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
@@ -29,14 +27,12 @@ import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-route
 import { readControlTree } from './helpers/control-tree.ts';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { DatabaseWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
-import { readServerSettings, saveServerSettings } from '@alpacawork/backend/test-dist/server-settings.js';
-import { projectedIndexSchema, requestRejectionSchema, placeAgentReceiptSchema,
+import { readServerSettings } from '@alpacawork/backend/test-dist/server-settings.js';
+import { projectedIndexSchema, placeAgentReceiptSchema,
   taskPlacementResultSchema, taskReportResultSchema, taskProjectedViewSchema, taskWriteResultSchema,
   type TaskRowDTO } from '@alpacawork/contract/control';
 import { openIndexStream } from './index-stream.ts';
-import { configSetInput } from '@alpacawork/contract/config-yaml';
 import { DEFAULT_SCHEMA } from '@alpacawork/contract';
-import { parseInput } from '@alpacawork/core';
 import { cliRun } from './helpers/http-cli.ts';
 import { createFixtureRun } from './helpers/run-fixture.ts';
 import { reconcileLinks } from './return-handling.fixture.ts';
@@ -226,7 +222,7 @@ test('an unassigned Task refuses HTTP request without creating a Run', async t =
       instruction: 'Draft', opId: 'Q-unassigned', expectedTaskHash: h.child.hash,
       expectedPlacementRevision: 1 }) });
   assert.equal(response.status, 409);
-  assert.equal(requestRejectionSchema.parse(await response.json()).error.code, 'responsible_missing');
+  assert.equal((await response.json() as { error: { code: string } }).error.code, 'responsible_missing');
   const index = projectedIndexSchema.parse(await (await fetch(new URL('/api/workspace/live', h.server.url))).json());
   assert.deepEqual(index.runs, []);
   assert.deepEqual((await readControlTree(h.root)).requests, []);

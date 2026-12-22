@@ -1,6 +1,5 @@
 import { readConversationThroughOwner, SERVED } from './conversation-fixture';
 import { snapshotJson } from './conversation-fixture';
-import { setConversationState } from './conversation-fixture';
 /** Keyboard → actual reader send → rendered recovery toast, without replacing recovery rules. */
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';

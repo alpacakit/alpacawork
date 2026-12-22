@@ -118,7 +118,6 @@ const buildBusinessReasonOptions = () => [
   z.object({ kind: z.literal('database_startup_lock_must_regular_file_without_hard_links') }).strict(),
   z.object({ kind: z.literal('database_initialization_busy_retry_after_current_opener') }).strict(),
   z.object({ kind: z.literal('database_or_sidecar_linked_or_not_regular_file') }).strict(),
-  z.object({ kind: z.literal('database_could_not_read_existing_files_preserved') }).strict(),
   z.object({ kind: z.literal('attachment_publication_pending') }).strict(),
   z.object({ kind: z.literal('publication_pending') }).strict(),
   z.object({ kind: z.literal('publication_needs_review') }).strict(),
@@ -493,8 +492,3 @@ const buildBusinessReasonOptions = () => [
 let builtBusinessReasonOptions: ReturnType<typeof buildBusinessReasonOptions> | undefined;
 export const getBusinessReasonOptions = () => (builtBusinessReasonOptions ??= buildBusinessReasonOptions());
 
-export type BusinessReason = z.infer<ReturnType<typeof buildBusinessReasonOptions>[number]>;
-let builtBusinessReasonSchema: z.ZodType<BusinessReason> | undefined;
-export const businessReasonSchema: z.ZodType<BusinessReason> = z.lazy(
-  () => (builtBusinessReasonSchema ??= z.discriminatedUnion('kind', getBusinessReasonOptions())),
-);

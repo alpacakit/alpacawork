@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
 import { readDemandPending, requestRead } from '../src/data/read-demand';
-import { readQuery, readScope, cutReadScope, getReadProof, readAcquisition, acceptedGet, readGetTicket, beginReadReceipt } from '../src/data/read-model';
+import { readScope, cutReadScope, getReadProof, readAcquisition, acceptedGet, readGetTicket, beginReadReceipt } from '../src/data/read-model';
 import { resources, receiveFullIndex, fetchAcceptedResource, applyReadEvidence } from '../src/data/resources';
 import { dto, tree, indexOf, viewsOf } from './fixtures';
 const clients: QueryClient[]=[];

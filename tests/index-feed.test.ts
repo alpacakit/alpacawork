@@ -21,7 +21,8 @@ import { UNSAVED_SETTINGS } from '@alpacawork/backend/test-dist/receiver/person-
 import { readControlTree } from './helpers/control-tree.ts';
 import { readWorkspaceProjection } from './helpers/workspace-projection.ts';
 import { ControlStore, touch } from '@alpacawork/db';
-import { readControlSource, taskListView } from '@alpacawork/backend/test-dist/control/task-views.js';
+import { taskListView } from '@alpacawork/backend/test-dist/control/task-views.js';
+import { readControlSource } from './helpers/control-source.ts';
 import { openIndexStream } from './index-stream.ts';
 
 

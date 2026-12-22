@@ -68,7 +68,7 @@ for (const phone of [false, true]) test.describe(phone ? "phone" : "desktop", ()
     if (phone) {
       const grow = page.locator("[data-reader-grow]:visible");
       await grow.click();
-      await expect(grow).toHaveAttribute("aria-pressed", "true");
+      await expect(grow).toHaveAccessibleName("シートに戻す");
     }
     const link = page.getByText("Open preview", { exact: true }).first();
     if (!await link.isVisible()) await page.getByRole("button", { name: new RegExp(report) }).click();

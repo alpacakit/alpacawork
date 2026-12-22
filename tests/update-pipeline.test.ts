@@ -13,7 +13,7 @@ import { receiverClock } from './helpers/receiver-clock.ts';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID, createHash } from 'node:crypto';
-import { mkdtempSync, realpathSync, rmSync, writeFileSync, readFileSync, mkdirSync, renameSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -142,8 +142,7 @@ test('a failed catch-up preserves its published frame and current GETs fail unti
     tasks: [{ title: 'Other old' }] })).tasks[0];
   await read(h.app.url, 'workspace/live');
   const before = h.app.feed()!.current!;
-  const advance = DatabaseWorkspaceRecords.prototype.advance;
-  const fault = t.mock.method(DatabaseWorkspaceRecords.prototype, 'advance', function(this: DatabaseWorkspaceRecords, ...args: Parameters<typeof advance>) {
+  const fault = t.mock.method(DatabaseWorkspaceRecords.prototype, 'advance', function() {
     throw new Error('captured Task read failed');
   });
   assert.equal((await post(h.app.url, 'commands/task/update', { task: otherTask.id, title: 'Other changed', expectedTaskHash: otherTask.hash })).status, 200);
@@ -230,7 +229,7 @@ test('Q6: quiesce ends GET waiters, drains accepted reads, and late finish canno
 test('Q7: Push save fault cannot reject committed writes or block screen/SSE; next tick retries observation', async t => {
   const h = await fixture(t);
   let faults = 0;
-  const mocked = t.mock.method(PushStore.prototype as any, 'persist', async function(this: PushStore, ...args: any[]) { faults++; throw Error('push save fault'); });
+  const mocked = t.mock.method(PushStore.prototype as any, 'persist', async function() { faults++; throw Error('push save fault'); });
   const opId = randomUUID();
   // A person stops the Task they asked for: the home list's row, noticed as stopped.
   const input = { task: h.task.id, opId, state: 'stopped', title: 'Stop now', description: 'Check', expectedTaskHash: h.task.hash };

@@ -1,5 +1,4 @@
 import { useQueries } from "@tanstack/react-query";
-import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { parseReportDiff } from "@alpacawork/contract/report-diff";
 import { Button } from "@/components/ui/button";
@@ -123,10 +122,10 @@ function ViewedSoFar({ address, total }: { address: string; total: number }) {
 }
 
 /** A diff's git command: the versions it compares as its heading (`shown`, or the whole command), the command to copy. */
-function Command({ command, shown }: { command: string; shown?: string }) {
+function Command({ command }: { command: string }) {
   const { t } = useTranslation("reader");
   return <div className="flex items-start gap-1">
-    <code data-diff-range="" className={cn("min-w-0 flex-1 font-mono [overflow-wrap:anywhere]", shown ? "text-sm font-semibold" : "text-sm")}>{shown ?? command}</code>
+    <code data-diff-range="" className="min-w-0 flex-1 font-mono text-sm [overflow-wrap:anywhere]">{command}</code>
     <CopyButton clip={() => textClip(command)} label={t("diffCard.copyCommand")} words className="-my-1" />
   </div>;
 }

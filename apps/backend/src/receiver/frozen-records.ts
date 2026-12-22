@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { isRunEnded, type RunId } from '@alpacawork/contract';
+import { isRunEnded } from '@alpacawork/contract';
 import { isFinished } from '@alpacawork/contract/branch';
 import { openQuestions } from '@alpacawork/raw';
 import type { ResetPosition } from '@alpacawork/runs';

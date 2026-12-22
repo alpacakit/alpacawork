@@ -1,7 +1,6 @@
 import { readQuery, readIndex, evaluateRead, getReadProof, taskReadState, serverReadFacts, readEntry, readRefused } from './read-model';
 import { liveRead } from './resources';
 import { onlineManager, type QueryClient, type QueryKey } from '@tanstack/react-query';
-import type { ProjectedIndexDTO } from '@alpacawork/contract/control';
 
 import { validIntentConfirmation, type IntentConfirmation } from './write-intent';
 import { create } from "zustand";

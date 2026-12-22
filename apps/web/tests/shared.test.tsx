@@ -60,7 +60,7 @@ describe('durable share inbox receipts', () => {
   it('reading twice preserves words and bytes; acknowledgement cannot delete a later share', async () => {
     const { vi } = await import('vitest');
     const { takeShared, acknowledgeShared, useShared } = await import('@/features/coordinator/shared');
-    const { useConversation } = await import('@/features/coordinator/coordinator');
+    await import('@/features/coordinator/coordinator');
     const rows = new Map<string, Response>();
     let present = true;
     const manifest = (text: string) => new Response(snapshotJson({ at: Date.now(), title: '', text, url: '', files: [{ name: 'shared.txt', type: 'text/plain', size: 12 }] }));

@@ -1,7 +1,7 @@
 /** One replay loop for projection equivalence. Missing adapters are reported, never counted as verified behavior. */
 import assert from 'node:assert/strict';
 import type { AffectedSet, Facet, RecordsReader, ScreenAggregate, PublishedFrame } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
-import { recordReads, type RecordedRead } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
+import { recordReads, type RecordedRead } from '../recorded-reads.ts';
 
 export const operationKinds = ['create', 'title', 'values', 'state', 'question', 'answer', 'request', 'placement', 'dependency', 'move', 'lifecycle',
   'run-state', 'run-usage-session', 'joined-resumes', 'delivery', 'input-uncertain', 'files', 'config', 'person', 'read-failure', 'error-cause', 'schema', 'return', 'joined-delivery', 'delivery-uncertain', 'coordinator-join', 'coordinator-complete', 'wait-cycle'] as const;

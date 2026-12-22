@@ -5,7 +5,7 @@ import type { RunTransaction, StoredRequest } from '@alpacawork/runs';
 import type { RoutingWorkSet } from '../receiver/projection-contract.js';
 import { readRoutingTaskSteps } from './task-store.js';
 import type { RoutingTask } from './routing-facts.js';
-import { finishRoutingRead, type RoutingReadContext, type RoutingReadSteps } from './routing-read-work.js';
+import type { RoutingReadContext, RoutingReadSteps } from './routing-read-work.js';
 
 export type RoutingTasks = Pick<RoutingWorkSet, 'tasks'>;
 
@@ -17,22 +17,18 @@ export function routingTasks(db: DatabaseSync, work: RoutingTasks | string): Rou
 }
 
 /** No descendants: an unchanged child is context only when a selected seat sent it a Request. */
-export function routingContext(root: string, db: DatabaseSync, work: RoutingTasks, context?: RoutingReadContext): RoutingTask[] {
-  return finishRoutingRead(routingContextSteps(root, db, work, context));
-}
-export function* routingContextSteps(root: string, db: DatabaseSync, work: RoutingTasks, context?: RoutingReadContext): RoutingReadSteps<RoutingTask[]> {
+export function* routingContextSteps(db: DatabaseSync, work: RoutingTasks, context?: RoutingReadContext): RoutingReadSteps<RoutingTask[]> {
   if (!work.tasks.size) return [];
   const selected = JSON.stringify([...work.tasks].sort());
-  const loadEndpoints = () => liveEndpoints(db, root, [...work.tasks], false);
+  const loadEndpoints = () => liveEndpoints(db, [...work.tasks], false);
   const ids = context ? context.get(`routing_endpoints:${selected}`, loadEndpoints) : loadEndpoints();
   yield;
-  return yield* readRoutingTaskSteps(db, ids, [...work.tasks], root, context);
+  return yield* readRoutingTaskSteps(db, ids, [...work.tasks], context);
 }
 
 /** Incoming Requests and those sent by these seats, plus their ancestors' user resets for the automatic limit. */
-export function routingRequests(db: DatabaseSync, tx: Pick<RunTransaction, 'getRequests'>, work: RoutingTasks,
-  root = ''): StoredRequest[] {
-  const ids = liveRequestIds(db, root, [...work.tasks]);
+export function routingRequests(db: DatabaseSync, tx: Pick<RunTransaction, 'getRequests'>, work: RoutingTasks): StoredRequest[] {
+  const ids = liveRequestIds(db, [...work.tasks]);
   const requests = tx.getRequests(ids);
   return ids.map(id => requests.get(id)!);
 }

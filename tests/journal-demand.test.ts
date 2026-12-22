@@ -96,7 +96,7 @@ for (const mode of ['child', 'silent'] as const) test(`serve imports two real ma
   const watchPaths: string[] = [];
   const active = new Set<Pick<fs.FSWatcher, 'on' | 'close'>>();
   let injected = 0, callbacks = 0, registered = 0;
-  const native = (path: fs.PathLike, options?: fs.WatchOptions | string | ((...args: unknown[]) => void), listener?: (...args: unknown[]) => void) => {
+  const native = (path: fs.PathLike, options?: fs.WatchOptions | string | ((...args: unknown[]) => void)) => {
     assert.equal(typeof options === 'object' && options?.recursive, false, 'the real Owner requests directory-only native subscriptions');
     watchPaths.push(String(path));
     if (injected === 0 && (mode === 'child' && String(path).startsWith(h.root + '/'))) {
@@ -210,7 +210,7 @@ for (const fault of ['result', 'ack'] as const) test(`retained diagnostics wait 
   journal.append('completed',{outcome:{state:'failed',reason:'launch'},session:null,measuredUsage:null,exit:{code:1,signal:null},
     result: fault === 'ack' ? {state:'missing',digest:null,size:0} : {state:'present',digest:'0'.repeat(64),size:1}});
   const watch = fs.watch;
-  fs.watch = function(path,options,callback) { return watch.call(this,path,options,()=>{}); } as typeof fs.watch;
+  fs.watch = function(path,options) { return watch.call(this,path,options,()=>{}); } as typeof fs.watch;
   syncBuiltinESMExports();t.after(()=>{fs.watch=watch;syncBuiltinESMExports();});
   let count=0;const original=RunEventImporter.prototype.pass;
   t.mock.method(RunEventImporter.prototype,'pass',function(...args){count++;return original.apply(this,args);});

@@ -9,7 +9,7 @@ import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
-import { AGENTS_TEMPLATE } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { AGENTS_TEMPLATE } from './helpers/agents-template.ts';
 
 const human = { kind: 'human' } as const;
 async function taskHash(root: string, id: string) {

@@ -11,7 +11,7 @@ import { deliveryStateSchema, requestPurposeSchema } from '@alpacawork/contract/
 import { storedTaskLogSchema, TASK_VALUE_WRITE_KINDS } from '@alpacawork/raw/task-log-schema';
 import { ControlStore, taskHash, touch } from '@alpacawork/db';
 import { PROJECT_SUMMARY, type FieldValue } from '@alpacawork/contract';
-import { CONTROL_TASK_FORMAT, MAX_TASK_NUMBER, publicTaskId, validateControlMetadata, validateControlHead, validateAppendedLog, validateTaskSettings, userRequestedOf,
+import { CONTROL_TASK_FORMAT, publicTaskId, validateControlMetadata, validateControlHead, validateAppendedLog, validateTaskSettings, userRequestedOf,
   taskMetadata, validateAnalysisSubject, type ControlMetadata, type ControlTask, type ProjectSettings, type TaskKind, type TaskLog, type TaskValues } from '@alpacawork/raw';
 import { readTaskFields, valuesWriteTime, writeKnownTaskValues, type TaskFields } from './task-values-store.js';
 import type { BranchTask } from '@alpacawork/contract/branch';
@@ -19,7 +19,7 @@ import type { TaskWriter } from './task-transition.js';
 import type { RoutingTask } from './routing-facts.js';
 import { linkRecord } from '../coordinator/message-tasks.js';
 import { awaitsClosure } from './return-rules.js';
-import { finishRoutingRead, type RoutingReadContext, type RoutingReadSteps } from './routing-read-work.js';
+import type { RoutingReadContext, RoutingReadSteps } from './routing-read-work.js';
 import { controlReadContext, type ControlReadContext } from './read-context.js';
 
 export type ControlSnapshot<Values extends TaskValues | undefined = TaskValues> = {
@@ -215,18 +215,17 @@ function decodeTaskMetadata(row: Record<string, unknown>, log: TaskLog[]): Omit<
     settings: validateTaskSettings(meta.kind, row.settings === null ? null : JSON.parse(String(row.settings))),
     hash: taskHash(uuid, revision) };
 }
-/** Only routing-relevant history and fixed return causes cross this read boundary; documents and values do not. */
-export function readRoutingTasks(db: DatabaseSync, ids: readonly string[], seats: readonly string[], root: string, context?: RoutingReadContext): RoutingTask[] {
-  return finishRoutingRead(readRoutingTaskSteps(db, ids, seats, root, context));
-}
-/** The caller owns one SQLite read point across every checkpoint; no business decision crosses that boundary. */
-export function* readRoutingTaskSteps(db: DatabaseSync, ids: readonly string[], seats: readonly string[], root: string, context: RoutingReadContext | undefined = controlReadContext(db)): RoutingReadSteps<RoutingTask[]> {
+/**
+ * Only routing-relevant history and fixed return causes cross this read boundary; documents and values do not.
+ * The caller owns one SQLite read point across every checkpoint; no business decision crosses that boundary.
+ */
+export function* readRoutingTaskSteps(db: DatabaseSync, ids: readonly string[], seats: readonly string[], context: RoutingReadContext | undefined = controlReadContext(db)): RoutingReadSteps<RoutingTask[]> {
   if (!ids.length) return [];
   const metadata = readTaskMetadataRows(db, ids, context);
   const rows = [...metadata.values()].sort((a, b) => Number(a.number) - Number(b.number));
   yield;
   const history = new Set(seats);
-  const pendingIds = liveRequestIds(db, root, seats);
+  const pendingIds = liveRequestIds(db, seats);
   const pending = db.prepare(`SELECT q.task_id,q.purpose,q.delivery_state FROM requests q
     WHERE q.id IN (SELECT value FROM json_each(?))
       AND NOT EXISTS (SELECT 1 FROM returns closed WHERE closed.request_id=q.id)`).all(JSON.stringify(pendingIds));
@@ -237,7 +236,7 @@ export function* readRoutingTaskSteps(db: DatabaseSync, ids: readonly string[], 
     yield;
   }
   const questionOrigins = db.prepare(`SELECT DISTINCT t.external_id FROM task_log l JOIN tasks t ON t.id=l.task_id
-    WHERE l.id IN (SELECT value FROM json_each(?))`).all(JSON.stringify([...returnCauseIds(db, root, seats, true)]));
+    WHERE l.id IN (SELECT value FROM json_each(?))`).all(JSON.stringify([...returnCauseIds(db, seats, true)]));
   yield;
   for (const row of questionOrigins) { history.add(String(row.external_id)); yield; }
   // Question applicability reads historical lifecycle only at its origin and containing project.
@@ -344,7 +343,7 @@ export class TaskRepository {
     return this.snapshot(undefined, this.relatedIds([id, ...extra]));
   }
   relatedIds(taskIds: readonly string[]): string[] {
-    return liveEndpoints(this.connection, this.root, taskIds, true);
+    return liveEndpoints(this.connection, taskIds, true);
   }
   /** The seed Tasks and all of their ancestors (terminated by UNION, without cutting by depth). */
   ancestorIds(seeds: readonly string[]): string[] {

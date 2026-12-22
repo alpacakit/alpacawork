@@ -3,8 +3,6 @@ import { startPackagedServer } from './packaged-server.ts';
 /** One isolated round, built backend/browser only, common synthetic perf copy. */
 import { chromium } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
-import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 const { values } = parseArgs({ options: { release: { type: 'string' }, root: { type: 'string' }, out: { type: 'string' } } });
 if (!values.release || !values.root || !values.out) throw Error('release/root/out required');

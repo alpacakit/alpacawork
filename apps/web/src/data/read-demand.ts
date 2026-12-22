@@ -25,7 +25,6 @@ const stateFor = (query: Query) => {
   return state;
 };
 const fullReadPending = (state: NeedState) => Math.max(state.fullThrough, state.projected?.through ?? 0) > state.served;
-export const readDemandStamp = (query: Query) => stateFor(query).requested;
 export const readDemandPending = (query: Query) => stateFor(query).requested > stateFor(query).served;
 /** A missing older page owes acquisition without making the already acquired head out of date. */
 export const readFreshnessPending = (query: Query) => {

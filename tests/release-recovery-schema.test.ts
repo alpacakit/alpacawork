@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, lstatSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, lstatSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { ControlStore, fileHash } from '@alpacawork/db';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
-import { snapshotGroup, readGroup } from '@alpacawork/backend/test-dist/release/recovery-data.js';
+import { snapshotGroup } from '@alpacawork/backend/test-dist/release/recovery-data.js';
 import { saveJournal, loadJournal, assertServeAdmission } from '@alpacawork/backend/test-dist/release/journal.js';
 import { point } from '@alpacawork/backend/test-dist/release/layout.js';
 import { setup } from './helpers/release-recovery-fixture.ts';
@@ -39,14 +39,14 @@ test('snapshot manifest indexes operations without duplicating their large froze
 
 test('a target without the recovery gate protocol cannot reopen a general restore', { skip: process.platform !== 'linux' && 'maintenance runs from a linux-x64-glibc fixture image (Koffi native)' }, async t=>{
  const h=await setup(t,'ungated');
- const before=fileHash(join(h.workspace,'.alpacawork/alpacawork.sqlite')),failed=await h.exec([],{cli:true});
+ const before=fileHash(join(h.workspace,'.alpacawork/alpacawork.sqlite')),failed=await h.exec({cli:true});
  assert.notEqual(failed.code,0);assert.match(failed.stderr,/no restore gate protocol/);assert.equal(loadJournal(h.place)!.phase,'committed');
  assert.equal(fileHash(join(h.workspace,'.alpacawork/alpacawork.sqlite')),before);
 });
 
 test('unprovable failed-side sequence stops before replacing any database', { skip: process.platform !== 'linux' && 'maintenance runs from a linux-x64-glibc fixture image (Koffi native)' }, async t=>{
  const h=await setup(t),db=new DatabaseSync(join(h.workspace,'.alpacawork/alpacawork.sqlite'));db.exec('DROP TABLE task_sequence');db.close();
- const failed=await h.exec([],{cli:true});assert.notEqual(failed.code,0);assert.match(failed.stderr,/snapshot failed/);
+ const failed=await h.exec({cli:true});assert.notEqual(failed.code,0);assert.match(failed.stderr,/snapshot failed/);
  const j=loadJournal(h.place)!;assert.equal(j.phase,'recovery_stopped');assert.deepEqual(j.recovery!.replaced,[]);assert.throws(()=>assertServeAdmission(h.workspace),/incomplete/);
 });
 
@@ -56,7 +56,7 @@ test('real Drizzle partial commit uses the candidate reader while current still 
  const migration=spawnSync(process.execPath,[join(h.images.b,'apps/backend/dist/maintenance.js'),'migrate',h.workspace],{env:h.env,encoding:'utf8',timeout:15_000});assert.notEqual(migration.status,0);assert.match(migration.stderr,/CHECK constraint failed/);
  const committed=new DatabaseSync(join(h.workspace,'.alpacawork/alpacawork.sqlite'),{readOnly:true});try{assert.equal(committed.prepare('SELECT x FROM failed_partial_schema').get()!.x,'committed');}finally{committed.close();}
  const oldReader=spawnSync(process.execPath,[join(h.images.a,'apps/backend/dist/maintenance.js'),'inspect',h.workspace],{env:h.env,encoding:'utf8',timeout:15_000});assert.notEqual(oldReader.status,0);
- const restored=await h.exec([],{cli:true});assert.equal(restored.code,0,restored.stderr);
+ const restored=await h.exec({cli:true});assert.equal(restored.code,0,restored.stderr);
  const journal=loadJournal(h.place)!;assert.equal(journal.recovery!.source,h.images.a);assert.equal(journal.recovery!.reader,h.images.b);
  const read=new DatabaseSync(join(h.workspace,'.alpacawork/alpacawork.sqlite'),{readOnly:true});try{assert.equal(read.prepare("SELECT count(*) n FROM sqlite_schema WHERE name='failed_partial_schema'").get()!.n,0);}finally{read.close();}
  const host=new DatabaseSync(join(h.workspace,'.alpacawork/host.sqlite'),{readOnly:true});try{assert.equal(host.prepare("SELECT count(*) n FROM sqlite_schema WHERE name='rolled_back_host'").get()!.n,0);}finally{host.close();}
@@ -71,6 +71,6 @@ test('real Drizzle partial commit uses the candidate reader while current still 
 test('a protocol 1 maintenance target is rejected before replacing any database', { skip: process.platform !== 'linux' && 'maintenance runs from a linux-x64-glibc fixture image (Koffi native)' }, async t=>{
  const h=await setup(t,'protocol1');
  const before=fileHash(join(h.workspace,'.alpacawork/alpacawork.sqlite'));
- const refused=await h.exec([],{cli:true});assert.notEqual(refused.code,0);assert.match(refused.stderr,/no restore gate protocol/);
+ const refused=await h.exec({cli:true});assert.notEqual(refused.code,0);assert.match(refused.stderr,/no restore gate protocol/);
  assert.equal(fileHash(join(h.workspace,'.alpacawork/alpacawork.sqlite')),before);assert.equal(loadJournal(h.place)!.phase,'committed');
 });

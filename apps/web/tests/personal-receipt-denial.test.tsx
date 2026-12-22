@@ -12,7 +12,7 @@ test('late first notice-save receipt must not undo a later HTTP403 on that same 
  const store=createNoticeStore();store.getState().bind(index.root);
  let release!:(r:Response)=>void, started=false, deny=false;
  const post=new Promise<Response>(r=>release=r);
- vi.spyOn(globalThis,'fetch').mockImplementation(async(url,init)=>{
+ vi.spyOn(globalThis,'fetch').mockImplementation(async(_url,init)=>{
   if(init?.method==='POST'){started=true;return post;}
   return new Response(JSON.stringify(deny?{error:{code:'forbidden',retry:'fix',message:'permission revoked'}}:{state:null,revision:null,initialBaselines:{}}),{status:deny?403:200});
  });

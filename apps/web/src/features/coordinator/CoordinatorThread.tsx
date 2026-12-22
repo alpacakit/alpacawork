@@ -312,7 +312,6 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
   // even when this memo's conversation inputs are otherwise unchanged.
   turns: CoordinatorTurn[]; retry: (turn: CoordinatorTurn) => void; skills?: readonly { name: string }[]; clock?: string; empty: boolean;
 }) {
-  const { t, i18n } = useTranslation("ui");
   const viewer = useImageViewer();
   // Each fact the thread draws from, by itself: the usage figure changes none of them.
   const served = useConversation(useShallow(state => ({ id: state.conversation?.id, earlier: state.conversation?.earlier, resets: state.conversation?.resets })));

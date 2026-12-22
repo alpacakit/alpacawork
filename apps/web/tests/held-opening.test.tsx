@@ -7,17 +7,15 @@ import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { i18n, startI18n } from '@alpacawork/i18n';
 import { userTurn } from '@alpacawork/contract';
 import type { ControlTreeDTO } from '@alpacawork/contract/control';
-import type { CoordinatorMessageInput } from '@alpacawork/contract/coordinator';
 import type { CoordinatorConversation } from '../src/data/coordinator';
 import { queryClient } from '../src/data/query-client';
 import { Reader } from '../src/features/reader/Reader';
 import { CoordinatorInput } from '../src/features/coordinator/CoordinatorInput';
-import { useConversation } from '../src/features/coordinator/coordinator';
 import { useReaderSend } from '../src/features/coordinator/reader-send';
 import { useSitting } from '../src/features/reader/next-question';
 import { openInput } from '../src/state/open-input';
 import { useViewStore } from '../src/state/view-store';
-import { headOf, TestWorkspace, at, homeFixture, screenData, tree, viewsOf, recordHistory } from './fixtures';
+import { headOf, TestWorkspace, homeFixture, screenData, tree, viewsOf, recordHistory } from './fixtures';
 import { problemResponse } from './problem';
 
 /**

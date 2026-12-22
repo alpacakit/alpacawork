@@ -79,7 +79,7 @@ export const sdkRunStates = ['queued', 'running', 'succeeded', 'failed', 'stoppe
 const sdkRunState = namedSchema('RunState', z.enum(sdkRunStates)
   .describe('Current lifecycle state of a run ("cancelled" is reported as "stopped").'), 'output');
 export const runReplyStatuses = runResultStateSchema.options;
-const runReplyStatus = namedSchema('RunReplyStatus', z.enum(runReplyStatuses)
+namedSchema('RunReplyStatus', z.enum(runReplyStatuses)
   .describe('Reason why a run reply is present or null.'), 'output');
 const runAutomation = namedSchema('RunAutomation', z.strictObject({
   automationId: automationIdSchema.nullable().describe('ID of the automation that started this run, or null for an unsaved preview.'),
@@ -533,7 +533,6 @@ const sdkTaskDetail = namedSchema('TaskDetail', sdkTaskSummary.extend({
   records: z.array(automationTaskRecordSchema).max(50).describe('Up to 50 most recent history records on the task, newest first.'),
   skills: taskSkillsSchema.nullable().describe('Observed skills on runs of the task, or null if no runs have been tallied yet.'),
 }).describe('Full task details returned by tasks.get and tasks.wait.'), 'output');
-export type SdkWaitingFor = z.infer<typeof waitingFor>;
 export type SdkRun = z.infer<typeof sdkRun>;
 export type SdkRunDetail = z.infer<typeof sdkRunDetail>;
 export type SdkTask = z.infer<typeof sdkTaskSummary>;
@@ -1237,7 +1236,6 @@ export const automationVersionsResultSchema = z.strictObject({ versions: z.array
   automationVersionSchema.pick({ digest: true, savedAt: true, savedBy: true }).extend({ number: positive, timeoutMinutes: positive }),
 ) });
 export type AutomationVersion = z.infer<typeof automationVersionSchema>;
-export type AutomationProgramFacts = z.infer<typeof automationProgramFactsSchema>;
 
 export function isAutomationDeclarationPath(path: string): boolean {
   return AUTOMATION_DECLARATION_PATHS.some(declaration => declaration === path);

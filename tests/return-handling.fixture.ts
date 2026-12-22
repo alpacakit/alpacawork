@@ -1,4 +1,3 @@
-import { decideValues, seedValues } from './helpers/task-values.ts';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { stringify } from 'yaml';
 import assert from 'node:assert/strict';
@@ -16,7 +15,7 @@ import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placeme
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
-import { reconcileStateLinks } from '@alpacawork/backend/test-dist/control/task-reports.js';
+import { reconcileStateLinks } from './helpers/state-links.ts';
 
 /** The owner Runs' starts and ends in `project`, applied in one write as a ReturnRouter pass applies them first. */
 export function reconcileLinks(root: string, project: string) {

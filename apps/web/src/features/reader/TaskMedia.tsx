@@ -319,13 +319,13 @@ export function MediaThumb({ name, src, className, badge }: { name: string; src:
 }
 
 /** The small overlay opens a video in the common slider without taking over playback controls. */
-export function ExpandVideo({ onClick, className, buttonRef, triggerProps }: {
-  onClick: () => void; className?: string; buttonRef?: Ref<HTMLButtonElement>; triggerProps?: Record<string, string | undefined>;
+export function ExpandVideo({ onClick, buttonRef, triggerProps }: {
+  onClick: () => void; buttonRef?: Ref<HTMLButtonElement>; triggerProps?: Record<string, string | undefined>;
 }) {
   const { t } = useTranslation("reader");
   const label = t("imageSlider.expandVideo");
   return <button ref={buttonRef} type="button" aria-label={label} title={label} onClick={onClick} {...triggerProps}
-    className={cn("absolute right-2 top-2 z-10 grid size-7 place-items-center rounded-full border border-white/30 bg-scrim/55 text-white narrow:size-11", className)}>
+    className="absolute right-2 top-2 z-10 grid size-7 place-items-center rounded-full border border-white/30 bg-scrim/55 text-white narrow:size-11">
     <Icon name="expand" className="size-4" />
   </button>;
 }

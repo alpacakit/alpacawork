@@ -73,7 +73,7 @@ export async function setup(t:TestContext,future:boolean|'ungated'|'protocol1'=f
  await registerInstallation({cwd:base,env,explicit:workspace},releases);
  await recordInstallationService(releases,workspace,await inspectInstallationService(releases,workspace,env,place.service),env);
  const serviceModule=resolve('tests/fixtures/recovery-service.mjs');
- const exec=async(args:string[],options:{kill?:string;cli?:boolean;diagnostic?:string;backup?:string}={})=>{
+ const exec=async(options:{kill?:string;cli?:boolean;diagnostic?:string;backup?:string}={})=>{
   let script=join(base,'driver.mjs');
   if(!existsSync(script))writeFileSync(script,`import {recoverBackup}from ${JSON.stringify(new URL('../../apps/backend/test-dist/release/switch.js',import.meta.url).href)};import{holdReleases}from ${JSON.stringify(new URL('../../apps/backend/test-dist/release/layout.js',import.meta.url).href)};import{readFileSync}from'node:fs';const p=JSON.parse(readFileSync(${JSON.stringify(join(base,'service.json'))},'utf8'));p.say=()=>{};const close=holdReleases(p.releases);try{console.log(JSON.stringify(await recoverBackup(p,process.argv[2],(phase)=>{if(phase===process.env.KILL_PHASE)process.kill(process.pid,'SIGKILL');})));}finally{close();}`);
   const started=performance.now(),startedAt=new Date().toISOString();

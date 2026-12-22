@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Locator } from '@playwright/test';
 import { test, expect, open, readOnlyTest, settleMotion } from './fixtures.ts';
 import { seedInstruction } from './fixture/instruction.ts';
 import { questionRow } from './fixture/list-rows.ts';
@@ -24,7 +24,7 @@ const parts = (row: Locator) => row.evaluate(item => {
  * fault: an instruction opening once took its head's line away at once, and its body reached its own copy only after who it was
  * between).
  */
-const frames = (page: Page, row: Locator) => row.evaluate(item => new Promise<{ heights: number[]; said: boolean[] }>(done => {
+const frames = (row: Locator) => row.evaluate(item => new Promise<{ heights: number[]; said: boolean[] }>(done => {
   const said = () => {
     const line = item.querySelector('[data-row-words]');
     if (line && line.getBoundingClientRect().height >= 1) return true;
@@ -68,12 +68,12 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
       const row = reader.locator(`li[data-report-key="${key}"]`);
       await row.scrollIntoViewIfNeeded(); await settleMotion(page);
       const closed = await parts(row);
-      const opening = await frames(page, row); await settleMotion(page);
+      const opening = await frames(row); await settleMotion(page);
       await expect(head(row)).toHaveAttribute('aria-expanded', 'true');
       // The instruction's head has handed its words to the body; the report's keeps them.
       await expect(row.locator('[data-row-words]')).toHaveCount(handed ? 0 : 1);
       expect(await parts(row)).toEqual(closed);
-      const closing = await frames(page, row); await settleMotion(page);
+      const closing = await frames(row); await settleMotion(page);
       expect(await parts(row)).toEqual(closed);
       expect(against(opening.heights, true)).toBeLessThanOrEqual(0.5);
       expect(against(closing.heights, false)).toBeLessThanOrEqual(0.5);

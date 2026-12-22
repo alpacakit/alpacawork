@@ -15,10 +15,6 @@
   },
   "draft": {
     "checking": "確認中…",
-    "closeKeep": "下書きを残して閉じる",
-    "discard": "下書きを破棄",
-    "discardConfirm": "この下書きを破棄しますか？元には戻せません。",
-    "reviewLatest": "最新の版を確認して編集を続ける",
     "saving": "保存中…",
     "storageUnavailable": "下書きを保存できないため、二重に送らないよう送信を止めています。この画面を閉じずに入力をコピーしてください。"
   },

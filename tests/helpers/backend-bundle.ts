@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { pathToFileURL } from 'node:url';
 export function backendBundleWith(root: string, marker: string): string {
   const directory=join(root,'apps/backend/dist');
   const matches=readdirSync(directory,{recursive:true,encoding:'utf8'}).filter(name=>name.endsWith('.js'))
