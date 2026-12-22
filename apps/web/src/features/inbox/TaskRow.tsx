@@ -42,14 +42,12 @@ export const TaskRow = memo(function TaskRow({
   row,
   dated,
   section,
-  compactSpeed,
   search,
 }: {
   task: Task;
   row: HomeRow | null;
   dated: boolean;
   section: TaskSection | undefined;
-  compactSpeed: boolean;
   search?: RowSearch;
 }) {
   const { t } = useTranslation(["ui", "people"]);
@@ -142,9 +140,9 @@ export const TaskRow = memo(function TaskRow({
           <StatusNotes task={task} />
           <MadeByMark task={task} />
           {section === "doing" && (
-            <span className="relative z-1 ms-auto flex flex-none items-baseline gap-x-(--inbox-sp-2)">
+            <span className="relative z-1 ms-auto flex min-w-0 shrink items-baseline gap-x-(--inbox-sp-2)">
               <RunningRuns task={task} />
-              <RowTokenSpeed task={task} inline={compactSpeed} />
+              <RowTokenSpeed task={task} />
             </span>
           )}
         </div>

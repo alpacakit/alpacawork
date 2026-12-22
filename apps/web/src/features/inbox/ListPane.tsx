@@ -30,7 +30,7 @@ export const ListPane = memo(function ListPane({ ready, overlaid = false, altern
   else if (place === "search" && face === "use") return <div data-inbox-pane data-inbox-list data-inbox-controls
     data-width-tier={widthTier} className="flex min-h-0 flex-1 flex-col">
     <ListScroll overlaid={overlaid} fade={fade} data-inbox-list-scroll className={overlaid ? undefined : "pb-(--inbox-sp-4)"}>
-      <SearchResults widthTier={widthTier} />
+      <SearchResults />
     </ListScroll>
   </div>;
   else if (place === "no-projects" || place === "welcome") content = <ListScroll overlaid={overlaid} fade={fade} data-inbox-list-scroll

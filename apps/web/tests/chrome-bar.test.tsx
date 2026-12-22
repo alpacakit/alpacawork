@@ -31,7 +31,7 @@ test("Mark all read on search results marks only the tasks it shows read", async
   useReadStore.setState({ confirm });
   seedSearch(value.root, "x", ["T2"]);
   useViewStore.setState({ query: "x" });
-  render(<TestWorkspace data={data}><SearchResults widthTier="wide" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><SearchResults /></TestWorkspace>);
   fireEvent.click(screen.getByRole("button", { name: i18n.t("chrome:gathered.markAllRead") }));
   await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
   expect((confirm.mock.calls[0] as unknown as [{ id: string }[]])[0].map((task) => task.id)).toEqual(["T2"]);
@@ -42,7 +42,7 @@ test("a failed search refresh retains its rows and offers a retry", async () => 
   seedSearch(value.root, "x", ["T1"]);
   useViewStore.setState({ query: "x" });
   const fetcher = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
-  render(<TestWorkspace data={screenData(value)}><SearchResults widthTier="wide" /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(value)}><SearchResults /></TestWorkspace>);
   await act(async () => {
     await queryClient.invalidateQueries({ queryKey: resources.taskSearch(value.root, "x", null).queryKey });
   });
@@ -60,7 +60,7 @@ test("no match is said once: the results head is left only for the project the s
   seedSearch(value.root, "x", []);
   queryClient.setQueryData(resources.taskSearch(value.root, "x", "P100").queryKey, { pages: [searchAnswer()], pageParams: [null] });
   useViewStore.setState({ query: "x" });
-  render(<TestWorkspace data={screenData(value)}><SearchResults widthTier="wide" /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(value)}><SearchResults /></TestWorkspace>);
   expect(screen.getByText(i18n.t("chrome:search.empty"))).toBeTruthy();
   expect(document.querySelector("[data-results-head]")).toBeNull();
   act(() => useViewStore.setState({ project: "P100" }));
@@ -72,7 +72,7 @@ test("a result opens its detail while its condition and neighboring rows stay", 
   const value = tree({ tasks: [waiting("T1"), waiting("T2")] });
   seedSearch(value.root, "x", ["T1", "T2"]);
   useViewStore.setState({ query: "x" });
-  render(<TestWorkspace data={screenData(value)}><SearchResults widthTier="wide" /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(value)}><SearchResults /></TestWorkspace>);
   const first = document.querySelector<HTMLElement>(`[data-result="T1"]`)!;
   fireEvent.click(first);
   expect(useViewStore.getState()).toMatchObject({ query: "x", selected: "T1", reader: { open: true } });
@@ -87,7 +87,7 @@ test.each([false, true])("result arrows follow adjacent rows and leave boundarie
   const value = tree({ tasks: [waiting("T1"), waiting("T2"), waiting("T3")] });
   seedSearch(value.root, "x", ["T3", "T1", "T2"]);
   useViewStore.setState({ query: "x" });
-  render(<TestWorkspace data={screenData(value)}><SearchResults widthTier="wide" /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(value)}><SearchResults /></TestWorkspace>);
   const rows = [...document.querySelectorAll<HTMLElement>("[data-result]")];
   expect(rows.map(row => row.dataset.result)).toEqual(["T3", "T1", "T2"]);
   if (readerOpen) fireEvent.click(rows[0]!);
@@ -292,7 +292,7 @@ test("a search result says its state in the words the list says, and marks an un
   useViewStore.setState({ query: "x" });
   const data = screenData(value);
   data.readIds = new Set(["T3"]);
-  render(<TestWorkspace data={data}><SearchResults widthTier="wide" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><SearchResults /></TestWorkspace>);
   const word = (id: string) => document.querySelector<HTMLElement>(`[data-row="${id}"] [data-inbox-status-word]`)!;
   expect(word("T2").textContent).toBe(i18n.t("ui:turn.question"));
   expect(word("T2").className).toContain("text-turn");
