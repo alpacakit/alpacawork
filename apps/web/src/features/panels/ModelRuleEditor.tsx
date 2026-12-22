@@ -8,6 +8,7 @@ import { useWorkspaceInfo } from '@/data/queries';
 import { Button } from '@/components/ui/button';
 import { DisclosureSummary } from '@/components/ui/caret';
 import { DisclosureChevron } from '@/components/ui/disclosure';
+import { FieldHint } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
 import { Message } from '@/components/ui/message';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -198,7 +199,7 @@ function Exclusions({ row, agents, change }: { row: OrderDraft; agents: AgentDra
   return <div role="group" aria-labelledby={id} className="grid gap-2 border-t border-line pt-3">
     <div>
       <h4 id={id} className="text-base font-normal">{t('models.exclude')}</h4>
-      <p className="text-sm text-muted">{t('models.excludeHint')}</p>
+      <FieldHint className="mt-type-close">{t('models.excludeHint')}</FieldHint>
     </div>
     {!!row.order.exclude.length && <ul className="list-none divide-y divide-line p-0">
       {row.order.exclude.map((rule, index) => {
