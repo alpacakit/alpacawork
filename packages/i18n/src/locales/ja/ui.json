@@ -26,13 +26,13 @@
       "edited": "<open>{{id}}</open> を更新しました",
       "notBadge": "（選択中の {{id}} とは別の自動化です）"
     },
+    "checkingSetup": "確認中",
     "clear": "会話を消去",
     "clearAbout": "メッセージとメモを削除します。元に戻せません",
     "clearConfirm": "もう一度押して消去",
     "clearFailed": "会話を削除できませんでした。",
     "clearingHint": "会話を削除中",
     "clearUnknown": "会話を削除できたか確認できません。",
-    "complete": "このタスクを完了にする",
     "completeHint": "{{id}}を完了にします",
     "conflict": "同じIDで別の内容が届いています",
     "context": {
@@ -46,7 +46,7 @@
     "coordinatorAiChanged": "コーディネーター AI が変更されたため、送信を中止しました。スキルを確認して再送信してください",
     "copyAnswer": "返答をコピー",
     "deliveryRefused": "エージェントが受け取れなかったため、列で待っています。",
-    "done": "完了",
+    "done": "タスクを完了",
     "draft": "下書き",
     "earlierCount_other": "以前のメッセージ {{count}}件",
     "earlierFailed": "読めませんでした。",
@@ -151,6 +151,7 @@
     "returnFromReply": "{{time}} の発言へ戻る",
     "seconds_other": "{{count}}秒",
     "send": "送信",
+    "sendAnswer": "回答を送信",
     "sendFailed": "送れませんでした。もう一度お試しください。",
     "sendNow": "今すぐ送信",
     "sendNowFailed": "送信できませんでした。列で待っています。",
@@ -402,7 +403,7 @@
       "depth": "依頼が深さの上限に達しました。結果を確認し、必要なら新しい指示を送ってください",
       "failed": "エージェントの実行がエラーで停止したか、報告せずに終了しました。続行するか中止するかを選択してください",
       "limit_other": "自動実行の上限に達したため停止しました（{{count}} 件）",
-      "noProfile": "エージェントの起動設定がありません。設定を確認して指示を送ってください",
+      "noProfile": "担当の起動設定がありません",
       "notResumable": "エージェントの前の会話は続けられません。新しい会話への指示を送ってください",
       "refused": "続きの依頼が受け付けられませんでした。理由を確認して新しい指示を送ってください",
       "responsibleUnavailable": "責任者への依頼を始められません。責任者の有無と起動設定を確かめて、指示を送り直してください",
@@ -410,7 +411,8 @@
     },
     "retry": "同じ AI で続行",
     "stop": "中止",
-    "switch": "別の AI で続行"
+    "switch": "別の AI で続行",
+    "taskSettings": "担当の AI 設定"
   },
   "undo": {
     "offer": {

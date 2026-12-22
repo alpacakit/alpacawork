@@ -19,7 +19,7 @@ const sheet = (names: string[], path = "") => {
 
 test("task folder files count towards the folder chip; only work/ files are listed apart", () => {
   sheet(["shots/demo.webm", "work/log.txt", "report.md", "memo.txt"]);
-  expect(document.querySelector('[data-files-chip=""]')?.textContent).toMatch(/^Task files\s*3$/);
+  expect(document.querySelector('[data-files-folders] [data-seg=""]')?.textContent).toMatch(/^Task files\s*3$/);
   expect(document.querySelector("[data-files-disclosure]")).toBeNull();
   // Every file outside work/ is shown in task files; work/ files stay under Work files.
   const rows = [...document.querySelectorAll("[data-file-row]")].map(row => row.getAttribute("data-file-row"));
@@ -33,8 +33,8 @@ test("task folder files count towards the folder chip; only work/ files are list
 
 test("work files alone open straight onto them without an empty screen; no file says so", () => {
   sheet(["work/log.txt"]);
-  expect(document.querySelector('[data-files-chip=""]')).toBeNull();
-  expect(screen.getByRole("button", { name: /^Work files\s*1$/ }).getAttribute("aria-pressed")).toBe("true");
+  expect(document.querySelector('[data-files-folders] [data-seg=""]')).toBeNull();
+  expect(screen.getByRole("button", { name: /^Work files\s*1$/ }).getAttribute("aria-current")).toBe("true");
   expect([...document.querySelectorAll("[data-file-row]")].map(row => row.getAttribute("data-file-row"))).toEqual(["work/log.txt"]);
   cleanup();
   sheet([]);

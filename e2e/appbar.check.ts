@@ -47,7 +47,7 @@ const headerProblems = (target: Page, selector = "[data-inbox-left-head]") => ta
   return problems;
 });
 
-test("the search shortcut focuses an existing query without clearing its results", async ({ page, runtime }) => {
+test("the search shortcut and pinned rail refocus an existing query without clearing its results", async ({ page, runtime }) => {
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(`${runtime.origin}/?q=${encodeURIComponent("Invoice")}`);
@@ -61,6 +61,23 @@ test("the search shortcut focuses an existing query without clearing its results
     await expect(search).toHaveValue("Invoice");
     await expect(page.locator("[data-result-list]")).toBeVisible();
   }
+
+  const search = page.locator("input[data-search-input]:visible");
+  const pin = page.locator("[data-inbox-rail-pin]");
+  const railSearch = page.locator("[data-inbox-rail-foot] [data-search-toggle]");
+  await page.mouse.move(5, 300);
+  await pin.click();
+  await expect(pin).toHaveAttribute("aria-pressed", "true");
+  await expect(search).not.toBeFocused();
+  await railSearch.click();
+  await expect(railSearch).toHaveAttribute("aria-pressed", "true");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("Invoice");
+  await expect(page.locator("[data-result-list]")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(search).toHaveCount(0);
+  await expect(railSearch).toBeFocused();
+  await expect(railSearch).toHaveAttribute("aria-pressed", "false");
 });
 
 test("the settings shortcut opens the right face from a field and after another dialog", async ({ page, runtime }) => {
@@ -551,6 +568,10 @@ test("Escape closes the hovered project rail, returns focus to its handle, and k
     await expect(handle).toHaveAttribute("aria-expanded", "false");
     await expect.poll(bodyX).toBeLessThanOrEqual(-55.5);
     await expect(handle).toBeFocused();
+    expect(await handle.evaluate(element => {
+      const style = getComputedStyle(element);
+      return element.getBoundingClientRect().left - parseFloat(style.outlineWidth) - parseFloat(style.outlineOffset);
+    })).toBeGreaterThanOrEqual(-0.5);
     await page.keyboard.press("Enter");
     await expect(handle).toHaveAttribute("aria-expanded", "true");
     await expect.poll(bodyX).toBeGreaterThanOrEqual(-0.01);
@@ -748,6 +769,30 @@ test.describe("phone", () => {
     await expect(search).toHaveCount(0);
     await expect(page.locator('[data-inbox-task-list="inbox"]')).toBeVisible();
     await expect(page.locator("[data-bar-menu-trigger]")).toBeFocused();
+  });
+
+  test("phone list controls show press feedback before a touch ends", async ({ page, runtime }) => {
+    const agent: AgentLimits = { adapter: "claude", state: "ok", account: null, observedAt: new Date().toISOString(), failedAt: null,
+      windows: [{ kind: "weekly", minutes: 10_080, model: null, usedPercent: 30, resetsAt: null }] };
+    await page.route("**/api/limits*", route => route.fulfill({ json: { stack: [{ adapter: "claude", model: null }], agents: [agent] } }));
+    await page.goto(runtime.origin);
+    const session = await page.context().newCDPSession(page);
+    try {
+      for (const control of [page.locator("[data-inbox-mode-bar] [data-seg=other]"), page.locator("header [data-limits-trigger]")]) {
+        await expect(control).toBeVisible();
+        const { x, y, width, height } = (await control.boundingBox())!;
+        const background = () => control.evaluate(element => getComputedStyle(element).backgroundColor);
+        const resting = await background();
+        await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x + width / 2, y: y + height / 2 }] });
+        await expect.poll(background).not.toBe(resting);
+        await session.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+        await expect.poll(background).toBe(resting);
+      }
+      await expect(page.locator("[data-inbox-mode-bar] [data-seg=inbox]")).toHaveAttribute("aria-current", "true");
+      await expect(page.locator("[data-limits-menu]")).toHaveCount(0);
+    } finally {
+      await session.detach();
+    }
   });
 
   test("the limits sheet rests where its grip is dragged, can fill the screen, and closes by pulling down", async ({ page, runtime }) => {

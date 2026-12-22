@@ -125,12 +125,12 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
 }
 
 /** The project's name, as the settings and the setup's last step show it, in the form of `useProjectSave`. */
-export function ProjectNameRow({ preview }: { preview?: string }) {
+export function ProjectNameRow({ preview, stacked = false }: { preview?: string; stacked?: boolean }) {
   const { t } = useTranslation("panels");
   const { register, formState: { errors } } = useFormContext<ProjectDraft>();
   return <SettingRow id="project-name" label={t("project.name")} error={errors.title?.message}>
     <Input key={preview === undefined ? "draft" : "preview"} id="project-name" dir="auto" autoComplete="off"
-      aria-invalid={!!errors.title} className="w-64 max-w-[50vw] min-w-0" {...(preview === undefined ? register("title") : { value: preview, readOnly: true })} />
+      aria-invalid={!!errors.title} className={stacked ? undefined : "w-64 max-w-[50vw]"} {...(preview === undefined ? register("title") : { value: preview, readOnly: true })} />
   </SettingRow>;
 }
 
@@ -153,7 +153,7 @@ function ProjectSummaryRow() {
   const { register, formState: { errors } } = useFormContext<ProjectDraft>();
   return <SettingRow id="project-summary" label={t("project.summary")} hint={t("project.summaryHint")} error={errors.summary?.message}
     className="narrow:grid-cols-1 narrow:gap-y-2">
-    <Textarea id="project-summary" dir="auto" rows={2} aria-invalid={!!errors.summary} className="min-h-0 w-110 max-w-full min-w-0 narrow:w-full"
+    <Textarea id="project-summary" dir="auto" rows={2} aria-invalid={!!errors.summary} className="min-h-0 w-110 max-w-full min-w-0 narrow:min-h-[calc(3lh+--spacing(4)+2px)] narrow:w-full"
       placeholder={t("project.summaryEmpty")} {...register("summary")} />
   </SettingRow>;
 }

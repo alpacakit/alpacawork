@@ -128,7 +128,7 @@ export function AnalysisLayers({ place, project, days }: {
         </PhoneSheet>
       : <aside ref={setSurface} role="dialog" aria-label={label}
           className={cn("fixed inset-x-0 bottom-0 z-(--layer-reader) flex animate-sheet flex-col border-hairline border-lit-line bg-lit shadow-float",
-              top === "list" ? "top-[18%] rounded-t-pane before:absolute before:top-1.5 before:left-1/2 before:-ms-4.5 before:h-1 before:w-9 before:rounded-xs before:bg-lit-line" : "top-0")}>
+              top === "list" ? "top-[18%] rounded-t-pane before:absolute before:top-1.5 before:left-1/2 before:-ms-4.5 before:h-1 before:w-9 before:rounded-xs before:bg-lit-line" : "top-[var(--bar-h,0px)]")}>
           {contents}
         </aside>}
   </div>;

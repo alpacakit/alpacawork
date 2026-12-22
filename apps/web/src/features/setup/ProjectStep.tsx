@@ -64,7 +64,7 @@ function ProjectForm({ project, projects, busy, failed, onBack, onFinish }: {
       <span role="status" className="sr-only">{loading && loadingText}</span>
       {/* Settings' own rows, each stacked (its name, its hint, then the control): the panel is narrower than Settings. */}
       <fieldset disabled={!hasDraft || working} className="m-0 -mt-3 min-w-0 border-0 p-0 [&_[data-slot=setting-row]]:grid-cols-1 [&_[data-slot=setting-row]]:gap-y-2 [&_[data-slot=setting-row]:first-child]:border-t-0 [&_#project-policy]:min-h-40">
-        <ProjectNameRow preview={hasDraft ? undefined : project.title} />
+        <ProjectNameRow stacked preview={hasDraft ? undefined : project.title} />
         <ProjectLocationRow project={project} projects={projects} preview={hasDraft ? undefined : project.cwd ?? ""}
           rootHint={path => t("project.cwdHint", { path })} />
         <div className="mt-8" />

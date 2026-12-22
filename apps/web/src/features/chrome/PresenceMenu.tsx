@@ -64,9 +64,9 @@ export function usePresenceWords() {
   const until = untilParts.tomorrow ? t('presence.mutedUntilTomorrow', { time: untilParts.time })
     : t('presence.mutedUntil', { time: untilParts.time });
   const short = presence.state === 'muted' ? until : t(presence.state === 'present' ? 'presence.present' : 'presence.away');
-  const title = presence.state === 'muted' ? t('presence.ariaMuted', { until })
+  const title = presence.state === 'muted' ? t('presence.pausedUntil', { until })
     : t(presence.state === 'present' ? 'presence.ariaPresent' : 'presence.ariaAway');
-  return { presence, until, short, title };
+  return { presence, short, title };
 }
 
 /**
@@ -78,7 +78,7 @@ export function PresencePopup({ anchorRef, align = 'end', present, onClose }: {
   anchorRef: React.RefObject<HTMLElement | null>; align?: 'start' | 'end'; present: () => Promise<void>; onClose: () => void;
 }) {
   const { t } = useTranslation('chrome');
-  const { presence, until, busy, pauses, mute, resume, here, away } = usePresenceControls({ open: true, anchorRef, present, onClose });
+  const { presence, title, busy, pauses, mute, resume, here, away } = usePresenceControls({ open: true, anchorRef, present, onClose });
   const item = (id: string, label: string, action: () => void, icon = false, intent?: ReturnType<typeof preloadOnIntent>) =>
     <Button key={id} variant="ghost" role="menuitem" disabled={busy} data-presence-item={id}
       {...intent} onClick={action} className={cn('w-full justify-start gap-2 text-sm narrow:min-h-11', CUT_ON_HOVER)}>
@@ -98,7 +98,7 @@ export function PresencePopup({ anchorRef, align = 'end', present, onClose }: {
     <div role="menu" aria-label={t('presence.menuLabel')} onKeyDown={moveMenuFocus} className="text-sm [--presence-cut:var(--raised)]">
       {presence.state === 'muted' ? <div role="group">
         <div className="flex items-center gap-2 px-2 py-2 text-sm">
-          <PresenceGlyph state="muted" className="text-muted" />{t('presence.pausedUntil', { until })}
+          <PresenceGlyph state="muted" className="text-muted" />{title}
         </div>
         {item('resume', t('presence.resume'), resume)}
       </div> : <div role="group">
@@ -122,7 +122,7 @@ export function usePresenceControls({ open, anchorRef, present, onClose }: {
 }) {
   const now = Date.now();
   const { t, i18n } = useTranslation('chrome');
-  const { presence, until, short, title } = usePresenceWords();
+  const { presence, short, title } = usePresenceWords();
   const settings = usePersonalSettings();
   const [busy, setBusy] = useState(false);
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -143,7 +143,7 @@ export function usePresenceControls({ open, anchorRef, present, onClose }: {
     { id: 'morning', label: morningParts.tomorrow ? t('presence.pauseMorning', { time: morningParts.time })
       : t('presence.pauseMorningToday', { time: morningParts.time }) },
   ] as const;
-  return { presence, until, short, title, busy, pauses, mute,
+  return { presence, short, title, busy, pauses, mute,
     resume: () => run(() => postPresence('/resume', undefined, true)),
     here: () => run(present), away: () => run(() => postPresence('/away')) };
 }

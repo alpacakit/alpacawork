@@ -1,4 +1,5 @@
 import { useTaskReport } from './use-task-report';
+import { createContext } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ import { Icon } from "@/components/ui/icon";
 import { useReaderCard } from "./next-question";
 import { useNow } from "@/state/clock";
 import { AutoResumeLine } from "./AutoResume";
+import { openSettings } from "@/state/dialog-store";
 
 /** A refused wake's code (wakeBlock's), as its words are named; another code is a refusal said in general. */
 const blockKeys: Record<string, string> = {
@@ -23,6 +25,19 @@ const blockKeys: Record<string, string> = {
 
 /** The name a turn's reason is said by: its sentence in the reader (ui:turn.reason) and its short word on a row (tree:status.turn). */
 export const turnReasonKey = (turn: ReasonedTurn) => turn.reason === "blocked" ? blockKeys[turn.code ?? ""] ?? "refused" : turn.reason;
+
+/** The open question whose work details carry the task agent's setup notice. */
+export const TaskSetupQuestionContext = createContext<string | undefined>(undefined);
+
+export function TaskSetupNotice({ blocking = false }: { blocking?: boolean }) {
+  const { t } = useTranslation("ui");
+  return <div data-task-setup={blocking ? "blocking" : "aside"} className={blocking ? "text-turn" : "text-muted"}>
+    <span>{t("turn.reason.noProfile")}</span>{" "}
+    <Button type="button" variant="ref" onClick={() => openSettings("models", "tasksAi")}>
+      {t("turn.taskSettings")}
+    </Button>
+  </div>;
+}
 
 /**
  * A turn's reason in a sentence; only the limit says a count (how many wait behind it), a failure whose cause is

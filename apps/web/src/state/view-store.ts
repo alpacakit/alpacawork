@@ -83,7 +83,7 @@ export const isNarrow = () => typeof matchMedia === "function" && matchMedia(NAR
 /** Opening a file reads it in the phone resource panel. An explicit zoom within a document still uses the gallery. */
 export const fileOpeningInReader = (task: string, path: string) => fileOpening(task, path, isNarrow() ? "view" : "image");
 
-const subscribeNarrow = (onChange: () => void) => {
+export const subscribeNarrow = (onChange: () => void) => {
   const query = matchMedia(NARROW_QUERY);
   query.addEventListener("change", onChange);
   return () => query.removeEventListener("change", onChange);
@@ -165,8 +165,10 @@ type ViewState = {
    * over what the reader shows, where it shows one; else, and for a folder or a picture, the Task's Files tab on it.
    */
   openTaskFile: (taskId: string, path: string) => void;
-  /** Open a folder or file of `taskId` in the current rule tab. */
+  /** Change the folder shown in Files without closing a document beside it. */
   setFilePath: (taskId: string, path: string) => void;
+  /** Show Files on a folder, dismissing a document shown in its place. */
+  showFileList: (taskId: string, path: string) => void;
   /** The automations face and what is open on it (`Navigation.automations`). */
   automations: AutomationsPlace | null;
   /** The automation open in the reader's window (`Navigation.automation`). */
@@ -343,6 +345,10 @@ export const keptSummary = (summary: boolean | undefined, move: { event: string 
 /** One transition for switching the reader pane while clearing transient surfaces above it. */
 const readerPaneTransition = (state: Pick<ViewState, "reader">, pane: ReaderPane) =>
   ({ ...NO_SURFACE, event: null, reader: { ...state.reader, pane, summary: false }, filePath: null });
+const filePathTransition = (state: ViewState, taskId: string, path: string) => ({
+  ...(state.reader.pane !== "files" ? readerPaneTransition(state, "files") : {}),
+  filePath: { taskId, path },
+});
 
 export const useViewStore = create<ViewState>((set, get) => ({
   project: null,
@@ -442,10 +448,8 @@ export const useViewStore = create<ViewState>((set, get) => ({
     set((state) => ({ selected: taskId, automation: null, ...NO_SURFACE, image: opening.image, view: opening.view, event: null,
       filePath: { taskId, path: opening.path }, reader: { ...state.reader, open: true, pane: "files", entry: pressedReaderEntry(state.reader), whole: state.reader.open && state.reader.whole } }));
   }),
-  setFilePath: intent((taskId, path) => set((state) => ({
-    ...(state.reader.pane !== "files" ? readerPaneTransition(state, "files") : {}),
-    filePath: { taskId, path },
-  })), true),
+  setFilePath: intent((taskId, path) => set(state => filePathTransition(state, taskId, path)), true),
+  showFileList: intent((taskId, path) => set(state => ({ ...filePathTransition(state, taskId, path), ...NO_SURFACE })), true),
   automations: null,
   automation: null,
   // The window shows the automation in a task's place: the task open there closes, as opening another task would.

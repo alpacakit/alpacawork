@@ -67,6 +67,62 @@ function seed(runtime: Runtime, repo: string) {
 
 test.use({ isolated: true, locale: 'ja-JP', reducedMotion: 'reduce' });
 
+test.describe('unchanged comparison on a phone', () => {
+  test.use({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true });
+
+  test('comparison thumbnails reserve space and load when they come into view', async ({ page, runtime }, testInfo) => {
+    const repo = mkdtempSync(join(tmpdir(), 'alpacawork-e2e-catalog-'));
+    const session = await page.context().newCDPSession(page);
+    try {
+      const id = seed(runtime, repo);
+      const unchanged = cliSync(runtime.origin, ['deliverable', 'add', '--id', id, '--based-on', `${id}@2`, '--change', 'Updated description.'], {}, repo);
+      expect(unchanged.code, unchanged.stderr || unchanged.stdout).toBe(0);
+      const url = new URL(runtime.origin);
+      url.search = new URLSearchParams({ agent: '1', task: 'T112', view: `deliverable:${id}@3?mode=compare&against=2` }).toString();
+      const firstSource = deliverablePartPath(id, 3, '01・植物の一覧');
+      const lastSource = deliverablePartPath(id, 3, last);
+      const requested = new Set<string>();
+      page.on('request', request => requested.add(new URL(request.url()).pathname));
+      const issues: string[] = [];
+      session.on('Audits.issueAdded', ({ issue }) => issues.push(issue.code));
+      await session.send('Audits.enable');
+
+      let release: () => void = () => {};
+      const imageReady = new Promise<void>(resolve => { release = resolve; });
+      await page.route(candidate => candidate.pathname === firstSource, async route => {
+        await imageReady;
+        await route.continue();
+      });
+      try {
+        await page.goto(url.toString());
+        const grid = page.locator('[data-same-parts]:visible');
+        const first = grid.getByRole('img', { name: '01・植物の一覧' });
+        const far = grid.getByRole('img', { name: last });
+        await expect(first).toBeInViewport();
+        await expect.poll(() => requested.has(firstSource)).toBe(true);
+        const reserved = (await first.boundingBox())!;
+        expect(reserved.width).toBeGreaterThan(100);
+        expect(reserved.height).toBeGreaterThan(100);
+        release();
+        const loaded = (element: HTMLImageElement) => element.complete && element.naturalWidth > 0;
+        await expect.poll(() => first.evaluate(loaded)).toBe(true);
+        const picture = (await first.boundingBox())!;
+        expect(picture.width).toBeCloseTo(reserved.width, 1);
+        expect(picture.height).toBeCloseTo(reserved.height, 1);
+        expect(requested.has(lastSource)).toBe(false);
+        await far.scrollIntoViewIfNeeded();
+        await expect.poll(() => far.evaluate(loaded)).toBe(true);
+        expect(issues).not.toContain('LazyLoadImageIssue');
+      } finally {
+        release();
+      }
+    } finally {
+      await session.detach();
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+});
+
 for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', () => {
   test.use({
     viewport: phone ? { width: 390, height: 844 } : { width: 1680, height: 1000 },

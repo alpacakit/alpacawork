@@ -11,6 +11,7 @@ import { DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
+import { Seg } from "@/components/ui/tabs";
 import { taskFileUrl, taskFilesLink } from "@/data/task-file-url";
 import type { TaskDetail } from "@/data/types";
 import {
@@ -58,6 +59,10 @@ function Sheet({ task, folder, onOpen }: { task: FilesTask; folder: string; onOp
   const deliverables = useTaskDeliverables(hasDeliverables ? task.id : undefined);
   const shelves = useFileShelves(task)!;
   const { top, chip, inView, activeFolder } = useShelfSheet(shelves, folder);
+  const folders: [string, string, number][] = [];
+  if (shelves.folder.length > 0) folders.push(["", t("files.all"), shelves.folder.length]);
+  for (const { path, count } of top) folders.push([path, baseName(path), count]);
+  if (shelves.work.length > 0) folders.push([WORK_FOLDER, t("files.work"), shelves.work.length]);
   const documents = useMemo(() => inView.filter(file => !isMedia(file.name)), [inView]);
   const sets = useMemo(() => visibleFileMedia(inView), [inView]);
   const slides = useMemo(() => {
@@ -106,10 +111,8 @@ function Sheet({ task, folder, onOpen }: { task: FilesTask; folder: string; onOp
     {filesOpen && <div className="flex min-w-0 flex-col gap-4">
     {/* The chips fold within their own box, so the copy stays at the end of the first line. */}
     <div role="toolbar" aria-label={t("files.path")} className="flex items-start gap-1.5">
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-      {shelves.folder.length > 0 && <Chip path="" current={chip === ""} onClick={() => onOpen("")} label={t("files.all")} count={shelves.folder.length} />}
-      {top.map(item => <Chip key={item.path} path={item.path} current={chip === item.path} onClick={() => onOpen(item.path)} label={baseName(item.path)} count={item.count} />)}
-      {shelves.work.length > 0 && <Chip path={WORK_FOLDER} current={chip === WORK_FOLDER} onClick={() => onOpen(WORK_FOLDER)} label={t("files.work")} count={shelves.work.length} quiet />}
+      <div data-files-folders="" className="flex min-w-0 flex-1 items-start">
+        <Seg label={t("files.path")} items={folders} value={chip} onChange={onOpen} onAgain={() => onOpen(chip)} size="sm" />
       </div>
       <Button variant="ghost" size="icon" aria-label={t("files.copyLink")} title={t("files.copyLink")} className={cn(HEAD_MARK, "flex-none")} onClick={() => copyLink(task.id, activeFolder)}>
         <Icon name="copy" className="size-3.5" />
@@ -162,15 +165,6 @@ function Sheet({ task, folder, onOpen }: { task: FilesTask; folder: string; onOp
     </div>}
     </div>}
   </section>;
-}
-
-/** A chip opens the sheet of its `path`. */
-function Chip({ path, current, onClick, label, count, quiet }: { path: string; current: boolean; onClick: () => void; label: string; count: number; quiet?: boolean }) {
-  return <Button variant="outline" size="touch" data-files-chip={path} aria-pressed={current} onClick={onClick}
-    className={cn("gap-1.5 rounded-full px-3 text-sm",
-      current ? "border-ink bg-ink text-bg hover:bg-ink" : quiet ? "border-dashed bg-transparent text-muted" : "bg-transparent")}>
-    {label}<span className={cn("tabular-nums", current ? "text-inverse-muted" : "text-muted")}>{count}</span>
-  </Button>;
 }
 
 /** What tells a version from the others of its set: the facets that vary among them, else its file's extension. */

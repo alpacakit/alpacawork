@@ -39,7 +39,7 @@ function useDoneAction(task: Task) {
  * A short wait (the task read again, serve reached again) does not dim it (useSteadyControl); a press in one goes once
  * the wait ends, unless the task shown has changed under it.
  */
-export function ReviewApprove({ task, look }: { task: Task; look: ActionLook }) {
+export function ReviewApprove({ task, look }: { task: Task; look: ActionLook | "secondary" }) {
   const { t } = useTranslation('ui');
   const { people, ready: doneReady } = useDoneAction(task);
   const card = useReaderCard();
@@ -52,12 +52,12 @@ export function ReviewApprove({ task, look }: { task: Task; look: ActionLook }) 
   const sending = report.completion === 'pending';
   const accepted = report.completion === 'confirmed';
   // Fill the mark on a phone and the labeled action in the conversation's foot.
-  const className = look === 'mark' || inThread
+  const className = look === 'mark' || (inThread && look !== "secondary")
     ? cn(tool, look === 'mark' && markTool, "border-ink bg-ink text-lit hover:bg-ink/85 hover:text-lit",
       accepted && "border-done bg-done disabled:opacity-100")
     : cn(tool, accepted && "border-done text-done disabled:opacity-100");
   return <button type="button" data-task-done data-sending={sending || undefined} data-accepted={accepted || undefined}
-    aria-label={t('coordinatorCard.complete')} title={t('coordinatorCard.completeHint', { id: task.id })} aria-busy={sending || undefined}
+    aria-label={t('coordinatorCard.done')} title={t('coordinatorCard.completeHint', { id: task.id })} aria-busy={sending || undefined}
     disabled={steady.disabled || sending || accepted} className={className}
     onClick={steady.press(() => { if (!readerActionsHeld()) void report.complete(); })}>
     <Icon name={sending ? 'pending' : 'check'} className={cn("size-4 flex-none", sending && "animate-spin")} />{look !== 'mark' && <span className="cap-box">{t('coordinatorCard.done')}</span>}

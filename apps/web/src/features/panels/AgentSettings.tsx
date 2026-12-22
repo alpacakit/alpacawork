@@ -2,6 +2,7 @@ import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } fro
 import { useTranslation } from 'react-i18next';
 import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, defaultAgentOrder } from '@alpacawork/contract/agent-adapters';
 import { AgentMark } from '@/components/ui/agent-mark';
+import { SETTING_HEADING } from '@/components/settings/SettingSection';
 import { Button } from '@/components/ui/button';
 import { DisclosureChevron } from '@/components/ui/disclosure';
 import { FieldError, FieldHint } from '@/components/ui/field';
@@ -202,8 +203,8 @@ export function AgentSettings({ draft, onChange, issues = [], disabled = false, 
         offered beside it, seen before the list, and again after the list; on a phone it goes under the note. */}
     <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
       <div className="min-w-0">
-        <h3 className="text-base font-semibold">{t('agentSettings.aiStack.agentsTitle')}</h3>
-        <p className="mt-1 text-sm text-muted">{t('agentSettings.aiStack.agentsNote')}</p>
+        <h3 className={SETTING_HEADING}>{t('agentSettings.aiStack.agentsTitle')}</h3>
+        <p className="mt-type-close text-sm text-muted">{t('agentSettings.aiStack.agentsNote')}</p>
       </div>
       {addControl('bottom', 'end')}
     </div>

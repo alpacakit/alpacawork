@@ -35,16 +35,16 @@ export const Square = ({ className }: { className: string }) =>
 
 /**
  * Whatever opens tasks says so with one mark everywhere (the lead numbers, a row's numbers, a day's legend, the tables):
- * a faint › after it, at rest too, as a finger has no pointing to find it by. Pointed at or reached with the keys, it
+ * a › after it, at rest too, as a finger has no pointing to find it by. Pointed at or reached with the keys, it
  * stands on a ground and is underlined.
  */
 export const OPEN = "group/open inline-flex items-baseline gap-0.5 whitespace-nowrap rounded-sm -mx-1 px-1 decoration-ink underline-offset-4 hover:bg-hover hover:underline focus-visible:underline active:translate-y-px";
 /**
- * The › of what opens tasks: faint at rest, in ink while pointed at (`OPEN`'s group), centred on the capitals of the
+ * The › of what opens tasks: muted at rest, in ink while pointed at (`OPEN`'s group), centred on the capitals of the
  * number before it (TextMark); `type` is that number's size where it is not the line's own.
  */
 export const OpenMark = ({ big, type }: { big?: boolean; type?: string }) =>
-  <TextMark className={type}><Icon name="right" className={cn("flex-none text-soft opacity-70 group-hover/open:text-ink group-hover/open:opacity-100", big ? "size-4" : "size-3")} /></TextMark>;
+  <TextMark className={type}><Icon name="right" className={cn("flex-none text-muted group-hover/open:text-ink group-focus-visible/open:text-ink", big ? "size-4" : "size-3.5")} /></TextMark>;
 
 /**
  * A value with its unit drawn small beside it; pressed, it opens the tasks behind it. Its sizes are the analysis's
@@ -58,8 +58,8 @@ export function Value({ kind, value, big, small, onOpen }: { kind: Kind; value: 
     {written.unit && <span className="text-base text-muted">{written.unit}</span>}
   </>;
   // One that could open tasks but has none (0) keeps the room of the mark, so a column of numbers stays one column.
-  if (!onOpen || !value) return <span className="inline-flex items-baseline gap-0.5 whitespace-nowrap">{body}{onOpen && <i aria-hidden className={cn("inline-block flex-none", big ? "size-4" : "size-3")} />}</span>;
-  return <button type="button" onClick={onOpen} className={OPEN}>{body}<OpenMark big={big} type={type} /></button>;
+  if (!onOpen || !value) return <span className="inline-flex items-baseline gap-0.5 whitespace-nowrap">{body}{onOpen && <i aria-hidden className={cn("inline-block flex-none", big ? "size-4" : "size-3.5")} />}</span>;
+  return <button type="button" onClick={onOpen} className={cn(OPEN, "pointer-coarse:min-h-9")}>{body}<OpenMark big={big} type={type} /></button>;
 }
 
 /** The line under a number: the same span just before, and the gap. */

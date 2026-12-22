@@ -198,7 +198,7 @@
   --rest: var(--rest-time);
   /* A named row is tinted, not picked: quieter than the hover a row takes, so the open row and the states lead. The
      dark ground is near black, where the same tint all but vanishes, so it keeps its own step below. */
-  --mention: color-mix(in oklch, var(--changed) 6%, var(--bg));
+  --mention: color-mix(in oklch, var(--changed) 6%, transparent);
   --auto-badge-strength: 11%;
   --auto-badge-line-strength: 26%;
   --verdict-wash-strength: 8%;
@@ -228,7 +228,7 @@
   --muted: oklch(80% 0.006 260);
   --soft: oklch(71.5% 0.006 260);
   --aside: var(--soft);
-  --mention: color-mix(in oklch, var(--changed) 9%, var(--bg));
+  --mention: color-mix(in oklch, var(--changed) 9%, transparent);
   --auto-badge-strength: 14%;
   --auto-badge-line-strength: 30%;
   --verdict-wash-strength: 14%;
@@ -323,6 +323,7 @@
   --color-aside: var(--aside);
   --color-line: var(--line);
   --color-lit-line: var(--lit-line);
+  --color-field-line: color-mix(in oklab, var(--lit-line), var(--muted) 40%);
   --color-rule: var(--rule);
   --color-hover: var(--hover);
   --color-you-ground: var(--you-ground);

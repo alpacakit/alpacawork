@@ -18,7 +18,7 @@ import { useViewStore } from "@/state/view-store";
 import { moveMenuFocus } from "./menu-move";
 import { PresenceGlyph, PresencePopup, usePresenceWords } from "./PresenceMenu";
 import { HowItWorksPopup, useHowItWorksShown } from "./HowItWorks";
-import { ProjectChoices } from "./ProjectMenu";
+import { MENU_ACTION_MARK, MENU_ACTION_SPACE, ProjectChoices } from "./ProjectMenu";
 import { openSearchAndFocus } from "./search-ref";
 
 const BAR_MENU_SURFACES = [analysisViewSurface, automationsFaceSurface, changeHistoryFaceSurface, settingsDialogSurface, projectDialogSurface] as const;
@@ -48,8 +48,8 @@ export function BarMenu({ open, onOpenChange, present, triggerRef }: {
     openSearchAndFocus(close);
   };
   const row = (mark: string, icon: ReactNode, label: ReactNode, action: () => void, end?: ReactNode, name?: string, intent?: ReturnType<typeof preloadOnIntent>) =>
-    <button type="button" role="menuitem" {...{ [`data-bar-menu-${mark}`]: "" }} aria-label={name} {...intent} onClick={action} className={cn(menuRow(false), "gap-3 px-2.5")}>
-      <span className="flex size-5 flex-none items-center justify-center text-muted">{icon}</span>
+    <button type="button" role="menuitem" {...{ [`data-bar-menu-${mark}`]: "" }} aria-label={name} {...intent} onClick={action} className={cn(menuRow(false), MENU_ACTION_SPACE)}>
+      <span className={MENU_ACTION_MARK}>{icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {end}
     </button>;

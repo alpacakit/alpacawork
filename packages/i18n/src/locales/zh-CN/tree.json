@@ -150,7 +150,7 @@
       "depth": "层级上限",
       "failed": "失败",
       "limit": "已达上限",
-      "noProfile": "无启动配置",
+      "noProfile": "任务智能体未配置",
       "notResumable": "无法继续",
       "refused": "被拒绝",
       "responsibleUnavailable": "无法启动",

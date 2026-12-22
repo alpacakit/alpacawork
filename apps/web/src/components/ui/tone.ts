@@ -2,6 +2,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { userTurn, type Ball, type HOME_SECTIONS } from "@alpacawork/contract";
 import type { Task, TaskState } from "@/data/types";
+import { taskSetup } from "@/domain/lead";
 import type { IconName } from "./icon";
 
 /**
@@ -79,7 +80,7 @@ const POSITION_LOOK: Record<(typeof HOME_SECTIONS)[number], "state" | "error" | 
   { doing: "doing", error: "error", review: "state", awaited: "pause", held: "state", todo: "state", done: "state" };
 
 /** What a Task's look reads: its state, its ball and its row facts (null where the screen holds no row for it). */
-export type LookTask = Pick<Task, "state" | "ball"> & { rowFacts: Pick<Task["rowFacts"], "position" | "kind"> | null };
+export type LookTask = Pick<Task, "state" | "ball" | "userQuestionId"> & { rowFacts: Pick<Task["rowFacts"], "position" | "kind"> | null };
 
 /**
  * What a Task is said as, the one rule every screen that draws a Task follows (list, tree, search, labels, start order):
@@ -98,6 +99,9 @@ const PAUSE = { tone: "quiet", icon: "pause" } as const;
 
 /** A Task's meaning and icon (saidAs). */
 export function taskLook(task: LookTask): { tone: Tone; icon: IconName } {
+  const setup = taskSetup(task);
+  if (setup === "aside") return { tone: "turn", icon: "question" };
+  if (setup === "blocking" && task.state !== "error") return { tone: "turn", icon: "caution" };
   const said = saidAs(task);
   return said.pause ? PAUSE : stateLook(said.state, said.ball);
 }
@@ -110,6 +114,8 @@ export function useTaskLook(task: LookTask) {
   const said = saidAs(task);
   const own = useStateLook(said.pause ? "doing" : said.state, said.pause ? null : said.ball);
   const { t } = useTranslation("tree");
+  const setup = taskSetup(task);
+  if (setup && task.state !== "error") return { ...taskLook(task), word: t(setup === "aside" ? "ui:turn.question" : "status.turn.noProfile"), turn: true, stated: false };
   const stated = !said.pause && said.state === task.state && !asksUser(visibleTurn(said.state, said.ball));
   return said.pause ? { ...own, ...PAUSE, word: t("home.awaited"), turn: false, stated } : { ...own, stated };
 }

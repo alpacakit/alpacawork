@@ -55,6 +55,12 @@ export function usePhoneChromeAway(rootRef: RefObject<HTMLDivElement | null>): R
       reader.current = reveal;
       return () => { reader.current = null; };
     },
+    reveal: () => {
+      const root = rootRef.current;
+      if (!root) return;
+      if (reader.current) reader.current();
+      else writeFoot(root, false);
+    },
   }), [rootRef]);
 
   useLayoutEffect(() => {
@@ -84,19 +90,14 @@ export function usePhoneChromeAway(rootRef: RefObject<HTMLDivElement | null>): R
       isProtected: () => isBarProtected(root),
     });
 
-    const revealFoot = () => {
-      if (reader.current) reader.current();
-      else writeFoot(root, false);
-    };
-
     const stopConversation = useConversation.subscribe((state, previous) => {
-      if ((state.expanded && !previous.expanded) || hasNewUnreadReply(state.conversation, previous.conversation)) revealFoot();
+      if ((state.expanded && !previous.expanded) || hasNewUnreadReply(state.conversation, previous.conversation)) foot.reveal();
     });
 
     const stopView = useViewStore.subscribe((state, previous) => {
       if (screenMoved(screenNavigation(previous), screenNavigation(state))) {
         barWatcher.reveal();
-        revealFoot();
+        foot.reveal();
       }
       // Open search releases the inert bar before the synchronous commit tries to focus its input.
       if (isSearchShown(state) && !isSearchShown(previous)) barWatcher.reveal();
@@ -104,13 +105,13 @@ export function usePhoneChromeAway(rootRef: RefObject<HTMLDivElement | null>): R
 
     const onFocusIn = (event: FocusEvent) => {
       const target = event.target;
-      if (target instanceof HTMLElement && target.closest("[data-coordinator-card], [data-coordinator-fold-area]")) revealFoot();
+      if (target instanceof HTMLElement && target.closest("[data-coordinator-card], [data-coordinator-fold-area]")) foot.reveal();
     };
     root.addEventListener("focusin", onFocusIn);
 
     // A composer or send-grace control can open without receiving focus.
     const footObserver = new MutationObserver(() => {
-      if (root.dataset.footAway === "hidden" && foot.isProtected()) revealFoot();
+      if (root.dataset.footAway === "hidden" && foot.isProtected()) foot.reveal();
     });
     footObserver.observe(root, {
       subtree: true,

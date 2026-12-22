@@ -92,7 +92,9 @@
     "thumbnails": "Thumbnails"
   },
   "answer": {
+    "chooseDraft": "Choosing saves a draft",
     "chosen": "Chosen",
+    "draftNeedsAi": "Draft (set up AI to send)",
     "other": "Other",
     "question": "Question {{n}}/{{total}}",
     "stop": "Stop",

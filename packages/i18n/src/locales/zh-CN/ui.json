@@ -26,13 +26,13 @@
       "edited": "已更新 <open>{{id}}</open>",
       "notBadge": "（与当前选中的 {{id}} 不同）"
     },
+    "checkingSetup": "正在检查…",
     "clear": "清空对话",
     "clearAbout": "清除消息和备忘。无法撤销",
     "clearConfirm": "再次点击以清空",
     "clearFailed": "无法清空对话。",
     "clearingHint": "正在清空对话",
     "clearUnknown": "无法确认对话是否已清空。",
-    "complete": "将此任务标记为已完成",
     "completeHint": "将 {{id}} 标记为已完成",
     "conflict": "同一 ID 下已收到不同的内容",
     "context": {
@@ -46,7 +46,7 @@
     "coordinatorAiChanged": "未发送：协调员 AI 已变更。请确认技能后重新发送。",
     "copyAnswer": "复制回复",
     "deliveryRefused": "智能体未能接收这条消息，消息仍在排队。",
-    "done": "完成",
+    "done": "完成任务",
     "draft": "草稿",
     "earlierCount_other": "更早的 {{count}} 条消息",
     "earlierFailed": "无法加载。",
@@ -151,6 +151,7 @@
     "returnFromReply": "返回 {{time}} 的消息",
     "seconds_other": "{{count}} 秒",
     "send": "发送",
+    "sendAnswer": "发送回答",
     "sendFailed": "发送失败，请重试。",
     "sendNow": "立即发送",
     "sendNowFailed": "发送失败，消息仍在排队。",
@@ -402,7 +403,7 @@
       "depth": "委托的层级已达上限。请查看结果，必要时发送新的指示",
       "failed": "智能体的运行因错误停止，或没有报告就结束了。请选择继续或停止",
       "limit_other": "自动执行已达上限并停止（{{count}} 条等待中）",
-      "noProfile": "此智能体没有启动配置。请检查设置后发送指示",
+      "noProfile": "任务智能体没有启动配置。",
       "notResumable": "无法继续此智能体之前的对话。请发送指示以开始新对话",
       "refused": "后续的委托被拒绝。请确认原因后发送新的指示",
       "responsibleUnavailable": "无法启动给负责人的委托。请检查负责人的指派和启动配置，然后重新发送指示",
@@ -410,7 +411,8 @@
     },
     "retry": "用同一 AI 继续",
     "stop": "停止",
-    "switch": "换一个 AI 继续"
+    "switch": "换一个 AI 继续",
+    "taskSettings": "任务 AI 设置"
   },
   "undo": {
     "offer": {

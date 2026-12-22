@@ -36,9 +36,7 @@ export function ResourceDesk({ desk, placement, ...shape }: { desk: ResourceDesk
     <div hidden ref={surface.parked} />
     {surface.element && createPortal(
       changes ? <LazyChangeHistoryFace place={changes} /> : automations &&
-        <div className="flex min-h-0 flex-1 flex-col pt-3 [&>[data-list-scroll]]:px-5">
-          <LazyAutomationsFace place={automations} inlineSearch />
-        </div>,
+        <LazyAutomationsFace place={automations} inlineSearch />,
       surface.element,
     )}
   </DeskTabsContext>;

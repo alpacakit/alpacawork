@@ -18,6 +18,13 @@ export const reasonedTurn = (ball: Ball | null) => {
 };
 export type ReasonedTurn = NonNullable<ReturnType<typeof reasonedTurn>>;
 
+/** Display priority when a delivery is blocked by the task agent's setup. The server's ball still owns the workflow. */
+export function taskSetup(task: Pick<Task, "state" | "ball" | "userQuestionId">): "blocking" | "aside" | null {
+  const turn = userTurn(task.ball);
+  if (turn?.reason !== "blocked" || turn.code !== "no_profile") return null;
+  return task.userQuestionId && task.state !== "held" && task.state !== "error" ? "aside" : "blocking";
+}
+
 /** The record that put a failed Task in error, as the ball reads it: not a hold's return. */
 const failureRecord = (task: Task, turn: ReasonedTurn) => task.stateLog.find(entry => entry.id === turn.key);
 

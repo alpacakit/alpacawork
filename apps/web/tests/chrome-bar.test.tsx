@@ -194,18 +194,18 @@ test('compact search closes with Escape or its button after entering a query wit
   expect(document.querySelector("[data-inbox-search]")).toBeNull();
 });
 
-test('closing search returns focus to the rail search button when the rail is pinned', async () => {
+test('the pinned rail search button refocuses an open search and Escape returns to it', async () => {
   mountSearch('', { withRail: true, railMode: 'pinned' });
   const railToggle = document.querySelector<HTMLElement>('[data-inbox-rail-foot] [data-search-toggle]')!;
   fireEvent.click(railToggle);
   expect(railToggle.getAttribute('aria-pressed')).toBe('true');
-  // Clicking the active rail toggle again (which blurs the search input first) closes search cleanly instead of reopening.
-  fireEvent.blur(visibleSearch(), { relatedTarget: railToggle });
-  fireEvent.click(railToggle);
-  await waitFor(() => expect(document.querySelector('[data-inbox-search]')).toBeNull());
-  expect(railToggle.getAttribute('aria-pressed')).toBe('false');
+  expect(document.activeElement).toBe(visibleSearch());
+  act(() => railToggle.focus());
+  expect(document.activeElement).toBe(railToggle);
+  expect(railToggle.getAttribute('aria-pressed')).toBe('true');
   fireEvent.click(railToggle);
   expect(railToggle.getAttribute('aria-pressed')).toBe('true');
+  expect(document.activeElement).toBe(visibleSearch());
   fireEvent.keyDown(visibleSearch(), { key: 'Escape' });
   await waitFor(() => expect(document.querySelector('[data-inbox-search]')).toBeNull());
   await waitFor(() => expect(document.activeElement).toBe(railToggle));

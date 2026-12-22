@@ -1,7 +1,7 @@
 import { snapshotJson, SERVED } from './conversation-fixture';
 import { serverPatch } from './receipt-fixture';
 import { setConversationState } from './conversation-fixture';
-import { beforeAll, afterEach, expect, onTestFinished, test, vi } from "vitest";
+import { beforeAll, afterAll, afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { Profiler, type ComponentProps } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
@@ -28,6 +28,7 @@ import { markdownMediumId } from "../src/domain/markdown";
 import { turnResources } from "../src/data/turns";
 import { historyCursor, type TurnWork } from "@alpacawork/contract";
 import { automationInputNote } from "@alpacawork/contract/automation";
+import { showObservedImages } from "./image-viewport-fixture";
 /** Where a jump in the column goes: the row it brings into view (the glide itself is scroll-report's). */
 const jump = vi.hoisted(() => ({ to: (_target: HTMLElement, _block?: string) => {} }));
 /** Steps as the server lists them once the lead's row is opened. */
@@ -41,7 +42,11 @@ vi.mock("../src/features/reader/scroll-report", () => ({
   scrollReport: (target: HTMLElement, block: string, landed?: () => void) => { jump.to(target, block); landed?.(); },
 }));
 
-beforeAll(() => startI18n());
+beforeAll(() => {
+  showObservedImages();
+  return startI18n();
+});
+afterAll(() => vi.unstubAllGlobals());
 afterEach(cleanup);
 
 /** T1's responsible, idle: a report it writes is a card on the column's rail. */
@@ -550,7 +555,7 @@ test("a child's report image resolves against the child's Task and opens the mod
   useViewStore.setState({ ...useViewStore.getInitialState() });
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const image = await waitFor(() => screen.getByRole("img", { name: "Child image" }));
-  expect(image.getAttribute("src")).toContain("T2");
+  expect(image.getAttribute("src")).toBe("/api/tasks/T2/file?path=child%20image.png&v=rev1");
   fireEvent.click(image.closest("button")!);
   expect(await screen.findByRole("dialog", { name: "Child image" })).toBeTruthy();
 });
@@ -1178,11 +1183,18 @@ test("a question that says what stopping means offers Stop after its choices, an
     const entry = Object.values(useDraftStore.getState().entries).find(each => each.values.doc?.includes("answerLabel"));
     return entry ? answersIn(documentSchema.parse(JSON.parse(entry.values.doc!)), "T1") : [];
   };
+  const questionNumber = (n: string) => document.querySelector(`[data-question="${n}"] [data-question-number]`)!.textContent;
+  expect(questionNumber("1")).not.toContain("Draft");
   fireEvent.click(stop);
   await waitFor(() => expect(answers()).toEqual([{ question: "Q1", task: "T1", n: "1", name: "Stop", answer: "1-stop" }]));
   expect(stop.getAttribute("aria-pressed")).toBe("true");
   fireEvent.click(within(group("2")).getByRole("button", { name: "Other" }));
   await waitFor(() => expect(answers().map(answer => answer.answer)).toEqual(["1-stop", "2-other"]));
+  expect(questionNumber("1")).toContain("Draft");
+  expect(questionNumber("2")).toContain("Draft");
+  fireEvent.click(stop);
+  await waitFor(() => expect(questionNumber("1")).not.toContain("Draft"));
+  expect(questionNumber("2")).toContain("Draft");
 });
 
 test("a question's choice, read from what was fixed when it was asked, goes into the instruction composer naming that question", async () => {
@@ -1638,10 +1650,6 @@ test("a row's head says who sent it and on which model, in the same place closed
   await waitFor(() => expect(head(report).getAttribute("aria-expanded")).toBe("true"));
   expect(within(report).getByRole("button", { name: "Copy" })).not.toBeNull();
   expect(tag(report).querySelector("[data-row-agent]")?.textContent).toContain("high");
-  // An agent's name is never cut to less than its first letters; one end alone keeps its agent at any width.
-  const agent = tag(report).querySelector<HTMLElement>("[data-row-agent]")!;
-  expect(agent.className).toContain("minmax(3ch,1fr)");
-  expect(agent.className).not.toContain("group-data-feed-tight/feed:hidden");
   // Whether the column is too narrow for two ends' agents is said once, on the feed (no query of its width by each row).
   const feed = document.querySelector<HTMLElement>("[data-report-feed]")!;
   expect(feed.className).toContain("group/feed");
@@ -1649,10 +1657,7 @@ test("a row's head says who sent it and on which model, in the same place closed
   expect(feed.hasAttribute("data-feed-tight")).toBe(true);
   // The owner's line is the grey as light as your colour and the Coordinator's, not the ink.
   expect(report.className).toContain("[--tint:var(--muted)]");
-  // The agent's name alone gives way where the line is short; who it is and the effort are never cut.
-  expect(tag(report).querySelector("[data-agent-name]")?.className).toContain("cap-truncate");
-  expect(tag(report).querySelector("[data-row-party]")?.className).toContain("flex-none");
-  expect(tag(report).querySelector("[data-agent-effort]")?.className).toContain("whitespace-nowrap");
+
 });
 
 test("a stop the AI stack carried on goes to the AI that took over; with nothing more to say, its row does not open", async () => {

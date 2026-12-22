@@ -75,11 +75,11 @@ export function AddAgentControl({ onAdd, nextId, names, environmentFile, side, a
       <div><p className="mb-2 text-sm text-muted">{t('agentSettings.adapter')}</p><div className="grid grid-cols-3 gap-1 narrow:grid-cols-2">
         {/* Each kind by its logo and the service's name; the chosen one keeps its logo's inks on the pressed ground. */}
         {BUILTIN_ADAPTER_IDS.map(id => <Button type="button" variant="outline" key={id} aria-pressed={id === adapter} onClick={() => choose(id)}
-          className="w-full justify-start aria-pressed:border-press-line aria-pressed:bg-press aria-pressed:font-semibold aria-pressed:text-ink">
+          data-adapter-choice className="w-full justify-start narrow:min-h-control-lg aria-pressed:border-press-line aria-pressed:bg-press aria-pressed:font-semibold">
           <AgentMark name={id} kind={id} /><span className="cap-truncate min-w-0">{AGENT_NAMES[id].short}</span></Button>)}
       </div>
       <AddAgentGuideLines adapter={adapter} environmentFile={environmentFile} /></div>
-      <div><label htmlFor={id} className="mb-1 block text-sm text-muted">{t('agentSettings.name')}</label><div className="flex items-center gap-2">
+      <div><label htmlFor={id} className="mb-1 block text-sm text-muted">{t('agentSettings.name')}</label><div className="field-action-row flex items-center gap-2">
         <Input id={id} className="min-w-0 flex-1" value={name} aria-invalid={duplicate || issues.length > 0}
           aria-describedby={duplicate || issues.length ? `${id}-error` : undefined} onChange={event => { setName(event.target.value); setIssues([]); }} />
         <Button type="button" disabled={name.trim() === '' || duplicate} onClick={() => {

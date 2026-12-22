@@ -1,15 +1,18 @@
-import { viewsOf,searchAnswer } from './fixtures';
+import { viewsOf,searchAnswer,indexOf } from './fixtures';
 import { beforeAll,beforeEach,afterEach,expect,test,vi } from "vitest";
 import { act,cleanup,render,waitFor } from "@testing-library/react";
-import { startI18n } from "@alpacawork/i18n";
+import { i18n, startI18n } from "@alpacawork/i18n";
 import { Workbench } from "../src/features/shell/Workbench";
+import { OpenTaskTabBody } from "../src/features/inbox/TaskTabs";
 import { useViewStore } from "../src/state/view-store";
 import { useDialogStore } from "../src/state/dialog-store";
 import { draftKey,useDraftStore } from "../src/features/forms/draft-store";
 import { TestWorkspace,at,dto,screenData,tree } from "./fixtures";
 import { seedDraft } from "./draft-fixture";
 import { queryClient } from "../src/data/query-client";
-import { resources } from "../src/data/resources";
+import { readState, receiveFullIndex, resources } from "../src/data/resources";
+import { restoreReadScope } from "../src/data/read-model";
+import { useUrlBootstrap } from "../src/state/bootstrap";
 
 const workspace = () => screenData(tree({ tasks: [
   dto({ id: "T1", title: "Parent" }),
@@ -172,6 +175,28 @@ test("the work files' sheet opens from the URL only when files exist under work/
   expect(useViewStore.getState().filePath).toEqual({ taskId: "T1", path: "work/" });
 });
 
+test("an empty restored file list keeps a folder link until the live list confirms it is missing", async () => {
+  function Navigation() {
+    useUrlBootstrap();
+    return null;
+  }
+  const value = tree({ tasks: [dto({ files: [] })] });
+  const data = screenData(value);
+  const index = indexOf(value);
+  const files = resources.taskFiles(value.root, "T1").queryKey;
+  restoreReadScope(queryClient, false);
+  expect(readState(queryClient, files).assessment).toMatchObject({ state: "current", project: false });
+  history.replaceState(null, "", "/?task=T1&tab=files&path=images%2F");
+  render(<TestWorkspace data={data}><Navigation /></TestWorkspace>);
+  await flush();
+  expect(useViewStore.getState().filePath?.path).toBe("images/");
+  expect(new URL(location.href).searchParams.get("path")).toBe("images/");
+
+  act(() => { receiveFullIndex(queryClient, index); });
+  await waitFor(() => expect(new URL(location.href).searchParams.get("path")).toBeNull());
+  expect(useViewStore.getState().filePath).toBeNull();
+});
+
 test("a picture opens in the slider from its folder URL, and a work picture opens from work/", async () => {
   const file = (name: string) => ({ name, size: 8, revision: "a".repeat(64), at });
   const data = screenData(tree({ tasks: [dto({ files: [file("demo/shot.png"), file("work/sample.png"), file("work/log.txt")] })] }));
@@ -189,13 +214,24 @@ test("with a document open beside the Files tab, its chips still move to their l
   const data = screenData(tree({ tasks: [dto({ files: [file("notes.md"), file("data/report.md"), file("data/a.json"), file("work/demo/log.txt")] })] }));
   history.replaceState(null, "", "/?task=T1&tab=files&view=T1%2Fnotes.md");
   render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
-  const chip = (path: string) => document.querySelector<HTMLElement>(`[data-files-chip="${path}"]`)!;
+  const chip = (path: string) => document.querySelector<HTMLElement>(`[data-files-folders] [data-seg="${path}"]`)!;
   await waitFor(() => expect(chip("work/")).toBeTruthy());
   for (const path of ["work/", "data/"]) {
     act(() => chip(path).click());
     await flush();
     expect([useViewStore.getState().filePath?.path, useViewStore.getState().view]).toEqual([path, "T1/notes.md"]);
   }
+});
+
+test("a confirmed missing file drops the empty viewer toolbar", async () => {
+  const { findByText, container } = render(
+    <TestWorkspace data={workspace()}>
+      <OpenTaskTabBody task="T1" project="P1" activeTab={{ kind: "file", path: "missing.txt" }} showSource={false} onShowSource={() => {}} />
+    </TestWorkspace>,
+  );
+  const message = await findByText(i18n.t("reader:viewer.missing"));
+  expect(message.closest("[data-inbox-file-scroll]")).not.toBeNull();
+  expect(container.querySelector("[data-inbox-file-bar]")).toBeNull();
 });
 
 test("a direct file image URL keeps only a picture the task holds", () => {

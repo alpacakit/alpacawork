@@ -142,16 +142,16 @@ function ToastCard({ toast, held, close }: { toast: Toast; held: boolean; close:
   // back as wide as it is, × as wide as the gap before it and the card's edge after it leave, so the two never meet.
   return <div ref={card} data-toast data-toast-id={toast.id} data-kind={toast.kind} data-stays={toast.stays || undefined} data-kept={toast.kept || undefined}
     role={toast.kind === "error" ? "alert" : "status"}
-    className="pointer-events-auto relative flex min-h-11 w-max animate-drop items-center gap-2.5 rounded-md bg-(--toast) py-1.5 pr-2 pl-3 text-sm text-ink shadow-float">
+    className="pointer-events-auto relative flex min-h-11 w-max animate-drop items-center gap-2.5 rounded-(--toast-radius) bg-(--toast) narrow:gap-2 py-1.5 pr-2 pl-3 text-sm text-ink shadow-float">
     <Icon data-toast-pin="mark" name={mark.icon} className={cn("flex-none", mark.className)} />
     <div ref={words} className="min-w-0 flex-1 py-1">
-      <p data-toast-text className="[overflow-wrap:anywhere]">{toast.text}</p>
+      <p data-toast-text className="text-balance [word-break:auto-phrase] [overflow-wrap:anywhere]">{toast.text}</p>
       {toast.detail && <p className="mt-0.5 text-xs text-muted [overflow-wrap:anywhere]">{toast.detail}</p>}
     </div>
-    {toast.action && <Button variant="outline" data-toast-action data-toast-pin="action" className={cn(PRESS, "min-h-control-xs flex-none border-(--toast-line) bg-transparent px-2.5 font-medium active:border-(--press-line) narrow:after:w-[max(100%,--spacing(11))]")}
+    {toast.action && <Button variant="outline" data-toast-action data-toast-pin="action" className={cn(PRESS, "min-h-control-xs flex-none rounded-(--toast-control-radius) border-(--toast-line) bg-transparent px-2.5 font-medium active:border-(--press-line) narrow:after:w-[max(100%,--spacing(11))]")}
       onClick={() => toast.action?.run()}>{toast.action.label}</Button>}
     <button type="button" data-toast-pin="close" aria-label={t("toast.close")} onClick={close}
-      className={cn(PRESS, "grid size-7 flex-none cursor-pointer place-items-center rounded-sm text-muted hover:bg-hover hover:text-ink active:text-ink narrow:after:w-11")}><Icon name="close" className="size-3.5" /></button>
+      className={cn(PRESS, "grid size-7 flex-none cursor-pointer place-items-center rounded-(--toast-control-radius) text-muted hover:bg-hover hover:text-ink active:text-ink narrow:after:w-11")}><Icon name="close" className="size-3.5" /></button>
     {time && <TimeLeft key={time.drawn} time={time} />}
   </div>;
 }

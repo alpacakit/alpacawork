@@ -1,0 +1,20 @@
+import type { ComponentProps } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Button } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icon';
+import { cn } from '@/lib/utils';
+import { CoordinatorSetup } from './CoordinatorStatus';
+import type { CoordinatorAction } from './coordinator-launch';
+
+export function CoordinatorPrimaryAction({ action, className, disabled, ...button }: ComponentProps<typeof Button> & { action: CoordinatorAction }) {
+  const { t } = useTranslation('ui');
+  const labeled = action !== 'send';
+  const face = cn(className, labeled && 'w-auto px-2.5 narrow:w-auto pointer-coarse:w-auto');
+  if (action === 'setup') return <CoordinatorSetup className={face} />;
+
+  const label = t(action === 'checking' ? 'coordinatorCard.checkingSetup'
+    : action === 'sendAnswer' ? 'coordinatorCard.sendAnswer' : 'coordinatorCard.send');
+  return <Button {...button} data-ask-send className={face} aria-label={label} disabled={disabled || action === 'checking'}>
+    {labeled ? <span className="cap-box">{label}</span> : <Icon name="plane" className="size-4 flex-none" />}
+  </Button>;
+}

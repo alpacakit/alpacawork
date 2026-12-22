@@ -160,26 +160,33 @@ export function TurnFlowTrack({ rows, columns, spans, marks, size, later, focus,
       {later === 1 && nowRow}
       {marksBefore("")}
     </ol>
-    {!!width && !!height && <TurnFlowGraph {...{ columns, geometry, coords, positions, size, later, focus, width, pitch, height, now }} rows={measuredRows}
+    {!!width && !!height && <TurnFlowGraph {...{ columns, geometry, coords, positions, size, later, focus, width, pitch, height, now, narrow }} rows={measuredRows}
       fromHead={seatMarks && later === -1} />}
   </div>;
 }
 
-const TurnFlowGraph = memo(function TurnFlowGraph({ rows, columns, geometry, coords, positions, size, later, focus, width, pitch, height, now, fromHead }: {
+const TurnFlowGraph = memo(function TurnFlowGraph({ rows, columns, geometry, coords, positions, size, later, focus, width, pitch, height, now, narrow, fromHead }: {
   rows: readonly WorkRow[]; columns: readonly FlowColumn[]; geometry: ReturnType<typeof layoutTurnFlow>;
   coords: ReadonlyMap<string, number>; positions: ReadonlyMap<string, RowPosition>; size: FlowSize; later: 1 | -1;
   focus: GraphFocus | null; width: number; pitch: number; height: number; now: number | null;
+  narrow: boolean;
   /** The heading's working marks sit right above the track's top edge, with Now as the first line. */
   fromHead: boolean;
 }) {
-  const clip = useId(), dots = useId();
+  const clip = useId(), dots = useId(), trackClip = useId();
+  // The phone panel spans the track. Cut out its measured area while keeping the same lane on either side.
+  const panels = narrow ? [...positions.values()].flatMap(({ panel }) => panel ? [panel] : []) : [];
+  const trackOutline = panels.length ? [[0, height] as const, ...panels]
+    .map(([top, bottom]) => `M0 ${top}H${width}V${bottom}H0Z`).join(" ") : null;
   const waits = new Map(columns.map(({ seat }) => [seat.key, seat.role === "user" ? [] : geometry.get(seat.key)!.waits]));
   const visibleY = focus ? [...focus.rows].flatMap(key => positions.get(key)?.y ?? []) : [];
   const from = visibleY.length ? Math.min(...visibleY) - size.roundGap : 0;
   const to = visibleY.length ? Math.max(...visibleY) + size.roundGap : height;
   const focusLane = (column: FlowColumn) => !focus || focus.seats.has(column.seat.key) || column.seat.role === "owner";
-  return <svg aria-hidden data-flow-graph className="pointer-events-none absolute top-0 left-0 z-2" width={width} height={height}>
+  return <svg aria-hidden data-flow-graph className="pointer-events-none absolute top-0 left-0 z-2" width={width} height={height}
+    clipPath={trackOutline ? `url(#${trackClip})` : undefined}>
       <defs>
+        {trackOutline && <clipPath id={trackClip}><path d={trackOutline} clipRule="evenodd" /></clipPath>}
         {focus && <clipPath id={clip}><rect x={0} y={from} width={width} height={Math.max(0, to - from)} /></clipPath>}
         {/* One dot per tile, centred on each multiple of dotStep (the grid of `waitDots`) and on x 0; a lane's waits move
             there with a translate, as the pattern takes the coordinates of whatever it fills. */}

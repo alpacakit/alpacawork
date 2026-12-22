@@ -19,12 +19,12 @@ export function ThemeOptions({ value, disabled, onPick, labelledBy, describedBy,
     className={cn("grid min-w-0 grid-cols-3 gap-2", disabled && "opacity-60", className)}>
     {theme.options.map(option => {
       const checked = current === option.value;
-      return <label key={option.value} data-theme-option={option.value} className={cn("relative flex min-w-0 cursor-pointer flex-col gap-2 rounded-md border-hairline border-line bg-lit p-2 pb-2.5 text-base hover:border-muted has-[input:focus-visible]:outline has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-ink",
+      return <label key={option.value} data-theme-option={option.value} className={cn("relative flex min-w-0 cursor-pointer flex-col gap-2 rounded-md border-hairline border-line bg-lit p-2 pb-2.5 text-base hover:border-muted narrow:px-1.5 has-[input:focus-visible]:outline has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-ink",
         checked && "border-ink outline outline-1 -outline-offset-2 outline-ink hover:border-ink", disabled && "cursor-default")}>
         <input type="radio" name={name} value={option.value} checked={checked} disabled={disabled}
           onChange={() => { if (!checked) onPick(option.value); }} className="sr-only" />
         <ThemePicture theme={option.value} />
-        <span className="flex min-w-0 items-center gap-2 px-1 font-semibold narrow:gap-1.5 narrow:px-0 narrow:text-sm"><Dot on={checked} />{option.labelKey ? t(option.labelKey) : option.value}</span>
+        <span className="flex min-w-0 items-center gap-2 px-1 font-semibold narrow:gap-1 narrow:px-0 narrow:text-sm"><Dot on={checked} />{option.labelKey ? t(option.labelKey) : option.value}</span>
       </label>;
     })}
   </div>;

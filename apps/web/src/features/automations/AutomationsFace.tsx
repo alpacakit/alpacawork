@@ -62,7 +62,7 @@ export function AutomationsFace({ place, inlineSearch = false }: { place: Automa
   const hasExamples = !writeDisabled && (empty || (noCustom && !isFiltering(place, layout.query)));
   const hasRows = !!layout.automations && layout.shown.length > 0 && place.tab === "list";
   return <section ref={paneRef} data-automations data-list-scroll aria-label={t("list.title")}
-    className="@container scroll-pb-(--list-foot) pane-scroll flex min-h-0 flex-1 flex-col overflow-auto px-6 pt-2 pb-(--list-foot) narrow:px-3">
+    className="@container scroll-pb-(--list-foot) pane-scroll flex min-h-0 flex-1 flex-col overflow-auto px-5 pt-3 pb-(--list-foot) narrow:px-3 narrow:pt-2">
     <div className="max-w-[1180px] pb-32">
       {place.tab === "runs"
         ? <AllRuns place={place} layout={layout} empty={empty} inlineSearch={inlineSearch} compact={compact} onStartGuide={startGuide} />
@@ -112,8 +112,8 @@ function AutomationsEmpty({ compact = false, onStartGuide }: { compact?: boolean
     const words = t(`empty.examples.${kind}`);
     return { name: kind, label: words, shows: t(`filter.trigger.${kind}`), words };
   });
-  return <div data-automation-empty className={cn("mx-auto flex w-full max-w-lg flex-col items-center", compact ? "mt-6 pt-2" : "py-4")}>
-    <Message tone="empty" size="region" icon="activity" className="pb-4"
+  return <div data-automation-empty className={cn("mx-auto flex w-full max-w-lg flex-col items-center", !compact && "py-4")}>
+    <Message tone="empty" size="region" icon="activity" className={cn("pb-4", compact && "pt-5")}
       title={t(compact ? "empty.customTitle" : "empty.title")} description={t("empty.lead")} />
     <div data-automation-onboarding-actions className="mb-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
       <Button type="button" variant="outline" data-automation-guide-start onClick={onStartGuide}

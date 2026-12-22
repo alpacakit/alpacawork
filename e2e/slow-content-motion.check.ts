@@ -131,13 +131,38 @@ async function syntheticTask(page: Page, origin: string, id: string, title: stri
   return view;
 }
 
+async function holdReport(page: Page) {
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  // The image reserves its space before decoding. Hold the full report so its arrival changes the row's height.
+  await page.route(url => url.pathname.endsWith("/run/get") && url.searchParams.get("run") === "R3",
+    async route => { await pending; await route.continue(); });
+  return release;
+}
+
+test("an opened history report uses the phone width across the participant lanes", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 360, height: 900 });
+  await open(page, runtime, "?task=T111&agent=1");
+  const head = page.locator("[data-turn-work-head]").first();
+  if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+  const flow = page.locator("[data-turn-flow]").filter({ has: page.locator('[data-flow-row="report:request-R3"]') });
+  const row = flow.locator('[data-flow-row="report:request-R3"]');
+  const button = row.locator('[data-turn-open="report"]');
+  await button.click();
+  const chart = row.getByRole("img", { name: "Synthetic chart" });
+  await chart.scrollIntoViewIfNeeded();
+  await expect.poll(async () => (await chart.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(280);
+  const track = flow.locator("[data-flow-graph]");
+  await expect(track).toHaveAttribute("clip-path", /^url/);
+  await button.click();
+  await expect(track).not.toHaveAttribute("clip-path", /^url/);
+});
+
 test("late content moves rows and cards smoothly and keeps the user's place", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  await test.step("a work row glides when its picture arrives and while closing inside the open work details", async () => {
-    let releaseImage!: () => void;
-    const imageGate = new Promise<void>(resolve => { releaseImage = resolve; });
-    await page.route(url => url.toString().includes("chart.png"), async route => { await imageGate; await route.continue(); });
+  await test.step("a work row glides when its report arrives and while closing inside the open work details", async () => {
+    const releaseReport = await holdReport(page);
     await open(page, runtime, "?task=T111&agent=1");
     const head = page.locator("[data-turn-work-head]").first();
     if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
@@ -148,10 +173,11 @@ test("late content moves rows and cards smoothly and keeps the user's place", as
       area.scrollTop += element.getBoundingClientRect().top - box.top - 180;
     });
     await row.locator('[data-turn-open="report"]').click();
-    await expect(row.locator("img")).toBeVisible();
+    await expect(row.locator("[data-turn-whole]")).toBeVisible();
     await settleMotion(page, row);
-    const grew = await observeBoundary(page, { kind: "row", key: "report:request-R3" }, async () => { releaseImage(); });
-    expectGlide(grew, "History work row after the picture arrives");
+    const grew = await observeBoundary(page, { kind: "row", key: "report:request-R3" }, async () => { releaseReport(); });
+    expectGlide(grew, "History work row after the report arrives");
+    await expect(row.getByRole("img", { name: "Synthetic chart" })).toBeVisible();
     await settleMotion(page, row);
     await expect(row.locator('[data-turn-open="report"]')).toHaveAttribute("aria-expanded", "true");
     const closed = await observeBoundary(page, { kind: "row", key: "report:request-R3" }, async () => {
@@ -500,9 +526,7 @@ test("late content moves rows and cards smoothly and keeps the user's place", as
   await test.step("reduced motion changes the boundaries at once, and a scrolled card keeps its place when resized", async () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     expect(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(true);
-    let releaseImage!: () => void;
-    const imageGate = new Promise<void>(resolve => { releaseImage = resolve; });
-    await page.route(url => url.toString().includes("chart.png"), async route => { await imageGate; await route.continue(); });
+    const releaseReport = await holdReport(page);
     await open(page, runtime, "?task=T111&agent=1");
     const head = page.locator("[data-turn-work-head]").first();
     if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
@@ -513,9 +537,9 @@ test("late content moves rows and cards smoothly and keeps the user's place", as
       area.scrollTop += element.getBoundingClientRect().top - box.top - 180;
     });
     await row.locator('[data-turn-open="report"]').click();
-    await expect(row.locator("img")).toBeVisible();
+    await expect(row.locator("[data-turn-whole]")).toBeVisible();
     await settleMotion(page, row);
-    const jumped = await observeBoundary(page, { kind: "row", key: "report:request-R3" }, async () => { releaseImage(); }, 600);
+    const jumped = await observeBoundary(page, { kind: "row", key: "report:request-R3" }, async () => { releaseReport(); }, 600);
     expectGlide(jumped, "History work row with reduced motion", { moving: false });
 
     const taskView = await syntheticTask(page, runtime.origin, "T999", SHORT_TITLE);

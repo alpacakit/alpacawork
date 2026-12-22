@@ -303,12 +303,16 @@ test("with no coordinator AI that can run, the input says so where the AI stands
   render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><TestCoordinatorCard /></TestWorkspace>);
   useConversation.getState().setOpen(true);
   await act(() => useConversation.getState().refresh());
-  const none = await waitFor(() => { const chip = document.querySelector<HTMLElement>('[data-coordinator-status="none"]'); expect(chip).not.toBeNull(); return chip!; });
+  const none = await waitFor(() => {
+    const chip = document.querySelector('[data-coordinator-status="none"]');
+    expect(chip).not.toBeNull();
+    return chip!;
+  });
+  expect(none.textContent).toContain("Set up AI");
   await writeEditor("Continue please");
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(true);
+  expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
   expect(fetcher.mock.calls.some(([url]) => url === "/api/coordinator/messages")).toBe(false);
-  fireEvent.click(none);
-  fireEvent.click(screen.getByRole("button", { name: /^Set up AI/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Set up AI" }));
   expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "models", focus: "coordinatorAi" });
 });
 

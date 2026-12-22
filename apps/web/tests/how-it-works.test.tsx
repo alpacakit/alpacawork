@@ -12,13 +12,13 @@ beforeAll(() => startI18n());
 beforeEach(() => { queryClient.clear(); receiveFullIndex(queryClient, indexOf(tree())); });
 afterEach(() => { cleanup(); howItWorksShown.set(true); });
 
-test('the card hides its own button, which stays hidden until settings shows it again', () => {
+test('the card hides its own button, which stays hidden until settings shows it again', async () => {
   const t = i18n.getFixedT('en');
   render(<TestWorkspace><RailSettingsControl /><GeneralSettingsTab /></TestWorkspace>);
   const gear = document.querySelector('[data-inbox-settings]')!;
   fireEvent.click(gear);
   fireEvent.click(screen.getByText(t('ui:inbox.howItWorks')));
-  const card = screen.getByRole('dialog', { name: t('chrome:howItWorks.title') });
+  const card = await screen.findByRole('dialog', { name: t('chrome:howItWorks.title') });
   expect(card.textContent).toContain(t('chrome:howItWorks.owner'));
   fireEvent.click(screen.getByRole('button', { name: t('chrome:howItWorks.hide') }));
   fireEvent.click(gear);

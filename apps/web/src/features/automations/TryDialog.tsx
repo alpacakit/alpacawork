@@ -85,7 +85,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
     <DialogContent data-automation-try-dialog className="max-h-[min(39rem,calc(var(--screen-height)-56px))] narrow:top-auto narrow:mb-0 narrow:max-h-[min(42rem,calc(var(--screen-height)-12px))] narrow:w-full narrow:max-w-none narrow:animate-sheet narrow:rounded-b-none">
       <DialogHeading title={t("try.title", { name: automation.name })}
         description={automation.awaitingEnable ? t("try.newVersion") : undefined} />
-      <DialogBody>
+      <DialogBody className="mb-0 pb-4">
         {scheduled ? <p className="m-0 text-sm">{t("try.scheduleNow")}</p> : <>
           <fieldset className="m-0 min-w-0 border-0 p-0">
             <legend className="mb-1 text-sm font-semibold">{t("try.which")}</legend>
@@ -128,8 +128,8 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
             <Fact key={at} name={t("runs.judged")}>{askText(t, judgment)}</Fact>)}
         </SummaryGrid>}
       </DialogBody>
-      <div className="flex-none px-6 pb-5 narrow:px-4.5 narrow:pb-4">
-        <div aria-live="polite" className="min-h-5 text-sm text-muted">
+      <div className="flex-none px-(--pane-side) pb-5 narrow:pb-4">
+        <div aria-live="polite" className="min-h-6 pb-1 text-sm text-muted">
           {missing ? <p data-automation-try-blocked="destination" className="m-0">{t("try.missing")}{" "}
             <Button variant="ref" className="text-sm" data-automation-try-settings onClick={onSettings}>{t("try.configure")}</Button></p>
             : declined ? <p data-automation-try-blocked="condition" className="m-0">{t("try.declined")}</p>
@@ -138,7 +138,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
           {go.checking ? <p role="status" className="m-0 text-error">{t("forms:writeFailure.operationUnconfirmed")}</p>
             : go.error && !trialPreviewExpired(go.error) && <p role="status" className="m-0 text-error">{t("try.startFailed")}</p>}
         </div>
-        <DialogFooter className="mt-2 narrow:mt-2">
+        <DialogFooter className="mt-0 narrow:mt-0">
           <Button variant="outline" onClick={onClose}>{t("cancel")}</Button>
           <Button data-automation-try-do className="h-auto min-h-control-sm whitespace-normal"
             disabled={writeDisabled || go.pending || !go.checking && (!ready || waiting)}

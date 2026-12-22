@@ -1,3 +1,5 @@
+import { useRef } from "react";
+import { useWidthBucket } from "@/lib/element-width";
 import { fileFormat } from "@alpacawork/contract";
 import { isHtml } from "./files/HtmlFrame";
 
@@ -16,7 +18,16 @@ export const COLUMN = {
   title: "px-[max(1rem,calc((100%-var(--reading-column))/2+1rem))]",
 };
 
-/** Desktop split layout shared by deliverable and check stages when their history rail is open. */
+/** A 200px history rail leaves 280px for reading and 40px for its insets. */
+export function useStageHistoryLayout(active: boolean) {
+  const stage = useRef<HTMLDivElement>(null);
+  const fitsRail = useWidthBucket(stage, width => width >= 520, { active, ignoreZero: true });
+  return { stage, fitsRail };
+}
+
+export const STAGE_READING_PADDING = "px-(--inbox-pad-read) narrow:px-(--inbox-sp-4)";
+
+/** Split layout shared by deliverable and check stages when their history rail is open. */
 export const STAGE_HISTORY_SPLIT = "grid-cols-[minmax(10.5rem,12.5rem)_minmax(0,1fr)]";
 
 /**

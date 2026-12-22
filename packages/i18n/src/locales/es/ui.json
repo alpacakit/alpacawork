@@ -26,13 +26,13 @@
       "edited": "Se actualizó <open>{{id}}</open>",
       "notBadge": " (distinta de {{id}}, que estaba seleccionada)"
     },
+    "checkingSetup": "Comprobando…",
     "clear": "Borrar conversación",
     "clearAbout": "Borra los mensajes y la nota. No se puede deshacer",
     "clearConfirm": "Haz clic otra vez para borrar",
     "clearFailed": "No se pudo borrar la conversación.",
     "clearingHint": "Borrando la conversación",
     "clearUnknown": "No se pudo confirmar si la conversación se borró.",
-    "complete": "Marcar esta tarea como completada",
     "completeHint": "Marcar {{id}} como completada",
     "conflict": "ya llegó otro contenido con el mismo ID",
     "context": {
@@ -46,7 +46,7 @@
     "coordinatorAiChanged": "No se envió: la IA coordinadora cambió. Revisa las skills y vuelve a enviar.",
     "copyAnswer": "Copiar respuesta",
     "deliveryRefused": "El agente no pudo recibir el mensaje. Sigue en cola.",
-    "done": "Completar",
+    "done": "Completar tarea",
     "draft": "Borrador",
     "earlierCount_one": "{{count}} mensaje anterior",
     "earlierCount_many": "{{count}} mensajes anteriores",
@@ -167,6 +167,7 @@
     "seconds_many": "{{count}} segundos",
     "seconds_other": "{{count}} segundos",
     "send": "Enviar",
+    "sendAnswer": "Enviar respuesta",
     "sendFailed": "No se pudo enviar. Vuelve a intentarlo.",
     "sendNow": "Enviar ahora",
     "sendNowFailed": "No se pudo enviar. El mensaje sigue en cola.",
@@ -428,7 +429,7 @@
       "limit_one": "Las ejecuciones automáticas se detuvieron en el límite ({{count}} en espera)",
       "limit_many": "Los intercambios automáticos se detuvieron al llegar al límite ({{count}} en espera)",
       "limit_other": "Las ejecuciones automáticas se detuvieron en el límite ({{count}} en espera)",
-      "noProfile": "No hay un perfil de inicio para este agente. Revisa la configuración y envía una instrucción",
+      "noProfile": "El agente de la tarea no tiene un perfil de inicio.",
       "notResumable": "La conversación anterior del agente no se puede continuar. Envía una instrucción para iniciar una conversación nueva",
       "refused": "Se rechazó la solicitud de continuación. Comprueba el motivo y envía una nueva instrucción",
       "responsibleUnavailable": "No se pudo iniciar la solicitud al responsable. Comprueba la asignación del responsable y el perfil de inicio, y reenvía la instrucción",
@@ -436,7 +437,8 @@
     },
     "retry": "Seguir con la misma IA",
     "stop": "Detener",
-    "switch": "Seguir con otra IA"
+    "switch": "Seguir con otra IA",
+    "taskSettings": "Configuración de IA de tareas"
   },
   "undo": {
     "offer": {

@@ -506,6 +506,8 @@ export const taskRowSchema = z.object({
       title: z.string().nullable(), at: isoSchema }).strict().nullable() }).strict(),
   /** The title of the Task's oldest open question (its `asked` record's), so a list shows what it asks; "" when none. */
   question: z.string(),
+  /** The oldest applicable open question addressed to the user, even when a delivery problem owns the ball. */
+  userQuestionId: logIdSchema.optional(),
   /**
    * The automation that created it, as it was named then, when one created it itself: the list marks its row. A Task
    * an agent created below one carries its origin in its History, not here.

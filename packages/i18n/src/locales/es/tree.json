@@ -167,7 +167,7 @@
       "depth": "Límite de profundidad",
       "failed": "Falló",
       "limit": "Límite alcanzado",
-      "noProfile": "Sin perfil de inicio",
+      "noProfile": "Agente sin configurar",
       "notResumable": "No se puede reanudar",
       "refused": "Rechazada",
       "responsibleUnavailable": "No se puede iniciar",

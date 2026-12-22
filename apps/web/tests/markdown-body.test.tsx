@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { act, render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
 import { Toaster } from "../src/components/ui/toaster";
@@ -9,8 +9,14 @@ import { useGlobalShortcuts } from "../src/features/chrome/use-shortcuts";
 import { useViewStore } from "../src/state/view-store";
 import { openTaskLink, useUrlBootstrap } from "../src/state/bootstrap";
 import { TestWorkspace, screenData, dto, tree, openReference, pointerCanHover } from "./fixtures";
+import { showObservedImages } from "./image-viewport-fixture";
 
-beforeAll(() => startI18n());
+beforeAll(() => {
+  // These tests resolve files without a layout engine. The browser check covers loading as they scroll into view.
+  showObservedImages();
+  return startI18n();
+});
+afterAll(() => vi.unstubAllGlobals());
 afterEach(() => { cleanup(); vi.restoreAllMocks(); useViewStore.setState(useViewStore.getInitialState()); });
 /** The screen's URL owner, for a text whose links move the screen. */
 function Bootstrap() { useUrlBootstrap(); return null; }

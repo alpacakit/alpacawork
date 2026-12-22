@@ -203,7 +203,8 @@ const TurnWorkLine = ({ embedded = false }: { embedded?: boolean }) => (
 
 /** Shared analysis layout classes so the live views and their loading placeholders keep the same tracks and spacing. */
 export const ANALYSIS_LEADS = "grid grid-cols-2 gap-x-3 @min-[40rem]/analysis:grid-cols-4 @min-[40rem]/analysis:gap-x-6 @max-[40rem]/analysis:[&>*:nth-child(n+3)]:mt-5";
-export const ANALYSIS_GRID = "grid grid-cols-[minmax(15rem,calc(25%_-_18px))_minmax(0,1fr)] gap-x-6 @max-5xl:grid-cols-[minmax(15rem,calc(33.333%_-_16px))_minmax(0,1fr)] narrow:block";
+export const ANALYSIS_GRID = "grid grid-cols-1 gap-x-6 @min-[36rem]/analysis:grid-cols-[minmax(15rem,calc(33.333%_-_16px))_minmax(0,1fr)] @min-[64rem]/analysis:grid-cols-[minmax(15rem,calc(25%_-_18px))_minmax(0,1fr)]";
+export const ANALYSIS_GRID_BODY = "col-start-1 row-start-2 mt-3 min-w-0 @min-[36rem]/analysis:col-start-2 @min-[36rem]/analysis:row-start-1 @min-[36rem]/analysis:mt-0";
 export const ANALYSIS_ROW = "border-t border-rule py-6 narrow:py-5";
 
 /**
@@ -232,7 +233,7 @@ function AnalysisSection() {
         <Bar className="h-3 w-36 max-w-4/5" />
         <Bar className="h-3 w-28 max-w-3/5" />
       </div>
-      <div className="col-start-2 min-w-0 narrow:mt-3">
+      <div className={ANALYSIS_GRID_BODY}>
         <Bar className="h-36 w-full rounded-md narrow:h-26" />
       </div>
     </div>)}

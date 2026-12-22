@@ -20,7 +20,7 @@ import { useCheckItemHistory } from "./deliverable-data";
 import { collectAreaAnnotations, findTextEvidence } from "./deliverable-evidence";
 import { deliverableTypeBadge } from "./DeliverablePartView";
 import { DeliverableStage, type CheckSubjectOverlay } from "./DeliverableStage";
-import { COLUMN, STAGE_HISTORY_SPLIT } from "./reading-column";
+import { COLUMN, STAGE_HISTORY_SPLIT, useStageHistoryLayout } from "./reading-column";
 import { RUN_WORK_COLUMNS, RunWorkMetaRows } from "./RunWorkMeta";
 import { useChecklistTimeline } from "./turns/ChecklistTimeline";
 import { CHECK_MARK, CHECK_TONE, CheckSourceMeta } from "./turns/Checklist";
@@ -164,6 +164,8 @@ export function CheckStage({
       ? { ...checklist, what: t("turns.checklist.unread") }
       : null;
 
+  const { stage, fitsRail } = useStageHistoryLayout(!failure);
+
   if (failure) {
     return (
       <div className="flex min-h-0 flex-1 flex-col bg-lit p-(--inbox-sp-4)">
@@ -208,13 +210,13 @@ export function CheckStage({
     : undefined;
 
   const inPanel = presentation === "panel";
-  const useDesktopSplit = !narrow && !inPanel;
+  const useHistoryRail = !narrow && !inPanel && fitsRail;
   const wide = !!activeSubject;
   const showHeader = !!historyRead.data && (showTitle || hasHistory);
   const displayStatus = shownStatus ?? status;
 
   return (
-    <div data-check-stage={`${target.task}/${target.item}`} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
+    <div ref={stage} data-check-stage={`${target.task}/${target.item}`} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
       {/* Header stays full pane width (reading-column.ts) so the history toggle never shifts horizontally.
           When the surrounding sheet already shows this check's title, omit the header unless history is available. */}
       {showHeader && (
@@ -227,7 +229,7 @@ export function CheckStage({
         >
           <div className={cn("flex items-center gap-(--inbox-sp-2)", showTitle && "min-h-9")}>
             {showTitle && (
-              <h2 className="m-0 min-w-0 flex-1 text-base font-semibold text-ink wrap-anywhere narrow:text-sm">
+              <h2 className="m-0 min-w-0 flex-1 text-base font-semibold text-ink text-balance wrap-anywhere narrow:text-sm">
                 {title}
               </h2>
             )}
@@ -250,12 +252,12 @@ export function CheckStage({
         </header>
       )}
 
-      {/* Content area: desktop split rail + detail, mobile inline history + detail (same grammar as VersionJournal) */}
+      {/* A narrow stage keeps history and detail in the same scrollport. */}
       <div
-        data-sheet-scroll={!useDesktopSplit ? "" : undefined}
+        data-sheet-scroll={!useHistoryRail ? "" : undefined}
         className={cn(
           "min-h-0 flex-1",
-          useDesktopSplit
+          useHistoryRail
             ? cn("grid overflow-hidden", showHistoryStrip ? STAGE_HISTORY_SPLIT : "grid-cols-1")
             : "overflow-y-auto",
         )}
@@ -266,7 +268,7 @@ export function CheckStage({
             data-check-history-rail=""
             className={cn(
               "flex min-w-0 flex-col bg-lit",
-              useDesktopSplit
+              useHistoryRail
                 ? "h-full overflow-y-auto border-r border-line"
                 : "border-b border-line pb-(--inbox-sp-1)",
             )}
@@ -290,17 +292,17 @@ export function CheckStage({
                       }}
                       className="flex min-h-11 w-full cursor-pointer items-center gap-(--inbox-sp-2) px-(--inbox-sp-2) py-1.5 text-left"
                     >
-                      <span className="grid h-8 w-10 shrink-0 place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-line bg-(--inbox-fill) text-micro font-semibold text-muted">
-                        {subj && subjIsImg ? (
+                      {subj && <span className="grid h-8 w-10 shrink-0 place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-line bg-(--inbox-fill) text-micro font-semibold text-muted">
+                        {subjIsImg ? (
                           <img
                             alt=""
                             className="size-full object-cover"
                             src={deliverablePartPath(subj.deliverable, subj.version, subj.preview!.label)}
                           />
                         ) : (
-                          <span>{deliverableTypeBadge(subj?.preview?.path)}</span>
+                          <span>{deliverableTypeBadge(subj.preview?.path)}</span>
                         )}
-                      </span>
+                      </span>}
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5 text-xs">
                           <VerdictSquare kind={verdict.kind} />
@@ -333,7 +335,7 @@ export function CheckStage({
           </aside>
         )}
 
-        <div className={cn("@container/check-detail min-w-0 px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:p-(--inbox-sp-3)", useDesktopSplit && "h-full overflow-y-auto")}>
+        <div className={cn("@container/check-detail min-w-0 px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:p-(--inbox-sp-3)", useHistoryRail && "h-full overflow-y-auto")}>
           <div data-reading-column={wide ? "wide" : ""} className={cn("flex min-w-0 flex-col gap-(--inbox-sp-4)", !wide && COLUMN.body)}>
             {!detailReady ? (
               <RegionSkeleton shape="text" />
@@ -474,7 +476,10 @@ export function CheckStage({
                 {/* Pass criteria, reason, method and the skills confirmed before the shown verdict, open from the start */}
                 {checklistItem && (
                   <div data-check-details className="border-t border-line pt-(--inbox-sp-2)">
-                    <SummaryGrid className={cn("my-2", RUN_WORK_COLUMNS)}>
+                    <SummaryGrid className={cn(
+                      "my-2 @max-[14rem]/check-detail:grid-cols-1 @max-[14rem]/check-detail:gap-y-0.5 @max-[14rem]/check-detail:[&>dt]:text-xs @max-[14rem]/check-detail:[&>dd:not(:last-child)]:mb-2",
+                      RUN_WORK_COLUMNS,
+                    )}>
                       <dt>{t("turns.checklist.pass")}</dt>
                       <dd className="whitespace-pre-wrap wrap-anywhere text-ink">{checklistItem.pass}</dd>
                       {checklistItem.reason && (

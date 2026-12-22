@@ -96,6 +96,7 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
     const element = card.current, root = document.documentElement.style;
     if (!element || own) {
       element?.style.removeProperty(VIEWPORT_FOOT);
+      element?.style.removeProperty("--coordinator-notice-room");
       cappedEditor.current?.style.removeProperty("--coordinator-editor-room");
       cappedEditor.current = null;
       for (const name of FOOT_LENGTHS) root.removeProperty(name);
@@ -155,6 +156,7 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
     // The list keeps room only for what always stands at the foot, the input and the row over it: the open conversation
     // lies over the list, which stays as it is laid out under it.
     setLength(root, "--coordinator-foot", foot + noticeRoom);
+    setLength(element.style, "--coordinator-notice-room", noticeRoom);
     if (entrance.current) {
       setLength(entrance.current.style, "--coordinator-input-top", foot);
       setLength(entrance.current.style, "--coordinator-left", inputBox.left);
@@ -238,6 +240,7 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
     const element = card.current;
     return () => {
       element?.style.removeProperty(VIEWPORT_FOOT);
+      element?.style.removeProperty("--coordinator-notice-room");
       cappedEditor.current?.style.removeProperty("--coordinator-editor-room");
       for (const name of FOOT_LENGTHS) document.documentElement.style.removeProperty(name);
     };

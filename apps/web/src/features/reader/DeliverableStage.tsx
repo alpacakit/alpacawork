@@ -49,7 +49,7 @@ import { useImageViewer } from "./ImageSlider";
 import { DeliverableGitInfo } from "./DeliverableGitInfo";
 import { ProductionMeta } from "./ProductionMeta";
 import { TurnTag } from "./turns/TurnTag";
-import { COLUMN, looksWide, STAGE_HISTORY_SPLIT } from "./reading-column";
+import { COLUMN, looksWide, STAGE_HISTORY_SPLIT, STAGE_READING_PADDING, useStageHistoryLayout } from "./reading-column";
 import { VerdictSquare } from "./VerdictSquare";
 import { VersionJournal, type HistoryFilter } from "./VersionJournal";
 import { DiffLayoutToggle, HeadTakes, SourceViewToggle, type Takes } from "./viewer/Viewer";
@@ -279,6 +279,9 @@ export function DeliverableStage(props: DeliverableStageProps) {
     }),
     [activePartText, activePartUrl, activeFilePart],
   );
+
+  const { stage, fitsRail } = useStageHistoryLayout(!!data && !(openShownTab && current));
+  const useHistoryRail = !narrow && !inPanel && fitsRail;
 
   if (openShownTab && current) {
     return <DeliverableTabLink id={id} title={frame.name || id} detail={t("deliverable.version", { n: current.number })}
@@ -515,6 +518,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
     </Button>
   ) : null;
 
+  const compactPane = !inPanel && !fitsRail;
   const infoButton = current ? (
     <Button
       variant="quiet"
@@ -526,7 +530,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
       className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) shrink-0 gap-1.5 whitespace-nowrap px-2 text-xs"
     >
       <Icon name="info" className="size-4" />
-      <span className="cap-box">{t("deliverable.info")}</span>
+      <span className={compactPane ? "sr-only" : "cap-box"}>{t("deliverable.info")}</span>
     </Button>
   ) : null;
 
@@ -534,7 +538,6 @@ export function DeliverableStage(props: DeliverableStageProps) {
     version, part: undefined, mode: undefined, against: undefined, ...(narrow && { history: false }),
   });
 
-  const useDesktopSplit = !narrow && !inPanel;
   const showSecondaryBar = !!current && (availableModes.length >= 2 || hasMultipleVersions || isPast || !!current.turn);
   const hasViewToggles = !!(sourceToggle || diffLayoutToggle || openHtml);
   const hasActionTools = !!(takes.text !== null || takes.save || infoButton);
@@ -546,7 +549,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
       {hasViewToggles && hasActionTools && (
         <span aria-hidden="true" data-tool-divider="" className="mx-1.5 h-4 w-px shrink-0 bg-line" />
       )}
-      <HeadTakes takes={takes} words={!narrow} />
+      <HeadTakes takes={takes} words={!narrow && !compactPane} />
       {infoButton}
     </>
   );
@@ -565,13 +568,14 @@ export function DeliverableStage(props: DeliverableStageProps) {
   );
 
   return (
-    <div data-deliverable-stage={id} data-deliverable-view={mode} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
+    <div ref={stage} data-deliverable-stage={id} data-deliverable-view={mode} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
       {inPanel ? (
         current && (
           <div
             data-deliverable-modebar=""
             className={cn(
-              "flex flex-none flex-col gap-(--inbox-sp-2) border-b border-line bg-lit px-(--inbox-sp-4) pt-(--inbox-sp-2) text-xs",
+              "flex flex-none flex-col gap-(--inbox-sp-2) border-b border-line bg-lit pt-(--inbox-sp-2) text-xs",
+              STAGE_READING_PADDING,
               restartAction ? "pb-(--inbox-sp-3)" : "pb-(--inbox-sp-2)",
             )}
           >
@@ -605,15 +609,15 @@ export function DeliverableStage(props: DeliverableStageProps) {
       ) : (
         <>
           <div data-inbox-subbar="" className="flex flex-none flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) bg-lit py-(--inbox-sp-1)">
-            <div className="flex min-w-0 flex-[1_1_8rem] items-center gap-(--inbox-sp-2)">
-              <h2 className="m-0 min-w-0 truncate text-sm font-semibold text-ink">
+            <div className={cn("flex min-w-0 items-center gap-(--inbox-sp-2)", compactPane ? "flex-[1_1_4rem]" : "flex-[1_1_8rem]")}>
+              <h2 className={cn("m-0 min-w-0 text-sm font-semibold text-ink", fitsRail ? "truncate" : "line-clamp-2 wrap-anywhere")}>
                 {data.deliverable.name}
               </h2>
               {!showSecondaryBar && current && (
                 <VersionMeta current={current} latest={data.latest} hasMultipleVersions={false} />
               )}
             </div>
-            <div className="ms-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-(--inbox-sp-1)">
+            <div className={cn("ms-auto flex min-w-0 max-w-full flex-wrap items-center justify-end", !compactPane && "gap-(--inbox-sp-1)")}>
               {toolControls}
             </div>
           </div>
@@ -622,28 +626,30 @@ export function DeliverableStage(props: DeliverableStageProps) {
           {showSecondaryBar && current && (
             <div
               data-deliverable-modebar=""
-              className="flex flex-none flex-wrap items-center gap-x-1.5 gap-y-(--inbox-sp-1) border-b border-line bg-lit px-(--inbox-pad-read) py-1.5 text-xs narrow:px-(--inbox-sp-3)"
+              className={cn("flex flex-none flex-wrap items-center gap-x-1.5 gap-y-(--inbox-sp-1) border-b border-line bg-lit py-1.5 text-xs", STAGE_READING_PADDING)}
             >
               <DeliverableModeToggle availableModes={availableModes} mode={mode} onSelect={pickMode} />
-              <VersionMeta current={current} latest={data.latest} hasMultipleVersions={hasMultipleVersions} />
+              <div className={cn("min-w-0", !fitsRail && hasModes && "order-last w-full")}>
+                <VersionMeta current={current} latest={data.latest} hasMultipleVersions={hasMultipleVersions} />
+              </div>
               {(historyButton || latestButton) && (
                 <div className={cn("ms-auto flex flex-wrap items-center gap-(--inbox-sp-1)", !latestButton && !restartAction && "-me-1.5")}>
                   {historyButton}
                   {latestButton}
                 </div>
               )}
-              {restartAction}
+              {restartAction && <div className={cn("min-w-0", !fitsRail && "order-last")}>{restartAction}</div>}
             </div>
           )}
         </>
       )}
 
-      {/* Content area: desktop split rail + stage, narrow single scroll */}
+      {/* A narrow stage keeps history and content in the same scrollport. */}
       <div
-        data-sheet-scroll={!useDesktopSplit ? "" : undefined}
+        data-sheet-scroll={!useHistoryRail ? "" : undefined}
         className={cn(
           "min-h-0 flex-1",
-          useDesktopSplit
+          useHistoryRail
             ? cn("grid overflow-hidden", journal ? STAGE_HISTORY_SPLIT : "grid-cols-1")
             : "overflow-y-auto",
         )}
@@ -655,11 +661,11 @@ export function DeliverableStage(props: DeliverableStageProps) {
             selected={current.number}
             filter={historyFilter}
             onFilterChange={setHistoryFilter}
-            layout={useDesktopSplit ? "rail" : "inline"}
+            layout={useHistoryRail ? "rail" : "inline"}
             onSelect={selectHistoryVersion}
           />
         )}
-        <div className={cn("min-w-0 px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:px-(--inbox-sp-4) narrow:pt-(--inbox-sp-4) narrow:pb-(--inbox-sp-5)", useDesktopSplit && "h-full overflow-y-auto")}>
+        <div className={cn("min-w-0 py-(--inbox-sp-4) narrow:pb-(--inbox-sp-5)", STAGE_READING_PADDING, useHistoryRail && "h-full overflow-y-auto")}>
           {content}
         </div>
       </div>
@@ -705,7 +711,7 @@ function VersionMeta({
 }) {
   const { t, i18n } = useTranslation("reader");
   return (
-    <div data-version-meta="" className="inline-flex min-h-(--inbox-ctrl-sm-h) shrink-0 items-center gap-x-1.5 whitespace-nowrap">
+    <div data-version-meta="" className="inline-flex min-h-(--inbox-ctrl-sm-h) max-w-full shrink-0 flex-wrap items-center gap-x-1.5 whitespace-nowrap">
       <span className="inline-flex items-center gap-0.5 text-xs tabular-nums text-muted">
         <strong className="cap-box font-semibold text-ink">
           {t("deliverable.version", { n: current.number })}

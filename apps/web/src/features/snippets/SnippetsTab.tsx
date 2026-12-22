@@ -24,7 +24,7 @@ import { useHoldReload } from '@/features/update/reload-holds';
 import { useSettingsDraft, useSettingsLeave } from '@/features/panels/settings-leave';
 import { notify } from '@/lib/notify';
 import { cn } from '@/lib/utils';
-import { NewMark, SnippetFace, useSnippetExample } from './SnippetFace';
+import { NewMark, SNIPPET_COLUMNS, SnippetFace, useSnippetExample } from './SnippetFace';
 
 type Words = { key: string; text: string; category: string };
 /** `before` is the snippet as it was read (null: a new one), `opened` what its page began with. */
@@ -68,12 +68,12 @@ function SnippetList({ list }: { list: Snippet[] }) {
   const marks = useSnippetMarks();
   return <div ref={root}>
     <FieldHint className="mt-0 mb-4">{t('settings.snippets.lead', { mark: SNIPPET_MARK })}</FieldHint>
-    <div className="mb-6 flex flex-wrap items-center gap-2">
+    <div className="field-action-row mb-6 flex flex-wrap items-center gap-2">
       {list.length > 0 && <div className="relative min-w-0 flex-1 basis-60">
         <Icon name="search" aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-soft" />
         <Input aria-label={t('settings.snippets.search')} placeholder={t('settings.snippets.search')} className="pl-8" value={query} onChange={event => useDraft.setState({ query: event.target.value })} />
       </div>}
-      <Button type="button" variant="outline" data-add-snippet className="min-h-control-md flex-none gap-1.5 narrow:min-h-control-lg" onClick={() => openPage(null)}>
+      <Button type="button" variant="outline" data-add-snippet className="flex-none gap-1.5 narrow:min-h-control-lg" onClick={() => openPage(null)}>
         <Icon name="plus" className="size-3.5" />{t('settings.snippets.add')}</Button>
     </div>
     {list.length === 0 && <Section title={t('settings.snippets.example')} note={t('settings.snippets.exampleNote')}>
@@ -94,9 +94,9 @@ function Section({ title, note, children }: { title: string | null; note?: strin
   return title === null ? children : <SettingSection id={id} title={title} note={note}>{children}</SettingSection>;
 }
 function Rows({ list, open, shown }: { list: Snippet[]; open: (snippet: Snippet) => void; shown: (id: string) => void }) {
-  return <ul className="m-0 list-none border-b border-line p-0">{list.map(each => <li key={each.id} className={cn(SETTING_ROW, 'py-0 narrow:py-0')}>
+  return <ul className={cn("m-0 grid list-none gap-x-3 border-b border-line p-0", SNIPPET_COLUMNS)}>{list.map(each => <li key={each.id} className={cn(SETTING_ROW, 'col-span-full grid grid-cols-subgrid py-0 narrow:py-0')}>
     <button type="button" data-snippet={each.id} onClick={() => open(each)}
-      className="relative -mx-2 grid min-h-13 w-[calc(100%+1rem)] cursor-pointer grid-cols-[7.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-sm px-2 text-start text-base text-ink hover:bg-hover focus:bg-hover narrow:grid-cols-[5.5rem_minmax(0,1fr)_auto] focus-visible:outline-2 focus-visible:outline-muted narrow:min-h-14">
+      className="relative -mx-2 col-span-full grid min-h-13 w-[calc(100%+1rem)] cursor-pointer grid-cols-subgrid items-center rounded-sm px-2 text-start text-base text-ink hover:bg-hover focus:bg-hover focus-visible:outline-2 focus-visible:outline-muted narrow:min-h-14">
       <NewMark snippet={each} className="-left-1" shown={shown} />
       <SnippetFace snippet={each} />
       <span className="flex items-center gap-2">{each.auto && <AiAddedMark />}<Icon name="right" aria-hidden className="size-4 flex-none text-soft" /></span>

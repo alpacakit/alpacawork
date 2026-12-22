@@ -1,7 +1,7 @@
 import type { Task } from "@/data/types";
 import type { PeopleIndex } from "@/domain/people";
 import { useTranslation } from "react-i18next";
-import { askedOfUser, failureCause, leadOf, reasonedTurn } from "@/domain/lead";
+import { askedOfUser, failureCause, leadOf, reasonedTurn, taskSetup } from "@/domain/lead";
 import { formatClock } from "@/domain/time";
 import { TONE } from "@/components/ui/tone";
 import { cn } from "@/lib/utils";
@@ -13,7 +13,7 @@ import { TurnReason } from "./TurnReason";
  */
 export function BriefLine({ task, people, id, className }: { task: Task; people: PeopleIndex; id?: string; className?: string }) {
   const { t } = useTranslation("reader");
-  const turn = reasonedTurn(task.ball);
+  const turn = taskSetup(task) === "aside" ? null : reasonedTurn(task.ball);
   if (turn) return <TurnReason turn={turn} cause={failureCause(task, people)} className={cn("text-sm text-turn", className)} />;
   const lead = leadOf(task, people);
   const asks = askedOfUser(task);

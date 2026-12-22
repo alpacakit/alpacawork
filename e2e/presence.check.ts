@@ -1,4 +1,4 @@
-import { test, expect, open } from './fixtures.ts';
+import { test, expect, open, settleMotion } from './fixtures.ts';
 
 test.use({ isolated: true });
 
@@ -25,9 +25,26 @@ test('status button and menu switch away, pause, and resume', async ({ page, run
   // The bar shows the mark alone; when it resumes is read inside.
   await expect(trigger).toHaveText('');
   await trigger.click();
-  await expect(page.getByRole('dialog', { name: 'Notification status' })).toContainText(/Notifications paused until \d{1,2}:\d\d/);
+  const status = page.getByRole('dialog', { name: 'Notification status' });
+  await expect(status).toContainText(/Notifications paused until \d{1,2}:\d\d/);
+  await expect(status.getByText(/^until \d{1,2}:\d\d (today|tomorrow)$/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Resume/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Present/ })).toHaveCount(0);
   await page.getByRole('button', { name: /^Resume/ }).click();
   await expect(trigger).toHaveAttribute('aria-label', /away/);
+});
+
+test('opening Roles from the rail keeps its card open and returns keyboard focus to the gear', async ({ page, runtime }) => {
+  await open(page, runtime);
+  await page.locator('[data-inbox-rail]').hover();
+  const gear = page.locator('[data-inbox-settings]');
+  await gear.click();
+  await page.getByRole('button', { name: 'Roles', exact: true }).press('Enter');
+  const card = page.locator('[data-how-it-works-card]');
+  await expect(page.locator('[data-inbox-popover]')).toHaveCount(0);
+  await settleMotion(page);
+  await expect(card.getByRole('button')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+  await expect(gear).toBeFocused();
 });

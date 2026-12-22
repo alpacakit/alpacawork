@@ -220,8 +220,7 @@ export function MentionMarks({ text }: { text: string }) {
     return found ? { id: found.id, title: '' } : undefined;
   }).map(token => token.id))], [text]);
   if (!ids.length) return null;
-  const rows = (id: string) => `[data-row="${id}"]:not([data-picked])`;
-  return <style>{ids.map((id) => `${rows(id)}>[data-row-label]{background:var(--mention)}`).join("\n")}</style>;
+  return <style>{ids.map(id => `li[data-row="${CSS.escape(id)}"]{--row-mention:var(--mention)}`).join("\n")}</style>;
 }
 
 /**

@@ -159,7 +159,7 @@ export async function open(page: Page, runtime: Runtime, search = "") {
 export async function openFile(page: Page, runtime: Runtime, task: string, path: string, search = "") {
   const folder = path.slice(0, path.lastIndexOf("/") + 1);
   await open(page, runtime, `?task=${task}&tab=files${folder ? `&path=${encodeURIComponent(folder)}` : ""}${search}`);
-  const row = page.locator(`[data-file-row="${path}"]`), work = page.locator('[data-files-chip="work/"]');
+  const row = page.locator(`[data-file-row="${path}"]`), work = page.locator('[data-files-folders] [data-seg="work/"]');
   await row.or(work).first().waitFor();
   if (!await row.count()) await work.click();
   await row.click();

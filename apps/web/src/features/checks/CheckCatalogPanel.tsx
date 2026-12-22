@@ -177,7 +177,7 @@ function FolderRow({ project, folder, scope, state, flat, top, parentShown }: {
     <button type="button" aria-expanded={open} aria-busy={line.busy || undefined}
       onClick={() => state.toggleFolder(folder.path)} className={CHECK_LINE}>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="flex min-w-0 items-baseline gap-2"><span className="min-w-0 truncate font-semibold">{name}</span>
+        <span className="flex min-w-0 items-baseline gap-2"><span className="min-w-0 truncate font-semibold text-ink">{name}</span>
           <span className="flex-none text-xs tabular-nums">{t("checkCatalog.count", { count: folder.count })}</span></span>
         <span className="text-xs break-words">{folder.when}</span></span>
       <span className="flex h-lh flex-none items-center">{line.mark}</span></button>

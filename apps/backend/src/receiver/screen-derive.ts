@@ -268,8 +268,10 @@ export const deriveTask: DeriveTask = (records, id) => {
   const base = taskRowFields(view);
   const usage = sumUsage(runs, null);
   const order = startOrder(records, bundle);
+  const userQuestion = ballFacts?.openQuestions.find(question => question.askedTo === null);
   const row = pick({ ...base, projectId: records.projectOf(id), ball, usage,
     notice: { ...base.notice, turnKey: userTurn(ball)?.key ?? null }, question: openQuestions(view.log)[0]?.title ?? '',
+    ...(userQuestion && { userQuestionId: userQuestion.id }),
     startOrder: order });
   const presentation = rowPresentation(row, placements, runs);
   const contribution: AggregateContribution = {

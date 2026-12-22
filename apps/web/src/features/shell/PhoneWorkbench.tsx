@@ -23,11 +23,13 @@ import { InboxWaitingButton } from "@/features/inbox/InboxViewButton";
 import { usePhoneReaderInline } from "@/features/inbox/PhoneDetails";
 import { ReopenPhoneTabs } from "@/features/inbox/PhoneItemPanels";
 import { Reader, readerBox } from "@/features/reader/Reader";
+import { keepFocusInside } from "@/features/reader/TaskSheet";
 import { ListHeader } from "@/features/inbox/ListHeader";
 import { useListWidthTier, type ListWidthTier } from "@/features/inbox/HomeTaskList";
 import { ListPane } from "@/features/inbox/ListPane";
 import { ReadingFootContext } from "@/features/reader/reader-header-away";
 import { usePhoneChromeAway } from "./phone-chrome-away";
+import { usePhoneTouchPress } from "./phone-touch-press";
 import { useBar } from "@/state/bar";
 import { sheetShare } from "@/state/sheets";
 import { urlValue } from "@/state/screen-settings";
@@ -47,10 +49,11 @@ export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }:
   const mainRef = useRef<HTMLElement>(null);
   const listTier = useListWidthTier(mainRef, { initialWidth: PHONE_FALLBACK_WIDTH });
   const readingFoot = usePhoneChromeAway(pageRef);
+  usePhoneTouchPress(pageRef);
   useInboxPage("sheet");
   usePageFlag("data-page-reader-sheet", !regionReady && reader);
 
-  return <div ref={pageRef} data-page data-inbox="sheet" style={{ "--bar-h": `${height}px` } as React.CSSProperties}
+  return <div ref={pageRef} onKeyDown={covered ? event => keepFocusInside(event, readingFoot.reveal) : undefined} data-page data-inbox="sheet" style={{ "--bar-h": `${height}px` } as React.CSSProperties}
     className="flex min-h-[calc(100dvh-1px)] flex-col bg-bg pr-(--screen-right) pl-(--screen-left)">
     <Bar>
       <PhoneListHeader ready={ready} />

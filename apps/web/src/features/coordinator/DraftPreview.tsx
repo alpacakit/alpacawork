@@ -11,7 +11,7 @@ import { AUTOMATION_FACE, LabelFace, TaskLabelText, AnswerLabelText, AutomationL
 import { useProjectMarks } from '@/data/project-marks';
 
 type Label = Exclude<Inline, { type: 'text' | 'hardBreak' }>;
-/** A visual projection only: Task labels, choices and skills precede the person's words. */
+/** A visual projection only: answers come first in the folded draft, where each can stand for its task. */
 export function previewContent(doc: Document) {
   const labels: Label[] = [];
   const text = doc.content.map(block => (block.content ?? []).map(node => {
@@ -20,8 +20,10 @@ export function previewContent(doc: Document) {
     labels.push(node);
     return '';
   }).join('')).join(' ').replace(/\s+/g, ' ').trim();
-  const order = { replyLabel: -2, automationLabel: -1, taskLabel: 0, answerLabel: 1, skillLabel: 2 };
-  return { labels: labels.sort((a, b) => order[a.type] - order[b.type]), text };
+  const order = { answerLabel: 0, replyLabel: 1, automationLabel: 2, taskLabel: 3, skillLabel: 4 };
+  const answered = new Set(labels.flatMap(label => label.type === 'answerLabel' ? [label.attrs.task] : []));
+  const shown = labels.filter(label => label.type !== 'taskLabel' || !answered.has(label.attrs.id));
+  return { labels: shown.sort((a, b) => order[a.type] - order[b.type]), text };
 }
 /** Titles can give up their width; whole labels that cannot fit are counted at the end. */
 export function fittingLabels(width: number, minimums: number[], counter: number, gap: number) {
@@ -39,7 +41,7 @@ export function fittingLabels(width: number, minimums: number[], counter: number
 function applyMinimums(root: HTMLElement, minimums: readonly number[]) {
   const nodes = root.querySelectorAll<HTMLElement>(':scope > [data-capsule-label]');
   nodes.forEach((node, index) => {
-    const width = node.dataset.capsuleLabel === 'taskLabel' ? minimums[index] : undefined;
+    const width = minimums[index];
     const next = width !== undefined ? `${width}px` : '';
     if (node.style.minWidth !== next) node.style.minWidth = next;
   });
@@ -67,7 +69,10 @@ export const DraftPreview = memo(function DraftPreview({ preview, placeholder }:
         mark={task && <TaskIcon task={task} className="size-3 flex-none" />} project={task?.projectId} /></LabelFace>;
     }
     // No × follows it here, so its right side takes the left's room.
-    if (label.type === 'answerLabel') return <LabelFace kind="answer" className="pr-2"><AnswerLabelText n={label.attrs.n} name={label.attrs.name} /></LabelFace>;
+    if (label.type === 'answerLabel') return <LabelFace kind="answer" className="pr-2">
+      <span data-label-id className="mr-0.5 shrink-0 tabular-nums">{label.attrs.task}</span>
+      <AnswerLabelText n={label.attrs.n} name={label.attrs.name} />
+    </LabelFace>;
     return <LabelFace kind="skill"><UseMark kind="skill" />{label.attrs.name}</LabelFace>;
   }), [labels, tasks, marks]);
   const count = fit && fit.of === labels ? Math.min(fit.count, labels.length) : labels.length;
@@ -97,7 +102,7 @@ export const DraftPreview = memo(function DraftPreview({ preview, placeholder }:
     if (root && minimumsRef.current.length) applyMinimums(root, minimumsRef.current);
   }, [count, labels]);
   return <span ref={area} data-capsule-draft aria-hidden="true" className="relative flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden">
-    {labels.slice(0, count).map((label, i) => <span key={i} data-capsule-label={label.type} className={cn('flex', label.type === 'taskLabel' ? 'min-w-0 shrink' : 'flex-none')}>
+    {labels.slice(0, count).map((label, i) => <span key={i} data-capsule-label={label.type} className="flex min-w-0 shrink">
       {faces[i]}</span>)}
     {count < labels.length && <span data-capsule-more className="flex-none text-sm text-muted">+{labels.length - count}</span>}
     {text && <span data-capsule-text className="min-w-0 flex-1 truncate text-ink">{text}</span>}

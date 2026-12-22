@@ -39,6 +39,7 @@ import { DeliverableMediaGallery } from "./DeliverableMediaGallery";
 import { ExternalLinkLine } from "./ExternalLinkLine";
 import { ExpandableTaskVideo, TaskAudio } from "./TaskMedia";
 import { VerdictSquare } from "./VerdictSquare";
+import { ViewportImage } from "./ViewportImage";
 import { UnifiedFileDiff } from "./diff/DiffPages";
 import { readsAsProse, type ReadDiff } from "./diff/diff-files";
 import { DelimitedTable } from "./files/DelimitedFile";
@@ -141,18 +142,19 @@ function SamePartGrid({ id, version, parts, onOpenWholePart }: {
         const kind = classifyDeliverablePart(part);
         const url = deliverablePartPath(id, version, part.label);
         return (
-          <figure key={part.label} data-same-part={part.label} className="m-0 flex min-w-[132px] max-w-full flex-col gap-(--inbox-sp-1)">
+          <figure key={part.label} data-same-part={part.label} className="m-0 flex w-[196px] max-w-full flex-col gap-(--inbox-sp-1) narrow:w-[150px]">
             <button
               type="button"
               disabled={!onOpenWholePart}
               onClick={() => onOpenWholePart?.(part.label)}
               className="block max-w-full cursor-pointer border-0 bg-transparent p-0 text-left disabled:cursor-default"
             >
-              <div className="h-[196px] max-w-full overflow-hidden rounded-(--inbox-r-sm) border border-line bg-(--bg) narrow:h-[150px]">
+              <div data-same-image={kind === "image" ? part.label : undefined}
+                className="aspect-square w-full overflow-hidden rounded-(--inbox-r-sm) border border-line bg-(--bg)">
                 {kind === "image" ? (
-                  <img src={url} alt={part.label} loading="lazy" className="block h-full w-auto max-w-full" />
+                  <ViewportImage src={url} alt={part.label} className="block size-full object-contain" />
                 ) : (
-                  <span className="flex h-full w-[150px] items-center justify-center text-muted">
+                  <span className="flex size-full items-center justify-center text-muted">
                     <Icon name="file" className="size-5" />
                   </span>
                 )}
@@ -722,6 +724,7 @@ export function DeliverablePartCompare({
 
       {showNoFileChanges ? (
         <SamePartGrid
+          key={`${id}@${toVersion}`}
           id={id}
           version={toVersion}
           parts={unchangedParts}

@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
+import { toolbarField } from "@/components/ui/input";
 import { useTypingPause } from "@/components/ui/typing-pause";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { cn } from "@/lib/utils";
 import { registerSearchClose } from "./search-ref";
+import { commandKey } from "./shortcut-label";
 
 export type SearchScope = "auto" | "tasks" | "automations";
 
@@ -57,7 +59,7 @@ export function SearchField({ className, scope = "auto", compact = false, showSh
     setDraft(nextActive ? state.query : "");
   }), [scope]);
   return (
-    <label className={cn("flex h-control-md min-w-0 items-center gap-2 rounded-md border border-lit-line bg-field px-2 text-muted focus-within:border-ink", className)}>
+    <label className={cn(toolbarField, "flex min-w-0 items-center gap-2 px-2 text-muted", className)}>
       <Icon name="search" className={compact ? "size-3.5 flex-none" : undefined} />
       <input
         ref={(input) => registerSearchClose(input, () => { cancel(); setDraft(""); })}
@@ -80,7 +82,7 @@ export function SearchField({ className, scope = "auto", compact = false, showSh
         aria-label={label}
         className={cn("h-control-sm w-full min-w-0 border-0 bg-transparent px-0.5 py-px text-sm text-ink outline-none", compact && "h-6 text-xs")}
       />
-      {!compact && showShortcut && activeScope && <span data-search-shortcut className="flex-none text-xs whitespace-nowrap text-soft narrow:hidden">⌘ K</span>}
+      {!compact && showShortcut && activeScope && <span data-search-shortcut className="flex-none text-xs whitespace-nowrap text-soft narrow:hidden">{commandKey()}K</span>}
     </label>
   );
 }

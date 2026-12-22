@@ -140,16 +140,22 @@ function Steps({ steps, current, onPick }: { steps: readonly SetupStep[]; curren
   const names = { display: t("steps.display"), agents: t("steps.agents"), skills: t("steps.skills"), project: t("steps.project") };
   return <nav aria-label={t("steps.label")}>
     {current !== "done" && <p className="m-0 mb-2 text-sm font-semibold text-muted" data-setup-step-count>{t("steps.of", { at: at + 1, total: steps.length })}</p>}
-    {/* Each part is at least as wide as its name, so no name breaks in the narrow column beside the settings. */}
     <ol className="m-0 flex list-none gap-1.5 p-0 text-sm" data-setup-steps>
-      {steps.map((step, index) => <li key={step} data-setup-step={step} aria-current={index === at ? "step" : undefined} className="flex-[1_1_auto] whitespace-nowrap">
-        <span aria-hidden className={cn("block h-1 rounded-full", index <= at ? "bg-ink" : "bg-line")} />
-        {index < at && onPick ? <button type="button" onClick={() => onPick(step)} className="mt-1 inline-flex min-h-8 items-center gap-1 text-muted hover:text-ink pointer-coarse:min-h-11">
-          <Icon name="check" className="size-3.5 flex-none" />{names[step]}</button>
-          : index < at ? <span className="mt-1 inline-flex min-h-8 items-center gap-1 text-muted pointer-coarse:min-h-11">
-          <Icon name="check" className="size-3.5 flex-none" />{names[step]}</span>
-          : <span className={cn("mt-1 inline-flex min-h-8 items-center pointer-coarse:min-h-11", index === at ? "font-semibold text-ink" : "text-soft")}>{names[step]}</span>}
-      </li>)}
+      {steps.map((step, index) => {
+        const complete = index < at;
+        const label = <><Icon name="check" className={cn("size-3.5 shrink-0", !complete && "invisible")} />{names[step]}</>;
+        const face = "col-start-1 row-start-1 flex min-h-8 items-center gap-1 text-start wrap-anywhere pointer-coarse:min-h-11";
+        return <li key={step} data-setup-step={step} aria-current={index === at ? "step" : undefined} className="min-w-0 flex-[1_1_auto]">
+          <span aria-hidden className={cn("block h-1 rounded-full", index <= at ? "bg-ink" : "bg-line")} />
+          {/* Size the track with the check and the heaviest label, regardless of the current step. */}
+          <div className="mt-1 grid">
+            <span aria-hidden className={cn(face, "invisible font-semibold")}>{label}</span>
+            {complete && onPick
+              ? <button type="button" onClick={() => onPick(step)} className={cn(face, "text-muted hover:text-ink")}>{label}</button>
+              : <span className={cn(face, complete ? "text-muted" : index === at ? "font-semibold text-ink" : "text-soft")}>{label}</span>}
+          </div>
+        </li>;
+      })}
     </ol>
   </nav>;
 }

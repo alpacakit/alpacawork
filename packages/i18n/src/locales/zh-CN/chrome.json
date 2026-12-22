@@ -111,7 +111,6 @@
   },
   "presence": {
     "ariaAway": "通知：离开时立即发送",
-    "ariaMuted": "通知已暂停{{until}}",
     "ariaPresent": "通知：在场时不发送",
     "away": "离开",
     "menuLabel": "通知状态",

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useWorkspaceInfo } from "@/data/queries";
 import { resources } from "@/data/resources";
-import { episodeReasons, formatGigabytes, formatPercent, formatVramUsed, gpuModels, spanMinutes, sparkShape, type SparkPoint } from "@/domain/host";
+import { episodeReasons, formatGigabytes, formatPercent, formatVramCapacity, gpuModels, spanMinutes, sparkShape, type SparkPoint } from "@/domain/host";
 import { calendarDayOffset, formatCalendarDate, formatClock } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useMoveToTask } from "./use-move-to-task";
@@ -90,7 +90,7 @@ function Tiles({ status, sample, now }: { status: Measured; sample: Sample; now:
   const tight = new Set<HostKind>(status.tight);
   const window = { from: now - HOUR, to: now };
   const gpus = sample.gpus;
-  const tiles: ReactNode[] = [
+  const tiles = [
     <Tile key="cpu" label={t("host.cpu")} value={formatPercent(sample.cpu, locale)} tight={tight.has("cpu")}
       chart={<Spark points={status.history.map((point) => ({ at: point.at, value: point.cpu }))} window={window}
         line={limits.cpu} tightBelow={false} step={SAMPLE} live tight={tight.has("cpu")} />} />,
@@ -103,17 +103,16 @@ function Tiles({ status, sample, now }: { status: Measured; sample: Sample; now:
       tight={tight.has("disk")}
       chart={<Bar share={100 * (1 - sample.disk.freeBytes / sample.disk.totalBytes)} tick={100 * (1 - limits.diskFreeBytes / sample.disk.totalBytes)}
         tight={tight.has("disk")} className="mt-2" />} />,
-    <Tile key="runs" label={t("host.runs")} tight={false}
-      value={<>{sample.runs.length}{parallel !== null && <span className="text-sm font-normal text-muted"> / {parallel}</span>}</>}
+    <Tile key="runs" label={t("host.runs")} tight={false} className={lastSpan(gpus.length + 4)}
+      value={sample.runs.length} side={parallel !== null ? `/ ${parallel}` : undefined}
       chart={parallel !== null && <Bar share={100 * sample.runs.length / parallel} className="mt-2" />} />,
   ];
-  const span = lastSpan(tiles.length);
   return (
     // Three to a line where the page has room for a value and its whole beside it ("178 GB / 915 GB"), else two: asked of
     // the page's width, which Settings' side list narrows on a computer as a phone's screen does.
     <div className="@container/host-tiles">
       <div className="grid grid-cols-3 gap-2 @max-[36rem]/host-tiles:grid-cols-2">
-        {tiles.map((tile, index) => index === tiles.length - 1 && span ? <div key="last" className={cn("grid", span)}>{tile}</div> : tile)}
+        {tiles}
       </div>
     </div>
   );
@@ -133,28 +132,37 @@ function GpuTile({ gpu, runs, label }: { gpu: Gpu; runs: Sample["runs"]; label: 
     const owner = user.taskId ?? (run ? runName(run, t) : user.runId !== null ? t("ui:role.coordinator") : null);
     return [owner, user.name, formatGigabytes(user.memoryBytes, locale)].filter(Boolean).join(" ");
   }) ?? [];
+  const capacity = gpu.memory && formatVramCapacity(gpu.memory, locale);
   return <Tile label={label} value={formatPercent(gpu.utilization, locale)} tight={false} gpu={gpu.id} note={holders}
-    chart={gpu.memory && <div className="mt-2.5">
-      <div className="truncate text-xs tabular-nums"><span className="text-muted">{t("host.vram")}</span> {formatVramUsed(gpu.memory, locale)}</div>
+    chart={gpu.memory && capacity && <div className="mt-2.5">
+      <div className="flex flex-wrap items-baseline gap-x-1 text-xs tabular-nums">
+        <span className="whitespace-nowrap"><span className="text-muted">{t("host.vram")}</span> {capacity.used}</span>{' '}
+        <span className="whitespace-nowrap">/ {capacity.total}</span>
+      </div>
       <Bar share={100 * gpu.memory.usedBytes / gpu.memory.totalBytes} className="mt-1" />
     </div>} />;
 }
 
 /** One measure's frame; while its measure is `tight` it takes the warning colour and a mark, so the problem is seen and heard. */
-function Tile({ label, value, side, tight, chart, note = [], gpu }: { label: string; value: ReactNode; side?: string; tight: boolean;
-  chart?: ReactNode; note?: readonly string[]; gpu?: string }) {
+function Tile({ label, value, side, tight, chart, note = [], gpu, className }: { label: string; value: ReactNode; side?: string; tight: boolean;
+  chart?: ReactNode; note?: readonly string[]; gpu?: string; className?: string }) {
   const { t } = useTranslation("panels");
   return (
     <div data-host-meter data-host-gpu={gpu} data-tight={tight || undefined}
-      className={cn("flex min-w-0 flex-col rounded-lg border px-3 pt-2 pb-2.5", tight ? "border-warn bg-strain" : "border-line")}>
-      <span className={cn("flex min-w-0 items-baseline gap-1 text-xs", tight ? "text-warn" : "text-muted")}>
-        {tight && <TextMark><Icon name="caution" className="size-3.5 shrink-0" /></TextMark>}
-        <span data-host-label className="truncate">{label}</span>
-        {tight && <span className="sr-only">{t("host.tight")}</span>}</span>
-      <span className={cn("truncate text-xl font-semibold tabular-nums", tight && "text-warn")}>{value}
-        {side && <span className="ml-1.5 text-sm font-normal text-muted">{side}</span>}</span>
-      {chart && <div className="mt-0.5">{chart}</div>}
-      {note.length > 0 && <div className="mt-1 flex flex-col text-xs text-muted">
+      className={cn("row-span-3 grid min-w-0 grid-rows-subgrid gap-y-0 rounded-lg border px-3 pt-2 pb-2.5",
+        tight ? "border-warn bg-strain" : "border-line", className)}>
+      <div>
+        <span className={cn("flex min-w-0 items-baseline gap-1 text-xs", tight ? "text-warn" : "text-muted")}>
+          {tight && <TextMark><Icon name="caution" className="size-3.5 shrink-0" /></TextMark>}
+          <span data-host-label className="truncate">{label}</span>
+          {tight && <span className="sr-only">{t("host.tight")}</span>}</span>
+        <div className={cn("flex flex-wrap items-baseline gap-x-1.5 text-xl font-semibold tabular-nums", tight && "text-warn")}>
+          <span className="whitespace-nowrap">{value}</span>
+          {side && <>{" "}<span className="text-sm font-normal whitespace-nowrap text-muted">{side}</span></>}
+        </div>
+      </div>
+      {chart && <div className="row-start-2 self-end pt-0.5">{chart}</div>}
+      {note.length > 0 && <div className="row-start-3 mt-1 flex flex-col text-xs text-muted">
         {note.map((line, index) => <span key={index} title={line} className="truncate">{line}</span>)}</div>}
     </div>
   );

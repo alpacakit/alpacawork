@@ -104,7 +104,11 @@ for (const mode of ['aligned', 'named-completion'] as const) test(`reader select
   const choices = within(question).getAllByRole('button').filter(button => /Option[12]/.test(button.textContent!));
   expect(choices).toHaveLength(2); expect(choices[0]!.textContent).toContain(name);
   fireEvent.click(choices[0]!);
-  await waitFor(() => expect(field().closest('[data-label-editor]')!.querySelector('[data-label-layer] [data-label=answer]')?.textContent).toBe('1Option1'));
+  await waitFor(() => {
+    const answer = field().closest('[data-label-editor]')!.querySelector('[data-label-layer] [data-label=answer]');
+    expect(answer?.textContent).toContain('Draft');
+    expect(answer?.textContent).toContain('Option1');
+  });
   expect(screen.queryByRole('alert')).toBeNull();
   fireEvent.click(document.querySelector('[data-ask-send]')!);
   await waitFor(() => expect(posts).toHaveLength(1));

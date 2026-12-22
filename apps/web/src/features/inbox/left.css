@@ -682,9 +682,19 @@ html[data-page-inbox-chat-held] [data-inbox] {
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
 }
-[data-inbox-mode-bar] [data-tab-marker] {
+[data-inbox-mode-bar] [data-tab-marker],
+[data-face-switch] [data-tab-marker] {
   border-radius: var(--inbox-r-sm);
   background: var(--inbox-tint);
+}
+@media (hover: hover) {
+  :is([data-inbox-mode-bar] [data-seg]:not([aria-current]), [data-inbox-header-status] [data-limits-trigger]):hover {
+    background-color: var(--inbox-hover);
+  }
+}
+:is([data-inbox-mode-bar] [data-seg]:not([aria-current]), [data-inbox-header-status] [data-limits-trigger]):is(:active, [data-touch-press]) {
+  background-color: var(--inbox-press);
+  transition-duration: 0s;
 }
 [data-inbox-mode-bar] [data-seg][aria-current="true"] [data-seg-count] {
   color: var(--inbox-ink-2);
@@ -891,7 +901,7 @@ ul[data-inbox-rows] + :is([data-inbox-day-line], [data-inbox-earlier]) {
   --inbox-row-title-lh: var(--inbox-lh-read);
 }
 [data-inbox="sheet"] [data-inbox-mode-bar] [data-seg] {
-  height: var(--inbox-subbar-h);
+  --seg-height: var(--inbox-subbar-h);
   padding-inline: var(--inbox-row-pad);
 }
 [data-inbox="sheet"] [data-inbox-doing-head],
@@ -1053,21 +1063,21 @@ html[data-inbox-page] {
   & [data-coordinator-card] [data-composer-frame] [data-placeholder] {
     color: var(--inbox-ink-3);
   }
-  & [data-coordinator-card] [data-composer-frame] :is([data-composer-tools] button:not([data-ask-send]), [data-coordinator-status]) {
+  & [data-coordinator-card] [data-composer-frame] :is([data-composer-tools] button:not(:is([data-ask-send], [data-coordinator-setup])), [data-coordinator-status]) {
     border-radius: var(--inbox-r-sm);
   }
-  & [data-coordinator-card] :is([data-composer-frame], [data-coordinator-capsule]) [data-ask-send] {
+  & [data-coordinator-card] :is([data-composer-frame], [data-coordinator-capsule]) :is([data-ask-send], [data-coordinator-setup]) {
     border-radius: var(--inbox-r-sm);
     background: var(--inbox-accent);
     border-color: transparent;
     color: var(--inbox-on-accent);
     transition: background-color var(--inbox-dur) var(--inbox-ease-out), transform var(--inbox-dur) var(--inbox-ease-out);
   }
-  & [data-coordinator-card] :is([data-composer-frame], [data-coordinator-capsule]) [data-ask-send]:not(:disabled):hover {
+  & [data-coordinator-card] :is([data-composer-frame], [data-coordinator-capsule]) :is([data-ask-send], [data-coordinator-setup]):not(:disabled):hover {
     background: var(--inbox-accent-hover);
     color: var(--inbox-on-accent);
   }
-  & [data-coordinator-card] :is([data-composer-frame], [data-coordinator-capsule]) [data-ask-send]:not(:disabled):active {
+  & [data-coordinator-card] :is([data-composer-frame], [data-coordinator-capsule]) :is([data-ask-send], [data-coordinator-setup]):not(:disabled):active {
     transform: translateY(var(--inbox-hair));
   }
   /* Nothing to send yet: no fill, so the filled button means "this will be sent". */
@@ -1090,15 +1100,12 @@ html[data-inbox-page] {
 }
 
 /* Unified phone scroll-away chrome: matches reader-heading (200ms --motion-base, ease-out show / ease-in-out hide),
-   animating only compositor transforms (and fade opacity) while keeping reserved bar/foot heights unchanged. */
+   animating transforms while keeping reserved bar/foot heights unchanged. */
 [data-inbox="sheet"] [data-bar-inner],
 [data-inbox="sheet"] [data-coordinator-card][data-coordinator-folded],
 [data-inbox="sheet"] [data-coordinator-fold-row] {
   transform: translateY(0);
   transition: transform var(--motion-base) var(--ease-out);
-}
-[data-inbox="sheet"] [data-coordinator-card][data-coordinator-folded]::after {
-  transition: opacity var(--motion-base) var(--ease-out);
 }
 [data-inbox="sheet"][data-bar-away="hidden"] [data-bar-inner] {
   transform: translateY(calc(-100% - var(--screen-top, 0px)));
@@ -1108,14 +1115,11 @@ html[data-inbox-page] {
   opacity: 0;
 }
 [data-inbox="sheet"][data-foot-away="hidden"] [data-coordinator-card][data-coordinator-folded] {
-  transform: translateY(calc(100% + var(--coordinator-viewport-foot)));
+  /* Travel with the fold row, including the part of the ground that extends above the input. */
+  transform: translateY(calc(100% + var(--coordinator-viewport-foot) + var(--coordinator-notice-room, 0px) + var(--foot-gap)));
   transition-timing-function: var(--ease-in-out);
 }
 [data-inbox="sheet"][data-foot-away="hidden"] [data-coordinator-fold-row] {
   transform: translateY(calc(var(--coordinator-foot) + var(--foot-gap)));
-  transition-timing-function: var(--ease-in-out);
-}
-[data-inbox="sheet"][data-foot-away="hidden"] [data-coordinator-card][data-coordinator-folded]::after {
-  opacity: 0;
   transition-timing-function: var(--ease-in-out);
 }

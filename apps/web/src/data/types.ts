@@ -49,6 +49,7 @@ export type Task = {
   path: string;
   /** The title of its oldest open question; "" when it asks nothing. */
   question: string;
+  userQuestionId?: string;
   /** The log entries the index keeps: state changes, estimates, reports, review decisions, questions and instructions. */
   stateLog: StateLogEntryDTO[];
   usage?: ProjectedIndexDTO["tasks"][number]["usage"];

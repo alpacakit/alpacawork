@@ -224,12 +224,18 @@ test("analysis graph selections reuse their detail tab while different tasks ope
   await expect(page).toHaveURL(url => url.searchParams.get("drill") === "turnActivity" && url.searchParams.get("drillTab") === null);
   await expect(drill.locator('[data-unit-row="T111"]').first()).toBeVisible();
   await expect(drillTab).toHaveCount(1);
+  // A task opens beside the drill it was opened from, keeping the drill available.
+  const center = page.locator('[data-desk-slot="center.top"]');
+  const firstTask = center.locator('[data-desk-tab="task:T111"]').getByRole("tab");
+  const secondTask = center.locator('[data-desk-tab="task:T113"]').getByRole("tab");
   await drill.locator('[data-unit-row="T111"]').first().click();
-  await expect(right.locator('[data-desk-tab="task:T111"]')).toHaveCount(1);
+  await expect(firstTask).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(url => url.searchParams.get("task") === "T111");
   await drillTab.getByRole("tab").click();
   await drill.locator('[data-unit-row="T113"]').first().click();
-  await expect(right.locator('[data-desk-tab="task:T113"]')).toHaveCount(1);
-  await expect(right.locator('[data-desk-tab="task:T111"]')).toHaveCount(1);
+  await expect(secondTask).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(url => url.searchParams.get("task") === "T113");
+  await expect(firstTask).toHaveAttribute("aria-selected", "false");
   await expect(drillTab).toHaveCount(1);
 });
 
@@ -526,6 +532,13 @@ test.describe("phone", () => {
 
   test("the analysis does not slide sideways on a phone", async ({ page, runtime }) => {
     await noSidewaysSlide(page, runtime.origin);
+  });
+
+  test("the close button on a phone's check details is reachable below the header", async ({ page, runtime }) => {
+    await page.goto(`${runtime.origin}/?face=analysis&check=fixture-check`);
+    const details = page.getByRole("dialog", { name: "Check details" });
+    await details.getByRole("button", { name: "Close", exact: true }).tap({ timeout: 5000 });
+    await expect(details).toHaveCount(0);
   });
 
   test("flicking the share card down closes it and keeps the analysis open", async ({ page, runtime }) => {

@@ -88,6 +88,7 @@ const PinButton = memo(function PinButton({
       data-inbox-icon-button
       data-inbox-right-icon-button
       data-inbox-right-pin
+      className="focus-inset"
       onClick={onClick}
       aria-label={label}
       aria-pressed={pinned}

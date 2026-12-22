@@ -128,14 +128,14 @@ test("on a phone the task's Done at the foot is labelled, while it awaits your r
   // on hover each says what it does, Change state and Done naming the task shown.
   const id = child(data).id;
   const row = [...document.querySelectorAll("[data-task-action-slot] button")].map(button => [button.textContent, button.getAttribute("aria-label"), button.getAttribute("title")]);
-  expect(row).toEqual([["", "Auto-swipe", i18n.t("reader:nextQuestion.autoSwipe.hint")], ["", "Change state", `Change the state of ${id}`], ["", "Mark this task done", `Mark ${id} as done`]]);
+  expect(row).toEqual([["", "Auto-swipe", i18n.t("reader:nextQuestion.autoSwipe.hint")], ["", "Change state", `Change the state of ${id}`], ["", "Complete task", `Mark ${id} as done`]]);
   expect(document.querySelector("[data-task-action-slot] textarea, [data-task-action-slot] [contenteditable]")).toBeNull();
   expect(document.querySelector("[data-approve]")).toBeNull();
   // No input to send with: the press would go nowhere.
-  expect((screen.getByRole("button", { name: "Mark this task done" }) as HTMLButtonElement).disabled).toBe(false);
+  expect((screen.getByRole("button", { name: "Complete task" }) as HTMLButtonElement).disabled).toBe(false);
   first.unmount();
   withInput(data, <TaskActions task={child(data)} phone />);
-  expect((screen.getByRole("button", { name: "Mark this task done" }) as HTMLButtonElement).disabled).toBe(false);
+  expect((screen.getByRole("button", { name: "Complete task" }) as HTMLButtonElement).disabled).toBe(false);
   cleanup();
   // A question asked of you, or a task at work, has no ✔ even with a visible slot; its state can still be changed.
   for (const ball of [question, null]) {
@@ -158,7 +158,7 @@ test("on a computer the actions stand in the conversation's row with their words
     copy.querySelectorAll("[aria-hidden=true]").forEach(part => part.remove()); return copy.textContent; };
   const row = () => [...document.querySelectorAll("[data-task-action-slot] button")].map(shown);
   // Auto-swipe stands first while the task waits on you.
-  expect(row()).toEqual(["Auto-swipe", "Change state", "Done"]);
+  expect(row()).toEqual(["Auto-swipe", "Change state", "Complete task"]);
   // At work: Change state alone. Finished: Continue alone; R still opens the state form, which stands unseen at the reader's foot.
   const working = screenData(tree({ tasks: [taskFixture({ state: "doing", ball: null })] }));
   view.rerender(<TestWorkspace data={working}><TaskActionSlot /><TaskActions task={working.tasks[0]!} phone={false} /></TestWorkspace>);
@@ -177,7 +177,7 @@ test("Done reads as accepted only for its own approval of the version shown, not
     draft: { choice, title: "", description: "" }, attempt: "a", at: new Date(0).toISOString() } } }));
   try {
     render(<TestWorkspace data={data}><TaskActionSlot /><TaskActions task={task} phone={false} /></TestWorkspace>);
-    const done = () => screen.getByRole("button", { name: "Mark this task done" }) as HTMLButtonElement;
+    const done = () => screen.getByRole("button", { name: "Complete task" }) as HTMLButtonElement;
     // A hold accepted for this task (then taken back to review) leaves Done to press.
     sent("hold", task.hash);
     expect(done().disabled).toBe(false); expect(done().dataset.accepted).toBeUndefined();
@@ -192,7 +192,7 @@ test("Done reads as accepted only for its own approval of the version shown, not
 test("✔ sends Review OK of the reviewed Run directly with the versions shown", async () => {
   const data = sendbackData();
   const { reports, fetcher } = withInput(data, <TaskActions task={child(data)} phone />);
-  fireEvent.click(screen.getByRole("button", { name: "Mark this task done" }));
+  fireEvent.click(screen.getByRole("button", { name: "Complete task" }));
   // Done sends at once: no state form opens.
   expect(useDialogStore.getState().dialog).toBeNull();
   await waitFor(() => expect(reports).toHaveLength(1));
@@ -209,7 +209,7 @@ test("a ✔ the coordinator did not carry out (refused for an older version) bri
   const data = screenData(value);
   act(() => useViewStore.getState().openTask("T1", { reader: true }));
   const { reports, finish } = withInput(data, <Reader mode="embedded" />, true);
-  fireEvent.click(screen.getByRole("button", { name: "Mark this task done" }));
+  fireEvent.click(screen.getByRole("button", { name: "Complete task" }));
   // Serve holds it: its card leaves, and the reader is on the next question.
   await waitFor(() => expect(useViewStore.getState().selected).toBe("T2"));
   expect(reports.map(({ decision }) => decision)).toEqual(["adopted"]);
@@ -355,7 +355,7 @@ test.each(["offline", "read-only"])("%s blocks sending and the inline frame refu
   useViewStore.getState().openReader(task.id);
   const { view, fetcher } = withInput(data, <Reader mode="embedded" />);
   // The reader's direct ✔ shares the workspace's write availability.
-  const names = ["Mark this task done"];
+  const names = ["Complete task"];
   const buttons = screen.getAllByRole("button").filter((button) => names.includes(button.textContent?.trim() ?? "") || names.includes(button.getAttribute("aria-label") ?? ""));
   expect(buttons.length).toBe(names.length);
   buttons.forEach((button) => expect((button as HTMLButtonElement).disabled).toBe(true));
@@ -462,7 +462,7 @@ test('a submitted reader turn disables its state form while another Task remains
  const data=screenData(tree({tasks:[awaiting('T1'),awaiting('T2')],home:homeFixture([{taskId:'T1',section:'review'},{taskId:'T2',section:'review'}])}));
  act(()=>useViewStore.getState().openTask('T1',{reader:true}));
  const {reports}=withInput(data,<Reader mode="embedded"/>);
- fireEvent.click(screen.getByRole('button',{name:'Mark this task done'}));
+ fireEvent.click(screen.getByRole('button',{name:'Complete task'}));
  await waitFor(()=>expect(useViewStore.getState().selected).toBe('T2'));
  await waitFor(()=>expect(reports).toHaveLength(1));
  act(()=>useViewStore.getState().openTask('T1',{reader:true}));
@@ -470,7 +470,7 @@ test('a submitted reader turn disables its state form while another Task remains
  expect(sendReport().disabled).toBe(true);
  for(const radio of screen.getAllByRole('radio'))expect((radio as HTMLInputElement).disabled).toBe(true);
  act(()=>{closeInput();useViewStore.getState().openTask('T2',{reader:true});});
- await waitFor(()=>expect((screen.getByRole('button',{name:'Mark this task done'}) as HTMLButtonElement).disabled).toBe(false));
+ await waitFor(()=>expect((screen.getByRole('button',{name:'Complete task'}) as HTMLButtonElement).disabled).toBe(false));
  expect(reports).toHaveLength(1);
 });
 
