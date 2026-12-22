@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { useConnection } from "@/data/connection";
 import { useReaderIndex, useReaderTask, useTaskDetail } from "@/data/queries";
 import { baseName, isReaderFile, type FileShelves, type TaskFile } from "@/domain/task-files";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
@@ -17,12 +18,15 @@ export type SideDeliverable = {
 export function useOpenTaskCore(taskId?: string | null) {
   const selected = useViewStore(storedReaderTask);
   const task = useReaderTask(taskId === undefined ? selected : taskId);
-  const { detail } = useTaskDetail(task, false);
+  const { detail, query: read, fetching } = useTaskDetail(task, false);
+  const offline = useConnection(state => state.offline);
+  // Nothing more is on its way: the read failed or was refused, or waits for the connection.
+  const detailStopped = !detail && (read.isError || offline && !fetching);
   const shelves = useFileShelves(detail);
   const deliverables = useMemo(() => deliverablesOf(shelves), [shelves]);
   const deliverableQuery = useTaskDeliverables(detail?.deliverableCount ? detail.id : undefined);
   const deliverableEntities = deliverableQuery.data ?? EMPTY_ENTITIES;
-  return { task, detail, shelves, deliverables, deliverableEntities };
+  return { task, detail, detailStopped, shelves, deliverables, deliverableEntities, deliverablesLoading: deliverableQuery.isLoading };
 }
 
 /** Collects everything the right column displays for a task. */

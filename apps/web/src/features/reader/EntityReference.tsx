@@ -21,7 +21,7 @@ import { useTaskCardOn } from "../coordinator/TaskCard";
 import { deskSourceSlot } from "../inbox/desk-tabs";
 import type { Slot } from "../inbox/tab-kinds";
 import { openInboxCheckCatalog, openInboxDeliverable } from "../inbox/state";
-import { deliverableReadOptions } from "./deliverable-data";
+import { deliverableReadOptions } from "@/data/deliverables";
 
 type Place = {
   task: string | null;

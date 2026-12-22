@@ -112,38 +112,46 @@
   --auto: oklch(44% 0.095 195);
   --option-param: oklch(48% 0.19 265);
   --warn: var(--error);
-  /* Who a History row was between (ReportFeed's PartyTag): you and the Coordinator by hues no state colour takes; a member
-     and Tasks in grey, told apart by their mark. */
-  --party-you: oklch(47% 0.085 200);
-  --party-coordinator: oklch(50% 0.17 320);
+  /* Who a History row was between (ReportFeed's PartyTag): you in slate and the Coordinator in a greyed violet, both of the
+     History cards' cool family and too faint in chroma to read as a state; a member and Tasks in grey. Their marks' shapes
+     tell all of them apart. */
+  --party-you: oklch(48% 0.05 255);
+  --party-coordinator: oklch(50% 0.065 300);
   /* The ground of your own rows in History, so going back through it finds where you spoke; pointed at, a step deeper.
      Soft words keep 4.5:1 on both. */
-  --you-ground: oklch(95.5% 0.022 225);
-  --you-hover: oklch(93% 0.03 225);
+  --you-ground: oklch(96.8% 0.014 255);
+  --you-hover: oklch(94.8% 0.02 255);
+  --you-line: oklch(88% 0.022 255);
   /* Waiting ground shared by non-history attention bands and active automation run pills. */
   --question-wait: oklch(94.4% 0.05 68);
-  /* Cool slate two-tier card frames for History turn outcomes (waiting reviews/questions vs past results/answered
-     questions) plus a recessed footer tray for turn checks and work details. Soft words keep 4.5:1 on every ground. */
-  --history-turn-ground: oklch(98.5% 0.005 260);
-  --history-turn-hover: oklch(96.6% 0.010 260);
-  --history-turn-line: var(--line);
+  /* Every ground in History is one slate (the hue of --you-ground), so a colour stands only for a state. What tells the
+     rows apart is how far they stand out: a turn waiting on you, then work going on (--work-box), then your own rows,
+     then a past turn, a step off the page. The footer tray (turn checks, work details) sinks into whichever holds it.
+     Soft words keep 4.5:1 on every ground. */
+  --history-turn-ground: oklch(98.6% 0.006 255);
+  --history-turn-hover: oklch(96.8% 0.011 255);
+  --history-turn-line: oklch(90.5% 0.012 255);
   --history-turn-wait: oklch(96.6% 0.018 255);
   --history-turn-wait-hover: oklch(94.6% 0.024 255);
   --history-turn-wait-line: oklch(70% 0.045 255);
-  --history-tray-ground: oklch(0% 0 0 / 3.5%);
+  --history-tray-ground: oklch(50% 0.08 255 / 7%);
+  /* History's --well: the slip a coordinator's row carries, a box inside a card. See-through, so it stands a step past
+     the page and every card alike. */
+  --history-well: oklch(55% 0.12 255 / 9%);
   --turn-tag-line: color-mix(in oklab, var(--ink) 16%, transparent);
   --turn-tag-fill: color-mix(in oklab, var(--ink) 4%, transparent);
   /* Horizontal inset shared by timeline rows, framed records, and sticky day dividers. */
   --history-inset: 1rem;
   /* How much ink a History row's words take at rest. */
   --row-words-share: 85%;
-  /* Grounds that differ by theme. On the light ground, what sits inside a white panel (a box of work, a quoted
-     question, a closed run) takes the page's own cool ground rather than a grey a step darker, and the row picked or
+  /* Grounds that differ by theme. On the light ground, what sits inside a white panel (a quoted question, a
+     closed run) takes the page's own cool ground rather than a grey a step darker, and the row picked or
      pointed at on the page takes a thin wash of the ground's own blue: both stay clean where a grey laid over blue reads
-     as dirt. */
+     as dirt. A box of work takes the slate of History's grounds, --work-line round the card of work going on. */
   --well: var(--bg);
-  --work-box: var(--bg);
-  --work-frame: var(--bg);
+  --work-box: oklch(96.7% 0.015 255);
+  --work-frame: oklch(95.8% 0.016 255);
+  --work-line: oklch(84% 0.03 255);
   /* A History row a press opens, pointed at or lit: half its box of work's ground, laid see-through, so the grounds set
      in it (its box of work, a slip) stay a step past it in either theme without changing their own. */
   --row-pointed: color-mix(in oklab, var(--work-frame) 50%, transparent);
@@ -250,25 +258,28 @@
   --auto: oklch(76% 0.095 192);
   --option-param: oklch(78% 0.12 265);
   --warn: var(--error);
-  --party-you: oklch(80% 0.08 195);
-  --party-coordinator: oklch(78% 0.11 320);
-  /* About as light as the work's box and told from it by its hue alone: a lighter ground outweighed every record. */
-  --you-ground: oklch(28.5% 0.022 202);
-  --you-hover: oklch(31% 0.03 202);
+  --party-you: oklch(80% 0.045 255);
+  --party-coordinator: oklch(77% 0.05 300);
+  /* About as light as the work's box and told from it by its frame: a lighter ground outweighed every record. */
+  --you-ground: oklch(25.5% 0.02 255);
+  --you-hover: oklch(28% 0.024 255);
+  --you-line: oklch(36% 0.026 255);
   --question-wait: oklch(31.5% 0.046 66);
-  --history-turn-ground: oklch(26.2% 0.009 260);
-  --history-turn-hover: oklch(28.5% 0.011 260);
-  --history-turn-line: var(--line);
+  --history-turn-ground: oklch(22.8% 0.013 255);
+  --history-turn-hover: oklch(25% 0.016 255);
+  --history-turn-line: oklch(32% 0.016 255);
   --history-turn-wait: oklch(28.0% 0.018 255);
   --history-turn-wait-hover: oklch(30.4% 0.022 255);
   --history-turn-wait-line: oklch(50% 0.042 255);
-  --history-tray-ground: oklch(0% 0 0 / 16%);
+  --history-tray-ground: oklch(10% 0.02 255 / 18%);
+  --history-well: oklch(75% 0.05 255 / 11%);
   --turn-tag-line: color-mix(in oklab, var(--ink) 18%, transparent);
   --turn-tag-fill: color-mix(in oklab, var(--ink) 5%, transparent);
   --row-words-share: 70%;
   --well: color-mix(in oklab, var(--hover) 70%, transparent);
-  --work-box: var(--hover);
-  --work-frame: color-mix(in oklab, var(--hover) 70%, var(--lit));
+  --work-box: oklch(27% 0.018 255);
+  --work-frame: oklch(25% 0.016 255);
+  --work-line: oklch(42% 0.034 255);
   --card-hover: color-mix(in oklab, var(--ink) 6%, transparent);
   --row-picked: color-mix(in srgb, var(--ink) 10%, transparent);
   --row-hover: color-mix(in srgb, var(--ink) 5%, transparent);
@@ -328,6 +339,7 @@
   --color-hover: var(--hover);
   --color-you-ground: var(--you-ground);
   --color-you-hover: var(--you-hover);
+  --color-you-line: var(--you-line);
   --color-party-you: var(--party-you);
   --color-question-wait: var(--question-wait);
   --color-history-turn-ground: var(--history-turn-ground);
@@ -387,6 +399,7 @@
   --color-well: var(--well);
   --color-work-box: var(--work-box);
   --color-work-frame: var(--work-frame);
+  --color-work-line: var(--work-line);
   --color-row-pointed: var(--row-pointed);
   --color-field: var(--field);
   --color-side: var(--side);

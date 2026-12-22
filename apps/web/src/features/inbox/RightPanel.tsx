@@ -372,7 +372,7 @@ export type OpenTaskData = ReturnType<typeof useSideTaskData> & { task: Task };
 const EMPTY_WIDGETS: Widget[] = [];
 
 /** Everything the cards are made from, read for the opened task. */
-export function useWidgets({ task, detail, index, lists, deliverables, deliverableEntities }: OpenTaskData) {
+export function useWidgets({ task, detail, index, lists, deliverables, deliverableEntities, deliverablesLoading }: OpenTaskData) {
   const { id } = task;
   const { turns, checklist, checksLoading, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = useTaskTurnChecks(id);
   const automationQuery = useTaskAutomationRuns(id);
@@ -394,7 +394,7 @@ export function useWidgets({ task, detail, index, lists, deliverables, deliverab
   const automationLoading = automationQuery.isLoading;
   return {
     widgets,
-    loading: detailLoading || checksLoading || automationLoading,
+    loading: detailLoading || checksLoading || deliverablesLoading || automationLoading,
     checklist,
     turns,
     hasOlderTurns,
@@ -513,11 +513,11 @@ type DeskRight = DockContent & {
 };
 
 export const InboxRightPanel = memo(function InboxRightPanel({ placement, desk }: { placement: RightPlacement; desk?: DeskRight }) {
-  const { task, detail, shelves, index, lists, deliverables, deliverableEntities } = useSideTaskData();
+  const { task, detail, detailStopped, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading } = useSideTaskData();
   const { t } = useTranslation("ui");
   const openData = useMemo<OpenTaskData | null>(
-    () => (task ? { task, detail, shelves, index, lists, deliverables, deliverableEntities } : null),
-    [task, detail, shelves, index, lists, deliverables, deliverableEntities],
+    () => (task ? { task, detail, detailStopped, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading } : null),
+    [task, detail, detailStopped, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading],
   );
   return openData ? (
     <TaskRightPanel placement={placement} data={openData} desk={desk} />
@@ -547,6 +547,7 @@ function TaskRightPanel({ data, placement, desk }: { data: OpenTaskData; placeme
   const { widgets, loading, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = useWidgets(data);
   const { t } = useTranslation("ui");
   // Keep the last complete set inert until the shared loading delay elapses, adjusting state during render so ready updates commit once.
+  // The rail's icons keep their places while the task is read, without the figures of the task left (WidgetStrip's `busy`).
   const waited = useWaited(loading);
   const loadOlder = useCallback(() => { void loadOlderTurns(); }, [loadOlderTurns]);
   const ready = useMemo(
@@ -555,16 +556,15 @@ function TaskRightPanel({ data, placement, desk }: { data: OpenTaskData; placeme
   );
   const [held, setHeld] = useState<ReadySnapshot | null>(ready);
   if (ready !== null && held !== ready) setHeld(ready);
-  else if (waited && held !== null) setHeld(null);
+  else if (data.detailStopped && held !== null) setHeld(null);
   const shown = waited ? null : ready ?? held;
-  const holding = loading && shown !== null;
 
   return (
     <RightPanel
       placement={placement}
       arrivalsTask={shown?.task}
-      widgets={shown?.widgets ?? EMPTY_WIDGETS}
-      busy={holding}
+      widgets={held?.widgets ?? EMPTY_WIDGETS}
+      busy={loading && held !== null}
       desk={desk}
     >
       {({ arrived }) => !shown ? (
@@ -683,8 +683,9 @@ function WidgetStrip({
   return (
       <div data-inbox-right-strip-widgets aria-busy={busy || undefined} inert={busy}>
         {widgets.map((card) => {
-          const buttonLabel = stripButtonLabel(card, t);
-          const iconName = card.brief?.tone === "ng" ? CHECK_MARK.ng : card.icon;
+          // While another task is read, a figure keeps its room and says nothing: it is the task left's.
+          const buttonLabel = busy ? cardLabel(card.key, t) : stripButtonLabel(card, t);
+          const tone = busy ? undefined : card.brief?.tone;
           return (
             <button
               key={card.key}
@@ -692,7 +693,7 @@ function WidgetStrip({
               data-inbox-icon-button
               data-inbox-right-icon-button
               data-has-figure={card.brief ? "" : undefined}
-              data-tone={card.brief?.tone}
+              data-tone={tone}
               onClick={(event) => onOpen(card.key, event)}
               aria-label={buttonLabel}
               aria-expanded={peek}
@@ -700,13 +701,13 @@ function WidgetStrip({
               tabIndex={peek ? -1 : undefined}
               {...inboxTip(buttonLabel, "left")}
             >
-              <Icon name={iconName} data-inbox-right-strip-icon />
+              <Icon name={tone === "ng" ? CHECK_MARK.ng : card.icon} data-inbox-right-strip-icon />
               {card.brief && (
                 <span data-inbox-right-strip-figure aria-hidden="true">
-                  {card.brief.value}
+                  {!busy && card.brief.value}
                 </span>
               )}
-              {fresh(card.key) && <span data-inbox-new-dot data-inbox-right-strip-dot aria-hidden="true" />}
+              {!busy && fresh(card.key) && <span data-inbox-new-dot data-inbox-right-strip-dot aria-hidden="true" />}
             </button>
           );
         })}

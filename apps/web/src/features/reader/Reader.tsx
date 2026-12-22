@@ -36,6 +36,7 @@ import { problemText } from "@/features/forms/problem-text";
 import { Loadable, ReadFailure, ReadNote, ReadRetryContext } from "@/components/ui/loadable";
 import { useConnection } from "@/data/connection";
 import { useOfflineShown } from "@/data/reach";
+import { useFramesAwaited } from "@/data/read-scheduler";
 import { turnResources } from "@/data/turns";
 import { cn } from "@/lib/utils";
 import { hidesHeldContent } from "./ReaderReadState";
@@ -249,8 +250,10 @@ function ReaderSurface({
   const unavailable = useOfflineShown();
   // A cached History can open from the task row. A new History waits for its view and known checklist in the same region.
   // Retrying after the first result keeps the History that already appeared.
+  const framesAwaited = useFramesAwaited((state) => state.task === task.id);
   const initialPending = !unavailable && (
-    (!history.display && !history.error && !detailRead.query.isError)
+    framesAwaited
+    || (!history.display && !history.error && !detailRead.query.isError)
     || (first && detailRead.query.isPending)
     || (history.checklist !== undefined && !checklist.data && !checklist.error && !checklist.isFetchedAfterMount)
   );

@@ -7,7 +7,7 @@ import type { DeliverableViewerTarget } from "@/domain/viewer-target";
 import { ANALYSIS_DESK } from "@/features/inbox/analysis-desk-address";
 import { deskModel, DeskTabsContext, openDeskTab } from "@/features/inbox/desk-tabs";
 import * as inbox from "@/features/inbox/state";
-import { deliverableReadOptions } from "@/features/reader/deliverable-data";
+import { deliverableReadOptions } from "@/data/deliverables";
 import { DeliverableFrame } from "@/features/reader/DeliverableFrame";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { dto, screenData, TestWorkspace } from "./fixtures";
