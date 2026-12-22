@@ -15,8 +15,9 @@ const recovery = {
   destination: { ...failed, next: "band.checkDestination" },
   unknown_result: { ...failed, next: "band.checkDelivery" },
   ai_unavailable: { ...failed, next: "band.checkAi", action: "ai" },
-  stopping: { label: "attention.stopping", color: "text-muted" },
-  awaiting_enable: { label: "mark.awaiting", color: "text-muted" },
+  stopping: { label: "attention.stopping", icon: "stopped", color: "text-muted" },
+  // A new version waiting to be turned on is the person's turn, not a failure.
+  awaiting_enable: { label: "mark.awaiting", icon: "review", color: "text-turn" },
 } as const;
 
 /** One status for the table, home, and reader, with recovery tied to the failed run. */

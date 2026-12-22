@@ -1113,9 +1113,7 @@ test("home attention row follows the list's stacked width tier and compact list 
   useViewStore.getState().showAutomations({ tab: "list" });
   render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
   const button = document.querySelector<HTMLButtonElement>('[data-automation-row="A7"] [data-automation-open="A7"]')!;
-  const detail = document.querySelector<HTMLElement>('[data-automation-row="A7"] [data-row-detail]')!;
-  expect(detail.id).toBeTruthy();
-  expect(button.getAttribute("aria-describedby")?.split(" ")).toContain(detail.id);
+  expect(document.getElementById(button.getAttribute("aria-describedby")!)?.textContent).toContain("A7");
 });
 
 test("list rows toggle on/off without opening detail, omit switches for drafts, and disable when AI is unavailable", async () => {
@@ -1226,7 +1224,9 @@ test("detail meta row integrates the toggle switch alongside awaiting tag and re
   expect(toggle).not.toBeNull();
   expect(toggle.getAttribute("role")).toBe("switch");
   expect(toggle.getAttribute("aria-checked")).toBe("true");
-  expect(meta.querySelector('[data-automation-mark="awaiting"]')).not.toBeNull();
+  // The band says a new version waits, so no tag repeats it.
+  expect(document.querySelector('[data-automation-band="awaiting"]')).not.toBeNull();
+  expect(meta.querySelector('[data-automation-mark="awaiting"]')).toBeNull();
   expect(meta.querySelector('[data-automation-mark="global"]')).not.toBeNull();
   expect(document.querySelectorAll("[data-automation-toggle]")).toHaveLength(1);
   expect(document.querySelector("[data-automation-try]")).not.toBeNull();

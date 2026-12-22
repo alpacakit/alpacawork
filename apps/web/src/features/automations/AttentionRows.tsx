@@ -42,11 +42,10 @@ export function AutomationAttentionRows({ stacked = false }: { stacked?: boolean
   if (items.length === 1) {
     const { automation, attention } = items[0]!;
     const current = open === automation.id;
-    const showingAttention = attention.display.label !== "mark.awaiting";
     const id = <TaskId id={automation.id} className="flex-none text-xs text-muted tabular-nums" />;
-    const mark = <AutomationMark automation={automation} showingAttention={showingAttention} />;
+    const mark = <AutomationMark automation={automation} attention={attention} />;
     const builtin = automation.builtin && <BuiltinMark />;
-    const status = showingAttention && <AttentionLabel attention={attention} />;
+    const status = <AttentionLabel attention={attention} />;
     return <ul data-home-automations className="m-0 list-none p-0">
       <li data-home-automation={automation.id} className={cn("relative border-b border-rule",
         current ? "bg-row-picked" : "bg-bg hover:bg-row-hover", stacked && "py-1")}>
@@ -58,13 +57,13 @@ export function AutomationAttentionRows({ stacked = false }: { stacked?: boolean
           </button>}
           name={<RowLineTitle>{automation.name}</RowLineTitle>}
         >
-          {id}{builtin}{mark}{status && <span className="ms-auto min-w-0 truncate text-xs text-muted">{status}</span>}
+          {id}{builtin}{mark}<span className="ms-auto min-w-0 truncate text-xs text-muted">{status}</span>
         </RowLines> : <div className="relative flex h-(--inbox-row-h) w-full min-w-0 items-center gap-1.5 pr-2 pl-list-text">
           <button type="button" aria-current={current ? "true" : undefined} {...preloadOnIntent(automationWindowSurface)} onClick={() => openAutomation(automation.id)}
             className={cn("flex min-w-0 items-center gap-1.5 text-start", ROW_COVER)}>
             {id}<span dir="auto" className="min-w-0 truncate text-base">{automation.name}</span>
           </button>
-          {builtin}{mark}{status && <span className="ms-auto min-w-0 truncate text-sm text-muted">{status}</span>}
+          {builtin}{mark}<span className="ms-auto min-w-0 truncate text-sm text-muted">{status}</span>
         </div>}
       </li>
     </ul>;
@@ -76,7 +75,7 @@ export function AutomationAttentionRows({ stacked = false }: { stacked?: boolean
   const other = items.length - failed - awaiting;
   const parts: ReactNode[] = [];
   if (failed > 0) parts.push(<span key="failed" className="font-semibold text-error">{t("home.failedCount", { count: failed })}</span>);
-  if (awaiting > 0) parts.push(<span key="awaiting" className="text-muted">{t("home.awaitingCount", { count: awaiting })}</span>);
+  if (awaiting > 0) parts.push(<span key="awaiting" className="text-turn">{t("home.awaitingCount", { count: awaiting })}</span>);
   if (other > 0) parts.push(<span key="other" className="text-muted">{t("home.otherCount", { count: other })}</span>);
   const summary = parts.flatMap((part, at) => at > 0 ? [<span key={`j-${at}`} className="text-muted">{t("join")}</span>, part] : [part]);
 
