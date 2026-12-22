@@ -286,6 +286,7 @@ function DoingSection({
             </>}
           </div>
         </DisclosureBody>
+        <div data-surface-lining aria-hidden="true"><div /></div>
       </div>
     </section>
   );

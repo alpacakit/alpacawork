@@ -388,6 +388,8 @@ html[data-page-inbox-chat-held] [data-inbox] {
 /* In progress: hairline-framed live telemetry drawer with constant opaque fill so `data-fold-surface` glides cleanly without flashing. */
 [data-inbox-doing-card] {
   --inbox-doing-ground: color-mix(in oklab, var(--inbox-fill) 65%, var(--inbox-here));
+  --inbox-doing-head-h: calc(var(--inbox-subbar-h) - 2 * var(--inbox-hair));
+  --inbox-doing-inner-r: calc(var(--inbox-r-md) - var(--inbox-hair));
   position: relative;
   border: var(--inbox-hair) solid var(--inbox-line);
   border-radius: var(--inbox-r-md);
@@ -452,40 +454,51 @@ html[data-page-inbox-chat-held] [data-inbox] {
 @keyframes arrival-out { to { opacity: 0; } }
 
 [data-inbox-doing-head] {
-  min-height: calc(var(--inbox-subbar-h) - 2 * var(--inbox-hair));
-  border-radius: calc(var(--inbox-r-md) - var(--inbox-hair));
+  min-height: var(--inbox-doing-head-h);
+  border-radius: var(--inbox-doing-inner-r);
   position: relative;
-  z-index: 0;
+  z-index: 3;
 }
-/* The hover and press tints are see-through: they lie on their own layer, over the ground that hides the rows passing under. */
-[data-inbox-doing-head]::before {
+/* The head's ground and the rule under it are drawn on the card's lining, not on the head and the body: the lining
+   has the frame's inside shape and moves with the frame's edge, so both follow its corners throughout a fold. It lies
+   over the rows, which pass under the head. It clips without becoming a scroll container, so its drawing can stick. */
+[data-inbox-doing-card] > [data-surface-lining] {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: clip;
+  border-radius: 0 0 var(--inbox-doing-inner-r) var(--inbox-doing-inner-r);
+  pointer-events: none;
+}
+[data-inbox-doing-card] > [data-surface-lining] > div {
+  position: relative;
+  height: var(--inbox-doing-head-h);
+  border-radius: var(--inbox-doing-inner-r) var(--inbox-doing-inner-r) 0 0;
+  background: var(--inbox-doing-ground);
+}
+/* The hover and press tints are see-through: they lie on their own layer over the ground. */
+[data-inbox-doing-card] > [data-surface-lining] > div::before {
   content: "";
   position: absolute;
   inset: 0;
-  z-index: -1;
   border-radius: inherit;
   transition: background-color var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-inbox-doing-card][data-open] [data-inbox-doing-head] {
-  border-radius: calc(var(--inbox-r-md) - var(--inbox-hair)) calc(var(--inbox-r-md) - var(--inbox-hair)) 0 0;
-}
-/* While its rows are drawn, folding included, the heading stays in view over them, on the card's own ground and above the scroll fade. */
-[data-inbox-doing-card]:has([data-inbox-doing-body]) [data-inbox-doing-head] {
-  position: sticky;
-  /* The scroller's own top room counts in the sticky line; the hair covers the card's border. */
-  top: calc(var(--bar-h, 0px) - var(--inbox-list-top) - var(--inbox-hair));
-  /* `top` rather than transform: only a stuck heading moves with the phone's bar, and CSS cannot tell that it is stuck. */
-  transition: top var(--motion-base) var(--ease-out);
-  z-index: 2;
-  background: var(--inbox-doing-ground);
-}
-/* The rule under the heading once the rows pass below it; folding, the body's own rule is under it and folds with it. */
-[data-inbox-doing-card][data-open] [data-inbox-doing-head]::after {
+/* The rule is its own box under the ground: as a border of it, the ground's rounded corners would be smoothed differently. */
+[data-inbox-doing-card] > [data-surface-lining] > div::after {
   content: "";
   position: absolute;
   inset: 100% 0 auto;
   height: var(--inbox-hair);
   background: var(--inbox-line);
+}
+/* While its rows are drawn, folding included, the head and its ground stay in view over them, above the scroll fade. */
+[data-inbox-doing-card]:has([data-inbox-doing-body]) :is([data-inbox-doing-head], [data-surface-lining] > div) {
+  position: sticky;
+  /* The scroller's own top room counts in the sticky line; the hair covers the card's border. */
+  top: calc(var(--bar-h, 0px) - var(--inbox-list-top) - var(--inbox-hair));
+  /* `top` rather than transform: only a stuck heading moves with the phone's bar, and CSS cannot tell that it is stuck. */
+  transition: top var(--motion-base) var(--ease-out);
 }
 /* A row brought into view by the keyboard stops below the heading. */
 [data-inbox-list-scroll]:has([data-inbox-doing-body]) {
@@ -493,17 +506,17 @@ html[data-page-inbox-chat-held] [data-inbox] {
 }
 /* Paint hover and press on the full header row while the interactive speed help stays outside the toggle button. */
 @media (hover: hover) {
-  [data-inbox-task-list] [data-inbox-doing-head]:has([data-inbox-doing-toggle]:hover)::before {
-    background: var(--inbox-hover);
+  [data-inbox-task-list] [data-inbox-doing-card]:has([data-inbox-doing-toggle]:hover) > [data-surface-lining] > div::before {
+    background-color: var(--inbox-hover);
   }
 }
-[data-inbox-task-list] [data-inbox-doing-head]:has([data-inbox-doing-toggle]:active)::before {
-  background: var(--inbox-press);
+[data-inbox-task-list] [data-inbox-doing-card]:has([data-inbox-doing-toggle]:active) > [data-surface-lining] > div::before {
+  background-color: var(--inbox-press);
 }
 [data-inbox-doing-card] [data-inbox-doing-toggle] {
   /* The tray keeps its old height while folding. The glow belongs to the toggle alone. */
   position: relative;
-  min-height: calc(var(--inbox-subbar-h) - 2 * var(--inbox-hair));
+  min-height: var(--inbox-doing-head-h);
   padding-inline: calc(var(--inbox-row-pad) - var(--inbox-hair));
   border-radius: inherit;
   color: var(--inbox-ink-2);
@@ -523,11 +536,12 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-doing-speed]:empty {
   display: none;
 }
-/* Concentric tray inset: hair (1px) border + (sp-1 - hair) (3px) body padding + sp-2 (8px) row padding = sp-3 (12px) exact single-rail alignment. */
+/* Concentric tray inset: hair (1px) border + (sp-1 - hair) (3px) body padding + sp-2 (8px) row padding = sp-3 (12px) exact single-rail alignment.
+   The top also leaves room for the rule the card's lining draws there. */
 [data-inbox-doing-body] {
   --inbox-row-pad: var(--inbox-sp-2);
-  border-top: var(--inbox-hair) solid var(--inbox-line);
   padding: calc(var(--inbox-sp-1) - var(--inbox-hair));
+  padding-block-start: var(--inbox-sp-1);
 }
 [data-inbox] [data-inbox-doing-body] li[data-row] {
   border-radius: var(--inbox-r-sm);
@@ -756,9 +770,8 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
   --seg-height: var(--inbox-subbar-h);
   padding-inline: var(--inbox-row-pad);
 }
-[data-inbox="sheet"] [data-inbox-doing-head],
-[data-inbox="sheet"] [data-inbox-doing-card] [data-inbox-doing-toggle] {
-  min-height: calc(var(--inbox-bar-h) - 2 * var(--inbox-hair));
+[data-inbox="sheet"] [data-inbox-doing-card] {
+  --inbox-doing-head-h: calc(var(--inbox-bar-h) - 2 * var(--inbox-hair));
 }
 /* A finger reaches a section's name from the gap above it, so the name can stay on its rule. */
 [data-inbox="sheet"] [data-inbox-other-sections] [data-section-variant="quiet"] [data-disclosure-button]::after {
@@ -963,7 +976,7 @@ html[data-inbox-page] {
   transform: translateY(calc(-100% - var(--screen-top, 0px)));
   transition-timing-function: var(--ease-in-out);
 }
-[data-inbox="sheet"][data-bar-away="hidden"] [data-inbox-doing-card]:has([data-inbox-doing-body]) [data-inbox-doing-head] {
+[data-inbox="sheet"][data-bar-away="hidden"] [data-inbox-doing-card]:has([data-inbox-doing-body]) :is([data-inbox-doing-head], [data-surface-lining] > div) {
   top: calc(var(--screen-top, 0px) - var(--inbox-list-top) - var(--inbox-hair));
   transition-timing-function: var(--ease-in-out);
 }
