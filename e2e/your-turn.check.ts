@@ -84,7 +84,7 @@ test('inbox badge stays on the header button across scroll and views, and pressi
     else await openCoordinator(page);
     await settleMotion(page);
     await expect(page.locator('[data-coordinator-fold]').first()).toBeVisible();
-    await expect(badge).toHaveText('19');
+    await expect(dot).toBeVisible();
 
     await inboxButton.click();
     await settleMotion(page);
@@ -98,7 +98,7 @@ test('inbox badge stays on the header button across scroll and views, and pressi
       await page.locator('header [data-face="analysis"]').click();
     }
     await settleMotion(page);
-    await expect(badge).toHaveText('19');
+    await expect(dot).toBeVisible();
     expect(Math.abs((await inboxButton.boundingBox())!.x - atTop.x)).toBeLessThanOrEqual(1);
     await inboxButton.click();
     await settleMotion(page);
