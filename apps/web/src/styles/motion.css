@@ -19,7 +19,7 @@
            under it and does not move. The card fades on its way only where it passes over other panes. Reduced motion:
            the stamp fades in whole, is held for --motion-read, and the card fades.
            Under a finger the ring closes with the way to the line and the glyph lands on it. Let go, the card goes on
-           evenly at the finger's speed (from --motion-fast/2 to --motion-base) while what is left of the stamp plays.
+           evenly at the finger's speed (from --motion-fast to --motion-base) while what is left of the stamp plays, whole by half the way.
    Swipe    a card follows the finger as it is. Let go without answering, it springs back from where it is at the
            finger's speed, as a spring of 30 rad/s damped 0.8 (lib/motion.ts settle): it eases in and out, goes a
            px or two past its place and settles in about 0.25s; a finger that catches it on the way carries it from there.

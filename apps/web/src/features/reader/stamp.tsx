@@ -13,7 +13,7 @@ const marks: Record<Answer, { ink: string; glyph: string }> = {
 
 /** Where a stamp stands on the card and over it (the swipe's preview), so letting go does not move it. */
 export const stampPlace = "absolute top-[30%] left-1/2";
-/** The ring's dash offsets: open (past its whole length, so the round cap does not show as a dot) and closed. */
+/** The open ring's dash offset, past its whole length so the round cap does not show as a dot; closed is 0. parts.css reads it as `--ring-open`. */
 export const RING_OPEN = 1.1;
 
 /**
@@ -27,7 +27,7 @@ export function stampLabel(answer: Answer, words: string) {
   const label = document.createElement("span");
   label.className = "flex h-13 w-max items-center gap-2.75 rounded-full border border-ink/12 bg-stamp pr-6 pl-1.5 text-seal font-semibold whitespace-nowrap text-ink shadow-float";
   // Only this file's own constants go in as markup; the words are text.
-  label.innerHTML = `<svg viewBox="0 0 38 38" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" class="${cn("size-9.5 flex-none", ink)}">`
+  label.innerHTML = `<svg viewBox="0 0 38 38" aria-hidden="true" style="--ring-open: ${RING_OPEN}px" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" class="${cn("size-9.5 flex-none", ink)}">`
     + `<circle cx="19" cy="19" r="16.5" stroke-width="3" class="text-ink/17" />`
     + `<circle data-stamp-ring cx="19" cy="19" r="16.5" stroke-width="3" pathLength="1" stroke-dasharray="1 1.2" transform="rotate(-90 19 19)" />`
     + `<g data-stamp-glyph style="transform-origin: 19px 19px"><path d="${glyph}" transform="translate(9.4 9.4) scale(.8)" stroke-width="2.6" /></g></svg>`;

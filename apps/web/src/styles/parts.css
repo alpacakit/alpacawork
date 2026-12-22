@@ -259,9 +259,10 @@
 /* The stamp previewed under a finger (swipe-answer.tsx): there soon after the finger sets off, its ring closing with the
    way to the line, its glyph landing on the line and taken back short of it. */
 [data-swipe-mark] { opacity: min(1, calc(4 * var(--swipe))); }
-[data-swipe-mark] [data-stamp-ring] { stroke-dashoffset: calc(1.1px * (1 - var(--swipe))); }
+[data-swipe-mark] [data-stamp-ring] { stroke-dashoffset: calc(var(--ring-open) * (1 - var(--swipe))); }
 [data-swipe-mark] [data-stamp-glyph] { opacity: 0; scale: 0.4; transition: opacity var(--motion-base) var(--ease-stamp), scale var(--motion-base) var(--ease-stamp); }
 [data-armed] > [data-swipe-mark] [data-stamp-glyph] { opacity: 1; scale: 1; }
+@media (prefers-reduced-motion: reduce) { [data-swipe-mark] [data-stamp-glyph] { scale: 1; } }
 
 /* The getting-started guide's picture of answering on a phone (PhoneSwipePicture), one loop: the finger touches a
    choice and it is picked, the finger drags the card right, the send's stamp shows and its glyph lands, the card goes, and the next

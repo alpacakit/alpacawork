@@ -112,7 +112,7 @@ export function flyAway(answer: Answer, stamp: string, letGo?: Release): Flight 
   // Departure starts at local submission; this hold only makes a button's stamp readable. Under a finger the stamp is
   // already there, and what is left of it plays as the card goes.
   const appear = letGo ? 0 : fast;
-  const showing = mark.animate(reduced ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: "scale(.96)" }, { opacity: 1, transform: "scale(1)" }],
+  const showing = mark.animate([{ opacity: 0 }, { opacity: 1 }],
     { duration: appear, easing: outCurve, fill: "both" });
   // The ring's line is drawn by its dash offset, which the compositor does not move alone: one 38px circle, for less than 0.3s.
   const drawn = reduced ? [] : [
@@ -188,11 +188,13 @@ export function flyAway(answer: Answer, stamp: string, letGo?: Release): Flight 
     leave() {
       if (removed || gone) return;
       const from = shown();
-      // Let go by a finger, it goes on evenly at the finger's speed, within fast/2..base.
+      // Let go by a finger, it goes on evenly at the finger's speed, within fast..base.
       const way = Math.abs(awayX - (matrix?.m41 ?? 0));
-      const time = letGo?.speed ? Math.min(base, Math.max(fast / 2, way / Math.abs(letGo.speed))) : cross;
+      const time = letGo?.speed ? Math.min(base, Math.max(fast, way / Math.abs(letGo.speed))) : cross;
+      // What is left of its stamp is hurried to be whole by half the way, so a short flick is seen answered too.
+      if (letGo) for (const each of drawn) each.playbackRate = Math.max(1, (close + base - letGo.stamped) / (time / 2));
       end(ghost.animate(reduced ? [{ opacity: from }, { opacity: 0 }]
-        : [{ transform, opacity: from }, { opacity: from, offset: 0.5 }, { transform: `translate(${awayX}px, ${awayY}px)`, opacity: beside ? 0 : from }],
+        : [{ transform, opacity: from }, { opacity: from, offset: beside ? 0.25 : 0.5 }, { transform: `translate(${awayX}px, ${awayY}px)`, opacity: beside ? 0 : from }],
         { duration: reduced ? cross : time, easing: reduced ? outCurve : letGo ? "linear" : flingCurve, fill: "forwards" }));
     },
   };

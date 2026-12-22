@@ -20,7 +20,7 @@ export function PhoneSwipePicture() {
         <span data-guide-swipe-choice className="mt-1 h-4 rounded border border-ink/25" />
         <span className="h-4 rounded border border-ink/25" />
       </div>
-      {/* The stamp stands where the screen is, not on the moving card, as the phone's own does. */}
+      {/* The stamp stays in the middle of the small screen, off the moving card, so its word is never cut. */}
       <span data-guide-swipe-stamp className="absolute top-9 left-1/2 block -translate-x-1/2">
         <span className="block scale-[.55]"><Stamp answer="send" words={t("swipe.send")} /></span>
       </span>

@@ -301,7 +301,7 @@ test("a ✔ the server refused (an older version) keeps the successor and offers
 const ring = () => document.querySelector<SVGElement>("[data-answered-ring]");
 /** The page's clock stopped: a stamp's hold has all of itself still to come, so when what waits on it starts is exact. */
 const stopClock = () => vi.spyOn(performance, "now").mockReturnValue(performance.now());
-/** The ring starts once the stamp is drawn and has rested, and the card is half gone (styles.css, Stamp). */
+/** The ring starts once the stamp is drawn and has rested, and the card is half gone (motion.css, Stamp). */
 const ringStart = () => duration("fast") + duration("stamp") + duration("base") + duration("stamp-rest") + duration("fling") / 2;
 const fills = () => animations.filter(item => item.target.matches("[data-ring-piece]"));
 
