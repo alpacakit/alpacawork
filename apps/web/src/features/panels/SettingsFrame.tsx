@@ -52,7 +52,7 @@ function ModalFrame({ children }: { children: ReactNode }) {
   const close = useDialogStore(state => state.close);
   return <Dialog open onOpenChange={open => { if (!open) close(); }}>
     <DialogContent size={kind === "create" ? "default" : "large"}
-      className={kind === "create" ? "narrow:mt-3 narrow:h-[calc(var(--screen-height)-24px)] narrow:max-h-[calc(var(--screen-height)-24px)]" : undefined}
+      className={kind === "create" ? "narrow:mt-3 narrow:h-[calc(var(--screen-height)-24px)] narrow:max-h-[calc(var(--screen-height)-24px)]" : "phone-controls"}
       {...(kind === "create" ? {} : { "aria-describedby": undefined })}
       onOpenAutoFocus={kind === "create" ? event => {
         if (focusOpeningForm((event.currentTarget as HTMLElement | null)?.querySelector("form") ?? null)) event.preventDefault();
@@ -81,7 +81,7 @@ function SettingsFace({ label, children }: { label: string; children: ReactNode 
     if (event.target instanceof Element && event.target.closest("input:not([type=button]), textarea, [contenteditable=true], [role=searchbox]")) return;
     close();
   });
-  return <div ref={root} data-inbox-col data-inbox-face-pane data-settings-column className="flex min-h-0 min-w-0 flex-col">
+  return <div ref={root} data-inbox-col data-inbox-face-pane data-settings-column className="phone-controls flex min-h-0 min-w-0 flex-col">
     <Column label={label} className="flex-1">{children}</Column>
   </div>;
 }

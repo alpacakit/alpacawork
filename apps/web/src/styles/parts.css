@@ -67,6 +67,36 @@
   }
 }
 
+/* A settings surface's controls on a phone, decided here alone: drawn 36 high, and a button reaches 44 round its face.
+   A field has no reach to draw, so it is its own 36. A link in a sentence (`ref`) is words, not a control. A button is
+   known by its variant, which stays when a popover or menu takes it as its trigger. */
+@utility phone-controls {
+  @variant narrow {
+    & :is(button[data-variant]:not([data-variant="ref"], .press-reach), [data-phone-control]) {
+      position: relative;
+      min-height: --spacing(9);
+      &::after {
+        content: "";
+        position: absolute;
+        inset: min(0px, calc((100% - --spacing(11)) / 2));
+      }
+    }
+    & button[data-variant]:is([data-size="icon"], [data-size="bar"]):not(.press-reach) {
+      --edge-press: --spacing(9);
+      width: --spacing(9);
+      height: --spacing(9);
+    }
+    & :is([data-slot="input"], [data-slot="native-select"]) {
+      height: --spacing(9);
+      min-height: --spacing(9);
+      padding-block: --spacing(1);
+    }
+    & .field-action-row {
+      --field-action-height: --spacing(9);
+    }
+  }
+}
+
 /* Words boxed from their capitals to their baseline, so a row that centres its items (items-center, place-items-center)
    centres the letters as drawn, not their line box with the font's room above and below. Its baseline stays the words'
    own, so it lines up on a baseline too. A browser without text-box keeps the whole line box, about 1px lower. */
