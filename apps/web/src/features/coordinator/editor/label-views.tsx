@@ -80,7 +80,6 @@ export function AnswerLabelView({
   return <span className="inline" data-label="answer" data-held={held || undefined}
     data-answer-task={task} data-answer-question={question} data-answer-n={n} data-answer-answer={answer}>
     <LabelFace kind="answer" contentEditable={false} title={`${task} ${answer}`}>
-      <span className="me-1 shrink-0 text-xs text-muted">{t('coordinatorCard.draft')}</span>
       <AnswerLabelText n={n} name={name} />
       <button type="button" aria-label={t('input.skipAnswer')} onMouseDown={e => e.preventDefault()} onClick={remove}
         className="grid size-[18px] shrink-0 place-items-center rounded-full text-muted hover:bg-hover"><Icon name="close" className="size-3" /></button>
