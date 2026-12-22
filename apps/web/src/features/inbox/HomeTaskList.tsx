@@ -231,7 +231,7 @@ function DoingSection({
         <div
           data-section="doing"
           data-inbox-doing-head
-          className={cn("flex items-center", open && "gap-(--inbox-sp-1)")}
+          className="flex items-center"
         >
           <DisclosureButton
             data-inbox-doing-toggle
@@ -248,7 +248,7 @@ function DoingSection({
               <ArrivalGlow arrival={arrival} />
             </>}
             {workingTops.length > 0 && (
-              <span className="ms-auto flex min-w-0 flex-none items-baseline gap-(--inbox-sp-3)">
+              <span className="ms-auto flex min-w-0 flex-none items-baseline gap-(--inbox-sp-2)">
                 <HeadingAgents tops={workingTops} />
                 {!open && <HeadingTokenSpeed tops={workingTops} compact={compactSpeed} folded />}
               </span>
@@ -577,7 +577,7 @@ const InboxTaskRow = memo(function InboxTaskRow({
           <StatusNotes task={task} />
           <MadeByMark task={task} />
           {section === "doing" && (
-            <span data-inbox-doing-meta className="relative z-1 ms-auto flex flex-none items-baseline gap-x-(--inbox-sp-3)">
+            <span data-inbox-doing-meta className="relative z-1 ms-auto flex flex-none items-baseline gap-x-(--inbox-sp-2)">
               {!arrival && <RunningRuns task={task} />}
               <RowTokenSpeed task={task} inline={compactSpeed} />
             </span>

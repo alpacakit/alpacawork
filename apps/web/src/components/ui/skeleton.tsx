@@ -62,12 +62,10 @@ function InboxListFace() {
                 <Bar className="h-3.5 w-14" />
                 <Bar className="h-3 w-4" />
               </div>
-              <div className="flex items-center gap-(--inbox-sp-3)">
+              <div className="flex items-center gap-(--inbox-sp-2)">
                 <Bar className="h-3 w-8" />
-                <div className="flex items-center gap-(--inbox-sp-2)">
-                  <Bar className="h-3 w-(--inbox-col-rate)" />
-                  <Bar className="h-3 w-(--inbox-col-bars)" />
-                </div>
+                <Bar className="h-3 w-(--inbox-col-rate)" />
+                <Bar className="h-3 w-(--inbox-col-bars)" />
               </div>
             </div>
           </div>

@@ -271,7 +271,7 @@ function ReportWords({ task }: { task: Task }) {
     : label;
   const long = facts.kind === "pending" ? t("status.report.pending.long") : words.long;
   return <TimeTip data={{ "data-row-report": over ? "over" : facts.kind }} shown={shown} heading={t("status.tip.report")} long={long}
-    mark={<TextMark className="mr-0.5"><Icon name="flag" className="size-3.5" /></TextMark>} className={over ? "text-ink" : "text-muted"} />;
+    mark={<TextMark className="-ms-0.5 me-0.5"><Icon name="flag" className="size-3.5" /></TextMark>} className={over ? "text-ink" : "text-muted"} />;
 }
 
 /**

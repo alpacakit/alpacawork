@@ -221,8 +221,8 @@ function Rate({ reading: { rate, live }, compact = false, strong = false, title 
   </span>;
 }
 
-/** The bars' slot, also the heading's unit's: 12 bars of 3px with 1px between, as high as the agents' logos beside them. */
-const BARS_WIDTH = 48, BARS_HEIGHT = 12;
+/** The bars' slot, also the heading's unit's: 12 bars of 3px with 1px between, as high as the digits beside them, so both stand on one line. */
+const BARS_WIDTH = 48, BARS_HEIGHT = 9;
 /**
  * The last minute as 12 five-second bars in the working colour (the row's time's): older ones faint, the latest full,
  * standing on one faint floor that is all a silent stretch shows. The drawing's middle is the middle of the capitals

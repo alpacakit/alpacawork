@@ -305,7 +305,8 @@ html[data-page-inbox-chat-held] [data-inbox] {
    - Outer box rail (0px): project trigger, In progress card, active Seg pill, row pill, coordinator pill, composer box
    - Single inner text rail (--inbox-row-pad = 12px): project title, In progress label, Seg label, day/section headings,
      every task title & line-2 status word, and coordinator trigger
-   - Line 2 sits one gap (--inbox-sp-3) apart; the task ID and the right-hand speed (rate, waveform bars) keep a slot */
+   - Line 2 sits one gap (--inbox-sp-3) apart, its agents and their speed one step closer (--inbox-sp-2); the task ID
+     and the right-hand speed (rate, waveform bars) keep a slot */
 [data-inbox-task-list] [data-inbox-list-scroll] { overflow-anchor: none; }
 :is([data-inbox-task-list], [data-inbox-list-skeleton]) {
   --inbox-list-scroll-room: var(--inbox-list-frame-pad);
