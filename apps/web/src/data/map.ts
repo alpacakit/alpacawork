@@ -77,7 +77,7 @@ export function rowTask(task: TaskRowDTO, change: TaskChange | null = null): Tas
     id: task.id, parent: task.kind === "task" && task.parentId === task.projectId ? null : task.parentId, kind: task.kind, projectId: task.projectId, title: task.title, state: task.state,
     baseState: task.baseState, hold: task.hold, allowedActions: task.allowedActions, policyVersion: task.policyVersion,
     ball: task.ball, rowFacts: task.rowFacts, startOrder: task.startOrder ?? null, hash: task.hash, version: task.version, path: task.path, stateLog: task.stateLog, usage: task.usage, usageBelow: task.usageBelow, runsBelow: task.runsBelow, updatedAt: task.updatedAt ?? "", createdAt: task.createdAt,
-    movedAt: task.movedAt, createdInChat: task.createdInChat,
+    movedAt: task.movedAt, createdByMessage: task.createdByMessage,
     change, question: task.question, userQuestionId: task.userQuestionId, ...task.madeBy ? { madeBy: task.madeBy } : {},
   };
 }
