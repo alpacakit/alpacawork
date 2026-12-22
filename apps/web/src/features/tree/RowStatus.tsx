@@ -247,12 +247,12 @@ export function StatusNotes({ task, className }: { task: Task; className?: strin
  * Its press says it in the reader's words. The facts are the reader's and the band's (finishFactsFor), so a past estimate is
  * never said as ahead.
  */
-export function ReportTime({ task, className }: { task: Task; className?: string }) {
-  return saysRuns(task) ? <ReportWords task={task} className={className} /> : null;
+export function ReportTime({ task }: { task: Task }) {
+  return saysRuns(task) ? <ReportWords task={task} /> : null;
 }
 
 /** Its own component, so only a row that may say a time follows the clock and walks the tasks under it. */
-function ReportWords({ task, className }: { task: Task; className?: string }) {
+function ReportWords({ task }: { task: Task }) {
   const people = usePeopleStatusFor(task.id);
   const { t } = useTranslation("tree");
   const { t: pt, i18n } = useTranslation("people");
@@ -271,7 +271,7 @@ function ReportWords({ task, className }: { task: Task; className?: string }) {
     : label;
   const long = facts.kind === "pending" ? t("status.report.pending.long") : words.long;
   return <TimeTip data={{ "data-row-report": over ? "over" : facts.kind }} shown={shown} heading={t("status.tip.report")} long={long}
-    mark={<TextMark className="mr-0.5"><Icon name="flag" className="size-3.5" /></TextMark>} className={cn(over ? "text-ink" : "text-muted", className)} />;
+    mark={<TextMark className="mr-0.5"><Icon name="flag" className="size-3.5" /></TextMark>} className={over ? "text-ink" : "text-muted"} />;
 }
 
 /**

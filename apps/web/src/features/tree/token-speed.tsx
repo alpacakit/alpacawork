@@ -307,9 +307,8 @@ export function HeadingTokenSpeed({ tops, compact, folded = false }: {
 }
 
 /** The agents currently running on a working row and its descendants. */
-export function RunFigures({ tasks, className, ...rest }: { tasks: readonly Task[]; className?: string }
-  & Record<`data-${string}`, string | number>) {
-  return <span {...rest} className={cn("flex min-w-0 shrink items-baseline gap-1.5 whitespace-nowrap", className)}>
+export function RunFigures({ tasks, ...rest }: { tasks: readonly Task[] } & Record<`data-${string}`, string | number>) {
+  return <span {...rest} className="flex min-w-0 shrink items-baseline gap-1.5 whitespace-nowrap">
     <AgentCounts tasks={tasks} />
   </span>;
 }
@@ -320,10 +319,9 @@ const KIND_ORDER: readonly string[] = ["claude", "codex", "grok", "agy", "copilo
 
 /**
  * Which AIs run and how many: each AI's logo with how many of it beside, at the speed's size, past one ("✳2 ◎2 In"),
- * in the kinds' order and packed to the right, so they end where the heading's and every row's end, before the time;
- * past three kinds, a "+count" of the rest. Logos stand side by side as their makers draw them. Its press lists each
- * agent's count, and a reader hears the total and each agent's name and count. Runs no read has brought stand as the
- * square with their count.
+ * in the kinds' order; past three kinds, a "+count" of the rest. Logos stand side by side as their makers draw them.
+ * Its press lists each agent's count, and a reader hears the total and each agent's name and count. Runs no read has
+ * brought stand as the square with their count.
  */
 export function AgentCounts({ tasks }: { tasks: readonly Task[] }) {
   const { t } = useTranslation("tree");

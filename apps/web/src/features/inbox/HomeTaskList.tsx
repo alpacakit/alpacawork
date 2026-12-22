@@ -566,7 +566,7 @@ const InboxTaskRow = memo(function InboxTaskRow({
             {parentInView && `${task.parent} › `}<TaskId data-row-own-id id={task.id} />
           </span>
           <RowProjectTile project={task.projectId} />
-          {section === "doing" && <ReportTime task={task} className="flex-none" />}
+          {section === "doing" && <ReportTime task={task} />}
           {section === "awaited" && <AwaitedNote task={task} />}
           {progress && (
             <span data-row-progress className="flex-none tabular-nums">
