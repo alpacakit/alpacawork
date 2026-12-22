@@ -102,12 +102,7 @@
     "notReached": "確認の通信ができませんでした",
     "open": "コーディネーターを開く",
     "openExchange": "{{time}} のやり取りを開く",
-    "passingOn": {
-      "andMore_other": "{{task}} ほか{{count}}件",
-      "answer": "{{tasks}} に伝達中",
-      "answerHere": "伝達中",
-      "message": "{{tasks}} の件を処理中"
-    },
+    "passingOn": "伝達中",
     "popOut": "別ウィンドウで開く",
     "popOutFailed": "別ウィンドウを開けませんでした",
     "popOutHint": "別ウィンドウで開く（他のアプリの手前に表示）",

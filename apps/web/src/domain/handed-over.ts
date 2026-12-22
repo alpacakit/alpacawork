@@ -32,21 +32,12 @@ export type OpenMessage = { id: string; at: string } & MessageTasks;
 const takenSince = (at: string, task: Task) => Date.parse(stateSince(task) ?? "") > Date.parse(at)
   || task.stateLog.some(entry => entry.kind === "answered" && Date.parse(entry.at) > Date.parse(at));
 
-/**
- * What a message on its way says it passes on, and to which tasks yet to take it; nothing when there are none. The task
- * open on screen (`open`) needs no number when it is the only one: an answer to it names no task, and another message to
- * it passes on nothing worth saying beside the work itself.
- */
-export function passedOn(message: Words & { at: string }, tasks: ReadonlyMap<string, Task>, open: string | null): { kind: "answer" | "message"; tasks: readonly string[] } | null {
-  const { answered, names } = messageTasks(message);
-  const pending = (answered.length ? answered : names).filter(id => {
+/** Whether an answer the message carries has yet to be taken by the task it answers. */
+export function answerOnItsWay(message: Words & { at: string }, tasks: ReadonlyMap<string, Task>): boolean {
+  return messageTasks(message).answered.some(id => {
     const task = tasks.get(id);
     return parseTaskId(id)?.kind === "task" && !(task && takenSince(message.at, task));
   });
-  if (!pending.length) return null;
-  const here = pending.length === 1 && pending[0] === open;
-  if (answered.length) return { kind: "answer", tasks: here ? [] : pending };
-  return here ? null : { kind: "message", tasks: pending };
 }
 
 /** Whether the conversation made the task after the message came. */

@@ -102,12 +102,7 @@
     "notReached": "检查时无法连接服务器",
     "open": "打开协调员",
     "openExchange": "展开 {{time}} 的这轮对话",
-    "passingOn": {
-      "andMore_other": "{{task}} 等另外 {{count}} 个",
-      "answer": "正在传达给 {{tasks}}",
-      "answerHere": "传达中",
-      "message": "正在处理 {{tasks}}"
-    },
+    "passingOn": "传达中",
     "popOut": "在独立窗口中打开",
     "popOutFailed": "无法打开独立窗口",
     "popOutHint": "在独立窗口中打开（始终显示在其他应用上方）",
