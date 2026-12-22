@@ -45,6 +45,7 @@
     "conversationChanged": "The conversation changed",
     "coordinatorAiChanged": "Not sent: the coordinator AI changed. Check the skills, then send again.",
     "copyAnswer": "Copy reply",
+    "created": "Created",
     "deliveryRefused": "The agent could not take the message. It remains queued.",
     "done": "Complete task",
     "draft": "Draft",
@@ -217,7 +218,7 @@
     "withdrawRestoredUnknown": "Moved back to the input box. Could not confirm the result of the earlier run.",
     "withdrawStarted": "It had already started, so it could not be cancelled.",
     "withdrawUnknown": "Could not confirm whether it was cancelled.",
-    "working": "{{words}} {{seconds}}s",
+    "workSeconds": "{{seconds}}s",
     "you": "You"
   },
   "copied": "Copied",

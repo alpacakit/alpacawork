@@ -72,8 +72,6 @@ export const test = base.extend<{ isolated: boolean; fixedTime: boolean; runtime
     await page.addInitScript(ms => { (window as Window & { __ALPACAWORK_WRITE_GRACE_MS__?: number }).__ALPACAWORK_WRITE_GRACE_MS__ = ms; }, writeGraceMs);
     if (autoSwipe) await turnAutoSwipeOn(page);
     await applyPageClock(page, fixedTime);
-    // Under the real clock the sample's rows are from before yesterday: they start open, as the checks read them.
-    if (!fixedTime) await page.addInitScript(() => { if (!localStorage.getItem('alpacawork.homeSections')) localStorage.setItem('alpacawork.homeSections', '{"review/earlier":true}'); });
     await use(page);
   },
 });
@@ -105,6 +103,7 @@ export async function settleMotion(page: Page, area?: Locator, finiteOnly = fals
       flowLive: target instanceof Element && target.matches('circle[data-flow-live]'),
       runningStep: target instanceof Element && target.matches('[data-run-step-mark]') && target.closest('[data-run-step="running"]') !== null,
       workMark: target instanceof Element && target.closest('[data-work-mark]') !== null,
+      passingLight: target instanceof Element && target.closest('[data-passing-light]') !== null,
       workingPill: target instanceof Element && target.closest('[data-coordinator-pill-state="running"]') !== null,
       deliveryStatus: target instanceof Element && target.matches('[role="status"]') && target.closest('[data-coordinator-row-control]') !== null,
       target: target instanceof Element ? target.outerHTML : null,

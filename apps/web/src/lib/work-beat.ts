@@ -1,8 +1,9 @@
 import { duration } from "./motion";
 
 /**
- * The one beat every sign of work at work keeps (the work mark's three dots, the pulses of what is still going): they
- * move together for a beat (--motion-beat), then stand as long, and stand still while the page is not the one in use.
+ * The one beat every sign of work at work keeps (the work mark's three dots, the light over the words beside it, the
+ * pulses of what is still going): they move together for a beat (--motion-beat), then stand as long, and stand still
+ * while the page is not the one in use.
  *
  * Chromium (and so the desktop app) draws the whole screen again on every frame of the display for as long as anything
  * moves, however small and however cheaply it moves; standing between beats, and while another app is in use, is what
@@ -15,7 +16,7 @@ import { duration } from "./motion";
  */
 
 /** The motions this beat plays, by their keyframes' names in motion.css; each is paused there until a beat plays it. */
-const AT_WORK = new Set(["mark-weave-turn", "mark-weave-dot", "motion-pulse"]);
+const AT_WORK = new Set(["mark-weave-turn", "mark-weave-dot", "motion-pulse", "passing-light", "passing-light-words"]);
 
 const atWork = (doc: Document) => doc.getAnimations().filter(
   (animation): animation is CSSAnimation => AT_WORK.has((animation as Partial<CSSAnimation>).animationName ?? ""));

@@ -5,9 +5,6 @@ test.use({ locale: 'ja-JP', isolated: true, viewport: { width: 900, height: 700 
 
 test("a day's line in the narrowest title column keeps its name on one line and its words inside the line", async ({ page, runtime }) => {
   await page.addInitScript(saveInboxWidths, { left: 240 });
-  await page.addInitScript(() => {
-    localStorage.setItem('alpacawork.homeSections', '{"review/earlier":true}');
-  });
   const settings = `${runtime.origin}/api/commands/settings`;
   const { revision } = await (await page.request.get(`${settings}/get`)).json();
   const language = await commandPost(page.request, `${settings}/set`, {

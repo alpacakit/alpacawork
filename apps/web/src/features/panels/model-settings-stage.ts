@@ -71,7 +71,7 @@ function definitionValues(row: Extract<Draft, { definition: unknown }>) {
 
 function orderValues(row: OrderDraft) {
   return { restore: row.restore, order: row.order, rows: row.rows, fixed: row.fixed, state: row.state,
-    until: row.until, reviewer: row.reviewer, exclude: row.exclude };
+    until: row.until, reviewer: row.reviewer };
 }
 
 const draftValues = (row: Draft) => 'definition' in row ? { restore: row.restore, definition: definitionValues(row) } : orderValues(row);

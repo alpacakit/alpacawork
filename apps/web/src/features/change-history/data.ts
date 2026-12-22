@@ -13,7 +13,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { useMemo, useRef } from "react";
 import { ApiError, continuingMutationHeaders, mutationHeaders, retryOf } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
-import { useWorkspaceInfo } from "@/data/queries";
+import { useProjects, useWorkspaceInfo } from "@/data/queries";
 import { api } from "@/data/resources";
 import { dayFilterBounds } from "./place";
 
@@ -26,6 +26,12 @@ export type ChangeHistoryQueryFilters = {
   q?: string;
   day?: string;
 };
+
+/** Project titles by ID, for naming the project an entry belongs to. */
+export function useProjectNames(): ReadonlyMap<string, string> {
+  const projects = useProjects();
+  return useMemo(() => new Map(projects.map((project) => [project.id, project.title])), [projects]);
+}
 
 export function changeHistoryListPath(
   filters: ChangeHistoryQueryFilters,

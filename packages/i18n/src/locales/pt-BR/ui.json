@@ -45,6 +45,7 @@
     "conversationChanged": "A conversa mudou",
     "coordinatorAiChanged": "Não enviado: a IA coordenadora mudou. Confira as skills e envie novamente.",
     "copyAnswer": "Copiar resposta",
+    "created": "Criada",
     "deliveryRefused": "O agente não pôde receber a mensagem. Ela continua na fila.",
     "done": "Concluir tarefa",
     "draft": "Rascunho",
@@ -226,7 +227,7 @@
     "withdrawRestoredUnknown": "Voltou para o campo de mensagem. Não foi possível confirmar o resultado da execução anterior.",
     "withdrawStarted": "Já tinha começado, por isso não foi possível cancelar.",
     "withdrawUnknown": "Não foi possível confirmar se foi cancelada.",
-    "working": "{{words}} {{seconds}}s",
+    "workSeconds": "{{seconds}}s",
     "you": "Você"
   },
   "copied": "Copiado",

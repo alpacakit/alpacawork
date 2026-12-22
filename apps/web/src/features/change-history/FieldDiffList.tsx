@@ -52,26 +52,26 @@ export function FieldDiffList({
     return { items: scalar, codeChanges: code };
   }, [changes, t, i18n.language]);
 
-  const hasComparison =
-    variant === "restore" ||
-    items.some(
-      ({ model }) => model.kind === "inline" || model.kind === "lines" || model.kind === "replace",
-    );
-  const beforeLabel = variant === "restore" ? t("restore.current") : t("diff.before");
-  const afterLabel = variant === "restore" ? t("restore.afterRestore") : t("diff.after");
+  // A change that only creates or only deletes has nothing to compare: its rows keep the side's line, without the
+  // fill, the added/removed badge or the current -> restored legend.
+  const sides = new Set([
+    ...items.flatMap(({ model }) => (model.kind === "empty" ? [] : [model.kind === "whole" ? model.side : "both"])),
+    ...codeChanges.map((change) => (change.before === null ? "add" : change.after === null ? "del" : "both")),
+  ]);
+  const comparable = sides.size > 1 || sides.has("both");
 
   return (
     <div data-change-diff-list={variant} className="space-y-2">
       {items.length > 0 && (
         <div className="space-y-1.5">
-          {hasComparison && (
+          {variant === "restore" && comparable && (
             <div
               data-change-diff-legend=""
               className="flex flex-wrap items-center gap-1.5 px-0.5 text-xs text-muted"
             >
-              <del className={DIFF_DEL_CLASS}>{beforeLabel}</del>
+              <del className={DIFF_DEL_CLASS}>{t("restore.current")}</del>
               <span aria-hidden="true" className="text-soft">→</span>
-              <ins className={DIFF_INS_CLASS}>{afterLabel}</ins>
+              <ins className={DIFF_INS_CLASS}>{t("restore.afterRestore")}</ins>
             </div>
           )}
           <div className="overflow-hidden rounded-md border border-line bg-lit">
@@ -83,7 +83,7 @@ export function FieldDiffList({
                   model={model}
                   variant={variant}
                   compact={compact}
-                  showWholeBadge={hasComparison}
+                  comparable={comparable}
                 />
               ))}
             </div>
@@ -107,13 +107,13 @@ function FieldDiffRow({
   model,
   variant,
   compact,
-  showWholeBadge,
+  comparable,
 }: {
   change: HistoryValue;
   model: ReturnType<typeof buildTextDiff>;
   variant: "detail" | "restore";
   compact: boolean;
-  showWholeBadge: boolean;
+  comparable: boolean;
 }) {
   const { t } = useTranslation("changes");
   const [openedFolds, setOpenedFolds] = useState<ReadonlySet<string>>(() => new Set());
@@ -205,16 +205,17 @@ function FieldDiffRow({
       {...rowAttr}
       className={cn(
         "min-w-0 space-y-1 px-3 py-2.5 narrow:px-2.5",
-        model.kind === "whole" &&
-          (model.side === "add"
-            ? "border-s-2 border-s-diff-add-line bg-diff-add"
-            : "border-s-2 border-s-diff-del-line bg-diff-del"),
+        model.kind === "whole" && [
+          "border-s-2",
+          model.side === "add" ? "border-s-diff-add-line" : "border-s-diff-del-line",
+          comparable && (model.side === "add" ? "bg-diff-add" : "bg-diff-del"),
+        ],
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
           <span className="font-medium text-muted [overflow-wrap:anywhere]">{label}</span>
-          {model.kind === "whole" && showWholeBadge && (
+          {model.kind === "whole" && comparable && (
             <span
               data-change-diff-stats=""
               className={cn(

@@ -136,6 +136,7 @@ test("the header's name lists every project, a nested one indented under its own
   const all = within(menu).getByRole("menuitemradio", { name: new RegExp(i18n.t("chrome:projects.all")) });
   expect(all.getAttribute("aria-checked")).toBe("true");
   // Purple is the unread waiting count, every project's for All.
+  expect(all.querySelector('[data-count="turn"]')!.textContent).toBe("3");
   expect(all.querySelector('[data-count="unread"]')!.textContent).toBe("3");
   expect(all.querySelector('[data-count="unread"]')!.getAttribute("title")).toBe(i18n.t("tree:home.unreadCount", { count: 3 }));
   const item = (id: string) => menu.querySelector<HTMLElement>(`[data-project-item="${id}"]`)!;
@@ -143,10 +144,15 @@ test("the header's name lists every project, a nested one indented under its own
   expect([...menu.querySelectorAll<HTMLElement>("[data-project-item]")].map((each) => each.dataset.projectItem))
     .toEqual(["all", "P100", "P200", "P300"]);
   expect(["P100", "P200", "P300"].map(id => isIndented(item(id)))).toEqual([false, false, true]);
+  expect(item("P100").querySelector('[data-count="turn"]')!.textContent).toBe("1");
   expect(item("P100").querySelector('[data-count="unread"]')!.textContent).toBe("1");
+  expect(item("P100").getAttribute("aria-label")).toContain(i18n.t("tree:home.turn"));
+  expect(item("P100").getAttribute("aria-label")).toContain(i18n.t("tree:home.unreadCount", { count: 1 }));
   expect(item("P200").textContent).toContain("Mobile rewrite");
   expect(menu.querySelector("[data-project-settings]")).toBeNull();
+  expect(item("P200").querySelector('[data-count="turn"]')!.textContent).toBe("2");
   expect(item("P200").querySelector('[data-count="unread"]')!.textContent).toBe("2");
+  expect(item("P300").querySelector('[data-count="turn"]')!.textContent).toBe("1");
   expect(item("P300").querySelector('[data-count="unread"]')!.textContent).toBe("1");
   expect(item("P200").textContent).toMatch(/(⌘|Ctrl\+)2/);
   expect(item("P300").textContent).toMatch(/(⌘|Ctrl\+)3/);
@@ -210,9 +216,11 @@ const choose = async (id: string) => {
   fireEvent.click(await waitFor(() => document.querySelector<HTMLElement>(`[data-project-item="${id}"]`)!));
 };
 const dot = () => document.querySelector("h1 [data-turn-elsewhere]");
-const inboxBadge = () => document.querySelector<HTMLElement>('[data-face="inbox"] [data-inbox-view-count]')?.textContent ?? null;
+const inboxDot = () => document.querySelector<HTMLElement>('[data-face="inbox"] [data-inbox-view-dot]');
 const inboxLabel = () => document.querySelector<HTMLElement>('[data-face="inbox"]')?.getAttribute("aria-label") ?? null;
 const unreadText = (count: number) => i18n.t("tree:home.unreadCount", { count });
+const turnMark = (menu: HTMLElement, id: string) =>
+  menu.querySelector<HTMLElement>(`[data-project-item="${id}"] [data-count="turn"]`)?.textContent ?? null;
 const unreadMark = (menu: HTMLElement, id: string) =>
   menu.querySelector<HTMLElement>(`[data-project-item="${id}"] [data-count="unread"]`)?.textContent ?? null;
 
@@ -281,8 +289,9 @@ test("unread waiting notifications follow the current tree, other projects, both
   // T1 waits in P100; T3 waits in P200; T4 waits in P300 (nested in P200). T3 starts read.
   const view = render(<TestWorkspace data={screenWithRead(value, ["T3"])}><Workbench /></TestWorkspace>);
   await waitFor(() => expect(rowIds()).toEqual(["T1", "T2", "T3", "T4"]));
-  // All projects: both unread waits count on the inbox badge; the read wait remains listed with its section total.
-  expect(inboxBadge()).toBe("2");
+  // All projects: unread waits show a dot on the inbox button and the exact count in its label; the menu shows both waiting and unread counts.
+  expect(inboxDot()).not.toBeNull();
+  expect(document.querySelector('[data-face="inbox"] [data-inbox-view-count]')).toBeNull();
   expect(inboxLabel()).toBe(`${i18n.t("ui:inbox.view.inbox")} · ${unreadText(2)}`);
   expect(document.querySelector('[data-face="inbox"]')?.getAttribute("data-inbox-tip")).toBe(inboxLabel());
   expect(document.querySelectorAll('[data-inbox-section="review"] [data-row]')).toHaveLength(3);
@@ -290,6 +299,10 @@ test("unread waiting notifications follow the current tree, other projects, both
   expect(dot()).toBeNull();
   fireEvent.click(document.querySelector("[data-project-trigger]")!);
   let menu = await screen.findByRole("menu", { name: i18n.t("chrome:projects.menu") });
+  expect(turnMark(menu, "all")).toBe("3");
+  expect(turnMark(menu, "P100")).toBe("1");
+  expect(turnMark(menu, "P200")).toBe("2");
+  expect(turnMark(menu, "P300")).toBe("1");
   expect(unreadMark(menu, "all")).toBe("2");
   expect(unreadMark(menu, "P100")).toBe("1");
   expect(unreadMark(menu, "P200")).toBe("1");
@@ -297,51 +310,57 @@ test("unread waiting notifications follow the current tree, other projects, both
   fireEvent.click(menu.querySelector('[data-project-item="P100"]')!);
   await waitFor(() => expect(rowIds()).toEqual(["T1", "T2"]));
   // Current only? Still P100 unread and P300 unread: both scopes coexist.
-  await waitFor(() => expect(inboxBadge()).toBe("1"));
+  await waitFor(() => expect(inboxDot()).not.toBeNull());
   expect(inboxLabel()).toBe(`${i18n.t("ui:inbox.view.inbox")} · ${unreadText(1)}`);
   expect(dot()).not.toBeNull();
   fireEvent.click(document.querySelector("[data-project-trigger]")!);
   menu = await screen.findByRole("menu", { name: i18n.t("chrome:projects.menu") });
   fireEvent.click(menu.querySelector('[data-project-item="P100"]')!);
 
-  // Only the current project has unread waiting: no elsewhere dot, inbox badge stays 1.
+  // Only the current project has unread waiting: no elsewhere dot, inbox dot stays visible.
   view.rerender(<TestWorkspace data={screenWithRead(value, ["T3", "T4"])}><Workbench /></TestWorkspace>);
-  await waitFor(() => expect(inboxBadge()).toBe("1"));
+  await waitFor(() => expect(inboxDot()).not.toBeNull());
   expect(dot()).toBeNull();
   expect(rowIds()).toEqual(["T1", "T2"]);
 
-  // Only another project has unread waiting: no inbox badge for the current tree, the dot stands.
+  // Only another project has unread waiting: no inbox dot for the current tree, the elsewhere dot stands.
   view.rerender(<TestWorkspace data={screenWithRead(value, ["T1", "T3"])}><Workbench /></TestWorkspace>);
-  await waitFor(() => expect(inboxBadge()).toBeNull());
+  await waitFor(() => expect(inboxDot()).toBeNull());
   expect(inboxLabel()).toBe(i18n.t("ui:inbox.view.inbox"));
   expect(dot()).not.toBeNull();
   fireEvent.click(document.querySelector("[data-project-trigger]")!);
   menu = await screen.findByRole("menu", { name: i18n.t("chrome:projects.menu") });
+  expect(turnMark(menu, "all")).toBe("3");
+  expect(turnMark(menu, "P100")).toBe("1");
   expect(unreadMark(menu, "all")).toBe("1");
   expect(unreadMark(menu, "P100")).toBeNull();
   expect(unreadMark(menu, "P200")).toBe("1");
   expect(unreadMark(menu, "P300")).toBe("1");
   fireEvent.click(menu.querySelector('[data-project-item="all"]')!);
   await waitFor(() => expect(rowIds()).toEqual(["T1", "T2", "T3", "T4"]));
-  await waitFor(() => expect(inboxBadge()).toBe("1"));
+  await waitFor(() => expect(inboxDot()).not.toBeNull());
   expect(dot()).toBeNull();
 
-  // All four waits read: no badge, no dot, no menu marks; all three waiting rows stay in the list.
+  // All waits read: no inbox dot, no elsewhere dot, no unread marks; waiting counts remain visible.
   view.rerender(<TestWorkspace data={screenWithRead(value, ["T1", "T3", "T4"])}><Workbench /></TestWorkspace>);
-  await waitFor(() => expect(inboxBadge()).toBeNull());
+  await waitFor(() => expect(inboxDot()).toBeNull());
   expect(inboxLabel()).toBe(i18n.t("ui:inbox.view.inbox"));
   expect(dot()).toBeNull();
   expect(document.querySelectorAll('[data-inbox-section="review"] [data-row]')).toHaveLength(3);
   expect(document.querySelector('[data-inbox-mode-bar] [data-seg="inbox"]')?.textContent).toContain("3");
   fireEvent.click(document.querySelector("[data-project-trigger]")!);
   menu = await screen.findByRole("menu", { name: i18n.t("chrome:projects.menu") });
+  expect(turnMark(menu, "all")).toBe("3");
+  expect(turnMark(menu, "P100")).toBe("1");
+  expect(turnMark(menu, "P200")).toBe("2");
+  expect(turnMark(menu, "P300")).toBe("1");
   expect(unreadMark(menu, "all")).toBeNull();
   expect(unreadMark(menu, "P100")).toBeNull();
   expect(unreadMark(menu, "P200")).toBeNull();
   expect(unreadMark(menu, "P300")).toBeNull();
 });
 
-test("phone menu dot and inbox badge follow unread waiting across scopes and clear when read", async () => {
+test("phone menu dot and inbox dot follow unread waiting across scopes and clear when read", async () => {
   const narrow = narrowScreen(true);
   try {
     const value = projectsTree();
@@ -349,33 +368,34 @@ test("phone menu dot and inbox badge follow unread waiting across scopes and cle
     const view = render(<TestWorkspace data={screenWithRead(value, ["T1", "T3"])}><Workbench /></TestWorkspace>);
     await waitFor(() => expect(rowIds()).toEqual(["T1", "T2", "T3", "T4"]));
     expect(dot()).toBeNull();
-    expect(inboxBadge()).toBe("1");
+    expect(inboxDot()).not.toBeNull();
 
     await choose("P100");
     await waitFor(() => expect(rowIds()).toEqual(["T1", "T2"]));
     expect(dot()).not.toBeNull();
-    expect(inboxBadge()).toBeNull();
+    expect(inboxDot()).toBeNull();
     expect(dot()!.className).toContain("bg-changed");
 
     await choose("P200");
     await waitFor(() => expect(rowIds()).toEqual(["T3", "T4"]));
     expect(dot()).toBeNull();
-    expect(inboxBadge()).toBe("1");
+    expect(inboxDot()).not.toBeNull();
 
     view.rerender(<TestWorkspace data={screenWithRead(value, ["T1", "T3", "T4"])}><Workbench /></TestWorkspace>);
-    await waitFor(() => expect(inboxBadge()).toBeNull());
+    await waitFor(() => expect(inboxDot()).toBeNull());
     expect(dot()).toBeNull();
     expect(rowIds()).toEqual(["T3", "T4"]);
   } finally { narrow.restore(); }
 });
 
-test("a capped unread badge keeps the exact count in its label, tooltip and the menu", async () => {
+test("the inbox dot keeps the exact unread count in its label, tooltip and the menu", async () => {
   const count = 101;
   const waiting = Array.from({ length: count }, (_, index) => taskFixture({ id: `T${index + 1}`, state: "waiting", log: waits(), ball: review, projectId: "P100" }));
   const value = projectsTree(waiting, homeFixture(waiting.map(({ task }) => ({ taskId: task.id, section: "review" as const }))));
   render(<TestWorkspace data={screenData(value)}><InboxWaitingButton /><ProjectMenu /></TestWorkspace>);
-  await waitFor(() => expect(document.querySelector('[data-face="inbox"] [data-inbox-view-count]')?.textContent).toBe("99+"));
+  await waitFor(() => expect(inboxDot()).not.toBeNull());
   const button = document.querySelector<HTMLElement>('[data-face="inbox"]')!;
+  expect(button.querySelector('[data-inbox-view-count]')).toBeNull();
   expect(button.getAttribute("aria-label")).toBe(`${i18n.t("ui:inbox.view.inbox")} · ${unreadText(count)}`);
   expect(button.getAttribute("data-inbox-tip")).toBe(button.getAttribute("aria-label"));
   fireEvent.click(document.querySelector("[data-project-trigger]")!);

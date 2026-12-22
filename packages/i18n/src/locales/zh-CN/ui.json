@@ -45,6 +45,7 @@
     "conversationChanged": "对话已切换",
     "coordinatorAiChanged": "未发送：协调员 AI 已变更。请确认技能后重新发送。",
     "copyAnswer": "复制回复",
+    "created": "已创建",
     "deliveryRefused": "智能体未能接收这条消息，消息仍在排队。",
     "done": "完成任务",
     "draft": "草稿",
@@ -208,7 +209,7 @@
     "withdrawRestoredUnknown": "已放回输入框。无法确认之前那次运行的结果。",
     "withdrawStarted": "已经开始处理，无法撤回。",
     "withdrawUnknown": "无法确认是否已撤回。",
-    "working": "{{words}} {{seconds}} 秒",
+    "workSeconds": "{{seconds}} 秒",
     "you": "你"
   },
   "copied": "已复制",
