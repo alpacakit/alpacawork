@@ -299,7 +299,7 @@
   "pane": {
     "about": "Overview",
     "code": "Code",
-    "log": "Run history"
+    "log": "History"
   },
   "reason": {
     "consecutive_failures": "Failed 3 times in a row.",

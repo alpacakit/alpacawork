@@ -308,7 +308,7 @@
     "trialTip": "Criada em uma execução de teste de {{id}} “{{name}}”"
   },
   "pane": {
-    "about": "Resumo",
+    "about": "Geral",
     "code": "Código",
     "log": "Histórico"
   },

@@ -308,7 +308,7 @@
     "trialTip": "Creada en una ejecución de prueba de {{id}} «{{name}}»"
   },
   "pane": {
-    "about": "Resumen",
+    "about": "Info",
     "code": "Código",
     "log": "Historial"
   },
@@ -724,7 +724,7 @@
       "create": "<b>Crea automatizaciones con lenguaje natural desde el campo de entrada.</b> Describe qué debe ejecutarse por horario, eventos de tareas o llamadas externas y envíalo.",
       "examples": "<b>Empieza rápido con un ejemplo.</b> Al elegir un ejemplo se rellena el campo de entrada para que puedas ajustarlo y enviarlo.",
       "filters": "<b>Cambia entre Lista e Historial y filtra por criterios.</b> Filtra por disparador, condición o acción y consulta los resultados en Historial.",
-      "control": "<b>Activa o desactiva automatizaciones desde la lista.</b> Abre una fila para ver Resumen, Código, Historial y pruebas. Los borradores y versiones nuevas se revisan en el panel de detalle antes de activarlos.",
+      "control": "<b>Activa o desactiva automatizaciones desde la lista.</b> Abre una fila para ver Info, Código, Historial y pruebas. Los borradores y versiones nuevas se revisan en el panel de detalle antes de activarlos.",
       "safeStart": "<b>Revisa las automatizaciones antes de activarlas.</b> Las nuevas empiezan como borrador para que revises el código y hagas una prueba primero."
     }
   }
