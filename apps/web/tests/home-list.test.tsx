@@ -31,8 +31,8 @@ const rowsIn = (container: HTMLElement, section: string) =>
 const saysState = (row: Element, word: string) => !!row.textContent?.includes(word) || [...row.querySelectorAll("[aria-label]")].some(each => each.getAttribute("aria-label") === word);
 const heading = (container: HTMLElement, section: string) => container.querySelector(`[data-section="${section}"]`)?.textContent?.trim();
 /** The conversation with at most one message, sent at `at` and at work or ended. */
-const converse = (at?: string, status: "running" | "succeeded" = "running") => setConversationState({ root: "/fixture", conversation: { ...SERVED, id: "chat", busy: false, nextLaunch: { agent: "claude", values: {} },
-  turns: at ? [{ id: "m1", at, ask: "Please", attachments: [], status, waiting: false, seen: true, answer: null, answeredAt: null, error: null,
+const converse = (at?: string, status: "running" | "succeeded" = "running", ask = "Please") => setConversationState({ root: "/fixture", conversation: { ...SERVED, id: "chat", busy: false, nextLaunch: { agent: "claude", values: {} },
+  turns: at ? [{ id: "m1", at, ask, attachments: [], status, waiting: false, seen: true, answer: null, answeredAt: null, error: null,
     result: null }] : [] } });
 /** jsdom draws nothing, so nothing is in sight: a sent message's dot waits and gives up. */
 const nothingInSight = () => {
@@ -121,6 +121,23 @@ test("the folded heading announces only a new screen coordinator task and follow
   act(() => vi.advanceTimersByTime(5300));
   expect(heading(container, "doing")).not.toContain(title);
   expect(pill().textContent).not.toContain(title);
+});
+
+test("a start is told once the task stands in progress, not while its row is still where it is leaving from", () => {
+  nothingInSight();
+  converse();
+  const list = (section: "todo" | "doing", running = false) => <TestWorkspace data={screenData(tree({ tasks: [dto({ id: "T1", title: "Margins" })],
+    home: homeFixture([{ taskId: "T1", section }]), ...(running && { runs: [run("R1", { taskId: "T1", state: "running", endedAt: null })], runningRuns: { T1: 1 } }) }))}>
+    <HomeTaskList mode="inbox" widthTier="wide" />
+    <ShownConversationProvider><LastWordsPill style={{}} /></ShownConversationProvider>
+  </TestWorkspace>;
+  const { container, rerender } = render(list("todo"));
+  const pill = () => container.querySelector("[data-coordinator-pill]")?.textContent;
+  act(() => converse(new Date().toISOString(), "running", "Start T1"));
+  rerender(list("todo", true));
+  expect(pill()).not.toContain(i18n.t("tree:home.started", { title: "Margins" }));
+  rerender(list("doing", true));
+  expect(pill()).toContain(i18n.t("tree:home.started", { title: "Margins" }));
 });
 
 test("a new chat task is asked for while its message is at work, then says the same queue or warning in the heading and its row", () => {

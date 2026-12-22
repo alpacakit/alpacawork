@@ -9,7 +9,7 @@ import { useConversation } from "@/features/coordinator/coordinator";
 import { useOpenMessages } from "@/features/coordinator/handed-home";
 import { listedTask, type Listed } from "@/features/tree/listed-tasks";
 import { useRowStatus } from "@/features/tree/RowStatus";
-import { flash, popIn } from "@/lib/motion";
+import { flash } from "@/lib/motion";
 import { announceArrival, clearArrival, trackedArrival, useTrackedArrival } from "@/state/chat-arrival";
 import { useViewStore } from "@/state/view-store";
 import { sendSignal, signalPlace } from "./send-signal";
@@ -29,7 +29,8 @@ export function useChatArrivals(list: RefObject<HTMLElement | null>, rows: reado
   const conversation = useConversation(state => state.conversation?.id);
   const project = useViewStore(state => state.project);
   const messages = useOpenMessages();
-  const working = useWorkspaceSelector(data => Object.fromEntries(rows.flatMap(({ task }) => {
+  // At work: listed in progress with an agent running. A row still on its way there is not lit where it is leaving.
+  const working = useWorkspaceSelector(data => Object.fromEntries(doing.flatMap(({ task }) => {
     const agent = data.people.runsByTask.get(task.id)?.find(run => run.state === "running")?.agent;
     return agent ? [[task.id, agent]] : [];
   })), sameValue);
@@ -54,10 +55,7 @@ export function useChatArrivals(list: RefObject<HTMLElement | null>, rows: reado
       each.unsaid = false;
       if (!each.arrived) return;
       const at = placeOf(each.task);
-      if (at) {
-        flash(at, agentTheme(agent, settings?.agents?.[agent]?.adapter), true);
-        at.querySelectorAll("[data-row-running-runs] [data-agent-mark]").forEach(popIn);
-      }
+      if (at) flash(at, agentTheme(agent, settings?.agents?.[agent]?.adapter), true);
     } else if (messages.some(message => message.id === each.message) || tasks.find(task => task.id === each.task)?.rowFacts.status?.kind === "queued") {
       each.until = Date.now() + RECENT;
       return;

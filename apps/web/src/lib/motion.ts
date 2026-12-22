@@ -1150,7 +1150,7 @@ export function flash(element: HTMLElement, colour: string, taken: boolean): () 
   if (!canAnimate(element)) return () => {};
   flashes.get(element)?.cancel();
   const frame = element.appendChild(document.createElement("i"));
-  frame.dataset.signalRing = "";
+  frame.dataset.signalRing = taken ? "taken" : "";
   frame.setAttribute("aria-hidden", "true");
   frame.style.color = colour;
   const animation = frame.animate(taken ? [{ opacity: 0 }, { opacity: 1, offset: 0.08 }, { opacity: 1, offset: 0.45 }, { opacity: 0 }]
@@ -1159,13 +1159,6 @@ export function flash(element: HTMLElement, colour: string, taken: boolean): () 
   const out = () => frame.remove();
   void animation.finished.then(out, out);
   return () => { animation.cancel(); out(); };
-}
-
-/** "Someone took this up": an agent's mark turns into its place with a small overshoot. Reduced motion: it is just there. */
-export function popIn(mark: Element) {
-  if (!canAnimate(mark) || reducedMotion()) return;
-  mark.animate([{ opacity: 0, transform: "scale(.3) rotate(-90deg)" }, { opacity: 1, transform: "none" }],
-    { duration: duration("slow") * 1.3, easing: easing("pop") });
 }
 
 /**
