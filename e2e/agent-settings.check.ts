@@ -49,18 +49,12 @@ test('a model added in the settings is kept, offered when asking, and given to t
   await save(page).click();
   await saved(page);
   await page.getByRole('tab', { name: 'Models' }).click();
-  {
-    const kind = 'tasks', effort = 'medium';
-    await page.getByRole('button', { name: 'Edit “Default”', exact: true }).click();
-    const stack = page.locator(`[data-ai-stack="${kind}"]`);
-    await expect.poll(() => stack.locator('[data-ai-stack-row]').evaluateAll(items => items.map(item => item.getAttribute('data-ai-stack-row'))))
-      .toEqual(['fake', 'agy', 'grok', 'copilot', 'pi', 'opencode']);
-    await expect(stack.locator('[data-ai-stack-row="agy"] [data-ai-stack-choice="effort"] select')).toHaveValue(effort);
-    for (const name of ['grok', 'pi']) {
-      await expect(stack.locator(`[data-ai-stack-row="${name}"] [data-ai-stack-choice="effort"] select`))
-        .toHaveValue('-');
-    }
-  }
+  await page.getByRole('button', { name: 'Edit “Default”', exact: true }).click();
+  // Agents turned on take over after the order's own rows, without being written into it.
+  const stack = page.locator('[data-ai-stack="tasks"]');
+  await expect(stack.locator('[data-ai-stack-row]')).toHaveCount(1);
+  await expect.poll(() => stack.locator('[data-trail-agent]').evaluateAll(items => items.map(item => item.getAttribute('data-trail-agent'))))
+    .toEqual(['agy', 'grok', 'copilot', 'pi', 'opencode']);
   await page.reload();
   agent = await openAgent(page);
   await agy().click();

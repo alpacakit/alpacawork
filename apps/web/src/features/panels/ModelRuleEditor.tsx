@@ -42,7 +42,7 @@ const moment = (iso: string, locale: string) => `${formatCalendarDate(Date.parse
 function Trail({ rows, agents, className }: { rows: StackRowDraft[]; agents: AgentDraft[]; className?: string }) {
   const names = rows.map(row => candidateModelName(row, agents));
   return <ol className={`flex min-w-0 list-none flex-wrap items-center gap-x-2 gap-y-1.5 p-0 text-sm ${className ?? ''}`}>
-    {rows.map((row, index) => <li key={row.id} className="flex min-w-0 max-w-full items-center gap-2">
+    {rows.map((row, index) => <li key={row.id} data-trail-agent={row.agent} className="flex min-w-0 max-w-full items-center gap-2">
       {index > 0 && <Icon name="arrowRight" className="size-3 flex-none text-soft" />}
       <AgentLabel agent={row.agent} label={modelLabel(names[index]!.full, names)} />
     </li>)}
