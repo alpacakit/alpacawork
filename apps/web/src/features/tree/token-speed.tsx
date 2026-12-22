@@ -6,7 +6,7 @@
  * cells follow the clock: each reads the workspace once a second and re-renders only when what it shows has changed,
  * so a tick neither re-renders the rows nor changes any layout (every number sits in a fixed-width slot).
  */
-import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { OUTPUT_BARS, runOutputSpeed, type RunOutputSpeed } from "@alpacawork/contract/run";
 import { AgentMark } from "@/components/ui/agent-mark";
@@ -152,10 +152,11 @@ function useSpeedSnapshot<T>(read: (data: WorkspaceData, now: number) => T, same
   });
 }
 
-type RowShown = { rate: number; live: boolean; bars: readonly number[]; scale: number };
+/** What one speed reading shows: a row's own, or the heading's total. */
+type Reading = { rate: number; live: boolean; bars: readonly number[]; scale: number };
 /** A minute of bars that counted nothing: what a row says while its agents have output nothing measured yet. */
 const SILENT_BARS: readonly number[] = Array(OUTPUT_BARS).fill(0);
-function sameRowShown(a: RowShown | null, b: RowShown | null): boolean {
+function sameReading(a: Reading | null, b: Reading | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
   if (a.rate !== b.rate || a.live !== b.live || a.scale !== b.scale || a.bars.length !== b.bars.length) return false;
@@ -166,97 +167,90 @@ function sameRowShown(a: RowShown | null, b: RowShown | null): boolean {
  * A working row says 0 from its first moment, before its agents' first counted output arrives, so its speed never
  * stands empty while it works. A row with no agent running says nothing.
  */
-function readRowShown(task: Task, data: WorkspaceData, now: number): RowShown | null {
+function readRow(task: Task, data: WorkspaceData, now: number): Reading | null {
   const speed = rowSpeed(task, data, now);
   if (!speed) return runningRunsSaid(task)
     ? { rate: 0, live: false, bars: SILENT_BARS, scale: sharedScale(data, now) } : null;
-  const bars = speed.bars.map(shown);
-  return { rate: shown(speed.rate), live: speed.live, bars, scale: sharedScale(data, now) };
-}
-
-/** A number in ink while output is counted now, and a step quieter while the latest rate is held or at 0: on the light
- * ground the soft grey, which keeps 7:1, as a faded ink there falls under it. */
-const rateInk = ({ rate, live }: { rate: number; live: boolean }) => !rate ? "text-soft dark:text-muted/50" : live ? "text-ink" : "text-soft dark:text-ink/55";
-/** A number in its right-aligned slot (width set by caller grid track, with a 7-step minimum floor). */
-function RateNumber({ rate, live, className }: { rate: number; live: boolean; className?: string }) {
-  return <span className={cn("inline-block min-w-7 flex-none text-right tabular-nums", rateInk({ rate, live }), className)}>{formatRate(rate)}</span>;
-}
-
-/** The bars' slot, also the heading's unit's: 12 bars of 3px with 1px between. */
-const BARS_WIDTH = 48, BARS_HEIGHT = 14;
-/**
- * The last minute as 12 five-second bars in the working colour (the row's time's): older ones faint, the latest full,
- * standing on one faint baseline that is all a silent stretch shows. Its foot sits on the text's baseline.
- */
-function MinuteBars({ bars, scale }: { bars: readonly number[]; scale: number }) {
-  return <svg width={BARS_WIDTH} height={BARS_HEIGHT} viewBox={`0 0 ${BARS_WIDTH} ${BARS_HEIGHT}`} aria-hidden="true" className="flex-none">
-    <rect x={0} y={BARS_HEIGHT - 1} width={BARS_WIDTH - 1} height={1} className="fill-working" fillOpacity={0.25} />
-    {bars.map((value, i) => {
-      if (!value) return null;
-      const top = Math.max(2, Math.round((value / scale) * BARS_HEIGHT));
-      return <rect key={i} x={i * 4} y={BARS_HEIGHT - top} width={3} height={top} className="fill-working" fillOpacity={i === bars.length - 1 ? 1 : 0.45} />;
-    })}
-  </svg>;
-}
-
-function rowTip(t: (key: string, options?: Record<string, unknown>) => string, row: RowShown) {
-  const mean = Math.round(row.bars.reduce((sum, bar) => sum + bar, 0) / row.bars.length);
-  return t("speed.rowTip", { rate: formatRate(row.rate), mean: formatRate(mean) });
-}
-
-/** A compact inline speed readout (number + unit) used on narrow In progress rows. */
-function InlineRate({ rate, live, title }: { rate: number; live: boolean; title: string }) {
-  const { t } = useTranslation("tree");
-  return <span data-token-speed title={title} className="inline-block min-w-(--inbox-col-rate-compact) flex-none text-right tabular-nums">
-    <span className={rateInk({ rate, live })}>{formatRate(rate)}</span><span className="text-micro text-muted">{t("speed.perSecond")}</span>
-  </span>;
-}
-
-/** A working row's speed: aligned rate + minute bars on wide lists, or compact inline rate on narrow lists. */
-export function RowTokenSpeed({ task, inline }: { task: Task; inline?: boolean }) {
-  const { t } = useTranslation("tree");
-  const row = useSpeedSnapshot((data, now) => readRowShown(task, data, now), sameRowShown);
-  if (!row) return null;
-  if (inline) return <InlineRate rate={row.rate} live={row.live} title={rowTip(t, row)} />;
-  return <span data-token-speed title={rowTip(t, row)} className="flex flex-none items-baseline gap-(--inbox-sp-2) whitespace-nowrap tabular-nums">
-    <RateNumber rate={row.rate} live={row.live} className="min-w-(--inbox-col-rate)" />
-    <span className="inline-flex w-(--inbox-col-bars) flex-none items-end">
-      <MinuteBars bars={row.bars} scale={row.scale} />
-    </span>
-  </span>;
-}
-
-type TotalShown = { rate: number; live: boolean; bars: readonly number[]; scale: number };
-function sameTotalShown(a: TotalShown | null, b: TotalShown | null): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  if (a.rate !== b.rate || a.live !== b.live || a.scale !== b.scale || a.bars.length !== b.bars.length) return false;
-  for (let i = 0; i < a.bars.length; i++) if (a.bars[i] !== b.bars[i]) return false;
-  return true;
+  return { rate: shown(speed.rate), live: speed.live, bars: speed.bars.map(shown), scale: sharedScale(data, now) };
 }
 /**
  * The section's total: the sum of the numbers its rows show (0 for a working row not measured yet) and the summed
- * last-minute waveform across all running rows, so folded and expanded views share one live reading.
+ * last-minute waveform across all running rows, on its own scale, so folded and expanded views share one live reading.
  */
-function readTotalShown(tops: readonly Task[], data: WorkspaceData, now: number): TotalShown | null {
+function readTotal(tops: readonly Task[], data: WorkspaceData, now: number): Reading | null {
   let rate = 0, live = false, measured = false;
-  const bars = Array<number>(OUTPUT_BARS).fill(0);
+  const sums = Array<number>(OUTPUT_BARS).fill(0);
   for (const task of tops) {
     const speed = rowSpeed(task, data, now);
     if (speed) {
       measured = true;
       rate += shown(speed.rate);
       live ||= speed.live;
-      for (let i = 0; i < OUTPUT_BARS; i++) bars[i]! += speed.bars[i] ?? 0;
+      for (let i = 0; i < OUTPUT_BARS; i++) sums[i]! += speed.bars[i] ?? 0;
     } else if (runningRunsSaid(task)) {
       measured = true;
     }
   }
   if (!measured) return null;
-  const rounded = bars.map(shown);
-  let peak = 50;
-  for (const bar of rounded) peak = Math.max(peak, bar);
-  return { rate, live, bars: rounded, scale: Math.round(peak) };
+  const bars = sums.map(shown);
+  return { rate, live, bars, scale: Math.max(50, ...bars) };
+}
+
+/**
+ * One speed reading's frame, the same on a row and in the heading: its parts in a line on the words' baseline, the
+ * rate's slot first and, on a wide list, the bars' slot after it, so the heading's parts stand over the rows'.
+ */
+function SpeedCell({ heading = false, className, ...props }: { heading?: boolean } & ComponentProps<"span">) {
+  return <span data-token-speed {...props} className={cn("flex flex-none items-baseline gap-(--inbox-sp-2) whitespace-nowrap tabular-nums",
+    heading && "text-xs font-normal", className)} />;
+}
+
+/**
+ * The number in its right-aligned slot, with its unit after it where `unit` says so (the short unit, in the narrow
+ * slot, on a `compact` list). In ink while output is counted now, and a step quieter while the latest rate is held or
+ * at 0: on the light ground the soft grey, which keeps 7:1, as a faded ink there falls under it.
+ */
+function Rate({ reading: { rate, live }, unit = false, compact = false, strong = false, title }: {
+  reading: Reading; unit?: boolean; compact?: boolean; strong?: boolean; title?: string;
+}) {
+  const { t } = useTranslation("tree");
+  return <span title={title} className={cn("inline-flex flex-none items-baseline justify-end",
+    compact ? "min-w-(--inbox-col-rate-compact)" : "min-w-(--inbox-col-rate) gap-(--inbox-sp-1)")}>
+    <span className={cn(!rate ? "text-soft dark:text-muted/50" : live ? "text-ink" : "text-soft dark:text-ink/55", strong && "font-medium")}>{formatRate(rate)}</span>
+    {unit && <span className="text-micro text-muted">{compact ? t("speed.perSecond") : t("speed.unit")}</span>}
+  </span>;
+}
+
+/** The bars' slot, also the heading's unit's: 12 bars of 3px with 1px between, as high as the agents' logos beside them. */
+const BARS_WIDTH = 48, BARS_HEIGHT = 12;
+/**
+ * The last minute as 12 five-second bars in the working colour (the row's time's): older ones faint, the latest full,
+ * standing on one faint floor that is all a silent stretch shows. The drawing's middle is the middle of the capitals
+ * beside it (CapCentred), as the agents' logos and the help mark are.
+ */
+function MinuteBars({ reading: { bars, scale }, ...slot }: { reading: Reading } & Record<`data-${string}`, boolean>) {
+  return <CapCentred {...slot} aria-hidden="true" className="w-(--inbox-col-bars)">
+    <svg width={BARS_WIDTH} height={BARS_HEIGHT} viewBox={`0 0 ${BARS_WIDTH} ${BARS_HEIGHT}`} className="flex-none">
+      <rect x={0} y={BARS_HEIGHT - 1} width={BARS_WIDTH - 1} height={1} className="fill-working" fillOpacity={0.25} />
+      {bars.map((value, i) => {
+        if (!value) return null;
+        const top = Math.max(2, Math.round((value / scale) * BARS_HEIGHT));
+        return <rect key={i} x={i * 4} y={BARS_HEIGHT - top} width={3} height={top} className="fill-working" fillOpacity={i === bars.length - 1 ? 1 : 0.45} />;
+      })}
+    </svg>
+  </CapCentred>;
+}
+
+/** A working row's speed: the rate and the minute's bars on a wide list, the rate with its short unit on a narrow one. */
+export function RowTokenSpeed({ task, inline = false }: { task: Task; inline?: boolean }) {
+  const { t } = useTranslation("tree");
+  const row = useSpeedSnapshot((data, now) => readRow(task, data, now), sameReading);
+  if (!row) return null;
+  const mean = Math.round(row.bars.reduce((sum, bar) => sum + bar, 0) / row.bars.length);
+  return <SpeedCell title={t("speed.rowTip", { rate: formatRate(row.rate), mean: formatRate(mean) })}>
+    <Rate reading={row} unit={inline} compact={inline} />
+    {!inline && <MinuteBars reading={row} />}
+  </SpeedCell>;
 }
 
 /**
@@ -274,9 +268,9 @@ function SpeedHelp({ bars }: { bars: boolean }) {
 }
 
 /**
- * The In progress heading's total output speed, sharing the exact same rate and bar tracks as expanded rows:
- * - Expanded (`folded = false`): aligned total rate over rows' numbers, with unit and help beside it (short unit on narrow lists).
- * - Folded (`folded = true`): total rate, unit, and summed 60-second waveform bars with no nested button so the whole bar toggles.
+ * The In progress heading's total output speed, in the rows' frame:
+ * - Folded: the total with its unit and the summed minute's bars, with no press of its own so the whole bar toggles.
+ * - Open: the total over the rows' numbers, and the help mark; on a wide list the unit stands over the rows' bars.
  */
 export function HeadingTokenSpeed({ tops, compact, folded = false }: {
   tops: readonly Task[];
@@ -287,38 +281,29 @@ export function HeadingTokenSpeed({ tops, compact, folded = false }: {
   useLayoutEffect(() => {
     if (!folded) scaleTasks = tops;
   }, [tops, folded]);
-  const total = useSpeedSnapshot((data, now) => readTotalShown(tops, data, now), sameTotalShown);
+  const total = useSpeedSnapshot((data, now) => readTotal(tops, data, now), sameReading);
   if (!total) return null;
   const tip = t("speed.totalTip", { count: tops.length });
   if (folded) {
-    return <span data-token-speed data-folded-speed title={tip} className="flex flex-none items-baseline gap-(--inbox-sp-2) whitespace-nowrap text-xs font-normal tabular-nums">
-      <span className={cn("inline-flex flex-none items-baseline justify-end", compact ? "min-w-(--inbox-col-rate-compact) gap-0.5" : "min-w-(--inbox-col-rate) gap-(--inbox-sp-1)")}>
-        <span className={cn("font-medium", rateInk(total))}>{formatRate(total.rate)}</span>
-        <span className="text-micro text-muted">{compact ? t("speed.perSecond") : t("speed.unit")}</span>
-      </span>
-      <span data-inbox-folded-bars className="inline-flex w-(--inbox-col-bars) flex-none items-end">
-        <MinuteBars bars={total.bars} scale={total.scale} />
-      </span>
-    </span>;
+    return <SpeedCell heading data-folded-speed title={tip}>
+      <Rate reading={total} unit compact={compact} strong />
+      <MinuteBars reading={total} data-inbox-folded-bars />
+    </SpeedCell>;
   }
+  // The help mark is a press of its own, so the total's words carry the tip, not the frame round them both.
   if (compact) {
-    return <span data-token-speed className="flex flex-none items-baseline gap-0.5 whitespace-nowrap text-xs font-normal tabular-nums">
-      <span title={tip} className="inline-flex min-w-(--inbox-col-rate-compact) flex-none items-baseline justify-end">
-        <span className={cn("font-medium", rateInk(total))}>{formatRate(total.rate)}</span>
-        <span className="text-micro text-muted">{t("speed.perSecond")}</span>
-      </span>
+    return <SpeedCell heading className="gap-0.5">
+      <Rate reading={total} unit compact strong title={tip} />
       <SpeedHelp bars={false} />
-    </span>;
+    </SpeedCell>;
   }
-  return <span data-token-speed className="flex flex-none items-baseline gap-(--inbox-sp-2) whitespace-nowrap text-xs font-normal tabular-nums">
-    <span title={tip} className="contents">
-      <RateNumber rate={total.rate} live={total.live} className="min-w-(--inbox-col-rate) font-medium" />
-    </span>
+  return <SpeedCell heading>
+    <Rate reading={total} strong title={tip} />
     <span className="flex w-(--inbox-col-bars) flex-none items-baseline gap-(--inbox-sp-1) text-micro text-muted">
       <span title={tip}>{t("speed.unit")}</span>
       <SpeedHelp bars />
     </span>
-  </span>;
+  </SpeedCell>;
 }
 
 /** The agents currently running on a working row and its descendants. */
