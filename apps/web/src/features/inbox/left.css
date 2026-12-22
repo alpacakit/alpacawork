@@ -319,6 +319,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-task-list] [data-inbox-list-scroll] { overflow-anchor: none; }
 :is([data-inbox-task-list], [data-inbox-list-skeleton]) {
   --inbox-list-scroll-room: var(--inbox-list-frame-pad);
+  --inbox-list-top: var(--inbox-sp-3);
   --inbox-row-pad: var(--inbox-sp-3);
   --inbox-row-py: var(--inbox-sp-2);
   --inbox-shelf-line: color-mix(in oklab, var(--inbox-line) 75%, transparent);
@@ -334,7 +335,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
    comes out of that room, so the rows' end matches the header's with or without a bar. */
 :is([data-inbox-task-list], [data-inbox-list-skeleton]) [data-inbox-list-scroll] {
   padding-inline-end: max(0px, calc(var(--inbox-list-scroll-room) - var(--scroll-gutter, 0px)));
-  padding-block-start: var(--inbox-sp-2);
+  padding-block-start: var(--inbox-list-top);
   scrollbar-width: thin;
   scrollbar-gutter: stable;
 }
@@ -472,7 +473,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-doing-card]:has([data-inbox-doing-body]) [data-inbox-doing-head] {
   position: sticky;
   /* The scroller's own top room counts in the sticky line; the hair covers the card's border. */
-  top: calc(var(--bar-h, 0px) - var(--inbox-sp-2) - var(--inbox-hair));
+  top: calc(var(--bar-h, 0px) - var(--inbox-list-top) - var(--inbox-hair));
   /* `top` rather than transform: only a stuck heading moves with the phone's bar, and CSS cannot tell that it is stuck. */
   transition: top var(--motion-base) var(--ease-out);
   z-index: 2;
@@ -547,9 +548,9 @@ html[data-page-inbox-chat-held] [data-inbox] {
   rotate: -90deg;
 }
 
-/* Shared Seg mode switcher directly above the list it controls; constant top gap keeps fold glides jump-free. */
+/* Shared Seg mode switcher, nearer the list it controls than the In progress card above; constant top gap keeps fold glides jump-free. */
 [data-inbox-mode-bar] {
-  margin-block-end: var(--inbox-sp-4);
+  margin-block-end: var(--inbox-sp-3);
 }
 [data-inbox-section="doing"] + [data-inbox-mode-bar] {
   margin-block-start: var(--inbox-sp-4);
@@ -963,7 +964,7 @@ html[data-inbox-page] {
   transition-timing-function: var(--ease-in-out);
 }
 [data-inbox="sheet"][data-bar-away="hidden"] [data-inbox-doing-card]:has([data-inbox-doing-body]) [data-inbox-doing-head] {
-  top: calc(var(--screen-top, 0px) - var(--inbox-sp-2) - var(--inbox-hair));
+  top: calc(var(--screen-top, 0px) - var(--inbox-list-top) - var(--inbox-hair));
   transition-timing-function: var(--ease-in-out);
 }
 [data-inbox="sheet"][data-bar-away="hidden"] [data-scroll-fade]::before {
