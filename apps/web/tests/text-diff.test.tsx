@@ -244,6 +244,12 @@ describe("TextDiff and FieldDiffList components", () => {
     expect(pureCreation.container.querySelector("[data-change-diff-stats]")).toBeNull();
     pureCreation.unmount();
 
+    const pureRecreation = render(
+      <FieldDiffList variant="restore" changes={[{ label: "text", before: null, after: "New check" }]} />,
+    );
+    expect(pureRecreation.container.querySelector("[data-change-diff-stats], [data-change-diff-legend]")).toBeNull();
+    pureRecreation.unmount();
+
     const mixedUpdate = render(
       <FieldDiffList
         changes={[

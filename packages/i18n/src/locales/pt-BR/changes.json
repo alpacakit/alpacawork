@@ -3,7 +3,6 @@
   "openItemHistory": "Histórico de alterações deste item",
   "join": ", ",
   "scope": {
-    "allProjects": "Todos os projetos",
     "global": "Global"
   },
   "tabs": {
@@ -117,6 +116,7 @@
       "30d": "Últimos 30 dias"
     },
     "clear": "Limpar filtros",
+    "clearShort": "Limpar",
     "scopedTarget": "Mostrando histórico de alterações de {{target}}",
     "showAllItems": "Mostrar todos os itens"
   },
@@ -138,12 +138,13 @@
   },
   "detail": {
     "failed": "Não foi possível carregar os detalhes da alteração",
-    "actor": "Por {{actor}}",
-    "project": "Projeto: {{project}}",
+    "actor": "Origem",
+    "id": "ID",
+    "project": "Projeto",
     "liveVersion": "Em execução: {{version}}",
     "task": "Tarefa",
     "affectedProjects": "Projetos afetados: {{projects}}",
-    "gitNote": "O histórico e a reversão de arquivos são gerenciados no Git; a restauração do aplicativo não altera commits do Git.",
+    "affected": "Projetos afetados",
     "relatedTitle_one": "{{count}} alteração relacionada na mesma tarefa",
     "relatedTitle_many": "{{count}} alterações relacionadas na mesma tarefa",
     "relatedTitle_other": "{{count}} alterações relacionadas na mesma tarefa",
@@ -160,7 +161,7 @@
       "builtin_enable": "Uma automação integrada foi ativada",
       "auto_apply_edit": "Aplicada automaticamente sem revisão"
     },
-    "reasonEmpty": "Nenhum motivo de alteração registrado",
+    "reasonEmpty": "Não registrado",
     "reasonRestricted": "Motivo da alteração oculto por restrições de acesso",
     "sameOperationTitle": "Alterado na mesma operação",
     "appliesTo": "Aplica-se a",
@@ -171,11 +172,11 @@
     "openAutomation": "Abrir automação",
     "openProjectPolicy": "Abrir configurações do projeto",
     "openDeliverable": "Abrir entregável",
-    "openGeneralSettings": "Abrir configurações gerais"
+    "openGeneralSettings": "Abrir configurações gerais",
+    "openOnGitHub": "Abrir no GitHub",
+    "openOnHost": "Abrir em {{host}}"
   },
   "diff": {
-    "before": "Antes",
-    "after": "Depois",
     "empty": "(nenhum)",
     "noFieldChanges": "Nenhuma diferença de campo registrada para esta entrada.",
     "codeLines_one": "{{count}} linha",
