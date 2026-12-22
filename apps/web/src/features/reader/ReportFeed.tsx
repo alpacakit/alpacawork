@@ -1709,8 +1709,8 @@ const RECORD_HEAD = "grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] con
  * What a History row is, then who it was between (history-rows' rowName): the one it came from on the left, the one it
  * went to on the right, as short tags and the arrow. Shared by every History row head (records and WorkRow alike).
  * What it is comes first, right after the time, so rows can be read down by kind. A screen reader hears it as words.
- * Agent names shorten to keep each party and its effort visible. The parties wrap together below the kind when
- * needed. Trailing status (`after`, such as WorkRow's WorkingSince) also wraps without moving the time or rail mark.
+ * All of it, the trailing status too (`after`, such as WorkRow's WorkingSince), stands on one line: where that is
+ * too short, only the agents' names are ellipsized (PartyTag).
  */
 function RowName({ name, kindWord, pair = false, toward = null, times = 1, urgent = false, taken = false, className = "", after }: {
   name: HistoryRow["name"];
@@ -1725,7 +1725,7 @@ function RowName({ name, kindWord, pair = false, toward = null, times = 1, urgen
   /** Its result was taken as it is (useTakenAsIs). */
   taken?: boolean;
   className?: string;
-  /** Trailing inline status (such as WorkRow's live WorkingSince) that wraps below the identity line when narrow. */
+  /** Trailing inline status (such as WorkRow's live WorkingSince), kept whole at the end of the line. */
   after?: ReactNode;
 }) {
   const { reader: t } = useFeedWords(), names = useContext(AgentNames);
@@ -1734,22 +1734,22 @@ function RowName({ name, kindWord, pair = false, toward = null, times = 1, urgen
     : t("reportFeed.row.between", { from: words(name.ends[0]), to: words(name.ends[1]) });
   // The line itself keeps the 1px its tags stand out above and below its words (their py-px). A phone's tags
   // stand on the line with none.
-  return <span data-row-name className={`col-start-2 row-start-1 flex min-w-0 flex-wrap items-baseline gap-x-3.5 gap-y-0.5 py-px narrow:gap-x-2.5 narrow:py-0 text-xs text-soft ${className}`}>
+  return <span data-row-name className={`col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-3.5 py-px narrow:gap-x-2.5 narrow:py-0 text-xs text-soft ${className}`}>
     <span data-row-said className="sr-only">{said}</span>
-    <span className="flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1 gap-y-0.5 whitespace-nowrap narrow:gap-x-0.5">
+    <span className="flex min-w-0 items-baseline gap-x-1 whitespace-nowrap narrow:gap-x-0.5">
       <span data-row-kind className={`flex-none ${urgent ? "font-semibold text-turn" : ""}`}>{kindWord}</span>
       {times > 1 && <span data-row-times className="flex-none tabular-nums">{t("reportFeed.row.times", { n: times })}</span>}
       {/* Taken as it is, it says so in the verdict's own word and colour, beside what it is: one word, not who pressed it,
           set apart by a dot so it is not read with the count before it ("2 times adopted"). */}
       {taken && <><span aria-hidden className="flex-none">·</span><span data-row-taken className="flex-none font-semibold text-done">{t("turns.end.adopted")}</span></>}
-      <span data-row-ends className="-my-px flex min-w-0 max-w-full flex-[1_1_max-content] flex-wrap items-baseline gap-x-1 gap-y-0.5 narrow:my-0 narrow:gap-x-0.5">
+      <span data-row-ends className="-my-px flex min-w-0 items-baseline gap-x-1 narrow:my-0 narrow:gap-x-0.5">
         <PartyTag end={"own" in name ? name.own : name.ends[0]} pair={pair} />
         {pair && "ends" in name && <><TextMark className="narrow:mx-px"><Icon name="arrowRight" data-row-arrow className="size-3.5 narrow:size-3 text-muted" /></TextMark>
           <PartyTag end={name.ends[1]} pair /></>}
         {toward && <TowardTag end={toward} />}
       </span>
     </span>
-    {after}
+    {after && <span className="flex-none">{after}</span>}
   </span>;
 }
 
@@ -1769,9 +1769,9 @@ function PartyMark({ party }: { party: NameEnd["party"] }) {
  * Run ran (opus(high)) wherever its record or its Task's people say one (you have none). The parent is its one word
  * (there is one), a child or any other Task its ID (a Task has many children, and rows from several stand together), a
  * person their word, and the Coordinator and the open Task their role, as the work details name them. Where the line
- * is too short for all of it, the party moves below the kind and a long model name can wrap. In a tight feed, a row
- * with two parties keeps their agent names in its accessible label. Task titles are available on the tag; RowWays
- * links to the task below the record.
+ * is too short for all of it, only the agent's name is ellipsized (AgentLabel): who it is and the effort stay whole. In
+ * a tight feed, a row with two parties keeps their agent names in its accessible label. Task titles are available on
+ * the tag; RowWays links to the task below the record.
  */
 function PartyTag({ end, pair }: { end: NameEnd; /** It is one of the two ends a row names. */ pair?: boolean }) {
   const { reader: t } = useFeedWords();
@@ -1783,13 +1783,12 @@ function PartyTag({ end, pair }: { end: NameEnd; /** It is one of the two ends a
   const role = end.party === "coordinator" || end.party === "self";
   const word = kin ? t(`reportFeed.row.party.${end.party}`) : role || (!end.agent && PERSON.has(end.party)) ? t(`reportFeed.row.tag.${end.party}`) : null;
   const title = end.party === "coordinator" ? t("ui:role.coordinatorDescription") : kin ? [end.taskId, end.title].filter(Boolean).join(" ") : end.title;
-  return <span aria-hidden data-row-end={end.party} title={title} className="party-tag inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1 gap-y-0.5 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0">
-    <span className="inline-flex items-baseline gap-1 narrow:gap-0.5">
-      <PartyMark party={end.party} />
-      {word && <span data-row-party className={end.party === "self" ? "" : "font-semibold"}>{word}</span>}
-      {task && end.taskId && !kin && <span data-row-task className="font-semibold tabular-nums">{end.taskId}</span>}
-    </span>
-    {agent && <AgentLabel data-row-agent label={agent} agent={end.by} wrap className={`whitespace-normal [&_[data-agent-effort]]:ms-0.5 ${pair ? "group-data-feed-tight/feed:hidden" : ""}`} />}
+  // It narrows only as far as its agent's name is ellipsized: narrowed further, what follows it lies over its words.
+  return <span aria-hidden data-row-end={end.party} title={title} className="party-tag inline-flex min-w-min items-baseline gap-1 whitespace-nowrap py-px narrow:gap-0.5 narrow:py-0">
+    <PartyMark party={end.party} />
+    {word && <span data-row-party className={`flex-none ${end.party === "self" ? "" : "font-semibold"}`}>{word}</span>}
+    {task && end.taskId && !kin && <span data-row-task className="flex-none font-semibold tabular-nums">{end.taskId}</span>}
+    {agent && <AgentLabel data-row-agent label={agent} agent={end.by} className={`[&_[data-agent-effort]]:ms-0.5 ${pair ? "group-data-feed-tight/feed:hidden" : ""}`} />}
   </span>;
 }
 
