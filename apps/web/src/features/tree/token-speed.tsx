@@ -237,23 +237,27 @@ function MinuteBars({ reading: { bars, scale }, ...slot }: { reading: Reading } 
   </CapCentred>;
 }
 
-/**
- * A working row's speed: the rate and the minute's bars. In a line too full for both, the bars' slot is what shrinks,
- * and bars that no longer fit it whole wrap under its one line, out of sight: they show whole or not at all.
- */
-export function RowTokenSpeed({ task }: { task: Task }) {
+/** What a working row's speed shows and says on a hover; null on a row with no agent running. */
+function useRowSpeed(task: Task) {
   const { t } = useTranslation("tree");
   const row = useSpeedSnapshot((data, now) => readRow(task, data, now), sameReading);
   if (!row) return null;
   const mean = Math.round(row.bars.reduce((sum, bar) => sum + bar, 0) / row.bars.length);
-  return <SpeedCell title={t("speed.rowTip", { rate: formatRate(row.rate), mean: formatRate(mean) })} className="min-w-0 shrink">
-    <Rate reading={row} />
-    <span className="flex h-[1lh] min-w-0 shrink basis-(--inbox-col-bars) flex-wrap items-baseline overflow-hidden">
-      {/* A line of no width, so the first line stands even when the bars leave it. */}
-      <span aria-hidden="true" className="w-0">{"\u200b"}</span>
-      <MinuteBars reading={row} />
-    </span>
-  </SpeedCell>;
+  return { reading: row, title: t("speed.rowTip", { rate: formatRate(row.rate), mean: formatRate(mean) }) };
+}
+
+/** A working row's rate. Its bars are their own part (RowSpeedBars), so a full row can leave them out. */
+export function RowTokenSpeed({ task }: { task: Task }) {
+  const speed = useRowSpeed(task);
+  return speed && <SpeedCell title={speed.title}><Rate reading={speed.reading} /></SpeedCell>;
+}
+
+/** The last minute's bars of a working row, after its rate. */
+export function RowSpeedBars({ task }: { task: Task }) {
+  const speed = useRowSpeed(task);
+  return speed && <span data-row-speed-bars title={speed.title} className="relative z-1 flex flex-none items-baseline">
+    <MinuteBars reading={speed.reading} />
+  </span>;
 }
 
 /**
@@ -304,7 +308,7 @@ export function HeadingTokenSpeed({ tops, folded = false }: {
 
 /** The agents currently running on a working row and its descendants. */
 export function RunFigures({ tasks, ...rest }: { tasks: readonly Task[] } & Record<`data-${string}`, string | number>) {
-  return <span {...rest} className="flex flex-none items-baseline gap-1.5 whitespace-nowrap">
+  return <span {...rest} className="flex min-w-0 shrink items-baseline gap-1.5 whitespace-nowrap">
     <AgentCounts tasks={tasks} />
   </span>;
 }
