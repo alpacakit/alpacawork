@@ -132,8 +132,9 @@ function ModelRow({ title, description, order, toggle, tag, status, edit, remova
   return (
     <section className="min-w-0">
       <div className={cn('-mx-2 grid min-w-0 items-start rounded-sm @max-sm/model-table:pb-1 @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)] @sm/model-table:py-1', removed && 'bg-hover')}>
-        {/* The edit button's press fills this block, so the description opens the row too while the fold stays beside the name. */}
-        <div className={cn('relative min-w-0 rounded-sm px-2 py-2 narrow:min-h-11 @max-sm/model-table:pt-2.5 @max-sm/model-table:pb-1', edit && !removed && 'has-[[data-row-edit]:hover]:bg-hover')}>
+        {/* The edit button's press fills this block, so the description opens the row too while the fold stays beside the name.
+            Stacked, a lone name sits at the bottom of its touch height, next to its model, unless a fold needs the room below it. */}
+        <div className={cn('relative grid min-w-0 grid-cols-[minmax(0,1fr)] content-start rounded-sm px-2 py-2 narrow:min-h-11 @max-sm/model-table:pt-2.5 @max-sm/model-table:pb-1', !toggle && '@max-sm/model-table:content-end', edit && !removed && 'has-[[data-row-edit]:hover]:bg-hover')}>
           <div className="flex min-w-0 items-start gap-x-1.5 text-base">
             <h3 tabIndex={-1} className={cn('flex min-w-0 flex-wrap items-center gap-x-1.5', standalone ? SETTING_HEADING : 'text-base font-medium')} aria-label={tag ? undefined : title}>
               {edit
@@ -861,7 +862,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     <div ref={top} className="@container/model-table min-w-0 wrap-anywhere">
       <fieldset disabled={pending || uncertain || disabled || !!restoring} className="min-w-0 border-0 p-0 [--model-value-width:max(10.5rem,40cqi)]">
         <div className="mb-8 grid min-w-0 gap-2">
-          <label className="grid min-w-0 items-center gap-y-1 text-sm text-muted @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)]">
+          <label className="grid min-w-0 items-center gap-y-1 text-sm text-muted @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width)-1rem,100%)]">
             {t('models.scope')}
             <NativeSelect className="w-full min-w-0" value={scope ?? ''} onChange={event => {
               setScope(event.target.value || null);
@@ -887,7 +888,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <h2 className={cn('min-w-0 flex-1', SETTING_HEADING)}>{t('models.works')}</h2>
               <Input type="search" aria-label={t('models.filter')} placeholder={t('models.filter')}
-                className="narrow:min-h-11 @max-xl/model-table:order-last @xl/model-table:w-56"
+                className="min-h-control-sm py-1 narrow:min-h-11 @max-xl/model-table:order-last @xl/model-table:w-56"
                 value={filter} onChange={event => setFilter(event.target.value)} />
               <div className="flex items-center gap-2">
                 {adding?.parent !== null && <Button type="button" variant="outline" className="narrow:min-h-11"
