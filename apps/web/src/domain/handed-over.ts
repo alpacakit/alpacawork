@@ -12,7 +12,7 @@ export type OpenMessage = { at: string; tasks: readonly string[] };
  * stays once its agent begins. When the messages end without that, or the task has moved on since (it asks something
  * new), it is listed where the server lists it.
  */
-export function withHandoff(home: HomeList, tasks: ReadonlyMap<string, Task>, messages: readonly OpenMessage[]): HomeList {
+export function withHandedOver(home: HomeList, tasks: ReadonlyMap<string, Task>, messages: readonly OpenMessage[]): HomeList {
   if (!messages.length) return home;
   const counts = { ...home.counts };
   const handed: HomeList["rows"][number][] = [], rest: typeof handed = [];

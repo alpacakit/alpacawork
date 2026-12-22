@@ -1204,13 +1204,14 @@ function fly({ copy, place, remove }: ReturnType<typeof lift>, start: DOMRect, t
   const item = to.closest("[data-motion-key]"), drawn = item && getComputedStyle(item).transform;
   const settling = drawn && drawn !== "none" ? new DOMMatrix(drawn).m42 : 0;
   place();
-  Object.assign(copy.style, { background: "var(--color-raised)", borderRadius: "2px", boxShadow: "0 0 0 6px var(--color-raised), var(--shadow-float)" });
+  Object.assign(copy.style, { background: "var(--color-raised)", borderRadius: "2px", boxShadow: "0 0 0 6px var(--color-raised), var(--shadow-float)",
+    width: "fit-content", maxWidth: `${start.width}px` });
   const dx = end.left - start.left, dy = end.top + end.height / 2 - settling - (start.top + start.height / 2);
   const timing = { duration: duration("slow") * 1.5, easing: easing("move") };
   const path = copy.animate([{ transform: "none" }, { transform: `translate(${dx}px, ${dy}px)` }], { ...timing, fill: "forwards" });
-  // The curve settles long: by half the time the copy is all but there, so the words change hands over the rest.
-  copy.animate([{ opacity: 1 }, { opacity: 1, offset: 0.6 }, { opacity: 0 }], { duration: timing.duration, fill: "forwards" });
-  to.animate([{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], { duration: timing.duration });
+  // The words change hands once the copy has settled on them, so they are never read twice.
+  copy.animate([{ opacity: 1 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], { duration: timing.duration, fill: "forwards" });
+  to.animate([{ opacity: 0 }, { opacity: 0, offset: 0.8 }, { opacity: 1 }], { duration: timing.duration });
   void path.finished.then(landed, () => {}).finally(remove);
 }
 /** The width a carried picture lands at, when the mark it lands on is smaller. */
@@ -2028,15 +2029,21 @@ function fadeOut(root: HTMLElement, gone: Map<HTMLElement, Spot>, base: number, 
       height: `${spot.height}px`, margin: "0", pointerEvents: "none", transform: "none" });
     root.append(item);
   }
+  standAt(gone, base);
+  for (const item of gone.keys()) {
+    // Gone in the first half of the move, so its words and those coming into its place are seldom drawn over each other.
+    item.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: Number(timing.duration) / 2, fill: "forwards" })
+      .finished.then(() => item.remove(), () => item.remove());
+  }
+}
+/** Puts each picture on the screen where its spot is, whatever box around it `fixed` is measured from by now. */
+function standAt(gone: ReadonlyMap<HTMLElement, Spot>, base: number) {
   // Read all positions together before adjusting any of the pictures.
   const pictures = Array.from(gone, ([item, spot]) => ({ item, spot, at: item.getBoundingClientRect() }));
   for (const { item, spot, at } of pictures) {
     const dx = spot.left - at.left, dy = spot.top + base - at.top;
-    if (Math.abs(dx) >= 0.5) item.style.left = `${dx}px`;
-    if (Math.abs(dy) >= 0.5) item.style.top = `${dy}px`;
-    // Gone in the first half of the move, so its words and those coming into its place are seldom drawn over each other.
-    item.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: Number(timing.duration) / 2, fill: "forwards" })
-      .finished.then(() => item.remove(), () => item.remove());
+    if (Math.abs(dx) >= 0.5) item.style.left = `${Number.parseFloat(item.style.left) + dx}px`;
+    if (Math.abs(dy) >= 0.5) item.style.top = `${Number.parseFloat(item.style.top) + dy}px`;
   }
 }
 /** A picture of an item that stays in the list, to be drawn where it was: a copy, without the ids the item keeps. */
@@ -2687,11 +2694,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         fadeOut(root, gone, screen, fade);
         // Putting them back in the list is no change to plan for.
         watcher.current?.takeRecords();
-        // Drawn fixed on the screen where the list will be, it follows the list if the column moved it by another amount.
-        if (screen !== base) queueMicrotask(() => {
-          const moved = root.getBoundingClientRect().top - screen;
-          if (Math.abs(moved) >= 0.5) for (const item of gone.keys()) item.style.top = `${Number.parseFloat(item.style.top) + moved}px`;
-        });
+        // The boxes around the list start their own moves after it, in the same commit: they may move the list, and a
+        // box that moves is what `fixed` is measured from.
+        queueMicrotask(() => standAt(gone, root.getBoundingClientRect().top));
       }
     }
     // Arriving is two facts: it appears, which runs to its end whatever comes next, and it comes into its place, a move

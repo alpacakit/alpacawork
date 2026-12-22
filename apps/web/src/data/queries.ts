@@ -398,7 +398,7 @@ const homeLists = new WeakMap<WorkspaceInfo, Map<string | null, HomeList>>();
  * The home list as the server projects it (index-feed's homeRows), in view: its rows, in the order the index has them,
  * of every project or of the project Task in view and the projects nested in it (`withinProject`), and each section's
  * count for that scope. The screen derives no row, section or count, except for a task being handed over
- * (domain/handoff). Kept with the info: a listed row comes with its Task's row, and a Task never leaves its project.
+ * (domain/handed-over). Kept with the info: a listed row comes with its Task's row, and a Task never leaves its project.
  */
 const lastHomeLists = new Map<string | null, HomeList>();
 export function useHomeList(): HomeList {

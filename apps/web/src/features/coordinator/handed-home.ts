@@ -1,7 +1,7 @@
 import { useStoreWithEqualityFn } from "zustand/traditional";
 import { taskIndex, useHomeList, type HomeList } from "@/data/queries";
 import { useWorkspaceSelector } from "@/data/workspace-store";
-import { withHandoff, type OpenMessage } from "@/domain/handoff";
+import { withHandedOver, type OpenMessage } from "@/domain/handed-over";
 import { sameValue } from "@/domain/history-rows";
 import type { CoordinatorConversation } from "@/data/coordinator";
 import { useConversation } from "./coordinator";
@@ -18,5 +18,5 @@ export const useOpenMessages = () => useStoreWithEqualityFn(useConversation, sta
 export function useHandedHome(): HomeList {
   const home = useHomeList();
   const messages = useOpenMessages();
-  return useWorkspaceSelector(data => withHandoff(home, taskIndex(data.tasks).byId, messages), sameValue);
+  return useWorkspaceSelector(data => withHandedOver(home, taskIndex(data.tasks).byId, messages), sameValue);
 }

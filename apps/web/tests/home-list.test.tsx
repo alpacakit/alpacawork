@@ -5,7 +5,7 @@ import { i18n,startI18n } from "@alpacawork/i18n";
 import { resolveAgentSetting } from "@alpacawork/contract/agent-settings";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
-import { withHandoff } from "../src/domain/handoff";
+import { withHandedOver } from "../src/domain/handed-over";
 import { LastWordsPill, ThreadArrival } from "../src/features/coordinator/LastWords";
 import { ShownConversationProvider } from "../src/features/coordinator/shown";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
@@ -168,11 +168,11 @@ test("what a message hands over stands first in progress until the coordinator e
   const home = { rows: data.info.home, counts: data.info.counts.home.root! };
   const byId = new Map(data.tasks.map(task => [task.id, task]));
   // The message answers T2 and T3, and T3 has asked something new since; T6 was created for it.
-  const handed = withHandoff(home, byId, [{ at, tasks: ["T2", "T3"] }]);
+  const handed = withHandedOver(home, byId, [{ at, tasks: ["T2", "T3"] }]);
   expect(handed.rows.map(row => [row.taskId, row.section])).toEqual(
     [["T2", "doing"], ["T6", "doing"], ["T1", "doing"], ["T3", "review"], ["T4", "review"], ["T5", "todo"]]);
   expect(handed.counts).toMatchObject({ doing: 3, review: 2, todo: 1 });
-  expect(withHandoff(home, byId, [])).toBe(home);
+  expect(withHandedOver(home, byId, [])).toBe(home);
 });
 
 test("a row answered in sight has its title carried to its place in progress", () => {

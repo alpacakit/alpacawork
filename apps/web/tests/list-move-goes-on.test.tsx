@@ -756,3 +756,21 @@ test("a row leaving at the foot of a scrolled list moves the rows above from whe
   for (const picture of pictures(document.body)) picture.remove();
   clampedThen.unmount();
 });
+
+test("a gone row's picture stays where the row stood when a box around the list starts to move with it", async () => {
+  const { at } = stubMotion();
+  const layout = vi.mocked(Element.prototype.getBoundingClientRect), measure = layout.getMockImplementation()!;
+  // A box that moves is what `fixed` is measured from; this one stands 27px in and 99px down.
+  let around = { left: 0, top: 0 };
+  layout.mockImplementation(function (this: HTMLElement) {
+    if (this.getAttribute("aria-hidden") !== "true") return measure.call(this);
+    const left = around.left + Number.parseFloat(this.style.left), top = around.top + Number.parseFloat(this.style.top);
+    return { ...measure.call(this), left, top } as DOMRect;
+  });
+  const { container, rerender } = render(<List rows={["a", "b", "c"]} />);
+  at(2000);
+  rerender(<List rows={["a", "c"]} />);
+  around = { left: 27, top: 99 };
+  await Promise.resolve();
+  expect(pictures(container)[0]!.getBoundingClientRect()).toMatchObject({ left: 0, top: 30 });
+});

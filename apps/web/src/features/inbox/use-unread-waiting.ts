@@ -1,7 +1,7 @@
 import { taskIndex } from "@/data/queries";
 import { unreadWaitingElsewhere, unreadWaitingInView, unreadWaitingOf, type UnreadWaiting } from "@/data/unread-waiting";
 import { useWorkspaceSelector, type WorkspaceData } from "@/data/workspace-store";
-import { isHandedOver, type OpenMessage } from "@/domain/handoff";
+import { isHandedOver, type OpenMessage } from "@/domain/handed-over";
 import { useOpenMessages } from "@/features/coordinator/handed-home";
 import { useViewStore } from "@/state/view-store";
 

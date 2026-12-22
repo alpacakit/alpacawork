@@ -65,10 +65,11 @@
    Carried  a picture copied to the clipboard (the share card): a still copy of it lifts off the picture and shrinks
            into the ✓ drawn where it was taken (the post's box, the Copy button), over slow ×1.5, in-out, fading over
            the last part as the ✓ lands with ease-pop over base. Reduced motion: the ✓ only fades in (lib/motion.ts carry)
-   Handed over  a task the conversation has just created: its title lifts off the conversation's line and moves to where
-           the task now stands among the work in progress, over slow ×1.5, ease-move, and its place is tinted as it lands.
+   Handed over  a task the conversation has just created, or one whose question was just answered: its title lifts off
+           the conversation's line, or the row it leaves, and moves to where the task now stands among the work in
+           progress, over slow ×1.5, ease-move, and its place is tinted as it lands.
            Its agent's first start only lands the agent's mark there. Reduced motion: the place is only tinted
-           (lib/motion.ts flyInto)
+           (lib/motion.ts flyInto, takeOff)
    Frequent things move least: the clock's tick moves nothing; a row's update only tints it.
    Every question answered: once the stamp is read (its hold) and the card is half gone (fling ÷2), a ring of one
    piece per answer fills piece by piece (each base, all within slow ×2), its tick draws in base, it settles with

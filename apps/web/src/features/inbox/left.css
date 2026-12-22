@@ -571,7 +571,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
 /* The folded heading's line for a task just handed over: laid out, but not shown, until its title is on its way there. */
 [data-heading-arrival="pending"] { visibility: hidden; }
 [data-heading-arrival="shown"] { animation: arrival-in var(--motion-slow) var(--ease-out); }
-[data-heading-arrival="leaving"] { animation: arrival-out var(--motion-base) var(--ease-in) forwards; }
+[data-heading-arrival="leaving"], [data-arrival-leaving] { animation: arrival-out var(--motion-base) var(--ease-in) forwards; }
 [data-inbox-doing-toggle]:has([data-heading-arrival]) > :first-child { flex: none; }
 [data-inbox="sheet"] [data-inbox-doing-toggle]:has([data-heading-arrival]) [data-folded-speed] { display: none; }
 @container inbox-left-stage (inline-size < 460px) {
