@@ -140,6 +140,40 @@ test("a start is told once the task stands in progress, not while its row is sti
   expect(pill()).toContain(i18n.t("tree:home.started", { title: "Margins" }));
 });
 
+test("a task whose agent was at work is lit once as it comes to wait; one already waiting, or back without starting, is not", () => {
+  vi.useFakeTimers();
+  onTestFinished(() => { vi.useRealTimers(); });
+  nothingInSight();
+  // Each task's row has a height of its own, in either section, so its words arrive with no way to run.
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    return new DOMRect(0, 100 * Number(this.getAttribute("data-row")?.slice(1) ?? 0), 300, 20);
+  });
+  const animate = Element.prototype.animate;
+  onTestFinished(() => { Element.prototype.animate = animate; });
+  Element.prototype.animate = vi.fn(() => ({ cancel() {}, finished: new Promise(() => {}) })) as unknown as Element["animate"];
+  const tasks = [dto({ id: "T1" }), dto({ id: "T2" }), dto({ id: "T3" })];
+  const list = (sections: ("doing" | "review")[], running: boolean) => <TestWorkspace data={screenData(tree({ tasks: [...tasks],
+    home: homeFixture(tasks.map((task, i) => ({ taskId: task.id, section: sections[i]! }))),
+    ...(running && { runs: [run("R2", { taskId: "T2", state: "running", endedAt: null })], runningRuns: { T2: 1 } }) }))}>
+    <HomeTaskList mode="inbox" widthTier="wide" />
+  </TestWorkspace>;
+  const { container, rerender } = render(list(["review", "doing", "doing"], true));
+  document.elementFromPoint = (_, y) => container.querySelector(`[data-inbox-view] [data-row="T${Math.floor(y / 100)}"]`);
+  /** The rows lit since the last look. */
+  const lit = () => [...container.querySelectorAll("[data-signal-ring]")].map(ring => {
+    const row = ring.parentElement?.dataset.row;
+    ring.remove();
+    return row;
+  });
+  const arrive = () => act(() => { vi.advanceTimersByTime(100); });
+  rerender(list(["review", "review", "review"], false));
+  arrive();
+  expect(lit()).toEqual(["T2"]);
+  rerender(list(["review", "review", "review"], false));
+  arrive();
+  expect(lit()).toEqual([]);
+});
+
 test("a new chat task is asked for while its message is at work, then says the same queue or warning in the heading and its row", () => {
   const sent = new Date().toISOString();
   const chat = logEntry({ at: sent, actor: { kind: "main", provider: "screen", conversationId: "chat", message: "request" } });

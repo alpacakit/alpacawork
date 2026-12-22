@@ -9,7 +9,7 @@
            --motion-slow 320ms  crosses the screen: a sheet from the bottom, a toast
            --motion-tint 2000ms "this changed here": a row or a report tinted, holding, then fading
            --motion-flash 900ms a sent message reaching its task: the frame round it lights and goes
-           --motion-travel 700ms a sent message on its way from the conversation to its task
+           --motion-travel 700ms words on their way between the conversation and a task
            --motion-beat 3400ms a sign of work at work: it moves for one beat, then stands as long (lib/work-beat.ts)
    Hold    --motion-read 500ms  words that say what was just done, held still so they are read before what carries them
            moves on. Not motion, so reduced motion keeps it.
@@ -68,12 +68,14 @@
    Carried  a picture copied to the clipboard (the share card): a still copy of it lifts off the picture and shrinks
            into the ✓ drawn where it was taken (the post's box, the Copy button), over slow ×1.5, in-out, fading over
            the last part as the ✓ lands with ease-pop over base. Reduced motion: the ✓ only fades in (lib/motion.ts carry)
-   Sent    a message in the conversation reaching a task (one it names, answers or had made): a blue dot runs from
-           the line over the input up the list's edge to the task's row (the closed In progress heading; on a phone under
-           an open task, its title) over travel, ease-move, and the frame there lights blue over flash; a new row's title
-           comes in as it lands, or after a second if the dot has not set off. When its agent starts, the frame lights
-           in that agent's colour over tint and the agent's mark pops into the row (ease-pop). Reduced motion: only the
-           frames light (lib/motion.ts beam, flash; features/inbox/send-signal.ts)
+   Signal  words between the conversation and a task: a dot runs, head first, from where they were said to where they
+           are read, in the speaker's colour, over travel, ease-move, and the frame there lights in it. Yours (blue) go
+           from the line over the input to the row of each task a message names, answers or had made (the closed In
+           progress heading; on a phone under an open task, its title) and light over flash; a new row's title comes in
+           as they land, or after a second if the dot has not set off. An agent's light over tint: as it starts on a task
+           your words reached, its mark popping into the row (ease-pop), and as its task comes to wait for you, the dot
+           running from where it was at work. With no way to run (both ends level, or no start in sight) or with reduced
+           motion, only the frame lights (lib/motion.ts beam, flash; features/inbox/send-signal.ts)
    Frequent things move least: the clock's tick moves nothing; a row's update only tints it.
    Every question answered: once the stamp is read (its hold) and the card is half gone (fling ÷2), a ring of one
    piece per answer fills piece by piece (each base, all within slow ×2), its tick draws in base, it settles with
@@ -245,16 +247,16 @@
 }
 /* Round a title, which has no padding of its own, the frame stands a little outside the words. */
 [data-reader-title] > [data-signal-ring] { inset: 1px -8px -5px; }
-/* A sent message on its way (lib/motion.ts beam): a faint line, and a dot with its tail running up it. */
+/* Words on their way (lib/motion.ts beam): a faint line, and a dot with its tail, in the line's colour, drawn running up. */
 [data-signal-rail] {
   position: fixed; z-index: var(--layer-coordinator); pointer-events: none;
   display: flex; justify-content: center; width: 2px; transform: translateX(-50%);
-  background: linear-gradient(transparent, color-mix(in oklab, var(--working) 45%, transparent), transparent);
+  background: linear-gradient(transparent, color-mix(in oklab, currentColor 45%, transparent), transparent);
 }
 [data-signal-rail] > i {
   flex: none; width: 7px; height: 46px; border-radius: 4px; transform-origin: top;
-  background: radial-gradient(circle at 50% 4px, color-mix(in oklab, var(--working) 55%, white) 3px, transparent 4px), linear-gradient(var(--working), transparent);
-  filter: drop-shadow(0 0 5px var(--working));
+  background: radial-gradient(circle at 50% 4px, color-mix(in oklab, currentColor 55%, white) 3px, transparent 4px), linear-gradient(currentColor, transparent);
+  filter: drop-shadow(0 0 5px currentColor);
 }
 
 /* An answered chip stays hidden while its flight is on the way (answer-cue.ts marks it). */

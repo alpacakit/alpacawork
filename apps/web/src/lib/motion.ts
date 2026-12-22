@@ -205,23 +205,21 @@ const shrinkRadii = (radii: FourRadii, by: number): FourRadii => [
 ];
 
 /** Single primitive for bottom-edge `clip-path: inset(...)` glides (0 per-frame layout, optional rounded corners). */
-export function clipBottom(
+function clipBottom(
   element: HTMLElement,
   fromInset: number,
   toInset: number,
   timing: KeyframeAnimationOptions,
-  options: { radius?: string; startTime?: CSSNumberish | null } = {},
+  options: { radius?: string } = {},
 ): Animation {
   const round = options.radius ? ` round ${options.radius}` : "";
-  const animation = element.animate(
+  return element.animate(
     [
       { clipPath: `inset(0px 0px ${fromInset}px 0px${round})` },
       { clipPath: `inset(0px 0px ${toInset}px 0px${round})` },
     ],
     timing,
   );
-  if (options.startTime !== undefined && options.startTime !== null) syncStartTimes([animation], options.startTime);
-  return animation;
 }
 
 const FLOW_VIEW_MARGIN = 200;
@@ -1068,7 +1066,7 @@ export function glideFramedBox(
 }
 
 /** What was read where a placeholder stood (or a wait too short to show one): it comes in over --motion-base where it lands, moving nothing. */
-export function fadeIn(element: Element | null) {
+function fadeIn(element: Element | null) {
   if (canAnimate(element)) element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: duration(reducedMotion() ? "fast" : "base"), easing: easing("out") });
 }
 /** A box whose wait ends: what it then holds fades in (its own ground stays). One drawn with what it waits for already held just stands. */
@@ -1147,35 +1145,36 @@ export function tint(element: Element | null, tone: keyof typeof TINT, ring = fa
 const flashes = new WeakMap<Element, Animation>();
 /**
  * "This reached here": a frame in `colour` comes up round a positioned `element` and goes; only its opacity moves, so it
- * lays nothing out. `taken`, an agent took it up: it is lit fully and held, over --motion-tint; else it passes over
- * --motion-flash. Lit again before it has gone, it starts again. The function returned puts it out.
+ * lays nothing out. `held`, it is an agent's: lit fully and held, over --motion-tint; else it passes over
+ * --motion-flash. Lit again before it has gone, it starts again.
  */
-export function flash(element: HTMLElement, colour: string, taken: boolean): () => void {
-  if (!canAnimate(element)) return () => {};
+export function flash(element: HTMLElement, colour: string, held: boolean): void {
+  if (!canAnimate(element)) return;
   flashes.get(element)?.cancel();
   const frame = element.appendChild(document.createElement("i"));
-  frame.dataset.signalRing = taken ? "taken" : "";
+  frame.dataset.signalRing = held ? "held" : "";
   frame.setAttribute("aria-hidden", "true");
   frame.style.color = colour;
-  const animation = frame.animate(taken ? [{ opacity: 0 }, { opacity: 1, offset: 0.08 }, { opacity: 1, offset: 0.45 }, { opacity: 0 }]
-    : [{ opacity: 0 }, { opacity: 0.75, offset: 0.15 }, { opacity: 0 }], { duration: duration(taken ? "tint" : "flash"), easing: easing("out") });
+  const animation = frame.animate(held ? [{ opacity: 0 }, { opacity: 1, offset: 0.08 }, { opacity: 1, offset: 0.45 }, { opacity: 0 }]
+    : [{ opacity: 0 }, { opacity: 0.75, offset: 0.15 }, { opacity: 0 }], { duration: duration(held ? "tint" : "flash"), easing: easing("out") });
   flashes.set(element, animation);
   const out = () => frame.remove();
   void animation.finished.then(out, out);
-  return () => { animation.cancel(); out(); };
 }
 
 /**
- * "What was sent is on its way": a dot of light runs up a line at `x`, from `bottom` to `top`, over --motion-travel,
- * ease-move; only transform and opacity move. `landed` follows its arrival. The function returned takes it away before.
+ * "Words are on their way": a dot of light in `colour` runs a line at `x`, head first, from the height `from` on the
+ * screen to the height `to`, over --motion-travel, ease-move; only transform and opacity move. `landed` follows its
+ * arrival. The function returned takes it away before.
  */
-export function beam(x: number, top: number, bottom: number, landed: () => void): () => void {
+export function beam(x: number, from: number, to: number, colour: string, landed: () => void): () => void {
   const rail = document.createElement("i"), light = rail.appendChild(document.createElement("i"));
   if (!canAnimate(rail)) { landed(); return () => {}; }
   rail.dataset.signalRail = "";
   rail.setAttribute("aria-hidden", "true");
-  const height = bottom - top;
-  Object.assign(rail.style, { left: `${x}px`, top: `${top}px`, height: `${height}px` });
+  const height = Math.abs(to - from);
+  // The light is drawn running up: the line turned over, it runs down.
+  Object.assign(rail.style, { left: `${x}px`, top: `${Math.min(from, to)}px`, height: `${height}px`, color: colour, scale: to > from ? "1 -1" : "" });
   document.body.append(rail);
   const timing = { duration: duration("travel"), easing: easing("move") };
   const line = rail.animate([{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 1, offset: 0.88 }, { opacity: 0 }], { ...timing, fill: "both" });

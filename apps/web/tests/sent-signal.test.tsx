@@ -38,10 +38,10 @@ test("a new row's words are held back for its dot only briefly, and shown again 
   document.body.innerHTML = '<ul><li data-row="T1"><div data-row-label>Title</div></li></ul>';
   const row = document.querySelector<HTMLElement>("li")!, held = vi.fn();
   Object.assign(row.firstElementChild!, { animate: () => ({ cancel: held }) });
-  sendSignal(() => row, true, () => {}).cancel();
+  sendSignal(() => row, () => null, "blue", true, () => {}).cancel();
   expect(held).toHaveBeenCalledTimes(1);
   const arrived = vi.fn();
-  sendSignal(() => row, true, arrived);
+  sendSignal(() => row, () => null, "blue", true, arrived);
   vi.advanceTimersByTime(1000);
   expect(held).toHaveBeenCalledTimes(2);
   expect(arrived).not.toHaveBeenCalled();

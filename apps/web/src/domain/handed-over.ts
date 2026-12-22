@@ -8,7 +8,7 @@ import { stateSince } from "./tasks";
 type Words = { ask: string; answers?: readonly { task: string }[]; intent?: { task?: unknown } };
 
 /** The tasks a message is for. */
-export type MessageTasks = {
+type MessageTasks = {
   /** Those whose questions it answers. */
   answered: readonly string[];
   /** Those it answers or acts on: what it hands over. */

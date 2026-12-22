@@ -101,10 +101,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
   const modeSwitched = useRef(false);
   if (mode !== initialMode.current) modeSwitched.current = true;
   useLayoutEffect(() => { if (scrollRoot.current) scrollRoot.current.scrollTop = 0; }, [mode]);
-  // Every row a message can reach: all but the finished ones.
-  const unfinished = useMemo(() => [...bySection.doing, ...bySection.review, ...bySection.awaited, ...bySection.held, ...bySection.todo],
-    [bySection]);
-  const arrival = useChatArrivals(scrollRoot, unfinished, bySection.doing, openSections.doing);
+  const arrival = useChatArrivals(scrollRoot, bySection, openSections.doing);
 
   const workingTops = useMemo(() => sectionTops(bySection.doing, index), [bySection.doing, index]);
   const visibleOthers = useMemo(
@@ -529,7 +526,7 @@ const InboxTaskRow = memo(function InboxTaskRow({
           <StatusNotes task={task} />
           <MadeByMark task={task} />
           {section === "doing" && (
-            <span data-inbox-doing-meta className="relative z-1 ms-auto flex flex-none items-baseline gap-x-(--inbox-sp-2)">
+            <span className="relative z-1 ms-auto flex flex-none items-baseline gap-x-(--inbox-sp-2)">
               <RunningRuns task={task} />
               <RowTokenSpeed task={task} inline={compactSpeed} />
             </span>
