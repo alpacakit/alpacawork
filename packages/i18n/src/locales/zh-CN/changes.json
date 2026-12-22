@@ -3,7 +3,6 @@
   "openItemHistory": "查看此项的变更历史",
   "join": "、",
   "scope": {
-    "allProjects": "所有项目",
     "global": "全局"
   },
   "tabs": {
@@ -111,6 +110,7 @@
       "30d": "最近 30 天"
     },
     "clear": "清除筛选",
+    "clearShort": "清除",
     "scopedTarget": "当前仅显示 {{target}} 的变更历史",
     "showAllItems": "显示所有项目"
   },
@@ -132,12 +132,12 @@
   },
   "detail": {
     "failed": "无法加载变更详情",
-    "actor": "来源：{{actor}}",
-    "project": "项目：{{project}}",
+    "actor": "来源",
+    "target": "对象",
     "liveVersion": "运行版本：{{version}}",
     "task": "任务",
     "affectedProjects": "影响项目：{{projects}}",
-    "gitNote": "文件历史和回滚由 Git 管理；应用设置恢复不会修改 Git 提交。",
+    "affected": "受影响的项目",
     "relatedTitle_other": "同一任务中的关联变更（{{count}} 项）",
     "reason": "更改原因",
     "systemReason": "系统已更新此设置",
@@ -152,7 +152,7 @@
       "builtin_enable": "已启用内置自动化",
       "auto_apply_edit": "按免确认设置自动切换"
     },
-    "reasonEmpty": "未记录更改原因",
+    "reasonEmpty": "无记录",
     "reasonRestricted": "由于访问权限限制，无法显示更改原因",
     "sameOperationTitle": "同一操作中的其他变更",
     "appliesTo": "适用范围",
@@ -163,11 +163,11 @@
     "openAutomation": "打开自动化",
     "openProjectPolicy": "打开项目设置",
     "openDeliverable": "打开交付物",
-    "openGeneralSettings": "打开常规设置"
+    "openGeneralSettings": "打开常规设置",
+    "openOnGitHub": "在 GitHub 中打开",
+    "openLink": "打开链接"
   },
   "diff": {
-    "before": "变更前",
-    "after": "变更后",
     "empty": "（无）",
     "noFieldChanges": "此记录没有字段级差异。",
     "codeLines_other": "{{count}} 行",

@@ -31,15 +31,24 @@ export function kindLabel(t: TFunction<"changes">, kind: ChangeHistoryKind): str
   return t(`kind.${kind}`);
 }
 
+/** The work row's name as recorded in the entry's title, before the check or folder the rule narrows to: the key holds only the row's ID. */
+function recordedRowName(key: ModelRuleKey, title: string): string {
+  const narrowed = key.kind === "order"
+    ? [key.target?.folder, key.target?.kind === "check" && key.target.check].filter(Boolean).join(" · ")
+    : "";
+  return narrowed && title.endsWith(` · ${narrowed}`) ? title.slice(0, -narrowed.length - 3) : title;
+}
+
 /** Where a model rule applies, in the same words the model settings use. */
 export function modelRuleTargetLabel(
   t: TFunction<"changes">,
   key: ModelRuleKey,
   projects: ReadonlyMap<string, string>,
+  title: string,
 ): string {
   const projectName = (project: string | null) => project ? projects.get(project) ?? project : t("panels:models.global");
-  const row = key.work ?? (key.kind === "order" && key.coordinator
-    ? t("panels:models.coordinator") : t("panels:models.default"));
+  const row = key.work !== null ? recordedRowName(key, title) : key.kind === "order" && key.coordinator
+    ? t("panels:models.coordinator") : t("panels:models.default");
   if (key.kind === "row") return [projectName(key.project), row].join(" › ");
   const target = key.target
     ? key.target.kind === "folder"
@@ -173,8 +182,11 @@ function modelSettingsValue(
   const add = (name: string, entries: string[]) => {
     if (entries.length) lines.push(name, ...entries.map((entry) => `  ${entry}`));
   };
+  // The model and effort read as they are; other settings keep their name, and unset ones are left out.
   const agentText = (agent: string, values?: Record<string, string | number | boolean | null>) => {
-    const settings = Object.entries(values ?? {}).map(([key, selected]) => `${key}=${selected}`);
+    const settings = Object.entries(values ?? {})
+      .filter(([, selected]) => selected !== null)
+      .map(([key, selected]) => (key === "model" || key === "effort" ? String(selected) : `${key}=${selected}`));
     return [agent, ...settings].join(" · ");
   };
 

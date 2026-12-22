@@ -57,21 +57,25 @@ export function FieldDiffList({
     items.some(
       ({ model }) => model.kind === "inline" || model.kind === "lines" || model.kind === "replace",
     );
-  const beforeLabel = variant === "restore" ? t("restore.current") : t("diff.before");
-  const afterLabel = variant === "restore" ? t("restore.afterRestore") : t("diff.after");
+  // A change that only creates or only deletes has nothing to compare: its rows keep the side's line and drop the fill.
+  const sides = new Set([
+    ...items.flatMap(({ model }) => (model.kind === "empty" ? [] : [model.kind === "whole" ? model.side : "both"])),
+    ...codeChanges.map((change) => (change.before === null ? "add" : change.after === null ? "del" : "both")),
+  ]);
+  const fillWhole = variant === "restore" || sides.size > 1 || sides.has("both");
 
   return (
     <div data-change-diff-list={variant} className="space-y-2">
       {items.length > 0 && (
         <div className="space-y-1.5">
-          {hasComparison && (
+          {variant === "restore" && (
             <div
               data-change-diff-legend=""
               className="flex flex-wrap items-center gap-1.5 px-0.5 text-xs text-muted"
             >
-              <del className={DIFF_DEL_CLASS}>{beforeLabel}</del>
+              <del className={DIFF_DEL_CLASS}>{t("restore.current")}</del>
               <span aria-hidden="true" className="text-soft">→</span>
-              <ins className={DIFF_INS_CLASS}>{afterLabel}</ins>
+              <ins className={DIFF_INS_CLASS}>{t("restore.afterRestore")}</ins>
             </div>
           )}
           <div className="overflow-hidden rounded-md border border-line bg-lit">
@@ -84,6 +88,7 @@ export function FieldDiffList({
                   variant={variant}
                   compact={compact}
                   showWholeBadge={hasComparison}
+                  fillWhole={fillWhole}
                 />
               ))}
             </div>
@@ -108,12 +113,14 @@ function FieldDiffRow({
   variant,
   compact,
   showWholeBadge,
+  fillWhole,
 }: {
   change: HistoryValue;
   model: ReturnType<typeof buildTextDiff>;
   variant: "detail" | "restore";
   compact: boolean;
   showWholeBadge: boolean;
+  fillWhole: boolean;
 }) {
   const { t } = useTranslation("changes");
   const [openedFolds, setOpenedFolds] = useState<ReadonlySet<string>>(() => new Set());
@@ -205,10 +212,11 @@ function FieldDiffRow({
       {...rowAttr}
       className={cn(
         "min-w-0 space-y-1 px-3 py-2.5 narrow:px-2.5",
-        model.kind === "whole" &&
-          (model.side === "add"
-            ? "border-s-2 border-s-diff-add-line bg-diff-add"
-            : "border-s-2 border-s-diff-del-line bg-diff-del"),
+        model.kind === "whole" && [
+          "border-s-2",
+          model.side === "add" ? "border-s-diff-add-line" : "border-s-diff-del-line",
+          fillWhole && (model.side === "add" ? "bg-diff-add" : "bg-diff-del"),
+        ],
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">

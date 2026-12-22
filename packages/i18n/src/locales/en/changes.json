@@ -3,7 +3,6 @@
   "openItemHistory": "Change history for this item",
   "join": ", ",
   "scope": {
-    "allProjects": "All projects",
     "global": "Global"
   },
   "tabs": {
@@ -114,6 +113,7 @@
       "30d": "Last 30 days"
     },
     "clear": "Clear filters",
+    "clearShort": "Clear",
     "scopedTarget": "Showing change history for {{target}}",
     "showAllItems": "Show all items"
   },
@@ -135,12 +135,12 @@
   },
   "detail": {
     "failed": "Could not load change details",
-    "actor": "By {{actor}}",
-    "project": "Project: {{project}}",
+    "actor": "Changed by",
+    "target": "Target",
     "liveVersion": "Live: {{version}}",
     "task": "Task",
     "affectedProjects": "Affects projects: {{projects}}",
-    "gitNote": "File history and reverts are managed in Git; app restore does not modify Git commits.",
+    "affected": "Affected projects",
     "relatedTitle_one": "{{count}} related change in the same task",
     "relatedTitle_other": "{{count}} related changes in the same task",
     "reason": "Change reason",
@@ -156,7 +156,7 @@
       "builtin_enable": "Enabled a built-in automation",
       "auto_apply_edit": "Applied automatically without review"
     },
-    "reasonEmpty": "No change reason recorded",
+    "reasonEmpty": "Not recorded",
     "reasonRestricted": "Change reason hidden due to access restrictions",
     "sameOperationTitle": "Changed in the same operation",
     "appliesTo": "Applies to",
@@ -167,11 +167,11 @@
     "openAutomation": "Open automation",
     "openProjectPolicy": "Open project settings",
     "openDeliverable": "Open deliverable",
-    "openGeneralSettings": "Open general settings"
+    "openGeneralSettings": "Open general settings",
+    "openOnGitHub": "Open on GitHub",
+    "openLink": "Open link"
   },
   "diff": {
-    "before": "Before",
-    "after": "After",
     "empty": "(none)",
     "noFieldChanges": "No field-level diff recorded for this entry.",
     "codeLines_one": "{{count}} line",
