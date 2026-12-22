@@ -31,7 +31,7 @@ test("Mark all read on search results marks only the tasks it shows read", async
   useReadStore.setState({ confirm });
   seedSearch(value.root, "x", ["T2"]);
   useViewStore.setState({ query: "x" });
-  render(<TestWorkspace data={data}><SearchResults /></TestWorkspace>);
+  render(<TestWorkspace data={data}><SearchResults widthTier="wide" /></TestWorkspace>);
   fireEvent.click(screen.getByRole("button", { name: i18n.t("chrome:gathered.markAllRead") }));
   await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
   expect((confirm.mock.calls[0] as unknown as [{ id: string }[]])[0].map((task) => task.id)).toEqual(["T2"]);
@@ -42,7 +42,7 @@ test("a failed search refresh retains its rows and offers a retry", async () => 
   seedSearch(value.root, "x", ["T1"]);
   useViewStore.setState({ query: "x" });
   const fetcher = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
-  render(<TestWorkspace data={screenData(value)}><SearchResults /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(value)}><SearchResults widthTier="wide" /></TestWorkspace>);
   await act(async () => {
     await queryClient.invalidateQueries({ queryKey: resources.taskSearch(value.root, "x", null).queryKey });
   });
@@ -59,7 +59,7 @@ test("a result opens its detail while its condition and neighboring rows stay", 
   const value = tree({ tasks: [waiting("T1"), waiting("T2")] });
   seedSearch(value.root, "x", ["T1", "T2"]);
   useViewStore.setState({ query: "x" });
-  render(<TestWorkspace data={screenData(value)}><SearchResults /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(value)}><SearchResults widthTier="wide" /></TestWorkspace>);
   const first = document.querySelector<HTMLElement>(`[data-result="T1"]`)!;
   fireEvent.click(first);
   expect(useViewStore.getState()).toMatchObject({ query: "x", selected: "T1", reader: { open: true } });
@@ -74,7 +74,7 @@ test.each([false, true])("result arrows follow adjacent rows and leave boundarie
   const value = tree({ tasks: [waiting("T1"), waiting("T2"), waiting("T3")] });
   seedSearch(value.root, "x", ["T3", "T1", "T2"]);
   useViewStore.setState({ query: "x" });
-  render(<TestWorkspace data={screenData(value)}><SearchResults /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(value)}><SearchResults widthTier="wide" /></TestWorkspace>);
   const rows = [...document.querySelectorAll<HTMLElement>("[data-result]")];
   expect(rows.map(row => row.dataset.result)).toEqual(["T3", "T1", "T2"]);
   if (readerOpen) fireEvent.click(rows[0]!);
@@ -82,7 +82,7 @@ test.each([false, true])("result arrows follow adjacent rows and leave boundarie
   expect(fireEvent.keyDown(rows[0]!, { key: "ArrowUp" })).toBe(true);
   expect(document.activeElement).toBe(rows[0]);
   // A key from a title inside the button still belongs to that result.
-  expect(fireEvent.keyDown(rows[0]!.querySelector("strong")!, { key: "ArrowDown" })).toBe(false);
+  expect(fireEvent.keyDown(rows[0]!.querySelector("[data-inbox-row-title]")!, { key: "ArrowDown" })).toBe(false);
   expect(document.activeElement).toBe(rows[1]);
   expect(useViewStore.getState().selected).toBe(readerOpen ? "T1" : null);
   fireEvent.keyDown(rows[1]!, { key: "ArrowDown" });
@@ -263,7 +263,7 @@ test('search shortcut retains an existing query and results', async () => {
   expect(search.value).toBe('Invoice'); expect(document.querySelector('[data-result-list]')).toBeTruthy();
 });
 
-test("a result says a task asking the user as every screen does, not by its state or its end words", async () => {
+test("a search result says its state in the words the list says, and marks an unread title as the list does", async () => {
   await i18n.changeLanguage("en");
   // A working child with no estimate asks the user: the list and the tree say Question, and so does its result.
   const asking = taskFixture({ id: "T2", parentId: "T1", state: "doing",
@@ -274,17 +274,19 @@ test("a result says a task asking the user as every screen does, not by its stat
   const member = { id: "P6", taskId: "T6", agentId: "A-P6", profileKey: "codex", responsible: false, active: true, revision: 1,
     startedAt: at, endedAt: null, headRunId: null,
     runtime: { displayState: "attention" as const, reason: "exit" as const, sourceRunIds: [], runningCount: 0, queuedCount: 0, since: null } };
-  const value = tree({ tasks: [dto({ id: "T1" }), asking, finished, memberFailed], placements: [member] });
-  seedSearch(value.root, "x", ["T2", "T3", "T6"]);
+  const value = tree({ tasks: [dto({ id: "T1" }), asking, finished, memberFailed, waiting("T7")], placements: [member] });
+  seedSearch(value.root, "x", ["T2", "T3", "T6", "T7"]);
   useViewStore.setState({ query: "x" });
-  render(<TestWorkspace data={screenData(value)}><SearchResults /></TestWorkspace>);
-  const row = document.querySelector<HTMLElement>('[data-result="T2"]')!;
-  expect(row.querySelector("[data-icon]")?.getAttribute("data-icon")).toBe("question");
-  const word = row.querySelector<HTMLElement>("span span span")!;
-  expect(word.textContent).toBe(i18n.t("ui:turn.question"));
-  expect(word.className).toContain("text-turn");
-  // An end it reached still says when: a done task's result keeps its time.
-  const done = document.querySelector<HTMLElement>('[data-result="T3"] span span span')!.textContent!;
-  expect(done).toMatch(new RegExp(`^${i18n.t("ui:state.done")}\\s*\\S`));
-  expect(document.querySelector<HTMLElement>('[data-result="T6"] span span span')!.textContent).toBe(i18n.t("ui:turn.question"));
+  const data = screenData(value);
+  data.readIds = new Set(["T3"]);
+  render(<TestWorkspace data={data}><SearchResults widthTier="wide" /></TestWorkspace>);
+  const word = (id: string) => document.querySelector<HTMLElement>(`[data-row="${id}"] [data-inbox-status-word]`)!;
+  expect(word("T2").textContent).toBe(i18n.t("ui:turn.question"));
+  expect(word("T2").className).toContain("text-turn");
+  expect(word("T3").textContent).toBe(i18n.t("ui:state.done"));
+  expect(word("T6").textContent).toBe(i18n.t("ui:turn.question"));
+  // Awaiting review is said in the list's word for it, not the state's.
+  expect(word("T7").textContent).toBe(i18n.t("tree:row.review"));
+  expect(document.querySelector('[data-row="T2"] [data-inbox-row-title][data-unread]')).not.toBeNull();
+  expect(document.querySelector('[data-row="T3"] [data-unread]')).toBeNull();
 });

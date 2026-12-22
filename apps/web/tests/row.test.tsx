@@ -12,12 +12,10 @@ import { indexKey,applyReadEvidence } from "../src/data/resources";
 import { serverReadFacts } from '../src/data/read-model';
 import { mapWorkspace } from "../src/data/map";
 import { indexPeople } from "../src/domain/people";
-import { BriefLine } from "../src/features/reader/BriefLine";
 import { TaskLabel } from "../src/components/ui/state-label";
 import { useViewStore } from "../src/state/view-store";
 import { taskDetail } from "../src/data/queries";
 import { useDialogStore } from "../src/state/dialog-store";
-import { leadOf } from "../src/domain/lead";
 import {
 TestWorkspace,at,baselines,dto,homeFixture,indexOf,logEntry,narrowScreen,decideItem,questionFixture,run,screenData,
 taskFixture,tree,userBall,viewsOf
@@ -171,26 +169,7 @@ test("the one-line row leaves its artifacts out of the title", () => {
     home: homeFixture([{ taskId: "T1", section: "doing" }]) }));
   const { container } = list(screenful);
   expect(container.textContent).not.toContain("Report");
-  expect(container.querySelector("[data-row='T1'] [data-card-lead]")).toBeNull();
   expect(container.querySelector("[data-row='T1'] [data-read]")?.textContent).toContain("Task one");
-});
-
-test("a newer human comment cannot replace the owner's report in a working task's summary", () => {
-  const reportAt = "2026-09-24T10:00:00Z", report = "Owner checked 12 sample cards";
-  const data = screenData(tree({ tasks: [dto({ state: "doing", log: [
-    logEntry({ id: "Lowner", kind: "reported", at: reportAt, title: report,
-      actor: { kind: "placement", placementId: "P1" }, runId: "R1", toState: "doing" }),
-    logEntry({ id: "Lhuman", kind: "reported", at: "2026-09-24T11:00:00Z", title: "Human scheduling comment",
-      actor: { kind: "human" }, toState: null }),
-  ] })], placements: [{ id: "P1", taskId: "T1", agentId: "A1", profileKey: "codex", responsible: true,
-    active: true, revision: 1, startedAt: at, endedAt: null, headRunId: "R1",
-    runtime: { displayState: "idle", reason: null, sourceRunIds: [], runningCount: 0, queuedCount: 0,
-      since: null } }],
-    runs: [run("R1", { placementId: "P1", startedAt: "2026-09-24T09:00:00Z", endedAt: "2026-09-24T10:30:00Z" })] }));
-  const task = data.tasks.find(task => task.id === "T1")!;
-  expect(task.state).toBe("doing");
-  expect(task.stateLog.map(entry => entry.id)).toContain("Lhuman");
-  expect(leadOf(task, data.people)).toMatchObject({ kind: "doing", line: report, at: reportAt });
 });
 
 test("a running owner's image report is absent from the row and its hover", () => {
@@ -204,7 +183,6 @@ test("a running owner's image report is absent from the row and its hover", () =
         since: "2026-09-24T09:00:00Z" } }],
     runs: [run("R1", { state: "running", endedAt: null })], home: homeFixture([{ taskId: "T1", section: "doing" }]) });
   const data = screenData(value);
-  expect(leadOf(data.tasks[0]!, data.people).line).toBe(report);
   const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
   const row = container.querySelector('[data-row="T1"]');
   expect(row?.textContent).not.toContain(report);
@@ -268,7 +246,7 @@ test("an unread row's title is marked unread; a read row's is not", () => {
   expect(document.querySelector('[data-row="T3"] [data-unread]')).toBeNull();
 });
 
-test("a stopped run of what you asked for shows the error status word without a leading icon, and its brief says why your turn came", () => {
+test("a stopped run of what you asked for shows the error status word without a leading icon", () => {
   const stopped = taskFixture({ id: "T2", path: "tasks/T2", title: "Stopped", userRequested: true, state: "error",
     ball: userBall("failed", "F1", at), log: [logEntry({ id: "L1", userRequested: true })] });
   const placement = { id: "P2", taskId: "T2", agentId: "A-P2", profileKey: "codex", responsible: true, active: true, revision: 1,
@@ -280,44 +258,6 @@ test("a stopped run of what you asked for shows the error status word without a 
   expect(row).not.toBeNull();
   expect(row.querySelector('[data-row-label] [data-icon="error"]')).toBeNull();
   expect(row.querySelector('[data-inbox-status-word="error"]')?.getAttribute("class")).toContain("text-error");
-  expect(row.querySelector("[data-asks-too]")).toBeNull();
-  expect(row.querySelector("[data-card-lead]")).toBeNull();
-  const task = data.tasks.find((each) => each.id === "T2")!;
-  const brief = render(<TestWorkspace data={data}><BriefLine task={task} people={data.people} /></TestWorkspace>);
-  expect(brief.container.querySelector('[data-turn-reason="failed"]')?.textContent).toBe(i18n.t("ui:turn.reason.failed"));
-  expect(brief.container.querySelector("[data-asks]")).toBeNull();
-});
-
-test("a working row does not present a question it lists as yours, while the ball does not ask it of you", () => {
-  const working = taskFixture({ id: "T8", title: "Working, its question with the parent", state: "doing",
-    ball: { holder: "parent", reason: "question" } });
-  const data = screenData(tree({ tasks: [working], questions: [listed("Old question", "T8")], home: homeFixture([{ taskId: "T8", section: "doing" }]) }));
-  const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
-  const row = container.querySelector<HTMLElement>('[data-row="T8"]')!;
-  expect(row.querySelector("[data-asks-too]")).toBeNull();
-  const brief = render(<TestWorkspace data={data}><BriefLine task={data.tasks[0]!} people={data.people} /></TestWorkspace>);
-  expect(brief.container.querySelector("[data-asks]")).toBeNull();
-  expect(brief.container.textContent).not.toContain("Old question");
-});
-
-test("at the limit the brief says only why your turn came; a question is its line only while the ball asks it of you", () => {
-  const question = "Check the current question.".repeat(30);
-  const brief = (ball: Ball) => {
-    const data = screenData(tree({ tasks: [taskFixture({ state: "doing", ball })], questions: [listed(question)] }));
-    return render(<TestWorkspace data={data}><BriefLine task={data.tasks[0]!} people={data.people} className="line-clamp-1" /></TestWorkspace>).container;
-  };
-  const limited = brief(userBall("limit", "K1", at, { count: 1 }));
-  const reason = limited.querySelector<HTMLElement>('[data-turn-reason="limit"]')!;
-  expect(reason.textContent).toBe(i18n.t("ui:turn.reason.limit", { count: 1 }));
-  expect(reason.className).toContain("line-clamp-1");
-  expect(limited.querySelector("[data-asks]")).toBeNull();
-  expect(limited.textContent).not.toContain(question);
-  cleanup();
-  const asked = brief(asking());
-  const asks = asked.querySelector<HTMLElement>("[data-asks]")!;
-  expect(asks.className).toContain("line-clamp-1");
-  expect(asks.textContent).toBe(`${i18n.t("ui:turn.question")}${question}`);
-  expect(asked.querySelector("[data-turn-reason]")).toBeNull();
 });
 
 test("automation-created rows show a play-marked badge in the row's trailing metadata on wide and stacked widths, and clicking it opens the task", () => {

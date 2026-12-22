@@ -3,7 +3,7 @@ import { useEffect, type RefObject } from "react";
 const PRESS_SURFACE = [
   "[data-inbox-mode-bar] [data-seg]:not(:disabled)",
   "[data-inbox-header-status] [data-limits-trigger]:not(:disabled)",
-  "[data-inbox-task-list] li[data-row]",
+  "[data-inbox-list] li[data-row]",
 ].join(", ");
 
 /** Touch browsers may defer :active until the tap ends. Paint the held control without taking over its gesture. */

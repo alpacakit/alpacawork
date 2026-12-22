@@ -136,17 +136,13 @@
     "settings": "{{name}} の設定…"
   },
   "search": {
-    "clear": "条件をクリア",
     "count_other": "{{count}}件のタスク",
     "empty": "一致するタスクはありません。",
-    "emptyHint": "条件を変えるか、すべて外してください。",
+    "emptyHint": "言葉を変えて検索してください。",
     "failedFirst": "検索できませんでした。",
     "failedWhat": "検索の続きを読めませんでした。",
     "loading": "検索中…",
-    "more": "続きを表示",
-    "queryCondition": "「{{query}}」",
-    "removeCondition": "この条件を解除",
-    "removeNamedCondition": "{{name}}: 条件を解除"
+    "more": "続きを表示"
   },
   "toolbar": {
     "searchInputLabel": "タイトル・本文・ID を検索",

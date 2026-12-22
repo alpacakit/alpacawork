@@ -152,19 +152,15 @@
     "settings": "Configuración de {{name}}…"
   },
   "search": {
-    "clear": "Borrar todo",
     "count_one": "{{count}} tarea",
     "count_many": "{{count}} tareas",
     "count_other": "{{count}} tareas",
     "empty": "Ninguna tarea coincide.",
-    "emptyHint": "Cambia una condición o bórralas todas.",
+    "emptyHint": "Prueba con otras palabras.",
     "failedFirst": "No se pudo buscar.",
     "failedWhat": "No se pudieron leer más resultados de la búsqueda.",
     "loading": "Buscando…",
-    "more": "Mostrar más",
-    "queryCondition": "“{{query}}”",
-    "removeCondition": "Quitar esta condición",
-    "removeNamedCondition": "Quitar condición: {{name}}"
+    "more": "Mostrar más"
   },
   "toolbar": {
     "searchInputLabel": "Buscar por título, contenido o ID",

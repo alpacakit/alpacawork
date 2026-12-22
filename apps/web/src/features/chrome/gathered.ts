@@ -70,6 +70,7 @@ export function useGathered() {
 /** Read a row without changing its gathering, and restore its focus on close. */
 export function openGathered(id: string) {
   const row = document.querySelector<HTMLElement>(`[data-result="${CSS.escape(id)}"]`);
-  row?.scrollIntoView?.({ block: "nearest" });
+  // The pressed title covers its row, so the row it sits in is what has to be in view.
+  row?.closest("li")?.scrollIntoView?.({ block: "nearest" });
   useViewStore.getState().openTask(id, { reader: true, returnTo: row ?? undefined });
 }
