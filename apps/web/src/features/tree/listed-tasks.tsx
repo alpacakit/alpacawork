@@ -6,7 +6,7 @@ import { turnKind } from "@/features/guide/guide-definition";
 import { countPageOpened } from "@/features/telemetry/count";
 import { useToday } from "@/state/clock";
 import { storedReaderTask, useCurrentReader, useViewStore } from "@/state/view-store";
-import { FIRST_DOING, isEarlier, sectionDays, useSections } from "./section-fold";
+import { FIRST_DOING, sectionDays, useSections } from "./section-fold";
 import { isDatedRead, subscribeReads } from '@/data/read-model';
 import type { ReadAssessment } from '@/data/read-model';
 import { rowTask } from '@/data/map';
@@ -36,7 +36,7 @@ export function useWaitingCount() {
 }
 
 /** Only a change of fold target concerns the list. Rows subscribe to their own selection. */
-function useSelectedSection(rows: readonly HomeRow[], index: TaskIndex, root: string, today: number) {
+function useSelectedSection(rows: readonly HomeRow[], index: TaskIndex, root: string) {
   const client = useQueryClient();
   // Where the selected In progress row stood when it was selected: the list reorders as tasks move, and that alone opens no fold.
   const doing = useRef<{ id: string; fold: "doing" | "doing/rest" } | null>(null);
@@ -50,8 +50,8 @@ function useSelectedSection(rows: readonly HomeRow[], index: TaskIndex, root: st
     const row = rows.find(row => row.taskId === id);
     const task = readerTask(client, root, id) ?? index.byId.get(id);
     const section = homeTaskSection(row?.section, task?.state);
-    if (section === "review") return task && row && isEarlier(waitingAt({ task, row }), today) ? "review/earlier" : undefined;
-    if (section !== "doing" || !row) { doing.current = null; return section; }
+    // The waiting rows never fold.
+    if (section !== "doing" || !row) { doing.current = null; return section === "review" ? undefined : section; }
     if (doing.current?.id !== id) {
       const first = rows.filter(row => row.section === "doing").slice(0, FIRST_DOING);
       doing.current = { id, fold: first.includes(row) ? "doing" : "doing/rest" };
@@ -68,7 +68,7 @@ export function useListedTasks(mode: "inbox" | "other") {
   const root = useWorkspaceInfo(info => info.root);
   const project = useViewStore(state => state.project);
   const today = new Date(useToday()).setHours(23, 59, 59, 999);
-  const target = useSelectedSection(home.rows, index, root, today);
+  const target = useSelectedSection(home.rows, index, root);
   const { openSections, toggleSection } = useSections(target);
   const doneOpen = mode === "other" && openSections.done;
   const finishedOptions = resources.finished(root, null, project);

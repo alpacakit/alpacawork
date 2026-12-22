@@ -206,7 +206,7 @@ describe("change history formatting, Git labels, code diffs, and restore effects
     // Model and effort read as values, unset settings are left out, any other setting keeps its name.
     const order = JSON.stringify({ prefix: [{ agent: "codex", values: { model: "review", effort: "high", fast: null, tier: "a" } }, "stop"] });
     expect(resolveDiffValue({ label: "modelOrder", before: null, after: order }, "after", t, "ja"))
-      .toBe("1. codex · review · high · tier=a\n固定順");
+      .toBe("1. codex · review · high · tier=a\nほかの AI は使わない");
   });
 
   test("formats limits JSON, version numbers, Git refs, and Git tab titles", () => {

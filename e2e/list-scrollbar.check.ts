@@ -1,6 +1,5 @@
 import { expect, open, readOnlyTest } from './fixtures.ts';
 import { seedListScroll } from './fixture/list-scroll.ts';
-import { openFolds } from './list-folds.ts';
 
 const test = readOnlyTest(seedListScroll);
 test.use({
@@ -13,7 +12,6 @@ test('scrolling leaves the task list’s right edge readable and clickable', asy
     await test.step(`${width}px`, async () => {
       await page.setViewportSize({ width, height: 900 });
       await open(page, runtime, '?agent=1');
-      await openFolds(page);
 
       const list = page.locator('[data-inbox-task-list] [data-inbox-list-scroll]');
       const row = list.locator('li[data-row="T2063"] [data-row-label]');
@@ -38,7 +36,7 @@ test('scrolling leaves the task list’s right edge readable and clickable', asy
   await test.step('the desktop day line stays on the list’s trailing text line', async () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, runtime, '?agent=1');
-    const dayLine = (await page.locator('[data-inbox-day-line]:not([data-day-fold])').first().boundingBox())!;
+    const dayLine = (await page.locator('[data-inbox-day-line]').first().boundingBox())!;
     const row = (await page.locator('[data-inbox-task-list="inbox"] [data-row-label]').first().boundingBox())!;
     expect(dayLine.x + dayLine.width).toBeLessThan(row.x + row.width);
     expect(row.x + row.width - (dayLine.x + dayLine.width)).toBeLessThan(16);
