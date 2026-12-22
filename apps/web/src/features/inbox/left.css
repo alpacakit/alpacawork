@@ -262,6 +262,18 @@ html[data-page-inbox-chat-held] [data-inbox] {
   inset-inline-end: -5px;
   padding-inline: calc(var(--inbox-sp-1) - var(--inbox-hair));
 }
+[data-inbox-view-dot] {
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-end: 1px;
+  z-index: 1;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--inbox-r-full);
+  background: var(--inbox-unread-badge);
+  outline: var(--inbox-ring) solid var(--inbox-here);
+  pointer-events: none;
+}
 
 /* Single-row search header: `resolveHeaderLayout` owns field padding/gap, shortcut visibility, and right-side priority. */
 [data-inbox-search-field] {

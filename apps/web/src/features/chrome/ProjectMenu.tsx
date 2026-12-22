@@ -230,13 +230,16 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
           {value !== null && sameName(value, title) && <span data-project-id className="flex-none text-xs font-normal text-soft">{" "}{value}</span>}
         </span>
         <span className="flex flex-none items-center gap-2 text-sm font-normal tabular-nums">
-          {count.running > 0 && <span data-count="running" title={`${tt("home.running")} ${count.running}`} className="flex items-center gap-1 text-working">
-            <i aria-hidden="true" className="size-2 rounded-xs bg-working" /><span className="cap-box">{count.running}</span></span>}
+          <CountMarks counts={count} className="gap-2" />
           {waiting > 0 && <span data-count="unread" title={tt("home.unreadCount", { count: waiting })} className="flex items-center gap-1 text-changed">
             <i aria-hidden="true" className="size-1.5 rounded-full bg-(--inbox-unread-badge)" /><span className="cap-box">{waiting}</span></span>}
         </span>
         {/* The key's place; on the row in view the settings button stands over it, a phone's too. */}
-        {multi && <kbd className={cn("w-9 flex-none text-right font-sans text-xs font-normal text-soft", !settings && "narrow:hidden")}>{!settings && shortcut <= 9 ? `${key}${shortcut}` : ""}</kbd>}
+        {(multi || settings) && (
+          <kbd className={cn("flex-none text-right font-sans text-xs font-normal text-soft", settings ? "w-7 narrow:w-10" : "w-9 narrow:hidden")}>
+            {!settings && shortcut <= 9 ? `${key}${shortcut}` : ""}
+          </kbd>
+        )}
       </button>
       {settings && <button type="button" role="menuitem" data-project-settings="" aria-label={t("projects.settings", { name: title })} title={t("projects.settings", { name: title })}
         {...preloadOnIntent(projectDialogSurface)} onClick={() => dialog(value)}

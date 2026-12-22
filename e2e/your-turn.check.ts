@@ -67,16 +67,17 @@ test('inbox badge stays on the header button across scroll and views, and pressi
       seeded = true;
     }
     const inboxButton = page.locator('header [data-face="inbox"]');
-    const badge = inboxButton.locator('[data-inbox-view-count]');
+    const dot = inboxButton.locator('[data-inbox-view-dot]');
     const scroller = page.locator('[data-inbox-list-scroll]').first();
     await expect(page.locator('[data-inbox-section="review"] [data-row]').first()).toBeVisible();
-    await expect(badge).toHaveText('19');
+    await expect(dot).toBeVisible();
+    await expect(inboxButton.locator('[data-inbox-view-count]')).toHaveCount(0);
     await expect(inboxButton).toHaveAttribute('aria-label', /19 unread to review/);
     const atTop = (await inboxButton.boundingBox())!;
 
     await scroller.evaluate(el => el.scrollTo({ top: el.scrollHeight }));
     expect(await scroller.evaluate(el => el.scrollTop)).toBeGreaterThan(100);
-    await expect(badge).toHaveText('19');
+    await expect(dot).toBeVisible();
     expect(Math.abs((await inboxButton.boundingBox())!.x - atTop.x)).toBeLessThanOrEqual(1);
 
     if (phone) await page.locator('[data-coordinator-expand], [data-one-input]').first().click();

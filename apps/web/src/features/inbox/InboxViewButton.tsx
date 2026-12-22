@@ -32,6 +32,7 @@ export function InboxViewButton({
   label,
   pressed,
   badge = 0,
+  dot = false,
   automationsAttention,
 }: {
   target: InboxNavTarget;
@@ -39,6 +40,7 @@ export function InboxViewButton({
   label: string;
   pressed: boolean;
   badge?: number;
+  dot?: boolean;
   automationsAttention?: boolean;
 }) {
   const settingsOpen = useSettingsFaceKind() !== null;
@@ -56,7 +58,9 @@ export function InboxViewButton({
     >
       <span data-inbox-waiting-face={target === "inbox" || undefined} className="relative flex size-full items-center justify-center">
         <Icon name={icon} className="size-(--inbox-sp-4)" />
-        <CountBadge count={badge} automationsAttention={automationsAttention} />
+        {dot
+          ? (badge > 0 && <i data-inbox-view-dot aria-hidden="true" />)
+          : <CountBadge count={badge} automationsAttention={automationsAttention} />}
       </span>
     </button>
   );
@@ -70,5 +74,5 @@ export const InboxWaitingButton = memo(function InboxWaitingButton() {
   const label = unread > 0
     ? `${t("inbox.view.inbox")} · ${t("tree:home.unreadCount", { count: unread })}`
     : t("inbox.view.inbox");
-  return <InboxViewButton target="inbox" icon="empty" label={label} pressed={inbox} badge={unread} />;
+  return <InboxViewButton target="inbox" icon="empty" label={label} pressed={inbox} badge={unread} dot />;
 });
