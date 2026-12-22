@@ -34,12 +34,12 @@ export const spokenFrom = () => document.querySelector("[data-coordinator-fold-a
   ?? document.querySelector("[data-coordinator-panel]:not([inert]) [data-one-input]")
   ?? document.querySelector("[data-one-input]");
 
-/** The moves now under way that carry either end with them. */
+/** The moves now under way that carry either end with them, or are still uncovering it. */
 const moving = (ends: readonly Element[]) => (document.getAnimations?.() ?? []).filter(animation => {
   const effect = animation.effect as KeyframeEffect | null, target = effect?.target;
   return !!target && animation.playState === "running" && Number(effect.getComputedTiming().endTime) !== Infinity
     && ends.some(end => target.contains(end))
-    && effect.getKeyframes().some(frame => "transform" in frame || "translate" in frame || "scale" in frame);
+    && effect.getKeyframes().some(frame => "transform" in frame || "translate" in frame || "scale" in frame || "clipPath" in frame);
 });
 
 /**
@@ -83,9 +83,11 @@ export function sendSignal(place: () => HTMLElement | null, from: () => Element 
     if (over) return;
     const to = place(), source = from();
     hold(to);
-    if (stop || !to || !inSight(to)) return;
+    if (stop || !to) return;
+    // Waited for before the place is looked at: the end of one is no change on the screen, so nothing else would look.
     const under = moving(source instanceof Element ? [source, to] : [to]);
     if (under.length) { void Promise.allSettled(under.map(animation => animation.finished)).then(look); return; }
+    if (!inSight(to)) return;
     const start = source instanceof Element ? source.getBoundingClientRect() : source, end = to.getBoundingClientRect();
     if (reducedMotion() || !start?.width || start.top < end.bottom && start.bottom > end.top) return land(to);
     unwatch();

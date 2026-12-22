@@ -88,7 +88,11 @@ export function useChatArrivals(list: RefObject<HTMLElement | null>, sections: R
   };
   /** Sends the agent's words from where a task was at work to where it now waits. */
   const bringBack = (task: string, agent: string) => {
-    const from = stoodAt(task), colour = themeOf(agent);
+    const colour = themeOf(agent);
+    // The list stands the picture of a row that left where the row was in a microtask, once the boxes around it have
+    // started to move: it is measured right after that, before anything is drawn.
+    let from: DOMRect | null = null;
+    queueMicrotask(() => { from = stoodAt(task); });
     return sendSignal(() => placeOf(task), () => from, colour, false, at => { if (at) flash(at, colour, true); });
   };
   /** Says and lights what has happened to a followed message, and lets it go once there is nothing left to show. */

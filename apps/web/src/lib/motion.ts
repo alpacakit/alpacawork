@@ -1178,8 +1178,10 @@ export function beam(x: number, from: number, to: number, colour: string, landed
   document.body.append(rail);
   const timing = { duration: duration("travel"), easing: easing("move") };
   const line = rail.animate([{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 1, offset: 0.88 }, { opacity: 0 }], { ...timing, fill: "both" });
-  const way = light.animate([{ transform: `translateY(${height}px) scaleY(.3)` }, { transform: `translateY(${height - 30}px)`, offset: 0.12 },
-    { transform: "translateY(14px)", offset: 0.9 }, { transform: "scaleY(.25)" }], timing);
+  // Shares of a short line, so it too is mostly run between the two.
+  const setOff = Math.min(30, height / 5), slowFrom = Math.min(14, height / 10);
+  const way = light.animate([{ transform: `translateY(${height}px) scaleY(.3)` }, { transform: `translateY(${height - setOff}px)`, offset: 0.12 },
+    { transform: `translateY(${slowFrom}px)`, offset: 0.9 }, { transform: "scaleY(.25)" }], timing);
   void way.finished.then(() => { rail.remove(); landed(); }, () => {});
   return () => { line.cancel(); way.cancel(); rail.remove(); };
 }

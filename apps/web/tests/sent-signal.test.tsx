@@ -32,6 +32,24 @@ afterEach(() => {
   vi.useRealTimers();
   document.body.innerHTML = "";
   delete (document as Partial<Document>).elementFromPoint;
+  delete (document as Partial<Document>).getAnimations;
+});
+
+test("a signal whose place is still being uncovered arrives as that ends, with nothing else changing", async () => {
+  document.body.innerHTML = '<ul><li data-row="T1"></li></ul>';
+  const row = document.querySelector<HTMLElement>("li")!, arrived = vi.fn();
+  row.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 40 }) as DOMRect;
+  let shown = false, uncovered!: () => void;
+  const reveal = { playState: "running", finished: new Promise<void>(resolve => { uncovered = resolve; }), effect: { target: row,
+    getKeyframes: () => [{ clipPath: "inset(0 0 40px 0)" }], getComputedTiming: () => ({ endTime: 200 }) } };
+  document.elementFromPoint = () => shown ? row : null;
+  document.getAnimations = () => shown ? [] : [reveal as unknown as Animation];
+  sendSignal(() => row, () => null, "blue", false, arrived);
+  await vi.advanceTimersByTimeAsync(20);
+  shown = true;
+  uncovered();
+  await vi.advanceTimersByTimeAsync(20);
+  expect(arrived).toHaveBeenCalledWith(row);
 });
 
 test("a new row's words are held back for its dot only briefly, and shown again however the wait ends", () => {
