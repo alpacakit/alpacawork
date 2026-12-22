@@ -1,6 +1,9 @@
 import { useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { SCROLL_AWAY_END_ROOM, watchScrollAway } from "@/lib/scroll-away";
 import { useConversation } from "@/features/coordinator/coordinator";
+import { answersIn, draftDocument, sameAnswer } from "@/features/coordinator/editor/document";
+import { readInputDraftValues } from "@/features/coordinator/editor/draft";
+import { draftKey, useDraftStore } from "@/features/forms/draft-store";
 import { hasNewUnreadReply } from "@/features/coordinator/read-boundary";
 import type { ReadingFoot } from "@/features/reader/reader-header-away";
 import { useBar } from "@/state/bar";
@@ -35,6 +38,14 @@ function isFootProtected(root: HTMLElement): boolean {
   const foldArea = root.querySelector("[data-coordinator-fold-area]");
   if (foldArea?.querySelector('[data-coordinator-pill-split], [aria-expanded="true"]')) return true;
   return false;
+}
+
+/** Whether `next` holds an answer `previous` did not: one newly put in, or another choice for its question. */
+function answerPutIn(previous: Record<string, string>, next: Record<string, string>): boolean {
+  // Most changes are typing with no answer in the input, which needs no reading.
+  if (previous.doc === next.doc || !next.doc?.includes('"answerLabel"')) return false;
+  const before = answersIn(draftDocument(previous));
+  return answersIn(draftDocument(next)).some(answer => !before.some(was => sameAnswer(was, answer) && was.answer === answer.answer));
 }
 
 function writeFoot(root: HTMLElement, hidden: boolean) {
@@ -94,6 +105,13 @@ export function usePhoneChromeAway(rootRef: RefObject<HTMLDivElement | null>): R
       if ((state.expanded && !previous.expanded) || hasNewUnreadReply(state.conversation, previous.conversation)) foot.reveal();
     });
 
+    // A choice pressed in a report only goes into the input: bring the input up, where it is seen and sent from.
+    const stopDraft = useDraftStore.subscribe((state, previous) => {
+      const { root: workspace, conversation } = useConversation.getState();
+      const key = draftKey(workspace, "coordinator", conversation?.id ?? "loading");
+      if (answerPutIn(readInputDraftValues(previous.entries, key), readInputDraftValues(state.entries, key))) foot.reveal();
+    });
+
     const stopView = useViewStore.subscribe((state, previous) => {
       if (screenMoved(screenNavigation(previous), screenNavigation(state))) {
         barWatcher.reveal();
@@ -123,6 +141,7 @@ export function usePhoneChromeAway(rootRef: RefObject<HTMLDivElement | null>): R
     return () => {
       barWatcher.stop();
       stopConversation();
+      stopDraft();
       stopView();
       root.removeEventListener("focusin", onFocusIn);
       footObserver.disconnect();
