@@ -1104,11 +1104,14 @@ test("home attention row follows the list's stacked width tier and compact list 
   const data = screenData();
   seedAutomations(data, listOf([fine, failing]));
   const first = render(<TestWorkspace data={data}><AutomationAttentionRows stacked /></TestWorkspace>);
-  expect(document.querySelector('[data-home-automation="A7"] [data-row-lines]')).not.toBeNull();
+  const title = document.querySelector('[data-home-automation="A7"] [data-inbox-row-title]')!;
+  const meta = document.querySelector('[data-home-automation="A7"] [data-inbox-row-meta]')!;
+  // The name first and its details under it, as in the task rows below.
+  expect(title.compareDocumentPosition(meta) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   first.unmount();
 
   const second = render(<TestWorkspace data={data}><AutomationAttentionRows stacked={false} /></TestWorkspace>);
-  expect(document.querySelector('[data-home-automation="A7"] [data-row-lines]')).toBeNull();
+  expect(document.querySelector('[data-home-automation="A7"] [data-inbox-row-meta]')).toBeNull();
   second.unmount();
 
   const original = window.matchMedia;
