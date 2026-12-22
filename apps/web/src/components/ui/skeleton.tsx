@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
+import { measureScrollGutter } from "@/lib/scroll-gutter";
 
 export function Bar({ className }: { className?: string }) {
   // Placeholder containers own the single fade-in animation; individual bars stay static to avoid per-bar animation work.
@@ -37,7 +38,7 @@ function InboxListRow({ row }: { row: number }) {
         <Bar className={cn("h-3.5", length(row))} />
         <Bar className="ms-auto h-3 w-10 flex-none" />
       </div>
-      <div className="mt-(--inbox-sp-1) flex h-4 items-center gap-(--inbox-sp-2)">
+      <div className="mt-(--inbox-sp-1) flex h-4 items-center gap-(--inbox-sp-3)">
         <div className="w-(--inbox-col-status) flex-none"><Bar className="h-3 w-12" /></div>
         <div className="w-(--inbox-col-id) flex-none"><Bar className="h-3 w-8" /></div>
         <Bar className="h-3 w-16 flex-none" />
@@ -53,7 +54,7 @@ function InboxListRow({ row }: { row: number }) {
 function InboxListFace() {
   return (
     <div data-inbox-list-skeleton className="flex min-h-0 flex-1 flex-col">
-      <div data-inbox-list-scroll className="min-h-0 flex-1 overflow-hidden">
+      <div ref={measureScrollGutter} data-inbox-list-scroll className="min-h-0 flex-1 overflow-hidden">
         <section data-inbox-section="doing">
           <div data-inbox-doing-card>
             <div data-inbox-doing-head className="flex items-center justify-between gap-(--inbox-sp-3) px-[calc(var(--inbox-row-pad)-var(--inbox-hair))]">

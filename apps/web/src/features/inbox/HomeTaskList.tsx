@@ -538,7 +538,7 @@ const InboxTaskRow = memo(function InboxTaskRow({
               {task.title}
             </span>
           </button>
-          <span id={timeId} data-inbox-row-time className="relative z-1 flex flex-none items-center gap-(--inbox-sp-1) text-xs tabular-nums">
+          <span id={timeId} data-inbox-row-time className="relative z-1 flex flex-none items-baseline gap-(--inbox-sp-1) text-xs tabular-nums">
             <SentArc task={task} />
             {arrival ? <ArrivalStatus arrival={arrival} /> : <StatusTime task={task} />}
           </span>
@@ -547,7 +547,7 @@ const InboxTaskRow = memo(function InboxTaskRow({
         <div
           id={metaId}
           data-inbox-row-meta
-          className="flex min-w-0 flex-nowrap items-baseline gap-x-(--inbox-sp-2) text-xs"
+          className="flex min-w-0 flex-nowrap items-baseline gap-x-(--inbox-sp-3) text-xs"
         >
           {reviewTone && (
             <span
