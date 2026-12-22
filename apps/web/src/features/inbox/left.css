@@ -325,11 +325,10 @@ html[data-page-inbox-chat-held] [data-inbox] {
   --inbox-row-pad: var(--inbox-sp-3);
   --inbox-row-py: var(--inbox-sp-2);
   --inbox-shelf-line: color-mix(in oklab, var(--inbox-line) 75%, transparent);
-  /* Slots as wide as the words they hold: a five-character ID (T1601), and a rate of three digits or 1.2k, alone or with
-     its short unit. On a wide list the folded and the open heading share the rate's slot, so the agents before it stay put. */
+  /* Slots as wide as the words they hold: a five-character ID (T1601), and a rate of three digits or 1.2k. The
+     folded and the open heading share the rate's slot, so the agents before it stay put. */
   --inbox-col-id: 3em;
   --inbox-col-rate: 1.625rem;
-  --inbox-col-rate-compact: 2rem;
   --inbox-col-bars: 48px;
   margin-inline-end: calc(-1 * var(--inbox-list-frame-pad));
 }

@@ -5,7 +5,6 @@ import { Message } from "@/components/ui/message";
 import { Button } from "@/components/ui/button";
 import { useHomeList, useReadIds, useProjects } from "@/data/queries";
 import { homeTaskSection } from "@/domain/tasks";
-import { type ListWidthTier } from "@/features/inbox/HomeTaskList";
 import { TaskRow, type RowSearch } from "@/features/inbox/TaskRow";
 import { useMarkShownRead } from "@/features/shell/actions";
 import { currentReader } from "@/state/view-store";
@@ -17,7 +16,7 @@ import { ReadFailure } from "@/components/ui/loadable";
 import { ProjectTile } from "@/components/ui/project-tile";
 
 /** All task based entrances render the same list and selection. */
-export function SearchResults({ widthTier }: { widthTier: ListWidthTier }) {
+export function SearchResults() {
   const { t } = useTranslation("chrome");
   const { tasks, lines, words, project, loading, error, total, hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError, nextPageError, fetchNextPage, refetch, loadNext } = useGathered();
   const navigation = useMemo(() => ({ ids: [...new Set(tasks?.map(task => task.id) ?? [])], open: openGathered, total,
@@ -75,7 +74,7 @@ export function SearchResults({ widthTier }: { widthTier: ListWidthTier }) {
     {tasks && <ul data-inbox-rows="search" className="m-0 flex list-none flex-col p-0" onKeyDown={onKeyDown}>
       {tasks.map((task) => {
         const row = listed.get(task.id) ?? null;
-        return <TaskRow key={task.id} task={task} row={row} dated={false} search={searchFor(lines[task.id])} compactSpeed={widthTier !== "wide"}
+        return <TaskRow key={task.id} task={task} row={row} dated={false} search={searchFor(lines[task.id])}
           section={homeTaskSection(row?.section ?? task.rowFacts.position ?? undefined, task.state)} />;
       })}
     </ul>}

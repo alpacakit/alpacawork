@@ -32,8 +32,8 @@ import { type TaskList, useViewStore } from "@/state/view-store";
 import { HeadingArrival, useChatArrivals } from "./ChatArrival";
 import { TaskRow } from "./TaskRow";
 
-/** Layout tier derived from the list's own width: telemetry density and touch spacing. */
-export type ListWidthTier = "stacked" | "compact" | "wide";
+/** Layout tier derived from the list's own width. */
+export type ListWidthTier = "stacked" | "wide";
 
 export const DEFAULT_LIST_WIDTH = 520;
 
@@ -41,7 +41,7 @@ const OTHER_SECTIONS = ["awaited", "todo", "held", "done"] as const;
 type OtherSection = (typeof OTHER_SECTIONS)[number];
 
 function listWidthTier(width: number): ListWidthTier {
-  return width < 400 ? "stacked" : width < 430 ? "compact" : "wide";
+  return width < 400 ? "stacked" : "wide";
 }
 
 /**
@@ -73,7 +73,6 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
   const setListMode = useViewStore((state) => state.setList);
 
   const stacked = widthTier === "stacked";
-  const compactSpeed = widthTier !== "wide";
 
   const { home, index, closedCounts, reviewDays, openSections, toggleSection, bySection, finished, finishedRead } =
     useListedTasks(mode);
@@ -129,7 +128,6 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
             workingTops={workingTops}
             open={openSections.doing}
             restOpen={openSections["doing/rest"]}
-            compactSpeed={compactSpeed}
             onToggle={() => toggleSection("doing")}
             onToggleRest={() => toggleSection("doing/rest")}
           />
@@ -161,7 +159,6 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
                 finishedRead={finishedRead}
                 dated={isDatedRead(finishedRead.assessment)}
                 scrollRoot={scrollRoot}
-                compactSpeed={compactSpeed}
                 onToggle={toggleSection}
               />
             ) : (
@@ -169,7 +166,6 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
                 stacked={stacked}
                 waitingCount={waitingCount}
                 days={reviewDays}
-                compactSpeed={compactSpeed}
               />
             )}
           </div>
@@ -189,7 +185,6 @@ function DoingSection({
   workingTops,
   open,
   restOpen,
-  compactSpeed,
   onToggle,
   onToggleRest,
 }: {
@@ -198,7 +193,6 @@ function DoingSection({
   arrival: ReturnType<typeof useChatArrivals>;
   open: boolean;
   restOpen: boolean;
-  compactSpeed: boolean;
   onToggle: () => void;
   onToggleRest: () => void;
 }) {
@@ -230,19 +224,19 @@ function DoingSection({
               {workingTops.length > 0 && (
                 <span className="ms-auto flex min-w-0 flex-none items-baseline gap-(--inbox-sp-2)">
                   <HeadingAgents tops={workingTops} />
-                  {!open && <HeadingTokenSpeed tops={workingTops} compact={compactSpeed} folded />}
+                  {!open && <HeadingTokenSpeed tops={workingTops} folded />}
                 </span>
               )}
             </DisclosureButton>
             {/* Expanded speed includes the interactive SpeedHelp button, so it sits beside rather than inside DisclosureButton. */}
             {open && workingTops.length > 0 && (
               <span data-inbox-doing-speed className="flex flex-none items-baseline">
-                <HeadingTokenSpeed tops={workingTops} compact={compactSpeed} />
+                <HeadingTokenSpeed tops={workingTops} />
               </span>
             )}
           </div>
           <DisclosureBody open={open} swap={`${shown.length}`} release scrollBack={scrollBack}>
-            <DoingRows rows={shown} restOpen={restOpen} compactSpeed={compactSpeed} onToggleRest={onToggleRest} />
+            <DoingRows rows={shown} restOpen={restOpen} onToggleRest={onToggleRest} />
           </DisclosureBody>
           <div data-surface-lining aria-hidden="true"><div /></div>
         </div>
@@ -263,16 +257,15 @@ function scrollBack(fold: HTMLElement) {
 }
 
 /** The In progress rows, the first ones and the rest, moving as one list. */
-function DoingRows({ rows, restOpen, compactSpeed, onToggleRest }: {
+function DoingRows({ rows, restOpen, onToggleRest }: {
   rows: readonly Listed[];
   restOpen: boolean;
-  compactSpeed: boolean;
   onToggleRest: () => void;
 }) {
   const body = useRef<HTMLDivElement>(null);
   useListMotion(body, [rows]);
   const rest = rows.slice(FIRST_DOING);
-  const list = { section: "doing", dated: false, compactSpeed } as const;
+  const list = { section: "doing", dated: false } as const;
   return (
     <div ref={body} data-inbox-doing-body>
       <TaskRows rows={rows.slice(0, FIRST_DOING)} {...list} />
@@ -310,12 +303,10 @@ function InboxView({
   stacked,
   waitingCount,
   days,
-  compactSpeed,
 }: {
   stacked: boolean;
   waitingCount: number;
   days: readonly Day<Listed>[];
-  compactSpeed: boolean;
 }) {
   const { t: tt } = useTranslation("tree");
   // A lone day's count would only repeat the mode bar's.
@@ -334,7 +325,7 @@ function InboxView({
         days.map((day) => (
           <Fragment key={day.key}>
             <DayLine day={day} count={showDayCounts ? day.rows.length : undefined} />
-            <TaskRows rows={day.rows} section="review" dated={false} compactSpeed={compactSpeed} />
+            <TaskRows rows={day.rows} section="review" dated={false} />
           </Fragment>
         ))
       )}
@@ -352,7 +343,6 @@ function OtherView({
   finishedRead,
   dated,
   scrollRoot,
-  compactSpeed,
   onToggle,
 }: {
   sections: readonly OtherSection[];
@@ -363,7 +353,6 @@ function OtherView({
   finishedRead: ReturnType<typeof useListedTasks>["finishedRead"];
   dated: boolean;
   scrollRoot: RefObject<HTMLDivElement | null>;
-  compactSpeed: boolean;
   onToggle: (section: OtherSection) => void;
 }) {
   const { t } = useTranslation("ui");
@@ -393,7 +382,7 @@ function OtherView({
               </SectionHead>
               <DisclosureBody open={isOpen} release>
                 <div data-inbox-section-body>
-                  <AnimatedRows rows={items} section={sec} dated={sec === "done" && dated} compactSpeed={compactSpeed} />
+                  <AnimatedRows rows={items} section={sec} dated={sec === "done" && dated} />
                   {sec === "done" && <PageTail page={finished} read={finishedRead} root={scrollRoot} />}
                 </div>
               </DisclosureBody>
@@ -414,7 +403,6 @@ type TaskRowsProps = {
   rows: readonly Listed[];
   section: TaskSection;
   dated: boolean;
-  compactSpeed: boolean;
 };
 
 /** A section's rows with their own `useListMotion` owner, separate from `DisclosureBody` folds and mode switches. */
@@ -424,7 +412,7 @@ function AnimatedRows(props: TaskRowsProps) {
   return <TaskRows {...props} listRef={listRef} />;
 }
 
-function TaskRows({ rows, section, dated, compactSpeed, listRef }: TaskRowsProps & { listRef?: RefObject<HTMLUListElement | null> }) {
+function TaskRows({ rows, section, dated, listRef }: TaskRowsProps & { listRef?: RefObject<HTMLUListElement | null> }) {
   return (
     <ul ref={listRef} data-inbox-rows={section} className="m-0 flex list-none flex-col p-0">
       {rows.map(({ task, row }) => (
@@ -434,7 +422,6 @@ function TaskRows({ rows, section, dated, compactSpeed, listRef }: TaskRowsProps
           row={row}
           dated={!row && dated}
           section={section}
-          compactSpeed={compactSpeed}
         />
       ))}
     </ul>

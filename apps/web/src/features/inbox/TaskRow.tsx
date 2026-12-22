@@ -21,7 +21,7 @@ import {
   WaitedNote,
 } from "@/features/tree/RowStatus";
 import { SentArc, SentWord } from "@/features/tree/SentArc";
-import { RowTokenSpeed } from "@/features/tree/token-speed";
+import { RowSpeedBars, RowTokenSpeed } from "@/features/tree/token-speed";
 import { cn } from "@/lib/utils";
 
 /** What a search result marks: the normalized words searched for, and the body's line that holds them if only it does. */
@@ -42,14 +42,12 @@ export const TaskRow = memo(function TaskRow({
   row,
   dated,
   section,
-  compactSpeed,
   search,
 }: {
   task: Task;
   row: HomeRow | null;
   dated: boolean;
   section: TaskSection | undefined;
-  compactSpeed: boolean;
   search?: RowSearch;
 }) {
   const { t } = useTranslation(["ui", "people"]);
@@ -67,6 +65,39 @@ export const TaskRow = memo(function TaskRow({
     ? (taskLook(task).tone === "error" ? "error" : "turn")
     : null;
   const isStoppedDone = section === "done" && task.state === "stopped";
+
+  const words = (
+    <>
+      {reviewTone ? (
+        <span
+          data-inbox-status-word={reviewTone}
+          className={cn("inline-flex flex-none items-baseline gap-(--inbox-sp-1) font-medium", TONE[reviewTone])}
+        >
+          <RowKindWord task={task} />
+        </span>
+      ) : search ? (
+        <StateWord task={task} />
+      ) : isStoppedDone && (
+        <span data-inbox-status-word="stopped" className="flex-none font-medium text-stopped">
+          {stateWord("stopped", t)}
+        </span>
+      )}
+      <span data-inbox-row-id className="flex-none tabular-nums">
+        {parentInView && `${task.parent} › `}<TaskId data-row-own-id id={task.id} />
+      </span>
+      <RowProjectTile project={task.projectId} className={section === "doing" ? "w-10 max-w-max grow" : undefined} />
+      {section === "doing" && <ReportTime task={task} />}
+      {!search && section === "awaited" && <AwaitedNote task={task} />}
+      {progress && (
+        <span data-row-progress className="flex-none tabular-nums">
+          {t("people:line.children", progress)}
+        </span>
+      )}
+      <WaitedNote waited={waited} />
+      <StatusNotes task={task} />
+      <MadeByMark task={task} />
+    </>
+  );
 
   return (
     <li
@@ -108,46 +139,34 @@ export const TaskRow = memo(function TaskRow({
           </span>
         </div>
 
-        <div
-          id={metaId}
-          data-inbox-row-meta
-          className="flex min-w-0 flex-nowrap items-baseline gap-x-(--inbox-sp-3) text-xs"
-        >
-          {reviewTone ? (
-            <span
-              data-inbox-status-word={reviewTone}
-              className={cn("inline-flex flex-none items-baseline gap-(--inbox-sp-1) font-medium", TONE[reviewTone])}
-            >
-              <RowKindWord task={task} />
-            </span>
-          ) : search ? (
-            <StateWord task={task} />
-          ) : isStoppedDone && (
-            <span data-inbox-status-word="stopped" className="flex-none font-medium text-stopped">
-              {stateWord("stopped", t)}
-            </span>
-          )}
-          <span data-inbox-row-id className="flex-none tabular-nums">
-            {parentInView && `${task.parent} › `}<TaskId data-row-own-id id={task.id} />
-          </span>
-          <RowProjectTile project={task.projectId} />
-          {section === "doing" && <ReportTime task={task} />}
-          {!search && section === "awaited" && <AwaitedNote task={task} />}
-          {progress && (
-            <span data-row-progress className="flex-none tabular-nums">
-              {t("people:line.children", progress)}
-            </span>
-          )}
-          <WaitedNote waited={waited} />
-          <StatusNotes task={task} />
-          <MadeByMark task={task} />
-          {section === "doing" && (
-            <span className="relative z-1 ms-auto flex flex-none items-baseline gap-x-(--inbox-sp-2)">
-              <RunningRuns task={task} />
-              <RowTokenSpeed task={task} inline={compactSpeed} />
-            </span>
-          )}
-        </div>
+        {section === "doing" ? (
+          <div
+            id={metaId}
+            data-inbox-row-meta
+            className="flex h-[1lh] min-w-0 flex-wrap items-baseline gap-x-(--inbox-sp-2) gap-y-(--inbox-row-py) text-xs [clip-path:inset(-1lh_-100vw_calc(-1*var(--inbox-row-py)))]"
+          >
+            {/*
+              * The bars show whole or not at all. The words ask for their least width, the project's name cut short; bars
+              * that do not fit beside that wrap under the row's one line, past its clip, and the words take the whole line.
+              */}
+            <div className="flex w-min min-w-0 grow flex-nowrap items-baseline gap-x-(--inbox-sp-3)">
+              {words}
+              <span className="relative z-1 ms-auto flex flex-none items-baseline gap-x-(--inbox-sp-2)">
+                <RunningRuns task={task} />
+                <RowTokenSpeed task={task} />
+              </span>
+            </div>
+            <RowSpeedBars task={task} />
+          </div>
+        ) : (
+          <div
+            id={metaId}
+            data-inbox-row-meta
+            className="flex min-w-0 flex-nowrap items-baseline gap-x-(--inbox-sp-3) text-xs"
+          >
+            {words}
+          </div>
+        )}
 
         {hit && (
           <div id={hitId} data-hit className="truncate text-xs">
