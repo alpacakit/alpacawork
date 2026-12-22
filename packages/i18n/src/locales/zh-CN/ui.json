@@ -208,7 +208,7 @@
     "withdrawRestoredUnknown": "已放回输入框。无法确认之前那次运行的结果。",
     "withdrawStarted": "已经开始处理，无法撤回。",
     "withdrawUnknown": "无法确认是否已撤回。",
-    "seconds": "{{seconds}} 秒",
+    "workSeconds": "{{seconds}} 秒",
     "you": "你"
   },
   "copied": "已复制",

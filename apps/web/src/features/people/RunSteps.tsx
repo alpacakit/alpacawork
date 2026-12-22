@@ -81,7 +81,8 @@ const LineWords = memo(function LineWords({ line }: { line: RunStepPreview }) {
 /**
  * What an agent is doing now, on one line that keeps its height: the moving mark, then its latest step, or `idle` (the
  * words for an agent that has run nothing yet), with a light passing over them (PassingLight). `label` takes the step's
- * place where the steps are listed under it (how many there are). `end` closes the line (seconds, a chevron).
+ * place where the steps are listed under it (how many there are), without the light: it heads the list, it is not what
+ * is being done. `end` closes the line (seconds, a chevron).
  */
 export function WorkLine({ step, idle, label, end, className, ...data }: { step: RunStepPreview | undefined; idle?: ReactNode; label?: string; end?: ReactNode; className?: string;
   [data: `data-${string}`]: true | undefined }) {
@@ -90,8 +91,8 @@ export function WorkLine({ step, idle, label, end, className, ...data }: { step:
   // with a command a pixel taller than one without; their capitals centre instead (LINE).
   return <div data-work-line {...data} className={cn(LINE, "text-soft", className)}>
     <WorkMark />
-    <PassingLight className="mr-auto">{label === undefined && step ? <LineWords line={step} />
-      : <span className="min-w-0 flex-1 cap-truncate">{label ?? idle}</span>}</PassingLight>
+    {label !== undefined ? <span className="min-w-0 flex-1 cap-truncate">{label}</span>
+      : <PassingLight className="mr-auto">{step ? <LineWords line={step} /> : <span className="min-w-0 flex-1 cap-truncate">{idle}</span>}</PassingLight>}
     {end}
   </div>;
 }

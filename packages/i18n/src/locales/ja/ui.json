@@ -208,7 +208,7 @@
     "withdrawRestoredUnknown": "入力欄に戻しました。前の実行結果は確認できません。",
     "withdrawStarted": "処理がすでに開始されているため取り消せませんでした。",
     "withdrawUnknown": "取り消し結果を確認できません。",
-    "seconds": "{{seconds}}s",
+    "workSeconds": "{{seconds}}s",
     "you": "あなた"
   },
   "copied": "コピーしました",

@@ -32,7 +32,7 @@ export const COORDINATOR_PILL_FRAME = "flex h-9 max-w-full items-center gap-2 ro
  * it failed or was stopped), unread until its end has been on screen (`read`: read-boundary).
  * Said by the one way into the folded conversation over the input (LastWordsPill).
  */
-/** `saying`: what it says while running. `since`: when the message at work was sent, for the seconds after it. */
+/** `saying`: what it says while running. `since`: when the message was sent, once at work on it (not while it is sent or taken back). */
 type LastWords = { running: true; said: null; unread: false; saying: string; since?: string; waiting?: never }
   | { running: false; said: string | null; unread: boolean; waiting?: boolean; saying?: never; since?: never };
 type Speaking = { turn: SentTurn; line: DeliveryLine };
@@ -103,7 +103,7 @@ const TOUCH_BELOW = "relative pointer-coarse:before:absolute pointer-coarse:befo
 /**
  * The one way into the folded conversation: always over the input's left end while the conversation is folded,
  * the input up or down to its one line (`style` places it), saying what the conversation says last with its mark: a
- * blue dot pulsing and a light passing over its words (PassingLight) while it works, the conversation's mark with its
+ * blue dot pulsing while it runs, a light passing over its words (PassingLight) once at work, the conversation's mark with its
  * not-yet-read point on an answer not read yet (UnreadMark), the same mark without the point beside an answer read; with
  * nothing said yet, where it opens. A press opens the conversation.
  */
@@ -138,7 +138,8 @@ export function LastWordsPill({ style }: { style: CSSProperties }) {
         : unread ? <UnreadMark data-coordinator-unseen label={t("coordinatorCard.newAnswer")} className="size-4 flex-none" />
         : <Icon name="chat" className="size-4 flex-none text-muted" />}
       {running ? <span className="flex min-w-0 flex-1 items-center gap-1 text-muted">
-        <PassingLight><span className="min-w-0 cap-truncate">{saying}</span></PassingLight>{since && <>{" "}<WorkSeconds at={since} /></>}</span>
+        {since ? <><PassingLight><span className="min-w-0 cap-truncate">{saying}</span></PassingLight>{" "}<WorkSeconds at={since} /></>
+          : <span className="min-w-0 cap-truncate">{saying}</span>}</span>
         : <span className={cn("min-w-0 flex-1 cap-truncate", unread ? "font-medium text-ink" : "text-muted")}>{said ?? t("coordinatorCard.expand")}</span>}
     </>}
   </button>;

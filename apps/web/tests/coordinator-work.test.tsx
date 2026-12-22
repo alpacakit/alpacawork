@@ -129,5 +129,5 @@ test('folded words follow the last active turn before a later finished reply', (
   render(<TestWorkspace data={screenData()}><LastWordsPill style={{}} /></TestWorkspace>);
   const pill = document.querySelector('[data-coordinator-pill]')!;
   expect(pill.getAttribute('data-coordinator-pill-state')).toBe('running');
-  expect(readWords(pill)).toBe(i18n.t('ui:coordinatorCard.posting'));
+  expect(pill.textContent).toBe(i18n.t('ui:coordinatorCard.posting'));
 });

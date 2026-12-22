@@ -55,7 +55,7 @@ function useSecondsSince(at: string): number | null {
 export const WorkSeconds = memo(function WorkSeconds({ at }: { at: string }) {
   const { t } = useTranslation('ui');
   const seconds = useSecondsSince(at);
-  return seconds === null ? null : <span data-work-seconds className="flex-none cap-box text-muted tabular-nums">{t('coordinatorCard.seconds', { seconds })}</span>;
+  return seconds === null ? null : <span data-work-seconds className="flex-none cap-box text-muted tabular-nums">{t('coordinatorCard.workSeconds', { seconds })}</span>;
 });
 const none: Pace = { key: null, label: null, version: 0 };
 /** Before the first index there is no workspace and nothing to pace. */
