@@ -4,7 +4,7 @@ import { awaitsReaderResult, holdsReaderTurn, observeReaderTurns } from '@/featu
 import { useDraftStore } from '@/features/forms/draft-store';
 import { i18n } from "@alpacawork/i18n";
 import { useWriteIntentStore } from "@/data/write-intent";
-import { flyAway, type Flight } from "./departure";
+import { flyAway, type Flight, type Release } from "./departure";
 import { createContext, useContext, useEffect, useLayoutEffect } from "react";
 import { create } from "zustand";
 import { userTurn, type Ball, type HOME_SECTIONS } from "@alpacawork/contract";
@@ -67,7 +67,7 @@ function useShelfTasks(sitting: Shelf, active: Shelf): ShelfTasks {
   }, sameShelfTasks);
 }
 
-export type Departure = { readonly release?: number; answer: Answer; id: string | null; turn: string; admitted: () => boolean; status: () => "pending" | "confirmed" | "unconfirmed" | "conflict" | "refused" };
+export type Departure = { readonly release?: Release; answer: Answer; id: string | null; turn: string; admitted: () => boolean; status: () => "pending" | "confirmed" | "unconfirmed" | "conflict" | "refused" };
 
 type Sitting = {
   departures: Record<string, Departure>;
@@ -105,8 +105,8 @@ useViewStore.subscribe((view, before) => {
   const scopeChanged = view.project !== before.project;
   const left = before.reader.open && (!view.reader.open || view.selected !== before.selected);
   const reopened = view.reader.open && view.reader.opening !== before.reader.opening && useSitting.getState().emptied?.taskId === view.selected;
-  // What the person turned to is not held behind the answered card's stamp, and is not the next card coming forward.
-  if (stamped && (scopeChanged || left && (!view.reader.open || view.selected !== stamped.to))) stamped.flight.leave(false);
+  // What the person turned to is not held behind the answered card's stamp.
+  if (stamped && (scopeChanged || left && (!view.reader.open || view.selected !== stamped.to))) stamped.flight.leave();
   // A bundle follows the filtered list. Answers from another project cannot contribute to this one's count.
   if (scopeChanged) { stamped = null; useSitting.setState(state => ({ ...idle, cardVersion: state.cardVersion + 1 })); }
   else if (left || reopened) useSitting.setState(state => ({ card: null, cardVersion: state.cardVersion + 1 }));

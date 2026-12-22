@@ -151,7 +151,7 @@ test('a flying card\'s copy stands among boxless ancestor shells in the body chi
   page.remove();
   expect(root.contains(copy)).toBe(true);
   expect(copy.isConnected).toBe(true);
-  flight.leave(true);
+  flight.leave();
   await Promise.resolve();
   await Promise.resolve();
   for (const shell of shells) expect(root.contains(shell)).toBe(false);
@@ -172,7 +172,7 @@ test("a departing card reads its own animations and opacity before its copy is p
   });
   const computed = vi.spyOn(window, 'getComputedStyle');
   vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ finished: new Promise(() => {}), cancel() {} }) as unknown as Animation);
-  flyAway('send', 'Sent', 2);
+  flyAway('send', 'Sent', { speed: 2, stamped: 0 });
   expect(card.getAnimations).toHaveBeenCalled();
   expect(placedWhileReading).toBe(false);
   expect(computed.mock.contexts.some(target => target instanceof Element && target.hasAttribute('data-flying-card'))).toBe(false);
@@ -191,7 +191,7 @@ test('a departing card that shows nothing at all leaves from opacity 0 rather th
     if (this.hasAttribute('data-flying-card')) flights.push(frames as Keyframe[]);
     return { finished: new Promise(() => {}), cancel() {} } as unknown as Animation;
   });
-  flyAway('send', 'Sent', 2);
+  flyAway('send', 'Sent', { speed: 2, stamped: 0 });
   expect(flights[0]?.[0]?.opacity).toBe(0);
   window.dispatchEvent(new Event('pagehide'));
   card.remove();

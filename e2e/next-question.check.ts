@@ -12,7 +12,7 @@ import { decideValues } from '../tests/helpers/task-values.ts';
 import type { TaskValues } from '@alpacawork/contract';
 
 // Answering the question the reader shows sends its card off stamped, and the reader goes on to the next
-// question. Each case waits for the flight and the next card's coming forward to end, never for a time. A press (✔, H,
+// question. Each case waits for the flight to end, never for a time. A press (✔, H,
 // the state form) goes to the coordinator as the user's intent and its card leaves at its receipt; a choice only goes
 // into the draft, and what is sent the coordinator writes, quoting the user's words (e2e/fixture/fake-coordinator.mjs).
 // The next card is the next one the server lists (its home projection).
@@ -41,7 +41,7 @@ const shown = (page: Page) => reader(page).locator("header [data-reader-task-id]
 const approve = (page: Page) => page.locator("[data-task-done]").click();
 const flying = (page: Page) => page.locator("[data-flying-card]");
 
-/** The flight has ended: the copy removed itself and the card that came forward is still. */
+/** The flight has ended: the copy removed itself and the next card is still. */
 async function settled(page: Page) {
   await expect(flying(page)).toHaveCount(0);
   await expect.poll(() => reader(page).evaluate(card => card.getAnimations().length)).toBe(0);

@@ -256,22 +256,30 @@
    reaches into it from its foot, so what the balloon covers can be scrolled out from under it (Guide.tsx, keepRoom). */
 [data-guide-room]::after { content: ""; display: block; flex: none; height: var(--guide-room); }
 
+/* The stamp previewed under a finger (swipe-answer.tsx): there soon after the finger sets off, its ring closing with the
+   way to the line, its glyph landing on the line and taken back short of it. */
+[data-swipe-mark] { opacity: min(1, calc(4 * var(--swipe))); }
+[data-swipe-mark] [data-stamp-ring] { stroke-dashoffset: calc(1.1px * (1 - var(--swipe))); }
+[data-swipe-mark] [data-stamp-glyph] { opacity: 0; scale: 0.4; transition: opacity var(--motion-base) var(--ease-stamp), scale var(--motion-base) var(--ease-stamp); }
+[data-armed] > [data-swipe-mark] [data-stamp-glyph] { opacity: 1; scale: 1; }
+
 /* The getting-started guide's picture of answering on a phone (PhoneSwipePicture), one loop: the finger touches a
-   choice and it is picked, the finger drags the card right, the send's stamp is pressed on, the card goes, and the next
+   choice and it is picked, the finger drags the card right, the send's stamp shows and its glyph lands, the card goes, and the next
    comes. Each part plays the same loop, so they keep in step. With motion reduced, all stand still at the swipe. */
 [data-guide-phone-swipe] { --guide-swipe: 5s; }
 [data-guide-swipe-card] { animation: guide-swipe-card var(--guide-swipe) var(--ease-in-out) infinite; transform-origin: 50% 120%; }
 [data-guide-swipe-choice] { position: relative; overflow: hidden; }
 [data-guide-swipe-choice]::before { content: ""; position: absolute; inset: 0; background-color: color-mix(in oklab, var(--color-ink) 55%, transparent); opacity: 0; animation: guide-swipe-choice var(--guide-swipe) linear infinite; }
 [data-guide-swipe-stamp] { animation: guide-swipe-stamp var(--guide-swipe) var(--ease-out) infinite; }
+[data-guide-swipe-stamp] [data-stamp-glyph] { animation: guide-swipe-glyph var(--guide-swipe) var(--ease-stamp) infinite; }
 [data-guide-swipe-finger] { animation: guide-swipe-finger var(--guide-swipe) var(--ease-in-out) infinite; }
 @keyframes guide-swipe-card {
-  0%, 30% { translate: 0 0; rotate: 0deg; opacity: 1; scale: 1; }
-  48% { translate: 34px 0; rotate: 9deg; opacity: 1; }
-  56% { translate: 40px 0; rotate: 10deg; opacity: 1; }
-  68% { translate: 120px 0; rotate: 18deg; opacity: 1; scale: 1; }
-  69% { translate: 0 0; rotate: 0deg; opacity: 0; scale: 0.9; }
-  82%, 100% { translate: 0 0; rotate: 0deg; opacity: 1; scale: 1; }
+  0%, 30% { translate: 0 0; opacity: 1; scale: 1; }
+  48% { translate: 34px 0; opacity: 1; }
+  56% { translate: 40px 0; opacity: 1; }
+  68% { translate: 120px 0; opacity: 1; scale: 1; }
+  69% { translate: 0 0; opacity: 0; scale: 0.9; }
+  82%, 100% { translate: 0 0; opacity: 1; scale: 1; }
 }
 @keyframes guide-swipe-choice {
   0%, 15% { opacity: 0; }
@@ -279,9 +287,13 @@
   69%, 100% { opacity: 0; }
 }
 @keyframes guide-swipe-stamp {
-  0%, 38% { opacity: 0; scale: 1.4; }
-  44%, 62% { opacity: 1; scale: 1; }
-  68%, 100% { opacity: 0; scale: 1; }
+  0%, 32% { opacity: 0; }
+  35%, 62% { opacity: 1; }
+  68%, 100% { opacity: 0; }
+}
+@keyframes guide-swipe-glyph {
+  0%, 46% { opacity: 0; scale: 0.4; }
+  50%, 100% { opacity: 1; scale: 1; }
 }
 @keyframes guide-swipe-finger {
   0%, 4% { translate: 36px 70px; opacity: 0; scale: 1; }

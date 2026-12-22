@@ -2,11 +2,9 @@ import { useTaskReport } from './use-task-report';
 import { countUse } from '@/features/telemetry/count';
 import { useReaderTurnHeld, useReaderCard, type ReaderAdmission } from "./next-question";
 import { useLayoutEffect, useRef, type RefObject } from "react";
-import { Icon } from "@/components/ui/icon";
-import type { IconName } from "@/components/ui/icon";
 import { duration, reducedMotion, settle, settleTime } from "@/lib/motion";
 import { fingerMark, offerWhileFree, playSteps, SHOW_STEPS } from "@/lib/show-how";
-import { stampInk, stampPaper, stampWords } from "./stamp";
+import { Stamp, stampPlace } from "./stamp";
 import { cn } from "@/lib/utils";
 import type { Task } from '@/data/types';
 import { useTranslation } from 'react-i18next';
@@ -38,8 +36,8 @@ export function releaseSpeed(trail: readonly { x: number; t: number }[], at: num
 
 /** How far the card goes before letting go answers: 22% of its width, at most 88px. */
 const reach = (width: number) => Math.min(88, width * 0.22);
-/** The card carried `dx` sideways: moved and tilted the way it goes, the same for a swipe that answers and one refused. */
-const carried = (dx: number) => `translateX(${dx}px) rotate(${dx / 45}deg)`;
+/** The card carried `dx` sideways, the same for a swipe that answers and one refused. */
+const carried = (dx: number) => `translateX(${dx}px)`;
 /**
  * Where a refused card is drawn for a finger `dx` away from a `line`: with the finger, as an answer is, up to half the
  * line, then held back more the further it goes, never past the line; `rate`: how much of the finger's speed it takes.
@@ -76,8 +74,8 @@ function ownsSideways(target: EventTarget | null, area: HTMLElement) {
  * short of the line comes back, and so does one held still before letting go, even past the line: only a finger still
  * moving outward answers. Coming back, it springs into place from where it was let go at the finger's speed (settle),
  * and a finger that catches it on the way carries it from where it is. One that answers leaves at the finger's speed
- * (departure.ts, given the speed in `data-carried`). The stamp of that side (SwipeStamp, `stamp`) shows with the
- * finger and is pressed in at the line. With no answer on the right (`refuse`), the card still follows the finger as an
+ * (departure.ts, given the speed and how far its stamp had come in `data-carried`). The stamp of that side (SwipeStamp,
+ * `stamp`) shows with the finger, its ring closing exactly at the line, where its glyph lands. With no answer on the right (`refuse`), the card still follows the finger as an
  * answer does up to half the line, then held back more the further it goes, with no stamp; let go past the line or
  * flicked as it would answer, it springs back and says why as it settles. Let go short of the line, it only comes back.
  */
@@ -92,6 +90,8 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
     // `dx`: how far the finger has gone, which alone decides what letting go does; `from`: where the card was when the
     // finger took it (0, or on its way back), which it is drawn off by; `drawn`: where it is drawn now.
     let sideways = false, dx = 0, from = 0, drawn = 0, armed = false, refusing = false;
+    // When the line was last passed, on the page's clock.
+    let armedAt = 0;
     // A refusal's reason waits for the card to come back; a new press, or the card gone, takes it back.
     let telling: number | undefined;
     let trail: { x: number; t: number }[] = [];
@@ -100,7 +100,13 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
     let cardWidth = 0;
     // The card on its way back, and where it is on that way at a time on the page's clock.
     let settling: { animation: Animation; path: number[] } | null = null;
-    const hide = () => { delete mark.dataset.swipe; delete mark.dataset.armed; mark.style.removeProperty("--swipe"); };
+    const hide = () => { delete mark.dataset.swipe; delete mark.dataset.armed; mark.style.removeProperty("--swipe"); mark.style.removeProperty("translate"); };
+    /** The stamp for a card carried `x`: how near the line, in the middle of what still shows of the card. */
+    const show = (x: number, near: number) => {
+      mark.dataset.swipe = near > 0 ? "right" : "left";
+      mark.style.setProperty("--swipe", String(Math.min(1, Math.abs(near))));
+      mark.style.translate = `${x / 2}px 0`;
+    };
     // The card is carried by the finger: let go, it goes on at once (departure.ts), its words shown with the finger.
     const carry = (on: boolean) => aside.toggleAttribute("data-carried", on);
     const draw = (x: number) => { drawn = x; aside.style.transform = carried(x); };
@@ -158,7 +164,7 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
         sideways = true;
         area.setPointerCapture(event.pointerId);
         // A refused card is not carried off (departure.ts) and shows no stamp.
-        if (!refusing) { carry(true); mark.dataset.swipe = mx > 0 ? "right" : "left"; }
+        if (!refusing) carry(true);
       }
       event.preventDefault();
       dx = mx;
@@ -175,9 +181,9 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
       }
       // The card follows the finger as it is: no curve while it is held.
       draw(from + dx);
-      mark.style.setProperty("--swipe", String(Math.min(1, Math.abs(dx) / line)));
+      show(drawn, dx / line);
       const now = Math.abs(dx) >= line;
-      if (now !== armed) { armed = now; mark.toggleAttribute("data-armed", now); if (now) navigator.vibrate?.(8); }
+      if (now !== armed) { armed = now; mark.toggleAttribute("data-armed", now); if (now) { armedAt = performance.now(); navigator.vibrate?.(8); } }
     };
     const up = (event: PointerEvent) => {
       if (!start || event.pointerId !== start.id) return;
@@ -199,8 +205,10 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
       if (!current || current.kind !== action.kind) return back(speed);
       // The gesture owns the live transform only while the finger is down. Sending owns its eventual admission;
       // a copy already made by a synchronous retirement keeps its own geometry independently of this cleanup.
-      // The copy leaves at the finger's speed, read from here when it is made.
-      aside.dataset.carried = String(speed);
+      // The copy leaves at the finger's speed with its stamp as it is now, read from here when it is made.
+      const close = duration("stamp");
+      const stamped = armed ? close + Math.min(duration("base"), performance.now() - armedAt) : Math.abs(dx) / reach(cardWidth) * close;
+      aside.dataset.carried = `${speed} ${stamped}`;
       let admission: ReaderAdmission = 'rejected';
       try { admission = current.run(); } finally { if (admission === 'retired') { reset(); drawn = 0; } else back(speed); }
       // As the button and Enter count, only a swipe that was taken; one refused is swipe.refused's.
@@ -227,8 +235,7 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
       const stop = playSteps(steps, (dx) => {
         aside.style.transition = "none";
         aside.style.transform = carried(dx);
-        if (dx) { mark.dataset.swipe = dx > 0 ? "right" : "left"; mark.style.setProperty("--swipe", String(Math.min(1, Math.abs(dx) / line))); }
-        else hide();
+        if (dx) show(dx, dx / line); else hide();
         finger.at(x + dx, y);
       }, () => { finger.remove(); reset(); showing = undefined; ended(); });
       showing = stop;
@@ -258,14 +265,10 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
   }, [card, reading, stamp, on, identity]);
 }
 
-/** Each way of answering in its color. */
-const answerIcon: Record<SwipeAction['kind'], IconName> = { send: 'plane', done: 'check', hold: 'held' };
-
 /**
- * What letting go would do, as a stamp tilted the way the card goes, big at the top of the reader's window and in the
- * middle across, where the thumb does not cover it (useSwipeAnswer sets the side in `data-swipe` and how far toward the
- * line in `--swipe`). It stays where the window is, not on the moving card; it fades in with the finger and, at the line,
- * is pressed in.
+ * What letting go would do, as the stamp the card then leaves with, in the same place (useSwipeAnswer sets the side in
+ * `data-swipe`, how near the line in `--swipe`, and the middle of what still shows of the card). It fades in with the
+ * finger, its ring closes as the finger nears the line, and its glyph lands there (styles/parts.css).
  */
 function SwipeStamp({ box, stamp, right, left }: { right: StampMark | null; left: StampMark | null; box: string; stamp: RefObject<HTMLDivElement | null> }) {
   return (
@@ -273,13 +276,8 @@ function SwipeStamp({ box, stamp, right, left }: { right: StampMark | null; left
       className={cn(box, "group/swipe pointer-events-none border-0 bg-transparent shadow-none [--swipe:0]")}>
       {([["right", right], ["left", left]] as const).map(([side, action]) => action && (
         <div key={side} data-swipe-mark={action.kind}
-          className={cn("absolute top-[14%] left-1/2 hidden w-max max-w-[78%] flex-col items-center gap-1", stampPaper,
-            "transition-[scale] duration-(--motion-base) ease-(--ease-pop) group-data-armed/swipe:scale-105",
-            side === "right" ? "-rotate-12 group-data-[swipe=right]/swipe:flex" : "rotate-12 group-data-[swipe=left]/swipe:flex",
-            stampInk[action.kind])}
-          style={{ opacity: "min(1, calc(0.15 + 1.2 * var(--swipe)))", translate: "-50% 0" }}>
-          <span className={stampWords}>
-            <Icon name={answerIcon[action.kind]} className="size-[0.9em] stroke-[2.75]" />{action.verb}</span>
+          className={cn(stampPlace, "hidden -translate-x-1/2", side === "right" ? "group-data-[swipe=right]/swipe:block" : "group-data-[swipe=left]/swipe:block")}>
+          <Stamp answer={action.kind} words={action.verb} />
         </div>
       ))}
     </div>
