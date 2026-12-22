@@ -22,8 +22,6 @@ async function says(page: Page, scene: Times, over: boolean) {
   const toggle = workingSection.getByRole('button', { name: /^In progress/ });
   await expect(toggle).toBeVisible();
   if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
-  const earlier = section(page, 'review').locator('[data-inbox-day-line] button[aria-expanded="false"]');
-  if (await earlier.isVisible()) await earlier.click();
   await expect(working).toBeVisible();
   for (const id of [scene.asked, scene.askedRunning, scene.pending, scene.review]) {
     await expect(section(page, 'review').locator(`[data-row="${id}"]`)).toBeVisible();

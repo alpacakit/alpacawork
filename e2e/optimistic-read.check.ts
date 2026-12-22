@@ -13,8 +13,12 @@ for (const [width, fail] of [[390, true]] as const) test(`the unread mark leaves
   const { task } = await response.json();
   await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
   const row = page.locator(`[data-row="${task.id}"]`);
-  // Weight is all that tells an unread title from a read one.
+  // Weight and ink tell an unread title from a read one.
   await expect(row.locator('[data-unread]')).toHaveCSS('font-weight', '600');
+  const read = page.locator('[data-row]:not([data-picked]) [data-inbox-row-title]:not([data-unread])').first();
+  await expect(read).toHaveCSS('font-weight', '400');
+  const ink = (title: typeof read) => title.evaluate(element => getComputedStyle(element).color);
+  expect(await ink(read)).not.toBe(await ink(row.locator('[data-unread]')));
   await row.scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath(`before-${width}.png`) });
   let release!: () => void;

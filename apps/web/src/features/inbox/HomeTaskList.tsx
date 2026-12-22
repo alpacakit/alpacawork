@@ -1,4 +1,3 @@
-import { isFinished } from "@alpacawork/contract/branch";
 import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { DisclosureBody } from "@/components/ui/disclosure";
@@ -108,22 +107,16 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
     () => OTHER_SECTIONS.filter((sec) => (sec === "done" ? closedCounts.finished > 0 : bySection[sec].length > 0)),
     [bySection, closedCounts.finished],
   );
-  const activeReviewDays = useMemo(
-    () => reviewDays.days.filter((day) => day.rows.length > 0),
-    [reviewDays.days],
-  );
-  const earlierOpen = openSections["review/earlier"];
   const navigation = useMemo(() => {
     const nodes: Listed[] = [];
     if (openSections.doing) nodes.push(...bySection.doing);
     if (mode === "other") {
       for (const section of visibleOthers) if (openSections[section]) nodes.push(...bySection[section]);
     } else {
-      const earlierDays = earlierOpen ? reviewDays.earlier?.days ?? [] : [];
-      for (const day of [...activeReviewDays, ...earlierDays]) nodes.push(...day.rows);
+      for (const day of reviewDays) nodes.push(...day.rows);
     }
     return { ids: drawnTaskIds({ nodes }), open: openListedTask };
-  }, [mode, visibleOthers, openSections, bySection, activeReviewDays, earlierOpen, reviewDays.earlier]);
+  }, [mode, visibleOthers, openSections, bySection, reviewDays]);
   useListNavigationSource(navigation);
 
   const otherCount =
@@ -190,11 +183,8 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
               <InboxView
                 stacked={stacked}
                 waitingCount={waitingCount}
-                activeDays={activeReviewDays}
-                earlier={reviewDays.earlier}
-                earlierOpen={earlierOpen}
+                days={reviewDays}
                 compactSpeed={compactSpeed}
-                onToggleEarlier={() => toggleSection("review/earlier")}
               />
             )}
           </div>
@@ -271,26 +261,21 @@ function DoingSection({
   );
 }
 
-/** Waiting-for-you view: active days open by default, older days behind a compositor-animated disclosure. */
+/** Waiting-for-you view: every day that holds a row, under its heading. */
 function InboxView({
   stacked,
   waitingCount,
-  activeDays,
-  earlier,
-  earlierOpen,
+  days,
   compactSpeed,
-  onToggleEarlier,
 }: {
   stacked: boolean;
   waitingCount: number;
-  activeDays: readonly Day<Listed>[];
-  earlier: { count: number; days: Day<Listed>[] } | null;
-  earlierOpen: boolean;
+  days: readonly Day<Listed>[];
   compactSpeed: boolean;
-  onToggleEarlier: () => void;
 }) {
   const { t: tt } = useTranslation("tree");
-  const showDayCounts = activeDays.length > 1 || Boolean(earlier);
+  // A lone day's count would only repeat the mode bar's.
+  const showDayCounts = days.length > 1;
   return (
     <section data-inbox-section="review">
       <AutomationAttentionRows stacked={stacked} />
@@ -299,29 +284,12 @@ function InboxView({
           {tt("home.turnNone")}
         </p>
       ) : (
-        <>
-          {activeDays.map((day) => (
-            <Fragment key={day.key}>
-              <DayLine day={day} count={showDayCounts ? day.rows.length : undefined} />
-              <AnimatedRows rows={day.rows} section="review" dated={false} compactSpeed={compactSpeed} />
-            </Fragment>
-          ))}
-          {earlier && (
-            <div data-inbox-earlier>
-              <DayLine count={earlier.count} fold={{ open: earlierOpen, onToggle: onToggleEarlier }} />
-              <DisclosureBody open={earlierOpen} release>
-                <div data-inbox-earlier-body>
-                  {earlier.days.map((day) => (
-                    <Fragment key={day.key}>
-                      <DayLine day={day} />
-                      <AnimatedRows rows={day.rows} section="review" dated={false} compactSpeed={compactSpeed} />
-                    </Fragment>
-                  ))}
-                </div>
-              </DisclosureBody>
-            </div>
-          )}
-        </>
+        days.map((day) => (
+          <Fragment key={day.key}>
+            <DayLine day={day} count={showDayCounts ? day.rows.length : undefined} />
+            <AnimatedRows rows={day.rows} section="review" dated={false} compactSpeed={compactSpeed} />
+          </Fragment>
+        ))
       )}
     </section>
   );
@@ -436,34 +404,19 @@ function ListPull({ scroll, sheet }: { scroll: RefObject<HTMLDivElement | null>;
   return <div className="relative h-0"><PullMark mark={mark} /></div>;
 }
 
-/**
- * A day's heading on the waiting canvas, flush-left on the shared rail with a quiet editorial hairline shelf.
- * The Earlier fold reuses `DisclosureButton` so every collapsible heading in the list shares one component.
- */
-function DayLine({ day, count, fold }: { day?: Day<Listed>; count?: number; fold?: { open: boolean; onToggle: () => void } }) {
+/** A day's heading on the waiting canvas, flush-left on the shared rail with a quiet editorial hairline shelf. */
+function DayLine({ day, count }: { day: Day<Listed>; count?: number }) {
   const { name, date } = useDayWords(day);
-  const shownCount = count !== undefined && count > 0 ? count : undefined;
   return (
-    <div data-inbox-day-line data-day-fold={fold ? "true" : undefined} className="flex items-center gap-(--inbox-sp-2)">
-      {fold ? (
-        <DisclosureButton
-          data-list-fold="review/earlier"
-          name={name}
-          count={shownCount}
-          open={fold.open}
-          onToggle={fold.onToggle}
-          quiet
-        />
-      ) : (
-        <h3 className="m-0 flex min-w-0 flex-1 items-baseline gap-(--inbox-sp-2)">
-          <DisclosureLabel name={name} count={shownCount} quiet />
-          {date && (
-            <span data-inbox-day-date className="ms-auto shrink-0 whitespace-nowrap tabular-nums">
-              {date}
-            </span>
-          )}
-        </h3>
-      )}
+    <div data-inbox-day-line className="flex items-center gap-(--inbox-sp-2)">
+      <h3 className="m-0 flex min-w-0 flex-1 items-baseline gap-(--inbox-sp-2)">
+        <DisclosureLabel name={name} count={count} quiet />
+        {date && (
+          <span data-inbox-day-date className="ms-auto shrink-0 whitespace-nowrap tabular-nums">
+            {date}
+          </span>
+        )}
+      </h3>
     </div>
   );
 }
@@ -471,7 +424,7 @@ function DayLine({ day, count, fold }: { day?: Day<Listed>; count?: number; fold
 /**
  * Unified two-line editorial task row across desktop and phone:
  * - Zero leading status icon and zero section indentation: title and line-2 metadata align flush with headings.
- * - An unread row's title is bold until it is read, so nothing is added to the row; pending arc sits beside the time.
+ * - An unread row's title is bold in the full ink until it is read, so nothing is added to the row; pending arc sits beside the time.
  * - Line 1: readable full-width task title + right-aligned time.
  * - Line 2: aligned micro-grid tracks for status word, quiet ID, project swatch + name, and right-aligned live telemetry.
  */
@@ -502,7 +455,6 @@ const InboxTaskRow = memo(function InboxTaskRow({
     ? (taskLook(task).tone === "error" ? "error" : "turn")
     : null;
   const isStoppedDone = section === "done" && task.state === "stopped";
-  const quietTitle = isFinished(task.state) || task.state === "held";
 
   return (
     <li
@@ -533,7 +485,7 @@ const InboxTaskRow = memo(function InboxTaskRow({
             className="min-w-0 flex-1 cursor-pointer truncate text-left after:absolute after:inset-0 after:content-['']"
           >
             <SentWord task={task} />
-            <span data-inbox-row-title data-unread={unread || undefined} data-quiet-title={quietTitle || undefined} dir="auto">
+            <span data-inbox-row-title data-unread={unread || undefined} dir="auto">
               {task.title}
             </span>
           </button>
