@@ -44,8 +44,7 @@
     "path": "Carpeta",
     "scope": "Alcance",
     "enabled": "Activado",
-    "schedule": "Horario",
-    "trigger": "Activador",
+    "trigger": "Disparador",
     "condition": "Condición",
     "run": "Acción",
     "limits": "Límites",
@@ -70,7 +69,9 @@
     "modelExpiry": "Activa hasta",
     "modelTrial": "Revisor de la prueba",
     "modelReturnVersion": "Versión de retorno",
-    "editApproval": "Revisión de la versión nueva"
+    "editApproval": "Revisión de la versión nueva",
+    "ai": "IA",
+    "coordinator": "Acceso como coordinador"
   },
   "actor": {
     "unknown": "Desconocido",

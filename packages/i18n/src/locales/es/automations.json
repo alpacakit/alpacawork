@@ -17,7 +17,8 @@
     "madeTasks_many": "Tareas creadas ({{count}})",
     "madeTasks_one": "Tareas creadas ({{count}})",
     "madeTasks_other": "Tareas creadas ({{count}})",
-    "ai": "IA"
+    "ai": "IA",
+    "stats": "Ejecuciones hasta ahora"
   },
   "actions": {
     "disable": "Desactivar"
@@ -25,8 +26,8 @@
   "approval": {
     "alwaysSkip": "Omitir la revisión de las próximas versiones de esta automatización",
     "auto": "Sin revisión",
-    "followGlobal": "Igual que global ({{value}})",
-    "followProject": "Igual que «{{project}}» ({{value}})",
+    "followGlobal": "Usar global ({{value}})",
+    "followProject": "«{{project}}» ({{value}})",
     "globalHint": "Cuando la IA edita una automatización, la versión anterior sigue en ejecución hasta que revises la versión nueva. Aunque esté desactivada, las ediciones que añaden permisos o destinos siguen requiriendo revisión.",
     "globalLabel": "Revisar la versión nueva de las automatizaciones antes de cambiar",
     "inherit": "Igual que el ajuste superior",
@@ -66,12 +67,12 @@
     "diff": "Ver cambios",
     "direct": "Operaciones directas",
     "directNote": "Las operaciones que el programa realiza directamente no se pueden detener.",
-    "discard": "Descartar versión nueva",
+    "discard": "Descartar",
     "instruction": "Instrucción: {{text}}",
     "intentNothing": "No crea tareas ni realiza envíos externos",
     "madeByAsk": "Solicitud: «{{words}}»",
     "readRuns": "Ver historial",
-    "switchVersion": "Cambiar a la versión nueva",
+    "switchVersion": "Pasar a la nueva",
     "tried": "Resultado de prueba",
     "turnOn": "Activar",
     "updateProgram": "Pide al coordinador que la actualice y luego activa la versión nueva."
@@ -98,12 +99,12 @@
     "scope": "Automatizaciones programadas activas: {{active}}"
   },
   "code": {
+    "compare": "Comparar",
     "compareLive": "Comparar con la versión en uso",
     "entry": "principal",
     "failed": "No se pudieron cargar los archivos",
     "noDiff": "Sin cambios en el código",
     "running": "En uso",
-    "timeLimit": "Límite de tiempo: {{duration}}",
     "versionNumber": "Versión {{number}}",
     "versions": "Cambiar versión",
     "versionsFailed": "No se pudieron cargar las versiones"
@@ -254,7 +255,8 @@
   "mark": {
     "awaiting": "Versión nueva",
     "draft": "Borrador",
-    "off": "Desactivada"
+    "off": "Desactivada",
+    "on": "Activada"
   },
   "next": {
     "other": "{{date}} {{time}}",
@@ -306,8 +308,9 @@
     "trialTip": "Creada en una ejecución de prueba de {{id}} «{{name}}»"
   },
   "pane": {
-    "about": "Resumen",
-    "code": "Código"
+    "about": "Info",
+    "code": "Código",
+    "log": "Historial"
   },
   "reason": {
     "consecutive_failures": "Falló 3 veces seguidas.",
@@ -424,6 +427,7 @@
   },
   "schedule": {
     "custom": "En horarios fijos ({{cron}})",
+    "date": "{{date, datetime(month: long; day: numeric; timeZone: UTC)}}",
     "daily": "Todos los días {{times}}",
     "everyHours_many": "Cada {{count}} horas, en el minuto {{minute}}",
     "everyHours_one": "Cada hora, en el minuto {{minute}}",
@@ -432,11 +436,14 @@
     "everyMinutes_one": "Cada minuto",
     "everyMinutes_other": "Cada {{count}} minutos",
     "hourly": "Cada hora, en el minuto {{minute}}",
-    "monthly": "Cada mes el día {{day}} {{times}}",
+    "monthly_one": "Cada mes el día {{day}}, {{times}}",
+    "monthly_many": "Cada mes los días {{day}}, {{times}}",
+    "monthly_other": "Cada mes los días {{day}}, {{times}}",
     "partsJoin": ", ",
     "weekdays": "Días laborables {{times}}",
     "weekends": "Fines de semana {{times}}",
     "weekly": "Cada {{days}} {{times}}",
+    "yearly": "Cada año el {{dates}}, {{times}}",
     "zone": "{{text}} ({{zone}})"
   },
   "signal": {
@@ -539,7 +546,6 @@
     "previewFailed": "No se pudo comprobar qué ocurrirá.",
     "scheduleNow": "La prueba se ejecutará una vez ahora, antes de la hora programada.",
     "startFailed": "No se pudo iniciar la prueba.",
-    "title": "Probar «{{name}}»",
     "which": "Evento de prueba",
     "willAsk": "crear tareas y asignarlas a la IA · {{number}}",
     "willComment": "añadir una nota a una tarea",
@@ -557,13 +563,13 @@
     "disableTitle": "¿Desactivar {{id}} «{{name}}»?"
   },
   "weekday": {
-    "0": "dom",
-    "1": "lun",
-    "2": "mar",
-    "3": "mié",
-    "4": "jue",
-    "5": "vie",
-    "6": "sáb"
+    "0": "domingo",
+    "1": "lunes",
+    "2": "martes",
+    "3": "miércoles",
+    "4": "jueves",
+    "5": "viernes",
+    "6": "sábado"
   },
   "window": {
     "failed": "No se pudo cargar {{id}}",
@@ -579,7 +585,7 @@
     "savedBy": "Guardada por alpacawork",
     "badge": "Integrada",
     "about": "Esta automatización está integrada en alpacawork.",
-    "notice": "Se añadió la automatización integrada «Proponer reglas de instrucciones repetidas». Cuenta las reglas recurrentes en las instrucciones y propone añadirlas a la política del proyecto o a la lista de comprobaciones cuando llegan a 3 apariciones.",
+    "notice": "Se añadió la automatización integrada «Proponer reglas de instrucciones repetidas».",
     "dismiss": "Cerrar",
     "changed": "Las actualizaciones conservan tus cambios. Para volver al contenido anterior, restaura una versión guardada por alpacawork.",
     "configureAi": "Activa un agente en la configuración de IA y luego activa esta automatización.",
@@ -679,7 +685,8 @@
     "calls": "Llamadas",
     "duration": "Tiempo total",
     "tokens": "Tokens totales",
-    "underSecond": "<1 s"
+    "underSecond": "<1 s",
+    "none": "Todavía no se ha ejecutado"
   },
   "runTab": {
     "inTask": "Ejecución en {{task}}",
@@ -717,7 +724,7 @@
       "create": "<b>Crea automatizaciones con lenguaje natural desde el campo de entrada.</b> Describe qué debe ejecutarse por horario, eventos de tareas o llamadas externas y envíalo.",
       "examples": "<b>Empieza rápido con un ejemplo.</b> Al elegir un ejemplo se rellena el campo de entrada para que puedas ajustarlo y enviarlo.",
       "filters": "<b>Cambia entre Lista e Historial y filtra por criterios.</b> Filtra por disparador, condición o acción y consulta los resultados en Historial.",
-      "control": "<b>Activa o desactiva automatizaciones desde la lista.</b> Abre una fila para ver Resumen, Código, Historial y pruebas. Los borradores y versiones nuevas se revisan en el panel de detalle antes de activarlos.",
+      "control": "<b>Activa o desactiva automatizaciones desde la lista.</b> Abre una fila para ver Info, Código, Historial y pruebas. Los borradores y versiones nuevas se revisan en el panel de detalle antes de activarlos.",
       "safeStart": "<b>Revisa las automatizaciones antes de activarlas.</b> Las nuevas empiezan como borrador para que revises el código y hagas una prueba primero."
     }
   }

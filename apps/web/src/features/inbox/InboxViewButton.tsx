@@ -1,7 +1,7 @@
 import { memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { useUnreadWaitingInView } from "@/data/unread-waiting";
+import { useUnreadWaitingInView } from "@/features/inbox/use-unread-waiting";
 import { useSettingsFaceKind } from "@/features/panels/settings-face";
 import { faceOf, gathering, useViewStore } from "@/state/view-store";
 import { BADGE_COUNT_MAX, formatBadgeCount } from "./badge-count";

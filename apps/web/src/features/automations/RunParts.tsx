@@ -2,15 +2,17 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
+import { Icon } from "@/components/ui/icon";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { TaskLabel } from "@/components/ui/state-label";
 import { SummaryGrid } from "@/components/ui/summary-grid";
+import { Tag } from "@/components/ui/tag";
+import { stateLook, TONE } from "@/components/ui/tone";
 import { cn } from "@/lib/utils";
 import { formatClock } from "@/domain/time";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { followTask } from "@/features/coordinator/follow-task";
-import { HISTORY_INSET } from "@/features/reader/DayHead";
-import { ROW_COVER } from "./AutomationMark";
+import { LIST_ROW, ROW_COVER } from "./AutomationMark";
 import { useMadeTaskLook, useRunDetail, useRunStop } from "./data";
 import { presentRunDetail } from "./run-presentation";
 import type { Automation, Facts, Operation, Run, RunDetail } from "./shape";
@@ -40,13 +42,25 @@ function RunTask({ task, inline }: { task: Run["tasks"][number]; inline?: boolea
   </span>;
 }
 
-/** Text tone for a run's outcome word, shared by detail history rows and the all-runs directory. */
-export const runOutcomeTone = (run: Pick<Run, "state">) =>
-  run.state === "failed" ? "font-semibold text-error" : run.state === "skipped" ? "text-soft" : "text-muted";
+/** How each run state looks: a task's own state marks where it has one, so a failure reads the same everywhere. */
+const RUN_LOOK: Record<Run["state"], ReturnType<typeof stateLook>> = {
+  done: stateLook("done"), failed: stateLook("error"), running: stateLook("doing"), stopped: stateLook("stopped"),
+  waiting: { tone: "quiet", icon: "pause" }, skipped: { tone: "quiet", icon: "setAside" },
+};
+
+/** A run's outcome as a mark at the start of its row, by shape and colour; its word is the mark's name. */
+export function RunMark({ run }: { run: Pick<Run, "state"> }) {
+  const { t } = useTranslation("automations");
+  const { tone, icon } = RUN_LOOK[run.state];
+  const word = outcomeWord(t, run);
+  return <span role="img" aria-label={word} title={word} data-automation-run-mark={run.state} className="relative z-1 inline-flex flex-none">
+    <Icon name={icon} aria-hidden="true" className={cn("size-4", TONE[tone])} />
+  </span>;
+}
 
 /**
- * One run of the automation open: time on the left, its line (and created tasks) aligned in the middle, and outcome
- * on the right (matching the all-runs list). On narrow screens time and outcome sit on the top row above the full-width body.
+ * One run of the automation open: its outcome mark, its line in one row, and its time on the right. What it made and
+ * what it can still be told to do stand under the line.
  */
 export function RunRow({ automation, run, facts, autoOpen = false }: { automation: string; run: Run; facts: Facts; autoOpen?: boolean }) {
   const { t } = useTranslation("automations");
@@ -65,23 +79,25 @@ export function RunRow({ automation, run, facts, autoOpen = false }: { automatio
     }
     head.scrollIntoView?.({ block: "nearest" });
   }, [autoOpen]);
-  const line = runLine(t, run);
+  const line = runLine(t, run) ?? outcomeWord(t, run);
   return <li data-automation-run={run.number} data-run-state={run.state}
-    className={cn(HISTORY_INSET, "border-b border-rule last:border-b-0 transition-colors",
-      open ? "bg-row-picked/40" : "hover:bg-row-pointed")}>
-    <div ref={headRef} className="relative grid grid-cols-[3.25rem_minmax(0,1fr)_auto_auto] items-baseline gap-x-3 py-2.5 text-sm narrow:grid-cols-[auto_minmax(0,1fr)_auto] narrow:gap-x-2 narrow:gap-y-0.5">
-      <span className="tabular-nums text-muted narrow:col-start-1 narrow:row-start-1 narrow:text-xs">{formatClock(run.at)}</span>
-      <span className={cn("min-w-0 [overflow-wrap:anywhere] narrow:col-span-full narrow:row-start-2", run.state === "skipped" && "text-muted")}>
-        <button type="button" data-automation-run-open aria-expanded={open} onClick={() => setOpen(!open)}
-          className={cn("block w-full text-start", ROW_COVER)}>
-          {line ?? t("runs.noLine")}</button>
-        <RunTasks run={run} />
-        {run.phase && run.phase !== "stopping" && <StopRun automation={automation} run={run} />}
+    className={cn(LIST_ROW, "transition-colors hover:bg-row-pointed")}>
+    <div ref={headRef} className="relative grid grid-cols-[--spacing(4)_minmax(0,1fr)_auto_auto] items-center gap-x-2 py-2 text-sm">
+      <RunMark run={run} />
+      <button type="button" data-automation-run-open aria-expanded={open} onClick={() => setOpen(!open)}
+        className={cn("block min-w-0 text-start", ROW_COVER, "after:rounded-lg")}>
+        <span dir="auto" className={cn("block", open ? "wrap-anywhere" : "truncate", run.state === "skipped" && "text-muted")}>{line}</span>
+      </button>
+      <span className="flex flex-none items-center gap-1.5 text-xs text-muted tabular-nums">
+        {run.kind === "trial" && <Tag data-automation-trial>{t("origin.trial")}</Tag>}
+        {formatClock(run.at)}
       </span>
-      <span className={cn("justify-self-end whitespace-nowrap text-xs narrow:col-start-2 narrow:row-start-1", runOutcomeTone(run))}>{outcomeWord(t, run)}
-        {run.kind === "trial" && <span data-automation-trial className="ms-1 text-muted">{t("origin.trial")}</span>}</span>
-      <span aria-hidden="true" className="self-center narrow:col-start-3 narrow:row-start-1"><DisclosureChevron open={open} /></span>
+      <span aria-hidden="true"><DisclosureChevron open={open} /></span>
     </div>
+    {(run.tasks.length > 0 || (run.phase && run.phase !== "stopping")) && <div className="pb-2 pl-6">
+      <RunTasks run={run} />
+      {run.phase && run.phase !== "stopping" && <StopRun automation={automation} run={run} />}
+    </div>}
     <DisclosureBody open={open} release><RunOpened automation={automation} run={run} facts={facts} /></DisclosureBody>
   </li>;
 }
@@ -90,7 +106,7 @@ export function RunRow({ automation, run, facts, autoOpen = false }: { automatio
 function StopRun({ automation, run }: { automation: string; run: Run }) {
   const { t } = useTranslation("automations");
   const stop = useRunStop();
-  return <Button variant="outline" data-automation-run-stop disabled={stop.isPending} className="relative z-1 mt-1.5 h-7 narrow:h-9"
+  return <Button variant="outline" data-automation-run-stop disabled={stop.isPending} className="relative z-1 mt-1 h-8 narrow:h-9"
     onClick={() => stop.mutate({ automation, run })}>{t("runs.stop")}</Button>;
 }
 
@@ -102,7 +118,7 @@ function StopRun({ automation, run }: { automation: string; run: Run }) {
 function RunOpened({ automation, run, facts }: { automation: string; run: Run; facts: Facts }) {
   const { t } = useTranslation("automations");
   const detail = useRunDetail(automation, run);
-  return <div data-automation-run-detail className="mb-2.5 rounded-md border border-line bg-well/40 p-3 text-sm narrow:mb-3">
+  return <div data-automation-run-detail className="pt-1 pb-3 pl-6 text-sm">
     {detail.error ? <ReadFailure what={t("runs.detailFailed")} error={detail.error} retry={() => detail.refetch()} />
       : !detail.data ? <PendingRegion pending shape="rows" />
       : <RunFacts run={detail.data} facts={facts} />}

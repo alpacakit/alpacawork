@@ -1,11 +1,11 @@
 # alpacawork desktop
 
-The alpacawork desktop app is an Electron app that opens the alpacawork web UI in a dedicated window. It connects to an alpacawork server on your PC or on another PC. This guide is for developers who have this repository checked out. Use it to run the app from source, run its unit tests, try the first-run screen without changing your own alpacawork, or build and open packages. Packages built from this repository are not distributed yet. They are for testing only.
+The alpacawork desktop app is an Electron app that opens the alpacawork web UI in a dedicated window. It connects to an alpacawork server on your PC or on another PC. This guide is for developers who have this repository checked out. Use it to run the app from source, run its unit tests, try the first-run screen without changing your own alpacawork, or build and open packages. Packages you build yourself or download from a workflow run are for testing only.
 
 ## Supported platforms
 
 - Supported targets: Linux x64 and Apple silicon Mac (macOS arm64).
-- Unsupported targets: Windows x64, Intel Macs (macOS x64), and Linux arm64 are not supported. Windows has packaging configuration only.
+- Unsupported targets: Windows x64, Intel Macs (macOS x64), and Linux arm64 are not supported. GitHub builds a Windows x64 installer and attaches it to releases like the other packages, but opening it on a real Windows PC is not verified.
 
 ## Prerequisites
 
@@ -159,33 +159,27 @@ Local packaging produces a `.deb` package and has been verified on Ubuntu 24.04 
    `pnpm --filter @alpacawork/desktop package` also builds the shared workspace packages and `@alpacawork/desktop`.
 3. Find the built package at `apps/desktop/dist-packages/alpacawork-<version>-linux-amd64.deb` (relative to the repository root), where `<version>` is the `version` field in `apps/desktop/package.json`.
 
-### Build on GitHub (Linux x64 and Apple silicon Mac)
+### Build on GitHub (Linux x64, Apple silicon Mac and Windows x64)
 
-The **Build desktop packages** workflow ([`.github/workflows/desktop-build.yml`](../../.github/workflows/desktop-build.yml)) builds both the Linux x64 `.deb` package and the Apple silicon Mac `.zip` package.
+The **Build desktop packages** workflow ([`.github/workflows/desktop-build.yml`](../../.github/workflows/desktop-build.yml)) builds the Linux x64 `.deb` package, the Apple silicon Mac `.zip` package and the Windows x64 `.exe` installer. It runs in three cases:
 
-You need write access to `alpacakit/alpacawork` to run the workflow. The workflow does not run on pull requests from forks. Without write access, ask a maintainer to run the build.
+- **On a release**: the **Release** workflow builds the packages from the version's tag before it publishes anything. It attaches them to the GitHub Release when `version` in `apps/desktop/package.json` is the release's version.
+- **On a pull request** that changes the version (the root `package.json`) or how the app is packaged. The workflow file lists the paths.
+- **By hand**, on any branch. You need write access to `alpacakit/alpacawork`; without it, ask a maintainer to run the build.
 
-#### From a pull request
-
-Use these steps for a pull request opened from a branch in `alpacakit/alpacawork`:
-
-1. Before adding the label, resolve any merge conflicts between the pull request and `main`. GitHub will not start the workflow while a pull request has merge conflicts.
-2. Add the `build-desktop` label to the pull request. Pushing new commits does not rebuild the packages; to rebuild after pushing new commits, remove the `build-desktop` label and add `build-desktop` again.
-3. Wait for the **Build desktop packages** run to pass on the pull request's **Checks** tab or the repository's **Actions** tab.
-4. Open the completed run and download the artifact zip file from **Artifacts** (`<version>` is the `version` field in `apps/desktop/package.json`):
-   - `alpacawork-desktop-linux-x64.zip` contains `alpacawork-<version>-linux-amd64.deb`.
-   - `alpacawork-desktop-mac-arm64.zip` contains `alpacawork-<version>-mac-arm64.zip`.
-
-#### Without a pull request
-
-To build packages for a branch without opening a pull request:
+To build by hand and download the packages:
 
 1. Start the workflow with the GitHub CLI (or trigger **Build desktop packages** from the repository's **Actions** tab):
    ```sh
    gh workflow run desktop-build.yml --ref <branch>
    ```
 2. Wait for the **Build desktop packages** run to finish on the **Actions** tab (or check status with `gh run list --workflow desktop-build.yml` and `gh run watch <run-id>`).
-3. Open the completed run on the **Actions** tab and download `alpacawork-desktop-linux-x64.zip` or `alpacawork-desktop-mac-arm64.zip` from **Artifacts**.
+3. Open the completed run on the **Actions** tab and download the zip file you need from **Artifacts** within 7 days (`<version>` is the `version` field in `apps/desktop/package.json`):
+   - `alpacawork-desktop-linux-x64.zip` contains `alpacawork-<version>-linux-amd64.deb`.
+   - `alpacawork-desktop-mac-arm64.zip` contains `alpacawork-<version>-mac-arm64.zip`.
+   - `alpacawork-desktop-win-x64.zip` contains `alpacawork-<version>-win-x64.exe`.
+
+   Each also contains the update files (`latest*.yml`, and `.blockmap` on Mac and Windows) that an installed app uses to update.
 
 ## Open a built package
 

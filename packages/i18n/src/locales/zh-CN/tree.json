@@ -58,7 +58,7 @@
     "finished": "已完成",
     "held": "已搁置",
     "running": "进行中",
-    "started": "负责人已开始工作",
+    "started": "“{{title}}”已开始处理",
     "todo": "未开始",
     "turn": "待验收",
     "turnNone": "没有待验收的任务",
@@ -126,7 +126,8 @@
         "short": "?"
       }
     },
-    "running": "运行中",
+    "requesting": "委派中",
+    "running": "进行中",
     "runningRuns_one": "{{count}} 个智能体运行中（含子任务）",
     "runningRuns_other": "{{count}} 个智能体运行中（含子任务）",
     "tip": {

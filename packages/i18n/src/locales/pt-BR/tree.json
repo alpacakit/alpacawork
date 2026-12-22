@@ -58,7 +58,7 @@
     "finished": "Concluídas",
     "held": "Adiadas",
     "running": "Em andamento",
-    "started": "O agente começou a trabalhar",
+    "started": "O trabalho em “{{title}}” começou",
     "todo": "Não iniciadas",
     "turn": "Aguardando revisão",
     "turnNone": "Nenhuma tarefa aguardando revisão",
@@ -138,7 +138,8 @@
         "short": "?"
       }
     },
-    "running": "Em execução",
+    "requesting": "Solicitando",
+    "running": "Em andamento",
     "runningRuns_one": "{{count}} agente em execução (incluindo as tarefas abaixo)",
     "runningRuns_many": "{{count}} agentes em execução (incluindo as tarefas abaixo)",
     "runningRuns_other": "{{count}} agentes em execução (incluindo as tarefas abaixo)",

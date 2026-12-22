@@ -7,7 +7,9 @@ import {
   type ChangeHistoryKind, type HistoryDetail, type HistoryEntry, type HistoryGit, type HistoryList, type HistoryListInput,
   type ModelRuleKey, type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryValue,
 } from '@alpacawork/contract';
-import { bundleVersionSummaries, readBundleAutomation, restoreBundleAutomation } from '../automations/bundle-store.js';
+import {
+  bundleLimits, configAccess, bundleVersionSummaries, bundleWhen, readBundleAutomation, restoreBundleAutomation, type SavedVersion,
+} from '../automations/bundle-store.js';
 import { appendRestoredChecks, checkRestoreCatalog } from './check-catalog.js';
 import { checkFieldsAt, checkOwner, checkSnapshotsAt, registeredCheck, type CheckFields, type CheckSnapshot, type Scope } from './check-catalog-state.js';
 import {
@@ -97,18 +99,6 @@ function checkFieldsChanges(before: CheckFields | null, after: CheckFields | nul
   return changes;
 }
 
-function scheduleText(config: unknown): string | null {
-  if (!config || typeof config !== 'object') return null;
-  const on = (config as { on?: unknown }).on;
-  if (on && typeof on === 'object') {
-    const event = (on as { event?: unknown }).event;
-    const where = (on as { where?: unknown }).where;
-    if (event === 'schedule' && where && typeof where === 'object' && typeof (where as { cron?: unknown }).cron === 'string')
-      return (where as { cron: string }).cron;
-  }
-  return on === undefined ? null : JSON.stringify(on);
-}
-
 type AutomationVersionSummary = ReturnType<typeof bundleVersionSummaries>[number];
 
 function automationVersionLabels(db: DatabaseSync, uuid: string) {
@@ -126,55 +116,40 @@ function automationVersionChange(label: 'savedVersion' | 'liveVersion',
   };
 }
 
-function automationVersionText(db: DatabaseSync, uuid: string, digest: string) {
-  const row = db.prepare(`SELECT v.config,v.docs,b.files FROM automation_versions v
-    JOIN automation_bundles b ON b.digest=v.digest WHERE v.automation_id=? AND v.digest=?`).get(uuid, digest);
-  if (!row) return { schedule: null, condition: null, limits: null, code: null };
-  let config: unknown = null, docs: unknown = null, files: unknown = [];
-  try { config = JSON.parse(String(row.config)); } catch { config = null; }
-  try { docs = JSON.parse(String(row.docs)); } catch { docs = null; }
-  try { files = JSON.parse(String(row.files)); } catch { files = []; }
-  const condition = docs && typeof docs === 'object'
-    ? (docs as { condition?: { summary?: unknown } | null }).condition
-    : null;
-  const conditionSummary = condition && typeof condition === 'object' && typeof condition.summary === 'string'
-    ? condition.summary : null;
-  const limits = config && typeof config === 'object' && 'limits' in config
-    ? JSON.stringify((config as { limits?: unknown }).limits ?? null) : null;
-  const code = Array.isArray(files)
-    ? files.map(file => {
-      const entry = file as { path?: unknown; source?: unknown };
-      return `// ${typeof entry.path === 'string' ? entry.path : ''}\n${typeof entry.source === 'string' ? entry.source : ''}`;
-    }).join('\n')
-    : null;
-  return { schedule: scheduleText(config), condition: conditionSummary, limits, code };
+/**
+ * What a saved version's code declares, one value per history field. Structured values are JSON that the screen words.
+ * It reads only these, since a version saved under an earlier contract can lack what running one needs.
+ */
+function automationVersionValues(db: DatabaseSync, uuid: string, digest: string) {
+  const row = db.prepare(`SELECT v.config,v.docs ->> '$.condition.summary' AS condition,b.files FROM automation_versions v
+    JOIN automation_bundles b USING(digest) WHERE v.automation_id=? AND v.digest=?`).get(uuid, digest);
+  if (!row) throw new Error(`Automation version is missing: ${digest}`);
+  const config = JSON.parse(String(row.config)) as SavedVersion['config'];
+  const ai = Object.values(config.uses?.ai ?? {}), { coordinator, destinations } = configAccess(config);
+  return {
+    trigger: JSON.stringify({ when: bundleWhen(config, null), timezone: config.timezone }),
+    condition: row.condition === null ? null : String(row.condition),
+    limits: JSON.stringify(bundleLimits(config)),
+    ai: ai.length ? JSON.stringify(ai) : null,
+    destinations: destinations.length ? destinations.join('\n') : null,
+    coordinator: coordinator ? 'true' : null,
+    code: String(row.files),
+  } satisfies Partial<Record<HistoryValue['label'], string | null>>;
 }
 
 function automationChanges(db: DatabaseSync, uuid: string, versions: ReturnType<typeof automationVersionLabels>,
   beforeState: AutomationStateVersion | null, afterState: AutomationStateVersion | null, includeLive: boolean): HistoryValue[] {
   const effective = (state: AutomationStateVersion | null) => state && !state.deleted ? state : null;
   const before = effective(beforeState), after = effective(afterState);
-  const describe = (state: AutomationStateVersion | null) => {
-    if (!state) return null;
-    const text = automationVersionText(db, uuid, state.latest);
-    return {
-      name: state.name,
-      schedule: text.schedule,
-      condition: text.condition,
-      limits: text.limits,
-      code: text.code,
-    };
-  };
-  const beforeInfo = describe(before), afterInfo = describe(after);
+  const beforeValues = before && automationVersionValues(db, uuid, before.latest);
+  const afterValues = after && automationVersionValues(db, uuid, after.latest);
   const changes: HistoryValue[] = [];
   const push = (label: HistoryValue['label'], oldValue: string | null, newValue: string | null) => {
     if (oldValue !== newValue) changes.push({ label, before: oldValue, after: newValue });
   };
-  push('name', beforeInfo?.name ?? null, afterInfo?.name ?? null);
-  push('schedule', beforeInfo?.schedule ?? null, afterInfo?.schedule ?? null);
-  push('condition', beforeInfo?.condition ?? null, afterInfo?.condition ?? null);
-  push('limits', beforeInfo?.limits ?? null, afterInfo?.limits ?? null);
-  push('code', beforeInfo?.code ?? null, afterInfo?.code ?? null);
+  push('name', before?.name ?? null, after?.name ?? null);
+  for (const label of ['trigger', 'condition', 'limits', 'ai', 'destinations', 'coordinator', 'code'] as const)
+    push(label, beforeValues?.[label] ?? null, afterValues?.[label] ?? null);
   const saved = automationVersionChange('savedVersion', versions(before?.latest), versions(after?.latest));
   if (saved) changes.push(saved);
   if (includeLive) {

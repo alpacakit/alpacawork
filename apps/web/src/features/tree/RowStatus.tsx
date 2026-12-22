@@ -2,6 +2,9 @@ import { totalTokenCounters } from "@alpacawork/contract";
 import { OrderTipBody, useOrderWord, useWaitedWord } from "@/features/reader/StartOrder";
 import { tokenText } from "@/domain/tokens";
 import { useViewStore } from "@/state/view-store";
+import { isSentTo } from "@/domain/handed-over";
+import { useConversation } from "@/features/coordinator/coordinator";
+import { openMessages } from "@/features/coordinator/handed-home";
 import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
@@ -72,15 +75,20 @@ export function useRowStatus(task: Task) {
   const { status, warning } = task.rowFacts;
   const order = useOrderWord(task);
   const work = representedWork(task);
+  // Until the message sent to it has been dealt with, a row with no agent yet is asked for, not waiting in line.
+  const requested = useConversation(state => (work === "queued" || status?.kind === "queued") && isSentTo(task, openMessages(state.conversation)));
+  const queued = requested ? t("status.requesting") : t("status.queued");
+  // Alone and with nobody on it, as when it has just been answered: its past work says nothing of now.
+  if (work === "queued" && !task.homeRow?.summary.total) return { kind: "queued", word: queued } as const;
   if (!saysRuns(task) || work || status?.kind === "running") {
     const empty = work ?? "running";
-    return { kind: "work", empty, word: t(`status.${empty}`) } as const;
+    return { kind: "work", empty, word: empty === "queued" ? queued : t("status.running") } as const;
   }
   // Prerequisites replace a queue or an empty status, never work, a warning or a stop time.
   if (order && (!status || status.kind === "queued")) return { kind: "order", word: order.shown, items: order.items } as const;
   if (!status || !saysStatus(task, status.kind)) return null;
   if (status.kind === "since") return { kind: "since", at: status.at, word: null } as const;
-  return { kind: status.kind, word: status.kind === "unclear" ? warningWord(warning, t) : t("status.queued") } as const;
+  return { kind: status.kind, word: status.kind === "unclear" ? warningWord(warning, t) : queued } as const;
 }
 
 export function StatusTime({ task }: { task: Task }) {

@@ -146,7 +146,7 @@ test("the bar and tab use the project's name from the index", async () => {
   view.rerender(<TestWorkspace data={named(long)}><Title /><ProjectMenu /></TestWorkspace>);
   expect(await bar().findByRole("button", { name: long })).toBeTruthy();
   await waitFor(() => expect(document.title).toContain(long));
-  expect(screen.getByRole("heading", { level: 1 }).title).toBe(long);
+  expect(bar().getByRole("button", { name: long }).dataset.inboxTip).toContain(long);
 });
 
 function mountSearch(query = '') {

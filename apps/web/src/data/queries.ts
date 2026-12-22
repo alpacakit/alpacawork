@@ -391,14 +391,14 @@ export function useListPlace(): ListPlace {
   const project = useViewStore((state) => state.project);
   return useFrameSelector((data) => listPlace(searching, project, data?.info ?? null));
 }
-type HomeList = { rows: WorkspaceInfo["home"]; counts: WorkspaceInfo["counts"]["home"][string] };
+export type HomeList = { rows: WorkspaceInfo["home"]; counts: WorkspaceInfo["counts"]["home"][string] };
 const NO_HOME_COUNTS: HomeList["counts"] = { doing: 0, error: 0, review: 0, awaited: 0, held: 0, todo: 0 };
 const homeLists = new WeakMap<WorkspaceInfo, Map<string | null, HomeList>>();
 /**
  * The home list as the server projects it (index-feed's homeRows), in view: its rows, in the order the index has them,
  * of every project or of the project Task in view and the projects nested in it (`withinProject`), and each section's
- * count for that scope. The screen derives no row, section or count. Kept with the info: a listed row comes with its
- * Task's row, and a Task never leaves its project.
+ * count for that scope. The screen derives no row, section or count, except for a task being handed over
+ * (domain/handed-over). Kept with the info: a listed row comes with its Task's row, and a Task never leaves its project.
  */
 const lastHomeLists = new Map<string | null, HomeList>();
 export function useHomeList(): HomeList {

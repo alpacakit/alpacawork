@@ -1,9 +1,14 @@
 import { exclusionText } from "@/domain/model-exclusion";
 import { modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema } from "@alpacawork/contract";
 import type { ChangeHistoryKind, HistoryEntry, HistoryGit, HistoryRestorePlan, HistoryValue, ModelRuleKey } from "@alpacawork/contract";
+import { automationBundleSchema } from "@alpacawork/contract/automation-program";
+import { i18n } from "@alpacawork/i18n";
 import type { TFunction } from "i18next";
+import { z } from "zod";
 import type { IconName } from "@/components/ui/icon";
 import { formatCalendarDate, formatClock } from "@/domain/time";
+import { factsSchema } from "@/features/automations/shape";
+import { limitItems, whenNotes, whenText } from "@/features/automations/words";
 import { buildFilesPatch, type FilesPatchSummary } from "@/features/reader/diff/text-diff";
 import { localDayKey } from "./place";
 
@@ -91,72 +96,42 @@ export function formatDayHeading(dayKey: string, sampleAtMs: number, language: s
   return dateText;
 }
 
-function formatMinutes(t: TFunction<"changes">, minutes: number): string {
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  if (!hours) return t("automations:duration.minutes", { count: rest });
-  return rest
-    ? t("automations:duration.hoursMinutes", { hours, minutes: rest })
-    : t("automations:duration.hours", { count: hours });
-}
-
 export function formatVersionNumber(version: string, t: TFunction<"changes">): string {
   return /^\d+$/.test(version) ? t("automations:code.versionNumber", { number: version }) : version;
 }
 
-/** Formats serialized `config.limits` JSON into the same localized wording used by Automations, or null when empty. */
-function resolveLimitsValue(raw: string, t: TFunction<"changes">): string | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return raw;
-  }
-  if (parsed === null) return null;
-  if (typeof parsed !== "object" || Array.isArray(parsed)) return raw;
-  const entries = Object.entries(parsed as Record<string, unknown>);
-  if (entries.length === 0) return null;
+const triggerSchema = z.object({
+  // A signal has nothing to narrow it by.
+  when: factsSchema.shape.when.extend({ where: factsSchema.shape.when.shape.where.nullable().transform((where) => where ?? {}) }),
+  timezone: z.string(),
+});
+const aiListSchema = z.array(factsSchema.shape.ai.element.pick({ agent: true, model: true, effort: true }));
 
-  const parts: string[] = [];
-  for (const [key, value] of entries) {
-    if (value === undefined || value === null) continue;
-    if (key === "perDay" && typeof value === "number") {
-      parts.push(`${t("automations:limits.label.perDay")}: ${t("automations:limits.perDay", { count: value })}`);
-    } else if (key === "aiCallsPerDay" && typeof value === "number") {
-      parts.push(`${t("automations:limits.label.aiCallsPerDay")}: ${t("automations:limits.perDay", { count: value })}`);
-    } else if (key === "tasksPerRun" && typeof value === "number") {
-      parts.push(
-        `${t("automations:limits.label.tasksPerRun")}: ${
-          value > 0
-            ? t("automations:limits.tasksPerRun", { count: value })
-            : t("automations:limits.tasksPerRunZero")
-        }`,
-      );
-    } else if (key === "timeoutMinutes" && typeof value === "number") {
-      parts.push(`${t("automations:limits.label.timeout")}: ${formatMinutes(t, value)}`);
-    } else if (key === "waitForPrevious" && typeof value === "boolean") {
-      parts.push(
-        `${t("automations:limits.label.overlap")}: ${
-          value ? t("automations:limits.waitsForPrevious") : t("automations:limits.noWaitForPrevious")
-        }`,
-      );
-    } else if (key === "cooldownMinutes" && typeof value === "number") {
-      parts.push(
-        `${t("automations:limits.label.cooldown")}: ${
-          value > 0
-            ? t("automations:limits.cooldown", { span: formatMinutes(t, value) })
-            : formatMinutes(t, 0)
-        }`,
-      );
-    } else if (key === "until" && typeof value === "string" && value) {
-      parts.push(`${t("automations:limits.label.until")}: ${t("automations:limits.until", { date: value })}`);
-    } else if (key === "timezone" && typeof value === "string" && value) {
-      parts.push(`${t("automations:limits.label.timezone")}: ${value}`);
-    } else {
-      parts.push(`${key}: ${typeof value === "object" ? JSON.stringify(value) : String(value)}`);
-    }
+/** An agent with its settings: the model and effort read as they are, others keep their name, and unset ones are left out. */
+function agentText(agent: string, values?: Record<string, string | number | boolean | null>): string {
+  const settings = Object.entries(values ?? {})
+    .filter(([, selected]) => selected !== null)
+    .map(([key, selected]) => (key === "model" || key === "effort" ? String(selected) : `${key}=${selected}`));
+  return [agent, ...settings].join(" · ");
+}
+
+/** Words the settings an automation's code declares, one per line. An AI keeps its agent, so swapping only that shows. */
+function automationValue(label: "trigger" | "limits" | "ai" | "coordinator", raw: string, language: string): string {
+  const t = i18n.getFixedT(language, "automations");
+  if (label === "coordinator") return t("band.coordinatorNote");
+  const value: unknown = JSON.parse(raw);
+  if (label === "trigger") {
+    const trigger = triggerSchema.safeParse(value);
+    return trigger.success
+      ? [whenText(t, trigger.data.when, trigger.data.timezone), ...whenNotes(t, trigger.data.when)].join("\n") : raw;
   }
-  return parts.length > 0 ? parts.join(t("join")) : raw;
+  if (label === "limits") {
+    const limits = factsSchema.shape.limits.safeParse(value);
+    return limits.success
+      ? limitItems(t, { limits: limits.data }).map((item) => `${item.label}: ${item.value}`).join("\n") : raw;
+  }
+  const ai = aiListSchema.safeParse(value);
+  return ai.success ? ai.data.map(({ agent, model, effort }) => agentText(agent, { model, effort })).join("\n") : raw;
 }
 
 function modelSettingsValue(
@@ -174,13 +149,6 @@ function modelSettingsValue(
   const lines: string[] = [];
   const add = (name: string, entries: string[]) => {
     if (entries.length) lines.push(name, ...entries.map((entry) => `  ${entry}`));
-  };
-  // The model and effort read as they are; other settings keep their name, and unset ones are left out.
-  const agentText = (agent: string, values?: Record<string, string | number | boolean | null>) => {
-    const settings = Object.entries(values ?? {})
-      .filter(([, selected]) => selected !== null)
-      .map(([key, selected]) => (key === "model" || key === "effort" ? String(selected) : `${key}=${selected}`));
-    return [agent, ...settings].join(" · ");
   };
 
   if (label === "modelTrial") {
@@ -232,8 +200,8 @@ export function resolveDiffValue(
   if (change.label === "modelState" && (value === "normal" || value === "temporary" || value === "trial")) {
     return t(`panels:models.${value}`);
   }
-  if (change.label === "limits") {
-    return resolveLimitsValue(value, t);
+  if (change.label === "trigger" || change.label === "limits" || change.label === "ai" || change.label === "coordinator") {
+    return automationValue(change.label, value, language);
   }
   if (change.label === "savedVersion" || change.label === "liveVersion") {
     const versionText = formatVersionNumber(value, t);
@@ -273,35 +241,12 @@ export function displayGitRef(entry: Pick<HistoryEntry, "target">, git: Pick<His
   return candidate;
 }
 
-const FILE_HEADER = /^\/\/ ([A-Za-z0-9_./-]+\.[A-Za-z0-9]+)$/;
+const codeFiles = (value: string | null) =>
+  new Map(value === null ? [] : automationBundleSchema.parse(JSON.parse(value)).map(({ path, source }) => [path, source]));
 
-function parseCodeFiles(text: string | null): Map<string, string> {
-  const files = new Map<string, string>();
-  if (text === null || text === "") return files;
-  const lines = text.split("\n");
-  if (!FILE_HEADER.test(lines[0] ?? "")) {
-    files.set("main.ts", text);
-    return files;
-  }
-  let currentPath: string | null = null;
-  let buffer: string[] = [];
-  for (const line of lines) {
-    const match = FILE_HEADER.exec(line);
-    if (match) {
-      if (currentPath !== null) files.set(currentPath, buffer.join("\n"));
-      currentPath = match[1]!;
-      buffer = [];
-    } else if (currentPath !== null) {
-      buffer.push(line);
-    }
-  }
-  if (currentPath !== null) files.set(currentPath, buffer.join("\n"));
-  return files;
-}
-
-/** Builds a git-style unified patch for `DiffBlock` from serialized automation code strings. */
+/** Builds a git-style unified patch for `DiffBlock` from the files of two automation versions. */
 export function buildCodeDiff(before: string | null, after: string | null): FilesPatchSummary {
-  return buildFilesPatch(parseCodeFiles(before), parseCodeFiles(after));
+  return buildFilesPatch(codeFiles(before), codeFiles(after));
 }
 
 export type RestoreItemEffect = "remove" | "clear-policy" | "recreate" | "update";

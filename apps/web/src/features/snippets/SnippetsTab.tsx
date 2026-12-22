@@ -28,7 +28,7 @@ import { useHoldReload } from '@/features/update/reload-holds';
 import { useSettingsDraft, useSettingsLeave } from '@/features/panels/settings-leave';
 import { notify } from '@/lib/notify';
 import { cn } from '@/lib/utils';
-import { NewMark, SNIPPET_COLUMNS, SnippetFace, useSnippetExample } from './SnippetFace';
+import { SNIPPET_COLUMNS, SnippetFace, useSnippetExample } from './SnippetFace';
 
 type Words = { key: string; text: string; category: string };
 /** `before` is the snippet as it was read (null: a new one), `opened` what its page began with. */
@@ -107,9 +107,8 @@ function Rows({ children }: { children: ReactNode }) {
 function SnippetRow({ snippet, open, shown }: { snippet: Snippet; open: () => void; shown: (id: string) => void }) {
   return <li className="col-span-full grid grid-cols-subgrid">
     <SettingLinkRow data-snippet={snippet.id} onClick={open} end={snippet.auto && <AiAddedMark />}
-      className="relative col-span-full grid grid-cols-subgrid focus:bg-hover">
-      <NewMark snippet={snippet} className="-left-1" shown={shown} />
-      <SnippetFace snippet={snippet} />
+      className="col-span-full grid grid-cols-subgrid focus:bg-hover">
+      <SnippetFace snippet={snippet} shown={shown} />
     </SettingLinkRow>
   </li>;
 }
