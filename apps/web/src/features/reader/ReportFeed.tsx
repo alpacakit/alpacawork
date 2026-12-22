@@ -1709,8 +1709,9 @@ const RECORD_HEAD = "grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] con
  * What a History row is, then who it was between (history-rows' rowName): the one it came from on the left, the one it
  * went to on the right, as short tags and the arrow. Shared by every History row head (records and WorkRow alike).
  * What it is comes first, right after the time, so rows can be read down by kind. A screen reader hears it as words.
- * All of it, the trailing status too (`after`, such as WorkRow's WorkingSince), stands on one line: where that is
- * too short, only the agents' names are ellipsized (PartyTag).
+ * The head is one line: where that is too short for the kind and the parties, only the agents' names are ellipsized
+ * (PartyTag). Trailing status (`after`, such as WorkRow's WorkingSince) goes to the line below only where it does not
+ * fit beside them whole.
  */
 function RowName({ name, kindWord, pair = false, toward = null, times = 1, urgent = false, taken = false, className = "", after }: {
   name: HistoryRow["name"];
@@ -1725,7 +1726,7 @@ function RowName({ name, kindWord, pair = false, toward = null, times = 1, urgen
   /** Its result was taken as it is (useTakenAsIs). */
   taken?: boolean;
   className?: string;
-  /** Trailing inline status (such as WorkRow's live WorkingSince), kept whole at the end of the line. */
+  /** Trailing inline status (such as WorkRow's live WorkingSince), on the line below where it does not fit. */
   after?: ReactNode;
 }) {
   const { reader: t } = useFeedWords(), names = useContext(AgentNames);
@@ -1734,9 +1735,9 @@ function RowName({ name, kindWord, pair = false, toward = null, times = 1, urgen
     : t("reportFeed.row.between", { from: words(name.ends[0]), to: words(name.ends[1]) });
   // The line itself keeps the 1px its tags stand out above and below its words (their py-px). A phone's tags
   // stand on the line with none.
-  return <span data-row-name className={`col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-3.5 py-px narrow:gap-x-2.5 narrow:py-0 text-xs text-soft ${className}`}>
+  return <span data-row-name className={`col-start-2 row-start-1 flex min-w-0 flex-wrap items-baseline gap-x-3.5 gap-y-0.5 py-px narrow:gap-x-2.5 narrow:py-0 text-xs text-soft ${className}`}>
     <span data-row-said className="sr-only">{said}</span>
-    <span className="flex min-w-0 items-baseline gap-x-1 whitespace-nowrap narrow:gap-x-0.5">
+    <span className="flex min-w-0 max-w-full items-baseline gap-x-1 whitespace-nowrap narrow:gap-x-0.5">
       <span data-row-kind className={`flex-none ${urgent ? "font-semibold text-turn" : ""}`}>{kindWord}</span>
       {times > 1 && <span data-row-times className="flex-none tabular-nums">{t("reportFeed.row.times", { n: times })}</span>}
       {/* Taken as it is, it says so in the verdict's own word and colour, beside what it is: one word, not who pressed it,
@@ -1749,7 +1750,7 @@ function RowName({ name, kindWord, pair = false, toward = null, times = 1, urgen
         {toward && <TowardTag end={toward} />}
       </span>
     </span>
-    {after && <span className="flex-none">{after}</span>}
+    {after}
   </span>;
 }
 
@@ -1793,17 +1794,17 @@ function PartyTag({ end, pair }: { end: NameEnd; /** It is one of the two ends a
 }
 
 /**
- * Who a row went to, where its line leads to no row: an arrow and that party's mark, in its colour, and its word where
- * the feed is not tight. It is lighter than a tag (no weight, no agent) and never narrows: the sender's agent before it
- * is cut first, as at any line's end.
+ * Who a row went to, where its line leads to no row: an arrow, that party's mark in its colour, and its word. It is
+ * lighter than a tag (no weight, no agent) and never narrows: the sender's agent before it is cut first. A tight feed
+ * leaves it out, as it does the agents of a row naming two ends; the row's words for a screen reader still name it.
  */
 function TowardTag({ end }: { end: NameEnd }) {
   const { reader: t } = useFeedWords();
   const word = t(`reportFeed.row.tag.${end.party}`);
-  return <span aria-hidden data-row-toward={end.party} title={word} className="party-tag inline-flex flex-none items-baseline gap-1 whitespace-nowrap text-muted narrow:gap-0.5">
+  return <span aria-hidden data-row-toward={end.party} title={word} className="party-tag inline-flex flex-none items-baseline gap-1 whitespace-nowrap text-muted narrow:gap-0.5 group-data-feed-tight/feed:hidden">
     <TextMark><Icon name="arrowRight" className="size-3.5 narrow:size-3" /></TextMark>
     <PartyMark party={end.party} />
-    <span className="group-data-feed-tight/feed:hidden">{word}</span>
+    <span>{word}</span>
   </span>;
 }
 

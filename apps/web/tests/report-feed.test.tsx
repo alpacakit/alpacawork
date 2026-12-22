@@ -1642,9 +1642,10 @@ test("a row's head says who sent it and on which model, in the same place closed
   expect(report.querySelector("[data-row-ground]")).toBeNull();
   expect(head(report).className).not.toMatch(/hover:bg-(row-)?hover|peer\/head|-mx-/);
   expect(report.querySelector("[data-record] [data-rail-time] [data-timeline-mark]")?.getAttribute("class")).toContain("z-1");
-  // The head is one line of one size of text at every width: it never wraps, and who said it is never set smaller than
-  // its time and kind.
-  for (const part of report.querySelectorAll("[data-row-name], [data-row-ends], [data-row-end], [data-row-agent]")) expect(part.className).not.toMatch(/text-micro|flex-wrap/);
+  // The head is one line of one size of text at every width: who it is between never wraps (only the line's trailing
+  // status may), and who said it is never set smaller than its time and kind.
+  for (const part of report.querySelectorAll("[data-row-name], [data-row-ends], [data-row-end], [data-row-agent]")) expect(part.className).not.toMatch(/text-micro/);
+  for (const part of report.querySelectorAll("[data-row-ends], [data-row-end], [data-row-agent]")) expect(part.className).not.toMatch(/flex-wrap/);
   // Opening exposes the copy action without changing the sender information.
   expect(within(report).queryByRole("button", { name: "Copy" })).toBeNull();
   fireEvent.click(head(report));
