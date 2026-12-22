@@ -261,11 +261,9 @@ function Section({ title, children, ...data }: { title: ReactNode; children: Rea
 }
 
 const BAND_BUTTON = "narrow:min-h-11";
-// A band's last row. It sticks to the reader's foot, clear of a phone's input, while a long diff above it is read;
-// the reader's end gap is taken back so nothing scrolls past below it.
-const BAND_ACTIONS = "sticky -bottom-(--foot-gap) z-1 -mx-3 -mt-1 -mb-2 flex flex-wrap items-center gap-2 rounded-b-md bg-question-wait px-3 pt-1 pb-2";
-// The reason's name beside its field, so the band stays low; the field drops below where it would get too narrow.
-const BAND_REASON = "mb-1 max-w-xl flex-row flex-wrap items-center gap-x-2 gap-y-1 [&>input]:min-w-36 [&>input]:flex-1 [&>label]:flex-none";
+// The reason's name beside its field, so the band stays low; the field drops below where it would get too narrow
+// (sooner on a phone, whose field has larger type).
+const BAND_REASON = "mb-1 max-w-xl flex-row flex-wrap items-center gap-x-2 gap-y-1 [&>input]:min-w-36 narrow:[&>input]:min-w-48 [&>input]:flex-1 [&>label]:flex-none";
 
 function BandFrame({ title, action, children, ...data }: {
   title: ReactNode; action?: ReactNode; children: ReactNode; [data: `data-${string}`]: unknown;
@@ -368,7 +366,7 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
         onChange={event => setAlways(event.target.checked)} />
       {t("approval.alwaysSkip")}
     </label>}
-    <div className={BAND_ACTIONS}>
+    <div className="flex flex-wrap items-center gap-2">
       <Button data-automation-band-act className={BAND_BUTTON} disabled={writeDisabled || busy} onClick={enable}>{t("band.switchVersion")}</Button>
       <Button variant="outline" data-automation-discard className={BAND_BUTTON} disabled={writeDisabled || busy}
         onClick={() => { act.reset(); setDiscardReason(""); setDiscarding(true); }}>{t("band.discard")}</Button>
@@ -425,12 +423,11 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
   const [entering, setEntering] = useState(0);
   const enter = useCallback((open: boolean) => setEntering(count => count + (open ? 1 : -1)), []);
   const diffBase = automation.awaitingEnable ? (automation.live?.digest ?? automation.lastEnabledDigest) : null;
-  // Not a box of its own: its buttons stick within the whole band.
-  const enable = <div className={cn("contents", entering > 0 && "narrow:hidden")}>
+  const enable = <div className={entering > 0 ? "narrow:hidden" : undefined}>
     <ChangeReasonField id={`automation-before-reason-${automation.id}`} className={BAND_REASON}
       value={reason} onChange={setReason} disabled={writeDisabled || busy} />
     {block && <p id={`enable-block-${automation.id}`} className="m-0 mb-1 text-sm text-muted">{block}</p>}
-    <div className={BAND_ACTIONS}>
+    <div className="flex flex-wrap items-center gap-2">
       <Button data-automation-band-act className={BAND_BUTTON} disabled={held} aria-describedby={block ? `enable-block-${automation.id}` : undefined}
         onClick={() => { act.mutate({ act: "enable", automation, reason: changeReasonText(reason) }); }}>{t("band.turnOn")}</Button>
     </div>
@@ -559,9 +556,10 @@ function EditApprovalSection({ automation }: { automation: Automation }) {
   const [pending, setPending] = useState<AutomationApprovalSettingInput | null>(null);
   const id = `automation-approval-${automation.id}`;
   return <section data-automation-approval data-edit-approval={automation.editApproval.effective} data-edit-approval-setting={saved}
-    className={cn(SECTION, "flex items-center justify-between gap-3")}>
-    <label htmlFor={id} className="min-w-0 flex-1 text-sm">{t("approval.rowLabel")}</label>
-    <NativeSelect id={id} value={saved} disabled={writeDisabled || busy} className="min-w-0 max-w-3/4 flex-none text-sm narrow:min-h-11"
+    className={cn(SECTION, "flex flex-wrap items-center justify-between gap-x-3 gap-y-1")}>
+    {/* The name doesn't break inside a word, so a value that no longer fits beside it takes its own line. */}
+    <label htmlFor={id} className="flex-1 text-sm wrap-normal">{t("approval.rowLabel")}</label>
+    <NativeSelect id={id} value={saved} disabled={writeDisabled || busy} className="min-w-0 max-w-full flex-none text-sm narrow:min-h-11"
       onChange={event => {
         const next = event.target.value as AutomationApprovalSettingInput;
         if (next === saved) return;
