@@ -32,7 +32,7 @@ import { problemResponse } from "./problem";
 const fixture = (name: string): unknown => JSON.parse(readFileSync(join(import.meta.dirname, "../../../tests/fixtures/contract-examples", name), "utf8"));
 /** The canonical tree, in the fixture's project. */
 const canonical = tree(controlTreeSchema.parse(fixture("tree.json")));
-const request = fixture("request.json") as { input: unknown; receipt: unknown; rejection: unknown };
+const request = fixture("request.json") as { input: unknown; receipt: unknown };
 
 /** A tree with what the server projects of it, as a test gives it (fixtures' `tree`). */
 type Given = NonNullable<Parameters<typeof tree>[0]>;

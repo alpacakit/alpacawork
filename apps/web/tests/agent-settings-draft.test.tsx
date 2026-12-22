@@ -7,7 +7,7 @@ import { i18n, startI18n } from '@alpacawork/i18n';
 import { AgentModelSettings } from '../src/features/panels/AgentModelSettings';
 import { serverAgentsYaml } from '../src/features/panels/server-agent-draft';
 import { changeModel, isNewModel } from '../src/features/panels/agent-model-draft';
-import { defaultAgentSetting } from '@alpacawork/contract/agent-settings';
+import { defaultAgentSetting } from '../../../tests/helpers/agent-settings.ts';
 import { agentOptionsVersion } from '../src/features/panels/agent-options-version';
 import { optionPartText } from '../src/features/panels/agent-options-display';
 import { parseLaunchOptions } from '@alpacawork/contract/launch-options';

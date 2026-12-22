@@ -1,4 +1,4 @@
-import type { UpdateCompletion, UpdateStatus } from "@alpacawork/contract";
+import type { UpdateStatus } from "@alpacawork/contract";
 import { WEB_BUILD_META } from "@alpacawork/contract/control";
 import { startI18n } from "@alpacawork/i18n";
 import { cleanup, render, renderHook, screen } from "@testing-library/react";
@@ -6,8 +6,10 @@ import { afterEach, beforeAll, expect, test } from "vitest";
 import { useUpdateCompletion } from "../src/features/update/update-state";
 import { notify, useToasts } from "../src/lib/notify";
 
+type Completion = NonNullable<Extract<UpdateStatus, { kind: "managed" }>["completion"]>;
+
 const opId = "b68c3dd3-1653-4f2e-826d-e2803d59cf49";
-const status = (completion: UpdateCompletion): UpdateStatus =>
+const status = (completion: Completion): UpdateStatus =>
   ({ kind: "managed", automatic: true, checkOverdue: false, completion, phase: { kind: "available",
     candidateId: "next", version: "0.2.2", requiresNoRuns: false, runs: 0 } });
 
@@ -19,7 +21,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-function openPage(build: string, root: string, completion: UpdateCompletion) {
+function openPage(build: string, root: string, completion: Completion) {
   document.querySelector(`meta[name="${WEB_BUILD_META}"]`)?.remove();
   const page = document.createElement("meta");
   page.name = WEB_BUILD_META;

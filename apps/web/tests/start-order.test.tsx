@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { i18n, startI18n } from '@alpacawork/i18n';
-import type { StartOrderDTO, TaskHistoryDTO } from '@alpacawork/contract';
+import type { TaskHistoryDTO } from '@alpacawork/contract';
 import type { InfiniteData } from '@tanstack/react-query';
 import { indexTasks } from '../src/domain/tasks';
 import { startOrderOf, waitersOf } from '../src/domain/start-order';
@@ -17,7 +17,7 @@ import type { Task } from '../src/data/types';
 beforeAll(() => startI18n());
 afterEach(cleanup);
 const after = (task: string, state = 'doing', finished = false) => ({ task, title: `Read ${task}`, state, finished, lifecycle: 'active' });
-const order = (items = [after('T2')], fields: Partial<StartOrderDTO> = {}): StartOrderDTO => ({ after: items, started: false, waiting: true, ...fields });
+const order = (items = [after('T2')], fields: Partial<NonNullable<Task['startOrder']>> = {}): NonNullable<Task['startOrder']> => ({ after: items, started: false, waiting: true, ...fields });
 function dataOf(startOrder = order()) {
   return screenData(tree({ tasks: [dto({ id: 'T1', state: 'todo' }), dto({ id: 'T2', title: 'Prerequisite' }),
     dto({ id: 'T3', title: 'Other prerequisite' })], startOrder: { T1: startOrder } }));
