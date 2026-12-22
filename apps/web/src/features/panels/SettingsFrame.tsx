@@ -114,12 +114,13 @@ function ModalBar({ title, description, children }: BarProps) {
   </>;
 }
 
-/** A page's head (its name, what it is, then words to ask an agent) is drawn here alone, over its body. */
+/** A page's head (its name, what it is, then words to ask an agent) is drawn here alone, over its body.
+ * The scrolling box fills a pane that clips, so its focus ring is drawn inside it, round its corner. */
 function FaceBody({ children, heading, description, examples, ...props }: BodyProps) {
   const guidance = useSettingsGuidance();
   const hasExamples = Boolean(examples && guidance?.examples.length);
   return <ScrollEdgeBox tabIndex={0} data-slot="settings-body" data-settings-face-scroll {...props}
-    className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 [scrollbar-gutter:stable_both-edges]", props.className)}>
+    className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-ee-pane px-5 [scrollbar-gutter:stable_both-edges] focus-visible:focus-inset", props.className)}>
     <div className={cn(COLUMN.body, "py-6")}>
       {heading && <h2 className={cn("m-0 text-lg font-semibold text-ink", !description && !hasExamples && "mb-6")}>{heading}</h2>}
       {description && <p className={cn("m-0 text-sm text-muted [word-break:auto-phrase]", heading ? "mt-2" : "mt-0", !hasExamples && "mb-6")}>{description}</p>}
