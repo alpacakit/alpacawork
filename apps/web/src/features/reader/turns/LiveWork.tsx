@@ -73,16 +73,16 @@ export function useLiveTurn(turn: TurnWorkProps | null, liveWork: Work | null, r
 }
 export type LiveTurn = ReturnType<typeof useLiveTurn>;
 
-/** Every row of the card has one frame: the same room round it, pressed or still. Its rule above is its list's. */
-export const CARD_ROW = "flex w-full min-w-0 flex-col px-4 py-3 text-left narrow:px-3";
+/** Every row of a framed card shares one horizontal inset (`--card-px`, falling back to `--history-inset`). */
+export const CARD_ROW = "flex w-full min-w-0 flex-col px-[var(--card-px,var(--history-inset))] py-3 text-left";
 /** A row that opens or leads somewhere lights whole as it is pointed at. */
 export const CARD_HOVER = "group/row cursor-pointer hover:bg-(--card-hover)";
-/** Where the keys reach a press: ringed inside its edges. */
-const CARD_RING = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink";
+/** Where the keys reach a press inside a card: ringed inside its edges under both app and inbox column rules. */
+export const CARD_RING = "focus-inset focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink";
 /** A row that is itself the press: it lights whole, and is ringed inside its edges where the keys reach it. */
 export const CARD_PRESS = `${CARD_HOVER} ${CARD_RING}`;
-/** The one-line press under a list of the card that shows the rest of it. */
-export const CARD_DISCLOSURE_ROW = "flex min-h-10 w-full items-center gap-2 px-4 text-left narrow:min-h-11 narrow:px-3";
+/** Full-bleed single-line disclosure row shared by WorkingCard and History card footers. */
+export const CARD_DISCLOSURE_ROW = "flex min-h-10 w-full items-center gap-2 px-[var(--card-px,var(--history-inset))] text-left narrow:min-h-11";
 const CARD_MORE = `${CARD_PRESS} ${CARD_DISCLOSURE_ROW} text-xs text-soft hover:text-ink`;
 const WORDS = "text-row-words";
 

@@ -176,13 +176,9 @@ html[data-page-inbox-chat-held] [data-inbox] {
   padding-inline-end: var(--inbox-limits-stopped-end-pad);
 }
 /* Intrinsic text probes inherit exact heading typography inside the zero-footprint probe wrapper. */
-[data-header-probe="project-full"] {
+[data-header-probe^="project-"] {
   font-size: var(--inbox-fs-lead);
   line-height: var(--inbox-lh-lead);
-  font-weight: var(--inbox-fw-strong);
-  letter-spacing: 0;
-}
-[data-header-probe="project-short"] {
   font-weight: var(--inbox-fw-strong);
   letter-spacing: 0;
 }

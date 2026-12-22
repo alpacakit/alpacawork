@@ -13,7 +13,7 @@ import { keepPressedRow } from "../reading-position";
 import { lightRow } from "../scroll-report";
 import { VerdictSquare } from "../VerdictSquare";
 import { CHECK_MARK, CHECK_TONE, CheckOrigin } from "./Checklist";
-import { CARD_DISCLOSURE_ROW, CARD_PRESS, CardEnd } from "./LiveWork";
+import { CARD_DISCLOSURE_ROW, CARD_PRESS, CARD_RING, CardEnd } from "./LiveWork";
 import { TURN_HEADER_END, TurnHeaderLine } from "./TurnHeaderLine";
 import { TURN_SUMMARY_ROW, TurnRowHead } from "./TurnRowHead";
 import {
@@ -189,7 +189,7 @@ function CheckItemRow({
         data-turn-check-fresh-seq={freshSeq}
         title={t("turns.checklist.turnView.openCheck", { id })}
         onClick={onSelect}
-        className="group/row grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 gap-y-1 rounded-sm px-2 py-2.5 text-left hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
+        className={`group/row grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 gap-y-1 rounded-sm px-2 py-2.5 text-left hover:bg-(--card-hover) ${CARD_RING}`}
       >
         <span className={`flex items-center self-start text-xs ${CHECK_TONE[status]}`}>
           <CapCentred className="min-h-lh">
@@ -254,7 +254,7 @@ function TurnEntryRow({
 
 function TurnSectionHead({ label, entries }: { label: string; entries: readonly TurnCheckEntry[] }) {
   return (
-    <div data-turn-check-section className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-1.5 pt-2 pb-0.5 text-xs font-semibold text-soft">
+    <div data-turn-check-section className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-2 pt-2 pb-0.5 text-xs font-semibold text-soft">
       <span className="min-w-0">{label}</span>
       <TurnCounts counts={countStatus(entries)} compact="list" />
     </div>
@@ -312,7 +312,7 @@ export function TurnCheckList({
           data-turn-check-more
           aria-expanded={expanded}
           onClick={toggle}
-          className="flex min-h-8 w-full items-center justify-between gap-2 rounded-sm px-1.5 py-1 text-left text-xs text-soft hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11"
+          className={`flex min-h-8 w-full items-center justify-between gap-2 rounded-sm px-2 py-1 text-left text-xs text-soft hover:text-ink narrow:min-h-11 ${CARD_RING}`}
         >
           <span>
             {expanded
@@ -326,8 +326,8 @@ export function TurnCheckList({
   );
 }
 
-const FOOTER_PRESS = "hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink";
-const CARD_CHECK_INSET = "px-2.5 pb-2 narrow:px-1.5";
+/** Aligns check-item icons with the card's horizontal text inset (`--card-px`) by absorbing `CheckItemRow`'s `px-2`. */
+const CARD_CHECK_INSET = "px-[calc(var(--card-px,var(--history-inset))-0.5rem)] pb-2";
 
 function TurnHeader({
   open,
@@ -367,7 +367,7 @@ function TurnHeader({
     compact={footerRow ? undefined : "viewport"}
     showCounts={showCounts}
   />;
-  const baseClass = footerRow ? "history-footer-head" : `${CARD_DISCLOSURE_ROW} py-2`;
+  const baseClass = `${CARD_DISCLOSURE_ROW} frame-row py-2`;
   if (!onToggle) {
     return (
       <div
@@ -386,7 +386,7 @@ function TurnHeader({
       data-turn-check-for={turnKey ?? undefined}
       aria-expanded={open}
       onClick={onToggle}
-      className={`${baseClass} ${footerRow ? FOOTER_PRESS : CARD_PRESS}`}
+      className={`${baseClass} ${CARD_PRESS} active:bg-press`}
     >
       {content}
     </button>
@@ -518,7 +518,7 @@ function TurnCheckDisclosure({
   );
   return (
     <>
-      {footerRow ? <div className="history-footer-band">{header}</div> : header}
+      {header}
       {!empty && beforeBody}
       {!empty && <DisclosureBody open={open}>{children}</DisclosureBody>}
     </>
@@ -587,7 +587,7 @@ export function ReviewDoneTurnChecks({ checks, onSelectItem, inTray = false }: {
   const empty = checks.total === 0;
   const allOk = !empty && checks.ng.length === 0 && checks.unchecked.length === 0;
   return (
-    <div data-review-turn-checks data-turn-check-all-ok={allOk || undefined} className={inTray ? undefined : "border-t border-rule"}>
+    <div data-review-turn-checks data-turn-check-all-ok={allOk || undefined} className={inTray ? "row-stack" : "row-stack border-t border-rule"}>
       <TurnCheckDisclosure
         checks={checks}
         {...fold}
@@ -601,7 +601,7 @@ export function ReviewDoneTurnChecks({ checks, onSelectItem, inTray = false }: {
         done={allOk}
         dataToggle="review"
       >
-        <div className="-mx-1.5 pb-1.5">
+        <div className={CARD_CHECK_INSET}>
           <TurnCheckList checks={checks} cap={narrow ? 3 : 6} onSelectItem={onSelectItem} />
         </div>
       </TurnCheckDisclosure>
@@ -615,7 +615,7 @@ export function QuestionTurnChecks({ checks, onSelectItem, inTray = false }: { c
   const { t } = useTurnWords();
   const fold = useTurnCheckFold(false);
   return (
-    <div data-question-turn-checks className={inTray ? undefined : "border-t border-rule"}>
+    <div data-question-turn-checks className={inTray ? "row-stack" : "row-stack border-t border-rule"}>
       <TurnCheckDisclosure
         checks={checks}
         {...fold}
@@ -625,7 +625,7 @@ export function QuestionTurnChecks({ checks, onSelectItem, inTray = false }: { c
         quietTitle
         dataToggle="question"
       >
-        <div className="-mx-1.5 pb-1.5">
+        <div className={CARD_CHECK_INSET}>
           <TurnCheckList checks={checks} cap={narrow ? 4 : 6} onSelectItem={onSelectItem} />
         </div>
       </TurnCheckDisclosure>
@@ -653,11 +653,9 @@ export function PastTurnCheckFooter({
   const { t } = useTurnWords();
   const fold = useTurnCheckFold(false);
   return (
-    <div data-turn-check-footer className={inTray ? undefined : "border-t border-rule"}>
-      {/* The header's hover ground bleeds 4px past the row's words; the bleed is this wrapper's, since the header's own
-          width is its container's, so its ⌄ ends where every History row's ⌄ does. Inside a result row (`embedded`),
-          the heading uses the quiet footer weight to match embedded TurnWork; on a resultless turn (`!embedded`), it
-          keeps semibold ink to match the standalone WorkRow header above it. */}
+    <div data-turn-check-footer className={inTray ? "row-stack" : "row-stack border-t border-rule"}>
+      {/* Inside a result row (`embedded`), the heading uses the quiet footer weight to match embedded TurnWork;
+          on a resultless turn (`!embedded`), it keeps semibold ink to match the standalone WorkRow header above it. */}
       <TurnCheckDisclosure
         checks={checks}
         {...fold}
@@ -670,11 +668,11 @@ export function PastTurnCheckFooter({
         dataToggle="past"
       >
         {inTray ? (
-          <div className="-mx-1.5 pb-1.5">
+          <div className={CARD_CHECK_INSET}>
             <TurnCheckList checks={checks} cap={6} onSelectItem={onSelectItem} />
           </div>
         ) : (
-          <div className="pt-1 pb-2">
+          <div className="px-[var(--card-px,var(--history-inset))] pt-1 pb-2">
             <div className="rounded-md bg-well px-1.5 py-1">
               <TurnCheckList checks={checks} cap={6} onSelectItem={onSelectItem} />
             </div>
@@ -904,9 +902,9 @@ function useHeldCount() {
 
 /** The line while the checklist is read, opened: a pale block where the count will stand. */
 export function HeldCheckFold({ inTray = false }: { inTray?: boolean }) {
-  return inTray
-    ? <div data-turn-check-held className="history-footer-band"><p className="history-footer-head m-0"><HeldWords words={useHeldCount()} shown /></p></div>
-    : <div data-turn-check-held className="mt-3"><p className="m-0 flex min-h-8 w-full items-center text-xs narrow:min-h-11"><HeldWords words={useHeldCount()} shown /></p></div>;
+  return <div data-turn-check-held className={inTray ? undefined : "border-t border-rule"}>
+    <p className={`${CARD_DISCLOSURE_ROW} m-0 py-2 text-xs`}><HeldWords words={useHeldCount()} shown /></p>
+  </div>;
 }
 
 /** The count's room beside the figures while the checklist is read: unseen, so the line breaks where it will. */

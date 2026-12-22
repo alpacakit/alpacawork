@@ -987,6 +987,14 @@ html[data-inbox-page] [data-inbox-title-tip] {
 :root[data-input="keyboard"] [data-inbox] :is(li[data-row], [data-inbox-scan-row]) [data-inbox-line-open]:focus-visible {
   outline: none;
 }
+/* History record heads: the header band owns the inset focus ring rather than its first-line toggle button. */
+:root[data-input="keyboard"] [data-inbox="columns"] [data-record-head]:has(> button[data-record-toggle]:focus-visible) {
+  outline: var(--inbox-ring) solid var(--inbox-accent);
+  outline-offset: calc(-1 * var(--inbox-ring));
+}
+:root[data-input="keyboard"] [data-inbox="columns"] [data-record-head] > button[data-record-toggle]:focus-visible {
+  outline: none;
+}
 /* Writing surfaces: the outer frame owns the focus ring rather than its inner button or contenteditable box,
    so the ring never collides with neighbouring controls inside the frame. */
 :root[data-input="keyboard"] [data-inbox] :is([data-coordinator-capsule], [data-composer-frame]):has(:is([data-coordinator-write], [data-one-input]):focus-visible) {

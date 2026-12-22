@@ -312,7 +312,7 @@ describe("ChangeHistoryFace screen behavior", () => {
         },
         {
           entry: sampleEntries[1]!,
-          changes: [{ label: "schedule", before: "0 9 * * *", after: "0 10 * * *" }],
+          changes: [{ label: "trigger", before: JSON.stringify({ when: { event: "schedule", where: { cron: "0 9 * * *" }, textKey: "trigger.schedule", filter: null }, timezone: "UTC" }), after: JSON.stringify({ when: { event: "schedule", where: { cron: "0 10 * * *" }, textKey: "trigger.schedule", filter: null }, timezone: "UTC" }) }],
           status: "changed-later",
           selected: false,
           expected: 104,
@@ -514,7 +514,7 @@ describe("ChangeHistoryFace screen behavior", () => {
         },
         {
           entry: { ...sampleEntries[1]!, minor: false },
-          changes: [{ label: "schedule", before: "0 9 * * *", after: "0 10 * * *" }],
+          changes: [{ label: "trigger", before: JSON.stringify({ when: { event: "schedule", where: { cron: "0 9 * * *" }, textKey: "trigger.schedule", filter: null }, timezone: "UTC" }), after: JSON.stringify({ when: { event: "schedule", where: { cron: "0 10 * * *" }, textKey: "trigger.schedule", filter: null }, timezone: "UTC" }) }],
           status: "ready",
           selected: true,
           expected: 104,
@@ -826,8 +826,8 @@ describe("ChangeHistoryFace screen behavior", () => {
           entry: sampleEntries[1]!,
           changes: [
             { label: "savedVersion", before: "2", after: "1" },
-            { label: "limits", before: JSON.stringify({ perDay: 2 }), after: JSON.stringify({ perDay: 1 }) },
-            { label: "code", before: "// main.ts\nconst hour = 10;\n", after: "// main.ts\nconst hour = 9;\n" },
+            { label: "limits", before: JSON.stringify({ perDay: 2, aiCallsPerDay: 20, tasksPerRun: 0, timeoutMinutes: 10, waitForPrevious: true, cooldownMinutes: 0, until: null, timezone: "UTC" }), after: JSON.stringify({ perDay: 1, aiCallsPerDay: 20, tasksPerRun: 0, timeoutMinutes: 10, waitForPrevious: true, cooldownMinutes: 0, until: null, timezone: "UTC" }) },
+            { label: "code", before: JSON.stringify([{ path: "main.ts", source: "const hour = 10;\n" }]), after: JSON.stringify([{ path: "main.ts", source: "const hour = 9;\n" }]) },
           ],
           status: "ready",
           selected: true,

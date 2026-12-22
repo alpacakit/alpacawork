@@ -21,8 +21,13 @@ const ATOMIC_DIFF_FIELDS = new Set<HistoryValue["label"]>([
   "modelState",
   "modelExpiry",
   "modelReturnVersion",
-  "schedule",
+  "trigger",
+  "ai",
+  "destinations",
 ]);
+
+/** Settings read from an automation's code. One can be rewritten there without changing what it means. */
+const CODE_SETTINGS = new Set<HistoryValue["label"]>(["trigger", "limits", "ai"]);
 
 export function FieldDiffList({
   changes,
@@ -44,6 +49,8 @@ export function FieldDiffList({
       }
       const before = resolveDiffValue(change, "before", t, i18n.language);
       const after = resolveDiffValue(change, "after", t, i18n.language);
+      // The code diff below still shows such a rewrite.
+      if (before === after && CODE_SETTINGS.has(change.label)) continue;
       const model = buildTextDiff(before, after, {
         atomic: ATOMIC_DIFF_FIELDS.has(change.label),
       });

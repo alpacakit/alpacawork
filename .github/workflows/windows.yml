@@ -1,10 +1,25 @@
 name: Windows host
 
+# Runs the server on a Windows host. A pull request that changes the version (the root package.json) runs it
+# before the merge that starts the release, and so does one that changes the Windows support itself.
+# Run it by hand on a branch for any other change.
+
 on:
+  workflow_dispatch:
   pull_request:
+    paths:
+      - package.json
+      - packages/core/src/platform/**
+      - packages/core/vite.windows.config.ts
+      - scripts/testing/windows/**
+      - .github/workflows/windows.yml
 
 permissions:
   contents: read
+
+concurrency:
+  group: windows-host-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-entries:

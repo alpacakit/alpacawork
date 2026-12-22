@@ -132,7 +132,7 @@ export type LimitItem = { key: string; label: string; value: string };
  * Every limit declared in `config.limits` (plus `config.timezone`), separated into named rows so per-day run limits
  * and AI call limits are immediately distinguishable and no configured setting is silently omitted.
  */
-export function limitItems(t: T, facts: Facts): LimitItem[] {
+export function limitItems(t: T, facts: Pick<Facts, "limits">): LimitItem[] {
   const { limits } = facts;
   const items: LimitItem[] = [
     { key: "perDay", label: t("limits.label.perDay"), value: t("limits.perDay", { count: limits.perDay }) },

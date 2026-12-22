@@ -52,28 +52,25 @@
 [data-report-feed] [data-day]:has(> .day-head) > ol > li:first-child > ol > li.history-row:first-child > article > [data-record] {
   margin-top: 0;
 }
+/* History record header band: hover, press, and keyboard focus follow the header box (matching frame-row corners)
+ * rather than the outer card or the first-line toggle button alone. */
+@media (hover: hover) {
+  [data-record-head]:has(> button[data-record-toggle]:hover) {
+    background: var(--record-head-hover, var(--card-hover));
+  }
+}
+[data-record-head]:has(> button[data-record-toggle]:active) {
+  background: var(--press);
+}
+:root[data-input="keyboard"] [data-record-head]:has(> button[data-record-toggle]:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
 /* Shared footer rows for History turn checks and embedded work details:
  * [data-turn-footer-tray] owns framed-card tray dividers and tray-matched flow surfaces;
- * .history-footer-{band,head,title} own the single-line row rhythm and embedded title style. */
+ * .history-footer-title owns the embedded title style. */
 [data-turn-footer-tray] > :not(:empty) ~ [data-turn-work]:not(:empty) {
   border-top: 1px solid var(--color-rule);
-}
-.history-footer-band {
-  margin-inline: -0.25rem;
-  padding-block: 0.25rem;
-}
-.history-footer-head {
-  @apply text-xs;
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  min-height: 2rem;
-  align-items: center;
-  gap: 0.25rem 0.5rem;
-  border-radius: calc(var(--history-card-radius) - 2px);
-  padding: 0.25rem;
-  text-align: left;
-  @variant narrow { min-height: 2.75rem; }
 }
 .history-footer-title {
   @apply text-xs;
