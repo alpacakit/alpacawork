@@ -386,7 +386,7 @@ function LimitFields() {
           : "settings.server.defaultHint", range)}
         error={issue ? range.max === null ? t("settings.server.problem.minimum", { value: range.min })
           : t("settings.server.problem.range", range) : undefined}>
-        <Input id={id} type="number" inputMode="numeric" aria-invalid={!!issue} className="w-44 max-w-[40vw] text-right tabular-nums"
+        <Input id={id} type="number" inputMode="numeric" aria-invalid={!!issue} className="w-44 text-right tabular-nums @max-[32rem]/setting-list:w-28"
           {...register(`limits.${limitName}`, { valueAsNumber: true })} disabled={unavailable} />
       </SettingRow>;
     })}
