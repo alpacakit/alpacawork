@@ -207,7 +207,9 @@ test.describe('phone report gestures', () => {
       .toEqual(expect.arrayContaining([expect.objectContaining({ task: task.id, kind: 'answered' })]));
     // Policy also exposes legacy inconsistent sample reviews. Read this case's valid review before testing its hold;
     // the automatic next-card assertion above is independent of which sample row the attention order selects.
-    await page.locator(`[data-row="${task.next}"] [data-row-title]`).click();
+    // The task's sheet covers the list, so it is closed before the row is pressed.
+    await reader(page).getByRole('button', { name: 'Close details' }).click();
+    await page.locator(`[data-row="${task.next}"] [data-inbox-line-open]`).click();
     await expect(shown(page)).toHaveText(task.next);
 
     await settleMotion(page, reader(page));
