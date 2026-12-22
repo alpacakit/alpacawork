@@ -6,6 +6,7 @@ import { commandRoute } from '@alpacawork/contract/command-path';
 import { api } from '@/data/resources';
 import { useWorkspaceInfo } from '@/data/queries';
 import { Button } from '@/components/ui/button';
+import { DisclosureChevron } from '@/components/ui/disclosure';
 import { Icon } from '@/components/ui/icon';
 import { Message } from '@/components/ui/message';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -50,12 +51,13 @@ function Trail({ rows, agents, className }: { rows: StackRowDraft[]; agents: Age
 }
 
 /** One of the parts folded under a row's order. Its heading says what of it differs from the usual. */
-export function Fold({ title, note, children, ...details }: ComponentProps<'details'> & { title: string; note?: string }) {
-  return <details {...details} className="group/fold min-w-0 border-t border-line">
+export function Fold({ title, note, children, onToggle, ...details }: ComponentProps<'details'> & { title: string; note?: string }) {
+  const [opened, setOpened] = useState(!!details.open);
+  return <details {...details} className="min-w-0 border-t border-line" onToggle={event => { setOpened(event.currentTarget.open); onToggle?.(event); }}>
     <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 text-base [&::-webkit-details-marker]:hidden">
       <span className="flex-none">{title}</span>
       <span className="min-w-0 flex-1 truncate text-end text-sm text-muted">{note}</span>
-      <Icon name="down" className="size-3 flex-none text-muted transition-transform duration-(--motion-base) group-open/fold:rotate-180" />
+      <DisclosureChevron open={opened} />
     </summary>
     <div className="grid min-w-0 gap-3 pt-1 pb-4">{children}</div>
   </details>;
