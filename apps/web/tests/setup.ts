@@ -1,5 +1,9 @@
 import { stylesheet } from "./stylesheet";
 import { vi } from "vitest";
+import { configure } from "@testing-library/react";
+
+// The light over the words of what is being done now is a copy of them that nobody reads (components/ui/passing-light.tsx).
+configure({ defaultIgnore: "script, style, [data-passing-light] *" });
 
 // jsdom lays nothing out, so no words are ever measured as cut. A History row's clamped words are taken as cut (the row
 // opens, as a long one does) unless a test says which fit: `globalThis.wordsFit = box => ...`, set before the row is drawn.
