@@ -183,6 +183,14 @@ test("history, two limit rings, and progressive overflow stay on a single deskto
   await expect(header.locator('[data-face="analysis"]')).toHaveCount(0);
   expect(Math.abs((await inboxRightInset()) - baseInboxInset)).toBeLessThanOrEqual(0.5);
 
+  // The empty part of the row beside the project name names nothing.
+  expect(await header.evaluate(head => {
+    const name = head.querySelector("[data-project-trigger]")!.getBoundingClientRect();
+    const actions = head.querySelector("[data-inbox-header-actions]")!.getBoundingClientRect();
+    const beside = document.elementFromPoint((name.right + actions.left) / 2, (name.top + name.bottom) / 2);
+    return head.contains(beside) && beside!.closest("[title], [data-inbox-tip]") === null;
+  })).toBe(true);
+
   // Keyboard focus survives width transitions that remove `⋯` (300 -> 380) and promote a focused overflow item inline.
   await overflowTrigger.click();
   const overflowMenu = page.locator("[data-header-overflow-menu]");

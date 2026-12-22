@@ -126,11 +126,7 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef, display }
     : elsewhere ? `${fullName} · ${t("projects.elsewhereUnread")}`
       : activeProject || resolved.label !== name ? fullName : undefined;
   return <>
-    <h1
-      data-project-heading
-      className={cn("relative min-w-0", className)}
-      title={name || undefined}
-    >
+    <h1 data-project-heading className={cn("relative min-w-0", className)}>
       <button
         ref={trigger}
         type="button"

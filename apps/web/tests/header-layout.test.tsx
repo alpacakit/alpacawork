@@ -138,6 +138,21 @@ test("narrower desktop columns fold primary views first, then history, to preser
   expect(col240Hist.projectLabel).toBe("AC");
 });
 
+test("< > takes the room a project name leaves when only its mark shows, and stays as the column widens", () => {
+  // "All projects" is whole or its mark: once `< >` fits beside the mark it never folds again
+  const all = Array.from({ length: 281 }, (_, step) => desktop(224 + step, { hasHistory: true, project: ALL_PROJECTS_JA }));
+  const first = all.findIndex((layout) => layout.showHistoryInline);
+  expect(first).toBeGreaterThan(0);
+  expect(all.slice(first).every((layout) => layout.showHistoryInline)).toBe(true);
+  expect(all[first]!.projectStage).toBe(3);
+  expect(all[first]!.limitsRingCount).toBe(2);
+
+  // 300px column (content 284px): a project too narrow for its name shows its mark either way, so `< >` stands inline
+  const col300 = desktop(284, { hasHistory: true, project: NO_ALIAS_PROJECT });
+  expect(col300.projectStage).toBe(3);
+  expect(col300.showHistoryInline).toBe(true);
+});
+
 test("narrow desktop columns drop to mark-only rather than truncating a project name into a cryptic stub", () => {
   const col240NoAlias = desktop(224, { project: NO_ALIAS_PROJECT });
   expect(col240NoAlias.projectStage).toBe(3);

@@ -266,12 +266,15 @@ function chooseDesktopMode(input: HeaderLayoutInput, spec: HeaderSpec): HeaderMo
 
   if (!hasHistory) return "fold-views";
 
-  // Once the views are folded, `< >` stands inline only beside a name that reads well: the alias, or the name whole
-  // (a long one, `CUT_NAME_ROOM` of it).
-  const nameNeed = project.shortWidth !== undefined || project.kind === "all" ? minTextRoom
-    : Math.min(project.fullWidth, CUT_NAME_ROOM);
-  const foldViewsRemaining = width - actionsTotalWidth("fold-views", "desktop", true, offline, limits, spec);
-  return foldViewsRemaining >= overhead + nameNeed ? "fold-views" : "fold-all";
+  // Once the views are folded, `< >` gives way only to a project's name. Beside a name it needs the alias, or the name
+  // whole (a long one, `CUT_NAME_ROOM` of it). "All projects" is never cut and its mark says as much, so it yields to
+  // `< >`; and where a project shows only its mark even without `< >`, no name is lost.
+  const room = width - actionsTotalWidth("fold-views", "desktop", true, offline, limits, spec);
+  const roomWithoutHistory = width - actionsTotalWidth("fold-all", "desktop", true, offline, limits, spec);
+  const nameYields = project.kind === "all" || projectDisplayIn(roomWithoutHistory - overhead, project).stage === 3;
+  const nameNeed = project.shortWidth !== undefined ? minTextRoom : Math.min(project.fullWidth, CUT_NAME_ROOM);
+  const need = nameYields ? projectMarkOnlyWidth(spec) : overhead + nameNeed;
+  return room >= need ? "fold-views" : "fold-all";
 }
 
 function projectDisplayIn(textRoom: number, project: HeaderProjectMetric) {
