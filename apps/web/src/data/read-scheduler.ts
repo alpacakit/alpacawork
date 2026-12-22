@@ -1,9 +1,10 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
+import { create } from 'zustand';
 import { deliverableReference } from '@alpacawork/contract/report-media';
 import { markdownMedia } from '@/domain/markdown';
 import { taskAutomationRunsAhead } from '@/features/automations/home-data';
 import { cachedFrameMedia, unansweredFrameReads, type ParsedDeliverableRef } from '@/features/reader/deliverable-data';
-import { measureMedia } from '@/features/reader/media-size';
+import { measureMedia, mediaMeasured } from '@/features/reader/media-size';
 import { taskDeliverablesOptions } from './deliverables';
 import { historyWindow, type HistoryData, type HistoryWindow } from './history-window';
 import { readIndex, readQuery } from './read-model';
@@ -15,6 +16,12 @@ import { useConnection } from './connection';
 const OPENING_TURNS_PREFETCH_MAX = 8;
 // The deliverable frames of the report that stands open, as many as its first screens hold.
 const OPENING_FRAMES_PREFETCH_MAX = 4;
+
+// How long the opened Task's text, once here, waits for the frames in it: past this, the frames come after it.
+const FRAMES_WAIT_MS = 300;
+
+/** The opened Task whose newest report has frames still on their way: drawn now, they would move what is under them. */
+export const useFramesAwaited = create<{ task: string | null }>(() => ({ task: null }));
 
 type ReadScheduler = {
   /** The person is about to open this Task (a pointer rests on its row): start what opening it reads. */
@@ -41,8 +48,19 @@ function openingFrames({ events }: HistoryWindow) {
  * reader's Queries join these reads, so opening a Task pointed at asks for nothing twice.
  */
 export function startReadScheduler(client: QueryClient): () => void {
-  type Opening = { root: string; id: string; pending: Set<QueryKey> };
+  type Opening = {
+    root: string; id: string; pending: Set<QueryKey>;
+    /** Whether the frames its text holds have their size, or are no longer waited for. */
+    framed: boolean; giveUp?: ReturnType<typeof setTimeout>;
+  };
+  const begin = (root: string, id: string, history: boolean): Opening => ({ root, id, pending: new Set(), framed: !history });
   let shown: Opening | null = null, pointed: Opening | null = null;
+  const sayAwaited = () => useFramesAwaited.setState({ task: shown && !shown.framed ? shown.id : null });
+  const framed = (opening: Opening) => {
+    clearTimeout(opening.giveUp);
+    opening.framed = true;
+    sayAwaited();
+  };
   const read = (opening: Opening, key: QueryKey) => {
     const held = readQuery(client, key);
     opening.pending.add(key);
@@ -68,7 +86,15 @@ export function startReadScheduler(client: QueryClient): () => void {
     const from = { root: opening.root, queryClient: client };
     for (let step = 0; step < 2 && wanted(opening); step++)
       await Promise.all(unansweredFrameReads(ref, from).map(options => follow(opening, options)));
-    if (wanted(opening)) cachedFrameMedia(ref, from).forEach(measureMedia);
+    if (wanted(opening)) await Promise.all(cachedFrameMedia(ref, from).map(measureMedia));
+  };
+  /** Its text is here: nothing is waited for when its frames are too, and only so long when they are not. */
+  const awaitFrames = (opening: Opening) => {
+    const window = historyWindow(readQuery(client, resources.history(opening.root, opening.id).queryKey)?.state.data as HistoryData | undefined);
+    if (opening.framed || !window) return;
+    const from = { root: opening.root, queryClient: client };
+    opening.framed = openingFrames(window).every(ref => !unansweredFrameReads(ref, from).length && cachedFrameMedia(ref, from).every(mediaMeasured));
+    if (!opening.framed) opening.giveUp ??= setTimeout(framed, FRAMES_WAIT_MS, opening);
   };
   const followView = (opening: Opening) => {
     const { root, id } = opening;
@@ -83,11 +109,10 @@ export function startReadScheduler(client: QueryClient): () => void {
    */
   const followHistory = (opening: Opening) => {
     const { root, id } = opening;
-    if (!wanted(opening)) return;
     const query = readQuery(client, resources.history(root, id).queryKey);
-    if (!query || query.state.status === 'error') return;
-    const window = historyWindow(query.state.data as HistoryData | undefined);
-    if (!window) return;
+    const window = query?.state.status === 'error' ? undefined : historyWindow(query?.state.data as HistoryData | undefined);
+    if (!wanted(opening) || !window) return framed(opening);
+    if (shown === opening) awaitFrames(opening);
     if (window.checklist !== undefined)
       followVersion<{ of: string }>(opening, turnResources.checklist(root, id, window.checklist), held => held.of, window.checklist);
     const top = Object.entries(window.turns ?? {})
@@ -96,7 +121,7 @@ export function startReadScheduler(client: QueryClient): () => void {
       .slice(0, OPENING_TURNS_PREFETCH_MAX);
     for (const [turnKey, head] of top)
       followVersion<{ work?: { version?: string } | null }>(opening, turnResources.work(root, id, turnKey), held => held.work?.version ?? '', head.version);
-    for (const frame of openingFrames(window)) void followFrame(opening, frame);
+    void Promise.all(openingFrames(window).map(frame => followFrame(opening, frame))).then(() => framed(opening), () => framed(opening));
   };
   const start = (opening: Opening, history: boolean) => {
     const { root, id } = opening;
@@ -104,9 +129,10 @@ export function startReadScheduler(client: QueryClient): () => void {
     void read(opening, resources.taskFiles(root, id).queryKey).catch(() => {});
     const runs = taskAutomationRunsAhead(client, root, id, readIndex(client)!.automationsVersion);
     if (runs) void follow(opening, runs);
-    if (history) void read(opening, resources.history(root, id).queryKey).then(() => followHistory(opening), () => {});
+    if (history) void read(opening, resources.history(root, id).queryKey).then(() => followHistory(opening), () => framed(opening));
   };
   const leave = (opening: Opening | null) => {
+    clearTimeout(opening?.giveUp);
     // A mounted reader owns any read it joined; its observers release it when they unmount.
     for (const key of opening?.pending ?? []) {
       const query = readQuery(client, key);
@@ -117,13 +143,14 @@ export function startReadScheduler(client: QueryClient): () => void {
     const left = [shown, pointed];
     shown = pointed = null;
     left.forEach(leave);
+    sayAwaited();
   };
   schedulers.set(client, {
     ahead(id, history) {
       const root = readIndex(client)?.root;
       if (!root || pointed?.id === id && pointed.root === root || useConnection.getState().offline) return;
       const left = pointed;
-      pointed = { root, id, pending: new Set() };
+      pointed = begin(root, id, history);
       leave(left);
       start(pointed, history);
     },
@@ -136,9 +163,11 @@ export function startReadScheduler(client: QueryClient): () => void {
       const root = readIndex(client)?.root;
       if (!root) return;
       const left = shown;
-      shown = [shown, pointed].find(opening => opening?.id === id && opening.root === root) ?? { root, id, pending: new Set() };
+      shown = [shown, pointed].find(opening => opening?.id === id && opening.root === root) ?? begin(root, id, history);
       if (shown === pointed) pointed = null;
       if (left !== shown) leave(left);
+      awaitFrames(shown);
+      sayAwaited();
       start(shown, history);
     },
     closed: close,
