@@ -30,7 +30,7 @@ export function StackCard({ title, lead, action, children, ...section }: Compone
     <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 pt-4 pb-3 narrow:px-3">
       <div className="min-w-0">
         <h3 id={heading} className="text-base font-semibold">{title}</h3>
-        {lead && <p className="mt-1 text-sm text-pretty text-muted [word-break:auto-phrase]">{lead}</p>}
+        {lead && <p className="mt-type-close text-sm text-pretty text-muted [word-break:auto-phrase]">{lead}</p>}
       </div>
       {action}
     </div>

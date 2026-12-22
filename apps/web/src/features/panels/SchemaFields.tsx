@@ -79,10 +79,10 @@ export function SchemaFields({ fields, own, views, inheritedFrom, inherited, onC
           <div className="row-press flex items-center gap-1">
             <button type="button" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : id)}
               className="flex min-h-control-sm min-w-0 flex-1 cursor-pointer touch-manipulation items-center gap-2 self-stretch rounded-sm py-1 pr-1 text-left text-base narrow:min-h-11">
-              {/* The kind goes under the name on a phone, and wherever the two do not fit side by side, so the name is whole. */}
-              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 narrow:flex-col narrow:items-start">
-                <span className="min-w-0 max-w-full flex-auto [overflow-wrap:anywhere] narrow:flex-none">{view ? shownField(view).title : id}</span>
-                <span className="flex max-w-full flex-none items-center gap-2 text-xs text-soft">
+              {/* The kind goes beside the name where the list has room for two columns, else under it, the same on every row. */}
+              <span className="flex min-w-0 flex-1 flex-col items-start @min-[32rem]/setting-list:flex-row @min-[32rem]/setting-list:items-center @min-[32rem]/setting-list:gap-x-2">
+                <span className="min-w-0 max-w-full [overflow-wrap:anywhere] @min-[32rem]/setting-list:flex-auto">{view ? shownField(view).title : id}</span>
+                <span className="mt-type-close flex max-w-full flex-none items-center gap-2 text-sm text-muted [word-break:auto-phrase] @min-[32rem]/setting-list:mt-0">
                   <span className="min-w-0">{view && <KindLabel view={view} />}</span>
                   {system && <span className="flex-none" title={t("fields.system")} aria-label={t("fields.system")} data-system-field><Icon name="lock" className="size-3.5" /></span>}
                 </span>

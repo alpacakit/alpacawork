@@ -114,12 +114,12 @@ function AgentSettingsCard({ agent, onChange, onRemove, issues, nextId, environm
   const off = disabled ? 'text-soft' : undefined;
   return <section ref={section} aria-labelledby={`${id}-heading`} data-agent-name={agent.name} className="min-w-0">
     {/* Its note stands under the name, past the logo. */}
-    <SettingOpenRow note={<div className="ps-6 empty:hidden"><AgentNoticeLine agent={agent} /></div>}
+    <SettingOpenRow note={<div className="mt-type-close ps-6 text-sm empty:hidden"><AgentNoticeLine agent={agent} /></div>}
       control={<Switch id={`${id}-enabled`} checked={agent.enabled !== false} onCheckedChange={enabled => onChange({ ...agent, enabled })}
         aria-label={t('agentSettings.useAgent', { name: agent.name })} />}
       toggle={{ open: expanded, onToggle: () => setExpanded(value => !value), controls: `${id}-body`,
         label: t(expanded ? 'agentSettings.collapse' : 'agentSettings.expand', { name: agent.name }) }}>
-      <h3 id={`${id}-heading`} className="flex items-center gap-2 text-base font-normal [overflow-wrap:anywhere]">
+      <h3 id={`${id}-heading`} className="flex min-h-lh items-center gap-2 text-base font-normal [overflow-wrap:anywhere]">
         <AgentMark name={agent.name} kind={adapter ?? undefined} roomy /><span className={cn('cap-box', off)}>{agent.name}</span></h3>
       {adapter && adapter !== agent.name && <span className={cn('whitespace-nowrap text-sm', off ?? 'text-muted')}>{t('agentSettings.kind', { adapter })}</span>}
       {custom && <Tag>{t('agentModels.custom')}</Tag>}

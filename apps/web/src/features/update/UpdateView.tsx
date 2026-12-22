@@ -215,7 +215,7 @@ function ServerUpdateSettings({ nested = false }: { nested?: boolean }) {
       {targets === null ? <SettingPlaceholder className="mt-2"><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder> : <SettingList as="ul" className="mt-2">
         {items.map(item => <li key={item.key} data-update-target={item.key}>
           <SettingRow id={`update-target-${item.key}`} group label={<span className="[word-break:auto-phrase]">{item.title}</span>}
-            hint={item.name ? <code data-update-skill-name className="font-mono text-xs [overflow-wrap:anywhere]">{item.name}</code> : undefined}>
+            hint={item.name ? <code data-update-skill-name className="font-mono [overflow-wrap:anywhere]">{item.name}</code> : undefined}>
             <span className="text-sm whitespace-nowrap text-muted tabular-nums @min-[32rem]/setting-list:text-end">
               {next ? <>{APP_VERSION}<TextMark className="mx-1"><Icon name="arrowRight" className="size-3" /></TextMark><span className="font-semibold text-ink">{next}</span></> : APP_VERSION}</span>
           </SettingRow>
