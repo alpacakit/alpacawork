@@ -9,7 +9,7 @@ import { RunStore } from '@alpacawork/runs';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { receiverClock } from './helpers/receiver-clock.ts';
-import { AGENTS_TEMPLATE } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { AGENTS_TEMPLATE } from './helpers/agents-template.ts';
 import { initializeControlFixture } from './helpers/control-fixture.ts';
 import { createFixtureRun } from './helpers/run-fixture.ts';
 import { fields, time } from './runs-fixtures.ts';

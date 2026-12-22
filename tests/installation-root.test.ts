@@ -11,7 +11,7 @@ import { createInterface } from 'node:readline';
 import { createHash } from 'node:crypto';
 import { InstallationStore } from '@alpacawork/backend/test-dist/installation/store.js';
 import { initializeInstallation, validateNewWorkspace } from '@alpacawork/backend/test-dist/installation/setup.js';
-import { findWorkspace, inspectWorkspace, selectWorkspace } from '@alpacawork/backend/test-dist/workspace.js';
+import { inspectWorkspace, selectWorkspace } from '@alpacawork/backend/test-dist/workspace.js';
 import { initializeWorkspace } from '@alpacawork/backend/test-dist/control/initialize.js';
 import { createOriginal, copyWorkspace, removeWorkspace, profiles } from '../scripts/dev-fixtures/fixture.ts';
 import { cleanCliEnv } from './helpers/http-cli.ts';
@@ -267,7 +267,7 @@ test('unregistered default, ancestor/default disagreement and nested workspaces 
   const h = fixture(t), outer = h.copy(), inner = h.copy(join(outer, 'nested'));
   h.copy(join(h.home, 'alpacawork'));
   const before = bytes(h.area);
-  assert.throws(() => findWorkspace(inner), /Different workspace candidates/);
+  assert.throws(() => selectWorkspace({ ...h.request, cwd: inner, record: null, intent: 'existing' }), /Different workspace candidates/);
   assert.throws(() => selectWorkspace({ ...h.request, record: null, intent: 'existing' }), /Unregistered workspace/);
   assert.throws(() => selectWorkspace({ ...h.request, cwd: outer, record: null, intent: 'existing' }), /Different workspace candidates/);
   assert.throws(() => selectWorkspace({ ...h.request, record: null, intent: 'initialize' }), /Existing data/);

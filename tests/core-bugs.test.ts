@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
-import { AGENTS_TEMPLATE } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { AGENTS_TEMPLATE } from './helpers/agents-template.ts';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { TaskRepository, taskFolder } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';

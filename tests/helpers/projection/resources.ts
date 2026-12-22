@@ -1,7 +1,8 @@
 /** Exercise real read builders, retaining their caches across publications on the incremental side. */
 import { closedPageScope } from '@alpacawork/contract/control';
 import type { PublishedFrame, RecordsReader, Facet } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
-import { projectedView, ProjectedHistory } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
+import { ProjectedHistory } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
+import { projectedView } from '../projected-view.ts';
 import { ProjectedPages } from '@alpacawork/backend/test-dist/receiver/index-pages.js';
 import { trace, type Resource, type DependencyProbe } from './harness.ts';
 

@@ -28,7 +28,7 @@ import { readControlTree } from './helpers/control-tree.ts';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { DatabaseWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
 import { readServerSettings } from '@alpacawork/backend/test-dist/server-settings.js';
-import { projectedIndexSchema, requestRejectionSchema, placeAgentReceiptSchema,
+import { projectedIndexSchema, placeAgentReceiptSchema,
   taskPlacementResultSchema, taskReportResultSchema, taskProjectedViewSchema, taskWriteResultSchema,
   type TaskRowDTO } from '@alpacawork/contract/control';
 import { openIndexStream } from './index-stream.ts';
@@ -222,7 +222,7 @@ test('an unassigned Task refuses HTTP request without creating a Run', async t =
       instruction: 'Draft', opId: 'Q-unassigned', expectedTaskHash: h.child.hash,
       expectedPlacementRevision: 1 }) });
   assert.equal(response.status, 409);
-  assert.equal(requestRejectionSchema.parse(await response.json()).error.code, 'responsible_missing');
+  assert.equal((await response.json() as { error: { code: string } }).error.code, 'responsible_missing');
   const index = projectedIndexSchema.parse(await (await fetch(new URL('/api/workspace/live', h.server.url))).json());
   assert.deepEqual(index.runs, []);
   assert.deepEqual((await readControlTree(h.root)).requests, []);

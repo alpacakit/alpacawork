@@ -7,6 +7,7 @@ import { controlReplySchema, controlRequestSchema, controlTreeSchema,
   type ControlReplyDTO, type ControlRequestDTO, type ControlTreeDTO } from '@alpacawork/contract/control';
 import type { ControlTask } from '@alpacawork/raw';
 import { RunStore } from '@alpacawork/runs';
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { compareRunIds, hasContinuableSession, type ReadRunRecord } from '@alpacawork/contract/run';
 import { PROBLEM_CODE, hasCode, faultReason, type Problem, type ProblemReason } from '@alpacawork/core';
 import { dependencyStatuses } from '@alpacawork/backend/test-dist/control/dependencies.js';
@@ -19,8 +20,28 @@ import { seatSettings, seatSourceOf } from '@alpacawork/backend/test-dist/contro
 import { tasksSchema } from '@alpacawork/backend/test-dist/control/task-values-store.js';
 import { taskFiles } from '@alpacawork/backend/test-dist/control/task-files.js';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
-import { coordinatorRunsOf, dialoguesOf, markMessages, requestedByUser, saidAt } from '@alpacawork/backend/test-dist/coordinator/messages.js';
+import { dialoguesOf, markMessages, messageCarrier, requestedByUser, saidAt } from '@alpacawork/backend/test-dist/coordinator/messages.js';
 import { controlRuns, projectPlacements, readControlEnvironment } from '@alpacawork/backend/test-dist/control/tree.js';
+
+/**
+ * The Coordinator Run that took each of these screen messages: the profile it ran with and, when its launch chose them,
+ * the model and effort.
+ */
+function coordinatorRunsOf(db: Parameters<typeof saidAt>[0], requestIds: readonly string[]):
+  ControlTreeDTO['historyFacts']['coordinatorRuns'] {
+  if (!requestIds.length) return {};
+  const rows = db.prepare(`SELECT r.id AS message,json_extract(a.record,'$.agent') AS agent,
+      json_extract(a.record,'$.launch.adapter') AS adapter,json_extract(a.record,'$.launch.values') AS launch_values
+    FROM requests r JOIN runs a ON a.id=(${messageCarrier('r.id')})
+    WHERE r.id IN (SELECT value FROM json_each(?)) AND r.conversation_id IS NOT NULL`).all(JSON.stringify([...new Set(requestIds)]));
+  return Object.fromEntries(rows.flatMap(row => {
+    const agent = typeof row.agent === 'string' ? row.agent.trim() : '';
+    if (!agent) return [];
+    const values = typeof row.launch_values === 'string' ? JSON.parse(row.launch_values) : {};
+    const model = launchModelAndEffort({ adapter: typeof row.adapter === 'string' ? row.adapter : agent, values });
+    return [[String(row.message), { agent, ...model }]];
+  }));
+}
 
 type ReadError = { code: string; message: string; path: string; reason?: ProblemReason };
 const runsUnavailable = (error: Problem): ReadError =>

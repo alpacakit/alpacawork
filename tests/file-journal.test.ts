@@ -305,7 +305,8 @@ test('Task file paths reject traversal and read ordinary linked files', () => fi
 
 test('DB Task folder is listed in tree and task get files', () => fixture(async (root, task) => {
   const { taskFiles }=await import('@alpacawork/backend/test-dist/control/task-files.js');
-  const { readControlSource,taskView }=await import('@alpacawork/backend/test-dist/control/task-views.js');
+  const { taskView }=await import('@alpacawork/backend/test-dist/control/task-views.js');
+  const { readControlSource }=await import('./helpers/control-source.ts');
   const { readControlTree } = await import('./helpers/control-tree.ts');
   const { FileWriter }=await import('@alpacawork/backend/test-dist/raw/storage.js');
   const journal=new FileJournal(root),folder=journal.taskLocation(task).folder;

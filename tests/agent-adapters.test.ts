@@ -12,7 +12,8 @@ import { readEnd } from '@alpacawork/backend/test-dist/runs/result-observation.j
 import { agentEnvironment } from '@alpacawork/backend/test-dist/runs/env.js';
 import { MAX_LINE } from '@alpacawork/backend/test-dist/runs/readers/jsonl.js';
 import { RUN_FILES, RUN_RESULT_LIMIT, RUN_TOOL_ID_LIMIT } from '@alpacawork/contract/run';
-import { compileAgentSetting, defaultAgentSetting, prepareAgentLaunch } from '@alpacawork/contract';
+import { compileAgentSetting, prepareAgentLaunch } from '@alpacawork/contract';
+import { defaultAgentSetting } from './helpers/agent-settings.ts';
 import { BUILTIN_ADAPTER_IDS } from '@alpacawork/contract/agent-adapters';
 import { claudeLimit } from '@alpacawork/backend/test-dist/agents/adapters/claude.js';
 import { copilotFailure } from '../apps/agent-cli/test-dist/copilot.js';

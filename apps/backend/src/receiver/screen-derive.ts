@@ -9,7 +9,7 @@
 import { finishRecords, type RecordWork } from './record-work.js';
 import { isDeepStrictEqual } from 'node:util';
 import { controlReplySchema, taskViewRowSchema, type ControlRunDTO, type PlacementDTO, type TaskViewRunDTO, type TaskViewRowDTO } from '@alpacawork/contract/control';
-import { isRunEnded, runUsage, sumUsage, userTurn, PARENT_VISIBLE_EVENTS, eventOf, type Ball } from '@alpacawork/contract';
+import { isRunEnded, runUsage, sumUsage, userTurn, PARENT_VISIBLE_EVENTS, eventOf } from '@alpacawork/contract';
 import { taskRowFields } from '@alpacawork/contract/control';
 import { compareRunIds, hasContinuableSession, isRunMoving, runFailureResolution, type ReadRunRecord } from '@alpacawork/contract/run';
 import { FACETS } from './projection-contract.js';
@@ -197,12 +197,6 @@ export function recordsSource(records: BallRecordsReader): BallSource {
 
 function taskBallFacts(records: RecordsReader, task: TaskId): BallFacts | null {
   return runRecordsAvailable(records) ? ballFactsOf(recordsSource(records), task) : null;
-}
-
-/** A Task's ball at the records' point (null when nobody's move is awaited). */
-export function ballOfTask(records: RecordsReader, task: TaskId): Ball | null {
-  const facts = taskBallFacts(records, task);
-  return facts && ballOf(facts);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

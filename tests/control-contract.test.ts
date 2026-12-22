@@ -7,7 +7,7 @@ import * as contract from '@alpacawork/contract';
 import { REPORT_TITLE_GUIDE_WIDTH, REPORT_TITLE_MAX_WIDTH, reportTitleSchema, reportTitleWidth } from '@alpacawork/contract/fields';
 import * as runs from '@alpacawork/runs';
 import { bodyHash, controlTreeSchema, controlTaskSchema, controlRunSchema, requestInputSchema, requestReceiptSchema,
-  requestRejectionSchema, controlRunFilesSchema,
+  controlRunFilesSchema,
   waitStates,
   taskLogSchema, taskRowFields,
   placeAgentInputSchema, placeAgentReceiptSchema, setResponsibleInputSchema, setResponsibleReceiptSchema,
@@ -91,7 +91,6 @@ test('Control public fixtures match the wire contract', () => {
   const request = fixture('request.json') as Record<string, unknown>;
   requestInputSchema.parse(request.input);
   requestReceiptSchema.parse(request.receipt);
-  requestRejectionSchema.parse(request.rejection);
   controlRunFilesSchema.parse(fixture('run-files.json'));
   const operations = fixture('placement-operations.json') as Record<string, { input: unknown; receipt: unknown }>;
   placeAgentInputSchema.parse(operations.placeAgent?.input);

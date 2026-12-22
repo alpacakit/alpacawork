@@ -14,8 +14,6 @@ export type Tally = z.infer<typeof tallySchema>;
 
 const builtins = new Set<string>(BUILTIN_ADAPTER_IDS);
 export const supportsTally = (adapter: string) => builtins.has(adapter);
-/** Adapters whose native tool stream `TallyParser.observe` extracts skill reads from. */
-export const tallyTracksSkills = (adapter: string) => adapter === 'claude' || adapter === 'codex';
 const nonTools = new Set(['agent_message', 'user_message', 'reasoning', 'error', 'agent_configuration', 'context_compaction', 'plan', 'plan_update']);
 const readVerbs = new Set(['cat', 'sed', 'head', 'tail', 'nl', 'less', 'more', 'wc', 'grep', 'rg', 'awk', 'bat']);
 export const safeName = (value: unknown) => typeof value === 'string' && name.safeParse(value).success ? value : null;

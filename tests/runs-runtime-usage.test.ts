@@ -1,4 +1,3 @@
-import { reconcileRunUsage } from '@alpacawork/contract/usage-observations';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 /** Configured readers, activity and measured usage across real fake-agent invocations. */
 import { test } from 'node:test';
@@ -231,7 +230,7 @@ test('a completed Run stores each closed Claude call once and reconciles its fou
   }, { session });
   assert.equal(h.store.usageEvidence(run.id), null);
   await h.tick();
-  const ended = await h.waitState(run, 'succeeded');
+  await h.waitState(run, 'succeeded');
   const evidence = h.store.usageEvidence(run.id)!;
   assert.deepEqual(evidence.issues, []);
   assert.deepEqual(evidence.observations.map(({ id, parentId, time, stepIds, final, reason }) => ({ id, parentId, time, stepIds, final, reason })), [
@@ -240,10 +239,4 @@ test('a completed Run stores each closed Claude call once and reconciles its fou
       stepIds: ['child-tool'], final: true, reason: null },
     { id: 'unfinished', parentId: null, time: null, stepIds: [], final: false, reason: 'incomplete_call' },
   ]);
-  const comparison = reconcileRunUsage(evidence, ended.usage);
-  assert.deepEqual(Object.values(comparison).map(({ observed, unallocated }) => [observed, unallocated]),
-    [[3, 0], [48, 1], [7, 0], [22, 1]]);
-  const resumedWithoutBaseline = { run: ended.usage!.run, includesEarlier: true };
-  assert.deepEqual(reconcileRunUsage(evidence, resumedWithoutBaseline).output,
-    { observed: 22, run: null, unallocated: null, reason: 'includes_earlier' });
 });

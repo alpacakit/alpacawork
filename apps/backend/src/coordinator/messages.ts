@@ -1,5 +1,4 @@
 /** Request relationships and projections for coordinator messages. No clock, admission token or turn state lives here. */
-import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import type { DatabaseSync } from 'node:sqlite';
 import { touch } from '@alpacawork/db';
 import { TaskRepository } from '../control/task-store.js';
@@ -192,24 +191,6 @@ export function outsideDialogues(task: Pick<ControlTask, 'id' | 'meta'>, heard: 
     said.push({ taskId: task.id, messageId: entry.id, at: entry.at, words, answer: null });
   }
   return said;
-}
-/**
- * The Coordinator Run that took each of these screen messages (the Run it joined into, when it did), with what it ran
- * with: the Coordinator end of a dialogue, and of a record the Coordinator wrote while working on that message.
- */
-export function coordinatorRunsOf(db: DatabaseSync, requestIds: readonly string[]): Record<string, { agent: string; modelId: string | null; effort: string | null }> {
-  if (!requestIds.length) return {};
-  const rows = db.prepare(`SELECT r.id AS message,json_extract(a.record,'$.agent') AS agent,
-      json_extract(a.record,'$.launch.adapter') AS adapter,json_extract(a.record,'$.launch.values') AS launch_values
-    FROM requests r JOIN runs a ON a.id=(${messageCarrier('r.id')})
-    WHERE r.id IN (SELECT value FROM json_each(?)) AND r.conversation_id IS NOT NULL`).all(JSON.stringify([...new Set(requestIds)]));
-  return Object.fromEntries(rows.flatMap(row => {
-    const agent = typeof row.agent === 'string' ? row.agent.trim() : '';
-    if (!agent) return [];
-    const values = typeof row.launch_values === 'string' ? JSON.parse(row.launch_values) : {};
-    const model = launchModelAndEffort({ adapter: typeof row.adapter === 'string' ? row.adapter : agent, values });
-    return [[String(row.message), { agent, ...model }]];
-  }));
 }
 /** A reply is readable only when an actual delivered message in this Run references it. */
 export function mayReadReply(db: DatabaseSync, speaker: Screen, id: string): boolean {

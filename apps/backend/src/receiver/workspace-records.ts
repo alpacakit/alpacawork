@@ -1072,7 +1072,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       } else put('requests', store.readRequests(undefined, [id]).map(recorded).sort(rowOrder));
     }
     if (read.has('unclosedSent')) {
-      const candidates = unclosedSent(db, this.root, [id]).get(id)!;
+      const candidates = unclosedSent(db, [id]).get(id)!;
       const requests = store.getRequests(candidates);
       put('unclosedSent', candidates.flatMap(request => {
         const row = requests.get(request);

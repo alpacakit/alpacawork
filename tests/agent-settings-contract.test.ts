@@ -2,10 +2,11 @@ import { modelListFor } from '@alpacawork/contract';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, defaultParamKeys } from '@alpacawork/contract/agent-adapters';
-import { defaultAgentSetting, compileAgentSetting, agentSettingSchemaFor, agentSettingsSchema, parseParamValues,
-  selectionSchema, type AgentSetting } from '@alpacawork/contract/agent-settings';
+import { compileAgentSetting, agentSettingSchemaFor, agentSettingsSchema, parseParamValues, selectionSchema, type AgentSetting } from '@alpacawork/contract/agent-settings';
+import { defaultAgentSetting } from './helpers/agent-settings.ts';
 import { resolveAgentSelection, SelectionRequired, InvalidAgentSelection, AgentUnavailable, offeredChoices, selectionOffer } from '@alpacawork/contract/agent-selection';
-import { resolveLaunchOptions, resolveLaunchArgv } from '@alpacawork/contract/launch-options';
+import { resolveLaunchArgv } from '@alpacawork/contract/launch-options';
+import { resolveLaunchOptions } from './helpers/launch-options.ts';
 import { agentLaunchSchema, agentInvocationSchema, prepareAgentLaunch, resolveAgentLaunchArgv } from '@alpacawork/contract/agent-launch';
 const modelsWithOptionalEffort = {
   ...defaultAgentSetting('grok'),

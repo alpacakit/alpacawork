@@ -191,10 +191,7 @@ const noticeWords = (t: ServerText): Record<NoticeReason, { body: string; short:
   stopped: { body: t('server:push.reason.stopped.body'), short: t('server:push.reason.stopped.short') },
 });
 /** Only newly observed Task notices selected in the workspace's personal notification settings. */
-export function deriveEvents(seen: ReadonlySet<string>, current: Tasks, balls: Balls, settings: SettingValues): Derived[] {
-  return deriveHeldEvents(seen, holdingKeys(current, balls), settings);
-}
-function deriveHeldEvents(seen: ReadonlySet<string>, holding: Iterable<readonly [string, HeldNotice]>, settings: SettingValues): Derived[] {
+export function deriveHeldEvents(seen: ReadonlySet<string>, holding: Iterable<readonly [string, HeldNotice]>, settings: SettingValues): Derived[] {
   const events: Derived[] = [];
   const t = serverText(uiLocaleOrDefault(settings.language));
   for (const [key, { task, state, reason, at: occurredAt, reportTitle, logCount }] of holding) {

@@ -46,12 +46,6 @@ function ancestors(cwd: string): string[] {
 function conflict(roots: string[]): never {
   throw new Problem(PROBLEM_CODE.conflict, `Different workspace candidates: ${roots.join(', ')}; select --workspace <path> explicitly`);
 }
-export function findWorkspace(cwd: string): string {
-  const roots = ancestors(cwd);
-  if (roots.length > 1) conflict(roots);
-  if (roots[0]) return roots[0];
-  throw new Problem(PROBLEM_CODE.invalidRoot, 'No initialized workspace found from cwd; specify --workspace <path>');
-}
 type WorkspaceSelection = { root: string; source: 'explicit' | 'installation' | 'ancestor' | 'default' };
 export type WorkspaceRequest = {
   explicit?: string; cwd: string; env: Readonly<Record<string, string | undefined>>;

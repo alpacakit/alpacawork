@@ -25,7 +25,8 @@ import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.
 import { RequestService } from '@alpacawork/backend/test-dist/control/requests.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import type { Caller } from '@alpacawork/backend/test-dist/control/authorize.js';
-import { readControlSource, readTaskView, readTaskListView, taskListView, taskView } from '@alpacawork/backend/test-dist/control/task-views.js';
+import { readTaskView, readTaskListView, taskListView, taskView } from '@alpacawork/backend/test-dist/control/task-views.js';
+import { readControlSource } from './helpers/control-source.ts';
 import { RunStore } from '@alpacawork/runs';
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';

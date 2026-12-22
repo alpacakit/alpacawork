@@ -1,4 +1,4 @@
-# Generated from defaultAgentSetting in @alpacawork/contract; explicit test settings.
+# Generated from grok's default agent setting; explicit test settings.
 agents:
   grok:
     params:

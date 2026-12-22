@@ -2,7 +2,8 @@ import { modelListFor } from '@alpacawork/contract';
 /** Local executables for built-in adapter protocols; PATH never falls through to a provider install. */
 import { accessSync, closeSync, constants, lstatSync, mkdirSync, openSync, readlinkSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
-import { agentLaunchSchema, compileAgentSetting, prepareAgentLaunch, defaultAgentSetting, type AgentLaunch, type Selection, type AgentSetting } from '@alpacawork/contract';
+import { agentLaunchSchema, compileAgentSetting, prepareAgentLaunch, type AgentLaunch, type Selection, type AgentSetting } from '@alpacawork/contract';
+import { defaultAgentSetting } from './agent-settings.ts';
 import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, optionsBase, type BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
 
 // Adapter IDs plus executable aliases used by the installed bridges/private provider guard.

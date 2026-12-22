@@ -1,6 +1,6 @@
 import { join } from 'node:path';
-/** Ordinary access to files inside an existing Run folder. Reads are bounded, except agent output whose size the agent decides. */
-import { closeSync, constants, fstatSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
+/** Ordinary access to files inside an existing Run folder. Reads are bounded. */
+import { closeSync, constants, fstatSync, openSync, readSync, statSync } from 'node:fs';
 import { hasCode, platform, Problem } from '@alpacawork/core';
 import { RUN_RESULT_LIMIT } from '@alpacawork/contract/run';
 
@@ -23,11 +23,6 @@ export function optionalRunFile<T>(read: () => T): T | null {
 }
 export function openRunFile(folder: string, name: string, flags: number): number {
   return openSync(join(folder, name), flags, 0o600);
-}
-/** The whole file, for agent output whose size only the agent decides. */
-export function readWholeRunFile(folder: string, name: string): Buffer {
-  const fd = openRunFile(folder, name, constants.O_RDONLY);
-  try { return readFileSync(fd); } finally { closeSync(fd); }
 }
 /** A prefix read never allocates or reads more than limit bytes. */
 export function readRunFile(folder: string, name: string, limit: number, prefix = false): Buffer {

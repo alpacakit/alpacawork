@@ -33,7 +33,6 @@ import {
   nextWorkspacePath,
   oldWorkspacePath,
   readMigrationJournal,
-  readMigrationOpenRecord,
   writeMigrationJournal,
 } from '@alpacawork/backend/test-dist/migration/state.js';
 import {
@@ -44,6 +43,13 @@ import { readWorkspaceIdentityRows } from '@alpacawork/backend/test-dist/migrati
 import { v020DataTransform } from '@alpacawork/backend/test-dist/migration/transform-v020.js';
 
 const CONTROL_0_1_15_FIXTURE_SQL = readFileSync(new URL('./fixtures/control-0.1.15.sql', import.meta.url), 'utf8');
+
+/** The receipt of opening the migrated workspace, as its control database keeps it. */
+function openReceipt(workspace: string) {
+  const db = new DatabaseSync(join(workspace, '.alpacawork', 'alpacawork.sqlite'), { readOnly: true });
+  try { return db.prepare("SELECT 1 FROM cli_operations WHERE operation = 'migration/open'").get(); }
+  finally { db.close(); }
+}
 
 function readRawWorkspaceIdentity(workspace: string): string {
   const rows = readWorkspaceIdentityRows(join(workspace, '.alpacawork', 'alpacawork.sqlite'));
@@ -542,7 +548,7 @@ test('migrate back is allowed only during verification mode, and remove-old is a
   assert.equal(existsSync(oldWorkspacePath(workspace)), false);
   assert.equal(existsSync(migrationJournalPath(workspace)), false);
   // Durable open receipt remains in the new DB even after remove-old deletes the journal.
-  assert.ok(readMigrationOpenRecord(workspace));
+  assert.ok(openReceipt(workspace));
 });
 
 test('server in verification mode on migrated 0.2.0 data serves reads, refuses writes, enforces open auth, and records open receipt', async t => {
@@ -629,7 +635,7 @@ test('server in verification mode on migrated 0.2.0 data serves reads, refuses w
     const opened = await runMigrateOpen({ workspace, env });
     assert.equal(opened.mode, 'live_server');
     assert.equal(isMigrationVerifying(workspace), false);
-    assert.ok(readMigrationOpenRecord(workspace));
+    assert.ok(openReceipt(workspace));
 
     const readyAfter = await (await fetch(new URL('/api/runtime/readiness', server.url))).json() as { migrationVerify?: boolean };
     assert.equal(readyAfter.migrationVerify, false);
@@ -1537,7 +1543,7 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
 
   const removed = await removeOldWithConfirm({ workspace, env });
   assert.equal(removed.removed, true);
-  assert.ok(readMigrationOpenRecord(workspace));
+  assert.ok(openReceipt(workspace));
   assert.equal(readWorkspaceIdentity(workspace), wsIdentity);
   const finalIdentityRows = readWorkspaceIdentityRows(join(workspace, '.alpacawork', 'alpacawork.sqlite'));
   assert.equal(finalIdentityRows.length, 1);

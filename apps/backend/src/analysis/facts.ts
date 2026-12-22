@@ -4,7 +4,7 @@ import type { RunRecord } from '@alpacawork/contract/run';
 import type { AnalysisFailureCause, AnalysisUsageCounts } from '@alpacawork/contract/analysis';
 import type { Slices } from './slices.js';
 import { clocks, EMPTY_TASK_HISTORY, laterInstructionsFrom, reviewRounds, type AnalysisLogEntry,
-  type LaterHistory, type Round, launchOf, modelRun, prLinks, taskOutcomeFromHistories, type TaskHistorySummary,
+  type LaterHistory, type Round, launchOf, prLinks, taskOutcomeFromHistories, type TaskHistorySummary,
   userWaits, type UserWait, type Judgment, type Launch, type ModelRun, type Outcome, type RunEvidence, type UserQuestion } from './rules.js';
 import { tallyEligible } from './tally-scope.js';
 import type { Activity } from './presence.js';
@@ -199,15 +199,6 @@ export function assembleUnitFacts(node: TaskNode, taskIds: readonly string[], pa
   const asked = [...parts.ownQuestions, ...parts.childQuestions].filter(question => question.from >= from && (to === null || question.from <= to));
   return { node, taskIds, launches, wasteByTask, ...parts, ...summary,
     questions: asked.length, asked, answers: asked.filter(question => question.answered).length, children: taskIds.length - 1 };
-}
-
-export function unitFacts(node: TaskNode, ids: readonly string[], histories: ReadonlyMap<string, TaskHistorySummary>,
-  deliverablePrsByTask: ReadonlyMap<string, ReadonlySet<string>>,
-  firstOwner: RunEvidence | null, launches: readonly FactLaunch[],
-  wasteByTask: ReadonlyMap<string, Waste>, memberIds: readonly string[]): Unit {
-  const history = unitParts(node.id, ids, histories, deliverablePrsByTask);
-  const summary = unitSummary(node, history, firstOwner && modelRun(firstOwner), memberIds);
-  return assembleUnitFacts(node, ids, history.parts, summary, launches, wasteByTask);
 }
 
 // Wait segments depend on history alone, so unchanged unit facts keep them across scopes, zones and reads.

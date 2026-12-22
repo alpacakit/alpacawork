@@ -10,7 +10,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { CONTROL_VERSION, controlDatabasePath, controlSchemaManifest, databaseState, openControlDatabase, openControlMaintenanceDatabase, openDatabase, openDatabaseReadOnly, migrateExistingDatabase, inspectDatabaseHistory, packagedMigrations, sameControlSchema } from '@alpacawork/db';
+import { CONTROL_VERSION, controlDatabasePath, controlSchemaManifest, openControlDatabase, openControlMaintenanceDatabase, openDatabase, migrateExistingDatabase, inspectDatabaseHistory, packagedMigrations, sameControlSchema } from '@alpacawork/db';
+import { databaseState } from './helpers/database-state.ts';
 import { cleanCliEnv } from './helpers/http-cli.ts';
 
 const options = { busyTimeoutMs: 1000 };
@@ -57,7 +58,7 @@ test('host ordinary read/write refuse missing/modified/duplicate history and pre
     'INSERT INTO __drizzle_migrations(hash,created_at,name) SELECT hash,created_at,name FROM __drizzle_migrations']) {
     const file = join(root, String(Math.random())+'.sqlite'), db = openDatabase(file, 'host', options);
     db.$client.exec(sql); const before = databaseState(db.$client); db.$client.close();
-    assert.throws(() => openDatabase(file, 'host', options)); assert.throws(() => openDatabaseReadOnly(file, 'host', options));
+    assert.throws(() => openDatabase(file, 'host', options));
     assert.throws(() => migrateExistingDatabase(file, 'host', options));
     const raw = new DatabaseSync(file); assert.deepEqual(databaseState(raw), before); raw.close();
   }
@@ -78,13 +79,13 @@ test('a longer packaged history with the same reader marker requires explicit ma
   openControlDatabase(root, options, false, true).close();
   assert.throws(() => next.openControlDatabase(root, options), /maintenance/);
   assert.throws(() => next.openControlDatabase(root, options, true), /maintenance/);
-  for (const open of [next.openDatabase, next.openDatabaseReadOnly]) assert.throws(() => open(controlDatabasePath(root), 'control', options), /maintenance/);
+  assert.throws(() => next.openDatabase(controlDatabasePath(root), 'control', options), /maintenance/);
   assert.deepEqual(next.inspectDatabaseHistory(controlDatabasePath(root), 'control', options), controlSchemaManifest().history);
   assert.equal(sameControlSchema(controlSchemaManifest(), next.controlSchemaManifest()), false);
   next.migrateExistingDatabase(controlDatabasePath(root), 'control', options);
   const db = next.openControlDatabase(root, options); assert.equal(db.prepare("SELECT 1 FROM sqlite_schema WHERE name='added_by_history'").get() !== undefined, true); db.close();
   assert.throws(() => openControlDatabase(root, options), /history/);
-  for (const open of [next.openDatabase, next.openDatabaseReadOnly]) open(controlDatabasePath(root), 'control', options).$client.close();
+  next.openDatabase(controlDatabasePath(root), 'control', options).$client.close();
   const commonRoot = workspace(t), commonFile = controlDatabasePath(commonRoot);
   openDatabase(commonFile, 'control', options).$client.close();
   next.migrateExistingDatabase(commonFile, 'control', options);
@@ -97,8 +98,8 @@ test('a longer packaged history with the same reader marker requires explicit ma
   const file = join(root, 'host.sqlite'); openDatabase(file, 'host', options).$client.close();
   assert.throws(() => next.openDatabase(file, 'host', options), /maintenance/);
   next.migrateExistingDatabase(file, 'host', options);
-  next.openDatabaseReadOnly(file, 'host', options).$client.close();
-  assert.throws(() => openDatabaseReadOnly(file, 'host', options), /history/);
+  next.openDatabase(file, 'host', options).$client.close();
+  assert.throws(() => openDatabase(file, 'host', options), /history/);
 });
 
 test('the standard fresh migrator rolls back the reader marker and DDL together on an SQL failure', async t => {
@@ -151,7 +152,6 @@ for (const marker of [0, 15, CONTROL_VERSION - 1, CONTROL_VERSION + 1, 999]) tes
     dedicatedWrite: () => openControlDatabase(root, options).close(),
     dedicatedRead: () => openControlDatabase(root, options, true).close(),
     commonWrite: () => openDatabase(file, 'control', options).$client.close(),
-    commonRead: () => openDatabaseReadOnly(file, 'control', options).$client.close(),
     stoppedHistory: () => inspectDatabaseHistory(file, 'control', options),
     stoppedControl: () => openControlMaintenanceDatabase(root, options).close(),
     commonMaintenance: () => migrateExistingDatabase(file, 'control', options),
@@ -177,7 +177,7 @@ test('current control databases and fresh or empty standard histories use the sa
   migrateDatabase(drizzle({ client: raw }), 'control'); raw.close();
   const before = snapshot(root);
   for (const readOnly of [false, true]) openControlDatabase(root, options, readOnly).close();
-  for (const open of [openDatabase, openDatabaseReadOnly]) open(file, 'control', options).$client.close();
+  openDatabase(file, 'control', options).$client.close();
   openControlMaintenanceDatabase(root, options).close(); migrateExistingDatabase(file, 'control', options);
   assert.deepEqual(inspectDatabaseHistory(file, 'control', options), controlSchemaManifest().history);
   for (const mode of ['inspect', 'migrate']) { const result = command(root, mode); assert.equal(result.status, 0, result.stderr); }

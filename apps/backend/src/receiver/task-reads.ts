@@ -345,10 +345,6 @@ function* questionNodeSteps(records: RecordsReader, id: string, selected: Return
 }
 
 /** The opened row reads no descendant aggregate. Its ancestor names do not require their list rows. */
-export function projectedView(frame: PublishedFrame, id: string): TaskProjectedViewDTO {
-  return finishRecords(projectedViewSteps(frame, id));
-}
-
 export function* projectedViewSteps(frame: PublishedFrame, id: string): RecordWork<TaskProjectedViewDTO> {
   const records = frame.records;
   const bundle = requireBundle(records, id, (records, id) => records.recordParts(id, viewParts));

@@ -2,7 +2,7 @@ import { runNumber } from '@alpacawork/contract/run';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ControlStore, keepControlTables } from '@alpacawork/db';
-import { RunStore, unclosedSent, requesterTaskIds } from '@alpacawork/runs';
+import { RunStore, admissionFacts, unclosedSent } from '@alpacawork/runs';
 import { handlingFixture } from './return-handling.fixture.ts';
 import { createFixtureRun } from './helpers/run-fixture.ts';
 import { fields } from './runs-fixtures.ts';
@@ -12,7 +12,7 @@ test('sent candidates include their own admission without retaining a rolled-bac
   const reader = new ControlStore(h.root, { busyTimeoutMs: 1000 }, true), writer = new ControlStore(h.root);
   t.after(() => { writer.close(); reader.close(); release(); });
   const owner = await h.human(); await h.start(owner.runId);
-  const candidates = (db: ControlStore['connection']) => unclosedSent(db, h.root, [h.task.id]).get(h.task.id)!;
+  const candidates = (db: ControlStore['connection']) => unclosedSent(db, [h.task.id]).get(h.task.id)!;
   const before = reader.read(candidates);
   const requestId = 'own-admission';
   assert.throws(() => writer.write(db => {
@@ -21,7 +21,7 @@ test('sent candidates include their own admission without retaining a rolled-bac
       store.write(tx => createFixtureRun(store, tx, fields({ task: h.task.id, placementId: h.worker.id,
         requestId, role: 'worker', caller: { run: owner.runId } }), 'own admission'));
       assert(candidates(db).includes(requestId));
-      assert(requesterTaskIds(db, h.root, [h.task.id]).has(h.task.id));
+      assert([...admissionFacts(db, [h.task.id]).callers.values()].some(ids => ids.has(h.task.id)));
       throw new Error('rollback admission');
     } finally { store.close(); }
   }), /rollback admission/);
@@ -36,7 +36,7 @@ test('sent candidates follow permanent closes without leaking rolled-back closes
   t.after(() => { writer.close(); older.close(); reader.close(); release(); });
   const owner = await h.human(); await h.start(owner.runId);
   const work = await h.delegate(owner.runId); await h.start(work.runId);
-  const candidates = (db: ControlStore['connection']) => unclosedSent(db, h.root, [h.task.id]).get(h.task.id)!;
+  const candidates = (db: ControlStore['connection']) => unclosedSent(db, [h.task.id]).get(h.task.id)!;
   assert(reader.read(candidates).includes(work.requestId));
   older.connection.exec('BEGIN');
   try {
@@ -59,7 +59,7 @@ test('retrying a delegated Run preserves exactly one sent Request', async t => {
   const h = await handlingFixture(t);
   const caller = await h.human(); await h.start(caller.runId);
   const work = await h.delegate(caller.runId); await h.start(work.runId);
-  const sent = () => h.store.readDecisions(() => unclosedSent(h.store.connection, h.root, [h.task.id]).get(h.task.id)!);
+  const sent = () => h.store.readDecisions(() => unclosedSent(h.store.connection, [h.task.id]).get(h.task.id)!);
   const before = sent();
   assert.equal(before.filter(id => id === work.requestId).length, 1);
 

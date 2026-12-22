@@ -18,7 +18,7 @@ import { controlRunFilesSchema } from '@alpacawork/contract/control';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
-import { projectedView } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
+import { projectedView } from './helpers/projected-view.ts';
 import { PushStore } from '@alpacawork/backend/test-dist/receiver/push.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import { readRunFiles } from '@alpacawork/backend/test-dist/runs/view.js';

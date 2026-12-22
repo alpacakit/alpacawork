@@ -23,7 +23,6 @@ export type UpdatePhase = z.infer<typeof updatePhaseSchema>;
 export const updateCompletionSchema = z.object({
   opId: z.uuid(), version, requiresNoRuns: z.boolean(), webBuild: z.string().min(1).nullable(),
 }).strict();
-export type UpdateCompletion = z.infer<typeof updateCompletionSchema>;
 export const updateStatusSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('unmanaged') }).strict(),
   z.object({ kind: z.literal('managed'), automatic: z.boolean(), phase: updatePhaseSchema,

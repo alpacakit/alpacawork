@@ -126,7 +126,7 @@ test('indexed estimate candidates match full scoring across offsets and project 
     });
   }
   const { databaseEstimateExamples, estimateExamples } = await import('@alpacawork/backend/test-dist/control/estimate-examples.js');
-  const { readControlSource } = await import('@alpacawork/backend/test-dist/control/task-views.js');
+  const { readControlSource } = await import('./helpers/control-source.ts');
   const condition = { agent: 'fake', values: { model: null, effort: null } };
   const full = await readControlSource(f.root);
   transaction(f.root, db => {

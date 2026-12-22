@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { stringify } from 'yaml';
 import { openControlDatabase } from '@alpacawork/db';
-import { defaultAgentSetting } from '@alpacawork/contract';
+import { defaultAgentSetting } from './helpers/agent-settings.ts';
 import { PROBLEM_CODE } from '@alpacawork/core';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';

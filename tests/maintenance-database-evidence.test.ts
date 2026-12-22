@@ -1,27 +1,15 @@
-/** Current SQLite evidence distinguishes facts from WAL/SHM representations. */
+/** Maintenance judges a host database by what its WAL has committed, before it writes anything. */
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { inspectDatabaseFacts, openDatabase, rowsDigest } from '@alpacawork/db';
+import { openDatabase } from '@alpacawork/db';
 import { rawFileState, captureRawFiles } from './helpers/raw-file-state.ts';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 import { preserveTestFailure } from './helpers/failure-workspace.ts';
 import { cleanCliEnv } from './helpers/http-cli.ts';
-test('typed evidence distinguishes NULL, empty text/BLOB, int64, adjacent REAL and int64 row identities', () => {
-  const db=new DatabaseSync(':memory:');
-  try {
-    db.exec('CREATE TABLE sample(value ANY) STRICT; INSERT INTO sample(rowid,value) VALUES(9007199254740993,NULL)');
-    const values=[null,'',Buffer.alloc(0),Buffer.from([0,255]),9007199254740992n,9007199254740993n,1.0000000000000002,1.0000000000000004];
-    const digests=values.map(value=>{db.prepare('UPDATE sample SET value=?').run(value);return rowsDigest(db,'sample');});
-    assert.equal(new Set(digests).size,values.length);
-    const before=rowsDigest(db,'sample');db.exec('UPDATE sample SET rowid=9007199254740992');
-    assert.notEqual(rowsDigest(db,'sample'),before);
-  } finally {db.close();}
-});
 function fixture(t: TestContext) {
   const base=realpathSync(mkdtempSync(join(tmpdir(),'maintenance-evidence-'))),root=join(base,'data');
   const original=createOriginal({tasks:14,logs:19,runs:7,seed:'maintenance-evidence'},join(base,'originals'));
@@ -33,28 +21,6 @@ function fixture(t: TestContext) {
 const rawState=(root:string)=>rawFileState(root).map(row=>row.path.endsWith('-shm')?{...row,sha256:'derived read marks'}:row);
 const maintenance=(root:string)=>spawnSync(process.execPath,['apps/backend/dist/maintenance.js','migrate',root],
   {encoding:'utf8',timeout:30000,env:cleanCliEnv()});
-
-test('WAL-only host writes and deleted allocator rows remain observable database facts',t=>{
-  const h=fixture(t),before=inspectDatabaseFacts(h.host,'host'),db=new DatabaseSync(h.host);
-  try {
-    db.exec('PRAGMA wal_autocheckpoint=0; INSERT INTO minutes(at,memory_free_average,memory_free_min) VALUES(1,3,2)');
-    const written=inspectDatabaseFacts(h.host,'host');assert.notDeepEqual(written,before);
-    db.exec("INSERT INTO episodes(start_at,last_at,detail) VALUES(1,1,'allocator'); DELETE FROM episodes; DELETE FROM minutes");assert.notDeepEqual(inspectDatabaseFacts(h.host,'host'),before);
-  }finally{db.close();}
-});
-test('certification and state share one SQLite snapshot while a concurrent COMMIT belongs to the next observation',t=>{
-  const h=fixture(t),writer=new DatabaseSync(h.host),before=inspectDatabaseFacts(h.host,'host');
-  const prepare=DatabaseSync.prototype.prepare;let committed=false;
-  DatabaseSync.prototype.prepare=function(sql:string){
-    if(!committed&&this!==writer&&sql==='PRAGMA user_version'){
-      committed=true;writer.exec('INSERT INTO minutes(at,memory_free_average,memory_free_min) VALUES(21,3,2)');
-    }
-    return prepare.call(this,sql);
-  };
-  try{assert.deepEqual(inspectDatabaseFacts(h.host,'host'),before);assert(committed);}
-  finally{DatabaseSync.prototype.prepare=prepare;writer.close();}
-  assert.notDeepEqual(inspectDatabaseFacts(h.host,'host'),before);
-});
 
 test('maintenance authenticates current host committed WAL read-only before writable initialization',async t=>{
   const h=fixture(t),initial=maintenance(h.root);

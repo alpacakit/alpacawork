@@ -1,16 +1,16 @@
-/** Stable SQLite facts, used by maintenance snapshot certification. */
+/** A database's version, schema and every row's stored bytes, to assert that nothing changed. */
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { controlSchemaFingerprint } from './control-maintenance-schema.js';
+import { controlSchemaFingerprint } from '@alpacawork/db';
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const quote = (name: string) => `"${name.replaceAll('"', '""')}"`;
 /** The stored schema text itself, unnormalized: which writer produced it, not only what it means. */
-export function rawSchemaShape(db: DatabaseSync): string {
+function rawSchemaShape(db: DatabaseSync): string {
   return digest(db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all()
     .map(row => [row.type, row.name, row.tbl_name, row.sql]));
 }
 /** All values are SQLite-typed raw bytes. No JS decoding, numeric rounding, or whole-history JSON aggregate. */
-export function rowsDigest(db: DatabaseSync, table: string, columns?: string[], where = ''): string {
+function rowsDigest(db: DatabaseSync, table: string, columns?: string[], where = ''): string {
   const info = db.prepare(`PRAGMA table_xinfo(${quote(table)})`).all();
   const fields = columns ?? info.map(column => String(column.name));
   const tableKind = db.prepare("SELECT wr FROM pragma_table_list(?) WHERE schema='main'").get(table);

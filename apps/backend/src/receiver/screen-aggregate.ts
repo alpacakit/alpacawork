@@ -241,7 +241,7 @@ type HomeOwn = Pick<AggregateContribution, 'id' | 'parentId' | 'kind' | 'lifecyc
 export type HomeAncestor = Pick<AggregateContribution, 'id' | 'kind' | 'lifecycle' | 'baseState' | 'hold'> &
   { readonly ball?: AggregateContribution['ball']; readonly working: boolean };
 /**
- * A Task's home row, the home list's own rule (projectHome) over the Task and its ancestors, nearest first, up to and
+ * A Task's home row, the home list's own rule (placeHome) over the Task and its ancestors, nearest first, up to and
  * including the first that is not an active Task (which makes the Task below it a top one); `working` is whether work
  * runs on the Task or below it. The ancestors' sections say whether a row above already lists that work.
  */

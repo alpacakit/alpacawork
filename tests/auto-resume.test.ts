@@ -119,7 +119,7 @@ test('a child continues under its original caller and can still be stopped by th
   const continued = h.store.read().filter(run => run.task === child.task).at(-1)!;
   assert.notEqual(continued.id, source.id);
   assert.deepEqual(continued.caller, { run: source.id });
-  assert.deepEqual(unclosedSent(db, h.root, [child.task]).get(child.task), []);
+  assert.deepEqual(unclosedSent(db, [child.task]).get(child.task), []);
   const settings = readAgentsSettings(h.root);
   assert.ok(settings.ok);
   h.store.prepareFolder(continued.id);
