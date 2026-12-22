@@ -124,7 +124,7 @@ export function TurnWork({ turn }: { turn: Pick<CoordinatorTurn, 'id' | 'at' | '
   return <div>
     {running && mine?.words && <div data-working-words dir="auto" className="mb-2 [overflow-wrap:anywhere]"><MarkdownBody text={mine.words} task={null} variant="note" onFollow={followTask} /></div>}
     {/* The work line beside the message, at the size of its other states and the answer's own line. */}
-    <div ref={block} data-answer-steps={running ? undefined : ''} className={cn("scroll-mt-[max(3rem,calc(var(--pane-head,1.25rem)+1rem))] text-xs", !running && ANSWERED_PLACE)}>
+    <div ref={block} data-answer-steps={running ? undefined : ''} className={cn("scroll-mt-[max(3rem,calc(var(--pane-head,1.25rem)+1rem))] text-xs", running ? RUNNING_PLACE : ANSWERED_PLACE)}>
     {!worked ? <WorkLine data-ask-thinking step={undefined} idle={t('coordinatorCard.thinking')} end={<WorkSeconds at={turn.at} />} />
       : <button type="button" data-turn-work-line data-working-steps={running ? '' : undefined} aria-expanded={open} onClick={toggle} className={running ? STEPS_BUTTON : ANSWERED_LINE}>
         {running ? <WorkLine data-ask-thinking step={mine?.latestStep ?? undefined} idle={t('coordinatorCard.thinking')} label={count === undefined ? undefined : p('now.step.count', { count })}
@@ -136,10 +136,15 @@ export function TurnWork({ turn }: { turn: Pick<CoordinatorTurn, 'id' | 'at' | '
 }
 /**
  * A line that opens a Run's steps under it: its whole width a press, a finger's height on a phone. The press overhangs
- * the line evenly, so its words stand where the line's words stand before it can be pressed (and where any other state
- * of a message is said).
+ * the line evenly (RUNNING_PLACE), so its words stand where the line's words stand before it can be pressed (and where
+ * any other state of a message is said).
  */
-const STEPS_BUTTON = "group/steps flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-sm -my-1 py-1 text-left outline-none focus-visible:outline-2 focus-visible:outline-ring narrow:min-h-11 narrow:-my-[calc((--spacing(11)-1lh)/2)]";
+const STEPS_BUTTON = "group/steps flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-sm -my-1 py-1 text-left outline-none focus-visible:outline-2 focus-visible:outline-ring narrow:min-h-11 narrow:-mt-(--press-up) narrow:-mb-(--press-down)";
+/**
+ * The line at work on a phone: how far its press overhangs it, and the same room kept under it when anything follows,
+ * so the press covers nothing pressed there. With nothing after it, it takes no room.
+ */
+const RUNNING_PLACE = "narrow:[--press-up:calc((--spacing(11)-1lh)/2)] narrow:[--press-down:var(--press-up)] narrow:[*:not(:last-child)>&]:mb-(--press-down)";
 /**
  * The answered turn's way into its work: one quiet line, its words at the answer's left edge and › after them. On a phone
  * its press is a finger's height, overhanging the line by the room over and under it (ANSWERED_PLACE). Its focus ring

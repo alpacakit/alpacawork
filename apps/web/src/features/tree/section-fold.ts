@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { dayAge, dayHeading } from "@/domain/day-clock";
 import { useToday } from "@/state/clock";
-import { useLayoutEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { calendarDayOffset, calendarDays } from "@/domain/time";
 import { deviceValue, jsonCodec, useDeviceValue } from "@/lib/device-storage";
 
@@ -19,10 +19,12 @@ export const foldsOpen = deviceValue<Choices>("alpacawork.homeSections", jsonCod
 export function useSections(target: Section | undefined) {
   const stored = useDeviceValue(foldsOpen);
   const [revealed, reveal] = useState<Choices>({});
-  useLayoutEffect(() => {
-    if (!target) return;
-    reveal({ [target]: true });
-  }, [target]);
+  // Opened in the same commit as the row that comes in, so the section and what holds it unfold as one move.
+  const [last, setLast] = useState<Section>();
+  if (target !== last) {
+    setLast(target);
+    if (target) reveal({ [target]: true });
+  }
   const openSections = useMemo(() => ({ ...defaults, ...stored, ...revealed }), [stored, revealed]);
   const toggleSection = (key: Section) => {
     const next = { ...stored, [key]: !openSections[key] };

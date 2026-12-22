@@ -23,7 +23,6 @@ import {
 import { SentArc, SentWord } from "@/features/tree/SentArc";
 import { RowTokenSpeed } from "@/features/tree/token-speed";
 import { cn } from "@/lib/utils";
-import { ArrivalGlow, ArrivalStatus, type Joined } from "./ChatArrival";
 
 /** What a search result marks: the normalized words searched for, and the body's line that holds them if only it does. */
 export type RowSearch = { needle: string; hit?: string };
@@ -44,10 +43,8 @@ export const TaskRow = memo(function TaskRow({
   dated,
   section,
   compactSpeed,
-  arrival,
   search,
 }: {
-  arrival?: Joined | null;
   task: Task;
   row: HomeRow | null;
   dated: boolean;
@@ -78,7 +75,6 @@ export const TaskRow = memo(function TaskRow({
       data-picked={selected || undefined}
       className="relative flex items-stretch"
     >
-      {arrival && <ArrivalGlow arrival={arrival} />}
       <div
         data-row-label
         onClick={(event) => {
@@ -108,7 +104,7 @@ export const TaskRow = memo(function TaskRow({
           </button>
           <span id={timeId} data-inbox-row-time className="relative z-1 flex flex-none items-baseline gap-(--inbox-sp-1) text-xs tabular-nums">
             <SentArc task={task} />
-            {arrival ? <ArrivalStatus arrival={arrival} /> : <StatusTime task={task} />}
+            <StatusTime task={task} />
           </span>
         </div>
 
@@ -146,8 +142,8 @@ export const TaskRow = memo(function TaskRow({
           <StatusNotes task={task} />
           <MadeByMark task={task} />
           {section === "doing" && (
-            <span data-inbox-doing-meta className="relative z-1 ms-auto flex flex-none items-baseline gap-x-(--inbox-sp-2)">
-              {!arrival && <RunningRuns task={task} />}
+            <span className="relative z-1 ms-auto flex flex-none items-baseline gap-x-(--inbox-sp-2)">
+              <RunningRuns task={task} />
               <RowTokenSpeed task={task} inline={compactSpeed} />
             </span>
           )}

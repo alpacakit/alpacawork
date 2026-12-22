@@ -1,19 +1,28 @@
 name: Build desktop packages
 
+# Builds the desktop app for every platform it ships on. "Release" calls this on a tag and attaches the
+# result to the GitHub Release. A pull request that changes the version (the root package.json) or how the
+# app is packaged builds it before the merge, because the merge of a version change starts the release.
+# Run it by hand on a branch to try the packages of any other change.
+
 on:
+  workflow_call:
   workflow_dispatch:
   pull_request:
-    types: [labeled]
+    paths:
+      - package.json
+      - apps/desktop/package.json
+      - apps/desktop/electron-builder.config.mjs
+      - apps/desktop/vite.config.ts
+      - apps/desktop/build/**
+      - apps/desktop/installers/**
+      - .github/workflows/desktop-build.yml
 
 permissions:
   contents: read
 
 jobs:
   package:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.label.name == 'build-desktop' &&
-      github.event.pull_request.head.repo.full_name == github.repository)
     strategy:
       fail-fast: false
       matrix:
@@ -24,18 +33,22 @@ jobs:
           - runner: macos-15
             artifact: mac-arm64
             extension: zip
+          - runner: windows-latest
+            artifact: win-x64
+            extension: exe
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - run: |
+      - name: Install dependencies
+        shell: bash
+        run: |
           corepack enable
           pnpm install --frozen-lockfile
       - run: pnpm --filter @alpacawork/desktop package
@@ -45,8 +58,17 @@ jobs:
       - name: Verify the Mac app signature
         if: runner.os == 'macOS'
         run: codesign --verify --deep --strict apps/desktop/dist-packages/mac-arm64/alpacawork.app
+      - name: Check that the package and its update file were built
+        shell: bash
+        working-directory: apps/desktop/dist-packages
+        run: ls -l *.${{ matrix.extension }} latest*.yml
+      # latest*.yml is what an installed app reads to find an update.
       - uses: actions/upload-artifact@v4
         with:
           name: alpacawork-desktop-${{ matrix.artifact }}
-          path: apps/desktop/dist-packages/*.${{ matrix.extension }}
+          path: |
+            apps/desktop/dist-packages/*.${{ matrix.extension }}
+            apps/desktop/dist-packages/*.blockmap
+            apps/desktop/dist-packages/latest*.yml
           if-no-files-found: error
+          retention-days: 7

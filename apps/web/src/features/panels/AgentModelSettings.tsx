@@ -163,16 +163,20 @@ export function AgentModelSettings({ agent, onChange, refresh, onEdit, focusId, 
       ? t('agentModels.removedFallback', { old: agent.initialModel, model: offer.model.initial })
       : t('agentModels.removed', { old: agent.initialModel })} />}
     {freshCount > 0 && <p className="text-sm text-muted">{t('agentModels.newEnabled', { count: freshCount })}</p>}
-    {hasRows && <div data-fold-surface className="rounded-md border border-line">
+    {hasRows && <div data-fold-surface className="isolate rounded-md border border-line">
       {visible.map(render)}
-      {!!unused.length && <>
-        <details className={`group/unused ${rowDivider}`} open={showUnused} onToggle={event => setShowUnused(event.currentTarget.open)}>
-          <DisclosureSummary className="min-h-control-sm gap-2 px-3 py-1 text-sm text-muted hover:bg-hover group-not-open/unused:rounded-b-md narrow:min-h-control-sm">
+      {!!unused.length && <div className={`relative ${rowDivider}`}>
+        <details className="peer/unused" open={showUnused} onToggle={event => setShowUnused(event.currentTarget.open)}>
+          <DisclosureSummary className="min-h-control-sm gap-2 rounded-b-md px-3 py-1 text-sm text-muted narrow:min-h-control-sm">
             <TreeDisclosureChevron open={showUnused} />{t('agentModels.unused', { count: unused.length })}
           </DisclosureSummary>
         </details>
         <DisclosureBody open={showUnused}>{unused.map(render)}</DisclosureBody>
-      </>}
+        {/* The summary's hover ground, on the card's lining so it takes the card's corners throughout a fold. */}
+        <div data-surface-lining aria-hidden="true" className="pointer-events-none absolute inset-0 -z-1 overflow-hidden rounded-b-[calc(var(--radius-md)-1px)] peer-hover/unused:*:bg-hover">
+          <div className="h-control-sm" />
+        </div>
+      </div>}
     </div>}
   </section>;
 }

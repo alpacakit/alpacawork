@@ -292,7 +292,7 @@ function historyCrew(index: ReturnType<typeof historyCrewIndex>, oldest: string,
 }
 
 export function pageRow(state: { children: Readonly<Record<string, ChildCounts>> }, row: TaskRowDTO, moved: ReadonlyMap<string, number>): TaskPageRowDTO {
-  const { stateLog, ball, question, createdInChat, ...rest } = row;
+  const { stateLog, ball, question, createdByMessage, ...rest } = row;
   const mark = (entry: typeof stateLog[number] | undefined) => {
     if (!entry) return null;
     return entry;

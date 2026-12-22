@@ -1142,9 +1142,7 @@ function ResultlessTurnChecks({ taskId, head }: { taskId: string; head: TurnHead
   const { checks } = useTurnChecks(turnHeadSpan(head));
   if (!checks) return null;
   return <div className={`relative ${ROW_ROOM} pl-(--gutter)`}>
-    <div className={INSET}>
-      <PastTurnCheckFooter checks={checks} turnNumber={head.number} onSelectItem={(id, seq) => openInboxCheck(taskId, id, seq)} />
-    </div>
+    <PastTurnCheckFooter checks={checks} turnNumber={head.number} onSelectItem={(id, seq) => openInboxCheck(taskId, id, seq)} />
   </div>;
 }
 
@@ -1428,13 +1426,14 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   const setup = setupQuestion !== undefined && setupQuestion === report.id ? <TaskSetupNotice /> : null;
   const work = embeddedWork
     ? <TurnWork {...embeddedWork} inTray={framed} figures={workFigures} notice={setup} />
-    : setup && <RowFold label={t("turns.work")}>{setup}</RowFold>;
+    : setup && <div className="px-(--card-px) pb-2.5"><RowFold label={t("turns.work")}>{setup}</RowFold></div>;
   const hasFooter = !!(footerChecks || work);
   return <><article data-report-card-open={open ? "" : undefined} data-released={report.released} className="relative border-b border-rule">
-    {/* The record itself is the row the pointer lights (group/row), not how its result was taken under it. */}
-    <ReaderCardFrame data-record data-lit={flash || undefined} data-yours={mine || undefined} data-opens={opens && !open || undefined} className={GROUND[ground]}>
-    <div data-record-head className={RECORD_HEAD_FRAME}>
-      {opens ? <button id={triggerId} type="button" aria-expanded={open} aria-labelledby={hasWords ? `${triggerId} ${wordsId}` : undefined} onClick={() => onToggle(row, open)} className={RECORD_PRESS}>{metaLine}</button>
+    {/* Each interactive band (record head, footer tray rows) owns its own full-bleed hover and inset focus ring.
+        data-lit also sits on the header's group/row so the row-on variant (variants.css) highlights its chevron on jumps. */}
+    <ReaderCardFrame data-record data-lit={flash || undefined} data-yours={mine || undefined} className={GROUND[ground]}>
+    <div data-record-head data-lit={flash || undefined} className={RECORD_HEAD_FRAME}>
+      {opens ? <button id={triggerId} type="button" data-record-toggle aria-expanded={open} aria-labelledby={hasWords ? `${triggerId} ${wordsId}` : undefined} onClick={() => onToggle(row, open)} className={RECORD_PRESS}>{metaLine}</button>
         : <div data-row-whole className={RECORD_PRESS_BASE}>{metaLine}</div>}
       {turnNumber !== undefined && <HistoryTurnTrigger taskId={task.id} number={turnNumber} />}
       {report.runId && <CloseRun runId={report.runId} taskId={task.id} />}
@@ -1455,7 +1454,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
         <span data-row-foot className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2.5 text-xs">
           {ended && <RowEnd outcome={ended} />}{headFigures && <TurnFigures span={headFigures} end={report} />}</span></DisclosureBody>}
     </div>
-    <DisclosureBody key={waits ? "waits" : "measured"} open={open}>{everOpened && <div className={`min-w-0 pb-2.5 font-normal ${LEADING_WORDS}`}>
+    <DisclosureBody key={waits ? "waits" : "measured"} open={open}>{everOpened && <div className={`min-w-0 px-(--card-px) pb-2.5 font-normal ${LEADING_WORDS}`}>
       {same && <p className="mb-2 text-base font-medium">{report.text}</p>}
       {row.asks && <p data-row-asks className="mb-2 text-xs text-muted">{t("reportFeed.row.answerTo", { question: row.asks })}</p>}
       {report.quote && report.kind === "answer" && <p className="mb-2">{report.quote}</p>}
@@ -1485,7 +1484,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
       {copy && <BodyCopy text={copy} />}
     </div>}</DisclosureBody>
     {hasFooter && (framed ? (
-      <div data-turn-footer-tray data-fold-surface="" className="-mx-(--card-px) rounded-b-[calc(var(--history-card-radius)-1px)] bg-history-tray-ground px-(--card-px)">
+      <div data-turn-footer-tray data-row-cut="" data-fold-surface="" className="row-stack overflow-clip rounded-b-[calc(var(--history-card-radius)-1px)] border-t border-rule bg-history-tray-ground">
         {footerChecks}
         {work}
       </div>
@@ -1536,7 +1535,7 @@ function TakenRecordRowLead({ taskId, verdicts, ...rest }: Omit<RecordRowLeadPro
 function ReplySlips({ handed, open, onToggle, task, context }: { handed: readonly HistoryRow[]; open: string; onToggle: (records: readonly string[], wasOpen: boolean) => void; task: RowTask; context: { task: RowTask; gallery: ReadGallery; onFollow: (id: string) => void } }) {
   const shown = open ? new Set(open.split(" ")) : null;
   const slips = groupReplySlips(handed);
-  return <div data-row-slips className="pb-3 flex flex-col items-start gap-1.5 narrow:gap-3">{[...slips].map(([to, rows]) => {
+  return <div data-row-slips className="flex flex-col items-start gap-1.5 px-(--card-px) pb-3 narrow:gap-3">{[...slips].map(([to, rows]) => {
     const records = rows.flatMap(each => [each.report, ...each.older]), told = records.filter(each => each.description);
     const isOpen = !!shown?.has(to), head = records[0]!.key;
     // Closed, it is no place of its own, so Back leaves it closed. Its way to the Task is the conversation's: no Task
@@ -1652,22 +1651,15 @@ const ROW_WORDS = "text-row-words";
 /** Where a row's rail mark stands from its words' edge (RailTime), the same in every grounded row. */
 const GUTTER = "[--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]";
 /**
- * A record's box, and its ground. Its words keep their ink whatever points at it or lights it: only its ground and its
- * ⌄ answer the pointer, so passing the pointer down History never flashes the rows it crosses. Closed with more to open
- * (data-opens), a press opens it, so pointed at it takes the ground a press opens on (POINTED), from one edge of the
- * column to the other, where the work's box, the working card end too; open or closed, its ground is the one rowGround
- * gives it, and the room outside it never changes, so opening moves nothing but what it shows, and a row with nothing
- * to open keeps its ground too, so what it says and the cards in it read as they are.
- * Jumped to, or its mark pointed at on the list's line,
- * it takes that ground whatever it is, jumped to a ring as well (LIT). Its words stand in from that edge as the work's box's do (INSET), so a ground
- * never sits tight on them; its mark still stands on the rail (--gutter, RailTime).
+ * A record's box, and its ground. Its words keep their ink whatever points at it or lights it: each interactive band
+ * ([data-record-head], footer tray rows) owns its own full-bleed hover ground, press state, and inset focus ring,
+ * keeping the outer card ground calm so pointing at a footer row never lights the record head above it. Open or closed,
+ * the record keeps the ground rowGround gives it and the room outside it never changes, so opening moves nothing but
+ * what it shows. Jumped to (data-lit), the card takes its stepped ground and an inset ring (LIT). Every band inside
+ * shares --card-px so words align across framed cards, plain rows, and WorkingCard without negative margins; the rail
+ * mark still stands outside on the rail (--gutter, RailTime).
  */
-const RECORD_BOX = `group/row relative ${GUTTER}`;
-/**
- * The ground of a row a press opens, pointed at (--row-pointed): a wash lighter than the grounds set in the row (a slip,
- * its box of work), which keep theirs and so stay told from it: nothing inside a row changes as the pointer comes onto it.
- */
-const POINTED = "data-opens:hover:bg-row-pointed";
+const RECORD_BOX = `relative ${GUTTER}`;
 /**
  * A row a jump landed on (data-lit) is ringed as well as grounded, the ring a reply's move lands on (reader.css
  * [data-reply-flash]) drawn inside its edge: a ground as light as the one pointed at is not enough to find where a jump
@@ -1675,33 +1667,36 @@ const POINTED = "data-opens:hover:bg-row-pointed";
  * or not the pointer is on the row it landed on.
  */
 const LIT = "data-lit:outline-2 data-lit:-outline-offset-2 data-lit:outline-muted";
-const RECORD = `${RECORD_BOX} ${INSET} [--card-px:var(--history-inset)] ${POINTED} [&[data-lit]:not(:hover)]:bg-row-pointed ${LIT}`;
+/** Plain History rows share the same band padding (--card-px) and corner tracking as framed cards so head, body, footers, and slips align without negative margins. */
+const RECORD = `${RECORD_BOX} row-frame row-stack [--row-frame-radius:var(--radius-md)] [--card-px:var(--history-inset)] [--record-head-hover:var(--row-pointed)] data-lit:bg-row-pointed ${LIT}`;
 /** Framed History records absorb their 1px border inside --history-inset so rail marks, text, and chevrons align with unframed rows. */
-const FRAMED_RECORD_BOX = `${RECORD_BOX} ${GROUND_ROOM} rounded-(--history-card-radius) border [--card-px:calc(var(--history-inset)-1px)] px-(--card-px) transition-colors`;
+const FRAMED_RECORD_BOX = `${RECORD_BOX} ${GROUND_ROOM} row-frame row-stack rounded-(--history-card-radius) border [--row-frame-radius:var(--history-card-radius)] [--row-frame-border:1px] [--card-px:calc(var(--history-inset)-1px)] [--record-head-hover:var(--card-hover)] transition-colors`;
 /**
  * Your own rows stand in the turn cards' frame, on a ground of your colour, so going back through it finds where you
  * spoke at a glance; lit, the ground goes a step deeper and stays yours. A question put to you stands in a cool slate
- * frame beside these once it was answered (QUESTION_RECORD), and takes a crisper frame while waiting on your answer
- * (QUESTION_WAITING_RECORD).
+ * frame beside these once it was answered (TURN_PAST_RECORD), and takes a crisper frame while waiting on your answer
+ * (TURN_WAITING_RECORD).
  */
-const YOUR_RECORD = `${FRAMED_RECORD_BOX} border-you-line bg-you-ground data-opens:hover:bg-you-hover [&[data-lit]:not(:hover)]:bg-you-hover ${LIT}`;
+const YOUR_RECORD = `${FRAMED_RECORD_BOX} border-you-line bg-you-ground data-lit:bg-you-hover ${LIT}`;
 /**
  * Past turn outcomes (owner reports/reviews and answered user questions) stand on a quiet cool slate card with a
- * hairline border, open and closed alike. Pointed at or lit from elsewhere, the ground goes a step deeper.
+ * hairline border, open and closed alike. Lit from elsewhere, the ground goes a step deeper.
  */
-const TURN_PAST_RECORD = `${FRAMED_RECORD_BOX} border-history-turn-line bg-history-turn-ground [--card-ground:var(--history-turn-ground)] data-opens:hover:bg-history-turn-hover [&[data-lit]:not(:hover)]:bg-history-turn-hover ${LIT}`;
+const TURN_PAST_RECORD = `${FRAMED_RECORD_BOX} border-history-turn-line bg-history-turn-ground [--card-ground:var(--history-turn-ground)] data-lit:bg-history-turn-hover ${LIT}`;
 /** Turn outcomes still waiting on you (waiting review or open user question) take a deeper cool slate tint and crisper border. */
-const TURN_WAITING_RECORD = `${FRAMED_RECORD_BOX} border-history-turn-wait-line bg-history-turn-wait [--card-ground:var(--history-turn-wait)] data-opens:hover:bg-history-turn-wait-hover [&[data-lit]:not(:hover)]:bg-history-turn-wait-hover ${LIT}`;
+const TURN_WAITING_RECORD = `${FRAMED_RECORD_BOX} border-history-turn-wait-line bg-history-turn-wait [--card-ground:var(--history-turn-wait)] data-lit:bg-history-turn-wait-hover ${LIT}`;
 /** The one place a row's ground is chosen, so each kind's ground is set once and no row builds one of its own. */
 const GROUND: Record<RowGround, string> = { plain: RECORD, yours: YOUR_RECORD, "turn-past": TURN_PAST_RECORD,
   "turn-waiting": TURN_WAITING_RECORD };
-/** A record's head grid. Its rows keep their own heights from the top (content-start): a phone's 44px floor, when an open
- * row's words have gone to its body, is room under the first line, not a taller first line its time would centre lower in. */
-const RECORD_HEAD_FRAME = "relative grid grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] content-start items-baseline py-2.5 narrow:min-h-11";
+/** A record's head grid. Full-bleed inside its frame (frame-row), with horizontal padding matching every band below it.
+ * Its rows keep their own heights from the top (content-start): a phone's 44px floor, when an open row's words have
+ * gone to its body, is room under the first line, not a taller first line its time would centre lower in. */
+const RECORD_HEAD_FRAME = "group/row frame-row relative grid grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] content-start items-baseline px-(--card-px) py-2.5 transition-colors narrow:min-h-11";
 /** Only row 1's phrasing content sits inside the trigger button; its ::after stretches across [data-record-head] so sibling
- * controls (HistoryTurnTrigger, CloseRun) and folding disclosures (saidWords, foot) never nest inside a <button>. */
+ * controls (HistoryTurnTrigger, CloseRun) and folding disclosures (saidWords, foot) never nest inside a <button>.
+ * Hover, active, and inset keyboard focus rings are owned by [data-record-head] (reader.css / inbox/system.css). */
 const RECORD_PRESS_BASE = "col-start-1 col-end-5 row-start-1 grid min-w-0 grid-cols-subgrid items-baseline text-left";
-const RECORD_PRESS = `${RECORD_PRESS_BASE} after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:rounded-sm focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-ink`;
+const RECORD_PRESS = `${RECORD_PRESS_BASE} after:absolute after:inset-0 after:content-[''] focus-visible:outline-none`;
 /** The compact heading used outside a full record card. */
 const RECORD_HEAD = "grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] content-start gap-x-2 narrow:gap-x-1.5 pt-2.5 pb-2.5 text-left narrow:min-h-11";
 
@@ -1709,8 +1704,10 @@ const RECORD_HEAD = "grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] con
  * What a History row is, then who it was between (history-rows' rowName): the one it came from on the left, the one it
  * went to on the right, as short tags and the arrow. Shared by every History row head (records and WorkRow alike).
  * What it is comes first, right after the time, so rows can be read down by kind. A screen reader hears it as words.
- * Agent names shorten to keep each party and its effort visible. The parties wrap together below the kind when
- * needed. Trailing status (`after`, such as WorkRow's WorkingSince) also wraps without moving the time or rail mark.
+ * The head is one line: where that is too short for the kind and the parties, only the agents' names are ellipsized
+ * (PartyTag). What still does not fit once a name has nothing left to give is cut where the line ends, never laid over
+ * what stands beside it; only its sides are cut, so marks and letters keep their height. Trailing status (`after`, such
+ * as WorkRow's WorkingSince) goes to the line below only where it does not fit beside them whole.
  */
 function RowName({ name, kindWord, pair = false, toward = null, times = 1, urgent = false, taken = false, className = "", after }: {
   name: HistoryRow["name"];
@@ -1725,7 +1722,7 @@ function RowName({ name, kindWord, pair = false, toward = null, times = 1, urgen
   /** Its result was taken as it is (useTakenAsIs). */
   taken?: boolean;
   className?: string;
-  /** Trailing inline status (such as WorkRow's live WorkingSince) that wraps below the identity line when narrow. */
+  /** Trailing inline status (such as WorkRow's live WorkingSince), on the line below where it does not fit. */
   after?: ReactNode;
 }) {
   const { reader: t } = useFeedWords(), names = useContext(AgentNames);
@@ -1736,13 +1733,13 @@ function RowName({ name, kindWord, pair = false, toward = null, times = 1, urgen
   // stand on the line with none.
   return <span data-row-name className={`col-start-2 row-start-1 flex min-w-0 flex-wrap items-baseline gap-x-3.5 gap-y-0.5 py-px narrow:gap-x-2.5 narrow:py-0 text-xs text-soft ${className}`}>
     <span data-row-said className="sr-only">{said}</span>
-    <span className="flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1 gap-y-0.5 whitespace-nowrap narrow:gap-x-0.5">
+    <span className="flex min-w-0 max-w-full items-baseline gap-x-1 overflow-x-clip whitespace-nowrap narrow:gap-x-0.5">
       <span data-row-kind className={`flex-none ${urgent ? "font-semibold text-turn" : ""}`}>{kindWord}</span>
       {times > 1 && <span data-row-times className="flex-none tabular-nums">{t("reportFeed.row.times", { n: times })}</span>}
       {/* Taken as it is, it says so in the verdict's own word and colour, beside what it is: one word, not who pressed it,
           set apart by a dot so it is not read with the count before it ("2 times adopted"). */}
       {taken && <><span aria-hidden className="flex-none">·</span><span data-row-taken className="flex-none font-semibold text-done">{t("turns.end.adopted")}</span></>}
-      <span data-row-ends className="-my-px flex min-w-0 max-w-full flex-[1_1_max-content] flex-wrap items-baseline gap-x-1 gap-y-0.5 narrow:my-0 narrow:gap-x-0.5">
+      <span data-row-ends className="-my-px flex min-w-0 items-baseline gap-x-1 narrow:my-0 narrow:gap-x-0.5">
         <PartyTag end={"own" in name ? name.own : name.ends[0]} pair={pair} />
         {pair && "ends" in name && <><TextMark className="narrow:mx-px"><Icon name="arrowRight" data-row-arrow className="size-3.5 narrow:size-3 text-muted" /></TextMark>
           <PartyTag end={name.ends[1]} pair /></>}
@@ -1769,9 +1766,10 @@ function PartyMark({ party }: { party: NameEnd["party"] }) {
  * Run ran (opus(high)) wherever its record or its Task's people say one (you have none). The parent is its one word
  * (there is one), a child or any other Task its ID (a Task has many children, and rows from several stand together), a
  * person their word, and the Coordinator and the open Task their role, as the work details name them. Where the line
- * is too short for all of it, the party moves below the kind and a long model name can wrap. In a tight feed, a row
- * with two parties keeps their agent names in its accessible label. Task titles are available on the tag; RowWays
- * links to the task below the record.
+ * is too short for all of it, only the agent's name is ellipsized (AgentLabel): who it is and the effort are not, and
+ * are cut at the line's end only where the name has nothing left to give (RowName). In a tight feed, a row with two
+ * parties keeps their agent names in its accessible label. Task titles are available on the tag; RowWays links to the
+ * task below the record.
  */
 function PartyTag({ end, pair }: { end: NameEnd; /** It is one of the two ends a row names. */ pair?: boolean }) {
   const { reader: t } = useFeedWords();
@@ -1783,26 +1781,25 @@ function PartyTag({ end, pair }: { end: NameEnd; /** It is one of the two ends a
   const role = end.party === "coordinator" || end.party === "self";
   const word = kin ? t(`reportFeed.row.party.${end.party}`) : role || (!end.agent && PERSON.has(end.party)) ? t(`reportFeed.row.tag.${end.party}`) : null;
   const title = end.party === "coordinator" ? t("ui:role.coordinatorDescription") : kin ? [end.taskId, end.title].filter(Boolean).join(" ") : end.title;
-  return <span aria-hidden data-row-end={end.party} title={title} className="party-tag inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1 gap-y-0.5 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0">
-    <span className="inline-flex items-baseline gap-1 narrow:gap-0.5">
-      <PartyMark party={end.party} />
-      {word && <span data-row-party className={end.party === "self" ? "" : "font-semibold"}>{word}</span>}
-      {task && end.taskId && !kin && <span data-row-task className="font-semibold tabular-nums">{end.taskId}</span>}
-    </span>
-    {agent && <AgentLabel data-row-agent label={agent} agent={end.by} wrap className={`whitespace-normal [&_[data-agent-effort]]:ms-0.5 ${pair ? "group-data-feed-tight/feed:hidden" : ""}`} />}
+  // It narrows only as far as its agent's name is ellipsized: narrowed further, what follows it lies over its words.
+  return <span aria-hidden data-row-end={end.party} title={title} className="party-tag inline-flex min-w-min items-baseline gap-1 whitespace-nowrap py-px narrow:gap-0.5 narrow:py-0">
+    <PartyMark party={end.party} />
+    {word && <span data-row-party className={`flex-none ${end.party === "self" ? "" : "font-semibold"}`}>{word}</span>}
+    {task && end.taskId && !kin && <span data-row-task className="flex-none font-semibold tabular-nums">{end.taskId}</span>}
+    {agent && <AgentLabel data-row-agent label={agent} agent={end.by} className={`[&_[data-agent-effort]]:ms-0.5 ${pair ? "group-data-feed-tight/feed:hidden" : ""}`} />}
   </span>;
 }
 
 /**
  * Who a row went to, where its line leads to no row: an arrow and that party's mark, in its colour, and its word where
  * the feed is not tight. It is lighter than a tag (no weight, no agent) and never narrows: the sender's agent before it
- * is cut first, as at any line's end.
+ * is cut first. A phone leaves it out altogether; the row's words for a screen reader still name it.
  */
 function TowardTag({ end }: { end: NameEnd }) {
   const { reader: t } = useFeedWords();
   const word = t(`reportFeed.row.tag.${end.party}`);
-  return <span aria-hidden data-row-toward={end.party} title={word} className="party-tag inline-flex flex-none items-baseline gap-1 whitespace-nowrap text-muted narrow:gap-0.5">
-    <TextMark><Icon name="arrowRight" className="size-3.5 narrow:size-3" /></TextMark>
+  return <span aria-hidden data-row-toward={end.party} title={word} className="party-tag inline-flex flex-none items-baseline gap-1 whitespace-nowrap text-muted narrow:hidden">
+    <TextMark><Icon name="arrowRight" className="size-3.5" /></TextMark>
     <PartyMark party={end.party} />
     <span className="group-data-feed-tight/feed:hidden">{word}</span>
   </span>;

@@ -51,7 +51,7 @@ import { skillsUnverified, type SkillCatalog } from './skills';
 import { useProjectMarks } from '@/data/project-marks';
 import { SNIPPET_MARK, SNIPPET_MARKS, type Snippet } from '@alpacawork/contract';
 import { callsSnippet, categoriesOf, ENDS_STATEMENT, findSnippets, inUseOrder } from '@/domain/snippets';
-import { NewMark, SNIPPET_COLUMNS, SnippetFace, useSnippetExample } from '@/features/snippets/SnippetFace';
+import { SNIPPET_COLUMNS, SnippetFace, useSnippetExample } from '@/features/snippets/SnippetFace';
 import { useConversation, type FocusAt } from '../coordinator';
 import { useSnippetMarks, useSnippets } from '@/data/snippets';
 import { openSettings } from '@/state/dialog-store';
@@ -336,7 +336,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
     return { categories: category !== null || named.length > 1 ? named : [], category, items: all.filter(each => category === null || each.category === category).map(snippet => ({ id: snippet.id, snippet,
       // Counted before it goes in: putting it in closes the list, and that writes what the list saw.
       apply: (editor, range) => { if (snippet !== example) marks.used(snippet.id); insertSnippet(snippet)(editor, range); },
-      label: <><NewMark snippet={snippet} className="left-1.5" shown={marks.shown} /><SnippetFace snippet={snippet} />{snippet === example && <span data-snippet-example className="flex-none text-xs text-muted">{t('input.snippetExampleMark')}</span>}</> })) };
+      label: <><SnippetFace snippet={snippet} shown={marks.shown} />{snippet === example && <span data-snippet-example className="flex-none text-xs text-muted">{t('input.snippetExampleMark')}</span>}</> })) };
   };
   const narrowTo = (menu: Menu, category: string | null) => {
     const found = foundSnippets(menu.query, menu.called, category);
@@ -616,7 +616,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       </div>}
       {/* The ; list's rows scroll between its name and its categories. These stand by the input, so narrowing the list does not move them. */}
       <div className={menu.kind === 'snippet' ? cn('grid max-h-84 min-h-0 overflow-y-auto', SNIPPET_COLUMNS) : 'contents'}>
-      {menu.items.map((item, index) => !item.project && <button key={item.id} type="button" role="option" aria-selected={index === menu.index} onClick={() => menu.pick(item)} className={cn('w-full items-center gap-2 rounded-(--inbox-r-sm) px-2 py-1.5 text-left pointer-coarse:min-h-11', menu.kind === 'snippet' ? 'relative col-span-full grid grid-cols-subgrid' : 'flex')}>{item.label}{menu.kind === 'task' && item.id === viewing && <span data-viewing className="flex-none text-xs text-muted">{t('input.viewing')}</span>}</button>)}
+      {menu.items.map((item, index) => !item.project && <button key={item.id} type="button" role="option" aria-selected={index === menu.index} onClick={() => menu.pick(item)} className={cn('w-full items-center gap-2 rounded-(--inbox-r-sm) px-2 py-1.5 text-left pointer-coarse:min-h-11', menu.kind === 'snippet' ? 'col-span-full grid grid-cols-subgrid' : 'flex')}>{item.label}{menu.kind === 'task' && item.id === viewing && <span data-viewing className="flex-none text-xs text-muted">{t('input.viewing')}</span>}</button>)}
       </div>
       {!!menu.categories?.length && <div className="mt-1 flex-none border-t border-line pt-1">
         <div role="group" aria-label={t('input.snippetCategories')} data-snippet-categories {...chipRowProps}>

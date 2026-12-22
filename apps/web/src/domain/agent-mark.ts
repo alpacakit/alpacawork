@@ -10,6 +10,17 @@ export function agentKind(name: string, adapter: string | undefined): BuiltinAda
   return (BUILTIN_ADAPTER_IDS as readonly string[]).includes(kind) ? kind as BuiltinAdapterId : null;
 }
 
+/** Each kind's theme colour, lit round a task when one of its agents takes it up. */
+const KIND_COLORS: Record<BuiltinAdapterId, string> = {
+  claude: "#D97757", codex: "#19B394", agy: "#8E7BF0", grok: "#A9B0BA", copilot: "#C06BD6", pi: "#F1BE58", opencode: "#E86A92",
+};
+
+/** An agent's theme colour: its kind's, or else the one its name takes. */
+export function agentTheme(name: string, adapter: string | undefined): string {
+  const kind = agentKind(name, adapter);
+  return kind ? KIND_COLORS[kind] : agentColor(name);
+}
+
 export function agentColor(name: string): string {
   let hash = 0;
   for (const character of name) hash = (hash * 31 + character.codePointAt(0)!) >>> 0;

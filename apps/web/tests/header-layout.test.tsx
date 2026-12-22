@@ -122,10 +122,10 @@ test("narrower desktop columns fold primary views first, then history, to preser
   expect(col300Hist.projectStage).toBe(2);
   expect(col300Hist.projectLabel).toBe("AC");
 
-  // Where a name without an alias stands whole only without `< >`, the name keeps its place and `< >` folds
+  // A name without an alias shares the row with `< >`: readable, even if its end is cut
   const col390Hist = desktop(374, { hasHistory: true, project: NO_ALIAS_PROJECT });
-  expect(col390Hist.mode).toBe("fold-all");
-  expect(col390Hist.projectStage).toBe(1);
+  expect(col390Hist.mode).toBe("fold-views");
+  expect(col390Hist.projectStage).toBe(2);
   expect(col390Hist.projectLabel).toBe("Accounting Operations");
 
   // 240px column (content 224px) with history + 2 rings: folds history into overflow menu
@@ -136,6 +136,17 @@ test("narrower desktop columns fold primary views first, then history, to preser
   expect(col240Hist.showOverflowMenu).toBe(true);
   expect(col240Hist.projectStage).toBe(2);
   expect(col240Hist.projectLabel).toBe("AC");
+});
+
+test("< > takes the room a folded project name leaves, and never folds again as the column widens", () => {
+  const single = (fullWidth: number, shortWidth?: number) => ({
+    kind: "single" as const, fullLabel: "Name", fullWidth, ...(shortWidth === undefined ? {} : { shortLabel: "Alias", shortWidth }),
+  });
+  for (const project of [ALL_PROJECTS_JA, single(88), single(168), single(320), single(320, 64), single(320, 120)]) {
+    const shown = Array.from({ length: 381 }, (_, step) => desktop(224 + step, { hasHistory: true, project }));
+    // From the narrowest column a person can drag to (296px, content 280px) up
+    expect(shown.slice(56).every((layout) => layout.showHistoryInline)).toBe(true);
+  }
 });
 
 test("narrow desktop columns drop to mark-only rather than truncating a project name into a cryptic stub", () => {

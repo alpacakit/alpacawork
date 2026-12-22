@@ -567,11 +567,15 @@ test("a data-fold-surface's ground follows the fold's edge by transform alone, o
   const card = (open: boolean) => (
     <div data-fold-surface="" style={{ backgroundColor: "rgb(240, 240, 240)", borderRadius: "6px" }}>
       <p data-first-child="">header</p>
-      <DisclosureBody open={open}><p>details</p></DisclosureBody>
+      <div>
+        <DisclosureBody open={open}><p>details</p></DisclosureBody>
+        <div data-surface-lining="" style={{ position: "absolute" }}><div /></div>
+      </div>
     </div>
   );
   const view = render(card(false));
   const surface = view.container.querySelector<HTMLElement>("[data-fold-surface]")!;
+  const lining = surface.querySelector<HTMLElement>("[data-surface-lining]")!;
 
   for (const open of [true, false]) {
     const from = recorded.length;
@@ -585,10 +589,16 @@ test("a data-fold-surface's ground follows the fold's edge by transform alone, o
     const ground = moves.filter(entry => frame!.contains(entry.target));
     expect(ground.length).toBeGreaterThan(0);
     expect(ground.every(entry => entry.frames.every(keyframe => Object.keys(keyframe).every(key => ["transform", "offset", "easing", "composite"].includes(key))))).toBe(true);
+    // The lining is cut by the same edge: its box moves as the frame's sliding clip does, and its drawing stays put.
+    const framesOf = (target: Element) => moves.filter(entry => entry.target === target).map(entry => entry.frames);
+    const reveal = frame!.firstElementChild!;
+    expect(framesOf(lining)).toEqual(framesOf(reveal));
+    expect(framesOf(lining.firstElementChild!)).toEqual(framesOf(reveal.firstElementChild!));
 
     const clip = moves.filter(entry => entry.target.hasAttribute("data-disclosure-clip")).at(-1)!;
     await act(async () => { clip.finish(); await Promise.resolve(); });
     expect(surface.querySelector("[data-surface-edge]")).toBeNull();
+    expect(lining.getAnimations({ subtree: true })).toEqual([]);
     expect(surface.style.backgroundColor).toBe("rgb(240, 240, 240)");
   }
 });

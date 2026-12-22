@@ -4,7 +4,7 @@ import type { LiveWorkingTurnDTO } from "@alpacawork/contract/control";
 import type { TurnHead, TurnVerdict, TurnWork as TurnWorkDTO } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron, onArrival } from "@/components/ui/disclosure";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
-import { RegionSkeleton, turnWorkRoom, useWaitFrom, workLineRoom } from "@/components/ui/skeleton";
+import { RegionSkeleton, turnWorkRoom, useWaitFrom, WORK_LINE_ROOM } from "@/components/ui/skeleton";
 import { useWorkspaceInfo } from "@/data/queries";
 import { useOfflineShown } from "@/data/reach";
 import { readQuery } from "@/data/read-model";
@@ -18,6 +18,7 @@ import { useNow } from "@/state/clock";
 import { Rising } from "@/components/ui/rising";
 import type { MarkdownTask } from "../MarkdownBody";
 import { keepPressedRow, noteExplicitScroll } from "../reading-position";
+import { CARD_DISCLOSURE_ROW, CARD_PRESS } from "./LiveWork";
 import { LiveSeats, rowKeys, rowsOf, Tallies, tallyOf } from "./TurnAgents";
 import { TurnFlow } from "./TurnFlow";
 import { TURN_HEADER_END, TurnHeaderLine } from "./TurnHeaderLine";
@@ -201,8 +202,8 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   // Standalone (resultless turn): a box on --work-frame under WorkRow's head. Embedded inside a framed footer tray:
   // shares the tray ground open and closed; the enclosing tray owns dividers between non-empty bands.
   const divider = inTray ? "" : "border-t border-rule";
-  const frame = embedded ? `${divider} text-xs` : "row-frame row-stack mt-2 overflow-clip bg-work-frame text-xs [--row-frame-radius:var(--radius-md)]";
-  const shownNotice = notice && <div className="px-(--history-inset) pt-2">{notice}</div>;
+  const frame = embedded ? `${divider} row-stack text-xs` : "row-frame row-stack mt-2 overflow-clip bg-work-frame text-xs [--row-frame-radius:var(--radius-md)]";
+  const shownNotice = notice && <div className="px-[var(--card-px,var(--history-inset))] pt-2">{notice}</div>;
   const openSurface = inTray ? "border-t border-rule" : "bg-work-frame";
   const tallies = tallyOf(rows);
   const title = <span className={embedded ? "history-footer-title" : "font-semibold text-ink"}>{t("turns.work")}</span>;
@@ -222,7 +223,7 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
     </TurnWorkHeader>
   );
   const embeddedFallback = (notice: ReactNode) => (
-    <div className="py-2">
+    <div className="px-[var(--card-px,var(--history-inset))] py-2">
       {notice}
       {figures && <div className="mt-1">{figures}</div>}
     </div>
@@ -238,9 +239,9 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
       // Embedded folded rows already have the turn's head figures before detail loads, so render them in-place to avoid pop-in.
       : !notice && embedded && oneLine && figures ? header()
       // Far from the screen it keeps the room alone: blocks that pulse out of sight are work for nothing.
-      : !near ? (oneLine ? <div className={workLineRoom(!!embedded)} /> : embedded ? <div className={`-ml-(--card-px) -mr-(--card-px) rounded-b-[5px] ${openSurface}`}><div {...turnWorkRoom(head.seats)} /></div> : <div {...turnWorkRoom(head.seats)} />)
-      : oneLine ? <RegionSkeleton shape={embedded ? "embeddedWorkLine" : "turnWorkLine"} waitFrom={waitFrom} />
-      : embedded ? <div className={`-ml-(--card-px) -mr-(--card-px) rounded-b-[5px] ${openSurface}`}><RegionSkeleton shape="turnWork" waitFrom={waitFrom} rows={head.seats} /></div>
+      : !near ? (oneLine ? <div className={WORK_LINE_ROOM} /> : embedded ? <div className={openSurface}><div {...turnWorkRoom(head.seats)} /></div> : <div {...turnWorkRoom(head.seats)} />)
+      : oneLine ? <RegionSkeleton shape="turnWorkLine" waitFrom={waitFrom} />
+      : embedded ? <div className={openSurface}><RegionSkeleton shape="turnWork" waitFrom={waitFrom} rows={head.seats} /></div>
       : <RegionSkeleton shape="turnWork" waitFrom={waitFrom} rows={head.seats} />;
     return <div ref={box} data-turn-work={turnKey} data-turn-work-wait data-row-cut={embedded || undefined} className={`@container ${frame}`}>
       {notice ? <>{header(fold)}<DisclosureBody open={shown}>{shownNotice}{waiting}</DisclosureBody></> : waiting}
@@ -251,7 +252,7 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   // Nothing to open yet: its place alone, which still says when it is near the screen (and live status when embedded).
   if (!notice && quiet && !workItems(work, props.records).length) {
     return embedded && head.live
-      ? <div ref={box} data-turn-work={turnKey} data-row-cut="" className={`${divider} py-2 text-xs text-soft`}><WorkingSince from={head.from} /></div>
+      ? <div ref={box} data-turn-work={turnKey} data-row-cut="" className={`${divider} px-[var(--card-px,var(--history-inset))] py-2 text-xs text-soft`}><WorkingSince from={head.from} /></div>
       : <div ref={box} data-turn-work={turnKey} />;
   }
   // Verdicts stay with the result, above the work (HeldVerdicts).
@@ -267,8 +268,7 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   return <>{!embedded && verdicts.length > 0 && <TurnVerdicts verdicts={verdicts} byOf={verdict => verdictBy(verdict, t)} result={props.result} taskId={props.task.id} />}
     <div ref={box} data-turn-work={turnKey} data-fold-surface={embedded ? undefined : ""} data-turn-work-shown={shown} data-turn-work-folded={!shown || undefined} data-row-cut={embedded || undefined} data-turn-back={verdicts.some(notUsed) || undefined} onClickCapture={held} className={frame}>
     {header(fold, totals)}
-    <DisclosureBody release open={shown} swap={rowKeys(rows)}
-      className={embedded ? "-mx-(--card-px) overflow-clip rounded-b-[5px]" : undefined}>
+    <DisclosureBody release open={shown} swap={rowKeys(rows)}>
       {embedded ? <div className={openSurface}>{details}</div> : details}
     </DisclosureBody>
   </div></>;
@@ -282,12 +282,10 @@ function TurnWorkHeader({ embedded, open, onToggle, children }: {
 }) {
   const end = <span className={`${TURN_HEADER_END}${onToggle ? "" : " opacity-40"}`}><DisclosureChevron open={open} /></span>;
   const line = <TurnHeaderLine end={end}>{children}</TurnHeaderLine>;
-  const layout = embedded ? "history-footer-head" : "block min-h-11 w-full px-(--history-inset) py-2.5 text-left";
-  const press = embedded ? "focus-inset not-active:hover:bg-(--card-hover)"
-    : "frame-row not-active:aria-expanded:hover:bg-(--card-hover) not-active:group-data-opens/work:group-hover/work:bg-(--card-hover)";
-  const head = onToggle
-    ? <button type="button" data-turn-work-head aria-expanded={open} onClick={onToggle}
-        className={`${layout} ${press} active:bg-press focus-visible:outline-2 focus-visible:outline-ink`}>{line}</button>
+  const layout = embedded ? `${CARD_DISCLOSURE_ROW} frame-row py-2` : "block min-h-11 w-full px-(--history-inset) py-2.5 text-left";
+  const press = embedded ? `${CARD_PRESS} active:bg-press`
+    : "frame-row not-active:aria-expanded:hover:bg-(--card-hover) not-active:group-data-opens/work:group-hover/work:bg-(--card-hover) active:bg-press focus-visible:outline-2 focus-visible:outline-ink";
+  return onToggle
+    ? <button type="button" data-turn-work-head aria-expanded={open} onClick={onToggle} className={`${layout} ${press}`}>{line}</button>
     : <div className={layout}>{line}</div>;
-  return embedded ? <div className="history-footer-band">{head}</div> : head;
 }

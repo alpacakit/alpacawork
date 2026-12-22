@@ -156,8 +156,6 @@ export const HEADER_SPECS: Readonly<Record<HeaderSurface, HeaderSpec>> = {
 };
 
 const SECONDARY_VIEW_COUNT = 3;
-/** How much of a long name without an alias must show before `< >` may stand beside it. */
-const CUT_NAME_ROOM = 200;
 
 /** Shared horizontal geometry for the search field's frame in the search header; layout math and CSS both read these constants. */
 export const SEARCH_FIELD_SPEC = {
@@ -256,21 +254,10 @@ function chooseDesktopMode(input: HeaderLayoutInput, spec: HeaderSpec): HeaderMo
 
   if (!hasHistory) return "fold-views";
 
-  // Once the views are folded, `< >` stands inline only beside a name that reads well: the alias, or the name whole
-  // (a long one, `CUT_NAME_ROOM` of it).
-  const nameNeed = project.shortWidth !== undefined || project.kind === "all" ? minTextRoom
-    : Math.min(project.fullWidth, CUT_NAME_ROOM);
-  const foldViewsRemaining = width - actionsTotalWidth("fold-views", "desktop", true, offline, limits, spec);
-  return foldViewsRemaining >= overhead + nameNeed ? "fold-views" : "fold-all";
-}
-
-function projectDisplayIn(textRoom: number, project: HeaderProjectMetric) {
-  return resolveProjectHeaderDisplay(
-    textRoom,
-    { label: project.fullLabel, width: project.fullWidth },
-    project.shortLabel && project.shortWidth !== undefined ? { label: project.shortLabel, width: project.shortWidth } : undefined,
-    project.kind,
-  );
+  // Once the views are folded, `< >` stays wherever it fits beside the project's mark, and the name takes what room is
+  // left. Asking for the mark alone, whatever the name, keeps `< >` from folding again while the column widens.
+  const room = width - actionsTotalWidth("fold-views", "desktop", true, offline, limits, spec);
+  return room >= projectMarkOnlyWidth(spec) ? "fold-views" : "fold-all";
 }
 
 function chooseStoppedForm(
@@ -462,7 +449,12 @@ export function resolveHeaderLayout(input: HeaderLayoutInput): HeaderLayout {
   const headingRoom = Math.max(0, headingRoomBeforeStopped - stopped.width);
   const textRoom = Math.max(0, headingRoom - projectLabelOverhead(input.project.kind, spec));
 
-  const projectDisplay = projectDisplayIn(textRoom, input.project);
+  const projectDisplay = resolveProjectHeaderDisplay(
+    textRoom,
+    { label: input.project.fullLabel, width: input.project.fullWidth },
+    input.project.shortLabel && input.project.shortWidth !== undefined ? { label: input.project.shortLabel, width: input.project.shortWidth } : undefined,
+    input.project.kind,
+  );
 
   return {
     mode,

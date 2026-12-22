@@ -45,6 +45,7 @@
     "conversationChanged": "The conversation changed",
     "coordinatorAiChanged": "Not sent: the coordinator AI changed. Check the skills, then send again.",
     "copyAnswer": "Copy reply",
+    "created": "Created",
     "deliveryRefused": "The agent could not take the message. It remains queued.",
     "done": "Complete task",
     "draft": "Draft",

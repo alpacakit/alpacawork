@@ -70,7 +70,6 @@ html[data-inbox-page] {
   --inbox-ctrl-h: 32px;         /* buttons, icon buttons, fields, menu rows — in panes and in popovers alike */
   --inbox-ctrl-sm-h: 28px;      /* tabs; controls in a second bar */
   --inbox-ctrl-xs-h: 20px;      /* the smallest control: a tab's close button, a name set in a line of text (main's label: 20 in a 22 line); the small pill */
-  --inbox-chip-h: 24px;         /* pills; a section heading's fold button */
   --inbox-gap-seg: var(--inbox-sp-0); /* between touching filled controls (view icons, tabs) */
   --inbox-dot: 6px;             /* new / unread dot */
   --inbox-ring: 2px;            /* focus outline width and offset; the count badge's ring */
@@ -100,7 +99,6 @@ html[data-inbox-page] {
   --inbox-tree-max-h: 320px;    /* most height of the task tree in the right column; past it the tree scrolls */
   --inbox-file-tab-max: 210px;
   --inbox-check-tab-max: 230px;
-  --inbox-check-body-max: 46rem;
 
   /* Radii: one per kind of thing, never per place.
      surface 16 · box 12 · control 8 · mark 2 · round = "a place you are in" (rows, tabs, views) and dots. */
@@ -885,10 +883,10 @@ html[data-inbox-page] :is([data-composer-frame], [data-coordinator-capsule], [da
 }
 
 /* Role: chip / pill. */
-[data-inbox] :is([data-inbox-fresh-badge], [data-inbox-check-status]) {
+[data-inbox] [data-inbox-fresh-badge] {
   border-radius: var(--inbox-r-full);
 }
-[data-inbox] :is([data-inbox-fresh-badge], [data-inbox-check-status], [data-coordinator-pill]) {
+[data-inbox] :is([data-inbox-fresh-badge], [data-coordinator-pill]) {
   white-space: nowrap;
 }
 [data-inbox] [data-inbox-fresh-badge] {
@@ -897,14 +895,6 @@ html[data-inbox-page] :is([data-composer-frame], [data-coordinator-capsule], [da
   border: var(--inbox-hair) solid var(--inbox-accent-line);
   background: var(--inbox-accent-wash);
   color: var(--inbox-accent);
-  font-size: var(--inbox-fs-meta);
-  line-height: var(--inbox-lh-meta);
-  font-weight: var(--inbox-fw-medium);
-}
-[data-inbox] [data-inbox-check-status] {
-  height: var(--inbox-chip-h);
-  padding-inline: var(--inbox-sp-2);
-  background: var(--inbox-fill);
   font-size: var(--inbox-fs-meta);
   line-height: var(--inbox-lh-meta);
   font-weight: var(--inbox-fw-medium);
@@ -985,6 +975,14 @@ html[data-inbox-page] [data-inbox-title-tip] {
   outline-offset: calc(-1 * var(--inbox-ring));
 }
 :root[data-input="keyboard"] [data-inbox] :is(li[data-row], [data-inbox-scan-row]) [data-inbox-line-open]:focus-visible {
+  outline: none;
+}
+/* History record heads: the header band owns the inset focus ring rather than its first-line toggle button. */
+:root[data-input="keyboard"] [data-inbox="columns"] [data-record-head]:has(> button[data-record-toggle]:focus-visible) {
+  outline: var(--inbox-ring) solid var(--inbox-accent);
+  outline-offset: calc(-1 * var(--inbox-ring));
+}
+:root[data-input="keyboard"] [data-inbox="columns"] [data-record-head] > button[data-record-toggle]:focus-visible {
   outline: none;
 }
 /* Writing surfaces: the outer frame owns the focus ring rather than its inner button or contenteditable box,

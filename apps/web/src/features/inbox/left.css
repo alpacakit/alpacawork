@@ -176,13 +176,9 @@ html[data-page-inbox-chat-held] [data-inbox] {
   padding-inline-end: var(--inbox-limits-stopped-end-pad);
 }
 /* Intrinsic text probes inherit exact heading typography inside the zero-footprint probe wrapper. */
-[data-header-probe="project-full"] {
+[data-header-probe^="project-"] {
   font-size: var(--inbox-fs-lead);
   line-height: var(--inbox-lh-lead);
-  font-weight: var(--inbox-fw-strong);
-  letter-spacing: 0;
-}
-[data-header-probe="project-short"] {
   font-weight: var(--inbox-fw-strong);
   letter-spacing: 0;
 }
@@ -395,90 +391,77 @@ html[data-page-inbox-chat-held] [data-inbox] {
 
 /* In progress: hairline-framed live telemetry drawer with constant opaque fill so `data-fold-surface` glides cleanly without flashing. */
 [data-inbox-doing-card] {
+  --inbox-doing-head-h: calc(var(--inbox-subbar-h) - 2 * var(--inbox-hair));
+  --inbox-doing-inner-r: calc(var(--inbox-r-md) - var(--inbox-hair));
   position: relative;
+  isolation: isolate;
   border: var(--inbox-hair) solid var(--inbox-line);
   border-radius: var(--inbox-r-md);
   background: color-mix(in oklab, var(--inbox-fill) 65%, var(--inbox-here));
 }
-[data-arrival="pending"] { visibility: hidden; }
-[data-motion-key] > [data-arrival-glow] { border-radius: var(--inbox-r-sm); }
-
-[data-arrival]:not([data-arrival="pending"], [data-arrival-leaving]) { animation: arrival-in var(--motion-slow) var(--ease-out); }
-[data-arrival-leaving] { animation: arrival-out var(--motion-base) var(--ease-in) forwards; }
+/* The folded heading's line for a task the conversation has just created, and its agent's start. */
+[data-heading-arrival="shown"] { animation: arrival-in var(--motion-slow) var(--ease-out); }
+[data-heading-arrival="leaving"], [data-arrival-leaving] { animation: arrival-out var(--motion-base) var(--ease-in) forwards; }
+[data-inbox-doing-toggle]:has([data-heading-arrival]) > :first-child { flex: none; }
+[data-inbox="sheet"] [data-inbox-doing-toggle]:has([data-heading-arrival]) [data-folded-speed] { display: none; }
+@container inbox-left-stage (inline-size < 460px) {
+  [data-inbox-doing-toggle]:has([data-heading-arrival]) [data-inbox-folded-bars] { display: none; }
+  [data-inbox-doing-toggle]:has([data-heading-arrival]) [data-heading-agents]:has([data-agent] + [data-agent]) { display: none; }
+}
 @media (prefers-reduced-motion: no-preference) {
-  [data-arrival-mark] > svg { animation: arrival-start var(--motion-slow) var(--ease-pop); }
-  [data-arrival-mark] > i { animation: motion-spin var(--motion-arrival-wait) var(--ease-linear) infinite; }
-  [data-inbox-doing-toggle]:has([data-arrival]:not([data-arrival="pending"])) [data-disclosure-count] {
-    animation: motion-rise var(--motion-base) var(--ease-out);
+  [data-heading-arrival] > svg { animation: agent-start var(--motion-slow) var(--ease-pop); }
+  /* The mark of the agent that took a sent message up pops as the frame lights, or as it is drawn a moment later. */
+  [data-row]:has(> [data-signal-ring="held"]) [data-row-running-runs] [data-agent-mark] {
+    animation: agent-take calc(var(--motion-slow) * 1.3) var(--ease-pop);
   }
 }
-[data-inbox-doing-toggle]:has([data-arrival]) > :first-child { flex: none; }
-[data-inbox="sheet"] [data-inbox-doing-toggle]:has([data-arrival]) [data-folded-speed] { display: none; }
-[data-arrival-glow] {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  border: var(--inbox-hair) solid currentColor;
-  outline: 3px solid color-mix(in oklab, currentColor 18%, transparent);
-  pointer-events: none;
-  opacity: 0;
-  @media (prefers-reduced-motion: no-preference) { animation: arrival-glow var(--motion-tint) var(--ease-out); }
-}
-@container inbox-left-stage (inline-size < 460px) {
-  [data-inbox-doing-toggle]:has([data-arrival]) [data-inbox-folded-bars] { display: none; }
-  [data-inbox-doing-toggle]:has([data-arrival]) [data-heading-agents]:has([data-agent] + [data-agent]) { display: none; }
-}
-[data-arrival-rail] {
-  position: fixed;
-  pointer-events: none;
-  z-index: var(--layer-coordinator);
-  display: flex;
-  justify-content: center;
-  width: 2px;
-  transform: translateX(-50%);
-  background: linear-gradient(transparent, color-mix(in oklab, var(--working) 45%, transparent), transparent);
-}
-[data-arrival-rail] > i {
-  flex: none;
-  width: 6px;
-  height: 46px;
-  border-radius: 3px;
-  transform-origin: top;
-  background: linear-gradient(var(--working), transparent);
-}
-@keyframes arrival-in {
-  from { opacity: 0; transform: translateX(calc(-1 * var(--motion-shift))); }
-}
-@keyframes arrival-start {
-  from { opacity: 0; transform: scale(.3) rotate(-90deg); }
-}
-@keyframes arrival-glow {
-  0%, 100% { opacity: 0; }
-  8%, 35% { opacity: 1; }
-}
+@keyframes arrival-in { from { opacity: 0; } }
 @keyframes arrival-out { to { opacity: 0; } }
+@keyframes agent-start { from { opacity: 0; transform: scale(.3); } }
+@keyframes agent-take { from { opacity: 0; transform: scale(.3) rotate(-90deg); } }
 
 [data-inbox-doing-head] {
-  min-height: calc(var(--inbox-subbar-h) - 2 * var(--inbox-hair));
-  border-radius: calc(var(--inbox-r-md) - var(--inbox-hair));
+  position: relative;
+  min-height: var(--inbox-doing-head-h);
+  border-radius: var(--inbox-doing-inner-r);
+}
+/* The head's ground and the rule under it are drawn on the card's lining, not on the head and the body: the lining
+   has the frame's inside shape and moves with the frame's edge, so both follow its corners throughout a fold. */
+[data-inbox-doing-card] > [data-surface-lining] {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: 0 0 var(--inbox-doing-inner-r) var(--inbox-doing-inner-r);
+  pointer-events: none;
+}
+[data-inbox-doing-card] > [data-surface-lining] > div {
+  position: relative;
+  height: var(--inbox-doing-head-h);
+  border-radius: var(--inbox-doing-inner-r) var(--inbox-doing-inner-r) 0 0;
   transition: background-color var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-inbox-doing-card][data-open] [data-inbox-doing-head] {
-  border-radius: calc(var(--inbox-r-md) - var(--inbox-hair)) calc(var(--inbox-r-md) - var(--inbox-hair)) 0 0;
+/* The rule is its own box under the ground: as a border of it, the ground's rounded corners would be smoothed differently. */
+[data-inbox-doing-card] > [data-surface-lining] > div::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: var(--inbox-hair);
+  background: var(--inbox-line);
 }
 /* Paint hover and press on the full header row while the interactive speed help stays outside the toggle button. */
 @media (hover: hover) {
-  [data-inbox-task-list] [data-inbox-doing-head]:has([data-inbox-doing-toggle]:hover) {
-    background: var(--inbox-hover);
+  [data-inbox-task-list] [data-inbox-doing-card]:has([data-inbox-doing-toggle]:hover) > [data-surface-lining] > div {
+    background-color: var(--inbox-hover);
   }
 }
-[data-inbox-task-list] [data-inbox-doing-head]:has([data-inbox-doing-toggle]:active) {
-  background: var(--inbox-press);
+[data-inbox-task-list] [data-inbox-doing-card]:has([data-inbox-doing-toggle]:active) > [data-surface-lining] > div {
+  background-color: var(--inbox-press);
 }
 [data-inbox-doing-card] [data-inbox-doing-toggle] {
   /* The tray keeps its old height while folding. The glow belongs to the toggle alone. */
   position: relative;
-  min-height: calc(var(--inbox-subbar-h) - 2 * var(--inbox-hair));
+  min-height: var(--inbox-doing-head-h);
   padding-inline: calc(var(--inbox-row-pad) - var(--inbox-hair));
   border-radius: inherit;
   color: var(--inbox-ink-2);
@@ -498,11 +481,12 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-doing-speed]:empty {
   display: none;
 }
-/* Concentric tray inset: hair (1px) border + (sp-1 - hair) (3px) body padding + sp-2 (8px) row padding = sp-3 (12px) exact single-rail alignment. */
+/* Concentric tray inset: hair (1px) border + (sp-1 - hair) (3px) body padding + sp-2 (8px) row padding = sp-3 (12px) exact single-rail alignment.
+   The top also leaves room for the rule the card's lining draws there. */
 [data-inbox-doing-body] {
   --inbox-row-pad: var(--inbox-sp-2);
-  border-top: var(--inbox-hair) solid var(--inbox-line);
   padding: calc(var(--inbox-sp-1) - var(--inbox-hair));
+  padding-block-start: var(--inbox-sp-1);
 }
 [data-inbox] [data-inbox-doing-body] li[data-row] {
   border-radius: var(--inbox-r-sm);
@@ -512,8 +496,8 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-mode-bar] {
   margin-block-end: var(--inbox-sp-4);
 }
-[data-inbox-section="doing"] + [data-inbox-mode-bar] {
-  margin-block-start: var(--inbox-sp-4);
+[data-inbox-section="doing"] {
+  padding-block-end: var(--inbox-sp-4);
 }
 [data-inbox-view][data-view-enter="switch"] {
   animation: motion-rise var(--motion-base) var(--ease-out) backwards;
@@ -647,8 +631,6 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
   gap: var(--inbox-sp-0);
 }
 [data-inbox] [data-inbox-list] li[data-row] {
-  margin-inline: 0;
-  height: auto;
   border-radius: var(--inbox-r-md);
 }
 [data-inbox-list] li[data-row] > [data-row-label] {
@@ -746,9 +728,8 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
   --seg-height: var(--inbox-subbar-h);
   padding-inline: var(--inbox-row-pad);
 }
-[data-inbox="sheet"] [data-inbox-doing-head],
-[data-inbox="sheet"] [data-inbox-doing-card] [data-inbox-doing-toggle] {
-  min-height: calc(var(--inbox-bar-h) - 2 * var(--inbox-hair));
+[data-inbox="sheet"] [data-inbox-doing-card] {
+  --inbox-doing-head-h: calc(var(--inbox-bar-h) - 2 * var(--inbox-hair));
 }
 /* A finger reaches a section's name from the gap above it, so the name can stay on its rule. */
 [data-inbox="sheet"] [data-inbox-other-sections] [data-section-variant="quiet"] [data-disclosure-button]::after {

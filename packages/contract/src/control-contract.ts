@@ -513,11 +513,14 @@ export const taskRowSchema = z.object({
    * an agent created below one carries its origin in its History, not here.
    */
   madeBy: automationOriginSchema.optional(),
-  /** The screen coordinator created this task. No conversation or message content travels with the row. */
-  createdInChat: z.literal(true).optional(),
+  /**
+   * The screen coordinator's message that created this task (its turn's ID), where the conversation and the list place
+   * it. No message content travels with the row.
+   */
+  createdByMessage: z.string().min(1).optional(),
 }).strict();
 /** A closed Task's list row, with only its current state and latest report marks. */
-export const taskPageRowSchema = taskRowSchema.omit({ createdInChat: true, stateLog: true, ball: true, question: true, startOrder: true }).extend({
+export const taskPageRowSchema = taskRowSchema.omit({ createdByMessage: true, stateLog: true, ball: true, question: true, startOrder: true }).extend({
   startOrder: startOrderSchema.nullable().optional(),
   ball: ballSchema.nullable().optional(),
   question: z.string().optional(),
@@ -729,7 +732,8 @@ export function taskRowFields(task: ControlTaskDTO) {
     ...(Object.fromEntries(TASK_ROW_COPIED.map(key => [key, task[key]])) as Pick<ControlTaskDTO, typeof TASK_ROW_COPIED[number]>),
     createdAt: task.log[0]?.at ?? null, updatedAt: task.log.at(-1)?.at ?? null,
     ...(created?.actor.kind === 'automation' && created.origin ? { madeBy: created.origin } : {}),
-    ...(created?.actor.kind === 'main' && created.actor.provider === 'screen' ? { createdInChat: true as const } : {}),
+    // Only the screen coordinator's records name a message.
+    ...(created?.actor.kind === 'main' && created.actor.message ? { createdByMessage: created.actor.message } : {}),
     stateLog: task.log.filter(entry => entry.toState !== null || entry.estimateMinutes !== undefined ||
       STATE_LOG_KINDS.has(entry.kind) || entry.startsEstimateRound === true).map(entry => ({
       id: entry.id, kind: entry.kind, at: entry.at, actor: { kind: entry.actor.kind }, fromState: entry.fromState, toState: entry.toState,

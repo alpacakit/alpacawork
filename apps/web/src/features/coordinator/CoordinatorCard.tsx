@@ -43,7 +43,7 @@ import { ParkedReturn } from './ParkedReturn';
 import { ThreadQueue } from "./ThreadQueue";
 import { CoordinatorThread } from "./CoordinatorThread";
 import { documentPip, openPipWindow } from "./pip-window";
-import { LastWordsPill, ThreadArrival, useSoon } from "./LastWords";
+import { LastWordsPill, useSoon } from "./LastWords";
 import { CoordinatorCapsule } from "./CoordinatorCapsule";
 import { ShownConversationProvider, useShownConversation } from "./shown";
 import { usePageFlag } from "@/features/inbox/inbox-page";
@@ -540,7 +540,6 @@ function Card({ column, foldedAccessory }: CardProps) {
         <div ref={holdArea} className={cn(AREA_UNDER_HEAD, "min-h-(--pane-head)")}>
           <div data-card-scroll className={cn(PANE_SCROLL, emptyConversation && "[container-type:size]")}><PanelHead /><div ref={drawn.holdBody} /></div>
         </div>
-        <ThreadArrival />
         <div data-card-grab data-grab-gain="2" className={cn(PANE_FOOT, "touch-none")}><SheetControls /><div ref={drawn.holdEnd} className={END_ROW} /></div>
       </PhoneSheet></> : column && <div ref={attachPanel} role="dialog" aria-label={t("coordinatorCard.title")} data-coordinator-panel
         inert={!expanded}
@@ -551,7 +550,6 @@ function Card({ column, foldedAccessory }: CardProps) {
           <div ref={holdArea} className={AREA_UNDER_HEAD}>
             <div data-card-scroll className={cn(PANE_SCROLL, emptyConversation && "[container-type:size]", HEAD_WITH_CONTROLS)}><div data-card-content><PanelHead><PaneHeadControls maximize={column.maximize} popOut={documentPip() ? () => void popOut() : undefined} /></PanelHead><div ref={drawn.holdBody} /></div></div>
           </div>
-          <ThreadArrival />
           <div className={PANE_FOOT}><div ref={drawn.holdEnd} className={END_ROW} /></div>
         </div>
       </div>)}
