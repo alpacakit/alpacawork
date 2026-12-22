@@ -13,8 +13,9 @@ import {
 } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { bundleNowWrite } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
 import {
-  bundleLifecycle, createBundleAutomation, prepareAutomationVersion, systemChangeReason, type BundleAutomation,
+  bundleLifecycle, createBundleAutomation, prepareAutomationVersion, type BundleAutomation,
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { assignResponsible } from './helpers/control-fixture.ts';

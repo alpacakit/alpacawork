@@ -9,7 +9,8 @@ import { uiLocales } from '@alpacawork/core/ui-language';
 import { installBuiltins } from '@alpacawork/backend/test-dist/automations/builtin/install.js';
 import { instructionLessonsWords } from '@alpacawork/backend/test-dist/automations/builtin/instruction-lessons/words.js';
 import { bundleLifecycle, bundleVersion, createBundleAutomation, listBundleAutomations, prepareAutomationVersion,
-  saveBundleAutomation, setBundleEditApproval, setBundleScopeEditApproval, systemChangeReason } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+  saveBundleAutomation, setBundleEditApproval, setBundleScopeEditApproval } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { bundleAutomationView } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { automationDisableNotices } from '@alpacawork/backend/test-dist/automations/push.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';

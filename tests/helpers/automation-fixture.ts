@@ -19,9 +19,10 @@ import type { BundleOperationContext, OperatorDependencies } from '@alpacawork/b
 import { createBundleOperator } from '@alpacawork/backend/test-dist/automations/bundle-operations.js';
 import { enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import {
-  bundleLifecycle, createBundleAutomation, prepareAutomationVersion, readBundleAutomation, systemChangeReason,
+  bundleLifecycle, createBundleAutomation, prepareAutomationVersion, readBundleAutomation,
   type BundleAutomation,
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { fixtureAgentSetting } from './agent-stub.ts';
 import { installAutomationAiStub, type AutomationAiStubOptions } from './automation-ai-stub.ts';
