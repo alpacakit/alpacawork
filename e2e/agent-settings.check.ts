@@ -215,7 +215,7 @@ test('model order values start in one column across work row depths', async ({ p
   }
 });
 
-test('clearing a project model order keeps the next row in place when the inherited order wraps', async ({ page, runtime }) => {
+test('a cleared project model order takes the space of the closed row, also when the inherited order wraps', async ({ page, runtime }) => {
   const model = (name: string) => ({ agent: 'codex', values: { model: name, effort: 'medium' } });
   const astra = model('gpt-6.3-astra');
   writeFixtureConfig(runtime.root, stringify({
@@ -246,11 +246,13 @@ test('clearing a project model order keeps the next row in place when the inheri
   await page.getByLabel('Settings scope').selectOption(project);
   const clear = page.getByRole('button', { name: 'Clear settings for “Draft”' });
   const next = page.getByRole('heading', { level: 3, name: 'Revise', exact: true });
-  await clear.scrollIntoViewIfNeeded();
+  const order = page.getByRole('button', { name: 'Edit model order for “Draft”', exact: true });
+  await order.scrollIntoViewIfNeeded();
   await page.evaluate(() => document.fonts.ready);
   const position = () => next.evaluate(el => el.getBoundingClientRect().top -
     el.closest('.\\@container\\/model-table')!.getBoundingClientRect().top);
   const before = await position();
+  await order.click();
   await clear.click();
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeFocused();
   expect(await position()).toBe(before);
