@@ -465,19 +465,28 @@ html[data-page-inbox-chat-held] [data-inbox] {
   border-radius: inherit;
   transition: background-color var(--inbox-dur) var(--inbox-ease-out);
 }
-/* Open, the heading stays in view over its rows, on the card's own ground and above the scroll fade. */
 [data-inbox-doing-card][data-open] [data-inbox-doing-head] {
   border-radius: calc(var(--inbox-r-md) - var(--inbox-hair)) calc(var(--inbox-r-md) - var(--inbox-hair)) 0 0;
+}
+/* While its rows are drawn, folding included, the heading stays in view over them, on the card's own ground and above the scroll fade. */
+[data-inbox-doing-card]:has([data-inbox-doing-body]) [data-inbox-doing-head] {
   position: sticky;
   /* The scroller's own top room counts in the sticky line; the hair covers the card's border. */
   top: calc(var(--bar-h, 0px) - var(--inbox-sp-2) - var(--inbox-hair));
+  /* `top` rather than transform: only a stuck heading moves with the phone's bar, and CSS cannot tell that it is stuck. */
   transition: top var(--motion-base) var(--ease-out);
   z-index: 2;
   background: var(--inbox-doing-ground);
-  box-shadow: 0 var(--inbox-hair) 0 var(--inbox-line);
+}
+[data-inbox-doing-card]:has([data-inbox-doing-body]) [data-inbox-doing-head]::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: var(--inbox-hair);
+  background: var(--inbox-line);
 }
 /* A row brought into view by the keyboard stops below the heading. */
-[data-inbox-list-scroll]:has([data-inbox-doing-card][data-open]) {
+[data-inbox-list-scroll]:has([data-inbox-doing-body]) {
   scroll-padding-block-start: calc(var(--bar-h, 0px) + var(--inbox-bar-h));
 }
 /* Paint hover and press on the full header row while the interactive speed help stays outside the toggle button. */
@@ -975,7 +984,7 @@ html[data-inbox-page] {
   transform: translateY(calc(-100% - var(--screen-top, 0px)));
   transition-timing-function: var(--ease-in-out);
 }
-[data-inbox="sheet"][data-bar-away="hidden"] [data-inbox-doing-card][data-open] [data-inbox-doing-head] {
+[data-inbox="sheet"][data-bar-away="hidden"] [data-inbox-doing-card]:has([data-inbox-doing-body]) [data-inbox-doing-head] {
   top: calc(var(--screen-top, 0px) - var(--inbox-sp-2) - var(--inbox-hair));
   transition-timing-function: var(--ease-in-out);
 }

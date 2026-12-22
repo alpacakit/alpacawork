@@ -232,24 +232,26 @@ function DoingSection({
   onToggleRest: () => void;
 }) {
   const { t: tt } = useTranslation("tree");
-  const head = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   useListMotion(body, [rows]);
   const { card, arrival } = useListArrival({ doing: rows, todo }, tasks, open);
   if (rows.length === 0) return null;
   const rest = rows.slice(FIRST_DOING);
   const list = { arrival: open ? arrival : null, section: "doing", dated: false, compactSpeed } as const;
-  /** Folding what starts above the view would carry the pressed control away: the list goes back to the card's top first. */
-  const foldInView = (start: number | undefined) => {
-    if (start === undefined || !head.current || start >= head.current.getBoundingClientRect().bottom) return;
-    const scroll = head.current.closest("[data-inbox-list-scroll]");
-    if (scroll) scroll.scrollTop -= head.current.offsetTop;
+  /** Folding what starts above the list's clear edge ends there, so the pressed control stays in sight, also below the phone's bar as it returns. */
+  const scrollBack = (fold: HTMLElement) => {
+    const scroll = fold.closest("[data-inbox-list-scroll]");
+    if (!scroll) return 0;
+    const start = fold.getBoundingClientRect().top;
+    const hidden = scroll.getBoundingClientRect().top + (parseFloat(getComputedStyle(scroll).scrollPaddingBlockStart) || 0) - start;
+    if (hidden <= 1) return 0;
+    scroll.scrollTop -= hidden;
+    return fold.getBoundingClientRect().top - start;
   };
   return (
     <section data-inbox-section="doing">
       <div ref={card} data-inbox-doing-card data-fold-surface="" data-open={open || undefined}>
         <div
-          ref={head}
           data-section="doing"
           data-inbox-doing-head
           className={cn("flex items-center", open && "gap-(--inbox-sp-1)")}
@@ -259,7 +261,7 @@ function DoingSection({
             name={sectionName(tt, "doing")}
             count={rows.length}
             open={open}
-            onToggle={() => { if (open) foldInView(body.current?.getBoundingClientRect().top); onToggle(); }}
+            onToggle={onToggle}
             quiet
             truncate
             className="min-w-0 flex-1 gap-(--inbox-sp-3)"
@@ -282,14 +284,14 @@ function DoingSection({
             </span>
           )}
         </div>
-        <DisclosureBody open={open} release>
+        <DisclosureBody open={open} release scrollBack={scrollBack}>
           <div ref={body} data-inbox-doing-body>
             <TaskRows rows={rows.slice(0, FIRST_DOING)} {...list} />
             {rest.length > 0 && <>
-              <DisclosureBody open={restOpen} release>
+              <DisclosureBody open={restOpen} release scrollBack={scrollBack}>
                 <TaskRows rows={rest} {...list} />
               </DisclosureBody>
-              <RestToggle rest={rest} open={restOpen} onToggle={() => { if (restOpen) foldInView(body.current?.firstElementChild?.getBoundingClientRect().bottom); onToggleRest(); }} />
+              <RestToggle rest={rest} open={restOpen} onToggle={onToggleRest} />
             </>}
           </div>
         </DisclosureBody>
