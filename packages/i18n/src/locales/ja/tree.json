@@ -58,7 +58,7 @@
     "finished": "完了",
     "held": "保留",
     "running": "作業中",
-    "started": "担当が作業を始めました",
+    "started": "「{{title}}」の作業が始まりました",
     "todo": "未着手",
     "turn": "確認待ち",
     "turnNone": "確認待ちのタスクはありません",
@@ -126,7 +126,8 @@
         "short": "？"
       }
     },
-    "running": "実行中",
+    "requesting": "依頼中",
+    "running": "作業中",
     "runningRuns_one": "稼働中のエージェント {{count}}（配下を含む）",
     "runningRuns_other": "稼働中のエージェント {{count}}（配下を含む）",
     "tip": {

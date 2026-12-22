@@ -48,7 +48,7 @@ test.each([false, true])("a running Run's minutes use the working colour, and an
       expect(again.classList.contains("text-muted")).toBe(true);
       // Nothing received yet: it only says it runs.
       act(() => useConnection.setState({ lastReceivedAt: undefined }));
-      expect(row("T2").querySelector<HTMLElement>("[data-row-status]")!.textContent).toBe("Running");
+      expect(row("T2").querySelector<HTMLElement>("[data-row-status]")!.textContent).toBe(i18n.t("tree:status.running"));
     } finally {
       vi.useRealTimers();
       act(() => useConnection.setState({ offline: before.offline, state: before.state, failures: before.failures, lastReceivedAt: before.lastReceivedAt }));
@@ -69,7 +69,7 @@ test("a stopped turn says its elapsed time, and a running Run with no start time
   expect(still.textContent).toBe("3m");
   expect(still.classList.contains("text-muted")).toBe(true);
   expect(still.classList.contains("text-working")).toBe(false);
-  expect(running.textContent).toBe("Running");
+  expect(running.textContent).toBe(i18n.t("tree:status.running"));
   expect(running.classList.contains("text-muted")).toBe(true);
   expect(running.classList.contains("text-working")).toBe(false);
   fireEvent.click(still);
@@ -286,7 +286,7 @@ test.each([false, true])('a grouped parent with elapsed work uses that time whil
   try {
     const data = served(tree({ tasks: [dto({id:'T1',state:'doing'}),dto({id:'T2',parentId:'T1',state:'doing'})],
       usage: { T1: { usage: {runs:1,runMs:5*minute,tokens:null,tokensUnknown:1}, usageBelow:{runs:1,runMs:7*minute,tokens:null,tokensUnknown:1} } },
-      home:homeFixture([{taskId:'T1',section:'doing'}]) }));
+      home:homeFixture([{taskId:'T1',section:'doing',summary:{done:0,total:1}}]) }));
     expect(data.tasks.find(t=>t.id==='T1')!.rowFacts.status?.kind).toBeUndefined();
     render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
     expect(row('T1').querySelector('[data-row-status]')?.textContent).toBe('12分');
@@ -373,7 +373,7 @@ test.each([false, true])('no row counts the children at work under it; each keep
   } finally { phone.restore(); }
 });
 
-test.each([false,true])('represented running work with no clock says Running, including mixed queued work (phone=%s)', async narrow => {
+test.each([false,true])('represented running work with no clock says it is at work, including mixed queued work (phone=%s)', async narrow => {
   await i18n.changeLanguage('en');
   const phone=narrowScreen(narrow);
   try {

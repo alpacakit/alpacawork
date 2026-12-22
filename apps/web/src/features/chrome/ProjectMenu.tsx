@@ -5,7 +5,7 @@ import { Icon } from "@/components/ui/icon";
 import { Popup } from "@/components/ui/popup";
 import { isComposingKey } from "@/components/ui/composing";
 import { useAllProjectCounts, useProjects } from "@/data/queries";
-import { useUnreadWaiting, useUnreadWaitingElsewhere } from "@/data/unread-waiting";
+import { useUnreadWaiting, useUnreadWaitingElsewhere } from "@/features/inbox/use-unread-waiting";
 import { useProjectMarks } from "@/data/project-marks";
 import { ProjectTile } from "@/components/ui/project-tile";
 import type { WorkspaceInfo } from "@/data/types";
@@ -124,13 +124,9 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef, display }
   const fullName = activeProject ? `${activeProject.title} (${activeProject.id})` : name;
   const tip = onOpen ? undefined
     : elsewhere ? `${fullName} · ${t("projects.elsewhereUnread")}`
-      : activeProject || resolved.label !== name ? fullName : undefined;
+      : kind === "single" || resolved.label !== name ? fullName : undefined;
   return <>
-    <h1
-      data-project-heading
-      className={cn("relative min-w-0", className)}
-      title={name || undefined}
-    >
+    <h1 data-project-heading className={cn("relative min-w-0", className)}>
       <button
         ref={trigger}
         type="button"

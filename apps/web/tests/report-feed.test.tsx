@@ -1087,7 +1087,9 @@ test("an opened report aligns its description under its complete title and keeps
   const head = headline.closest<HTMLElement>("[data-record-head]")!;
   const button = head.querySelector<HTMLElement>("button[aria-expanded]")!;
   expect(headline.textContent).toContain("even after the first sentence");
-  expect(button.className).toContain("focus-visible:after:outline-2");
+  expect(button.hasAttribute("data-record-toggle")).toBe(true);
+  expect(button.className).toContain("focus-visible:outline-none");
+  expect(head.className).toContain("frame-row");
   expect(button.closest("article")?.contains(screen.getByText("The body starts under the headline."))).toBe(true);
   fireEvent.click(button);
   expect(button.closest("article")?.querySelector("[data-disclosure-body][data-open='false']")?.getAttribute("inert")).toBe("");
@@ -1624,19 +1626,18 @@ test("a row's head says who sent it and on which model, in the same place closed
     // It is said once, on the head: no line under it says who again.
     expect(row.querySelectorAll("[data-row-end]")).toHaveLength(1);
   }
-  // Closed with more to open, pointed at, or lit from elsewhere (a jump, its mark on the list's line), the record takes
-  // the ground on itself, lit also a ring: one rule for every kind, with no part of its own for it and no layer over the rail. Open, it
-  // keeps its ground; the pointer on it alone does not light it.
+  // Lit from elsewhere (a jump, its mark on the list's line), the record takes a ground and ring with no layer over the
+  // rail. Framed owner reports subtract their 1px border from --history-inset and delegate horizontal padding, hover,
+  // and inset focus rings to each full-bleed band ([data-record-head], footer tray rows) via row-frame/row-stack.
   const record = report.querySelector<HTMLElement>("[data-record]")!;
-  // Framed owner reports subtract their 1px border from --history-inset so words still align with plain rows on the rail.
-  for (const rule of ["data-opens:hover:bg-history-turn-hover", "[&[data-lit]:not(:hover)]:bg-history-turn-hover", "data-lit:outline-2", "[--card-px:calc(var(--history-inset)-1px)]", "px-(--card-px)", "[--gutter:--spacing(8)]", "narrow:[--gutter:--spacing(7)]"]) expect(record.className).toContain(rule);
-  for (const _ of [0, 1]) {
-    expect(record.hasAttribute("data-opens")).toBe(head(report).getAttribute("aria-expanded") === "false");
-    fireEvent.click(head(report));
-  }
+  for (const rule of ["row-frame", "row-stack", "data-lit:bg-history-turn-hover", "data-lit:outline-2", "[--card-px:calc(var(--history-inset)-1px)]", "[--gutter:--spacing(8)]", "narrow:[--gutter:--spacing(7)]"]) expect(record.className).toContain(rule);
+  expect(record.className).not.toMatch(/data-opens:hover:bg-|px-\(--card-px\)|overflow-clip/);
+  const recordHead = report.querySelector<HTMLElement>("[data-record-head]")!;
+  for (const rule of ["frame-row", "px-(--card-px)"]) expect(recordHead.className).toContain(rule);
   expect(record.className).not.toMatch(/isolate|z-1/);
   expect(report.querySelector("[data-row-ground]")).toBeNull();
-  expect(head(report).className).not.toMatch(/hover:bg-(row-)?hover|peer\/head|-mx-/);
+  expect(head(report).hasAttribute("data-record-toggle")).toBe(true);
+  expect(head(report).className).not.toMatch(/hover:bg-(row-)?hover|peer\/head|-mx-|outline-offset-2/);
   expect(report.querySelector("[data-record] [data-rail-time] [data-timeline-mark]")?.getAttribute("class")).toContain("z-1");
   // The head is one size of text at every width: who said it is never set smaller than its time and kind.
   for (const part of report.querySelectorAll("[data-row-name], [data-row-ends], [data-row-end]")) expect(part.className).not.toMatch(/text-micro/);

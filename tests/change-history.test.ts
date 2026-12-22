@@ -14,13 +14,13 @@ import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-
 import { writeCatalog, getCheck } from '@alpacawork/backend/test-dist/control/check-catalog.js';
 import {
   bundleLifecycle, bundleVersionSummaries, createBundleAutomation, prepareAutomationVersion, readBundleAutomation,
-  saveBundleAutomation, systemChangeReason,
+  saveBundleAutomation,
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
 import { writeTaskValues } from '@alpacawork/backend/test-dist/control/task-values-store.js';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
-import { saveChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
+import { saveChangeReason, systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
 
 const human = { kind: 'human' } as const;
@@ -348,7 +348,7 @@ test('automation point restore reuses the saved version and preserves the live v
   assert.equal(detail.entry.title, 'Nightly triage');
   assert.deepEqual(detail.changes.find(change => change.label === 'savedVersion'),
     { label: 'savedVersion', before: '1', after: '3', beforeSavedAt: t0, afterSavedAt: t2 });
-  assert.ok(detail.changes.find(change => change.label === 'code')?.after?.includes(v2.files[0]!.source));
+  assert.deepEqual(JSON.parse(detail.changes.find(change => change.label === 'code')!.after!), v2.files);
 
   const plan = store.read(db => planChangeRestore(db, { seq: boundary.seq, mode: 'point' }));
   assert.equal(plan.items[0]!.status, 'ready');
@@ -384,6 +384,27 @@ test('automation point restore reuses the saved version and preserves the live v
   const createEntry = history.entries.at(-1)!;
   const removePlan = store.read(db => planChangeRestore(db, { seq: createEntry.seq, mode: 'undo' }));
   assert.equal(removePlan.items[0]!.status, 'unsupported');
+});
+
+test('automation history names the AI, destinations, coordinator access and time zone its code starts to use', t => {
+  const { root, project } = workspace(t);
+  const bundle = (extra: object) => prepareAutomationVersion(root, [{ path: 'main.ts',
+    source: `export const config = ${JSON.stringify({ on: { event: 'signal' }, limits: { perDay: 1 }, timezone: 'UTC', ...extra })};\n/** Handler */\nexport async function run() { return { summary: 'ok' }; }\n` }], undefined, false);
+  const store = new ControlStore(root);
+  t.after(() => store.close());
+  const { automation } = store.write(db => createBundleAutomation(db, project, 'Handler', bundle({}), human,
+    '2026-12-19T01:00:00.000Z', 'Synthetic setup'));
+  const judge = { agent: 'claude', model: 'haiku', effort: 'low' };
+  store.write(db => saveBundleAutomation(db, root, readBundleAutomation(db, automation.id), bundle({ timezone: 'Asia/Tokyo',
+    uses: { ai: { judge }, destinations: ['chat', 'log'], coordinator: true } }), human, new Date('2026-12-19T02:00:00.000Z'), 'Synthetic save'));
+  const { seq } = store.read(db => listChangeHistory(db, { project, kind: 'automation', limit: 1 })).entries[0]!;
+  const { changes } = store.read(db => readChangeHistory(db, seq, () => true));
+  const change = (label: string) => changes.find(row => row.label === label);
+  assert.deepEqual(change('ai'), { label: 'ai', before: null, after: JSON.stringify([judge]) });
+  assert.deepEqual(change('destinations'), { label: 'destinations', before: null, after: 'chat\nlog' });
+  assert.deepEqual(change('coordinator'), { label: 'coordinator', before: null, after: 'true' });
+  const zones = change('limits')!;
+  assert.deepEqual([zones.before, zones.after].map(value => JSON.parse(value!).timezone), ['UTC', 'Asia/Tokyo']);
 });
 
 test('deleted automation restores stopped and the shared timeline filters and searches', async t => {

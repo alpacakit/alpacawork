@@ -8,9 +8,12 @@
            --motion-unfold 240ms  a short disclosure
            --motion-slow 320ms  crosses the screen: a sheet from the bottom, a toast
            --motion-tint 2000ms "this changed here": a row or a report tinted, holding, then fading
+           --motion-flash 900ms a sent message reaching its task: the frame round it lights and goes
+           --motion-travel 700ms words on their way between the conversation and a task
            --motion-beat 3400ms a sign of work at work: it moves for one beat, then stands as long (lib/work-beat.ts)
    Hold    --motion-read 500ms  words that say what was just done, held still so they are read before what carries them
            moves on. Not motion, so reduced motion keeps it.
+           --motion-notice 5000ms a line that says what has just happened, then gives its place back (state/chat-arrival.ts)
    Stamp    the answered card, one rhythm for every way of answering and one part moving at a time, so the eye always
            knows where to look: the stamp appears whole, with its words, over fast; its ring closes over --motion-stamp
            280ms ease-in-out; its glyph lands over base ease-stamp, the one thing that bounces; everything rests for
@@ -65,6 +68,14 @@
    Carried  a picture copied to the clipboard (the share card): a still copy of it lifts off the picture and shrinks
            into the ✓ drawn where it was taken (the post's box, the Copy button), over slow ×1.5, in-out, fading over
            the last part as the ✓ lands with ease-pop over base. Reduced motion: the ✓ only fades in (lib/motion.ts carry)
+   Signal  words between the conversation and a task: a dot runs, head first, from where they were said to where they
+           are read, in the speaker's colour, over travel, ease-move, and the frame there lights in it. Yours (blue) go
+           from the line over the input to the row of each task a message names, answers or had made (the closed In
+           progress heading; on a phone under an open task, its title) and light over flash; a new row's title comes in
+           as they land, or after a second if the dot has not set off. An agent's light over tint: as it starts on a task
+           your words reached, its mark popping into the row (ease-pop), and as its task comes to wait for you, the dot
+           running from where it was at work. With no way to run (both ends level, or no start in sight) or with reduced
+           motion, only the frame lights (lib/motion.ts beam, flash; features/inbox/send-signal.ts)
    Frequent things move least: the clock's tick moves nothing; a row's update only tints it.
    Every question answered: once the stamp is read (its hold) and the card is half gone (fling ÷2), a ring of one
    piece per answer fills piece by piece (each base, all within slow ×2), its tick draws in base, it settles with
@@ -77,16 +88,14 @@
   --motion-unfold: 240ms;
   --motion-slow: 320ms;
   --motion-tint: 2000ms;
+  --motion-flash: 900ms;
+  --motion-travel: 700ms;
   --motion-read: 500ms;
   --motion-stamp: 280ms;
   --motion-stamp-rest: 160ms;
   --motion-fling: 300ms;
   --motion-beat: 3400ms;
-  /* The handoff travels after a reading pause. Each hold starts on landing or on a change of state. */
-  --ease-linear: linear;
-  --motion-arrival-flight: 700ms;
-  --motion-arrival-wait: 5000ms;
-  --motion-arrival-start: 3300ms;
+  --motion-notice: 5000ms;
   /* The stamp's curves live here, not in @theme: only script and parts.css read them, and Tailwind leaves
      out a theme curve no class names. */
   --ease-stamp: cubic-bezier(0.3, 2.1, 0.5, 1);
@@ -228,6 +237,27 @@
 }
 
 @keyframes send-grace-ring { from { stroke-dashoffset: 37.7; } to { stroke-dashoffset: 0; } }
+
+/* The frame lit round what a message reached (lib/motion.ts flash), over a positioned element of its own. */
+[data-signal-ring] {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  border: 1px solid currentColor; border-radius: var(--inbox-r-sm, 8px);
+  outline: 3px solid color-mix(in oklab, currentColor 20%, transparent);
+  background: color-mix(in oklab, currentColor 7%, transparent);
+}
+/* Round a title, which has no padding of its own, the frame stands a little outside the words. */
+[data-reader-title] > [data-signal-ring] { inset: 1px -8px -5px; }
+/* Words on their way (lib/motion.ts beam): a faint line, and a dot with its tail, in the line's colour, drawn running up. */
+[data-signal-rail] {
+  position: fixed; z-index: var(--layer-coordinator); pointer-events: none;
+  display: flex; justify-content: center; width: 2px; transform: translateX(-50%);
+  background: linear-gradient(transparent, color-mix(in oklab, currentColor 45%, transparent), transparent);
+}
+[data-signal-rail] > i {
+  flex: none; width: 7px; height: 46px; border-radius: 4px; transform-origin: top;
+  background: radial-gradient(circle at 50% 4px, color-mix(in oklab, currentColor 55%, white) 3px, transparent 4px), linear-gradient(currentColor, transparent);
+  filter: drop-shadow(0 0 5px currentColor);
+}
 
 /* An answered chip stays hidden while its flight is on the way (answer-cue.ts marks it). */
 [data-answer-cue-hidden] > * { opacity: 0 !important; }

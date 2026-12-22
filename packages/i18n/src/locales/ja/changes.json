@@ -44,11 +44,10 @@
     "path": "フォルダ",
     "scope": "範囲",
     "enabled": "有効状態",
-    "schedule": "スケジュール",
-    "trigger": "きっかけ",
+    "trigger": "トリガー",
     "condition": "条件",
     "run": "処理",
-    "limits": "上限",
+    "limits": "制限",
     "destinations": "送信先",
     "policy": "方針",
     "summary": "概要",
@@ -70,7 +69,9 @@
     "modelExpiry": "有効期限",
     "modelTrial": "試行の点検役",
     "modelReturnVersion": "復帰先の版",
-    "editApproval": "新しい版の確認"
+    "editApproval": "新しい版の確認",
+    "ai": "AI",
+    "coordinator": "コーディネーターの権限"
   },
   "actor": {
     "unknown": "不明",
