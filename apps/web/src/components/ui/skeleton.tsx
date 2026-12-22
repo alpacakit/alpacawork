@@ -190,11 +190,11 @@ function TurnWorkFace({ rows = 2 }: { rows?: number }) {
 export const turnWorkRoom = (rows: number) => ({ className: "h-[calc(var(--room)+135px)] @xl:h-[calc(var(--room)+117px)] narrow:h-[calc(var(--room)+139px)]",
   style: { "--room": `${(rows - 1) * 37}px` } as CSSProperties });
 
-/** How tall a turn's work stands while it is one line: embedded in its result card, or standalone for a resultless turn. */
-export const workLineRoom = (embedded: boolean) => embedded ? "h-10 narrow:h-13" : "h-10 narrow:h-11";
+/** How tall a turn's work stands while it is one line: shared by embedded result footers and standalone work rows. */
+export const workLineRoom = (_embedded?: boolean) => "h-10 narrow:h-11";
 /** A turn's work that is one line until it is opened. */
 const TurnWorkLine = ({ embedded = false }: { embedded?: boolean }) => (
-  <div className={cn("flex items-center", embedded ? "px-0" : "px-(--history-inset)", workLineRoom(embedded))}>
+  <div className={cn("flex items-center px-[var(--card-px,var(--history-inset))]", workLineRoom(embedded))}>
     <Bar className="h-3 w-20" />
     <Bar className="ml-auto size-2.5" />
   </div>

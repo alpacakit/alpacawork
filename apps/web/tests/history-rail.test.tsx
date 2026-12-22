@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { afterEach,beforeAll,expect,onTestFinished,test,vi } from "vitest";
 import { act,cleanup,fireEvent,render,waitFor,within } from "@testing-library/react";
 import { i18n,startI18n } from "@alpacawork/i18n";
@@ -399,9 +401,9 @@ test("one word for one act: your words and what the Coordinator passes on are a 
   const ground = (row: HTMLElement) => row.querySelector<HTMLElement>(":scope > article > [data-record]")!;
   expect([ground(at("D2")).dataset.yours, ground(at("D1")).dataset.yours]).toEqual(["true", "true"]);
   expect(ground(at("D2")).className).toContain("bg-you-ground");
-  expect(ground(at("D2")).className).toContain("hover:bg-you-hover");
-  // Jumped to, it goes a step deeper too, and stays yours.
-  expect(ground(at("D2")).className).toContain("[&[data-lit]:not(:hover)]:bg-you-hover");
+  // Jumped to, it goes a step deeper too, and stays yours, without lighting the whole card on hover.
+  expect(ground(at("D2")).className).toContain("data-lit:bg-you-hover");
+  expect(ground(at("D2")).className).not.toContain("hover:bg-you-hover");
   expect([ground(at("Q1")).dataset.yours, ground(document.querySelector<HTMLElement>('li[data-reply-of$=":D2"]')!).dataset.yours]).toEqual([undefined, undefined]);
   expect(ground(at("Q1")).className).not.toContain("bg-you-ground");
   // At rest your own words stand in ink, so a glance down the column follows what you said; the others stay lighter.
@@ -728,4 +730,51 @@ test("history question rows keep the same surface open and closed and use cool s
     expect(Number(hue)).toBeGreaterThanOrEqual(200);
     expect(Number(hue)).toBeLessThanOrEqual(280);
   }
+});
+
+test("waiting report cards use full-bleed band hover and inset focus rings without negative-margin tray hacks", async () => {
+  const summary = { unchecked: 0, ok: 1, ng: 0, excluded: 0 };
+  const item = { id: "C1", text: "Check passes", pass: "OK", how: "self", path: null, source: { kind: "none" }, version: 1, generation: 1,
+    status: "ok", ngs: 0, events: [
+      { seq: 1, item: 1, at: "2026-09-24T03:00:00Z", run: null, because: null, uncounted: null, kind: "added",
+        detail: { text: "Check passes", pass: "OK", how: "self", path: null, source: { kind: "none" } } },
+      { seq: 2, item: 1, at: "2026-09-24T05:05:00Z", run: null, because: null, uncounted: null, kind: "ok",
+        detail: { version: 1, generation: 1, receivedVersion: 1, receivedGeneration: 1, how: "self", via: "ok" } }] };
+  const { row } = await twoTurns({ reviewing: true, checklist: { summary, senders: {}, groups: [{ path: null, summary, items: [item] }] } });
+  const report = row("E1");
+  const card = report.querySelector<HTMLElement>(":scope > article > [data-record]")!;
+  const recordHead = card.querySelector<HTMLElement>(":scope > [data-record-head]")!;
+  const toggle = recordHead.querySelector<HTMLButtonElement>(":scope > button[data-record-toggle]")!;
+  const tray = await waitFor(() => {
+    const found = card.querySelector<HTMLElement>(":scope > [data-turn-footer-tray]");
+    expect(found).not.toBeNull();
+    return found!;
+  });
+  const checkToggle = tray.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!;
+  const workToggle = tray.querySelector<HTMLButtonElement>("button[data-turn-work-head]")!;
+
+  // Card frame delegates hover and inset focus to each band rather than lighting the whole card.
+  expect(card.className).not.toMatch(/hover:bg-history-turn-wait-hover|px-\(--card-px\)/);
+  expect(recordHead.className).toContain("frame-row");
+  expect(recordHead.className).toContain("px-(--card-px)");
+  expect(toggle.className).toContain("focus-visible:outline-none");
+  expect(toggle.className).not.toContain("outline-offset-2");
+  // Footer tray sits full-bleed under a top divider with no negative-margin compensation.
+  expect(tray.className).toContain("border-t");
+  expect(tray.className).toContain("overflow-clip");
+  expect(tray.className).toContain("row-stack");
+  expect(tray.className).not.toMatch(/-mx-|px-\(--card-px\)/);
+  // Check and work rows share WorkingCard's full-bleed disclosure row, hover, and inset focus ring.
+  for (const btn of [checkToggle, workToggle]) {
+    expect(btn.className).toContain("frame-row");
+    expect(btn.className).toContain("focus-inset");
+    expect(btn.className).toContain("hover:bg-(--card-hover)");
+    expect(btn.className).not.toContain("history-footer-head");
+  }
+  expect(tray.querySelector(".history-footer-band")).toBeNull();
+  // Stylesheets own band-level focus/hover rules and no longer carry dead footer-band classes.
+  const inboxCss = readFileSync(join(dirname(__filename), "../src/features/inbox/system.css"), "utf8");
+  expect(stylesheet).toContain("[data-record-head]:has(> button[data-record-toggle]:focus-visible)");
+  expect(stylesheet).not.toMatch(/\.history-footer-(?:band|head)\b/);
+  expect(inboxCss).toContain("[data-record-head]:has(> button[data-record-toggle]:focus-visible)");
 });
