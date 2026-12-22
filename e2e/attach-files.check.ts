@@ -2,7 +2,6 @@
 import { test, expect, open, openCoordinator } from './fixtures.ts';
 import { configureCoordinator, readyCoordinator, foldConversation } from './coordinator-fixture.ts';
 import { coordinatorMessage, coordinatorCompleted } from './coordinator-completion.ts';
-import { writeFixtureConfig } from './fixture-writes.ts';
 import { writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import type { Runtime } from './server.ts';

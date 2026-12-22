@@ -4,7 +4,7 @@ import { endTime } from '@/features/telemetry/count';
 import { useObserveRead } from "@/state/read-store";
 import { useAnswerCueLifetime } from "./answer-cue";
 import { ReaderSwipe } from './swipe-answer';
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
 import { openTaskLink } from "@/state/bootstrap";

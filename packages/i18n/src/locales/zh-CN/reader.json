@@ -239,10 +239,6 @@
       "stopped_before_start": "开始前已停止。",
       "timeout": "已达到时间上限。工作尚未完成。",
       "unknown": "没有记录停止原因。"
-    },
-    "waiting": {
-      "held": "已搁置",
-      "review": "$t(ui:state.waitingReview)"
     }
   },
   "image": {
@@ -530,13 +526,6 @@
     "and": "、",
     "anew": "以新对话开始",
     "answerNotReceived": "尚未收到",
-    "asked": {
-      "none": "请求"
-    },
-    "askedAgain": {
-      "none": "<b>请求修改</b>"
-    },
-    "askedFrom": "请求方",
     "because": {
       "another_ai": "（换由另一个 AI）",
       "asked": "（按请求）",
@@ -625,7 +614,6 @@
       "failed": "因错误结束",
       "interrupted": "中途结束",
       "leftSentBack": "退回后未再修改",
-      "reported": "已报告",
       "sentBack": "再次退回",
       "working": "正在修改"
     },
@@ -733,11 +721,7 @@
     "placedFor": "选用 {{model}} 的理由",
     "placedWhy": "选用此模型的理由",
     "reason": "理由",
-    "reported": {
-      "none": "报告结果"
-    },
     "requestAnswer": "回答了问题“{{title}}”",
-    "requestAt": "{{at}} 的请求",
     "responsible": {
       "released": "负责人已解除",
       "replaced": "负责人已更换"
@@ -864,10 +848,6 @@
     "verdict": {
       "onCompletion": "在完成报告中",
       "question": "问题“{{title}}”"
-    },
-    "whole": {
-      "report": "报告全文",
-      "request": "请求全文"
     },
     "within": "（{{what}}）",
     "work": "工作详情",

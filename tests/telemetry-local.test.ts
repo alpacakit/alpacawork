@@ -517,7 +517,7 @@ test('a delete while sending stops the send before it, and the deleted days are 
   const paths = { consent: join(root, 'config/consent.json'), state: join(root, 'state') };
   let now = at;
   const calls: string[] = [];
-  const telemetry = service(copy, paths, () => now, (async (url, init) => {
+  const telemetry = service(copy, paths, () => now, (async (_url, init) => {
     if (init?.method === 'DELETE') { calls.push('DELETE'); return new Response(null, { status: 204 }); }
     calls.push('POST');
     // The report's send holds until it is stopped.

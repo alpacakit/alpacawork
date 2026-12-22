@@ -1,5 +1,5 @@
 import { insertReturnFact } from './helpers/return-facts.ts';
-import { initializeControlFixture, currentTaskHash } from './helpers/control-fixture.ts';
+import { initializeControlFixture } from './helpers/control-fixture.ts';
 /** B1 and B5: exercise the real read and credential boundaries without agents. */
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { AGENTS_TEMPLATE } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
-import { ControlTaskStore, TaskRepository, taskFolder } from '@alpacawork/backend/test-dist/control/task-store.js';
+import { TaskRepository, taskFolder } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { ReturnLifecycle } from '@alpacawork/backend/test-dist/control/return-lifecycle.js';
 import { RequestService } from '@alpacawork/backend/test-dist/control/requests.js';

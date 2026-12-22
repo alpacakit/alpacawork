@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { controlDatabasePath, prepareControlConnection } from '@alpacawork/db';
-import { RunStore, descendants, type RunTransaction } from '@alpacawork/runs';
+import { RunStore, type RunTransaction } from '@alpacawork/runs';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { AGENTS_TEMPLATE } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';

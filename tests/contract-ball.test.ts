@@ -34,7 +34,7 @@ test('a user ball carries each detail with its own reason only', () => {
 
 test("only the user's ball is their turn", () => {
   const review = ballSchema.parse(user('review', { aboutRunId: 'R7' }));
-  const question = ballSchema.parse(user('question', { questionId: 'L-ask' }));
+  ballSchema.parse(user('question', { questionId: 'L-ask' }));
   const others: (Ball | null)[] = [{ holder: 'parent', reason: 'question' }, { holder: 'child' }, { holder: 'owner' }, null];
   assert.equal(userTurn(review), review);
   for (const ball of others) assert.equal(userTurn(ball), null);
@@ -43,7 +43,6 @@ test("only the user's ball is their turn", () => {
 
 const created = { fromState: null, toState: 'todo' } as const;
 const started = { fromState: 'todo', toState: 'doing' } as const;
-const comment = { fromState: null, toState: null } as const;
 
 test('the current review stage is explicit even while held', () => {
   assert.equal(awaitsReview({ baseState: 'waiting' }), true);

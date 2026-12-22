@@ -15,10 +15,6 @@
   },
   "draft": {
     "checking": "Comprobando…",
-    "closeKeep": "Cerrar y conservar borrador",
-    "discard": "Descartar borrador",
-    "discardConfirm": "¿Descartar este borrador? No se puede deshacer.",
-    "reviewLatest": "Revisar la versión más reciente y seguir editando",
     "saving": "Guardando…",
     "storageUnavailable": "El almacenamiento de borradores no está disponible. El envío está en pausa para evitar duplicados. Mantén esta página abierta y copia tu borrador."
   },

@@ -15,11 +15,9 @@ const { startServer } = await import(`${base}/apps/backend/test-dist/receiver/se
 const { readControlTree } = await import(`${base}/tests/helpers/control-tree.ts`);
 const { estimateExamples } = await import(`${base}/apps/backend/test-dist/control/estimate-examples.js`);
 const { readWorkspaceProjection } = await import(`${base}/tests/helpers/workspace-projection.ts`);
-const { screenTree, readScreenEnvironment } = await import(`${base}/tests/helpers/screen-tree.ts`);
 const { estimateOf } = await import(`${base}/apps/web/src/domain/estimate.ts`);
 const { tryLock, unlock } = await import(`${base}/packages/core/dist/index.js`);
 const { RUN_FILES, runFolder } = await import(`${base}/packages/contract/dist/run-contract.js`);
-const person = { kind: 'human' } as const;
 
 test('an ordinary owner instruction invalidates the estimate in its frozen launch text', async t => {
   const h = await handlingFixture(t), request = await h.human();

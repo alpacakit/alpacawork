@@ -5,7 +5,6 @@ import { chromium, type Browser } from '@playwright/test';
 import { createServer } from 'node:http';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createOriginal, copyWorkspace, profiles, removeWorkspace } from '../../scripts/dev-fixtures/fixture.ts';
 const { values } = parseArgs({ options: { release: { type: 'string' }, out: { type: 'string' } } });

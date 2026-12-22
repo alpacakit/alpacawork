@@ -1,6 +1,6 @@
 import { act, fireEvent, render } from "@testing-library/react";
 import { SearchField } from "../src/features/chrome/SearchField";
-import { analysisHome, type AnalysisPlace } from "../src/features/analysis/place";
+import { analysisHome } from "../src/features/analysis/place";
 import { AnalysisLayers } from "../src/features/analysis/AnalysisLayers";
 import { useState } from "react";
 import { PointerTip } from "../src/features/analysis/parts";

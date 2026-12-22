@@ -88,14 +88,14 @@ export const CODE_CORNERS = "flex shrink-0 items-center gap-2 [--touch-room-x:--
  * A framed source-code viewer with an integrated header bar (e.g. file tabs + wrap/copy controls), delegating line
  * layout and Shiki syntax highlighting to FileLines (LineRows).
  */
-export function SourceCode({ text, path, language, copyKey, header, className }: {
-  text: string; path?: string; language?: string; copyKey?: string; header?: ReactNode; className?: string;
+export function SourceCode({ text, path, copyKey, header }: {
+  text: string; path?: string; copyKey?: string; header?: ReactNode;
 }) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [wrapped, setWrapped] = useState(false);
-  const target = codePath(path, language);
+  const target = codePath(path);
   return <CodeFrame data-source-wrap={wrapped ? "" : undefined}
-    className={cn("pane-menu overflow-hidden p-0 font-sans whitespace-normal", className)}>
+    className="pane-menu overflow-hidden p-0 font-sans whitespace-normal">
     {/* A row of tabs (`data-tab-row`) keeps its own room above and below, for its tabs' finger reach: the head adds none. */}
     <div data-source-head="" className="flex min-h-9 items-center justify-between gap-2 border-b border-line bg-well px-2 py-1 has-data-tab-row:py-0">
       <div className="min-w-0 flex-1">{header}</div>

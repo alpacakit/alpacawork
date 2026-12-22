@@ -5,7 +5,7 @@ import { createFixtureRun } from './helpers/run-fixture.ts';
 import { assignResponsible, initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, realpathSync, rmSync, writeFileSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RunStore } from '@alpacawork/runs';
@@ -16,7 +16,6 @@ import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { readControlTree } from './helpers/control-tree.ts';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
-import { RESULT_LIMIT } from '@alpacawork/backend/test-dist/runs/files.js';
 
 async function setup(t: TestContext) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-tree2-')));
@@ -104,7 +103,7 @@ test('an unreadable Run snapshot is exposed without inventing placement activity
   finally { runs.close(); }
   const changeRuns = (agent: string, title?: string) => {
     const store = new RunStore(h.root, { busyTimeoutMs: 1000 });
-    try { store.write(tx => {
+    try { store.write(() => {
       store.connection.prepare("UPDATE runs SET record = json_set(record, '$.agent', ?)").run(agent);
       for (const row of store.connection.prepare('SELECT id FROM runs').all()) touch(store.connection, { kind: 'run', id: `R${row.id}` });
       if (title) {
@@ -197,7 +196,7 @@ test('tree and HTTP expose only the latest final owner result with explicit file
   };
   assert.deepEqual(await reply(), expected);
   const changeResult = (state: string) => {
-    store.write(tx => {
+    store.write(() => {
       store.connection.prepare('UPDATE runs SET result = NULL, result_state = ? WHERE id = ?').run(state, Number(latest.id.slice(1)));
       touch(store.connection, { kind: 'run', id: latest.id });
     });

@@ -1,7 +1,6 @@
 import { readConversationThroughOwner, served, SERVED } from './conversation-fixture';
 import { queryClient } from '../src/data/query-client';
 import { snapshotJson, messageJson, servedJson } from './conversation-fixture';
-import { setConversationState } from './conversation-fixture';
 /** Render the real editor and thread against controlled transport ordering. */
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';

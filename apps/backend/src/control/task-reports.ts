@@ -1,7 +1,6 @@
 import { recordResultDecision, type DecisionOptions } from './result-decisions.js';
 import type { ActionReason } from '@alpacawork/raw';
 import { controlReadContext } from './read-context.js';
-import { TASK_POLICY, evaluate } from '@alpacawork/contract/task-policy';
 /**
  * The state a Task's reports and its responsible Runs make: a state report, a stop with its Runs, the
  * boundaries of the owner Runs, and the record of an accepted instruction. The actor is authorize's, which alone says

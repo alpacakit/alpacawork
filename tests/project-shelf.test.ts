@@ -13,7 +13,6 @@ import { ControlStore } from '@alpacawork/db';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { readTaskListView, readTaskView } from '@alpacawork/backend/test-dist/control/task-views.js';
 import { projectAtCwd, launchCwd, ownLocations, writeProjectLocation } from '@alpacawork/backend/test-dist/control/project-settings.js';
-import { readControlTree } from './helpers/control-tree.ts';
 import { readWorkspaceProjection } from './helpers/workspace-projection.ts';
 import { screenTree, readScreenEnvironment } from './helpers/screen-tree.ts';
 import { RequestService } from '@alpacawork/backend/test-dist/control/requests.js';

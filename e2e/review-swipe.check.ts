@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { coordinatorSnapshotSchema, type CoordinatorConversation } from '@alpacawork/contract/coordinator';
-import { test, expect, openCoordinator, settleMotion, visibleReaderContentTop } from './fixtures.ts';
+import { test, expect, settleMotion, visibleReaderContentTop } from './fixtures.ts';
 import { swipeSubmittedAnswer } from './optimistic-reader-fixture.ts';
 import { commandPost } from './command-post.ts';
 import { startFakeCoordinator } from './coordinator-fixture.ts';

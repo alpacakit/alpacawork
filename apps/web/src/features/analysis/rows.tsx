@@ -35,28 +35,24 @@ const LEFT = "col-start-1";
 
 /** Four numbers across the top, three columns each; on a phone two by two. */
 export function Leads({ children }: { children: ReactNode }) {
-  // Each number spans five shared rows (its name, value, its note, the span before, the whole record), so neighbours' lines stand
+  // Each number spans four shared rows (its name, value, its note, the span before), so neighbours' lines stand
   // level even where one of them wraps; a phone's second pair stands a step below the first.
   return <div className={ANALYSIS_LEADS}>{children}</div>;
 }
 
 /**
  * A lead number: its name, the value large on a line of one least height (the four share each line's height, so they stand
- * level; what is beside a value wraps under it where the column is too narrow for both),
- * what the value holds that reads otherwise (`note`, as the tokens' cache), the span before, and the whole record so far
- * (`ever`; left out when the span is the whole record). The lines after the value are in one small type.
+ * level), what the value holds that reads otherwise (`note`, as the tokens' cache) and the span before. The lines after
+ * the value are in one small type.
  */
-export function Lead({ name, value, beside, note, compare, ever }: { name: ReactNode; value: ReactNode; beside?: ReactNode; note?: ReactNode; compare: ReactNode; ever?: string | null }) {
-  const { t } = useTranslation("analysis");
-  return <div className="row-span-5 grid min-w-0 grid-rows-subgrid">
+export function Lead({ name, value, note, compare }: { name: ReactNode; value: ReactNode; note?: ReactNode; compare: ReactNode }) {
+  return <div className="row-span-4 grid min-w-0 grid-rows-subgrid pb-0.5">
     {/* On a phone a name takes the small step so it stays on one line in a half column; where it still cannot (the
         narrowest screens, longer languages) it breaks in balanced phrases and stands on the number under it. */}
     <div className="flex min-w-0 flex-wrap items-center text-base text-muted narrow:items-end narrow:text-sm narrow:text-balance narrow:[word-break:auto-phrase]">{name}</div>
-    {/* What stands beside the value (the share) goes under it where the column has no room for both: never into the next number. */}
-    <div className="mt-1 flex min-w-0 flex-wrap content-start items-center gap-x-5 gap-y-1 narrow:gap-x-3">{value}{beside}</div>
+    <div className="mt-1 flex min-w-0 flex-wrap content-start items-center gap-x-5 gap-y-1 narrow:gap-x-3">{value}</div>
     <div className="mt-2 min-w-0 text-xs text-soft">{note}</div>
     <div className="mt-0.5 min-w-0">{compare}</div>
-    <div className="mt-0.5 text-xs text-soft">{ever && t("lead.ever", { value: ever })}</div>
   </div>;
 }
 
@@ -828,7 +824,7 @@ function ChangeStrip() {
  * inside), a dashed box when the bin is not whole, lit while pointed at. Under a finger a bin is the press that says its
  * day. `uncounted` bins (before counting began) lie on a hatched ground, with nothing drawn on them, and open nothing.
  */
-function Bins({ row, uncounted, partial, drawn }: { row: number; uncounted?: (at: number) => boolean; partial?: (at: number) => boolean;
+function Bins({ row, uncounted, drawn }: { row: number; uncounted?: (at: number) => boolean;
   /** Each bin's bars, made by the chart: the same while a day is pointed at, so only the bins' own lighting is drawn again. */
   drawn: ReactNode[] }) {
   const group = useGroup();
@@ -843,7 +839,7 @@ function Bins({ row, uncounted, partial, drawn }: { row: number; uncounted?: (at
         lit(bin, group.span) && "opacity-100", "data-lit:opacity-100",
         // Under a finger the band and the pressed day are drawn in each chart (a phone's rows stack their names between).
         group.narrow && cn("data-lit:bg-day-band", band && lit(bin, group.span) && "bg-span-band"),
-        (!bin.complete || partial?.(at)) && "outline outline-dashed outline-lit-line -outline-offset-1",
+        !bin.complete && "outline outline-dashed outline-lit-line -outline-offset-1",
         off && "bg-[repeating-linear-gradient(135deg,var(--line)_0_1px,transparent_1px_6px)]",
         edge && "border-e border-lit-line");
       if (!group.narrow || off) return <div key={bin.from} data-bin={at} className={look}>{!off && drawn[at]}</div>;
@@ -868,13 +864,12 @@ export type Tone = "turn" | "working" | "muted";
  * outside it, it is thin and pale with none; where bins are narrower than 12px it has no points. A point resting on
  * fewer than ten tasks is hollow. Both scales are the chosen span's: a bar or point over the top is cut and marked.
  */
-export function BarChart({ row, height, scale, values, tone, overlay, uncounted, partial, grow, proportional }: {
+export function BarChart({ row, height, scale, values, tone, overlay, uncounted, grow, proportional }: {
   row: number; height: string; scale: Scale;
   /** A bin's bar: its parts, each its colour, amount and (stacked) the number of the row's part it draws, which a press on it opens. */
   values: (at: number) => [string, number, number?][]; tone?: Tone; overlay?: Lines<Overlay>;
   uncounted?: (at: number) => boolean;
-  /** Bins only part of which is counted (counting began inside them): boxed as a bin not whole is. */
-  partial?: (at: number) => boolean; grow?: boolean; proportional?: boolean;
+  grow?: boolean; proportional?: boolean;
 }) {
   const group = useGroup();
   const box = useRef<HTMLDivElement>(null);
@@ -934,7 +929,7 @@ export function BarChart({ row, height, scale, values, tone, overlay, uncounted,
       className={cn("flex flex-none origin-bottom flex-col-reverse overflow-hidden", grow && "animate-bar")}>{parts}</span> : parts;
   };
   return <div ref={box}><Frame row={row} scale={scale} lines={overlays} height={height}>
-    <Bins row={row} uncounted={uncounted} partial={partial} drawn={group.bins.map((_, at) => bars(at))} />
+    <Bins row={row} uncounted={uncounted} drawn={group.bins.map((_, at) => bars(at))} />
     {overlays.map(({ values, top, faint, color = TREND_COLOR }, index) => {
       const { dots, lines } = lineDots(values, top, faint);
       const { withinD, outsideD } = linePaths(lines, inSpan);
@@ -1041,8 +1036,8 @@ function sameNumberSet(a: ReadonlySet<number>, b: ReadonlySet<number>): boolean 
 const sameDayAxisLayout = (a: DayAxisLayout, b: DayAxisLayout) =>
   sameNumberSet(a.named, b.named) && sameNumberSet(a.atEnd, b.atEnd);
 
-/** The days under a chart: as many names as its width holds; one day (`strong`, where counting began) in ink and bold. */
-export function DayAxis({ strong }: { strong?: { at: number; day: string } | null }) {
+/** The days under a chart: as many names as its width holds. */
+export function DayAxis() {
   const group = useGroup();
   const { bins, bucket } = group;
   const wide = bucket !== "day";
@@ -1051,7 +1046,7 @@ export function DayAxis({ strong }: { strong?: { at: number; day: string } | nul
     box,
     (width) => {
       const room = width || bins.length * 68;
-      const shown = axisLabels(bins.length, wide, at => wide || weekday(bins[at]!.from) === 0, room, strong?.at);
+      const shown = axisLabels(bins.length, wide, at => wide || weekday(bins[at]!.from) === 0, room);
       // A day's name that would run past the axis's end is drawn ending at it.
       const nextNamed = new Set<number>();
       const nextAtEnd = new Set<number>();
@@ -1063,12 +1058,11 @@ export function DayAxis({ strong }: { strong?: { at: number; day: string } | nul
     },
     { source: "client", equal: sameDayAxisLayout },
   );
-  const name = (bin: Bin, at: number) => at === strong?.at ? dayLabel(strong.day) : bucket === "month" ? monthLabel(bin.from) : dayLabel(bin.from);
+  const name = (bin: Bin) => bucket === "month" ? monthLabel(bin.from) : dayLabel(bin.from);
   return <div ref={box} aria-hidden className="mt-1.5 grid h-4.5 auto-cols-[minmax(0,1fr)] grid-flow-col">
-    {bins.map((bin, at) => <span key={bin.from} className={cn("overflow-visible text-xs whitespace-nowrap",
-      at === strong?.at ? "font-semibold text-ink" : "text-soft",
+    {bins.map((bin, at) => <span key={bin.from} className={cn("overflow-visible text-xs whitespace-nowrap text-soft",
       wide ? "w-full text-center" : atEnd.has(at) ? "flex w-full justify-end" : "w-0")}>
-      {named.has(at) ? name(bin, at) : ""}</span>)}
+      {named.has(at) ? name(bin) : ""}</span>)}
   </div>;
 }
 

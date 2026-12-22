@@ -436,7 +436,7 @@ export class PushStore {
       const occurredAt = Date.parse(event.created_at);
       if (occurredAt < now - DELIVERY_WINDOW_MS) {
         let closed = false;
-        for (const [id, delivery] of Object.entries(event.deliveries)) {
+        for (const delivery of Object.values(event.deliveries)) {
           if (!('attempts' in delivery)) continue;
           closed = true;
         }

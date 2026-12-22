@@ -8,7 +8,7 @@ import { terminateRecordedGroup } from '../runs/termination.js';
 import {
   AlpacaworkError, BUNDLE_STOP_GRACE_MS, BUNDLE_CONDITION_MS, PhaseClock, bundleError, bundleReply,
   type BundleControl, type BundleLaunch, type BundleMessage, type BundleOutcome, type BundleOutput,
-  type BundlePhase, type OperationCallOptions, type OperationFailure, type PhaseClockHandle, type RunPermission, type ConditionResult,
+  type BundlePhase, type OperationCallOptions, type OperationFailure, type RunPermission, type ConditionResult,
 } from './bundle-ipc.js';
 
 const outputLimit = 16_384;

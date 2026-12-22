@@ -18,7 +18,6 @@ export type DeliverableItemListProps = {
   onPick: (label: string) => void;
   /** Sidebar for wide panes with room for both the list and the body; compact opens the list from the current item. */
   layout: "sidebar" | "compact";
-  className?: string;
 };
 
 const normalize = (value: string) => value.normalize("NFKC").toLocaleLowerCase();
@@ -36,7 +35,7 @@ function revealRow(scroll: HTMLElement | null, row: HTMLElement | null) {
  * One searchable selection control for a deliverable's items, shared by the wide sidebar and the compact popup.
  * Presents the stage view's ordering and marks, with arrow-key stepping.
  */
-export function DeliverableItemList({ options, unchangedOptions, itemChanges, selected, onPick, layout, className }: DeliverableItemListProps) {
+export function DeliverableItemList({ options, unchangedOptions, itemChanges, selected, onPick, layout }: DeliverableItemListProps) {
   const { t } = useTranslation("reader");
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -205,7 +204,6 @@ export function DeliverableItemList({ options, unchangedOptions, itemChanges, se
         aria-label={t("deliverable.itemList")}
         className={cn(
           "sticky top-4 flex max-h-[min(70vh,32rem)] min-w-0 flex-col overflow-hidden rounded-box border border-line bg-surface",
-          className,
         )}
       >
         <div className="flex flex-none items-baseline justify-between gap-2 border-b border-line px-3 py-2">

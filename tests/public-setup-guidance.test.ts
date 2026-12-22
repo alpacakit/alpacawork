@@ -17,7 +17,7 @@ import { publicSetupSuite } from './helpers/public-setup-fixture.ts';
 import { installationTerminal } from './helpers/installation-terminal.ts';
 
 const s = publicSetupSuite();
-const { fixture, publicFixture, hash, evidence } = s;
+const { publicFixture, evidence } = s;
 
 test('WSL setup explains a refused Windows workspace in the terminal language and preserves the machine refusal',
   { skip: process.platform !== 'linux' && 'WSL host detection runs on Linux' }, async t => {
@@ -176,7 +176,7 @@ test('setup locale and overwrite confirmation use the request environment before
   // backendUnitLibrary uses this checkout's declared dependencies, outside the sealed image.
   const core = await import('@alpacawork/core');
   const { createSystemdService } = await import('../packages/core/dist/platform/systemd-service.js');
-  for (const [lang, lcAll, ja] of [
+  for (const [lang, lcAll] of [
     ['en_US.UTF-8', 'ja_JP.UTF-8', true],
     ['ja_JP.UTF-8', 'en_US.UTF-8', false],
   ] as const) {

@@ -1,5 +1,5 @@
 /** A loopback service adapter for managed-update fixtures. No real service is addressed. */
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { backendBundleWith, fixturePlatformEntry, fixtureUpdateRuntime, prependBackendInstrumentation } from './backend-bundle.ts';
 export function prepareUpdateFixtureRuntime(built:string,root:string):void {

@@ -46,7 +46,7 @@ test('two ordinary switches prune the obsolete backup/code and the latest backup
  assert.notEqual(latest,first);assert.equal(existsSync(first),false);assert.equal(existsSync(h.images.a),false);assert.equal(existsSync(provenance),false);
  assert.deepEqual(switched.removed,[h.images.a.split('/').at(-1)]);assert.deepEqual(readdirSync(join(h.releases,'backups')),[latest.split('/').at(-1)]);
  await setTitle('Synthetic change after the latest backup');
- const recovered=await h.exec([],{cli:true,backup:latest});assert.equal(recovered.code,0,recovered.stderr);
+ const recovered=await h.exec({cli:true,backup:latest});assert.equal(recovered.code,0,recovered.stderr);
  assert.equal(loadJournal(h.place)!.phase,'recovered');assert.equal(loadJournal(h.place)!.recovery!.target,h.images.b);
  const restored=new ControlStore(h.workspace,{busyTimeoutMs:1000},true);
  try{assert.equal(restored.read(db=>db.prepare("SELECT title FROM tasks WHERE external_id='T12'").get()!.title),'Synthetic title at the latest backup');}finally{restored.close();}
@@ -68,7 +68,7 @@ test('DB recovery survives SIGKILL at each durable point and a failed readiness 
  const changed='agents: {}\n# changed after T0\n',after=Buffer.from(changed).toString('base64');writeFileSync(config,changed);
  let identity:string|undefined;
  const pendingAfterKill=async(checkpoint:string)=>{
-  const killed=await h.exec([],{kill:checkpoint});assert.equal(killed.signal,'SIGKILL',checkpoint+': '+killed.stderr);
+  const killed=await h.exec({kill:checkpoint});assert.equal(killed.signal,'SIGKILL',checkpoint+': '+killed.stderr);
   const pending=loadJournal(h.place)!;identity??=pending.recovery!.id;assert.equal(pending.recovery!.id,identity,checkpoint);
   assert.equal(releaseAdmission(h.workspace),'maintenance',checkpoint);assert.throws(()=>assertServeAdmission(h.workspace),/incomplete/);
   if(checkpoint!=='before-ready'){
@@ -81,7 +81,7 @@ test('DB recovery survives SIGKILL at each durable point and a failed readiness 
  };
  await pendingAfterKill('intent');
  const pendingBytes=readFileSync(join(h.releases,'switch.json'));
- const wrongContinuation=await h.exec([],{cli:true,backup:otherBackup});
+ const wrongContinuation=await h.exec({cli:true,backup:otherBackup});
  assert.notEqual(wrongContinuation.code,0);assert.match(wrongContinuation.stderr,/Finish the same recovery target\/backup first/);
  assert.deepEqual(readFileSync(join(h.releases,'switch.json')),pendingBytes);
  const replaced=await pendingAfterKill('replaced:control');
@@ -91,11 +91,11 @@ test('DB recovery survives SIGKILL at each durable point and a failed readiness 
  for(const checkpoint of ['replaced:host','before-floor','before-ready'])await pendingAfterKill(checkpoint);
  // A failed readiness keeps the same DB recovery journal for a later resume.
  writeFileSync(join(h.base,'fail-ready'),'');
- const failed=await h.exec([],{cli:true});assert.notEqual(failed.code,0);assert.match(failed.stderr,/readiness failed/);
+ const failed=await h.exec({cli:true});assert.notEqual(failed.code,0);assert.match(failed.stderr,/readiness failed/);
  assert.equal(loadJournal(h.place)!.phase,'recovery_ready');assert.equal(loadJournal(h.place)!.recovery!.id,identity);
  assert.equal(releaseAdmission(h.workspace),'maintenance');assert.throws(()=>assertServeAdmission(h.workspace),/incomplete/);
  rmSync(join(h.base,'fail-ready'));rmSync(join(h.base,'restart-failed'),{force:true});
- const restored=await h.exec([],{cli:true});assert.equal(restored.code,0,restored.stderr);
+ const restored=await h.exec({cli:true});assert.equal(restored.code,0,restored.stderr);
  assert.equal(loadJournal(h.place)!.recovery!.id,identity);assert.equal(loadJournal(h.place)!.phase,'recovered');assert.equal(restoreId(h.workspace),identity);
  assert.equal(readFileSync(config,'utf8'),before);
  const restoredControl=new ControlStore(h.workspace,{busyTimeoutMs:1000},true);try{assert.equal(restoredControl.read(db=>db.prepare('SELECT next_number FROM task_sequence').get()!.next_number),126);assert.equal(restoredControl.read(db=>db.prepare('SELECT next_number FROM run_sequence').get()!.next_number),191);}finally{restoredControl.close();}

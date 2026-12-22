@@ -12,7 +12,6 @@ import { dirname } from 'node:path';
 import type { TestContext } from 'node:test';
 import { assembleDistribution } from '../../apps/backend/test-dist/release/distribution.js';
 import { releaseKind } from '../../apps/backend/test-dist/release/edition.js';
-import { PACKAGE_TARGETS } from '../../apps/backend/test-dist/release/package-closure.js';
 import { updateCapabilities } from '../../apps/backend/test-dist/release/update-capabilities.js';
 export const distributionFixtureTargets = ['linux-x64-glibc'] as const;
 export function distributionFixture(t: TestContext) {

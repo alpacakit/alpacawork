@@ -1,10 +1,9 @@
-import { commandFetch as fetch } from './helpers/command-fetch.ts';
 import { createFixtureRun } from './helpers/run-fixture.ts';
 import { initializeControlFixture, currentTaskHash, currentTaskLog } from './helpers/control-fixture.ts';
 /** Design probes kept as regressions. No agent is launched. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {mkdtempSync,realpathSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {FileWriter} from '@alpacawork/backend/test-dist/raw/storage.js';
@@ -15,8 +14,6 @@ import {TaskRequestService} from '@alpacawork/backend/test-dist/control/task-req
 import {RequestService} from '@alpacawork/backend/test-dist/control/requests.js';
 import {PlacementStore} from '@alpacawork/backend/test-dist/control/placements.js';
 import {RunStore} from '@alpacawork/runs';
-import {ControlStore} from '@alpacawork/db';
-import {startServer} from '@alpacawork/backend/test-dist/receiver/server.js';
 import {readServerSettings,saveServerSettings} from '@alpacawork/backend/test-dist/server-settings.js';
 import { configSetInput } from '@alpacawork/contract/config-yaml';
 import {parseInput} from '@alpacawork/core';

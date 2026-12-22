@@ -113,14 +113,14 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
 /**
  * One folder's contents: its checks, then the folders inside it; or, with `text`, the checks and folders that hold it.
  * Drawn as a Task's checklist draws its checks: the top a list between two rules, each folder a quiet heading over its
- * rows one step in. `when`: the folder's own, which a check that says the same does not repeat.
+ * rows one step in.
  */
-function CheckFolder({ project, path, text, scope, state, when, top }: {
-  project: string; path: string; text?: string; scope: CheckScopeFilter; state: CatalogState; when?: string; top?: boolean;
+function CheckFolder({ project, path, text, scope, state, top }: {
+  project: string; path: string; text?: string; scope: CheckScopeFilter; state: CatalogState; top?: boolean;
 }) {
   const read = useCheckFolder(project, path, text, scope);
   return <FolderContents read={read} failure={useReadFailure(read, readKey(scope, text))}
-    {...{ project, path, scope, state, when, top }} shown />;
+    {...{ project, scope, state, top }} shown />;
 }
 
 /**
@@ -140,9 +140,12 @@ const folderFace = (read: ReturnType<typeof useCheckFolder>, failure: Failure) =
 /** What reading one check shows: the failure, its words, or the wait (a read that fails over held words shows the failure). */
 const checkFace = (read: ReturnType<typeof useCatalogCheck>, failure: Failure) => failure.failed ? "failed" as const : read.data?.check ? "read" as const : "wait" as const;
 
-/** A folder's contents, read by whoever holds its height: it moves to them rather than taking their height at once. */
-function FolderContents({ read, failure, project, path, scope, state, when, top = false, shown }: {
-  read: ReturnType<typeof useCheckFolder>; failure: Failure; project: string; path: string; scope: CheckScopeFilter;
+/**
+ * A folder's contents, read by whoever holds its height: it moves to them rather than taking their height at once.
+ * `when`: the folder's own, which a check that says the same does not repeat.
+ */
+function FolderContents({ read, failure, project, scope, state, when, top = false, shown }: {
+  read: ReturnType<typeof useCheckFolder>; failure: Failure; project: string; scope: CheckScopeFilter;
   state: CatalogState; when?: string; top?: boolean; shown: boolean;
 }) {
   const { t } = useTranslation("reader");
@@ -187,7 +190,7 @@ function FolderRow({ project, folder, scope, state, flat, top, parentShown }: {
         <span className="text-xs break-words">{folder.when}</span></span>
       <span className="flex h-lh flex-none items-center">{line.mark}</span></button>
     <DisclosureBody open={line.shown} swap={face}>
-      <FolderContents read={read} failure={failure} project={project} path={folder.path} scope={scope} state={state}
+      <FolderContents read={read} failure={failure} project={project} scope={scope} state={state}
         when={folder.when} shown={line.shown} /></DisclosureBody>
   </li>;
 }

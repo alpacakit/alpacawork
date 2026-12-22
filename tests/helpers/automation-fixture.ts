@@ -1,11 +1,10 @@
 import { writeFixtureAgentConfig } from './model-rules-fixture.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { stringify } from 'yaml';
 import {
   automationProgramRunReceiptSchema, automationProgramRunViewSchema, automationProgramRunsViewSchema,
   automationProgramSaveResultSchema, automationProgramViewResultSchema,

@@ -142,7 +142,6 @@ let closingLocalStep = false;
 const localStepListeners = new Set<() => void>();
 
 export const currentLocalStep = () => localStep?.id ?? null;
-export const currentLocalStepValue = () => localStep?.value;
 export function subscribeLocalStep(listener: () => void) {
   localStepListeners.add(listener);
   return () => { localStepListeners.delete(listener); };

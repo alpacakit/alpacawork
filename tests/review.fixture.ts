@@ -1,15 +1,12 @@
 import { controlTaskView } from '@alpacawork/backend/test-dist/control/task-dto.js';
 import { rememberEvidenceWorkspace } from './helpers/failure-workspace.ts';
 import { assignResponsible, initializeControlFixture } from './helpers/control-fixture.ts';
-import { cleanCliEnv } from './helpers/http-cli.ts';
 import { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { RunStore } from '@alpacawork/runs';
 import type { RunId } from '@alpacawork/contract/fields';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
@@ -25,17 +22,6 @@ function writeDescription(root: string, text: string): string {
   const path = join(root, 'review-description.md');
   writeFileSync(path, text);
   return path;
-}
-
-async function reportViaCli(root: string, serverUrl: string, ...args: string[]): Promise<unknown> {
-  const command = spawn(process.execPath, [fileURLToPath(new URL('../apps/cli/dist/cli.js', import.meta.url)),
-    '--server', serverUrl, 'task', 'report', ...args], { env: cleanCliEnv() });
-  let stdout = '', stderr = '';
-  command.stdout.on('data', chunk => { stdout += chunk; });
-  command.stderr.on('data', chunk => { stderr += chunk; });
-  const code = await new Promise<number | null>(resolve => command.on('close', resolve));
-  assert.equal(code, 0, stderr);
-  return JSON.parse(stdout);
 }
 
 /**
@@ -85,4 +71,4 @@ async function setupReview(t: TestContext, { userRequested }: { userRequested: b
     } };
 }
 
-export { writeDescription, reportViaCli, setupReview };
+export { writeDescription, setupReview };

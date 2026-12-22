@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { QueryObserver } from '@tanstack/react-query';
 import { waitFor } from '@testing-library/react';
 import { queryClient as client } from '../src/data/query-client';
-import { acceptedGet, captureReadProof, cutReadScope, getReadProof, readAcceptedSequence, readAcquisition, readGetTicket, readQuery, readRefused } from '../src/data/read-model';
+import { acceptedGet, cutReadScope, getReadProof, readAcceptedSequence, readAcquisition, readGetTicket, readQuery, readRefused } from '../src/data/read-model';
 import { resources, receiveFullIndex, captureResourceRead, acceptPersonalRead, applyReadEvidence, fetchAcceptedResource, assessRead } from '../src/data/resources';
 import { ApiError } from '../src/data/client';
 import { createNoticeStore } from '../src/data/notice-store';

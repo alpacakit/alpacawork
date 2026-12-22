@@ -6,11 +6,11 @@ import { aiStackPrefixSchema } from './ai-stack.js';
 import { contextUsageSchema, contextViewSchema } from './agent-context.js';
 import { selectFields } from './project-fields.js';
 import { selectionSchema } from './agent-settings.js';
-import { runAvailabilitySchema, runErrorCauseSchema, runFailureSchema } from './run-failure.js';
+import { runAvailabilitySchema, runFailureSchema } from './run-failure.js';
 import { restoreIdSchema } from './recovery.js';
 import { answerFilesSchema } from './coordinator-files.js';
 import { projectAliasSchema, projectColorSchema, projectSettingsSchema } from '@alpacawork/raw/project-settings';
-import { launchChoicesSchema, selectionOfferSchema } from './agent-selection.js';
+import { selectionOfferSchema } from './agent-selection.js';
 import { coordinatorMarkerSchema } from './coordinator-contract.js';
 import { coordinatorWorkSchema, latestStepOf, runStepPreviewSchema } from './work-contract.js';
 import { absolutePathSchema } from './paths.js';
@@ -85,7 +85,6 @@ const TASK_ROW_COPIED = [...Object.keys(taskPlaceFields), ...Object.keys(taskSta
 /** One file of a Task's folder, as its list names it. */
 export const taskFileSchema = z.object({ name: z.string(), size: z.number().int().nonnegative(),
   revision: z.string().min(1), at: z.iso.datetime({ offset: true }), readable: z.literal(false).optional() }).strict();
-export type TaskFileDTO = z.infer<typeof taskFileSchema>;
 const controlTaskHeadFields = {
   ...taskPlaceFields,
   /** Whether the person asked for this Task (a project Task never is). */
@@ -880,7 +879,6 @@ export type RequestHeadDTO = z.infer<typeof requestHeadSchema>;
 export type TaskHistoryDTO = z.infer<typeof taskHistorySchema>;
 export type RequestInput = z.infer<typeof requestInputSchema>;
 export type RequestReceipt = z.infer<typeof requestReceiptSchema>;
-export type RequestRejection = z.infer<typeof requestRejectionSchema>;
 export type PlaceAgentInput = z.infer<typeof placeAgentInputSchema>;
 export type PlaceAgentReceipt = z.infer<typeof placeAgentReceiptSchema>;
 export type SetResponsibleInput = z.infer<typeof setResponsibleInputSchema>;

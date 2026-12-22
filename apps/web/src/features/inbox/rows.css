@@ -58,7 +58,7 @@
   [data-inbox] [data-inbox-scan-row="card"] {
     border: 1px solid transparent;
   }
-  [data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) :is([data-row-title], [data-widget-row-title]) {
+  [data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) [data-widget-row-title] {
     font-weight: 600;
   }
   [data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) :is([data-widget-meta], [data-widget-total], [data-widget-caption-count]) {

@@ -1,10 +1,9 @@
-import { memo, useContext, useMemo, useRef, type ComponentProps, type ReactNode, type RefObject } from "react";
+import { memo, useContext, useMemo, useRef } from "react";
 import type { TurnSeat, TurnWork } from "@alpacawork/contract";
-import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { tokenText } from "@/domain/tokens";
 import { AgentLabel } from "@/features/people/AgentLabel";
-import { adopted, askedOf, isAsker, listedSeats, seatOutcome, type SeatOutcome } from "@/domain/history-turns";
+import { adopted, isAsker, listedSeats, seatOutcome, type SeatOutcome } from "@/domain/history-turns";
 import { flowRowSelected, flowRowTarget, type FlowProjection } from "@/domain/flow-participants";
 import { useNow } from "@/state/clock";
 import { Rising } from "@/components/ui/rising";
@@ -12,10 +11,9 @@ import { useRowsMove } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { isRunMoving } from "@alpacawork/contract/run";
 import type { PeopleIndex } from "@/domain/people";
-import { keepPressedRow } from "../reading-position";
 import { TaskPeople } from "../working-context";
 import { TURN_END_WIDTH } from "./TurnHeaderLine";
-import { EndWord, Said, SeatGlyph, SENT_BACK_INK, seatModelLabel, Uses, useTurnWords } from "./turn-words";
+import { EndWord, Said, SeatGlyph, SENT_BACK_INK, seatModelLabel, useTurnWords } from "./turn-words";
 
 const NOBODY: ReadonlyMap<string, readonly number[]> = new Map();
 /** The seats someone works on now, by when their Runs started. */
@@ -137,7 +135,7 @@ function PassingTime({ ms, since }: { ms: number; since: readonly number[] }) {
 }
 
 /** What became of a seat's reports: those sent back with why and how they ended, and the rest by how they were taken. */
-export function OutcomeLines({ outcome, seat }: { outcome: SeatOutcome; seat: TurnSeat }) {
+export function OutcomeLines({ outcome }: { outcome: SeatOutcome }) {
   const { t, clock, reason, spaced } = useTurnWords();
   const { back, dropped, adopted, reports, failed } = outcome;
   const judge = outcome.by === "asker" ? t("reportFeed.row.party.self")

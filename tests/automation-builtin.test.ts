@@ -4,7 +4,6 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { stringify } from 'yaml';
 import { automationProgramPreviewResultSchema } from '@alpacawork/contract/automation-program';
 import { uiLocales } from '@alpacawork/core/ui-language';
 import { installBuiltins } from '@alpacawork/backend/test-dist/automations/builtin/install.js';

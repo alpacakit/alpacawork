@@ -52,7 +52,7 @@ function chooseCases(root: string) {
 }
 
 /** Gives one Task 40 children and another 60 files, through the CLI as a person does. */
-function enrich(url: string, home: string, children: string, project: string, files: string) {
+function enrich(url: string, home: string, children: string, project: string) {
   const cli = (...argv: string[]) => execFileSync(process.execPath, [join(release, 'apps/cli/dist/cli.js'), '--server', url, ...argv],
     { env: { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('ALPACAWORK_'))), HOME: home }, encoding: 'utf8' });
   const plan = join(home, 'children.json');
@@ -241,7 +241,7 @@ try {
       const childrenTask = shown.find(id => !chosen.held.has(id));
       if (!childrenTask) throw new Error(`No shown Task that is not held: ${shown.join(',')}`);
       const [first, second, filesTask] = shown.filter(id => id !== childrenTask);
-      await upload(app.url, filesTask!, enrich(app.url, home, childrenTask, chosen.projects[childrenTask]!, filesTask!));
+      await upload(app.url, filesTask!, enrich(app.url, home, childrenTask, chosen.projects[childrenTask]!));
       await open();
       const cases = [{ kind: 'ordinary', id: second! }, { kind: 'history', id: chosen.history }, { kind: 'children', id: childrenTask }, { kind: 'files', id: filesTask! }];
       const back = async () => { if (narrow) { await page.keyboard.press('Escape'); await page.locator('aside[data-reader-mode]').waitFor({ state: 'hidden', timeout: 5000 }).catch(() => page.goBack()); await quiet(page, 800); } };

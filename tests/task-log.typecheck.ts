@@ -4,5 +4,5 @@ import type { TaskActor as SchemaActor, TaskLog as SchemaLog } from '@alpacawork
 
 type Expect<T extends true> = T;
 type Same<A, B> = [A] extends [B] ? [B] extends [A] ? true : false : false;
-type ActorMatchesSchema = Expect<Same<TaskActor, SchemaActor>>;
-type LogMatchesSchema = Expect<Same<TaskLog, SchemaLog>>;
+export type ActorMatchesSchema = Expect<Same<TaskActor, SchemaActor>>;
+export type LogMatchesSchema = Expect<Same<TaskLog, SchemaLog>>;

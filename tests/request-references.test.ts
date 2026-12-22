@@ -5,7 +5,7 @@ import { historyCursor, startsEstimateRound } from '@alpacawork/contract';
 import { taskHistoryWindowSchema, type HistoryWindowRequest } from '@alpacawork/contract/control';
 import { TaskTransition } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { requesterSeat, returnFacts } from '@alpacawork/backend/test-dist/control/return-rules.js';
-import { evidenceTest as test, rememberEvidenceWorkspace } from './helpers/failure-workspace.ts';
+import { evidenceTest as test } from './helpers/failure-workspace.ts';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';

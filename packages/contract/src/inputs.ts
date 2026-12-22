@@ -17,7 +17,6 @@ import { descriptionSchema, reportTitleSchema, digestSchema, estimateMinutesSche
 import { runFileKindSchema } from './control-contract.js';
 import { changeReasonInputSchema } from './change-reason.js';
 import { FIELD_TYPES, fieldIdSchema, valuesInputSchema } from './task-schema.js';
-import { historyCursorSchema } from './history-events.js';
 import { notificationSubscriptionSchema } from './push-contract.js';
 import { noticeStateSchema, pauseChoices, personalSettings, readSettingValue, validSetting, validSettingWrite, validTimeZone } from './personal-settings.js';
 
@@ -334,14 +333,6 @@ export const taskViewInput = z.union([
   z.object({ task: taskIdSchema }),
   z.object({ address: z.string().min(1).max(1024) }),
 ]);
-/**
- * A History page: older than `before` (the previous page's nextBefore, a historyCursor), at `after` or later (the newest
- * time the reader holds; records of that time come again).
- */
-export const taskHistoryInput = z.object({ task: taskIdSchema, before: historyCursorSchema.optional(),
-  after: z.iso.datetime({ offset: true }).optional(),
-  limit: z.string().regex(/^[0-9]+$/).transform(Number).pipe(z.number().int().min(1).max(80)).optional(),
-  children: z.union([z.literal('1'), z.literal('0')]).optional() });
 /** The project Task whose subtree (nested projects included) a list is narrowed to, as the screen shows it; none for all. */
 const projectScope = projectIdSchema.optional();
 export const taskSearchInput = z.object({ text: z.string().max(1024), scope: projectScope,

@@ -297,7 +297,7 @@ test("only layer 1 is read first; layers 2-4 wait for the viewport and check/dri
   vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
   const stub = stubAnalysisFetch();
   const data = screenData();
-  const { client, surface } = setup(data);
+  const { surface } = setup(data);
   const span: Span = { period: "7d" };
   const view = render(surface(data, { span }));
   await waitFor(() => expect(output(view, "core")).toBe("ready"));
@@ -592,7 +592,7 @@ test("the previous value stays shown while another span is loading", async () =>
   const stub = stubAnalysisFetch();
   stub.holdCore28 = true;
   const data = screenData();
-  const { client, surface } = setup(data);
+  const { surface } = setup(data);
   const view = render(surface(data, { span: { period: "7d" } }));
   await waitFor(() => expect(output(view, "core")).toBe("ready"));
   expect(output(view, "core-period")).toBe("2026-12-12");

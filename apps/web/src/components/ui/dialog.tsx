@@ -298,12 +298,12 @@ function DialogDescription({ className, ...props }: React.ComponentProps<typeof 
 }
 
 /**
- * Title, an optional action beside it, close button and optional description: the whole `.dialog-head` of every dialog.
+ * Title, close button and optional description: the whole `.dialog-head` of every dialog.
  * A dialog opened from another (`back`) stands as the reader does: Back at the head's left end and × at its right, on
  * one row above the title, so the title keeps the whole width.
  */
-function DialogHeading({ title, description, action, back }: {
-  title: React.ReactNode; description?: React.ReactNode; action?: React.ReactNode; back?: () => void;
+function DialogHeading({ title, description, back }: {
+  title: React.ReactNode; description?: React.ReactNode; back?: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -316,8 +316,6 @@ function DialogHeading({ title, description, action, back }: {
       </div>}
       <div className="flex items-center justify-between gap-2">
         <DialogTitle>{title}</DialogTitle>
-        {/* As tall as the action's button, so the title does not move when the action comes or goes. */}
-        {action ? <div className="ml-auto flex min-h-control-sm items-center narrow:min-h-11">{action}</div> : null}
         {!back && <DialogCloseButton />}
       </div>
       {description ? <DialogDescription>{description}</DialogDescription> : null}

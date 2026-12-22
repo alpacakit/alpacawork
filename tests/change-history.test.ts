@@ -314,7 +314,7 @@ test('automation point restore reuses the saved version and preserves the live v
   const versions = [bundle('0 21 * * *', 'Nightly two', 3), bundle('0 22 * * *', 'Nightly three', 2)]
     .sort((a, b) => a.digest.localeCompare(b.digest));
   const v2 = versions[0]!, v3 = versions[1]!;
-  const t0 = '2026-12-19T01:00:00.000Z', t1 = '2026-12-19T02:00:00.000Z', t2 = '2026-12-19T05:00:00.000Z';
+  const t0 = '2026-12-19T01:00:00.000Z', t2 = '2026-12-19T05:00:00.000Z';
   const store = new ControlStore(root);
   t.after(() => store.close());
   const created = store.write(db => createBundleAutomation(db, project, 'Nightly triage', v1, human, t0, 'Synthetic setup'));

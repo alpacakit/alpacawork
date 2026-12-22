@@ -4,7 +4,6 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { personalSettings, quietTimes, type SettingDefinition, type SettingValues } from '@alpacawork/contract';
 import { Button } from '@/components/ui/button';
-import { FieldHint } from '@/components/ui/field';
 import { SettingPlaceholder } from '@/components/settings/SettingPlaceholder';
 import { SettingSection } from '@/components/settings/SettingSection';
 import { SettingRow } from '@/components/settings/SettingRow';
@@ -282,12 +281,10 @@ const TIMING_KEYS = ['push.awayAfter', 'push.quiet'];
  * Notifications, in the order they are set up: the devices that receive them (nothing arrives until one is registered),
  * what is told, then when it is held back.
  */
-export function NotificationSettingsTab({ definitions = personalSettings }: {
-  definitions?: readonly SettingDefinition[];
-}) {
+export function NotificationSettingsTab() {
   const { t } = useTranslation('panels');
-  const notifications = shown(definitions).filter(item => item.group === 'notifications');
-  const hasQuietHours = definitions.some(item => item.key === 'push.quiet');
+  const notifications = shown(personalSettings).filter(item => item.group === 'notifications');
+  const hasQuietHours = personalSettings.some(item => item.key === 'push.quiet');
   const loading = usePersonalLoading();
   return <div>
     <PersonalReadState />

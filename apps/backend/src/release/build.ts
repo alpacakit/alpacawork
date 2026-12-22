@@ -1,7 +1,7 @@
 import { backendEntry, type BACKEND_ENTRIES } from '../app-paths.js';
 /** Commit acquisition/build and atomic release publication. The target executable owns distribution rules. */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PROBLEM_CODE, Problem, platform } from '@alpacawork/core';
 import { releaseKind, releasePath, validateRelease, type ReleaseKind } from './layout.js';

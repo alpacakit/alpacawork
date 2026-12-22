@@ -1,7 +1,7 @@
 import { snapshotJson, SERVED, servedTurn } from './conversation-fixture';
 import { setConversationState } from './conversation-fixture';
 import { beforeAll, beforeEach, afterEach, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { TestCoordinatorCard } from "./coordinator-card-fixture";
 import { useConversation } from "../src/features/coordinator/coordinator";

@@ -1,7 +1,6 @@
 /** Faults at real commit boundaries in an isolated serve, with an absolute expiry. */
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { writeFileSync, existsSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { ControlStore, controlDatabasePath } from '@alpacawork/db';

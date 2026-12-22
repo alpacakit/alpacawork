@@ -1,7 +1,6 @@
 /** The setup screen's state and offered skills with their installation. */
 import { codecs, defineEntry, defineEntryEndpoint, defineEntryNode, defineParameter, required } from '@alpacakit/channels';
 import { bindHttpEntry } from '@alpacakit/channels/http';
-import { z } from 'zod';
 import { firstRunRequestSchema, firstRunResponseSchema, jsonInput, skillsResponseSchema, skillsLatestResponseSchema, skillInstallResponseSchema } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import { SCREEN, withAct } from '../entries.js';

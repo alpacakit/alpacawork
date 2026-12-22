@@ -6,7 +6,6 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { DatabaseSync } from 'node:sqlite';
 import { ControlStore } from '@alpacawork/db';
 import { isCoordinatorRun } from '@alpacawork/contract/run';
 import { RunStore } from '@alpacawork/runs';

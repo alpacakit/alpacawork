@@ -1,7 +1,6 @@
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { readQuery, readIndex, subscribeReads, captureReadBoundary, sameReadSession } from './read-model';
 import { readWriteBasis } from './connection';
-import type { ProjectedIndexDTO } from '@alpacawork/contract/control';
 import { useSyncExternalStore } from 'react';
 import { createStore } from 'zustand/vanilla';
 import { activateLocale, i18n } from '@alpacawork/i18n';
@@ -9,7 +8,7 @@ import { isUiLocale } from '@alpacawork/core/ui-language';
 import { personalSettingsResponseSchema, type SettingValues } from '@alpacawork/contract';
 import { createApi, retryOf } from './client';
 import { queryClient } from './query-client';
-import { resources, fetchAcceptedResource, acceptPersonalRead, captureResourceRead, admitResourceRead, confirmPersonalRead, readState, sameReadScope, indexKey } from './resources';
+import { resources, fetchAcceptedResource, acceptPersonalRead, captureResourceRead, admitResourceRead, confirmPersonalRead, readState, sameReadScope } from './resources';
 import { canSendWrites, useConnection } from './connection';
 import { notify, recordFailure } from '@/lib/notify';
 import { confirmWriteIntent, conflictWriteIntent, intentKey, intentKeyParts, isLiveWrite, submitWriteIntent, useWriteIntentStore } from './write-intent';

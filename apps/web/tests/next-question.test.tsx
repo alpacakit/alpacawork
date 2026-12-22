@@ -12,8 +12,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { userTurn } from "@alpacawork/contract";
 import { isFinished } from "@alpacawork/contract/branch";
-import type { CoordinatorMessageInput, CoordinatorResult } from "@alpacawork/contract/coordinator";
-import type { CoordinatorConversation } from "../src/data/coordinator";
 import { Reader } from "../src/features/reader/Reader";
 import { EmptyDeck } from "../src/features/reader/NextQuestion";
 import { TaskActionSlot } from "../src/features/coordinator/task-action-slot";
@@ -21,7 +19,6 @@ import { CoordinatorInput } from "../src/features/coordinator/CoordinatorInput";
 import { TestCoordinatorCard } from "./coordinator-card-fixture";
 import { changeInputDraft, currentInputDraftDocument, useInputDraftKey } from "../src/features/coordinator/editor/draft";
 import { inlines } from "../src/features/coordinator/editor/document";
-import { useConversation } from "../src/features/coordinator/coordinator";
 import { useTitleKeys } from "../src/features/forms/title-keys";
 import type { Task } from "../src/data/types";
 import { Toaster } from "../src/components/ui/toaster";

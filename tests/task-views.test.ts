@@ -1,5 +1,4 @@
 import { DEFAULT_SCHEMA } from '@alpacawork/contract';
-import { decideValues, seedValues } from './helpers/task-values.ts';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { stringify } from 'yaml';
 import { DatabaseSync } from 'node:sqlite';
@@ -171,7 +170,7 @@ test('task get returns the Task with its kind, project, mark, questions and revi
     }) => file.path), [new URL(`/api/tasks/${h.child.id}/file?path=note.txt`, await url(h.root)).href]);
     assert.equal(await (await fetch(more.json.task.files[0].path)).text(), 'artifact');
     // 0 asks for none of them; it must not fall back to all of them.
-    const saved = await h.commands.update({ id: h.child.id, values: { notes: 'more log' }, expectedTaskHash: h.child.hash });
+    await h.commands.update({ id: h.child.id, values: { notes: 'more log' }, expectedTaskHash: h.child.hash });
     assert.equal((await cli(h.root, ['task', 'get', '--task', h.child.id, '--log', '100'])).json.task.log.length, 2);
     const none = (await cli(h.root, ['task', 'get', '--task', h.child.id, '--log', '0', '--runs', '0'])).json;
     assert.deepEqual([none.task.log, none.runs], [[], []]);

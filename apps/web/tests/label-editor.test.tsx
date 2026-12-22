@@ -18,11 +18,9 @@ import { useConversation } from '../src/features/coordinator/coordinator';
 import { taskLabel, textDocument, replyTo, replyIn, inlines, emptyDocument, hasContent, automationIn, aboutAutomation, type Document } from '../src/features/coordinator/editor/document';
 import { useDraftStore } from '../src/features/forms/draft-store';
 import { Profiler, useRef } from 'react';
-import { useTranslation } from 'react-i18next';
 import { useInputPlaceholder } from '../src/features/coordinator/editor/placeholder';
 import * as wire from '../src/features/coordinator/editor/wire';
 const onSend = vi.fn();
-let active: Editor | null;
 type TestDraftHandle = {
   readonly key: string;
   readonly doc: Document;

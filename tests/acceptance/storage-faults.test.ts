@@ -3,8 +3,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-importer.js';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
 import { alive, http, receipts, setup, until, type Harness } from './harness.ts';
 import { installFault } from './faults.ts';
 

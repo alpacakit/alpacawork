@@ -22,8 +22,6 @@ const second = dto({ kind: 'project', id: 'P200', parentId: null, title: 'Second
 const key = projectArchiveIntentKey('/fixture', first.id);
 function Recovery() { useDirectWriteRecovery(); return <Toaster />; }
 const field = () => document.getElementById('project-policy') as HTMLTextAreaElement;
-const notificationCheck = () => document.querySelector<HTMLElement>('[data-toast] button[data-toast-pin="action"]')
-  ?? [...document.querySelectorAll<HTMLElement>('[data-toast] button')].find(button => button.textContent === 'Check');
 
 async function fixture(initial: string = first.id, bare = false) {
   let source = tree({ tasks: [first, second] });

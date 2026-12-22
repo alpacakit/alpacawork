@@ -22,7 +22,7 @@ import { TurnFlow } from "@/features/reader/turns/TurnFlow";
 import { VerdictHead } from "@/features/reader/turns/TurnVerdict";
 import { EVERYONE, HeldVerdicts, LastLiveTurn, plainlyAdopted, TurnWork, type TurnWorkProps, type WorkOpen } from "@/features/reader/turns/TurnWork";
 import { LiveFlow, LiveOutcome, partAim, personKey, useLiveTurn, type LiveDisclosure, type LiveTurn } from "@/features/reader/turns/LiveWork";
-import { AgentNames, FeedWords, Today, useFeedWords } from "@/features/reader/feed-context";
+import { FeedWords, Today, useFeedWords } from "@/features/reader/feed-context";
 import { FeedChosenContext, FeedChosenStore, useTurnLiveDisclosure } from "@/features/reader/feed-chosen";
 import { applyConnection } from "@/data/connection";
 
@@ -417,9 +417,9 @@ test("PC lane headings pick or clear any participant including one outside the a
   const fixture: Work = { ...work([jobBy("j1", 1, "m", "o"), jobBy("j2", 2, "m", "c")], "v1"),
     seats: [seat("o", "owner"), seat("m", "member"), seat("c", "coordinator")] };
   read.work.mockImplementation(async () => fixture);
-  const view = (narrow: boolean) => page(client(), <TurnWork embedded inTray turnKey="t" head={head("v1", 2)} records={records}
+  const view = () => page(client(), <TurnWork embedded inTray turnKey="t" head={head("v1", 2)} records={records}
     open={EVERYONE} rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={none} task={task} onFollow={none} />);
-  const desktop = render(view(false));
+  const desktop = render(view());
   await waitFor(() => expect(desktop.container.querySelector("[data-turn-seats]")).not.toBeNull());
   const has = (root: HTMLElement, id: string) => root.querySelector(`[data-turn-job="${id}"]`) !== null;
   // The coordinator lane is selectable even though the agent list above has no row for it.
@@ -440,7 +440,7 @@ test("PC lane headings pick or clear any participant including one outside the a
   desktop.unmount();
 
   read.narrow = true;
-  const phone = render(view(true));
+  const phone = render(view());
   await waitFor(() => expect(phone.container.querySelector("[data-turn-seats]")).not.toBeNull());
   expect(phone.container.querySelectorAll("button[data-lane-mark-of]")).toHaveLength(0);
   expect(phone.container.querySelectorAll("[data-lane-mark-of]").length).toBeGreaterThan(1);

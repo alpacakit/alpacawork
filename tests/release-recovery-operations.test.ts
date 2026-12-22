@@ -6,12 +6,12 @@ import { issueRunCredential } from '@alpacawork/backend/test-dist/control/creden
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createServer } from 'node:http';
-import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { ControlStore } from '@alpacawork/db';
 import { backupStoppedWorkspace, prune } from '@alpacawork/backend/test-dist/release/switch.js';
-import { saveJournal, loadJournal, restoreId, assertServeAdmission, releaseAdmission } from '@alpacawork/backend/test-dist/release/journal.js';
+import { saveJournal, restoreId } from '@alpacawork/backend/test-dist/release/journal.js';
 import { point } from '@alpacawork/backend/test-dist/release/layout.js';
 import { RunStore } from '@alpacawork/runs';
 import { setup } from './helpers/release-recovery-fixture.ts';
@@ -39,7 +39,7 @@ test('lost-response CLI POST stays pinned across DB restore; old op cannot execu
  assert(sent.filter(x=>x.method==='POST').every(x=>x.status===200),JSON.stringify(sent));
  const committed=await h.cli(target,['operation','get','--op-id',opId]);assert.equal(committed.code,0,committed.stderr);
  assert.equal(JSON.parse(committed.stdout).state,'committed');assert.equal(JSON.parse(committed.stdout).status,200);
- const recovered=await h.exec([],{cli:true});assert.equal(recovered.code,0,recovered.stderr);target=JSON.parse(readFileSync(join(h.workspace,'.alpacawork/connection.json'),'utf8')).url;drop=false;
+ const recovered=await h.exec({cli:true});assert.equal(recovered.code,0,recovered.stderr);target=JSON.parse(readFileSync(join(h.workspace,'.alpacawork/connection.json'),'utf8')).url;drop=false;
  const id=restoreId(h.workspace),same=await h.cli(origin,args);assert.notEqual(same.code,0);assert.equal(JSON.parse(same.stderr).error.code,'restore_changed');
  const prior=await h.cli(origin,['operation','get','--op-id',opId]);assert.equal(prior.code,0,prior.stderr);const diagnosis=JSON.parse(prior.stdout);assert.equal(diagnosis.state,'before_restore');assert.equal(diagnosis.previous.state,'committed');assert.equal(diagnosis.notFoundProvesUnexecuted,false);
  const rewritten=await fetch(new URL('/api/commands/task/comment',target),{method:'POST',headers:{'Content-Type':'application/json','X-Alpacawork-Client':'cli', [CONTRACT_HEADER]: String(CLI_CONTRACT),'X-Alpacawork-Op-Id':opId,'X-Alpacawork-Restore-Id':id},body:sent.find(x=>x.method==='POST')!.body});assert.equal(rewritten.status,409);assert.equal((await rewritten.json()).error.code,'restore_changed');
@@ -47,17 +47,17 @@ test('lost-response CLI POST stays pinned across DB restore; old op cannot execu
  const absent=await h.cli(origin,['operation','get','--op-id',randomUUID()]);assert.equal(absent.code,0,absent.stderr);assert.equal(JSON.parse(absent.stdout).state,'unknown_after_restore');
  const read=new ControlStore(h.workspace,{busyTimeoutMs:1000},true);try{assert.equal(read.read(db=>db.prepare('SELECT count(*) n FROM task_log WHERE id=?').get(opId)!.n),0);}finally{read.close();}
  const fresh=await h.cli(origin,['task','new','--parent','P1','--title','Fresh after recovery','--no-from-user']);assert.equal(fresh.code,0,fresh.stderr);assert(Number(JSON.parse(fresh.stdout).task.id.slice(1))>=15);
- const repeat=await h.exec([],{cli:true});assert.equal(repeat.code,0,repeat.stderr);assert.equal(restoreId(h.workspace),id);
+ const repeat=await h.exec({cli:true});assert.equal(repeat.code,0,repeat.stderr);assert.equal(restoreId(h.workspace),id);
  // A later switch journal and a second DB restore must not erase the first diagnostic or old-op guard.
  h.stop();const next={...h.journal,opId:randomUUID(),old:h.images.a,target:h.images.c,phase:'old_stopped' as const};
  saveJournal(h.place,next);const secondBackup=await backupStoppedWorkspace(h.place,next.target,next);
  saveJournal(h.place,{...next,phase:'committed'});point(h.releases,'current',next.target);
- const archived=await h.exec([],{cli:true,diagnostic:opId});assert.equal(archived.code,0,archived.stderr);assert.equal(JSON.parse(archived.stdout).state,'before_restore');
- const second=await h.exec([],{cli:true,backup:secondBackup});assert.equal(second.code,0,second.stderr);assert.notEqual(restoreId(h.workspace),id);
+ const archived=await h.exec({cli:true,diagnostic:opId});assert.equal(archived.code,0,archived.stderr);assert.equal(JSON.parse(archived.stdout).state,'before_restore');
+ const second=await h.exec({cli:true,backup:secondBackup});assert.equal(second.code,0,second.stderr);assert.notEqual(restoreId(h.workspace),id);
  target=JSON.parse(readFileSync(join(h.workspace,'.alpacawork/connection.json'),'utf8')).url;
  const oldest=await h.cli(origin,['operation','get','--op-id',opId]);assert.equal(oldest.code,0,oldest.stderr);assert.equal(JSON.parse(oldest.stdout).state,'before_restore');
  const disguised=await fetch(new URL('/api/commands/task/comment',target),{method:'POST',headers:{'Content-Type':'application/json','X-Alpacawork-Client':'cli', [CONTRACT_HEADER]: String(CLI_CONTRACT),'X-Alpacawork-Op-Id':opId,'X-Alpacawork-Restore-Id':restoreId(h.workspace)},body:sent.find(x=>x.method==='POST')!.body});assert.equal(disguised.status,409);
- const oldestLimited=await h.exec([],{cli:true,diagnostic:opId});assert.equal(oldestLimited.code,0,oldestLimited.stderr);
+ const oldestLimited=await h.exec({cli:true,diagnostic:opId});assert.equal(oldestLimited.code,0,oldestLimited.stderr);
 
  eventsRecord();function eventsRecord(){h.evidence.push({case:'lost response restore',first,same,prior,absent,fresh,posts:sent.filter(x=>x.method==='POST').map(x=>({...x})),committed,quietTask:{task,runCount:quietRunCount},restoreId:id});}
  } finally {proxy.closeAllConnections();await new Promise<void>((done,failed)=>proxy.close(error=>error?failed(error):done()));h.evidence.push({case:'lost response proxy close',closed:true,listening:proxy.listening});}
@@ -88,7 +88,7 @@ test('waiting restart continues an existing Run report and import while fresh Ru
 
 test('prune keeps the backup code/CLI/skill and the failed-side diagnostic reader after another switch', { skip: process.platform !== 'linux' && 'maintenance runs from a linux-x64-glibc fixture image (Koffi native)' }, async t=>{
  const h=await setup(t,false,undefined,(built,name)=>{if(['a','c'].includes(name)){writeFileSync(join(built,'skills/SKILL.md'),'synthetic immutable skill');writeFileSync(join(built,'apps/launcher/cli'),'synthetic immutable CLI');}});point(h.releases,'current',h.images.c);
- const recovered=await h.exec([],{cli:true});assert.equal(recovered.code,0,recovered.stderr);h.stop();
+ const recovered=await h.exec({cli:true});assert.equal(recovered.code,0,recovered.stderr);h.stop();
  point(h.releases,'current',h.images.b);point(h.releases,'previous',h.images.a);
  saveJournal(h.place,{...h.journal,phase:'committed'});assert.deepEqual(prune(h.releases,0,()=>{}),[]);
  for(const name of ['a','c'])assert.equal(readFileSync(join(h.images[name as 'a'|'c'],'skills/SKILL.md'),'utf8'),'synthetic immutable skill');

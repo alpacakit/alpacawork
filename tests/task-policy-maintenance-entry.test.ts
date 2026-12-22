@@ -1,7 +1,7 @@
 /** The official maintenance entry recognizes historical input but cannot cross the manual public-ID boundary. */
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { CONTROL_VERSION, ControlStore, controlDatabasePath, controlSchemaManifest, databaseState } from '@alpacawork/db';
 import { initializeWorkspace } from '@alpacawork/backend/test-dist/control/initialize.js';
 import { cleanCliEnv } from './helpers/http-cli.ts';
-import { test, type TestContext } from 'node:test';
+import { test } from 'node:test';
 import { preserveTestFailure } from './helpers/failure-workspace.ts';
 const repo=fileURLToPath(new URL('../',import.meta.url));
 function state(file:string) {

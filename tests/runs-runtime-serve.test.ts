@@ -13,12 +13,11 @@ import { tryLock, unlock } from '@alpacawork/core';
 import { RunStore } from '@alpacawork/runs';
 import { controlDatabasePath } from '@alpacawork/db';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
-import { launch, settle, settleTransaction } from '@alpacawork/backend/test-dist/runs/scheduler.js';
+import { launch, settleTransaction } from '@alpacawork/backend/test-dist/runs/scheduler.js';
 import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
 import { openRunFile } from '@alpacawork/backend/test-dist/runs/files.js';
-import { record } from './runs-fixtures.ts';
 
-import { fake, now, setup, until } from './runs-runtime.fixture.ts';
+import { now, setup, until } from './runs-runtime.fixture.ts';
 import { POLL_INTERVAL_MS } from '@alpacawork/backend/test-dist/poll-interval.js';
 
 test('a live Run is reconciled on a database change, not every second without change', async t => {

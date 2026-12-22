@@ -26,7 +26,7 @@ import { useSurfaceDocument } from '@/lib/surface';
 import { bringIntoRow, useScrollMore } from '@/lib/scroll-more';
 import { cn } from '@/lib/utils';
 import { formatTask, taskTokens, TASK_TRIGGERS, SKILL_TRIGGERS } from './wire';
-import { parseDocument, draftDocument, type Document } from './document';
+import { parseDocument, draftDocument } from './document';
 import { useDraftStore } from '@/features/forms/draft-store';
 import { draftPlaceholder } from './draft-placeholder';
 import { atomSurface, labelView, type LabelProps } from './atom-surface';
@@ -48,7 +48,6 @@ import { afterAtom, changeInputDraft, currentInputDraftDocument, currentInputDra
 import { VOICE_TRANSACTION } from '@/features/reader/VoiceInput';
 import { resolveReference, taskAtAddress } from '@/domain/tasks';
 import { skillsUnverified, type SkillCatalog } from './skills';
-import { useProjectMarks } from '@/data/project-marks';
 import { SNIPPET_MARK, SNIPPET_MARKS, type Snippet } from '@alpacawork/contract';
 import { callsSnippet, categoriesOf, ENDS_STATEMENT, findSnippets, inUseOrder } from '@/domain/snippets';
 import { SNIPPET_COLUMNS, SnippetFace, useSnippetExample } from '@/features/snippets/SnippetFace';

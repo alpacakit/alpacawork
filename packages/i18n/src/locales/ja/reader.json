@@ -239,10 +239,6 @@
       "stopped_before_start": "開始前に停止しました。",
       "timeout": "制限時間を超過したため停止しました。作業は途中のままです。",
       "unknown": "終了理由が記録されていません。"
-    },
-    "waiting": {
-      "held": "保留",
-      "review": "$t(ui:state.waitingReview)"
     }
   },
   "image": {
@@ -530,13 +526,6 @@
     "and": "、",
     "anew": "新しい会話で開始",
     "answerNotReceived": "まだ届いていません",
-    "asked": {
-      "none": "依頼"
-    },
-    "askedAgain": {
-      "none": "<b>修正依頼</b>"
-    },
-    "askedFrom": "依頼元",
     "because": {
       "another_ai": "（別の AI に交代）",
       "asked": "（依頼で指定）",
@@ -625,7 +614,6 @@
       "failed": "エラーで終了",
       "interrupted": "途中で終了",
       "leftSentBack": "差し戻しのまま終了",
-      "reported": "報告済み",
       "sentBack": "再度差し戻し",
       "working": "修正中"
     },
@@ -733,11 +721,7 @@
     "placedFor": "{{model}} を選んだ理由",
     "placedWhy": "このモデルを選んだ理由",
     "reason": "理由",
-    "reported": {
-      "none": "結果を報告"
-    },
     "requestAnswer": "質問「{{title}}」に回答",
-    "requestAt": "{{at}} の依頼",
     "responsible": {
       "released": "責任者を解除",
       "replaced": "責任者を変更"
@@ -864,10 +848,6 @@
     "verdict": {
       "onCompletion": "完了の報告で",
       "question": "質問「{{title}}」"
-    },
-    "whole": {
-      "report": "報告の全文",
-      "request": "依頼の全文"
     },
     "within": "（{{what}}）",
     "work": "作業の詳細",

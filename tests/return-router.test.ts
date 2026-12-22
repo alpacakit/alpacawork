@@ -1,4 +1,4 @@
-import { decideValues, seedValues } from './helpers/task-values.ts';
+import { seedValues } from './helpers/task-values.ts';
 import { stringify } from 'yaml';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 /**
@@ -28,7 +28,6 @@ import { seatSourceIn } from '@alpacawork/backend/test-dist/control/wake.js';
 import { seatFactsOf } from '@alpacawork/backend/test-dist/control/wake.js';
 import { reconcileStateLinks } from '@alpacawork/backend/test-dist/control/task-reports.js';
 import { readControlTree } from './helpers/control-tree.ts';
-import { DatabaseSync } from 'node:sqlite';
 import { RunStore } from '@alpacawork/runs';
 import { questionText, userTurn } from '@alpacawork/contract';
 import { runNumber } from '@alpacawork/contract/run';

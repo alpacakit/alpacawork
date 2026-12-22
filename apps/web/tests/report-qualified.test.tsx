@@ -15,7 +15,6 @@ import { reportRequest, taskReportTarget } from '../src/data/task-report';
 import { StateControl } from '../src/features/forms/ReportInputs';
 import { closeInput, openInput } from '../src/state/open-input';
 import { useViewStore } from '../src/state/view-store';
-import { useDraftStore } from '../src/features/forms/draft-store';
 import { hasSubmission, type Fixed } from '../src/features/coordinator/editor/outbox';
 import type { CoordinatorConversation } from '../src/data/coordinator';
 import { headOf, TestWorkspace, screenData, tree, dto, taskFixture, homeFixture, userBall, logEntry, at } from './fixtures';

@@ -1,43 +1,15 @@
-import { receiveFullIndex } from '../src/data/resources';
-import { isWrittenRead, readerPresentation, type TaskRead } from '../src/data/read-model';
-import { useWriteIntentStore, intentKey } from '../src/data/write-intent';
-import { resources } from '../src/data/resources';
-import { seedNotices } from './read-fixtures';
 import { compositionClock, timeoutClock } from "./timing";
-import { test, expect, onTestFinished, vi } from "vitest";
+import { test, expect, vi } from "vitest";
 import { useRef, useState } from "react";
-import { render, screen, fireEvent, waitFor, act, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { Dialog, DialogContent, DialogHeading } from "../src/components/ui/dialog";
 import { Popup } from "../src/components/ui/popup";
-import { i18n } from "@alpacawork/i18n";
 import { StateControl } from "../src/features/forms/ReportInputs";
-import { useReaderSend } from "../src/features/coordinator/reader-send";
-import type { ReaderAdmission } from "../src/features/reader/next-question";
-import { Reader } from "../src/features/reader/Reader";
-import { useDirectWriteRecovery } from "../src/features/reader/recovery";
-import { Toaster } from "../src/components/ui/toaster";
-import { useToasts } from "../src/lib/notify";
-import { indexKey } from "../src/data/resources";
-import type { ControlIndexDTO, TaskViewDTO } from "@alpacawork/contract/control";
 import { useDialogStore } from "../src/state/dialog-store";
-import { draftKey, useDraftStore } from "../src/features/forms/draft-store";
-import { closeInput, openInput } from "../src/state/open-input";
-import { useViewStore } from "../src/state/view-store";
-import { queryClient } from "../src/data/query-client";
-import { useReadStore } from "../src/state/read-store";
-import { readTaskIds, taskBaseline } from "../src/data/notice-model";
-import type { Task, TaskDetail } from "../src/data/types";
-import { indexTasks } from "../src/domain/tasks";
-import { TestWorkspace, indexOf, narrowScreen, rowOf, screenData, tree, dto, logEntry, viewsOf, valuesView } from "./fixtures";
-import { setupForms, errorToasts, refusal, written, submit, body, unconfirmed, reportData, isOpen, reportPopup, reportMemoField, enter, BEFORE, WRITTEN, deferred } from "./forms-fixture";
+import { TestWorkspace, narrowScreen, screenData, tree, dto } from "./fixtures";
+import { setupForms, refusal, submit, reportData, reportPopup, reportMemoField } from "./forms-fixture";
 
 setupForms();
-
-/** The page's global observer stays mounted when an admitted body editor closes. */
-function GlobalRecovery() { useDirectWriteRecovery(); return null; }
-
-/** A write's answer as the server sends it: the Task as written. */
-const answered = (task = dto()) => written(task);
 
 test("Enter and Esc during IME composition are left to the IME: no save, no close", async () => {
   const elapse = compositionClock();
@@ -104,12 +76,6 @@ test("a sheet (the narrow width's popup) closed with Esc gives the focus back to
     await waitFor(() => expect(document.activeElement).toBe(opener));
   } finally { narrow.restore(); }
 });
-
-/** The tasks the reader has read in the displayed snapshot. */
-const readNow = () => {
-  const { checkpoint, reads } = useReadStore.getState();
-  return readTaskIds(queryClient.getQueryData<ControlIndexDTO>(indexKey)!.tasks, checkpoint, reads);
-};
 
 test("the state popup ignores Esc during IME composition and closes on a plain Esc; the sheet does the same", async () => {
   vi.spyOn(globalThis, "fetch");

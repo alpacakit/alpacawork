@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
-import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, render, waitFor } from '@testing-library/react';
 import { i18n, startI18n } from '@alpacawork/i18n';
 import { TestCoordinatorCard } from './coordinator-card-fixture';
 import { ShownConversationProvider, useShownConversation } from '../src/features/coordinator/shown';

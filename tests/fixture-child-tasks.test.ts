@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { decideValues, seedValues } from './helpers/task-values.ts';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { initializeControlFixture } from './helpers/control-fixture.ts';

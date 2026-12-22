@@ -33,7 +33,6 @@ import { useTurnWords } from "@/features/reader/turns/turn-words";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
-import { useViewStore } from "@/state/view-store";
 import { iconForFile } from "./side-preview";
 import { useSideTaskData, type DeliverableSummary, type SideDeliverable } from "./side-shared";
 import { CheckCatalogButton, countChecks } from "@/features/reader/turns/Checklist";
@@ -54,7 +53,6 @@ import {
   openInboxFile,
   openInboxFiles,
   openInboxPage,
-  tabFromView,
   type InboxSectionKey,
   useInboxStore,
 } from "./state";
@@ -1295,7 +1293,6 @@ function ScanFileRow({
   task,
   file,
   title,
-  sub,
   inTab,
   fresh,
   onClick,
@@ -1303,7 +1300,6 @@ function ScanFileRow({
   task: TaskDetail;
   file: TaskFile;
   title: ReactNode;
-  sub?: string;
   inTab: boolean;
   fresh: boolean;
   onClick: () => void;
@@ -1334,7 +1330,6 @@ function ScanFileRow({
           </span>
           {inTab && !active && <InTabDot />}
         </span>
-        {sub && <span data-widget-meta className="min-w-0 truncate font-mono">{sub}</span>}
       </span>
       <span className="flex flex-none flex-col items-end gap-0.5">
         {fresh && <FreshMark />}

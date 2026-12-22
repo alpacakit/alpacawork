@@ -7,7 +7,6 @@ import { readFileSync, readlinkSync, writeFileSync, existsSync, mkdirSync } from
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { platform } from '@alpacawork/core';
 import { managedUpdateFixture } from './helpers/managed-update.ts';
 import { simpleUpdateCandidate } from './helpers/simple-update-candidate.ts';
 const ok=(r:any)=>{assert.equal(r.status,200,JSON.stringify(r.body));return r.body;};

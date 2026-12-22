@@ -16,7 +16,6 @@ export const docComment = (text: string | undefined, indent = ''): string => {
   return clean ? indent + '/** ' + clean + ' */\n' : '';
 };
 const formatKey = (key: string) => identifier.test(key) ? key : JSON.stringify(key);
-const indentLines = (text: string, prefix: string) => text.split('\n').map(line => line ? prefix + line : line).join('\n');
 
 /** `task.state_changed` becomes `TaskStateChanged` (the caller appends a suffix such as `Event`). */
 export const typeName = (name: string) =>

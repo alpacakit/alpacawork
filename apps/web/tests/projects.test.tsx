@@ -40,7 +40,7 @@ beforeEach(() => {
   useDialogStore.setState({ dialog: null });
   useViewStore.setState(useViewStore.getInitialState());
   history.replaceState(null, "", "/");
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => new Response(JSON.stringify(
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify(
     {}), { headers: { "Content-Type": "application/json" } }));
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });

@@ -10,7 +10,7 @@ export function record(id = 'R1', fields: Partial<RunRecord> = {}): RunRecord {
     created_at: time, started_at: null, ended_at: null, pids: { manager: null, agent: null }, ...fields };
 }
 export function fields(overrides: Partial<CreateRunFields> = {}): CreateRunFields {
-  const { task, placementId, requestId, agent, role, resumes, continues, session, caller, cwd, launch } = record();
+  const { task, placementId, agent, role, resumes, continues, session, caller, cwd, launch } = record();
   return { task, placementId, requestId: globalThis.crypto.randomUUID(), agent, role, resumes, continues, session, caller, cwd, launch, ...overrides };
 }
 export const ended = (id = 'R1', extra: Partial<RunRecord> = {}) => record(id, { state: 'succeeded', ended_at: time, ...extra });

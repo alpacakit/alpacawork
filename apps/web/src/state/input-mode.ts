@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
 const KEYS = ["Tab", "Enter", " ", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
 /** Keys that move the focus or leave from anywhere; in a field the others are writing (a line, a space, the caret). */
@@ -8,25 +8,6 @@ export const writing = (target: EventTarget | null) =>
 
 export function markKeyboardInput() {
   document.documentElement.dataset.input = "keyboard";
-}
-
-/** The input in use on the app's root, as written by followInput. */
-export function inputKind(): "pointer" | "keyboard" {
-  return document.documentElement.dataset.input === "keyboard" ? "keyboard" : "pointer";
-}
-
-/** Follows the app root's input kind for surfaces whose open state depends on how the person is operating. */
-export function useInputKind() {
-  const [kind, setKind] = useState<"pointer" | "keyboard">(inputKind);
-  useEffect(() => {
-    const root = document.documentElement;
-    const sync = () => setKind(inputKind());
-    sync();
-    const observer = new MutationObserver(sync);
-    observer.observe(root, { attributes: true, attributeFilter: ["data-input"] });
-    return () => observer.disconnect();
-  }, []);
-  return kind;
 }
 
 /**

@@ -1,7 +1,6 @@
 import { readConversationThroughOwner, served, SERVED, type FixtureConversation } from './conversation-fixture';
 import { queryClient } from '../src/data/query-client';
 import { snapshotJson, statusJson } from './conversation-fixture';
-import { setConversationState } from './conversation-fixture';
 /** Full reader/card wiring. Geometry, focus motion and native History stay in browser checks. */
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';

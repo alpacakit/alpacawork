@@ -236,11 +236,11 @@ function TimeTip({ shown, mark, heading, long, body, className, data }: {
 const rowWarning = (task: Task) => task.rowFacts.status?.kind !== "unclear" ? task.rowFacts.warning : undefined;
 
 /** A warning beside the time, in ink. Cut before the title. */
-export function StatusNotes({ task, className }: { task: Task; className?: string }) {
+export function StatusNotes({ task }: { task: Task }) {
   const { t } = useTranslation("tree");
   const warning = rowWarning(task);
   return warning
-    ? <span data-row-note className={cn("min-w-0 truncate whitespace-nowrap text-ink", className)}>{warningWord(warning, t)}</span>
+    ? <span data-row-note className="min-w-0 truncate whitespace-nowrap text-ink">{warningWord(warning, t)}</span>
     : null;
 }
 
@@ -282,11 +282,11 @@ function ReportWords({ task }: { task: Task }) {
  * On a row other tasks wait for, which ones, before its state notes; its press lists them by
  * title. Every section says it, the review's too: it is why finishing this row matters now.
  */
-export function WaitedNote({ waited, className }: { waited: ReturnType<typeof useWaitedWord>; className?: string }) {
+export function WaitedNote({ waited }: { waited: ReturnType<typeof useWaitedWord> }) {
   const { t } = useTranslation("tree");
   if (!waited) return null;
   // It gives way, cut with "…", before the title and the times do: it is a reason to look, not the row's name.
-  return <span className={cn("min-w-0 shrink-[50] overflow-hidden text-ellipsis whitespace-nowrap", className)}>
+  return <span className="min-w-0 shrink-[50] overflow-hidden text-ellipsis whitespace-nowrap">
     <TimeTip data={{ "data-row-waited": "" }} shown={waited.shown} heading={t("reader:order.waitedTip")} long={waited.shown}
       body={close => <OrderTipBody items={waited.items} onFollow={id => followOrder(close, id)} />} className="inline text-ink" />
   </span>;

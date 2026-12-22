@@ -40,14 +40,11 @@ import { controlTreeSchema,type ControlTreeDTO } from "@alpacawork/contract/cont
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { headOf,TestWorkspace,at,homeFixture,screenData,taskFixture,tree,dto,logEntry,run,userBall } from "./fixtures";
-import { setupForms,written,submit,reportData,reportPopup,reportMemoField } from "./forms-fixture";
+import { setupForms,submit,reportData,reportPopup,reportMemoField } from "./forms-fixture";
 import { problemResponse } from "./problem";
 
 
 setupForms();
-
-/** A write's answer as the server sends it: the Task as written. */
-const answered = (task = dto()) => written(task);
 
 // Awaiting review and Send back need people: a control tree (the control contract fixture) with a responsible person.
 const fixture = (name: string): unknown => JSON.parse(readFileSync(join(import.meta.dirname, "../../../tests/fixtures/contract-examples", name), "utf8"));
@@ -299,12 +296,12 @@ test("why the user's turn came is said by the ball: at the limit Continue, on a 
   ] as const) {
     const data = screenData(tree({ tasks: [taskFixture({ state: "doing", ball })] }));
     const task = data.tasks[0]!;
-    const { asked, reports } = withInput(data, <TurnReason turn={reasonedTurn(task.ball)!} task={task} />);
+    const { asked } = withInput(data, <TurnReason turn={reasonedTurn(task.ball)!} task={task} />);
     const reason = document.querySelector<HTMLElement>(`[data-turn-reason="${ball.holder === "user" ? ball.reason : ""}"]`)!;
     const buttons = [...reason.querySelectorAll<HTMLElement>("[data-turn-action]")];
     expect(buttons.map((button) => button.dataset.turnAction)).toEqual(actions);
     expect(reason.textContent).toBe([words, ...buttons.map((button) => button.textContent)].join(""));
-    for (const [count, button] of buttons.entries()) {
+    for (const button of buttons) {
       // A press goes once the input can send: one still on its way to serve holds the next.
       await waitFor(() => expect(useReaderSend.getState().post).not.toBeNull());
       fireEvent.click(button);

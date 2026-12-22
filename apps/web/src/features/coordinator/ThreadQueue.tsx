@@ -8,7 +8,6 @@ import { sizeObserver, useSurfaceDocument } from "@/lib/surface";
 import { growBack, growOut, shapeOf } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useImageViewer } from "@/features/reader/ImageSlider";
-import { useConversation } from "./coordinator";
 import { useWaiting, WaitingRows, type Waiting } from "./CoordinatorQueue";
 import { useFoldOnPressAway } from "./fold-on-press-away";
 import { conversationTool, quietTool, useToolsHere } from "./task-action-slot";

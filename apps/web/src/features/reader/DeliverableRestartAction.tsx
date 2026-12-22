@@ -13,14 +13,12 @@ export function DeliverableRestartAction({
   version,
   latest,
   parts,
-  onRestart,
 }: {
   taskId: string;
   deliverableName: string;
   version: number;
   latest: number | null;
   parts: readonly RestartPartInput[];
-  onRestart?: () => void;
 }) {
   const { t } = useTranslation("reader");
   const task = useReaderTask(taskId);
@@ -42,8 +40,7 @@ export function DeliverableRestartAction({
         reasonLine: t("deliverable.restartPromptReason"),
       },
     });
-    const inserted = taskTextInDraft({ id: taskId, title: task?.title ?? taskId }, prompt);
-    if (inserted) onRestart?.();
+    taskTextInDraft({ id: taskId, title: task?.title ?? taskId }, prompt);
   };
 
   return (

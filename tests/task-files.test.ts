@@ -422,7 +422,7 @@ test('files placed in a Task folder appear without a report, including nested an
 });
 
 test('an HTML page is only a page in a sandboxed frame: as a file it stays text, as a frame it runs with no origin', async t => {
-  const { root, task, folder, start } = await fixture(t);
+  const { task, folder, start } = await fixture(t);
   mkdirSync(join(folder, 'review'));
   writeFileSync(join(folder, 'review', 'index.html'), '<!-- preview -->\n<!doctype html><p>page</p>');
   const server = await start();
@@ -445,7 +445,7 @@ test('an HTML page is only a page in a sandboxed frame: as a file it stays text,
 });
 
 test('HTTP video serves WebM and MP4 with byte ranges, while ordinary files keep the attachment limit', async t => {
-  const { root, task, folder, start } = await fixture(t);
+  const { task, folder, start } = await fixture(t);
   const webm = Buffer.alloc(MAX_ATTACHMENT_BYTES + 9);
   Buffer.from([0x1a, 0x45, 0xdf, 0xa3]).copy(webm);
   Buffer.from('video-end').copy(webm, webm.length - 9);
@@ -645,7 +645,7 @@ test('the attachment limit is limits.attachment_mib: 50 MiB by default, and a ch
 });
 
 test('a refused draft moves its attachment folder to a fresh request ID', async t => {
-  const { root, task, folder, start } = await fixture(t);
+  const { task, folder, start } = await fixture(t);
   const server = await start();
   const bytes = Buffer.from('draft content');
   const saved = attachmentResultSchema.parse(await (await fetch(new URL(`/api/tasks/${task.id}/attachments?requestId=old-draft&name=note.txt`, server.url),

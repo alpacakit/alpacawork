@@ -52,7 +52,7 @@ const expanded = () =>
 test("a diff starts as its size says whenever the viewer opens on it: a heading closed before does not stay closed", async () => {
   const small = patchOf("docs/a.md", ["-one", "+two"]) + patchOf("docs/b.md", ["-three", "+four"]);
   for (const time of [1, 2]) {
-    const view = openViewer({ "diffs/x.diff": small }, "diffs/x.diff");
+    openViewer({ "diffs/x.diff": small }, "diffs/x.diff");
     await waitFor(() => expect(expanded()).toEqual(["true", "true"]));
     if (time === 1) {
       fireEvent.click(document.querySelector<HTMLElement>("[data-page-toggle]")!);

@@ -15,10 +15,6 @@
   },
   "draft": {
     "checking": "Verificando…",
-    "closeKeep": "Fechar e manter rascunho",
-    "discard": "Descartar rascunho",
-    "discardConfirm": "Descartar este rascunho? Essa ação não pode ser desfeita.",
-    "reviewLatest": "Ver a versão mais recente e continuar editando",
     "saving": "Salvando…",
     "storageUnavailable": "O armazenamento de rascunhos está indisponível. O envio está pausado para evitar duplicatas. Mantenha esta página aberta e copie seu rascunho."
   },

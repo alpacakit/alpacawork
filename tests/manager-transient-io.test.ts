@@ -8,7 +8,6 @@ import { setup, until, alive, receipts } from './runs-runtime.fixture.ts';
 import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-importer.js';
 import { attemptOf } from '@alpacawork/backend/test-dist/runs/execution-control.js';
 import { executionFolder } from '@alpacawork/backend/test-dist/runs/execution-files.js';
-import { platform } from '@alpacawork/core';
 import { isLive, processRows } from './helpers/process-groups.ts';
 
 test('a non-directory command spool reports its cause, exits and reclaims only its agent group', async t => {

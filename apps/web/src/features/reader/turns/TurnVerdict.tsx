@@ -25,16 +25,15 @@ const whyOf = (verdict: TurnVerdict, reason: ReturnType<typeof useTurnWords>["re
   ? reason(verdict.cause ? [[verdict.cause, 1]] : [], verdict.aspects.map(aspect => [aspect, 1] as const), verdict.note ? [verdict.note] : []) : "";
 
 /** Who took whose result, and how: the verdict in its colour and mark, as the turn's verdicts have it. `at`: its time, where its row does not say it. */
-export function VerdictHead({ verdict, ends, at }: { verdict: TurnVerdict; ends: Ends | null; at?: string }) {
-  const { t, clock } = useTurnWords();
+export function VerdictHead({ verdict, ends }: { verdict: TurnVerdict; ends: Ends | null }) {
+  const { t } = useTurnWords();
   // A result's own word when it was judged; else what was asked of it, said apart (to go on, or held).
   const said = useRowWords()(continued(verdict) ? "onward" : "verdict", ends, { took: t(`turns.took.${verdict.code}`) }, `turns.took.${verdict.code}`);
-  // The mark stays at the head of its words, which wrap beside it; what follows them (when, and a way to the record) wraps
+  // The mark stays at the head of its words, which wrap beside it; what follows them (a way to the record) wraps
   // whole, never one mark of it alone on a line. Only the verdict word is bold, wherever it is shown.
   return <span data-verdict={verdict.code} className="inline-flex min-w-0 items-baseline gap-1"><span className="flex-none self-start pt-[0.2em]" style={{ color: ink(verdict) }}><Icon name={verdictIcon(verdict)} className="size-3.5" /></span>
     <span className="flex min-w-0 flex-wrap items-baseline gap-x-2"><span className="min-w-0 [word-break:auto-phrase]"><Said k={said.k} values={said.values} tone={ink(verdict)} /></span>
-      <VerdictCompletion verdict={verdict} />
-      {at && <span className="whitespace-nowrap tabular-nums text-soft">{clock(at)}</span>}</span></span>;
+      <VerdictCompletion verdict={verdict} /></span></span>;
 }
 export function VerdictCompletion({ verdict }: { verdict: TurnVerdict }) {
   const { t } = useTurnWords();

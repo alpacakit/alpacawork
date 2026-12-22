@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
  * hex digits leave it (`value`, `onChange`). While typing, the colour is taken when six digits are there; three are taken,
  * doubled, when the field is left or Enter is pressed. Until a colour is taken the mark keeps the one before the typing.
  */
-export function ProjectColorField({ id, name, value, onChange, labelledBy, className }: {
+export function ProjectColorField({ id, name, value, onChange, labelledBy }: {
   /** The field's ID, on its group: the window's label names it. */
   id?: string;
   /** The project's name, whose letters the preview draws. */
@@ -30,7 +30,6 @@ export function ProjectColorField({ id, name, value, onChange, labelledBy, class
   onChange: (color: string) => void;
   /** The field's label (the window's "Colour"). */
   labelledBy?: string;
-  className?: string;
 }) {
   const { t } = useTranslation("forms");
   const [open, setOpen] = useState(false);
@@ -60,7 +59,7 @@ export function ProjectColorField({ id, name, value, onChange, labelledBy, class
     // Enter takes the code; it does not send the window's form.
     if (event.key === "Enter" && !isComposingKey(event)) { event.preventDefault(); settle(); }
   };
-  return <div data-project-color className={cn("min-w-0", className)}>
+  return <div data-project-color className="min-w-0">
     <div id={id} role="group" aria-labelledby={labelledBy} className="flex min-w-0 flex-wrap items-center gap-3">
       <ProjectTile name={name} color={value} size={32} />
       <div data-project-swatches className="grid grid-cols-8 narrow:grid-cols-4">

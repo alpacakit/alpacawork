@@ -1,14 +1,11 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { dehydrate, hydrate, QueryClient } from '@tanstack/react-query';
-import { projectedIndexSchema, taskRowSchema, type ProjectedIndexDTO, type TaskRowDTO, type TaskProjectedViewDTO } from '@alpacawork/contract/control';
-import { captureReadProof, serverReadFacts, pageRow, recordReadProof } from '../src/data/read-model';
-import { requestRead } from '../src/data/read-demand';
+import { projectedIndexSchema, type ProjectedIndexDTO, type TaskProjectedViewDTO } from '@alpacawork/contract/control';
+import { captureReadProof, serverReadFacts, recordReadProof } from '../src/data/read-model';
 import { receivePatch, receiveFullIndex, resources, showWrittenTask } from '../src/data/resources';
-import { mapWorkspace, rowTask } from '../src/data/map';
 import { readerTask } from '../src/data/queries';
 import { serverPatch, serverView, jsonAnswer } from './receipt-fixture';
-import { byMoved } from '@alpacawork/contract/moved';
-import { headOf, baselines, dto, indexOf, logEntry, rowOf, tree, viewsOf } from './fixtures';
+import { headOf, dto, indexOf, logEntry, tree } from './fixtures';
 
 const clients: QueryClient[] = [];
 const client = () => { const c = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } }); clients.push(c); return c; };
