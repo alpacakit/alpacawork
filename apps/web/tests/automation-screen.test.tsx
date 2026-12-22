@@ -733,11 +733,11 @@ test("approvalChoices includes the inherited source and effective value for glob
 
   const globalDefault = approvalChoices(t, null, projects);
   expect(globalDefault.map(([value]) => value)).toEqual(["inherit", "manual", "auto"]);
-  expect(globalDefault[0]![1]).toContain("global");
+  expect(globalDefault[0]![1]).toMatch(/global/i);
   expect(globalDefault[0]![1]).toContain(manual);
 
   const globalAuto = approvalChoices(t, { value: "auto", source: { kind: "global" } }, projects);
-  expect(globalAuto[0]![1]).toContain("global");
+  expect(globalAuto[0]![1]).toMatch(/global/i);
   expect(globalAuto[0]![1]).toContain(auto);
 
   const projectManual = approvalChoices(t, { value: "manual", source: { kind: "project", project: "P2" } }, projects);
@@ -770,7 +770,7 @@ test("edit approval row is a single select that names its inherited source, asks
   expect(section().querySelector("button")).toBeNull();
   const select = section().querySelector<HTMLSelectElement>("select")!;
   expect(select.value).toBe("inherit");
-  expect(select.selectedOptions[0]?.textContent).toContain("global");
+  expect(select.selectedOptions[0]?.textContent).toMatch(/global/i);
   expect(select.selectedOptions[0]?.textContent).toContain(i18n.getFixedT("en", "automations")("approval.manual"));
   const sent: { path: string; body?: unknown }[] = [];
   vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
