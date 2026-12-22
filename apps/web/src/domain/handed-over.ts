@@ -1,9 +1,62 @@
+import { parseTaskId } from "@alpacawork/contract";
+import { taskTokens } from "@alpacawork/contract/coordinator";
 import type { HomeList } from "@/data/queries";
 import type { Task } from "@/data/types";
 import { stateSince } from "./tasks";
 
-/** A message the coordinator has not finished with: when it came, and the tasks it answers or acts on. */
-export type OpenMessage = { at: string; tasks: readonly string[] };
+/** A message as it was sent: its words, the questions it answers and the press it stands for. */
+type Words = { ask: string; answers?: readonly { task: string }[]; intent?: { task?: unknown } };
+
+/** The tasks a message is for. */
+export type MessageTasks = {
+  /** Those whose questions it answers. */
+  answered: readonly string[];
+  /** Those it answers or acts on: what it hands over. */
+  acts: readonly string[];
+  /** Those it names at all: the above, its task labels and the numbers in its words. */
+  names: readonly string[];
+};
+
+/** The one reading of which tasks a message is for, at the press and in the conversation alike. */
+export function messageTasks({ ask, answers, intent }: Words): MessageTasks {
+  const answered = [...new Set(answers?.map(answer => answer.task))];
+  const acts = [...new Set([...answered, ...typeof intent?.task === "string" ? [intent.task] : []])];
+  const written = taskTokens(ask, id => ({ id, title: "" })).map(token => token.id);
+  return { answered, acts, names: [...new Set([...acts, ...written])].filter(id => parseTaskId(id)) };
+}
+
+/** A message the coordinator has not finished with: when it came, and the tasks it is for. */
+export type OpenMessage = { id: string; at: string } & MessageTasks;
+
+/** What a message on its way says it passes on, and to which tasks; nothing when it names none. */
+export function passedOn(message: Words): { kind: "answer" | "instruction"; tasks: readonly string[] } | null {
+  const { answered, names } = messageTasks(message);
+  const tasks = (answered.length ? answered : names).filter(id => parseTaskId(id)?.kind === "task");
+  return tasks.length ? { kind: answered.length ? "answer" : "instruction", tasks } : null;
+}
+
+/** Whether the conversation made the task after the message came. */
+const madeSince = (at: string, task: Task) => !!task.createdInChat && !!task.createdAt && Date.parse(task.createdAt) >= Date.parse(at);
+
+/** Whether an open message is for this task: it names it, or the task was made for it. */
+export const isSentTo = (task: Task, messages: readonly OpenMessage[]) =>
+  messages.some(message => message.names.includes(task.id) || madeSince(message.at, task));
+
+/** One message reaching one task; `made`, the task was made for it. `key` stays the same however often it is read. */
+export type Reach = { key: string; message: string; task: string; made: boolean };
+
+/** Which of these tasks the open messages have reached: each message and task once, and a new task only as made. */
+export function reachedTasks(messages: readonly OpenMessage[], tasks: Iterable<Task>): Reach[] {
+  const latestFirst = [...messages].reverse();
+  return [...tasks].flatMap(task => {
+    // The latest message that could have asked for it.
+    const maker = latestFirst.find(message => madeSince(message.at, task));
+    return messages.flatMap((message): Reach[] => {
+      const made = message === maker;
+      return made || message.names.includes(task.id) ? [{ key: `${made ? "made" : message.id} ${task.id}`, message: message.id, task: task.id, made }] : [];
+    });
+  });
+}
 
 /**
  * The home list while the coordinator still has messages to finish. What a message hands over (a task it creates, or a
@@ -31,9 +84,8 @@ export function isHandedOver({ section }: Pick<HomeList["rows"][number], "sectio
   return !!task && messages.some(message => handsOver(message, section, task));
 }
 
-function handsOver({ at, tasks }: OpenMessage, section: HomeList["rows"][number]["section"], task: Task): boolean {
-  const came = Date.parse(at);
-  if (section === "todo") return !!task.createdInChat && !!task.createdAt && Date.parse(task.createdAt) >= came;
+function handsOver({ at, acts }: OpenMessage, section: HomeList["rows"][number]["section"], task: Task): boolean {
+  if (section === "todo") return madeSince(at, task);
   if (section !== "review" && section !== "error") return false;
-  return tasks.includes(task.id) && Date.parse(stateSince(task) ?? "") <= came;
+  return acts.includes(task.id) && Date.parse(stateSince(task) ?? "") <= Date.parse(at);
 }

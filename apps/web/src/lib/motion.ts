@@ -6,7 +6,7 @@ import { pickVisibleCandidates } from "./visible-rows";
  * The motion rules for what script moves: the same steps and curves styles.css names, read from it, so a Web
  * Animation and a class are timed alike and reduced motion changes both in one place.
  */
-type Step = "fast" | "base" | "slow" | "unfold" | "tint" | "read" | "stamp" | "fling" | "beat" | "notice";
+type Step = "fast" | "base" | "slow" | "unfold" | "tint" | "flash" | "travel" | "read" | "stamp" | "fling" | "beat" | "notice";
 type Curve = "out" | "in" | "in-out" | "pop" | "stamp" | "fling" | "move" | "unfold";
 
 /**
@@ -1140,6 +1140,54 @@ export function tint(element: Element | null, tone: keyof typeof TINT, ring = fa
   void animation.finished.then(() => tints.delete(element), () => {});
 }
 
+const flashes = new WeakMap<Element, Animation>();
+/**
+ * "This reached here": a frame in `colour` comes up round a positioned `element` and goes; only its opacity moves, so it
+ * lays nothing out. `taken`, an agent took it up: it is lit fully and held, over --motion-tint; else it passes over
+ * --motion-flash. Lit again before it has gone, it starts again. The function returned puts it out.
+ */
+export function flash(element: HTMLElement, colour: string, taken: boolean): () => void {
+  if (!canAnimate(element)) return () => {};
+  flashes.get(element)?.cancel();
+  const frame = element.appendChild(document.createElement("i"));
+  frame.dataset.signalRing = "";
+  frame.setAttribute("aria-hidden", "true");
+  frame.style.color = colour;
+  const animation = frame.animate(taken ? [{ opacity: 0 }, { opacity: 1, offset: 0.08 }, { opacity: 1, offset: 0.45 }, { opacity: 0 }]
+    : [{ opacity: 0 }, { opacity: 0.75, offset: 0.15 }, { opacity: 0 }], { duration: duration(taken ? "tint" : "flash"), easing: easing("out") });
+  flashes.set(element, animation);
+  const out = () => frame.remove();
+  void animation.finished.then(out, out);
+  return () => { animation.cancel(); out(); };
+}
+
+/** "Someone took this up": an agent's mark turns into its place with a small overshoot. Reduced motion: it is just there. */
+export function popIn(mark: Element) {
+  if (!canAnimate(mark) || reducedMotion()) return;
+  mark.animate([{ opacity: 0, transform: "scale(.3) rotate(-90deg)" }, { opacity: 1, transform: "none" }],
+    { duration: duration("slow") * 1.3, easing: easing("pop") });
+}
+
+/**
+ * "What was sent is on its way": a dot of light runs up a line at `x`, from `bottom` to `top`, over --motion-travel,
+ * ease-move; only transform and opacity move. `landed` follows its arrival. The function returned takes it away before.
+ */
+export function beam(x: number, top: number, bottom: number, landed: () => void): () => void {
+  const rail = document.createElement("i"), light = rail.appendChild(document.createElement("i"));
+  if (!canAnimate(rail)) { landed(); return () => {}; }
+  rail.dataset.signalRail = "";
+  rail.setAttribute("aria-hidden", "true");
+  const height = bottom - top;
+  Object.assign(rail.style, { left: `${x}px`, top: `${top}px`, height: `${height}px` });
+  document.body.append(rail);
+  const timing = { duration: duration("travel"), easing: easing("move") };
+  const line = rail.animate([{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 1, offset: 0.88 }, { opacity: 0 }], { ...timing, fill: "both" });
+  const way = light.animate([{ transform: `translateY(${height}px) scaleY(.3)` }, { transform: `translateY(${height - 30}px)`, offset: 0.12 },
+    { transform: "translateY(14px)", offset: 0.9 }, { transform: "scaleY(.25)" }], timing);
+  void way.finished.then(() => { rail.remove(); landed(); }, () => {});
+  return () => { line.cancel(); way.cancel(); rail.remove(); };
+}
+
 /**
  * A surface rising into place after `delay` ms (animate-rise, for what comes in later than it is drawn); reduced motion
  * only fades it in. Risen again before it has finished, it starts again (one rise at a time). Nothing is held once it
@@ -1176,6 +1224,9 @@ export function carry(from: HTMLElement | null, mark: Element | null) {
   void flight.finished.then(remove, remove);
   mark.animate([{ opacity: 0, scale: 0.75 }, { opacity: 1, scale: 1 }], { duration: duration("base"), delay: total * 0.8, easing: easing("pop"), fill: "backwards" });
 }
+/** The width a carried picture lands at, when the mark it lands on is smaller. */
+const CARRIED_PX = 28;
+
 /** A still copy of `from` that stands over the page where `from` stands once placed, ready to travel. */
 function lift(from: HTMLElement, at: DOMRect) {
   const { copy, place, remove } = stillCopy(from);
@@ -1183,39 +1234,6 @@ function lift(from: HTMLElement, at: DOMRect) {
     margin: "0", zIndex: "var(--layer-popover)", boxShadow: "var(--shadow-float)", willChange: "transform, opacity" });
   return { copy, place, remove };
 }
-
-/**
- * "These words are now there": a still copy of `from` lifts off as a small card and moves, at its own size, to where
- * the same words start in `to`, which comes in under it over the last part of the way. Over --motion-slow ×1.5,
- * ease-move; only transform and opacity move. `to` may stand in a list item still moving into place: it is met where
- * that item comes to rest. `landed` follows the landing. Reduced motion: nothing travels, and it has landed at once.
- */
-export const flyInto = (from: HTMLElement, to: HTMLElement, landed: () => void) => takeOff(from)(to, landed);
-
-/** flyInto for words that will be gone from the page by the time their new place is on it: taken here, flown from here. */
-export function takeOff(from: HTMLElement): (to: HTMLElement, landed: () => void) => void {
-  if (reducedMotion() || !canAnimate(from)) return (_, landed) => landed();
-  const start = from.getBoundingClientRect(), lifted = lift(from, start);
-  return (to, landed) => canAnimate(to) ? fly(lifted, start, to, landed) : landed();
-}
-
-function fly({ copy, place, remove }: ReturnType<typeof lift>, start: DOMRect, to: HTMLElement, landed: () => void) {
-  const end = to.getBoundingClientRect();
-  const item = to.closest("[data-motion-key]"), drawn = item && getComputedStyle(item).transform;
-  const settling = drawn && drawn !== "none" ? new DOMMatrix(drawn).m42 : 0;
-  place();
-  Object.assign(copy.style, { background: "var(--color-raised)", borderRadius: "2px", boxShadow: "0 0 0 6px var(--color-raised), var(--shadow-float)",
-    width: "fit-content", maxWidth: `${start.width}px` });
-  const dx = end.left - start.left, dy = end.top + end.height / 2 - settling - (start.top + start.height / 2);
-  const timing = { duration: duration("slow") * 1.5, easing: easing("move") };
-  const path = copy.animate([{ transform: "none" }, { transform: `translate(${dx}px, ${dy}px)` }], { ...timing, fill: "forwards" });
-  // The words change hands once the copy has settled on them, so they are never read twice.
-  copy.animate([{ opacity: 1 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], { duration: timing.duration, fill: "forwards" });
-  to.animate([{ opacity: 0 }, { opacity: 0, offset: 0.8 }, { opacity: 1 }], { duration: timing.duration });
-  void path.finished.then(landed, () => {}).finally(remove);
-}
-/** The width a carried picture lands at, when the mark it lands on is smaller. */
-const CARRIED_PX = 28;
 
 /**
  * A still copy of `element` as it is drawn now, scrolled where it is, for what is gone from the page as it moves: a

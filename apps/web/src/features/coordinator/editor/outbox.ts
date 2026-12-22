@@ -17,6 +17,7 @@ import { attachmentLocation, attachmentsOf, attachmentsToCopy } from '@/domain/a
 import { coordinatorFileUrl } from '@alpacawork/contract';
 import { automationBadgeTargetSchema } from '@alpacawork/contract/automation';
 import { draftDocument, emptyDocument, hasContent, filterDocument, inlines, markReaderOperation, replyIn, automationIn, aboutAutomation, taskReferencesIn, type Document } from './document';
+import { messageTasks } from '@/domain/handed-over';
 import { composing, restored, submitted } from './lifecycle';
 import { EDITABLE_INTENT_FIELDS, editableIntentValues, withoutEditableIntent } from './editable-intent';
 import { claimInput, consumeInput, retainedInput, retainingInput, recoverRetainedInput, projectInput, editProjectedInput, INPUT_PORTION } from './input-ownership';
@@ -281,7 +282,7 @@ export function admitOutgoingIdentity(root: string, requestId: string): boolean 
   try { const epoch = writeRestoreId(root); return epoch !== null && rememberWriteIdentity(root, requestId, epoch) !== null; }
   catch { draftStorageUnavailable(); return false; }
 }
-export function freeze(root: string, fixed: Fixed, values: Record<string, string>, input?: { from: string }, reader?: readonly ReaderSubmission[], named: readonly string[] = []): string | null {
+export function freeze(root: string, fixed: Fixed, values: Record<string, string>, input?: { from: string }, reader?: readonly ReaderSubmission[]): string | null {
   const state = useDraftStore.getState(), requestId = values.requestId;
   if (!requestId || state.unavailable || input && pendingInput(state.entries, root, input.from, values) || reader?.some(each => holdsReaderTurn(state.entries, root, each))) return null;
   const key = outgoingKey(root, requestId);
@@ -309,7 +310,7 @@ export function freeze(root: string, fixed: Fixed, values: Record<string, string
   }
   entries[key] = { status: 'editing', values: { ...withoutEditableIntent(values), ...own } };
   if (!commitDrafts(entries)) return null;
-  rememberSent(requestId, named);
+  rememberSent(requestId, messageTasks({ ask: fixed.text, answers: fixed.answers, intent: fixed.intent }).names);
   countUse(operationUse(facts));
   return requestId;
 }

@@ -138,7 +138,8 @@
         "short": "?"
       }
     },
-    "running": "Em execução",
+    "requesting": "Solicitando",
+    "running": "Em andamento",
     "runningRuns_one": "{{count}} agente em execução (incluindo as tarefas abaixo)",
     "runningRuns_many": "{{count}} agentes em execução (incluindo as tarefas abaixo)",
     "runningRuns_other": "{{count}} agentes em execução (incluindo as tarefas abaixo)",

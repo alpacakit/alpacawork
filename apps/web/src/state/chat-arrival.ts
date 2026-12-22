@@ -1,13 +1,12 @@
 import { create } from "zustand";
 import { duration } from "@/lib/motion";
 
-/** What the conversation last did with a task: created it, then its agent started. */
+/** What the conversation last did with a task: created it, or got its agent started. */
 type Phase = "created" | "running";
-/** `placed`: among the work in progress, where its title is carried to. `pending`: placed, not yet seen getting there. */
-type Arrival = { id: string; phase: Phase; placed: boolean; stage: "pending" | "shown" | "leaving" | "hidden" };
+type Arrival = { id: string; phase: Phase; stage: "shown" | "leaving" | "hidden" };
 const useArrival = create<Arrival | null>(() => null);
 
-/** The list and the folded conversation share one clock. Keep following a hidden task until its first start. */
+/** The list and the folded conversation share one clock. A created task is held past its notice, until it starts. */
 let timer: ReturnType<typeof setTimeout> | undefined;
 function show(next: Arrival | null) {
   clearTimeout(timer);
@@ -26,14 +25,7 @@ export const useTrackedArrival = () => useArrival();
 export const trackedArrival = useArrival.getState;
 export const clearArrival = () => show(null);
 
-export function announceArrival(id: string, phase: Phase, placed: boolean) {
-  const last = trackedArrival(), before = last?.id === id ? last : null;
-  if (before?.phase === phase && before.placed === placed) return;
-  const seen = !placed || before?.placed && before.stage !== "pending";
-  show({ id, phase, placed, stage: seen ? "shown" : "pending" });
-}
-
-export function landArrival() {
-  const next = trackedArrival();
-  if (next?.stage === "pending") show({ ...next, stage: "shown" });
+export function announceArrival(id: string, phase: Phase) {
+  const last = trackedArrival();
+  if (last?.id !== id || last.phase !== phase) show({ id, phase, stage: "shown" });
 }

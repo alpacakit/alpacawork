@@ -108,6 +108,12 @@
     "notReached": "the check could not reach the server",
     "open": "Open coordinator",
     "openExchange": "Expand the exchange at {{time}}",
+    "passingOn": {
+      "andMore_one": "{{task}} and {{count}} more",
+      "andMore_other": "{{task}} and {{count}} more",
+      "answer": "Passing your answer to {{tasks}}",
+      "instruction": "Passing your instructions to {{tasks}}"
+    },
     "popOut": "Open in a separate window",
     "popOutFailed": "Could not open a separate window",
     "popOutHint": "Open in a separate window (stays on top of other apps)",

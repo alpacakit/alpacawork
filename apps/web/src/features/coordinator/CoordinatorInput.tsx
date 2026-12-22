@@ -12,7 +12,7 @@ import type { Editor } from '@tiptap/react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/ui/icon';
 import { Button } from '@/components/ui/button';
-import { useWorkspaceSelector, useWorkspaceStore } from '@/data/workspace-store';
+import { useWorkspaceSelector } from '@/data/workspace-store';
 import { notify } from '@/lib/notify';
 import { countUse } from '@/features/telemetry/count';
 import { acknowledgeReaderSend, captureReaderSubmission, cancelLocalReaderSend, readerSendReadiness, retryReaderIntent, useReaderSend, type MissingAnswer, type SendScope, type SentIntent } from './reader-send';
@@ -30,7 +30,7 @@ import { useConversation } from './coordinator';
 import { useShared, acknowledgeShared } from './shared';
 import { currentInputDraftDocument, currentInputDraftValues, focusCoordinator, lockInputVoice, mutateInput, useDraftUnavailable, useInputDraftLocked, useInputDraftSelector, useOpenInputDraft } from './editor/draft';
 import { writtenIn } from './editor/document';
-import { inlines, answeredQuestions, replyIn, automationIn, hasContent, taskReferencesIn, serialize, draftDocument, textDocument, type Document } from './editor/document';
+import { inlines, answeredQuestions, replyIn, automationIn, hasContent, serialize, draftDocument, textDocument, type Document } from './editor/document';
 import { DeferredLabelEditor } from './editor/DeferredLabelEditor';
 import { inputHintTitleKey } from './editor/editor-surface';
 import { SLOW_TIP } from '@/features/inbox/ui/tooltip';
@@ -86,7 +86,6 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   const draftKey = useOpenInputDraft();
   const draftLocked = useInputDraftLocked(draftKey);
   const storageUnavailable = useDraftUnavailable();
-  const workspace = useWorkspaceStore();
   const client = useQueryClient();
   // Selected, not read once: the input is memoized and must be drawn again for another workspace.
   const root = useWorkspaceSelector(data => data.info.root);
@@ -211,21 +210,19 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   /**
    * The press, whatever is sent: `doc` (with its files, and what it means: a press's
    * `intent`, or the questions a draft's choices answer, `answers`) becomes a fixed request under the request ID in
-   * `values` (outbox.ts), and `accept` is what it answers in the reader once it goes. The Tasks `doc` names (labels,
-   * answers, Task IDs in its words) and a press's Task only mark their rows as sent to (sent-here.ts). The input's draft goes on in
+   * `values` (outbox.ts), and `accept` is what it answers in the reader once it goes. The input's draft goes on in
    * the same write (`input`); an intent leaves the draft as it is. Null when it could not be kept.
    */
   const fix = (conversationId: string, doc: Document, attachments: string[],
     meaning: Pick<Fixed, 'intent' | 'answers'>,
     values: Record<string, string>, input?: { from: string }, card: ReaderCard | null = useSitting.getState().card) => {
-    const tasks = [...new Set([...taskReferencesIn(doc, workspace.getState().tasks), ...(meaning.intent ? [meaning.intent.task] : [])])].sort();
     const fixed: Fixed = { conversationId, text: serialize(doc, skillMark(catalog)),
       skills: [...new Set(inlines(doc).flatMap(node => node.type === 'skillLabel' ? [node.attrs.name] : []))].sort(),
       attachments, ...(replyIn(doc) ? { replyTo: replyIn(doc)!.id } : {}), ...(automationIn(doc) ? { automation: automationIn(doc)!.id } : {}), ...meaning };
     const requestId = values.requestId!, scope = { root, conversationId };
     const accept = captureReaderSubmission(fixed, doc, serverTasksFor(client) ?? [], requestId, scope, recheck(requestId, scope), card);
     if (accept.reader.some(reader => holdsReaderTurn(useDraftStore.getState().entries, root, reader))) return null;
-    const frozen = freeze(root, fixed, values, input, accept.reader, tasks);
+    const frozen = freeze(root, fixed, values, input, accept.reader);
     if (!frozen) { sendError(t('input.storageUnavailable')); return null; }
     const admitted = accept() ? 'retired' as const : 'retained' as const;
     offerOutgoingUndo(root, frozen, surface);

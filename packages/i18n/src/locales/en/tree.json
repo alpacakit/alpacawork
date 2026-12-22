@@ -132,7 +132,8 @@
         "short": "?"
       }
     },
-    "running": "Running",
+    "requesting": "Requesting",
+    "running": "In progress",
     "runningRuns_one": "{{count}} agent running (including tasks below)",
     "runningRuns_other": "{{count}} agents running (including tasks below)",
     "tip": {

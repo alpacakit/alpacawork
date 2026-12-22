@@ -49,8 +49,7 @@ import { useWidthBucket } from "@/lib/element-width";
 import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { type TaskList, useViewStore } from "@/state/view-store";
-import { HeadingArrival, useListArrival } from "./ChatArrival";
-import { useRowCrossing } from "./row-crossing";
+import { HeadingArrival, useChatArrivals } from "./ChatArrival";
 
 /** Layout tier derived from the list's own width: telemetry density and touch spacing. */
 export type ListWidthTier = "stacked" | "compact" | "wide";
@@ -103,7 +102,10 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
   const modeSwitched = useRef(false);
   if (mode !== initialMode.current) modeSwitched.current = true;
   useLayoutEffect(() => { if (scrollRoot.current) scrollRoot.current.scrollTop = 0; }, [mode]);
-  useRowCrossing(scrollRoot, bySection.doing, openSections.doing);
+  // Every row a message can reach: all but the finished ones.
+  const unfinished = useMemo(() => [...bySection.doing, ...bySection.review, ...bySection.awaited, ...bySection.held, ...bySection.todo],
+    [bySection]);
+  const arrival = useChatArrivals(scrollRoot, unfinished, bySection.doing, openSections.doing);
 
   const workingTops = useMemo(() => sectionTops(bySection.doing, index), [bySection.doing, index]);
   const visibleOthers = useMemo(
@@ -150,8 +152,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
           {overlaid && <ListPull scroll={scrollRoot} sheet={sheet} />}
           <DoingSection
             rows={bySection.doing}
-            todo={bySection.todo}
-            tasks={index.byId}
+            arrival={arrival}
             workingTops={workingTops}
             open={openSections.doing}
             compactSpeed={compactSpeed}
@@ -209,8 +210,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
 /** Collapsible In progress telemetry drawer with `data-fold-surface` so card border, rows, and tabs glide together. */
 function DoingSection({
   rows,
-  todo,
-  tasks,
+  arrival,
   workingTops,
   open,
   compactSpeed,
@@ -218,14 +218,12 @@ function DoingSection({
 }: {
   rows: readonly Listed[];
   workingTops: readonly Task[];
-  todo: readonly Listed[];
-  tasks: ReadonlyMap<string, Task>;
+  arrival: ReturnType<typeof useChatArrivals>;
   open: boolean;
   compactSpeed: boolean;
   onToggle: () => void;
 }) {
   const { t: tt } = useTranslation("tree");
-  const { card, arrival } = useListArrival({ doing: rows, todo }, tasks, open);
   // The last row leaving takes the card with it: closing, the card still holds that row.
   const held = useRef(rows);
   if (rows.length) held.current = rows;
@@ -233,7 +231,7 @@ function DoingSection({
   return (
     <DisclosureBody open={rows.length > 0} release>
       <section data-inbox-section="doing">
-        <div ref={card} data-inbox-doing-card data-fold-surface="" data-open={open || undefined}>
+        <div data-inbox-doing-card data-fold-surface="" data-open={open || undefined}>
           <div
             data-section="doing"
             data-inbox-doing-head
@@ -266,7 +264,7 @@ function DoingSection({
           </div>
           <DisclosureBody open={open} swap={`${shown.length}`} release>
             <div data-inbox-doing-body>
-              <AnimatedRows rows={shown} started={arrival?.phase === "running" ? arrival.task.id : undefined} section="doing" dated={false} compactSpeed={compactSpeed} />
+              <AnimatedRows rows={shown} section="doing" dated={false} compactSpeed={compactSpeed} />
             </div>
           </DisclosureBody>
         </div>
@@ -403,8 +401,6 @@ function OtherView({
 }
 
 type TaskRowsProps = {
-  /** The task whose agent has just started for the first time. */
-  started?: string;
   rows: readonly Listed[];
   section: TaskSection;
   dated: boolean;
@@ -418,13 +414,12 @@ function AnimatedRows(props: TaskRowsProps) {
   return <TaskRows {...props} listRef={listRef} />;
 }
 
-function TaskRows({ rows, section, dated, compactSpeed, started, listRef }: TaskRowsProps & { listRef?: RefObject<HTMLUListElement | null> }) {
+function TaskRows({ rows, section, dated, compactSpeed, listRef }: TaskRowsProps & { listRef?: RefObject<HTMLUListElement | null> }) {
   return (
     <ul ref={listRef} data-inbox-rows={section} className="m-0 flex list-none flex-col p-0">
       {rows.map(({ task, row }) => (
         <InboxTaskRow
           key={task.id}
-          started={started === task.id}
           task={task}
           row={row}
           dated={!row && dated}
@@ -489,9 +484,7 @@ const InboxTaskRow = memo(function InboxTaskRow({
   dated,
   section,
   compactSpeed,
-  started,
 }: {
-  started: boolean;
   task: Task;
   row: HomeRow | null;
   dated: boolean;
@@ -517,7 +510,6 @@ const InboxTaskRow = memo(function InboxTaskRow({
       {...rowProps}
       data-motion-key={task.id}
       data-picked={selected || undefined}
-      data-just-started={started || undefined}
       className="relative flex items-stretch"
     >
       <div

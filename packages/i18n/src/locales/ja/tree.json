@@ -126,7 +126,8 @@
         "short": "？"
       }
     },
-    "running": "実行中",
+    "requesting": "依頼中",
+    "running": "作業中",
     "runningRuns_one": "稼働中のエージェント {{count}}（配下を含む）",
     "runningRuns_other": "稼働中のエージェント {{count}}（配下を含む）",
     "tip": {

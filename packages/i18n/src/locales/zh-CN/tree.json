@@ -126,7 +126,8 @@
         "short": "?"
       }
     },
-    "running": "运行中",
+    "requesting": "委派中",
+    "running": "进行中",
     "runningRuns_one": "{{count}} 个智能体运行中（含子任务）",
     "runningRuns_other": "{{count}} 个智能体运行中（含子任务）",
     "tip": {
