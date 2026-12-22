@@ -91,13 +91,10 @@ export const CoordinatorCapsule = memo(function CoordinatorCapsule() {
       onClick={press}
       // Its words start where the open input's do (LabelEditor), so a press that opens it does not move them sideways.
       // Reached by the keyboard, the line itself says so (its edge darkens, its ground as pointed at), not a ring inside it.
-      className={cn("flex h-10 min-w-0 flex-1 items-center gap-1.5 rounded-full pr-2 pl-3 text-left outline-none narrow:pl-4.5 pointer-coarse:pl-4.5 hover:bg-hover disabled:opacity-38 keys:focus-visible:bg-hover",
+      className={cn("flex h-10 min-w-0 flex-1 items-center rounded-full pr-2 pl-3 text-left outline-none narrow:pl-4.5 pointer-coarse:pl-4.5 hover:bg-hover disabled:opacity-38 keys:focus-visible:bg-hover",
         answerDraft && "basis-36 pr-1")}>
       {waiting ? <span className="min-w-0 flex-1 truncate text-muted motion-safe:animate-pulse">{said}</span>
-        : populated ? <>
-          {answerDraft && <span aria-hidden="true" className="shrink-0 text-xs text-muted">{t('coordinatorCard.draft')}</span>}
-          <DraftPreview preview={preview} placeholder={placeholder} />
-        </>
+        : populated ? <DraftPreview preview={preview} placeholder={placeholder} />
         : draftName ? <span className="min-w-0 flex-1 truncate text-ink">{draftName}</span>
         : <span className="min-w-0 flex-1 truncate text-muted">{placeholder}</span>}
     </button>
