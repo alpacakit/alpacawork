@@ -13,7 +13,7 @@ import { formatCalendarDate } from "@/domain/time";
 import { deriveSkillsSettingsView, type SkillBulkView, type SkillRowAction, type SkillRowFailure } from "@/domain/skill-version";
 import { SettingList } from "@/components/settings/SettingList";
 import { SETTING_ROW_SIZE, SettingRow } from "@/components/settings/SettingRow";
-import { SkillOfferAbout, SkillOfferTitle } from "@/features/setup/SkillOfferRow";
+import { PARTED, SkillOfferAbout, SkillOfferTitle } from "@/features/setup/SkillOfferRow";
 import { FailureLine } from "@/features/setup/parts";
 import { problemText } from "@/features/forms/problem-text";
 
@@ -105,7 +105,7 @@ export function SkillsSettingsTab() {
       {view.bulk && <li><SkillsBulkBar bulk={view.bulk} onRun={startBulk} onJump={jumpToSkill} /></li>}
       {view.rows.map(row => {
         const { offer, status, bundled, latestAt, version, isUpdateContext, failed, incompleteUpdate, action } = row;
-        const versions = bundled ? <span className="[word-break:auto-phrase]">{t("settings.skills.withApp")}</span>
+        const versions = bundled ? <span className={cn(PARTED, "[word-break:auto-phrase]")}>{t("settings.skills.withApp")}</span>
           : <Versions installed={status.installed} installedAt={status.installedAt} latestAt={latestAt}
             current={version.kind === "current"} behind={version.kind === "behind"}
             incomplete={incompleteUpdate} checking={latest.isPending} />;
@@ -228,7 +228,7 @@ function Versions({ installed, installedAt, latestAt, current, behind, incomplet
   const { t, i18n } = useTranslation("panels");
   const day = (iso: string) => t("settings.skills.versions.day", { date: formatCalendarDate(Date.parse(iso), Date.now(), i18n.language) });
   if (current && installedAt) {
-    return <span className="tabular-nums">{day(installedAt)}</span>;
+    return <span className={cn(PARTED, "tabular-nums")}>{day(installedAt)}</span>;
   }
   const installedLine = !installed ? null
     : incomplete ? t("settings.skills.versions.incomplete")
@@ -239,12 +239,11 @@ function Versions({ installed, installedAt, latestAt, current, behind, incomplet
     ? t("settings.skills.versions.latest", { version: day(latestAt) })
     : checking ? t("settings.skills.versions.checking") : t("settings.skills.versions.unchecked");
   const showArrow = Boolean(installedLine && latestAt && behind && installedAt && !incomplete);
-  return <span className="inline-flex flex-wrap items-baseline gap-x-1.5 tabular-nums">
-    {installedLine && <span className={cn("[word-break:auto-phrase]", incomplete && "font-medium text-warn")}>{installedLine}</span>}
-    {installedLine && !showArrow && <span aria-hidden="true">·</span>}
-    <span className={cn(showArrow && "inline-flex items-baseline gap-1.5", behind && latestAt && "font-semibold text-ink")}>
+  return <>
+    {installedLine && <span className={cn(PARTED, "tabular-nums [word-break:auto-phrase]", incomplete && "font-medium text-warn")}>{installedLine}</span>}
+    <span className={cn("tabular-nums", showArrow ? "inline-flex items-baseline gap-1.5" : PARTED, behind && latestAt && "font-semibold text-ink")}>
       {showArrow && <TextMark className="text-soft"><Icon name="arrowRight" className="size-3" /></TextMark>}
       <span>{latestLine}</span>
     </span>
-  </span>;
+  </>;
 }
