@@ -36,7 +36,8 @@ for (const width of [1440]) {
     await page.getByRole("searchbox").fill(title);
     // Search input debounces. The still-visible tree row is a different navigation entrance.
     const result = page.locator("[data-result-list]").locator(`[data-result="${task}"]`);
-    await expect(result).toHaveAccessibleName(new RegExp(`${task}.*${title}`));
+    await expect(result).toHaveAccessibleName(title);
+    await expect(result).toHaveAccessibleDescription(new RegExp(task));
     await result.click();
     await expect.poll(() => taskParam(page)).toBe(task);
     await expect(reader(page)).toBeVisible();
