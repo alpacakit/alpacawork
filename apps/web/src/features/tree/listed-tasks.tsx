@@ -6,7 +6,7 @@ import { turnKind } from "@/features/guide/guide-definition";
 import { countPageOpened } from "@/features/telemetry/count";
 import { useToday } from "@/state/clock";
 import { storedReaderTask, useCurrentReader, useViewStore } from "@/state/view-store";
-import { isEarlier, sectionDays, useSections } from "./section-fold";
+import { FIRST_DOING, isEarlier, sectionDays, useSections } from "./section-fold";
 import { isDatedRead, subscribeReads } from '@/data/read-model';
 import type { ReadAssessment } from '@/data/read-model';
 import { rowTask } from '@/data/map';
@@ -38,6 +38,8 @@ export function useWaitingCount() {
 /** Only a change of fold target concerns the list. Rows subscribe to their own selection. */
 function useSelectedSection(rows: readonly HomeRow[], index: TaskIndex, root: string, today: number) {
   const client = useQueryClient();
+  // Where the selected In progress row stood when it was selected: the list reorders as tasks move, and that alone opens no fold.
+  const doing = useRef<{ id: string; fold: "doing" | "doing/rest" } | null>(null);
   return useSyncExternalStore(useCallback((notify: () => void) => {
     const view = useViewStore.subscribe(notify);
     const reads = subscribeReads(client, notify);
@@ -49,7 +51,12 @@ function useSelectedSection(rows: readonly HomeRow[], index: TaskIndex, root: st
     const task = readerTask(client, root, id) ?? index.byId.get(id);
     const section = homeTaskSection(row?.section, task?.state);
     if (section === "review") return task && row && isEarlier(waitingAt({ task, row }), today) ? "review/earlier" : undefined;
-    return section;
+    if (section !== "doing" || !row) { doing.current = null; return section; }
+    if (doing.current?.id !== id) {
+      const first = rows.filter(row => row.section === "doing").slice(0, FIRST_DOING);
+      doing.current = { id, fold: first.includes(row) ? "doing" : "doing/rest" };
+    }
+    return doing.current.fold;
   });
 }
 

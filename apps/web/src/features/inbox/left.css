@@ -386,10 +386,11 @@ html[data-page-inbox-chat-held] [data-inbox] {
 
 /* In progress: hairline-framed live telemetry drawer with constant opaque fill so `data-fold-surface` glides cleanly without flashing. */
 [data-inbox-doing-card] {
+  --inbox-doing-ground: color-mix(in oklab, var(--inbox-fill) 65%, var(--inbox-here));
   position: relative;
   border: var(--inbox-hair) solid var(--inbox-line);
   border-radius: var(--inbox-r-md);
-  background: color-mix(in oklab, var(--inbox-fill) 65%, var(--inbox-here));
+  background: var(--inbox-doing-ground);
 }
 [data-arrival="pending"] { visibility: hidden; }
 [data-motion-key] > [data-arrival-glow] { border-radius: var(--inbox-r-sm); }
@@ -452,18 +453,40 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-doing-head] {
   min-height: calc(var(--inbox-subbar-h) - 2 * var(--inbox-hair));
   border-radius: calc(var(--inbox-r-md) - var(--inbox-hair));
+  position: relative;
+  z-index: 0;
+}
+/* The hover and press tints are see-through: they lie on their own layer, over the ground that hides the rows passing under. */
+[data-inbox-doing-head]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
   transition: background-color var(--inbox-dur) var(--inbox-ease-out);
 }
+/* Open, the heading stays in view over its rows, on the card's own ground and above the scroll fade. */
 [data-inbox-doing-card][data-open] [data-inbox-doing-head] {
   border-radius: calc(var(--inbox-r-md) - var(--inbox-hair)) calc(var(--inbox-r-md) - var(--inbox-hair)) 0 0;
+  position: sticky;
+  /* The scroller's own top room counts in the sticky line; the hair covers the card's border. */
+  top: calc(var(--bar-h, 0px) - var(--inbox-sp-2) - var(--inbox-hair));
+  transition: top var(--motion-base) var(--ease-out);
+  z-index: 2;
+  background: var(--inbox-doing-ground);
+  box-shadow: 0 var(--inbox-hair) 0 var(--inbox-line);
+}
+/* A row brought into view by the keyboard stops below the heading. */
+[data-inbox-list-scroll]:has([data-inbox-doing-card][data-open]) {
+  scroll-padding-block-start: calc(var(--bar-h, 0px) + var(--inbox-bar-h));
 }
 /* Paint hover and press on the full header row while the interactive speed help stays outside the toggle button. */
 @media (hover: hover) {
-  [data-inbox-task-list] [data-inbox-doing-head]:has([data-inbox-doing-toggle]:hover) {
+  [data-inbox-task-list] [data-inbox-doing-head]:has([data-inbox-doing-toggle]:hover)::before {
     background: var(--inbox-hover);
   }
 }
-[data-inbox-task-list] [data-inbox-doing-head]:has([data-inbox-doing-toggle]:active) {
+[data-inbox-task-list] [data-inbox-doing-head]:has([data-inbox-doing-toggle]:active)::before {
   background: var(--inbox-press);
 }
 [data-inbox-doing-card] [data-inbox-doing-toggle] {
@@ -503,6 +526,21 @@ html[data-page-inbox-chat-held] [data-inbox] {
 }
 [data-inbox] [data-inbox-doing-body] li[data-row] {
   border-radius: var(--inbox-r-sm);
+}
+
+[data-inbox-task-list] [data-inbox-doing-rest] {
+  min-height: var(--inbox-ctrl-h);
+  padding-inline: var(--inbox-row-pad);
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+  color: var(--inbox-ink-2);
+}
+[data-inbox="sheet"] [data-inbox-doing-rest] {
+  min-height: var(--inbox-bar-h);
+}
+/* The rest folds back up to where the button stands. */
+[data-inbox-doing-rest][aria-expanded="true"] [data-disclosure-chevron] {
+  rotate: -90deg;
 }
 
 /* Shared Seg mode switcher directly above the list it controls; constant top gap keeps fold glides jump-free. */
@@ -935,6 +973,10 @@ html[data-inbox-page] {
 }
 [data-inbox="sheet"][data-bar-away="hidden"] [data-bar-inner] {
   transform: translateY(calc(-100% - var(--screen-top, 0px)));
+  transition-timing-function: var(--ease-in-out);
+}
+[data-inbox="sheet"][data-bar-away="hidden"] [data-inbox-doing-card][data-open] [data-inbox-doing-head] {
+  top: calc(var(--screen-top, 0px) - var(--inbox-sp-2) - var(--inbox-hair));
   transition-timing-function: var(--ease-in-out);
 }
 [data-inbox="sheet"][data-bar-away="hidden"] [data-scroll-fade]::before {
