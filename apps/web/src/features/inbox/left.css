@@ -546,12 +546,13 @@ html[data-page-inbox-chat-held] [data-inbox] {
 }
 @media (hover: hover) {
   [data-inbox-task-list] [data-disclosure-button]:hover {
-    background: var(--inbox-hover);
     color: var(--inbox-ink);
-    text-decoration: none;
+  }
+  [data-inbox-task-list] [data-disclosure-button]:not([data-inbox-doing-toggle]):hover {
+    background: var(--inbox-hover);
   }
 }
-[data-inbox-task-list] [data-disclosure-button]:active {
+[data-inbox-task-list] [data-disclosure-button]:not([data-inbox-doing-toggle]):active {
   background: var(--inbox-press);
 }
 
@@ -627,18 +628,31 @@ html[data-page-inbox-chat-held] [data-inbox] {
 
 [data-inbox-doing-head] {
   min-height: calc(var(--inbox-subbar-h) - 2 * var(--inbox-hair));
+  border-radius: calc(var(--inbox-r-md) - var(--inbox-hair));
+  transition: background-color var(--inbox-dur) var(--inbox-ease-out);
+}
+[data-inbox-doing-card][data-open] [data-inbox-doing-head] {
+  border-radius: calc(var(--inbox-r-md) - var(--inbox-hair)) calc(var(--inbox-r-md) - var(--inbox-hair)) 0 0;
+}
+/* Paint hover and press on the full header row while the interactive speed help stays outside the toggle button. */
+@media (hover: hover) {
+  [data-inbox-task-list] [data-inbox-doing-head]:has([data-inbox-doing-toggle]:hover) {
+    background: var(--inbox-hover);
+  }
+}
+[data-inbox-task-list] [data-inbox-doing-head]:has([data-inbox-doing-toggle]:active) {
+  background: var(--inbox-press);
 }
 [data-inbox-doing-card] [data-inbox-doing-toggle] {
   /* The tray keeps its old height while folding. The glow belongs to the toggle alone. */
   position: relative;
   min-height: calc(var(--inbox-subbar-h) - 2 * var(--inbox-hair));
   padding-inline: calc(var(--inbox-row-pad) - var(--inbox-hair));
-  border-radius: calc(var(--inbox-r-md) - var(--inbox-hair));
+  border-radius: inherit;
   color: var(--inbox-ink-2);
 }
 /* Open toggle right padding (8px) + head gap (4px) = 12px (--inbox-sp-3), matching folded gap so agents stay at 0px shift. */
 [data-inbox-doing-card][data-open] [data-inbox-doing-toggle] {
-  border-radius: calc(var(--inbox-r-md) - var(--inbox-hair)) calc(var(--inbox-r-md) - var(--inbox-hair)) 0 0;
   padding-inline-end: var(--inbox-sp-2);
 }
 [data-inbox-doing-toggle] [data-disclosure-name] {
