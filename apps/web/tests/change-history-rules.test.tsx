@@ -203,9 +203,10 @@ describe("change history formatting, Git labels, code diffs, and restore effects
     expect(resolveDiffValue({ label: "modelRow", before: null, after: row }, "after", t, "ja"))
       .toBe("公開前レビュー\n公開前の確認");
 
-    const order = JSON.stringify({ prefix: [{ agent: "codex", values: { model: "review" } }, "stop"] });
+    // Model and effort read as values, unset settings are left out, any other setting keeps its name.
+    const order = JSON.stringify({ prefix: [{ agent: "codex", values: { model: "review", effort: "high", fast: null, tier: "a" } }, "stop"] });
     expect(resolveDiffValue({ label: "modelOrder", before: null, after: order }, "after", t, "ja"))
-      .toBe("1. codex · model=review\n固定順");
+      .toBe("1. codex · review · high · tier=a\n固定順");
   });
 
   test("formats limits JSON, version numbers, Git refs, and Git tab titles", () => {
@@ -240,13 +241,18 @@ describe("change history formatting, Git labels, code diffs, and restore effects
     expect(resolveDiffValue({ label: "savedVersion", before: "2", after: "1" }, "before", t, "en")).toBe("Version 2");
     expect(resolveDiffValue({ label: "liveVersion", before: "1", after: null }, "before", t, "en")).toBe("Version 1");
     const projectNames = new Map([["P1", "Project Alpha"]]);
-    expect(modelRuleTargetLabel(t, { kind: "order", project: "P1", coordinator: false, work: "W3", target: null }, projectNames))
-      .toBe("Project Alpha › W3");
-    expect(modelRuleTargetLabel(t, { kind: "row", project: null, work: "W3" }, projectNames)).toBe("Global › W3");
+    // With a work row the recorded title is shown as it is, never the row's internal ID.
+    expect(modelRuleTargetLabel(t, { kind: "order", project: "P1", coordinator: false, work: "W3", target: null }, projectNames, "Review"))
+      .toBe("Project Alpha › Review");
+    expect(modelRuleTargetLabel(t, { kind: "row", project: null, work: "W3" }, projectNames, "Review")).toBe("Global › Review");
     expect(modelRuleTargetLabel(t, {
       kind: "order", project: null, coordinator: false, work: "W3",
       target: { kind: "folder", folder: "screens/phone" },
-    }, projectNames)).toBe("Global › W3 › Category · screens/phone");
+    }, projectNames, "Review · screens/phone")).toBe("Global › Review · screens/phone");
+    expect(modelRuleTargetLabel(t, {
+      kind: "order", project: null, coordinator: false, work: null,
+      target: { kind: "folder", folder: "screens/phone" },
+    }, projectNames, "Default · screens/phone")).toBe("Global › Default › Category · screens/phone");
 
     expect(
       displayGitRef(

@@ -253,14 +253,23 @@ html[data-page-inbox-chat-held] [data-inbox] {
   outline: var(--inbox-ring) solid var(--inbox-here);
   pointer-events: none;
 }
-[data-face="inbox"] [data-inbox-view-count] {
-  background: var(--inbox-unread-badge);
-}
 /* Keep the wider 99+ pill cleanly inside the bar's top and right safe edges. */
 [data-inbox-view-count][data-badge-capped] {
   inset-block-start: -3px;
   inset-inline-end: -5px;
   padding-inline: calc(var(--inbox-sp-1) - var(--inbox-hair));
+}
+[data-inbox-view-dot] {
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-end: 1px;
+  z-index: 1;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--inbox-r-full);
+  background: var(--inbox-unread-badge);
+  outline: var(--inbox-ring) solid var(--inbox-here);
+  pointer-events: none;
 }
 
 /* Single-row search header: `resolveHeaderLayout` owns field padding/gap, shortcut visibility, and right-side priority. */
@@ -612,15 +621,9 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
   padding-inline: var(--inbox-row-pad);
   border-radius: inherit;
 }
-/* Weight alone tells unread from read: a read row that still waits for you keeps the full ink, which only finished and
-   held rows give up. The open row is bold too, on its own tint. */
-[data-inbox-task-list] [data-inbox-row-title] {
-  font-size: var(--inbox-fs-body);
-  line-height: var(--inbox-lh-body);
-  font-weight: var(--inbox-fw-regular);
-  color: var(--inbox-ink);
-}
-[data-inbox-task-list] [data-inbox-row-title][data-quiet-title] {
+/* Weight and ink together tell unread from read: a read title keeps its regular weight and takes the second ink, whatever
+   the Task's state, a step above its meta line. An unread title is bold in the full ink, as is the open row's on its own tint. */
+[data-inbox-task-list] [data-inbox-row-title]:not([data-unread]) {
   color: var(--inbox-ink-2);
 }
 [data-inbox-task-list] :is([data-picked] [data-inbox-row-title], [data-inbox-row-title][data-unread]) {

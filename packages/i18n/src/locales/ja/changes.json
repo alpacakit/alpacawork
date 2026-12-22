@@ -3,7 +3,6 @@
   "openItemHistory": "この項目の変更履歴",
   "join": "、",
   "scope": {
-    "allProjects": "すべてのプロジェクト",
     "global": "全体"
   },
   "tabs": {
@@ -111,6 +110,7 @@
       "30d": "過去30日"
     },
     "clear": "絞り込みを解除",
+    "clearShort": "解除",
     "scopedTarget": "対象項目で絞り込み中: {{target}}",
     "showAllItems": "すべての項目を表示"
   },
@@ -132,12 +132,13 @@
   },
   "detail": {
     "failed": "変更の詳細を読み込めませんでした",
-    "actor": "変更元: {{actor}}",
-    "project": "プロジェクト: {{project}}",
+    "actor": "変更元",
+    "id": "ID",
+    "project": "プロジェクト",
     "liveVersion": "稼働版: {{version}}",
     "task": "タスク",
     "affectedProjects": "影響するプロジェクト: {{projects}}",
-    "gitNote": "実ファイルの履歴と切り戻しは Git で管理されます。アプリの復元では Git コミットを変更しません。",
+    "affected": "影響するプロジェクト",
     "relatedTitle_other": "同じタスクの関連変更（{{count}}件）",
     "reason": "変更理由",
     "systemReason": "システムが設定を更新しました",
@@ -152,7 +153,7 @@
       "builtin_enable": "標準の自動化を有効化",
       "auto_apply_edit": "確認なしの設定により自動で切り替え"
     },
-    "reasonEmpty": "変更理由の記録なし",
+    "reasonEmpty": "記録なし",
     "reasonRestricted": "閲覧制限のため変更理由を表示できません",
     "sameOperationTitle": "同じ操作で変更した履歴",
     "appliesTo": "適用先",
@@ -163,11 +164,11 @@
     "openAutomation": "自動化を開く",
     "openProjectPolicy": "プロジェクト設定を開く",
     "openDeliverable": "成果物を開く",
-    "openGeneralSettings": "一般設定を開く"
+    "openGeneralSettings": "一般設定を開く",
+    "openOnGitHub": "GitHub で開く",
+    "openOnHost": "{{host}} で開く"
   },
   "diff": {
-    "before": "変更前",
-    "after": "変更後",
     "empty": "（なし）",
     "noFieldChanges": "この変更には項目ごとの差分がありません。",
     "codeLines_other": "{{count}}行",

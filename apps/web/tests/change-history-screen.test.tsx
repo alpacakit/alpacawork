@@ -189,7 +189,6 @@ describe("ChangeHistoryFace screen behavior", () => {
 
     await waitFor(() => expect(document.querySelector('[data-change-row="105"]')).toBeTruthy());
 
-    expect(document.querySelector("[data-change-scope]")).toBeTruthy();
     expect(document.querySelector("[data-change-history-face] h2")).toBeNull();
 
     // Today's consecutive minor entries (104, 103) are folded behind a toggle.
@@ -216,10 +215,10 @@ describe("ChangeHistoryFace screen behavior", () => {
       expect(row?.querySelector("ins")?.textContent).toContain(formatClock("2026-12-18T06:30:00.000Z"));
     });
 
-    // Expanding a Git row shows ExternalLinkLine and deliverable opener button.
+    // Expanding a Git row shows the link to GitHub and the deliverable opener button.
     fireEvent.click(document.querySelector('[data-change-row-toggle="102"]')!);
     await waitFor(() => expect(document.querySelector('[data-change-detail="102"]')).toBeTruthy());
-    const externalLink = document.querySelector<HTMLAnchorElement>('[data-change-git-url] a');
+    const externalLink = document.querySelector<HTMLAnchorElement>('a[data-change-git-url]');
     expect(externalLink?.href).toBe("https://github.com/alpacakit/alpacawork/pull/315");
     expect(document.querySelector('[data-change-open-target="102"]')).toBeTruthy();
 
@@ -272,7 +271,6 @@ describe("ChangeHistoryFace screen behavior", () => {
     await waitFor(() => expect(document.querySelector('[data-change-row="105"]')).toBeTruthy());
 
     expect(document.querySelector('[data-desk-tab="changes"] [role="tab"]')).toBeTruthy();
-    expect(document.querySelector("[data-change-scope]")).toBeTruthy();
     expect(document.querySelector("[data-change-history-face] h2")).toBeNull();
 
     // Enter a search query and expand row 105.
@@ -365,7 +363,6 @@ describe("ChangeHistoryFace screen behavior", () => {
 
     await waitFor(() => expect(document.querySelector('[data-change-row="105"]')).toBeTruthy());
 
-    expect(document.querySelector("[data-change-scope]")).toBeTruthy();
     expect(document.querySelector("[data-change-history-face] h2")).toBeNull();
     fireEvent.click(document.querySelector('[data-change-row-toggle="105"]')!);
     await waitFor(() => expect(document.querySelector('[data-change-restore-point="105"]')).toBeTruthy());
@@ -400,6 +397,20 @@ describe("ChangeHistoryFace screen behavior", () => {
     fireEvent.click(document.querySelector('[data-change-restore-submit]')!);
     await waitFor(() => expect(document.querySelector("[data-change-restore-drawer]")).toBeNull());
     expect(applyCount).toBe(2);
+  });
+
+  test("counts today as at least what is loaded while older pages remain", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      jsonResponse({ entries: sampleEntries.slice(0, 1), nextBefore: 105 }),
+    );
+
+    render(
+      <TestWorkspace data={makeWorkspace()}>
+        <MountedFace />
+      </TestWorkspace>,
+    );
+
+    await waitFor(() => expect(document.querySelector("[data-change-day-head]")?.textContent).toContain("1+ change"));
   });
 
   test("openItemChangeHistory narrows scope and allows returning to all items", async () => {
@@ -912,7 +923,7 @@ describe("ChangeHistoryFace screen behavior", () => {
       { seq: 201, at, target: { kind: "check", id: "K18" }, project: "P1", title: "Check A", action: "updated", actor: "user", task: null, minor: false },
       { seq: 202, at: at - 1000, target: { kind: "project-policy", id: "P1" }, project: "P1", title: "Project Alpha", action: "restored", actor: "user", task: null, minor: false },
       { seq: 203, at: at - 2000, target: { kind: "check", id: "K19" }, project: "P1", title: "Restricted check", action: "updated", actor: "user", task: null, minor: false },
-      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Project Alpha › W4", action: "updated", actor: "user", task: null, minor: false },
+      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Release review", action: "updated", actor: "user", task: null, minor: false },
       { seq: 205, at: at - 4000, target: { kind: "check", id: "K20" }, project: "P1", title: "Legacy check", action: "updated", actor: "user", task: null, minor: false },
       { seq: 206, at: at - 5000, target: { kind: "check", id: "/guides" }, project: "P1", title: "Guides folder", action: "updated", actor: "user", task: null, minor: false },
     ];
@@ -996,7 +1007,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(document.querySelector("[data-change-detail=\"203\"] [data-change-reason-restricted]")?.textContent).toContain("access restrictions");
     fireEvent.click(document.querySelector('[data-change-row-toggle="205"]')!);
     await waitFor(() => expect(document.querySelector('[data-change-detail="205"] [data-change-reason="missing"]')).toBeTruthy());
-    expect(document.querySelector("[data-change-detail=\"205\"]")?.textContent).toContain("No change reason recorded");
+    expect(document.querySelector("[data-change-detail=\"205\"]")?.textContent).toContain("Not recorded");
     expect(document.querySelector("[data-change-detail=\"205\"] [data-change-reason=restricted]")).toBeNull();
 
     // Model rule detail has its target, new field labels, no individual undo, and points to model settings.
@@ -1004,8 +1015,8 @@ describe("ChangeHistoryFace screen behavior", () => {
     await waitFor(() => expect(document.querySelector('[data-change-detail="204"] [data-change-applies-to]')).toBeTruthy());
     const modelDetail = document.querySelector('[data-change-detail="204"]')!;
     expect(modelDetail.textContent).toContain("Prefer Japanese review");
-    expect(modelDetail.querySelector("[data-change-applies-to]")?.textContent).toContain("Project Alpha");
-    expect(modelDetail.querySelector("[data-change-applies-to]")?.textContent).toContain("W4");
+    // The work row is named, not shown as its internal ID.
+    expect(modelDetail.querySelector("[data-change-applies-to]")?.textContent).toBe("Project Alpha › Release review");
     expect(modelDetail.querySelector('[data-change-diff-row="modelOrder"]')?.textContent).toContain("AI priority order");
     expect(modelDetail.querySelector('[data-change-restore-undo="204"]')).toBeNull();
     fireEvent.click(modelDetail.querySelector('[data-change-open-target="204"]')!);

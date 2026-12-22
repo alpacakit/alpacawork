@@ -8,9 +8,7 @@ import { toolbarField } from "@/components/ui/input";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { NativeSelect } from "@/components/ui/native-select";
-import { ProjectTile } from "@/components/ui/project-tile";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { Tag } from "@/components/ui/tag";
 import { useTypingPause } from "@/components/ui/typing-pause";
 import { useProjects } from "@/data/queries";
 import { useCachedAutomationList } from "@/features/automations/home-data";
@@ -19,13 +17,15 @@ import { useOpenTaskCore } from "@/features/inbox/side-shared";
 import { PresentedItemTab, usePresentedTab, useTabPresentation } from "@/features/inbox/TaskTabs";
 import type { InboxTab } from "@/features/inbox/tab-kinds";
 import { activatePhoneTab, closePhoneTab, usePhoneTabs, usePhoneTabReading } from "@/features/inbox/phone-tabs";
+import { DayWords } from "@/features/reader/DayHead";
 import { ViewerReadingScope } from "@/features/reader/viewer/reading";
 import { cn } from "@/lib/utils";
+import { useNow } from "@/state/clock";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { ChangeHistoryDetailPane } from "./ChangeHistoryDetailPane";
 import { ChangeHistoryRowDetail } from "./ChangeHistoryRowDetail";
-import { useChangeHistoryList } from "./data";
-import { actionLabel, formatDayHeading, formatEntryClock, historyEntryTitle, kindIcon, kindLabel } from "./format";
+import { useChangeHistoryList, useProjectNames } from "./data";
+import { formatDayHeading, historyEntryTitle, kindLabel } from "./format";
 import {
   chunkTodayEntries,
   groupEntriesByDay,
@@ -46,20 +46,20 @@ import {
 } from "./place";
 import { RestoreDrawer } from "./RestoreDrawer";
 import { historyLinkFromView, historyLinkView } from "./tabs";
+import { EntryTimelineRow, TimelineRow } from "./TimelineRow";
+
+/** The two filters share one width; on a phone they split their line. */
+const FILTER_SELECT = "w-40 min-w-0 text-sm narrow:h-10 narrow:w-auto narrow:flex-1 narrow:basis-0";
+/** Every day's heading line, on the rows' inset. */
+const DAY_HEAD_LINE = "flex min-h-8 items-center gap-1.5 px-2 narrow:min-h-11";
 
 export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
   const { t, i18n } = useTranslation("changes");
   const projectId = useViewStore((state) => state.project);
   const projects = useProjects();
-  const projectNames = useMemo(
-    () => new Map(projects.map((project) => [project.id, project.title])),
-    [projects],
-  );
+  const projectNames = useProjectNames();
   const cachedAutomations = useCachedAutomationList().data?.automations;
-  const activeProject = useMemo(
-    () => (projectId ? projects.find((project) => project.id === projectId) ?? null : null),
-    [projects, projectId],
-  );
+  const today = useNow();
 
   // Search input synced with URL (`chQ`) via typing pause so server queries are debounced.
   const [searchDraft, setSearchDraft] = useState(place.q ?? "");
@@ -227,6 +227,19 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
     }
   }, [pendingRelatedSeq, dayGroups, listQuery.hasNextPage, listQuery.isFetchingNextPage]);
 
+  const entryRow = (entry: HistoryEntry, quiet = false) => (
+    <ChangeHistoryRow
+      key={entry.seq}
+      entry={entry}
+      quiet={quiet}
+      expanded={expandedSeq === entry.seq}
+      onToggle={() => toggleRow(entry.seq)}
+      allEntries={entries}
+      onSelectEntry={selectRelatedEntry}
+      onRequestRestore={(request, anchor) => setRestoreState({ request, anchor })}
+    />
+  );
+
   const clearAllFilters = () => {
     typing.cancel();
     setSearchDraft("");
@@ -254,56 +267,34 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
       aria-label={t("title")}
       className="flex min-h-0 flex-1 flex-col bg-bg text-ink"
     >
-      <div className="flex min-h-0 flex-1 flex-col">
-          {/* Scope & filters */}
-          <div className="flex-none border-b border-rule px-5 py-3 narrow:px-3 narrow:py-2.5">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <div
-                data-change-scope
-                className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted"
+      {/* Filters. The bar and the list share one centred column and scrollbar gutter, so their edges line up. */}
+      <div className="flex-none overflow-hidden border-b border-rule px-5 py-3 [scrollbar-gutter:stable] narrow:px-3 narrow:py-2.5">
+        <div className="mx-auto flex max-w-4xl flex-col gap-2">
+          {/* Active item scope banner when navigated from Check / Automation / Project Policy */}
+          {place.target && scopedTargetLabel && (
+            <div
+              data-change-target-scope
+              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-well px-3 py-1.5 text-xs"
+            >
+              <span className="min-w-0 [overflow-wrap:anywhere] text-ink">
+                {t("filters.scopedTarget", { target: scopedTargetLabel })}
+              </span>
+              <Button
+                type="button"
+                variant="ref"
+                data-change-clear-target
+                onClick={() => updateChangeHistory({ target: undefined, kind: undefined })}
               >
-                {activeProject && (
-                  <ProjectTile name={activeProject.title} color={activeProject.color} size={16} />
-                )}
-                <span className="truncate">
-                  {activeProject ? activeProject.title : t("scope.allProjects")}
-                </span>
-              </div>
-              {hasNonTargetFilters && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  data-change-clear-filters
-                  onClick={clearAllFilters}
-                >
-                  {t("filters.clear")}
-                </Button>
-              )}
+                {t("filters.showAllItems")}
+              </Button>
             </div>
+          )}
 
-            {/* Active item scope banner when navigated from Check / Automation / Project Policy */}
-            {place.target && scopedTargetLabel && (
-              <div
-                data-change-target-scope
-                className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-well px-3 py-1.5 text-xs"
-              >
-                <span className="min-w-0 [overflow-wrap:anywhere] text-ink">
-                  {t("filters.scopedTarget", { target: scopedTargetLabel })}
-                </span>
-                <Button
-                  type="button"
-                  variant="ref"
-                  data-change-clear-target
-                  onClick={() => updateChangeHistory({ target: undefined, kind: undefined })}
-                >
-                  {t("filters.showAllItems")}
-                </Button>
-              </div>
-            )}
-
-            {/* Filter controls: search + kind + day (responsive at 375 / 768 / 1280) */}
-            <div className="flex flex-wrap items-center gap-2">
-              <label className={cn(toolbarField, "flex min-w-44 flex-1 items-center gap-2 px-2.5 text-muted narrow:h-10 narrow:min-w-full")}>
+          {/* One line on a computer, and the search and "Clear" share a box: "Clear" comes and goes by narrowing the
+              search alone, so the selects and the list stay where they are. */}
+          <div className="flex items-center gap-2 narrow:flex-wrap">
+            <div className="flex min-w-52 flex-1 gap-2 narrow:basis-full">
+              <label className={cn(toolbarField, "flex min-w-0 flex-1 items-center gap-2 px-2 text-muted narrow:h-10")}>
                 <Icon name="search" className="size-4 flex-none" />
                 <input
                   type="search"
@@ -322,7 +313,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                   }}
                   placeholder={t("filters.searchPlaceholder")}
                   aria-label={t("filters.searchLabel")}
-                  className="min-w-0 flex-1 border-0 bg-transparent text-sm text-ink outline-none"
+                  className="min-w-0 flex-1 border-0 bg-transparent text-sm text-ink outline-none [&::-webkit-search-cancel-button]:appearance-none"
                 />
                 {searchDraft && (
                   <button
@@ -340,196 +331,127 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                 )}
               </label>
 
-              <div className="flex flex-none flex-wrap items-center gap-2 narrow:w-full">
-                <NativeSelect
-                  data-change-kind-filter
-                  aria-label={t("filters.kindLabel")}
-                  value={place.kind ?? ""}
-                  onChange={(event) =>
-                    updateChangeHistory({
-                      kind: (event.target.value || undefined) as ChangeHistoryKind | undefined,
-                    })
-                  }
-                  className={cn(toolbarField, "min-w-36 narrow:h-10 narrow:min-w-0 narrow:flex-1")}
+              {hasNonTargetFilters && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  data-change-clear-filters
+                  aria-label={t("filters.clear")}
+                  onClick={clearAllFilters}
+                  className="flex-none"
                 >
-                  <option value="">{t("filters.kindAll")}</option>
-                  {CHANGE_HISTORY_KINDS.map((kind) => (
-                    <option key={kind} value={kind}>
-                      {kindLabel(t, kind)}
-                    </option>
-                  ))}
-                </NativeSelect>
-
-                <NativeSelect
-                  data-change-day-filter
-                  aria-label={t("filters.dayLabel")}
-                  value={place.day ?? ""}
-                  onChange={(event) =>
-                    updateChangeHistory({ day: event.target.value || undefined })
-                  }
-                  className={cn(toolbarField, "min-w-36 narrow:h-10 narrow:min-w-0 narrow:flex-1")}
-                >
-                  <option value="">{t("filters.dayAll")}</option>
-                  {CHANGE_HISTORY_DAY_PRESETS.map((preset) => (
-                    <option key={preset} value={preset}>
-                      {t(`filters.dayPreset.${preset}`)}
-                    </option>
-                  ))}
-                  {specificDayOptions.map((option) => (
-                    <option key={option.key} value={option.key}>
-                      {option.label}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </div>
+                  {t("filters.clearShort")}
+                </Button>
+              )}
             </div>
+
+            <NativeSelect
+              data-change-kind-filter
+              aria-label={t("filters.kindLabel")}
+              value={place.kind ?? ""}
+              onChange={(event) =>
+                updateChangeHistory({
+                  kind: (event.target.value || undefined) as ChangeHistoryKind | undefined,
+                })
+              }
+              className={cn(toolbarField, FILTER_SELECT)}
+            >
+              <option value="">{t("filters.kindAll")}</option>
+              {CHANGE_HISTORY_KINDS.map((kind) => (
+                <option key={kind} value={kind}>
+                  {kindLabel(t, kind)}
+                </option>
+              ))}
+            </NativeSelect>
+
+            <NativeSelect
+              data-change-day-filter
+              aria-label={t("filters.dayLabel")}
+              value={place.day ?? ""}
+              onChange={(event) =>
+                updateChangeHistory({ day: event.target.value || undefined })
+              }
+              className={cn(toolbarField, FILTER_SELECT)}
+            >
+              <option value="">{t("filters.dayAll")}</option>
+              {CHANGE_HISTORY_DAY_PRESETS.map((preset) => (
+                <option key={preset} value={preset}>
+                  {t(`filters.dayPreset.${preset}`)}
+                </option>
+              ))}
+              {specificDayOptions.map((option) => (
+                <option key={option.key} value={option.key}>
+                  {option.label}
+                </option>
+              ))}
+            </NativeSelect>
           </div>
+        </div>
+      </div>
 
-          {/* Scrollable timeline list */}
-          <div
-            ref={scrollRef}
-            data-change-timeline-scroll
-            data-list-scroll
-            className="min-h-0 flex-1 overflow-y-auto px-5 py-3 pb-10 narrow:scroll-pb-(--list-foot) narrow:px-3 narrow:pb-(--list-foot)"
-          >
-            {listQuery.isError ? (
-              <ReadFailure
-                what={t("list.failed")}
-                error={listQuery.error}
-                retry={() => void listQuery.refetch()}
-              />
-            ) : listQuery.isPending ? (
-              <RegionSkeleton shape="rows" />
-            ) : dayGroups.length === 0 ? (
-              <div className="py-10">
-                <Message
-                  tone="empty"
-                  title={isFiltered ? t("empty.filteredTitle") : t("empty.title")}
-                  description={isFiltered ? t("empty.filteredBody") : t("empty.body")}
-                  action={
-                    isFiltered
-                      ? { label: t("filters.clear"), run: clearAllFilters }
-                      : undefined
-                  }
-                />
-              </div>
-            ) : (
-              <div className="mx-auto max-w-4xl space-y-4">
-                {dayGroups.map((group) => {
-                  const dayOpen = isDayOpen(group);
-                  const truncated = isDayBoundaryTruncated(
-                    dayGroups,
-                    group.dayKey,
-                    Boolean(listQuery.hasNextPage),
-                  );
-                  const headingText = formatDayHeading(
-                    group.dayKey,
-                    group.sampleAt,
-                    i18n.language,
-                    t,
-                  );
+      {/* Scrollable timeline list */}
+      <div
+        ref={scrollRef}
+        data-change-timeline-scroll
+        data-list-scroll
+        className="min-h-0 flex-1 overflow-y-auto px-5 py-2 pb-10 [scrollbar-gutter:stable] narrow:scroll-pb-(--list-foot) narrow:px-3 narrow:pb-(--list-foot)"
+      >
+        {listQuery.isError ? (
+          <ReadFailure
+            what={t("list.failed")}
+            error={listQuery.error}
+            retry={() => void listQuery.refetch()}
+          />
+        ) : listQuery.isPending ? (
+          <RegionSkeleton shape="rows" />
+        ) : dayGroups.length === 0 ? (
+          <div className="py-10">
+            <Message
+              tone="empty"
+              title={isFiltered ? t("empty.filteredTitle") : t("empty.title")}
+              description={isFiltered ? t("empty.filteredBody") : t("empty.body")}
+              action={
+                isFiltered
+                  ? { label: t("filters.clear"), run: clearAllFilters }
+                  : undefined
+              }
+            />
+          </div>
+        ) : (
+          <div className="mx-auto max-w-4xl space-y-4">
+            {dayGroups.map((group) => {
+              const dayOpen = isDayOpen(group);
+              const truncated = isDayBoundaryTruncated(
+                dayGroups,
+                group.dayKey,
+                Boolean(listQuery.hasNextPage),
+              );
+              const headingText = formatDayHeading(
+                group.dayKey,
+                group.sampleAt,
+                i18n.language,
+                t,
+              );
+              const words = (
+                <DayWords at={group.sampleAt} today={today}>
+                  <span className="text-muted">
+                    {truncated
+                      ? t("day.countMore", { count: group.entries.length })
+                      : t("day.count", { count: group.entries.length })}
+                  </span>
+                </DayWords>
+              );
+              // A past day shows six rows at a time and can be folded; today shows everything loaded.
+              const slice = group.isToday
+                ? null
+                : paginateDayEntries(group.entries, dayPages[group.dayKey] ?? 0, PAST_DAY_PAGE_SIZE);
 
-                  if (group.isToday) {
-                    const chunks = chunkTodayEntries(group.entries, foldMinor);
-                    return (
-                      <section
-                        key={group.dayKey}
-                        data-change-day={group.dayKey}
-                        aria-label={headingText}
-                        className="space-y-1.5"
-                      >
-                        <div className="flex items-center justify-between gap-2 px-1">
-                          <h3 className="m-0 text-xs font-semibold text-muted">{headingText}</h3>
-                          <span className="text-xs text-soft tabular-nums">
-                            {t("day.count", { count: group.entries.length })}
-                          </span>
-                        </div>
-                        <div className="row-frame row-stack overflow-hidden border-line bg-bg divide-y divide-rule [--row-frame-border:1px] [--row-frame-radius:var(--radius-md)]">
-                          {chunks.map((chunk) => {
-                            if (chunk.kind === "entry") {
-                              return (
-                                <TimelineRow
-                                  key={chunk.entry.seq}
-                                  entry={chunk.entry}
-                                  expanded={expandedSeq === chunk.entry.seq}
-                                  onToggle={() => toggleRow(chunk.entry.seq)}
-                                  allEntries={entries}
-                                  onSelectEntry={selectRelatedEntry}
-                                  onRequestRestore={(request, anchor) =>
-                                    setRestoreState({ request, anchor })
-                                  }
-                                />
-                              );
-                            }
-                            const containsExpanded = chunk.entries.some(
-                              (entry) => entry.seq === expandedSeq,
-                            );
-                            const minorExpanded =
-                              containsExpanded || Boolean(openMinorChunks[chunk.id]);
-                            return (
-                              <div key={chunk.id} data-change-minor-group={chunk.id} className="row-stack bg-well/55">
-                                <button
-                                  type="button"
-                                  data-change-disclosure
-                                  data-change-minor-toggle={chunk.id}
-                                  aria-expanded={minorExpanded}
-                                  onClick={() => {
-                                    captureAnchor(`[data-change-minor-toggle="${chunk.id}"]`);
-                                    setOpenMinorChunks((prev) => ({
-                                      ...prev,
-                                      [chunk.id]: !minorExpanded,
-                                    }));
-                                  }}
-                                  className="frame-row flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-1.5 text-left text-xs text-muted hover:bg-row-hover active:bg-press narrow:min-h-10 narrow:px-3"
-                                >
-                                  <span className="flex min-w-0 items-center gap-2">
-                                    <span className="inline-flex flex-none items-center rounded-sm border border-line/80 bg-bg px-1.5 py-0.5 text-xs font-medium text-muted">
-                                      {t("minor.summary", { count: chunk.entries.length })}
-                                    </span>
-                                    <span className="min-w-0 truncate text-soft">
-                                      {historyEntryTitle(chunk.entries[0]!, t, projectNames)}
-                                    </span>
-                                  </span>
-                                  <DisclosureChevron open={minorExpanded} />
-                                </button>
-                                {minorExpanded && (
-                                  <div className="row-stack divide-y divide-rule border-t border-rule bg-bg">
-                                    {chunk.entries.map((minorEntry) => (
-                                      <TimelineRow
-                                        key={minorEntry.seq}
-                                        entry={minorEntry}
-                                        expanded={expandedSeq === minorEntry.seq}
-                                        onToggle={() => toggleRow(minorEntry.seq)}
-                                        allEntries={entries}
-                                        onSelectEntry={selectRelatedEntry}
-                                        onRequestRestore={(request, anchor) =>
-                                          setRestoreState({ request, anchor })
-                                        }
-                                      />
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </section>
-                    );
-                  }
-
-                  // Past day: collapsed by default when unfiltered; 6-item pagination when > 6 items.
-                  const pageIndex = dayPages[group.dayKey] ?? 0;
-                  const slice = paginateDayEntries(group.entries, pageIndex, PAST_DAY_PAGE_SIZE);
-                  const needsPager =
-                    group.entries.length > PAST_DAY_PAGE_SIZE || truncated;
-
-                  return (
-                    <section
-                      key={group.dayKey}
-                      data-change-day={group.dayKey}
-                      aria-label={headingText}
-                      className="row-frame row-stack overflow-hidden border-line bg-bg [--row-frame-border:1px] [--row-frame-radius:var(--radius-md)]"
-                    >
+              return (
+                <section key={group.dayKey} data-change-day={group.dayKey} aria-label={headingText}>
+                  <h3 data-change-day-head className="m-0 border-b border-rule text-xs font-normal tabular-nums">
+                    {group.isToday ? (
+                      <span className={DAY_HEAD_LINE}>{words}</span>
+                    ) : (
                       <button
                         type="button"
                         data-change-disclosure
@@ -539,127 +461,136 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                           captureAnchor(`[data-change-day-toggle="${group.dayKey}"]`);
                           setOpenDays((prev) => ({ ...prev, [group.dayKey]: !dayOpen }));
                         }}
-                        className="frame-row block w-full cursor-pointer bg-well/50 px-3.5 text-left hover:bg-row-hover active:bg-press narrow:px-3"
+                        className="focus-inset block w-full cursor-pointer text-left hover:bg-row-hover active:bg-press"
                       >
-                        <span className="flex min-h-10 items-center justify-between gap-2 narrow:min-h-11">
-                          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                            <span className="text-xs font-semibold text-ink">{headingText}</span>
-                            <span className="text-xs text-muted tabular-nums">
-                              {truncated
-                                ? t("day.countMore", { count: group.entries.length })
-                                : t("day.count", { count: group.entries.length })}
-                            </span>
-                          </span>
-                          <DisclosureChevron open={dayOpen} />
+                        <span className={DAY_HEAD_LINE}>
+                          {words}
+                          <span className="ms-auto flex"><DisclosureChevron open={dayOpen} /></span>
                         </span>
                         {!dayOpen && group.entries[0] && (
-                          <span className="block truncate pb-2.5 text-xs text-soft">
+                          <span className="block truncate px-2 pb-2 text-soft">
                             {historyEntryTitle(group.entries[0], t, projectNames)}
                           </span>
                         )}
                       </button>
+                    )}
+                  </h3>
 
-                      {dayOpen && (
-                        <div className="row-stack border-t border-rule">
-                          <div className="row-stack divide-y divide-rule">
-                            {slice.items.map((entry) => (
-                              <TimelineRow
-                                key={entry.seq}
-                                entry={entry}
-                                expanded={expandedSeq === entry.seq}
-                                onToggle={() => toggleRow(entry.seq)}
-                                allEntries={entries}
-                                onSelectEntry={selectRelatedEntry}
-                                onRequestRestore={(request, anchor) =>
-                                  setRestoreState({ request, anchor })
-                                }
-                              />
-                            ))}
-                          </div>
-
-                          {needsPager && (
-                            <div
-                              data-change-day-pager={group.dayKey}
-                              className="flex flex-wrap items-center justify-between gap-2 border-t border-rule bg-well/40 px-3.5 py-2 text-xs text-muted narrow:px-3"
-                            >
-                              <span className="tabular-nums">
-                                {truncated
-                                  ? t("pager.rangeMore", {
-                                      start: slice.startIndex + 1,
-                                      end: slice.endIndex,
-                                      total: group.entries.length,
-                                    })
-                                  : t("pager.range", {
-                                      start: slice.startIndex + 1,
-                                      end: slice.endIndex,
-                                      total: group.entries.length,
-                                    })}
-                              </span>
-                              <div className="flex items-center gap-1.5">
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  data-change-day-newer={group.dayKey}
-                                  disabled={!slice.hasNewer}
-                                  onClick={() => {
-                                    captureAnchor(`[data-change-day-pager="${group.dayKey}"]`);
-                                    setDayPages((prev) => ({
-                                      ...prev,
-                                      [group.dayKey]: Math.max(0, slice.page - 1),
-                                    }));
-                                  }}
-                                >
-                                  {t("pager.newer", { count: PAST_DAY_PAGE_SIZE })}
-                                </Button>
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  data-change-day-older={group.dayKey}
-                                  disabled={!slice.hasOlder && !truncated}
-                                  onClick={() => {
-                                    captureAnchor(`[data-change-day-pager="${group.dayKey}"]`);
-                                    if (slice.hasOlder) {
-                                      setDayPages((prev) => ({
-                                        ...prev,
-                                        [group.dayKey]: slice.page + 1,
-                                      }));
-                                    } else if (truncated && !listQuery.isFetchingNextPage) {
-                                      void listQuery.fetchNextPage();
-                                    }
-                                  }}
-                                >
-                                  {listQuery.isFetchingNextPage && truncated && !slice.hasOlder
-                                    ? t("list.loadingMore")
-                                    : t("pager.older", { count: PAST_DAY_PAGE_SIZE })}
-                                </Button>
+                  {!slice ? (
+                    <div className="divide-y divide-rule">
+                      {chunkTodayEntries(group.entries, foldMinor).map((chunk) => {
+                        if (chunk.kind === "entry") return entryRow(chunk.entry);
+                        const minorExpanded =
+                          chunk.entries.some((entry) => entry.seq === expandedSeq) ||
+                          Boolean(openMinorChunks[chunk.id]);
+                        return (
+                          <div key={chunk.id} data-change-minor-group={chunk.id}>
+                            <TimelineRow
+                              data-change-disclosure
+                              data-change-minor-toggle={chunk.id}
+                              icon={null}
+                              title={t("minor.summary", { count: chunk.entries.length })}
+                              aside={minorExpanded ? undefined : historyEntryTitle(chunk.entries[0]!, t, projectNames)}
+                              quiet
+                              oneLine
+                              open={minorExpanded}
+                              onClick={() => {
+                                captureAnchor(`[data-change-minor-toggle="${chunk.id}"]`);
+                                setOpenMinorChunks((prev) => ({ ...prev, [chunk.id]: !minorExpanded }));
+                              }}
+                            />
+                            {minorExpanded && (
+                              <div className="divide-y divide-rule border-t border-rule">
+                                {chunk.entries.map((entry) => entryRow(entry, true))}
                               </div>
-                            </div>
-                          )}
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : dayOpen && (
+                    <>
+                      <div className="divide-y divide-rule">{slice.items.map((entry) => entryRow(entry))}</div>
+
+                      {(group.entries.length > PAST_DAY_PAGE_SIZE || truncated) && (
+                        <div
+                          data-change-day-pager={group.dayKey}
+                          className="flex items-center justify-end gap-1 border-t border-rule py-1 ps-2 text-xs text-muted"
+                        >
+                          <span className="tabular-nums">
+                            {listQuery.isFetchingNextPage && truncated && !slice.hasOlder
+                              ? t("list.loadingMore")
+                              : t(truncated ? "pager.rangeMore" : "pager.range", {
+                                  start: slice.startIndex + 1,
+                                  end: slice.endIndex,
+                                  total: group.entries.length,
+                                })}
+                          </span>
+                          <Button
+                            type="button"
+                            variant="quiet"
+                            size="bar"
+                            data-change-day-newer={group.dayKey}
+                            aria-label={t("pager.newer", { count: PAST_DAY_PAGE_SIZE })}
+                            disabled={!slice.hasNewer}
+                            onClick={() => {
+                              captureAnchor(`[data-change-day-pager="${group.dayKey}"]`);
+                              setDayPages((prev) => ({
+                                ...prev,
+                                [group.dayKey]: Math.max(0, slice.page - 1),
+                              }));
+                            }}
+                          >
+                            <Icon name="left" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="quiet"
+                            size="bar"
+                            data-change-day-older={group.dayKey}
+                            aria-label={t("pager.older", { count: PAST_DAY_PAGE_SIZE })}
+                            disabled={!slice.hasOlder && !truncated}
+                            onClick={() => {
+                              captureAnchor(`[data-change-day-pager="${group.dayKey}"]`);
+                              if (slice.hasOlder) {
+                                setDayPages((prev) => ({
+                                  ...prev,
+                                  [group.dayKey]: slice.page + 1,
+                                }));
+                              } else if (truncated && !listQuery.isFetchingNextPage) {
+                                void listQuery.fetchNextPage();
+                              }
+                            }}
+                          >
+                            <Icon name="right" />
+                          </Button>
                         </div>
                       )}
-                    </section>
-                  );
-                })}
+                    </>
+                  )}
+                </section>
+              );
+            })}
 
-                {/* Server page boundary footer so older days or search results never stop silently */}
-                {listQuery.hasNextPage && (
-                  <div className="flex justify-center pt-1">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      data-change-load-more
-                      disabled={listQuery.isFetchingNextPage}
-                      className="narrow:min-h-10"
-                      onClick={() => void listQuery.fetchNextPage()}
-                    >
-                      {listQuery.isFetchingNextPage ? t("list.loadingMore") : t("list.loadMore")}
-                    </Button>
-                  </div>
-                )}
+            {/* Server page boundary footer so older days or search results never stop silently */}
+            {listQuery.hasNextPage && (
+              <div className="flex justify-center pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  data-change-load-more
+                  disabled={listQuery.isFetchingNextPage}
+                  className="narrow:min-h-10"
+                  onClick={() => void listQuery.fetchNextPage()}
+                >
+                  {listQuery.isFetchingNextPage ? t("list.loadingMore") : t("list.loadMore")}
+                </Button>
               </div>
             )}
           </div>
-        </div>
+        )}
+      </div>
+
       <ChangeHistoryPhoneTabs view={place.view} />
 
       {/* Restore range confirmation drawer */}
@@ -675,8 +606,9 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
   );
 }
 
-function TimelineRow({
+function ChangeHistoryRow({
   entry,
+  quiet,
   expanded,
   onToggle,
   allEntries,
@@ -684,49 +616,29 @@ function TimelineRow({
   onRequestRestore,
 }: {
   entry: HistoryEntry;
+  /** Listed inside the open fold of small changes. */
+  quiet: boolean;
   expanded: boolean;
   onToggle: () => void;
   allEntries: readonly HistoryEntry[];
   onSelectEntry: (seq: number) => void;
   onRequestRestore: (request: HistoryRestoreInput, anchor: HistoryEntry) => void;
 }) {
-  const { t, i18n } = useTranslation("changes");
-  const projects = useProjects();
-  const projectNames = useMemo(
-    () => new Map(projects.map((project) => [project.id, project.title])),
-    [projects],
-  );
   const related = useMemo(
     () => (expanded ? relatedTaskEntries(allEntries, entry) : []),
     [expanded, allEntries, entry],
   );
 
   return (
-    <div data-change-row={entry.seq} data-change-kind={entry.target.kind} className="row-stack">
-      <button
-        type="button"
+    <div data-change-row={entry.seq} data-change-kind={entry.target.kind}>
+      <EntryTimelineRow
+        entry={entry}
+        quiet={quiet}
         data-change-disclosure
         data-change-row-toggle={entry.seq}
-        aria-expanded={expanded}
+        open={expanded}
         onClick={onToggle}
-        className={cn(
-          "frame-row grid w-full cursor-pointer grid-cols-[3rem_auto_minmax(0,1fr)_auto_auto] items-center gap-3 px-3.5 py-2.5 text-left transition-colors active:bg-press narrow:min-h-11 narrow:grid-cols-[3rem_auto_minmax(0,1fr)_auto] narrow:gap-x-2 narrow:gap-y-1 narrow:px-3",
-          expanded ? "bg-row-picked" : "hover:bg-row-hover",
-        )}
-      >
-        <span className="font-mono text-xs text-soft tabular-nums">
-          {formatEntryClock(entry.at, i18n.language)}
-        </span>
-        <span className="inline-flex items-center gap-1 rounded-sm border border-line bg-well px-1.5 py-0.5 text-xs text-muted">
-          <Icon name={kindIcon(entry.target.kind)} className="size-3.5 flex-none" />
-          <span>{kindLabel(t, entry.target.kind)}</span>
-        </span>
-        <span className="min-w-0 truncate text-sm font-medium text-ink narrow:col-span-full narrow:row-start-2 narrow:whitespace-normal narrow:[overflow-wrap:anywhere]">
-          {historyEntryTitle(entry, t, projectNames)}
-        </span>
-        <Tag className="justify-self-start whitespace-normal">{actionLabel(t, entry.action)}</Tag>
-        <DisclosureChevron open={expanded} />
-      </button>
+      />
 
       {expanded && (
         <ChangeHistoryRowDetail
@@ -739,7 +651,6 @@ function TimelineRow({
     </div>
   );
 }
-
 
 function ChangeHistoryPhoneTabs({ view }: { view?: string }) {
   const narrow = useNarrow();

@@ -1,4 +1,3 @@
-import { isFinished } from "@alpacawork/contract/branch";
 import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { DisclosureBody } from "@/components/ui/disclosure";
@@ -425,7 +424,7 @@ function DayLine({ day, count }: { day: Day<Listed>; count?: number }) {
 /**
  * Unified two-line editorial task row across desktop and phone:
  * - Zero leading status icon and zero section indentation: title and line-2 metadata align flush with headings.
- * - An unread row's title is bold until it is read, so nothing is added to the row; pending arc sits beside the time.
+ * - An unread row's title is bold in the full ink until it is read, so nothing is added to the row; pending arc sits beside the time.
  * - Line 1: readable full-width task title + right-aligned time.
  * - Line 2: aligned micro-grid tracks for status word, quiet ID, project swatch + name, and right-aligned live telemetry.
  */
@@ -456,7 +455,6 @@ const InboxTaskRow = memo(function InboxTaskRow({
     ? (taskLook(task).tone === "error" ? "error" : "turn")
     : null;
   const isStoppedDone = section === "done" && task.state === "stopped";
-  const quietTitle = isFinished(task.state) || task.state === "held";
 
   return (
     <li
@@ -487,7 +485,7 @@ const InboxTaskRow = memo(function InboxTaskRow({
             className="min-w-0 flex-1 cursor-pointer truncate text-left after:absolute after:inset-0 after:content-['']"
           >
             <SentWord task={task} />
-            <span data-inbox-row-title data-unread={unread || undefined} data-quiet-title={quietTitle || undefined} dir="auto">
+            <span data-inbox-row-title data-unread={unread || undefined} dir="auto">
               {task.title}
             </span>
           </button>
