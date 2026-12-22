@@ -167,6 +167,20 @@ test('deleting a folded parent reveals its removed children and hands focus to u
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit model order for “Build”' }));
 });
 
+test('clearing an unsaved project order hands focus back to its row', async () => {
+  mockModelsApi({ child: true, onSet: () => answer({ rows: [], hidden: [], changeId: 'unused' }) });
+  await act(async () => { await activateLocale('en'); });
+  await openModelsTab();
+  fireEvent.change(screen.getByRole('combobox', { name: 'Settings scope' }), { target: { value: PROJECT_TASK } });
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit row “Details”' })).toBeNull());
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit model order for “Details”' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Set custom order' }));
+  const clear = screen.getByRole('button', { name: 'Clear settings for “Details”' });
+  clear.focus();
+  fireEvent.click(clear);
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit model order for “Details”' }));
+});
+
 test('a restoration conflict directs the user to the editable row with the same name', async () => {
   const onSet = vi.fn(() => answer({ rows: [], hidden: [], changeId: 'unused' }));
   mockModelsApi({ deleted: true, onSet });

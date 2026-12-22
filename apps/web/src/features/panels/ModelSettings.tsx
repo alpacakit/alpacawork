@@ -125,31 +125,31 @@ function ModelRow({ title, description, order, toggle, tag, status, edit, remova
   children?: ReactNode;
 }) {
   const removed = removal?.active;
-  const label = <>
-    <span className={cn("flex flex-wrap items-center gap-x-1.5", standalone ? SETTING_HEADING : 'text-base font-medium')}>
-      <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
-        <span className={cn('min-w-0 wrap-anywhere', removed && 'text-muted line-through')}>{title}</span>
-        {edit && <Icon name="edit" className={cn('size-3.5 flex-none text-soft', removed && 'invisible')} />}
-      </span>
-      {tag && <Tag className="max-w-full whitespace-normal">{tag}</Tag>}
-    </span>
-    {description && <span className={cn('block text-sm font-normal text-pretty text-muted [word-break:auto-phrase]', removed && 'line-through')}>{description}</span>}
-    {status && <span className={cn('block text-xs font-normal text-muted', removed && 'invisible')}>{status}</span>}
+  const name = <>
+    <span className={cn('min-w-0 wrap-anywhere', removed && 'text-muted line-through')}>{title}</span>
+    {edit && <Icon name="edit" className={cn('size-3.5 flex-none text-soft', removed && 'invisible')} />}
   </>;
   return (
     <section className="min-w-0">
-      <div className={cn('-mx-2 grid min-w-0 items-start rounded-sm py-1 @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)]', removed && 'bg-hover')}>
-        <div className="flex min-w-0 items-start">
-          <h3 tabIndex={-1} className={cn('min-w-0', !toggle && 'flex-1')} aria-label={tag ? undefined : title}>
-            {edit
-              ? <button type="button" disabled={removed} className={cn(HANGING_PRESS, 'font-normal')}
-                  aria-label={edit.label} aria-expanded={edit.open} onClick={edit.toggle}>{label}</button>
-              : <span className="block p-2">{label}</span>}
-          </h3>
-          {toggle}
+      <div className={cn('-mx-2 grid min-w-0 items-start rounded-sm @max-sm/model-table:pb-1 @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)] @sm/model-table:py-1', removed && 'bg-hover')}>
+        {/* The edit button's press fills this block, so the description opens the row too while the fold stays beside the name. */}
+        <div className={cn('relative min-w-0 rounded-sm px-2 py-2 narrow:min-h-11 @max-sm/model-table:pt-2.5 @max-sm/model-table:pb-1', edit && !removed && 'has-[[data-row-edit]:hover]:bg-hover')}>
+          <div className={cn('flex min-w-0 items-start gap-x-1.5', standalone ? SETTING_HEADING : 'text-base font-medium')}>
+            <h3 tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-1.5 [font:inherit]" aria-label={tag ? undefined : title}>
+              {edit
+                ? <button type="button" data-row-edit disabled={removed}
+                    className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-start after:absolute after:inset-0 enabled:cursor-pointer"
+                    aria-label={edit.label} aria-expanded={edit.open} onClick={edit.toggle}>{name}</button>
+                : <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">{name}</span>}
+              {tag && <Tag className="max-w-full whitespace-normal">{tag}</Tag>}
+            </h3>
+            {toggle && <div className="relative flex h-lh flex-none items-center">{toggle}</div>}
+          </div>
+          {description && <p className={cn('text-sm text-pretty text-muted [word-break:auto-phrase]', removed && 'line-through')}>{description}</p>}
+          {status && <p className={cn('text-xs text-muted', removed && 'invisible')}>{status}</p>}
         </div>
         {/* Both states size the same grid track, including any wrapped notice. */}
-        <div className="grid min-w-0 @max-sm/model-table:-mt-2">
+        <div className="grid min-w-0">
           <div className={cn('col-start-1 row-start-1 min-w-0', removed && 'invisible')} aria-hidden={removed} inert={removed}>{order}</div>
           {removal && <div className={cn('col-start-1 row-start-1 min-w-0 self-center', !removed && 'invisible')}
             aria-hidden={!removed} inert={!removed}>{removal.note}</div>}
@@ -187,7 +187,7 @@ function ModelOrderButton({ label, open, onClick, preview, inherited, notes, rul
         <span className={cn('flex min-h-[1lh] min-w-0 items-center text-base', inherited ? 'text-muted' : 'font-medium')}>
           {preview ? <AgentLabel agent={preview.agent} label={preview.model} wrap /> : t('models.unavailable')}
         </span>
-        {!!lines.length && <span className="text-sm text-muted wrap-anywhere [text-spacing-trim:trim-start]">
+        {!!lines.length && <span className="text-sm text-muted wrap-anywhere [text-spacing-trim:trim-start] [word-break:auto-phrase]">
           {lines.map(({ text, warning }, index) => (
             <span key={text} className={warning ? 'text-warn' : undefined}>{index > 0 && ' · '}{text}</span>
           ))}
@@ -658,10 +658,9 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     const encoded = modelRuleId(key);
     const removal = stageModelRemoval(key, ruleViews, drafts, reasons);
     applyStage(removal, false);
-    if (removal.applied.has(encoded)) {
-      setRemovals(new Map(removals).set(encoded, removal));
-      setRemovalFocus({ key: encoded, action: 'undo' });
-    }
+    const undoable = removal.applied.has(encoded);
+    if (undoable) setRemovals(new Map(removals).set(encoded, removal));
+    setRemovalFocus({ key: encoded, action: undoable ? 'undo' : 'order' });
   };
   const removeButton = (key: ModelRuleKey, label: string) => {
     const text = t(key.kind === 'row' ? 'models.deleteNamed' : 'models.clearNamed', { name: label });
@@ -759,7 +758,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
             },
           } : undefined}
           toggle={hasChildren && (
-            <button type="button" className="mt-1 grid size-8 flex-none cursor-pointer place-items-center rounded-sm text-muted enabled:hover:bg-hover enabled:hover:text-ink disabled:cursor-default narrow:mt-0 narrow:size-11"
+            <button type="button" className="grid size-8 flex-none cursor-pointer place-items-center rounded-sm text-muted enabled:hover:bg-hover enabled:hover:text-ink disabled:cursor-default narrow:size-11"
               aria-expanded={expanded} aria-controls={`model-children-${work}`}
               aria-label={t(expanded ? 'models.fold' : 'models.unfold', { name: definitionName })}
               onClick={() => {
