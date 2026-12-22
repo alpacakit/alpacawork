@@ -1,6 +1,6 @@
 name: Release
 
-# Publishes the alpacawork npm package.
+# Publishes the alpacawork npm package and the desktop app.
 # - A tag `vX.Y.Z` (or `vX.Y.Z-beta.N`) releases: the tag must equal the root package.json version.
 #   "Tag release" adds the tag and starts this workflow when a merge into main changes the version;
 #   pushing a tag by hand also starts it. Running it by hand on a tag repeats that release: a version
@@ -9,6 +9,8 @@ name: Release
 #   a version with `-` goes to `beta`, or to `latest` while `latest` is itself a prerelease
 #   (no plain version yet), so installs and the in-app update reach the newest beta.
 #   A GitHub Release uses the version's CHANGELOG.md section and a folded list of pull requests.
+#   The desktop packages are built before anything is published, and are attached to the GitHub Release
+#   when apps/desktop/package.json has the release's version.
 # - Run this workflow by hand on a branch: publishes `0.0.0-canary.<UTC time>.<sha>` to the
 #   `canary` dist-tag only. No GitHub Release.
 # npm authentication uses Trusted Publishing (OIDC); no npm token is stored.
@@ -31,7 +33,14 @@ env:
   PACKAGE_NAME: alpacawork
 
 jobs:
+  desktop:
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/desktop-build.yml
+
   release:
+    needs: desktop
+    # A canary skips the desktop build and still publishes.
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -136,6 +145,19 @@ jobs:
             ${{ runner.temp }}/tarballs/.npm-stage-*
           if-no-files-found: ignore
 
+      - name: Get the desktop packages
+        if: github.ref_type == 'tag'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: alpacawork-desktop-*
+          path: ${{ runner.temp }}/desktop
+          merge-multiple: true
+
+      # Re-running only this job after the packages expired downloads nothing; run the whole workflow again then.
+      - name: Check that the desktop packages arrived
+        if: github.ref_type == 'tag'
+        run: ls -l "$RUNNER_TEMP"/desktop/*.deb "$RUNNER_TEMP"/desktop/*.zip "$RUNNER_TEMP"/desktop/*.exe "$RUNNER_TEMP"/desktop/latest*.yml
+
       - name: Publish to npm
         if: steps.release.outputs.published != 'true'
         shell: bash
@@ -150,7 +172,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then exit 0; fi
+          # This finds published releases only: an interrupted upload can leave a draft, which nobody sees.
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" >/dev/null 2>&1; then exit 0; fi
           flags=(--verify-tag --title "$GITHUB_REF_NAME")
           if [[ "${{ steps.release.outputs.prerelease }}" == "true" ]]; then flags+=(--prerelease --latest=false); fi
           generated="$RUNNER_TEMP/generated-release-notes.md"
@@ -167,7 +190,15 @@ jobs:
             echo "::warning::No usable CHANGELOG.md section for ${GITHUB_REF_NAME#v} (exit $?); using GitHub's generated notes."
             flags+=(--generate-notes)
           fi
-          gh release create "$GITHUB_REF_NAME" "${flags[@]}"
+          files=()
+          desktop="$(node -p "require('./apps/desktop/package.json').version")"
+          if [[ "$desktop" == "${GITHUB_REF_NAME#v}" ]]; then
+            files=("$RUNNER_TEMP"/desktop/*)
+          else
+            echo "::notice::The desktop app is at $desktop, so this release has no desktop packages."
+          fi
+          # gh uploads the files to a draft and publishes it last, so an installed app never finds a release without them.
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" "${flags[@]}"
 
       - name: Summary
         run: |
