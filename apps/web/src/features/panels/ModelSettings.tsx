@@ -665,7 +665,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   };
   const removeButton = (key: ModelRuleKey, label: string) => {
     const text = t(key.kind === 'row' ? 'models.deleteNamed' : 'models.clearNamed', { name: label });
-    return <Button variant="quiet" type="button" className="justify-self-start narrow:min-h-11"
+    return <Button variant="quiet" type="button" className="max-w-full justify-self-start text-start whitespace-normal narrow:min-h-11"
       onClick={() => stageRemoval(key)}>{text}</Button>;
   };
   const removalNote = (key: ModelRuleKey, definitionDeleted: boolean, canUndo = true) => {
