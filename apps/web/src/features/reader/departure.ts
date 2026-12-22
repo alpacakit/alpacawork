@@ -53,7 +53,8 @@ export function flyAway(answer: Answer, stamp: string, letGo?: Release): Flight 
   // The viewport is read before the copy is placed: reading it afterwards would lay the newly placed copy out.
   const viewWidth = innerWidth, viewHeight = innerHeight;
   const transform = style.transform || "none";
-  const width = card.offsetWidth, height = card.offsetHeight;
+  // As laid out, fractions of a pixel included: a rounded copy would shift what stands in its middle and at its right edge.
+  const width = Number.parseFloat(style.width) || card.offsetWidth, height = Number.parseFloat(style.height) || card.offsetHeight;
   // The phone's sheet is a positioned ancestor. Convert the transformed card to viewport coordinates before
   // placing its decorative copy on the page; offsetTop/Left belong to that ancestor, not to the screen.
   const rect = card.getBoundingClientRect();

@@ -95,9 +95,22 @@ test(`right: a review's swipe writes a direct approval, and the card and state c
   let release!: () => void; const gate = new Promise<void>(resolve => { release = resolve; });
   const sent: Record<string, any>[] = [];
   await page.route(url => url.pathname === decide, async route => { sent.push(route.request().postDataJSON()); await gate; await route.continue(); });
+  // The stamp's height on the page, under the finger and then on the leaving card.
+  await page.evaluate(() => {
+    const tops = (window as unknown as { stampTops: Record<string, number> }).stampTops = {};
+    const top = (name: string, mark: Element | null) => { const box = mark?.getBoundingClientRect(); if (box?.height) Object.assign(tops, { [name]: box.top }); };
+    (function look() {
+      top('finger', document.querySelector('[data-swipe-mark="done"] span'));
+      top('leaving', document.querySelector('[data-flying-card] [data-stamp]'));
+      requestAnimationFrame(look);
+    })();
+  });
   try {
     await pay(page, 'right');
     await expect.poll(() => sent.length).toBe(1);
+    // Letting go does not move it, by a fraction of a pixel either.
+    const tops = await page.evaluate(() => (window as unknown as { stampTops: Record<string, number> }).stampTops);
+    expect(tops.leaving).toBeCloseTo(tops.finger!, 1);
     expect(sent[0]).toMatchObject({ task: ids[0], decision: 'adopted', ...pressed });
     // Local submission advances while the approval is still in transit.
     await expect(shown(page)).toHaveText(ids[1]!);

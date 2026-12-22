@@ -267,13 +267,14 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
 
 /**
  * What letting go would do, as the stamp the card then leaves with, in the same place (useSwipeAnswer sets the side in
- * `data-swipe`, how near the line in `--swipe`, and the middle of what still shows of the card). It fades in with the
+ * `data-swipe`, how near the line in `--swipe`, and the middle of what still shows of the card). Its box keeps the card's borders, unseen, so the stamp stands where the
+ * leaving card's does. It fades in with the
  * finger, its ring closes as the finger nears the line, and its glyph lands there (styles/parts.css).
  */
 function SwipeStamp({ box, stamp, right, left }: { right: StampMark | null; left: StampMark | null; box: string; stamp: RefObject<HTMLDivElement | null> }) {
   return (
     <div ref={stamp} aria-hidden="true" data-swipe-stamp
-      className={cn(box, "group/swipe pointer-events-none border-0 bg-transparent shadow-none [--swipe:0]")}>
+      className={cn(box, "group/swipe pointer-events-none border-transparent bg-transparent shadow-none [--swipe:0]")}>
       {([["right", right], ["left", left]] as const).map(([side, action]) => action && (
         <div key={side} data-swipe-mark={action.kind}
           className={cn(stampPlace, "hidden -translate-x-1/2", side === "right" ? "group-data-[swipe=right]/swipe:block" : "group-data-[swipe=left]/swipe:block")}>
