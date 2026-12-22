@@ -3,6 +3,8 @@ import { isNarrow } from "@/state/view-store";
 
 /** How long a message waits for both its ends to be in sight before it arrives unseen. */
 const PATIENCE = 8000;
+/** How long a new row's words wait for the dot to set off before they come in without it. */
+const TITLE_PATIENCE = 1000;
 
 /** Whether `element` is what is drawn at its middle: laid out, in view and not under a sheet or a header. */
 function inSight(element: Element) {
@@ -36,27 +38,36 @@ const moving = (ends: readonly Element[]) => (document.getAnimations?.() ?? []).
 /**
  * One message on its way to one task. Once both ends are in sight and at rest, a dot runs from the conversation up to the
  * task's place and `arrived` is called with it (with reduced motion, at once). A new row's words (`made`) stay unseen
- * until then. It watches the screen itself; never in sight within its patience, it arrives unseen (null). Nothing of
- * it, a held title included, outlives `cancel`.
+ * until then, unless the dot is slow to set off. It watches the screen itself, at most once a frame; never in sight
+ * within its patience, it arrives unseen (null). Nothing of it, a held title included, outlives `cancel`.
  */
 export function sendSignal(place: () => HTMLElement | null, made: boolean, arrived: (at: HTMLElement | null) => void) {
   let words: Element | null = null, held: Animation | undefined, stop: (() => void) | undefined, over = false;
+  let holding = made && !reducedMotion(), frame = 0;
   const watching = new AbortController(), { signal } = watching;
-  const changes = new MutationObserver(() => check());
-  const unwatch = () => { watching.abort(); changes.disconnect(); clearTimeout(patience); };
+  // Every change on the screen asks for a look; one look a frame measures it.
+  const look = () => { frame ||= requestAnimationFrame(() => { frame = 0; check(); }); };
+  const changes = new MutationObserver(look);
+  const unwatch = () => { watching.abort(); changes.disconnect(); cancelAnimationFrame(frame); clearTimeout(patience); clearTimeout(titleWait); };
   const cancel = () => { over = true; unwatch(); stop?.(); held?.cancel(); };
   const hold = (at: HTMLElement | null) => {
-    const found = made && !reducedMotion() && at?.matches("[data-row]") ? at.querySelector("[data-row-label]") : null;
+    const found = holding && at?.matches("[data-row]") ? at.querySelector("[data-row-label]") : null;
     if (found === words) return;
     held?.cancel();
     words = found;
     held = found?.animate?.([{ opacity: 0 }, { opacity: 0 }], { fill: "forwards" });
   };
-  const land = (at: HTMLElement | null) => {
+  /** Lets the held words come in. */
+  const reveal = () => {
     const shown = words;
-    cancel();
-    if (at && shown?.isConnected) shown.animate?.([{ opacity: 0, transform: `translateX(${-distance("shift")}px)` }, { opacity: 1, transform: "none" }],
+    holding = false;
+    hold(null);
+    if (shown?.isConnected) shown.animate?.([{ opacity: 0, transform: `translateX(${-distance("shift")}px)` }, { opacity: 1, transform: "none" }],
       { duration: duration("slow"), easing: easing("out") });
+  };
+  const land = (at: HTMLElement | null) => {
+    reveal();
+    cancel();
     arrived(at);
   };
   const check = () => {
@@ -65,7 +76,7 @@ export function sendSignal(place: () => HTMLElement | null, made: boolean, arriv
     hold(to);
     if (stop || !to || !from || !inSight(to) || !from.getBoundingClientRect().width) return;
     const under = moving([from, to]);
-    if (under.length) { void Promise.allSettled(under.map(animation => animation.finished)).then(check); return; }
+    if (under.length) { void Promise.allSettled(under.map(animation => animation.finished)).then(look); return; }
     if (reducedMotion()) return land(to);
     const source = from.getBoundingClientRect(), target = to.getBoundingClientRect();
     if (target.bottom > source.top) return;
@@ -75,12 +86,13 @@ export function sendSignal(place: () => HTMLElement | null, made: boolean, arriv
     stop = beam(Math.max(edge, 5), target.top + target.height / 2, source.top + source.height / 2, () => land(place()));
   };
   const patience = setTimeout(() => land(null), PATIENCE);
-  document.addEventListener("scroll", check, { capture: true, signal });
-  document.addEventListener("transitionend", check, { capture: true, signal });
-  document.addEventListener("animationend", check, { capture: true, signal });
-  window.addEventListener("resize", check, { signal });
+  const titleWait = setTimeout(reveal, TITLE_PATIENCE);
+  document.addEventListener("scroll", look, { capture: true, signal });
+  document.addEventListener("transitionend", look, { capture: true, signal });
+  document.addEventListener("animationend", look, { capture: true, signal });
+  window.addEventListener("resize", look, { signal });
   changes.observe(document.body, { childList: true, subtree: true, attributes: true });
   hold(place());
-  requestAnimationFrame(check);
+  look();
   return { cancel };
 }

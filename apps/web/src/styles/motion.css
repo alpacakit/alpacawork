@@ -70,9 +70,9 @@
    Sent    a message in the conversation reaching a task (one it names, answers or had made): a blue dot runs from
            the line over the input up the list's edge to the task's row (the closed In progress heading; on a phone under
            an open task, its title) over travel, ease-move, and the frame there lights blue over flash; a new row's title
-           comes in as it lands. When its agent starts, the frame lights in that agent's colour over tint and the agent's
-           mark pops into the row (ease-pop). Reduced motion: only the frames light (lib/motion.ts beam, flash;
-           features/inbox/send-signal.ts)
+           comes in as it lands, or after a second if the dot has not set off. When its agent starts, the frame lights
+           in that agent's colour over tint and the agent's mark pops into the row (ease-pop). Reduced motion: only the
+           frames light (lib/motion.ts beam, flash; features/inbox/send-signal.ts)
    Frequent things move least: the clock's tick moves nothing; a row's update only tints it.
    Every question answered: once the stamp is read (its hold) and the card is half gone (fling ÷2), a ring of one
    piece per answer fills piece by piece (each base, all within slow ×2), its tick draws in base, it settles with

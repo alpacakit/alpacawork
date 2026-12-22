@@ -36,7 +36,7 @@ afterEach(() => {
   delete (document as Partial<Document>).elementFromPoint;
 });
 
-test("a new row's words are held back for its dot and shown again however the wait ends", () => {
+test("a new row's words are held back for its dot only briefly, and shown again however the wait ends", () => {
   document.body.innerHTML = '<ul><li data-row="T1"><div data-row-label>Title</div></li></ul>';
   const row = document.querySelector<HTMLElement>("li")!, held = vi.fn();
   Object.assign(row.firstElementChild!, { animate: () => ({ cancel: held }) });
@@ -44,7 +44,10 @@ test("a new row's words are held back for its dot and shown again however the wa
   expect(held).toHaveBeenCalledTimes(1);
   const arrived = vi.fn();
   sendSignal(() => row, true, arrived);
-  vi.advanceTimersByTime(8000);
+  vi.advanceTimersByTime(1000);
+  expect(held).toHaveBeenCalledTimes(2);
+  expect(arrived).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(7000);
   expect(held).toHaveBeenCalledTimes(2);
   expect(arrived).toHaveBeenCalledWith(null);
 });
