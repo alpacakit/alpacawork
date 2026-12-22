@@ -134,8 +134,8 @@ function ModelRow({ title, description, order, toggle, tag, status, edit, remova
       <div className={cn('-mx-2 grid min-w-0 items-start rounded-sm @max-sm/model-table:pb-1 @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)] @sm/model-table:py-1', removed && 'bg-hover')}>
         {/* The edit button's press fills this block, so the description opens the row too while the fold stays beside the name. */}
         <div className={cn('relative min-w-0 rounded-sm px-2 py-2 narrow:min-h-11 @max-sm/model-table:pt-2.5 @max-sm/model-table:pb-1', edit && !removed && 'has-[[data-row-edit]:hover]:bg-hover')}>
-          <div className={cn('flex min-w-0 items-start gap-x-1.5', standalone ? SETTING_HEADING : 'text-base font-medium')}>
-            <h3 tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-1.5 [font:inherit]" aria-label={tag ? undefined : title}>
+          <div className="flex min-w-0 items-start gap-x-1.5 text-base">
+            <h3 tabIndex={-1} className={cn('flex min-w-0 flex-wrap items-center gap-x-1.5', standalone ? SETTING_HEADING : 'text-base font-medium')} aria-label={tag ? undefined : title}>
               {edit
                 ? <button type="button" data-row-edit disabled={removed}
                     className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-start after:absolute after:inset-0 enabled:cursor-pointer"
