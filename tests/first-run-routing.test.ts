@@ -172,7 +172,7 @@ test('the skills list responds while GitHub waits, and the latest endpoint retur
       const listed = await get('/api/skills');
       assert.equal(listed.status, 200);
       const status = await listed.json();
-      assert.equal(status.skills.find((skill: { name: string }) => skill.name === 'doyourjob').installed, false);
+      assert.equal(status.skills.find((skill: { name: string }) => skill.name === 'alpacawork-betterdecision').installed, false);
       assert.deepEqual(calls.map(call => call.url.searchParams.get('path')).sort(), REPOSITORY_SKILL_OFFERS.map(offer => `skills/${offer.name}`).sort());
       assert.ok(calls.every(call => call.signal === deadline.signal));
       assert.ok(timeouts.length > 0 && timeouts.every(milliseconds => milliseconds > 0 && milliseconds <= 5000));

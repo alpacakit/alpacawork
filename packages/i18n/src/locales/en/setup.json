@@ -97,21 +97,21 @@
         "title": "Let the AI operate PC apps",
         "what": "For when you want the AI to read app screens, click, and type for you. On a Mac, you need to grant permission before using it."
       },
+      "alpacawork-betterdecision": {
+        "title": "Fewer questions for you",
+        "what": "The AI asks you only what you alone can decide, and finds out the rest itself."
+      },
       "alpacawork-betterquality": {
         "title": "Better results, from plan to finish",
         "what": "Before building, the AI sets the purpose and what counts as done, and compares rough versions for big decisions before polishing. Another AI, given only your words, then checks the result, and what it finds is fixed. This takes more time and tokens (light work is only self-checked)."
       },
-      "alpacawork-modelpickoptimizer": {
-        "title": "Optimized model choice",
-        "what": "Work that gets reviewed can run on a lighter model or lower effort first. When asked, it also scans past turns for work with mismatched settings, replays a few in an isolated copy to verify, and saves its findings in the project to continue next time. If the lighter setting is enough, the AI proposes updating the project policy."
-      },
-      "askmeclearly": {
+      "alpacawork-betterreport": {
         "title": "Shorter, easier-to-read questions and reports",
         "what": "When the AI asks you to decide something or reports a result, it shows where to look with images or video."
       },
-      "doyourjob": {
-        "title": "Fewer questions for you",
-        "what": "The AI asks you only what you alone can decide, and finds out the rest itself."
+      "alpacawork-modelpickoptimizer": {
+        "title": "Optimized model choice",
+        "what": "Work that gets reviewed can run on a lighter model or lower effort first. When asked, it also scans past turns for work with mismatched settings, replays a few in an isolated copy to verify, and saves its findings in the project to continue next time. If the lighter setting is enough, the AI proposes updating the project policy."
       }
     },
     "lead": "Skills change how the AI works and what it can do.",

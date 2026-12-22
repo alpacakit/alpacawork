@@ -113,7 +113,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     const releaseSkills = await holdRead(page, "**/api/skills");
     try {
       await setup.locator("[data-setup-next]").click();
-      await expect(skills.getByText("askmeclearly", { exact: true })).toBeVisible();
+      await expect(skills.getByText("alpacawork-betterreport", { exact: true })).toBeVisible();
       await expect(skills.getByRole("checkbox")).toHaveCount(0);
       await expect(skills.getByRole("button", { name: "Loading", exact: true })).toBeDisabled();
       await expect(skills.locator("[data-setup-skip]")).toBeDisabled();
@@ -123,7 +123,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     }
     await expect(skills.locator("[data-setup-install]")).toHaveText("Install 2 skills");
     for (const name of ["alpacawork-betterquality", "alpacawork-modelpickoptimizer"]) await expect(skills.locator(`[data-setup-skill="${name}"] input`)).not.toBeChecked();
-    for (const name of ["askmeclearly", "doyourjob"]) await skills.locator(`[data-setup-skill="${name}"] input`).uncheck();
+    for (const name of ["alpacawork-betterreport", "alpacawork-betterdecision"]) await skills.locator(`[data-setup-skill="${name}"] input`).uncheck();
     await skills.locator('[data-setup-skill="alpacawork-betterquality"] input').check();
     await expect(skills.locator("[data-setup-install]")).toHaveText("Install 1 skill");
     // 4 Project: known settings are visible while a save dependency is still outstanding.

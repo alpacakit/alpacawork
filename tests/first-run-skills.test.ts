@@ -20,7 +20,10 @@ async function fixture(t) {
   }
   t.after(() => rmSync(base, { recursive: true, force: true }));
   await seedSetupSkill(home, release);
-  return { base, home, release, root: join(home, '.agents/skills'), env: { HOME: home, PATH: '' },
+  // The commands the repository skills drive are already on the PATH.
+  const tools = join(base, 'tools'); mkdirSync(tools);
+  for (const command of ['agent-browser', 'agent-desktop']) writeFileSync(join(tools, command), '#!/bin/sh\n', { mode: 0o700 });
+  return { base, home, release, root: join(home, '.agents/skills'), env: { HOME: home, PATH: tools },
     fetchCommit: async () => new Response(null, { status: 503 }) };
 }
 async function settled(service: FirstRunSkills) {
@@ -32,12 +35,12 @@ test('unknown and duplicate skill names start no processes and preserve the setu
   const f = await fixture(t), calls: unknown[] = [];
   const service = new FirstRunSkills({ ...f, run: async (...args) => { calls.push(args); return ''; } });
   t.after(() => service.close());
-  for (const names of [['unknown'], ['doyourjob;touch /tmp/no'], ['doyourjob', 'doyourjob'], []])
+  for (const names of [['unknown'], ['agent-browser;touch /tmp/no'], ['agent-browser', 'agent-browser'], []])
     assert.throws(() => service.install({ names }), { status: 400 });
   assert.throws(() => skillInstallCommand('unknown'), { status: 400 });
   assert.deepEqual(calls, []);
   assert.deepEqual(new InstalledSkillsStore(f.root).read()!.receipt.skills.map(item => item.name), ['alpacawork']);
-  assert.deepEqual(skillInstallCommand('doyourjob'), ['--yes', 'skills@1.8.1', 'add', 'https://github.com/alpacakit/pocket-skills.git', '--global', '--agent', 'codex', '--skill', 'doyourjob', '--yes', '--json']);
+  assert.deepEqual(skillInstallCommand('agent-browser'), ['--yes', 'skills@1.8.1', 'add', 'https://github.com/vercel-labs/agent-browser.git', '--global', '--agent', 'codex', '--skill', 'agent-browser', '--yes', '--json']);
 });
 
 test('selected bundled and repository skills share the update lock; private skills stay outside the managed receipt', async t => {
@@ -57,24 +60,24 @@ test('selected bundled and repository skills share the update lock; private skil
   const acquired = new Promise<void>(resolve => { locked = resolve; });
   const hold = new InstalledSkillsStore(f.root).session(async () => { locked(); await new Promise<void>(resolve => { releaseLock = resolve; }); });
   await acquired;
-  const accepted = service.install({ names: ['alpacawork-betterquality', 'doyourjob'] }, 'replay-key');
-  assert.equal(service.install({ names: ['alpacawork-betterquality', 'doyourjob'] }, 'replay-key').job.id, accepted.job.id);
-  assert.throws(() => service.install({ names: ['askmeclearly'] }, 'replay-key'), { code: 'idempotency_conflict' });
-  assert.throws(() => service.install({ names: ['askmeclearly'] }), { status: 409 });
+  const accepted = service.install({ names: ['alpacawork-betterquality', 'agent-browser'] }, 'replay-key');
+  assert.equal(service.install({ names: ['alpacawork-betterquality', 'agent-browser'] }, 'replay-key').job.id, accepted.job.id);
+  assert.throws(() => service.install({ names: ['agent-desktop'] }, 'replay-key'), { code: 'idempotency_conflict' });
+  assert.throws(() => service.install({ names: ['agent-desktop'] }), { status: 409 });
   await delay(40); assert.equal(calls.includes('npx'), false, 'the same writer lock blocks external commands');
   releaseLock(); await hold;
   const result = await settled(service);
   assert.ok(result.job?.items.every(item => item.state === 'done'));
   const receipt = new InstalledSkillsStore(f.root).read()!.receipt;
   assert.deepEqual(receipt.skills.map(item => item.name), ['alpacawork', 'alpacawork-betterquality']);
-  assert.equal(result.skills.find(item => item.name === 'doyourjob')?.claudeLink, 'ok');
+  assert.equal(result.skills.find(item => item.name === 'agent-browser')?.claudeLink, 'ok');
 });
 
 test('a conflicting Claude link is preserved and returned as a failed selected row', async t => {
-  const f = await fixture(t); mkdirSync(join(f.home, '.claude/skills/doyourjob'), { recursive: true });
-  const marker = join(f.home, '.claude/skills/doyourjob/SKILL.md'); writeFileSync(marker, 'personal content');
+  const f = await fixture(t); mkdirSync(join(f.home, '.claude/skills/agent-browser'), { recursive: true });
+  const marker = join(f.home, '.claude/skills/agent-browser/SKILL.md'); writeFileSync(marker, 'personal content');
   const calls: string[] = [], service = new FirstRunSkills({ ...f, run: async (cmd, args) => { calls.push(args.includes('--list') ? 'probe' : cmd); return ''; } });
-  t.after(() => service.close()); service.install({ names: ['doyourjob'] });
+  t.after(() => service.close()); service.install({ names: ['agent-browser'] });
   const result = await settled(service);
   assert.deepEqual(result.job?.items.map(item => item.state === 'failed' && item.reason), ['link_conflict']);
   assert.equal(calls.includes('npx'), false); assert.equal(readFileSync(marker, 'utf8'), 'personal content');
@@ -107,7 +110,7 @@ test('shutdown cancels a job waiting behind the shared update lock without start
   let started = false;
   const service = new FirstRunSkills({ ...f, run: async (_cmd, args) => { if (!args.includes('--list')) started = true; return ''; } });
   try {
-    service.install({ names: ['doyourjob'] });
+    service.install({ names: ['agent-browser'] });
     await Promise.race([service.close(), delay(500).then(() => { throw new Error('shutdown waited for an unrelated installation'); })]);
     assert.equal(started, false);
   } finally { releaseLock(); await holder; await service.close(); }
@@ -123,28 +126,28 @@ test('listing skills never starts commands, including concurrent reads during an
   const reads = await Promise.all(Array.from({ length: 8 }, () => service.status()));
   assert.equal(calls, 0);
   assert.ok(reads.every(read => read.skills.filter(skill => SKILL_OFFERS.some(offer => offer.name === skill.name && offer.from.kind === 'repo')).every(skill => skill.available === 'unknown')));
-  service.install({ names: ['doyourjob'] });
+  service.install({ names: ['agent-browser'] });
   try {
     const progress = await Promise.race([service.status(), delay(100).then(() => { throw new Error('Progress waited for an installer'); })]);
     assert.equal(progress.job?.finished, false);
-    assert.equal(progress.skills.find(skill => skill.name === 'doyourjob')?.available, 'unknown');
+    assert.equal(progress.skills.find(skill => skill.name === 'agent-browser')?.available, 'unknown');
   } finally { complete(); }
   await settled(service);
-  assert.equal(calls, 1, 'only the explicit installation starts a command');
+  assert.equal(calls, 2, 'only the explicit installation starts commands: npm for the tool, npx for the skill');
 });
 
 
 test('a Claude skills folder linked to the shared root exposes the reinstalled skill', async t => {
-  const f = await fixture(t); mkdirSync(join(f.root, 'doyourjob'), { recursive: true });
-  const skill = join(f.root, 'doyourjob/SKILL.md');
+  const f = await fixture(t); mkdirSync(join(f.root, 'agent-browser'), { recursive: true });
+  const skill = join(f.root, 'agent-browser/SKILL.md');
   writeFileSync(skill, 'existing');
   mkdirSync(join(f.home, '.claude')); symlinkSync(f.root, join(f.home, '.claude/skills'), 'dir');
   const service = new FirstRunSkills({ ...f, run: async () => { writeFileSync(skill, 'updated'); return ''; } });
   t.after(() => service.close());
-  assert.equal((await service.status()).skills.find(skill => skill.name === 'doyourjob')?.claudeLink, 'ok');
-  service.install({ names: ['doyourjob'] });
+  assert.equal((await service.status()).skills.find(skill => skill.name === 'agent-browser')?.claudeLink, 'ok');
+  service.install({ names: ['agent-browser'] });
   assert.equal((await settled(service)).job?.items[0]?.state, 'done');
-  assert.equal(readFileSync(join(f.home, '.claude/skills/doyourjob/SKILL.md'), 'utf8'), 'updated');
+  assert.equal(readFileSync(join(f.home, '.claude/skills/agent-browser/SKILL.md'), 'utf8'), 'updated');
 });
 
 
@@ -165,31 +168,32 @@ test('an installer that writes no files leaves no link, and a broken skill canno
     const f = await fixture(t); mkdirSync(join(f.home, '.claude'));
     if (sharedFolder) symlinkSync(f.root, join(f.home, '.claude/skills'), 'dir');
     const service = new FirstRunSkills({ ...f, run: async () => '' });
-    t.after(() => service.close()); service.install({ names: ['doyourjob'] });
+    t.after(() => service.close()); service.install({ names: ['agent-browser'] });
     assert.equal((await settled(service)).job!.items[0]!.state, 'failed');
-    assert.equal(lstatSync(join(f.home, '.claude/skills/doyourjob'), { throwIfNoEntry: false }), undefined);
-    symlinkSync(join(f.root, 'doyourjob'), join(f.root, 'doyourjob'), 'dir');
+    assert.equal(lstatSync(join(f.home, '.claude/skills/agent-browser'), { throwIfNoEntry: false }), undefined);
+    symlinkSync(join(f.root, 'agent-browser'), join(f.root, 'agent-browser'), 'dir');
     const listed = await service.status();
     assert.equal(listed.skills.length, SKILL_OFFERS.length);
-    assert.equal(listed.skills.find(skill => skill.name === 'doyourjob')?.installed, false);
+    assert.equal(listed.skills.find(skill => skill.name === 'agent-browser')?.installed, false);
   }
 });
 
 
 test('owned links with a missing destination can be reinstalled, while a self link stays a conflict', async t => {
   const f = await fixture(t); mkdirSync(join(f.home, '.claude/skills'), { recursive: true });
-  for (const name of ['doyourjob', 'alpacawork-betterquality']) symlinkSync(join(f.root, name), join(f.home, '.claude/skills', name), 'dir');
+  for (const name of ['agent-browser', 'alpacawork-betterquality']) symlinkSync(join(f.root, name), join(f.home, '.claude/skills', name), 'dir');
   let calls = 0;
-  const service = new FirstRunSkills({ ...f, run: async () => {
-    calls++; mkdirSync(join(f.root, 'doyourjob')); writeFileSync(join(f.root, 'doyourjob/SKILL.md'), 'synthetic'); return '';
+  const service = new FirstRunSkills({ ...f, run: async command => {
+    if (command !== 'npx') return '';
+    calls++; mkdirSync(join(f.root, 'agent-browser')); writeFileSync(join(f.root, 'agent-browser/SKILL.md'), 'synthetic'); return '';
   } });
-  t.after(() => service.close()); service.install({ names: ['doyourjob', 'alpacawork-betterquality'] });
+  t.after(() => service.close()); service.install({ names: ['agent-browser', 'alpacawork-betterquality'] });
   assert.ok((await settled(service)).job!.items.every(item => item.state === 'done'));
   assert.equal(calls, 1);
-  rmSync(join(f.root, 'doyourjob'), { recursive: true });
-  symlinkSync(join(f.root, 'doyourjob'), join(f.root, 'doyourjob'), 'dir');
-  assert.equal((await service.status()).skills.find(skill => skill.name === 'doyourjob')?.claudeLink, 'conflict');
-  service.install({ names: ['doyourjob'] });
+  rmSync(join(f.root, 'agent-browser'), { recursive: true });
+  symlinkSync(join(f.root, 'agent-browser'), join(f.root, 'agent-browser'), 'dir');
+  assert.equal((await service.status()).skills.find(skill => skill.name === 'agent-browser')?.claudeLink, 'conflict');
+  service.install({ names: ['agent-browser'] });
   const item = (await settled(service)).job!.items[0]!;
   assert.ok(item.state === 'failed' && item.reason === 'link_conflict');
   assert.equal(calls, 1);

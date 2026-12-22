@@ -71,7 +71,7 @@ const timeline = (runs: TaskChecklistTimeline["runs"] = {}): TaskChecklistTimeli
   task: "T1", item: "C1", runs,
   entries: [
     entry("before", "2026-12-04T10:02:00Z", ["alpacawork"]),
-    entry("between", "2026-12-04T10:06:00Z", ["askmeclearly"]),
+    entry("between", "2026-12-04T10:06:00Z", ["alpacawork-betterreport"]),
     entry("after", "2026-12-04T10:08:00Z", ["letmesketch"]),
   ],
 } as TaskChecklistTimeline);
@@ -105,7 +105,7 @@ test("the check stage shows pass criteria, reason, method and the selected verdi
   expect(details.textContent).toContain("Reason text");
   expect(details.textContent).toContain("別 AI によるレビュー");
   const latestSkills = await waitFor(() => within(details).getByText("AI が読んだスキル").parentElement!);
-  expect(within(latestSkills).getAllByRole("listitem").map(row => row.textContent)).toEqual(["alpacawork", "askmeclearly"]);
+  expect(within(latestSkills).getAllByRole("listitem").map(row => row.textContent)).toEqual(["alpacawork", "alpacawork-betterreport"]);
   expect(within(stage).queryByRole("button", { name: "スキル" })).toBeNull();
 
   fireEvent.click(within(stage).getByRole("button", { name: /履歴/ }));
@@ -162,7 +162,7 @@ test("the verdict and its check details appear together after switching history 
   read.history.mockResolvedValue(history());
   const client = new QueryClient();
   const { container, rerender } = renderStage(undefined, item(), client);
-  await waitFor(() => expect(container.querySelector("[data-check-skills]")?.textContent).toContain("askmeclearly"));
+  await waitFor(() => expect(container.querySelector("[data-check-skills]")?.textContent).toContain("alpacawork-betterreport"));
 
   let answerHistory!: (data: ReturnType<typeof history>) => void;
   read.history.mockImplementationOnce(() => new Promise(resolve => { answerHistory = resolve; }));
@@ -177,7 +177,7 @@ test("the verdict and its check details appear together after switching history 
   await within(container).findByText("first note");
   expect(within(container).getByText("Pass condition text")).toBeTruthy();
   expect(container.querySelector("[data-check-skills]")?.textContent).toContain("alpacawork");
-  expect(container.querySelector("[data-check-skills]")?.textContent).not.toContain("askmeclearly");
+  expect(container.querySelector("[data-check-skills]")?.textContent).not.toContain("alpacawork-betterreport");
 });
 
 test("the check stage waits for the checklist before showing the verdict and its details", async () => {
