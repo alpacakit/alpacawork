@@ -1,12 +1,10 @@
 import { countUse } from '@/features/telemetry/count';
 import { useReadState } from '@/data/queries';
-import { useQueryClient } from '@tanstack/react-query';
-import { readerPresentation, subscribeReads } from '@/data/read-model';
 import { useServerTask, useTask } from '@/data/queries';
 import { coordinatorIntentSchema } from '@alpacawork/contract/coordinator';
 import { readerTurn } from '@/features/reader/submission';
 import { useSitting } from '@/features/reader/next-question';
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
@@ -77,8 +75,8 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
   const conversation = useConversation(state => state.conversation);
   const selectedTask = useCurrentReader(reader => reader.task);
   // What the screen shows, on its two layers: the Task the panel shows or awaits, over the project in view (the list's).
-  // Nothing is shown before the address is read; then the panel's Task once its read presents it, the project once the
-  // index holds it. Until then nothing is observed, so a reload is not taken for the list showing every project, nor a
+  // Nothing is shown before the address is read; then the panel's Task and the project, once the
+  // index holds each. Until then nothing is observed, so a reload is not taken for the list showing every project, nor a
   // Task still awaited for the project behind it. The draft decides what an opening does (lifecycle.ts).
   const ready = useViewStore(state => state.navigationReady);
   // The reader moving on from a Task it was answered from (next-question's `retired`: to the next waiting Task, or to
@@ -92,11 +90,8 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
   const project = useViewStore(state => state.project);
   const behind = useTask(project);
   const front = useTask(panel);
-  const client = useQueryClient(), root = JSON.parse(draftKey)[0] as string;
+  const root = JSON.parse(draftKey)[0] as string;
   const selectedServerTask = useServerTask(selectedTask);
-  const subscribePresentation = useCallback((changed: () => void) => subscribeReads(client, changed), [client]);
-  const presentation = useSyncExternalStore(subscribePresentation,
-    () => panel ? readerPresentation(client, root, panel).kind : 'absent');
   // The screen leaving a Task or automation, on either layer: the panel closing on it (its ×, Esc, Back, a swipe, the
   // address; a Task still being looked up is no close) or the reader moving on from it, or the project in view
   // changing from it. A move from one panel item to another, or a panel opening over the list, is an opening alone.
@@ -134,10 +129,10 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
         project: behind ? { id: behind.id, title: behind.title } : project ? undefined : null });
       return;
     }
-    if (!ready || panel && (!front || presentation === 'refused' || presentation === 'absent') || !panel && project && !behind) return;
+    if (!ready || panel && !front || !panel && project && !behind) return;
     observeInputDraft(draftKey, { panel: front ? { id: front.id, title: front.title } : null,
       project: behind ? { id: behind.id, title: behind.title } : project ? undefined : null });
-  }, [ready, panel, automationId, shownAutomation?.id, shownAutomation?.name, project, behind, front, selectedServerTask, presentation, root, draftKey, draftLocked, draftState.phase, draftState.seen,
+  }, [ready, panel, automationId, shownAutomation?.id, shownAutomation?.name, project, behind, front, selectedServerTask, root, draftKey, draftLocked, draftState.phase, draftState.seen,
     draftState.seenProject, draftState.emptied, draftState.composing, revision, live, conversation?.id]);
 
   return <CoordinatorInput launch={launch} />;

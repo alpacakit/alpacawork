@@ -2,13 +2,13 @@ import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import type { TurnHead } from '@alpacawork/contract';
 import type { IndexPatchDTO, ProjectedIndexDTO } from '@alpacawork/contract/control';
-import { readScheduler, startReadScheduler } from '../src/data/read-scheduler';
+import { readScheduler, startReadScheduler, useFramesAwaited } from '../src/data/read-scheduler';
 import { applyConnection, useConnection } from '../src/data/connection';
 import { observeReadProofs } from '../src/data/read-model';
 import { indexKey, receiveFullIndex, receivePatch, recheckHeldRead, recheckShownReads, resources } from '../src/data/resources';
 import { turnResources } from '../src/data/turns';
 import { useViewStore } from '../src/state/view-store';
-import { dto, homeFixture, indexOf, tree, viewsOf } from './fixtures';
+import { dto, historyFixture, homeFixture, indexOf, tree, viewsOf } from './fixtures';
 
 // The real scheduler, resources and Query; fetch answers each read when the test lets it, and records the order.
 const clients: QueryClient[] = [];
@@ -20,7 +20,7 @@ function setVisible(visible: boolean) { visibility = visible ? 'visible' : 'hidd
 const ids = ['T1', 'T2', 'T3', 'T4'];
 const plain = tree({ tasks: ids.map(id => dto({ id })) });
 
-function screen(value = plain, navigationReady = true, turnsByTask: Record<string, Record<string, TurnHead>> = {}) {
+function screen(value = plain, navigationReady = true, turnsByTask: Record<string, Record<string, TurnHead>> = {}, checklists: Record<string, string> = {}, events: unknown[] = []) {
   useViewStore.setState({ navigationReady, project: null, query: '', analysis: null });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   clients.push(client); observeReadProofs(client);
@@ -42,7 +42,7 @@ function screen(value = plain, navigationReady = true, turnsByTask: Record<strin
       : kind === 'files' ? { generation: 'a', sourcePv, files: [] }
       : kind === 'checklist' ? { summary: { unchecked: 0, ok: 1, ng: 0, excluded: 0 }, senders: {}, groups: [] }
       : kind === 'turns' ? { turns: Object.fromEntries(turnKeys.map(key => [key, { version: taskTurns?.[key]?.version ?? 'v1', ms: 100, tokens: 10, toResult: true, seats: [], jobs: [], notes: [], working: [], verdicts: [] }])) }
-      : { generation: 'a', sourcePv, events: [], live: null, oldestKey: null, hasOlder: false, tasks: {}, ...(taskTurns ? { turns: taskTurns } : {}) };
+      : { generation: 'a', sourcePv, events, live: null, oldestKey: null, hasOlder: false, tasks: {}, ...(taskTurns ? { turns: taskTurns } : {}), ...(checklists[id] ? { checklist: checklists[id] } : {}) };
     const answer = () => resolve(failing.has(`${kind} ${id}`)
       ? new Response(JSON.stringify({ error: { code: 'unavailable', message: 'busy' } }), { status: 503, headers: { 'content-type': 'application/json' } })
       : new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } }));
@@ -203,4 +203,45 @@ test('opening a task on History prefetches newest worked turns in one batch whil
   s.scheduler.closed();
   expect(s.turnSignals.at(-1)?.aborted).toBe(true);
   s.answerAll();
+});
+
+test('a Task pointed at is read once, with what its History calls for, and opening it asks for nothing more', async () => {
+  const s = screen(plain, true, {}, { T1: 'c1', T2: 'c2' });
+  s.scheduler.ahead('T1', true);
+  await eventually(() => expect(s.asked).toEqual(['view T1', 'files T1', 'history T1', 'checklist T1']));
+  s.scheduler.opened('T1', true);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  expect(s.asked).toHaveLength(4);
+
+  // The pointer went on to another row before T2's History came: T2's reads stop.
+  s.hold(true);
+  s.scheduler.ahead('T2', true);
+  await eventually(() => expect(s.asked).toContain('history T2'));
+  s.scheduler.ahead('T3', true);
+  expect(s.client.getQueryState(resources.taskView('/fixture', 'T2').queryKey)?.fetchStatus).toBe('idle');
+  s.answerAll();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  expect(s.asked).not.toContain('checklist T2');
+});
+
+test('the opened Task waits for the frames of its open report, no longer than the limit, and not again', async () => {
+  const s = screen(plain, true, {}, {}, historyFixture([{ id: 'e1', kind: 'question', open: true, summary: '![Screen](deliverable:D1@1)' }]));
+  const waiting = () => useFramesAwaited.getState().task;
+  s.failing.add('get null');
+  s.scheduler.opened('T1', true);
+  expect(waiting()).toBe('T1');
+  s.hold(true);
+  await eventually(() => expect(s.asked).toContain('get null'));
+  expect(waiting()).toBe('T1');
+  await eventually(() => expect(waiting()).toBeNull());
+  expect(s.pending).toHaveLength(1);
+
+  s.hold(false);
+  s.answerAll();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  s.scheduler.opened('T2', true);
+  expect(waiting()).toBe('T2');
+  await vi.waitFor(() => expect(waiting()).toBeNull(), { interval: 1, timeout: 200 });
+  s.scheduler.opened('T1', true);
+  expect(waiting()).toBeNull();
 });
