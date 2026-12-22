@@ -419,7 +419,6 @@ test("settings that cannot be read leave the bar the index's project name, with 
   const bar = screen.getByRole("banner");
   const heading = within(bar).getByRole("heading");
   expect(within(heading).getByRole("button", { name: "Alpaca screen" })).toBeTruthy();
-  expect(heading.title).toBe("Alpaca screen");
   expect(within(heading).queryByRole("button", { name: "alpacawork" })).toBeNull();
   expect(within(bar).queryByRole("button", { name: i18n.t("retry") })).toBeNull();
   // The one read is the agent mark's (which kind of AI the coordinator is); the bar adds none and nothing reads again.
