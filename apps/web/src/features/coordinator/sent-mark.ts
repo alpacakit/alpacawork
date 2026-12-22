@@ -33,12 +33,15 @@ type Flag = 'on' | 'off' | 'none';
 export const localFlag = (item: Outgoing | null): Flag =>
   !item ? 'none' : item.cancelled || item.taken || item.stage === 'refused' ? 'off' : 'on';
 
+/** Whether the coordinator still has a message to finish: neither ended (a joined one, with the Run it joined) nor withdrawn. */
+export const turnOpen = (conversation: CoordinatorConversation, turn: Turn) =>
+  !conversation.cancelled.includes(turn.id) && turn.status !== 'succeeded' && turn.status !== 'failed' && turn.result === null;
+
 /** The coordinator's turn for a request: on until it ended or was withdrawn; none while serve has not shown it. */
 export function turnFlag(conversation: CoordinatorConversation | null, requestId: string): Flag {
   if (conversation?.cancelled.includes(requestId)) return 'off';
   const turn: Turn | undefined = conversation?.turns.find(each => each.id === requestId);
-  if (!turn) return 'none';
-  return turn.status === 'succeeded' || turn.status === 'failed' || turn.result !== null ? 'off' : 'on';
+  return !turn ? 'none' : turnOpen(conversation!, turn) ? 'on' : 'off';
 }
 
 /** A send is on its way while its turn is open, or before serve shows a turn, while this device still holds it. */

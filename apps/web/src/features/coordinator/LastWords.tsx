@@ -8,7 +8,9 @@ import { isOutgoingIn, latestOutgoing, outgoingFinished, useOutbox } from './edi
 import { localDeliveryText } from './delivery-copy';
 import { deliveryLine, deliveryLineWords, deliveryOf, type DeliveryFacts, type DeliveryLine } from './delivery-line';
 import { useChatArrival } from "@/state/chat-arrival";
-import { useTask } from "@/data/queries";
+import { answerOnItsWay } from "@/domain/handed-over";
+import { taskIndex, useTask } from "@/data/queries";
+import { useWorkspaceSelector } from "@/data/workspace-store";
 import { useDraftStore } from '@/features/forms/draft-store';
 import { useShallow } from 'zustand/react/shallow';
 import type { CSSProperties } from "react";
@@ -32,7 +34,7 @@ export const COORDINATOR_PILL_FRAME = "flex h-9 max-w-full items-center gap-2 ro
  * it failed or was stopped), unread until its end has been on screen (`read`: read-boundary).
  * Said by the one way into the folded conversation over the input (LastWordsPill).
  */
-/** `saying`: what it says while running. `since`: when the message was sent, once at work on it (not while it is sent or taken back). */
+/** `saying`: what it says while running: the work, how the message goes, or the word on the row of the task it answers. `since`: when the message was sent, once at work on it (not while it is sent or taken back). */
 type LastWords = { running: true; said: null; unread: false; saying: string; since?: string; waiting?: never }
   | { running: false; said: string | null; unread: boolean; waiting?: boolean; saying?: never; since?: never };
 type Speaking = { turn: SentTurn; line: DeliveryLine };
@@ -48,7 +50,7 @@ function speaking(shown: Shown, facts: DeliveryFacts): Speaking | undefined {
   return lines.filter(({ line }) => !waits(line)).at(-1) ?? lines.at(-1);
 }
 const waits = (line: DeliveryLine) => line.kind === 'waiting' || line.kind === 'outcome' && line.turn.stage === 'queued';
-function lastWords(shown: Shown, now: Speaking | undefined, read: boolean, working: string, t: TFunction<'ui'>): LastWords {
+function lastWords(shown: Shown, now: Speaking | undefined, requesting: string | undefined, read: boolean, working: string, t: TFunction<'ui'>): LastWords {
   const mine = latestOutgoing(shown.local);
   const last = shown.thread.at(-1);
   // The last turn's own words: its answer's first sentence, or that it failed or was stopped (not an older answer).
@@ -57,11 +59,13 @@ function lastWords(shown: Shown, now: Speaking | undefined, read: boolean, worki
   const unread = !read && !!answer;
   if (now) {
     const words = deliveryLineWords(now.line, t) ?? '';
-    if (now.line.kind === 'working') return { running: true, said: null, unread: false, saying: working, since: now.turn.at };
+    // A message on its way or at work whose answer is yet to be taken says what the answered task's row says, over its own words.
+    if (now.line.kind === 'working') return { running: true, said: null, unread: false, saying: requesting ?? working, since: now.turn.at };
     // An answer not read yet stays the notice over a message that only waits.
     if (waits(now.line)) return unread ? { running: false, said: answer, unread } : { running: false, said: words, unread: false, waiting: true };
     if (now.line.kind === 'outcome' && now.line.turn.stage !== 'sending') return { running: false, said: words, unread: true };
-    return { running: true, said: null, unread: false, saying: words };
+    const withdrawing = now.line.kind === 'moving' && now.line.key === 'coordinatorCard.withdrawing';
+    return { running: true, said: null, unread: false, saying: withdrawing ? words : requesting ?? words };
   }
   // A send that did not go, when nothing is under way, is the conversation's last word.
   if (mine) return { running: false, said: localDeliveryText(mine, t), unread: true };
@@ -82,14 +86,15 @@ function useLastWords(): LastWords {
   const live = useOutbox(state => state.live);
   const now = speaking(shown, { root, conversationId, entries, live, shown });
   const working = useWorkingWords(now?.line.kind === 'working' ? now.turn : undefined);
+  const answering = useWorkspaceSelector(data => !!now && answerOnItsWay(now.turn, taskIndex(data.tasks).byId));
   const read = useConversation(state => state.read);
-  return lastWords(shown, now, read, working, t);
+  return lastWords(shown, now, answering ? t('tree:status.requesting') : undefined, read, working, t);
 }
 /** Keep both sides of the translated title intact, including verbs that follow the title. */
-function CreationLine({ title, id }: { title: string; id: string }) {
+function TitledLine({ line, title, id }: { line: "created" | "started"; title: string; id: string }) {
   const { t } = useTranslation("tree");
   const slot = "￼";
-  const [before, after] = t("home.created", { title: slot }).split(slot);
+  const [before, after] = t(`home.${line}`, { title: slot }).split(slot);
   return <>
     <span className="shrink-0 whitespace-pre">{before}</span>
     <bdi className="min-w-0 truncate">{title}</bdi>
@@ -149,10 +154,9 @@ function ArrivalVoice({ arrival, task }: {
   arrival: NonNullable<ReturnType<typeof useChatArrival>>;
   task: { title: string; id: string };
 }) {
-  const { t } = useTranslation("tree");
-  return <span role="status" data-arrival-voice data-arrival-leaving={arrival.stage === "leaving" || undefined}
+  return <span role="status" data-arrival-leaving={arrival.stage === "leaving" || undefined}
     className="flex min-w-0 items-center whitespace-nowrap">
     <Icon name="chat" className="me-2 size-4 flex-none text-muted" />
-    {arrival.phase === "running" ? t("home.started") : <CreationLine title={task.title} id={task.id} />}
+    <TitledLine line={arrival.phase === "running" ? "started" : "created"} title={task.title} id={task.id} />
   </span>;
 }

@@ -765,12 +765,15 @@ test('immediate undo restores files after the prepared input follows another Tas
 test("a question's choices wait only until serve admits the message sent on its card, not for the coordinator's reply", async () => {
  const data=screenData(tree({tasks:[taskFixture({id:'T1',state:'doing',ball:userBall('question','Q1',at,{questionId:'Q1'})})],
   questions:[questionFixture({id:'Q1',decide:[decideItem('Storage location',[['OptionA','Local']])]})]}));
- const id=setup();
- freeze(root,fixed(),values('sent',id),{from:key},[{...binding,turn:readerTurn(data.tasks[0]!).turn}]);
+ const id=setup(), task=data.tasks[0]!, question=decideOf(task.questions[0]!.decide)[0]!;
+ const doc=toggleAnswer(emptyDocument(),task,choiceAnswer(task,'Q1',question,question.choices[0]!));
+ freeze(root,fixed(),{...values('sent',id),doc:JSON.stringify(doc)},{from:key},[{...binding,turn:readerTurn(task).turn}]);
  render(<TestWorkspace data={data}><WaitingReportActions task={data.tasks[0]!} question="Q1" onFollow={() => {}} /></TestWorkspace>);
- const choice=()=>screen.getByRole('button',{name:'OptionA'}) as HTMLButtonElement;
+ const choice=()=>screen.getByRole('button',{name:/^OptionA/}) as HTMLButtonElement;
  expect(choice().disabled).toBe(true);
  // Admitted, and the coordinator still answering it: the next answer can be chosen.
  act(()=>{reconcileOutbox(conv(cid,[sentTurn(id)]),root,null);});
  await waitFor(()=>expect(choice().disabled).toBe(false));
+ // Meanwhile the choice given is marked as the answer.
+ expect(choice().textContent).toContain(i18n.t('reader:answer.chosen'));
 });
