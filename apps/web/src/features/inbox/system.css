@@ -23,7 +23,7 @@ html[data-inbox-page] {
   --inbox-inbox: color-mix(in oklab, var(--inbox-sheet) 56%, var(--inbox-ground));
   --inbox-raised: oklch(99.8% 0.001 262);
   --inbox-fill: oklch(96.2% 0.010 262);        /* a box inside a sheet: work detail band, question box, table head */
-  --inbox-fill-you: oklch(95.5% 0.022 225);    /* your own request in History */
+  --inbox-fill-you: oklch(96.8% 0.014 255);    /* your own request in History */
 
   /* Text: three steps. --inbox-ink-3 is the lightest text allowed (≥ 4.5:1 on ground, sheet and hover). */
   --inbox-ink: oklch(21% 0.012 262);
@@ -139,7 +139,7 @@ html[data-theme="dark"][data-inbox-page] {
   --inbox-sheet: oklch(19.5% 0.012 262);
   --inbox-raised: oklch(23.5% 0.013 262);
   --inbox-fill: oklch(24% 0.014 262);
-  --inbox-fill-you: oklch(26% 0.030 235);
+  --inbox-fill-you: oklch(25.5% 0.02 255);
   --inbox-tint: oklch(31% 0.055 258);
   --inbox-tint-strong: oklch(36% 0.070 258);
   --inbox-ink: oklch(94% 0.006 262);
@@ -313,7 +313,7 @@ body {
   --app-soft: var(--soft); --app-aside: var(--aside); --app-hover: var(--hover); --app-card-hover: var(--card-hover);
   --app-row-pointed: var(--row-pointed); --app-row-hover: var(--row-hover); --app-row-picked: var(--row-picked);
   --app-press: var(--press); --app-rule: var(--rule); --app-line: var(--line); --app-lit-line: var(--lit-line);
-  --app-well: var(--well); --app-work-box: var(--work-box); --app-work-frame: var(--work-frame);
+  --app-work-box: var(--work-box); --app-work-frame: var(--work-frame);
   --app-you-ground: var(--you-ground); --app-you-hover: var(--you-hover); --app-new: var(--new);
   --app-radius-xs: var(--radius-xs); --app-radius-sm: var(--radius-sm); --app-radius-md: var(--radius-md);
   --app-radius-lg: var(--radius-lg); --app-height-control-md: var(--height-control-md); --app-lit: var(--lit);
@@ -335,7 +335,7 @@ body {
   --soft: var(--app-soft); --aside: var(--app-aside); --hover: var(--app-hover); --card-hover: var(--app-card-hover);
   --row-pointed: var(--app-row-pointed); --row-hover: var(--app-row-hover); --row-picked: var(--app-row-picked);
   --press: var(--app-press); --rule: var(--app-rule); --line: var(--app-line); --lit-line: var(--app-lit-line);
-  --well: var(--app-well); --work-box: var(--app-work-box); --work-frame: var(--app-work-frame);
+  --well: var(--history-well); --work-box: var(--app-work-box); --work-frame: var(--app-work-frame);
   --you-ground: var(--app-you-ground); --you-hover: var(--app-you-hover); --new: var(--app-new);
   --radius-xs: var(--app-radius-xs); --radius-sm: var(--app-radius-sm); --radius-md: var(--app-radius-md);
   --radius-lg: var(--app-radius-lg); --height-control-md: var(--app-height-control-md);
