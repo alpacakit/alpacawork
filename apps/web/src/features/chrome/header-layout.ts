@@ -69,8 +69,6 @@ export interface HeaderLayout {
   showOfflineInline: boolean;
   /** Number of inline limit rings shown (`0` hides `LimitsMenu`; `1` shows the primary ring; `2` shows up to two). */
   limitsRingCount: 0 | 1 | 2;
-  /** Whether the desktop `⌘ K` hint fits inside the expanded `<SearchField>` without cramping input or hiding actions. */
-  showSearchShortcut: boolean;
   /** Tightens search field chrome when a very narrow list leaves little room beside inbox and primary ring. */
   compactSearch: boolean;
   showSecondaryViewsInline: boolean;
@@ -159,7 +157,7 @@ export const HEADER_SPECS: Readonly<Record<HeaderSurface, HeaderSpec>> = {
 
 const SECONDARY_VIEW_COUNT = 3;
 
-/** Shared horizontal geometry for `<SearchField>` inside the search header; layout math and CSS both read these constants. */
+/** Shared horizontal geometry for the search field's frame in the search header; layout math and CSS both read these constants. */
 export const SEARCH_FIELD_SPEC = {
   /** Minimum search `<input>` width preserved before dropping right-side header accessories. */
   inputMinWidth: 120,
@@ -167,15 +165,7 @@ export const SEARCH_FIELD_SPEC = {
   gap: 8,
   iconSize: 16,
   borderWidth: 1,
-  /** Room for the desktop search shortcut, including the gap and the wider Ctrl+K label. */
-  shortcutReserveWidth: 52,
 } as const;
-
-const SEARCH_FIELD_CHROME =
-  SEARCH_FIELD_SPEC.borderWidth * 2
-  + SEARCH_FIELD_SPEC.paddingX * 2
-  + SEARCH_FIELD_SPEC.iconSize
-  + SEARCH_FIELD_SPEC.gap;
 
 function historyWidth(spec: HeaderSpec): number {
   return spec.historyTarget * 2 + spec.historyGap;
@@ -322,8 +312,8 @@ function fitStatusCluster(
 
 /**
  * Single-row layout while search is expanded: always preserve the right-anchored inbox tray and the primary limits
- * ring entry (including stopped-limit reset details), then add offline mark, second limits ring, history buttons,
- * and finally the desktop `⌘ K` hint from remaining surplus while keeping the search field comfortably wide.
+ * ring entry (including stopped-limit reset details), then add offline mark, second limits ring and history buttons
+ * from remaining surplus while keeping the search field comfortably wide.
  */
 interface SearchHeaderMetrics {
   sectionGap: number;
@@ -359,8 +349,6 @@ const NORMAL_SEARCH_RESTORE_INPUT_WIDTH = 90;
 
 function resolveSearchHeaderLayout(input: HeaderLayoutInput, spec: HeaderSpec): HeaderLayout {
   const normalMetrics = searchHeaderMetrics(input.surface, false);
-  const searchFieldChromeFor = (m: SearchHeaderMetrics) =>
-    SEARCH_FIELD_SPEC.borderWidth * 2 + m.searchPad * 2 + (m.searchIconSize > 0 ? m.searchGap + m.searchIconSize : 0);
   const rightWidthFor = (
     m: SearchHeaderMetrics,
     showHistory: boolean,
@@ -376,8 +364,10 @@ function resolveSearchHeaderLayout(input: HeaderLayoutInput, spec: HeaderSpec): 
     if (parts.length === 0) return 0;
     return m.sectionGap + parts.reduce((sum, part) => sum + part, 0) + (parts.length - 1) * m.actionsGap;
   };
+  // What of the field is not the input: its start padding and icon, and the close button at its end, which with the
+  // frame's two borders is one control wide.
   const fixedChromeFor = (m: SearchHeaderMetrics) =>
-    searchFieldChromeFor(m) + m.sectionGap + spec.controlSize;
+    m.searchPad + (m.searchIconSize > 0 ? m.searchGap + m.searchIconSize : 0) + spec.controlSize;
   const baseSearchMin = SEARCH_FIELD_SPEC.inputMinWidth + fixedChromeFor(normalMetrics);
 
   const fullRings = fullLimitsRingCount(input.limits);
@@ -398,29 +388,24 @@ function resolveSearchHeaderLayout(input: HeaderLayoutInput, spec: HeaderSpec): 
     showOffline: boolean,
     limitsRings: 0 | 1 | 2,
     showInbox: boolean,
-    showShortcut: boolean,
     minInput: number = SEARCH_FIELD_SPEC.inputMinWidth,
   ) => {
     const right = rightWidthFor(m, showHistory, showOffline, limitsRings, showInbox);
-    const shortcut = showShortcut ? SEARCH_FIELD_SPEC.shortcutReserveWidth : 0;
-    return input.width - right >= minInput + fixedChromeFor(m) + shortcut;
+    return input.width - right >= minInput + fixedChromeFor(m);
   };
 
   const compactSearch =
     input.surface === "desktop"
-    && !fits(normalMetrics, false, showOfflineInline, limitsRingCount, showInboxInline, false, NORMAL_SEARCH_RESTORE_INPUT_WIDTH);
+    && !fits(normalMetrics, false, showOfflineInline, limitsRingCount, showInboxInline, NORMAL_SEARCH_RESTORE_INPUT_WIDTH);
   const metrics = searchHeaderMetrics(input.surface, compactSearch);
   const showHistoryInline =
-    input.hasHistory && fits(metrics, true, showOfflineInline, limitsRingCount, showInboxInline, false);
-  const showSearchShortcut =
-    input.surface === "desktop" && fits(metrics, showHistoryInline, showOfflineInline, limitsRingCount, showInboxInline, true);
+    input.hasHistory && fits(metrics, true, showOfflineInline, limitsRingCount, showInboxInline);
 
   return {
     mode: "full",
     showHistoryInline,
     showOfflineInline,
     limitsRingCount,
-    showSearchShortcut,
     compactSearch,
     showSecondaryViewsInline: false,
     showInboxInline,
@@ -476,7 +461,6 @@ export function resolveHeaderLayout(input: HeaderLayoutInput): HeaderLayout {
     showHistoryInline,
     showOfflineInline,
     limitsRingCount,
-    showSearchShortcut: false,
     compactSearch: false,
     showSecondaryViewsInline: isDesktop && mode === "full",
     showInboxInline: true,
@@ -493,7 +477,6 @@ export function headerLayoutEqual(a: HeaderLayout, b: HeaderLayout): boolean {
     && a.showHistoryInline === b.showHistoryInline
     && a.showOfflineInline === b.showOfflineInline
     && a.limitsRingCount === b.limitsRingCount
-    && a.showSearchShortcut === b.showSearchShortcut
     && a.compactSearch === b.compactSearch
     && a.showSecondaryViewsInline === b.showSecondaryViewsInline
     && a.showInboxInline === b.showInboxInline

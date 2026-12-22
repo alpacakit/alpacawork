@@ -268,16 +268,21 @@ html[data-page-inbox-chat-held] [data-inbox] {
   pointer-events: none;
 }
 
-/* Single-row search header: `resolveHeaderLayout` owns field padding/gap, shortcut visibility, and right-side priority. */
+/* Single-row search header: `resolveHeaderLayout` owns field padding/gap and right-side priority. */
 [data-inbox-search-field] {
   flex: 1 1 0%;
   min-inline-size: 0;
-  gap: var(--inbox-header-gap);
+  height: var(--inbox-ctrl-h);
 }
 [data-inbox-search-field] > label {
-  height: var(--inbox-ctrl-h);
-  padding-inline: var(--inbox-search-pad);
+  padding-inline: var(--inbox-search-pad) 0;
   gap: var(--inbox-search-gap);
+}
+/* The close button fills the frame's height inside its borders, with its focus ring inside too. */
+[data-inbox-search] [data-inbox-search-field] > [data-inbox-icon-button][data-header-action] {
+  width: calc(var(--inbox-ctrl-h) - 2 * var(--inbox-search-border));
+  height: calc(var(--inbox-ctrl-h) - 2 * var(--inbox-search-border));
+  --inbox-focus-offset: calc(-1 * var(--inbox-ring));
 }
 [data-inbox-search-field] > label > svg {
   width: var(--inbox-search-icon);
@@ -305,7 +310,8 @@ html[data-page-inbox-chat-held] [data-inbox] {
   appearance: none;
 }
 
-/* ── The task list ──
+/* ── The task list and the search results ──
+   What both draw (frame, side room, rows) is keyed on `data-inbox-list`; the task list's own parts on `data-inbox-task-list`.
    Waiting-first, icon-free, single-rail editorial grid (zero section indentation):
    - Outer box rail (0px): project trigger, In progress card, active Seg pill, row pill, coordinator pill, composer box
    - Single inner text rail (--inbox-row-pad = 12px): project title, In progress label, Seg label, day/section headings,
@@ -313,7 +319,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
    - Line 2 sits one gap (--inbox-sp-3) apart, its agents and their speed one step closer (--inbox-sp-2); the task ID
      and the right-hand speed (rate, waveform bars) keep a slot */
 [data-inbox-task-list] [data-inbox-list-scroll] { overflow-anchor: none; }
-:is([data-inbox-task-list], [data-inbox-list-skeleton]) {
+:is([data-inbox-list], [data-inbox-list-skeleton]) {
   --inbox-list-scroll-room: var(--inbox-list-frame-pad);
   --inbox-list-top: var(--inbox-sp-3);
   --inbox-row-pad: var(--inbox-sp-3);
@@ -329,7 +335,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
 }
 /* The list keeps the frame's side room on its end too: the scrollbar's gutter (`--scroll-gutter`, measured by the scroller)
    comes out of that room, so the rows' end matches the header's with or without a bar. */
-:is([data-inbox-task-list], [data-inbox-list-skeleton]) [data-inbox-list-scroll] {
+:is([data-inbox-list], [data-inbox-list-skeleton]) [data-inbox-list-scroll] {
   padding-inline-end: max(0px, calc(var(--inbox-list-scroll-room) - var(--scroll-gutter, 0px)));
   padding-block-start: var(--inbox-list-top);
   scrollbar-width: thin;
@@ -366,7 +372,9 @@ html[data-page-inbox-chat-held] [data-inbox] {
   color: var(--inbox-ink-3);
   transition: transform var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-inbox-task-list] [data-disclosure-button] {
+/* "Mark all read" on the search results' head is words that act too: it is pressed as a section's name is. */
+[data-inbox-task-list] [data-disclosure-button],
+[data-results-read] {
   border-radius: var(--inbox-r-sm);
   text-decoration: none;
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
@@ -379,7 +387,8 @@ html[data-page-inbox-chat-held] [data-inbox] {
     background: var(--inbox-hover);
   }
 }
-[data-inbox-task-list] [data-disclosure-button]:not([data-inbox-doing-toggle]):active {
+[data-inbox-task-list] [data-disclosure-button]:not([data-inbox-doing-toggle]):active,
+[data-results-read]:active {
   background: var(--inbox-press);
 }
 
@@ -567,8 +576,9 @@ html[data-page-inbox-chat-held] [data-inbox] {
   padding: var(--inbox-sp-3) var(--inbox-row-pad);
 }
 
-/* Day headings on the waiting canvas: flush-left on the single rail with a quiet editorial hairline shelf. */
-[data-inbox-day-line] {
+/* Day headings on the waiting canvas and the head of the search results: flush-left on the single rail with a quiet
+   editorial hairline shelf. */
+:is([data-inbox-day-line], [data-results-head]) {
   margin-inline: var(--inbox-row-pad);
   padding-block: 0 var(--inbox-sp-1);
   border-bottom: var(--inbox-hair) solid var(--inbox-shelf-line);
@@ -581,18 +591,49 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-day-line] h3 {
   font: inherit;
 }
-[data-inbox-day-line] + ul[data-inbox-rows] {
+:is([data-inbox-day-line], [data-results-head]) + ul[data-inbox-rows] {
   margin-block-start: var(--inbox-sp-0);
 }
 ul[data-inbox-rows] + [data-inbox-day-line] {
   margin-block-start: var(--inbox-sp-6);
 }
-[data-inbox-day-line] [data-disclosure-name] {
+:is([data-inbox-day-line] [data-disclosure-name], [data-results-count]) {
   font-weight: var(--inbox-fw-medium);
   color: var(--inbox-ink-2);
 }
 [data-inbox-day-date] {
   font-feature-settings: "halt";
+}
+/* "Mark all read" is words on the head's line; its press area takes the room above the line and the gap under it. */
+/* The padding is the pressed ground's room around the words; the margin gives it back, so the words stay where they were. */
+[data-results-read] {
+  position: relative;
+  flex: none;
+  margin: calc(-1 * var(--inbox-sp-0)) calc(-1 * var(--inbox-sp-1));
+  padding: var(--inbox-sp-0) var(--inbox-sp-1);
+  color: var(--inbox-ink-2);
+  cursor: pointer;
+}
+[data-results-read]::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--inbox-sp-0) - var(--inbox-sp-2)) calc(var(--inbox-sp-1) - var(--inbox-sp-2))
+    calc(var(--inbox-sp-0) - var(--inbox-sp-1));
+}
+@media (hover: hover) {
+  [data-results-read]:hover {
+    color: var(--inbox-ink);
+    text-decoration: underline;
+  }
+}
+/* On the phone the press area is a bar high and still ends where it did, above the first row. The head makes the room
+   over its words that the list's own top room does not give. */
+[data-inbox="sheet"] [data-results-head]:has([data-results-read]) {
+  padding-block-start: calc(var(--inbox-bar-h) - var(--inbox-lh-meta) - var(--inbox-sp-1) - var(--inbox-list-top));
+}
+[data-inbox="sheet"] [data-results-read]::before {
+  inset-block-start: auto;
+  height: var(--inbox-bar-h);
 }
 
 /* Other mode: single-rail typographic collapsible sections using SectionHead's quiet variant. */
@@ -632,27 +673,27 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
 }
 
 /* Unified two-line editorial task rows — zero section indentation, flush with headings. */
-[data-inbox-task-list] ul[data-inbox-rows] {
+[data-inbox-list] ul[data-inbox-rows] {
   gap: var(--inbox-sp-0);
 }
 /* The rest follow the first rows at the same step. */
 [data-inbox-task-list] ul[data-inbox-rows] + [data-disclosure-body] ul[data-inbox-rows] {
   padding-block-start: var(--inbox-sp-0);
 }
-[data-inbox] [data-inbox-task-list] li[data-row] {
+[data-inbox] [data-inbox-list] li[data-row] {
   border-radius: var(--inbox-r-md);
 }
-[data-inbox-task-list] li[data-row] > [data-row-label] {
+[data-inbox-list] li[data-row] > [data-row-label] {
   padding-block: var(--inbox-row-py);
   padding-inline: var(--inbox-row-pad);
   border-radius: inherit;
 }
 /* Weight and ink together tell unread from read: a read title keeps its regular weight and takes the second ink, whatever
    the Task's state, a step above its meta line. An unread title is bold in the full ink, as is the open row's on its own tint. */
-[data-inbox-task-list] [data-inbox-row-title]:not([data-unread]) {
+[data-inbox-list] [data-inbox-row-title]:not([data-unread]) {
   color: var(--inbox-ink-2);
 }
-[data-inbox-task-list] :is([data-picked] [data-inbox-row-title], [data-inbox-row-title][data-unread]) {
+[data-inbox-list] :is([data-picked] [data-inbox-row-title], [data-inbox-row-title][data-unread]) {
   font-weight: var(--inbox-fw-strong);
   color: var(--inbox-ink);
 }
@@ -662,7 +703,9 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
 [data-inbox-row-time] [data-status-tone="muted"] {
   color: inherit;
 }
-[data-inbox-row-meta] {
+/* A search result's third line, the body's words that hold the search, reads as quietly as the line above it. */
+[data-inbox-row-meta],
+[data-inbox-list] [data-hit] {
   margin-block-start: var(--inbox-sp-0);
   color: var(--inbox-ink-3);
 }
@@ -671,14 +714,14 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
   inset-block: calc(-1 * var(--inbox-hair)) calc(-1 * var(--inbox-row-py));
 }
 /* Task IDs keep a minimum width, so the project names after them line up. */
-[data-inbox] [data-inbox-task-list] [data-inbox-row-id] {
+[data-inbox] [data-inbox-list] [data-inbox-row-id] {
   min-inline-size: var(--inbox-col-id);
   color: inherit;
 }
-[data-inbox-task-list] [data-picked] :is([data-inbox-row-id], [data-inbox-row-meta], [data-inbox-row-time]) {
+[data-inbox-list] [data-picked] :is([data-inbox-row-id], [data-inbox-row-meta], [data-inbox-row-time], [data-hit]) {
   color: var(--inbox-ink-2);
 }
-[data-inbox-task-list] [data-picked] [data-inbox-row-time] [data-status-tone]:not([data-status-tone="working"]) {
+[data-inbox-list] [data-picked] [data-inbox-row-time] [data-status-tone]:not([data-status-tone="working"]) {
   color: var(--inbox-ink-2);
 }
 
@@ -690,7 +733,7 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
 }
 
 /* The phone frame lays the same controls over the list in a 48px single-row bar with fixed comfortable touch sizes. */
-[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search], [data-inbox-task-list], [data-inbox-list-skeleton]) {
+[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search], [data-inbox-list], [data-inbox-list-skeleton]) {
   --spacing-list-mark: var(--inbox-list-mark);
   --spacing-list-lead: var(--inbox-list-lead);
   --spacing-list-text: calc(var(--inbox-list-lead) + var(--spacing-list-icon) * 4 / 24);
@@ -726,7 +769,7 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
 [data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) [data-face="inbox"]:not([aria-pressed="true"]):active [data-inbox-waiting-face] {
   background: var(--inbox-press);
 }
-[data-inbox="sheet"] :is([data-inbox-task-list], [data-inbox-list-skeleton]) {
+[data-inbox="sheet"] :is([data-inbox-list], [data-inbox-list-skeleton]) {
   --inbox-row-h: var(--inbox-bar-h);
   --inbox-ctrl-sm-h: var(--inbox-subbar-h);
   --inbox-row-py: calc(var(--inbox-sp-2) + var(--inbox-sp-0));
@@ -744,7 +787,7 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
   position: absolute;
   inset: calc(-1 * var(--inbox-sp-3)) 0 0;
 }
-[data-inbox="sheet"] [data-inbox-task-list] [data-inbox-row-title] {
+[data-inbox="sheet"] [data-inbox-list] [data-inbox-row-title] {
   font-size: var(--inbox-fs-read);
   line-height: var(--inbox-lh-read);
 }

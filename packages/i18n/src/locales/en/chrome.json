@@ -144,18 +144,14 @@
     "settings": "{{name}} settings…"
   },
   "search": {
-    "clear": "Clear all",
     "count_one": "{{count}} task",
     "count_other": "{{count}} tasks",
     "empty": "No matching tasks.",
-    "emptyHint": "Change a condition or clear all.",
+    "emptyHint": "Try different words.",
     "failedFirst": "Could not search.",
     "failedWhat": "Could not load more search results.",
     "loading": "Searching…",
-    "more": "Show more",
-    "queryCondition": "“{{query}}”",
-    "removeCondition": "Remove this condition",
-    "removeNamedCondition": "Remove condition: {{name}}"
+    "more": "Show more"
   },
   "toolbar": {
     "searchInputLabel": "Search title, body or ID",

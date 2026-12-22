@@ -152,19 +152,15 @@
     "settings": "Configurações de {{name}}…"
   },
   "search": {
-    "clear": "Limpar tudo",
     "count_one": "{{count}} tarefa",
     "count_many": "{{count}} tarefas",
     "count_other": "{{count}} tarefas",
     "empty": "Nenhuma tarefa encontrada.",
-    "emptyHint": "Mude uma condição ou limpe tudo.",
+    "emptyHint": "Tente outras palavras.",
     "failedFirst": "Não foi possível buscar.",
     "failedWhat": "Não foi possível ler mais resultados da busca.",
     "loading": "Buscando…",
-    "more": "Mostrar mais",
-    "queryCondition": "“{{query}}”",
-    "removeCondition": "Remover esta condição",
-    "removeNamedCondition": "Remover condição: {{name}}"
+    "more": "Mostrar mais"
   },
   "toolbar": {
     "searchInputLabel": "Buscar por título, texto ou ID",

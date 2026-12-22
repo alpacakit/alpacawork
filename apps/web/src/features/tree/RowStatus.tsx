@@ -268,16 +268,16 @@ function ReportWords({ task }: { task: Task }) {
   const now = useNow();
   const facts = finishFactsFor(task.id, index, people, now);
   if (facts?.kind !== "estimate" && facts?.kind !== "subtree" && facts?.kind !== "pending") return null;
-  const words = finishWords(facts, now, pt, i18n.language);
-  const time = words.at === null ? "" : dayClock(words.at, now, pt, i18n.language);
+  const words = facts.kind === "pending" ? null : finishWords(facts, now, pt, i18n.language);
+  const time = words ? dayClock(words.at, now, pt, i18n.language) : "";
   // Shown alone (or leading "{{time}}+"), the time starts with a capital: "Tomorrow 01:20".
   const label = capitalized(time);
-  const over = words.tone === "late";
-  const shown = facts.kind === "pending" ? t("status.report.pending.short")
+  const over = !!words?.late;
+  const shown = !words ? t("status.report.pending.short")
     : over ? t("status.report.over", { time })
     : facts.kind === "subtree" && facts.open ? t("status.report.after", { time: label })
     : label;
-  const long = facts.kind === "pending" ? t("status.report.pending.long") : words.long;
+  const long = words ? words.long : t("status.report.pending.long");
   return <TimeTip data={{ "data-row-report": over ? "over" : facts.kind }} shown={shown} heading={t("status.tip.report")} long={long}
     mark={<TextMark className="-ms-0.5 me-0.5"><Icon name="flag" className="size-3.5" /></TextMark>} className={over ? "text-ink" : "text-muted"} />;
 }

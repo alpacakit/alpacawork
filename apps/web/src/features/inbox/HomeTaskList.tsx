@@ -1,11 +1,8 @@
-import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { DisclosureBody } from "@/components/ui/disclosure";
 import { Seg } from "@/components/ui/tabs";
-import { TaskId } from "@/components/ui/task-id";
-import { TONE, stateWord, taskLook } from "@/components/ui/tone";
 import { useConnection } from "@/data/connection";
-import { useTaskExists } from "@/data/queries";
 import { useOfflineShown } from "@/data/reach";
 import { isDatedRead } from "@/data/read-model";
 import type { Task } from "@/data/types";
@@ -13,43 +10,27 @@ import type { TaskSection } from "@/domain/tasks";
 import { TodayMarks } from "@/features/analysis/TodayMarks";
 import { AutomationAttentionRows } from "@/features/automations/AttentionRows";
 import { useOverdueCount } from "@/features/people/labels";
-import { useWaitedWord } from "@/features/reader/StartOrder";
 import { ListScroll } from "@/features/shell/ListScroll";
 import { drawnTaskIds, useListNavigationSource } from "@/features/tree/list-navigation";
 import {
-  type HomeRow,
   type Listed,
   openListedTask,
   PageTail,
   sectionName,
   sectionTops,
-  useListedRow,
   useListedTasks,
   useWaitingCount,
 } from "@/features/tree/listed-tasks";
-import { MadeByMark } from "@/features/tree/MadeByMark";
 import { PullMark, usePullToRefresh } from "@/features/tree/pull-refresh";
-import { ROW_CONTROLS } from "@/features/tree/row-press";
-import { RowProjectTile } from "@/features/tree/RowProjectTile";
-import {
-  AwaitedNote,
-  ReportTime,
-  RowKindWord,
-  RunningRuns,
-  StatusNotes,
-  StatusTime,
-  WaitedNote,
-} from "@/features/tree/RowStatus";
 import { type Day, FIRST_DOING, useDayWords } from "@/features/tree/section-fold";
 import { DisclosureButton, DisclosureLabel, SectionHead } from "@/features/tree/SectionHead";
-import { SentArc, SentWord } from "@/features/tree/SentArc";
 import { ShelvedRow } from "@/features/tree/ShelvedRow";
-import { HeadingAgents, HeadingTokenSpeed, RowTokenSpeed } from "@/features/tree/token-speed";
+import { HeadingAgents, HeadingTokenSpeed } from "@/features/tree/token-speed";
 import { useWidthBucket } from "@/lib/element-width";
 import { useListMotion } from "@/lib/motion";
-import { cn } from "@/lib/utils";
 import { type TaskList, useViewStore } from "@/state/view-store";
 import { HeadingArrival, useChatArrivals } from "./ChatArrival";
+import { TaskRow } from "./TaskRow";
 
 /** Layout tier derived from the list's own width: telemetry density and touch spacing. */
 export type ListWidthTier = "stacked" | "compact" | "wide";
@@ -127,6 +108,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
   return (
     <div
       data-inbox-task-list={mode}
+      data-inbox-list
       data-width-tier={widthTier}
       data-inbox-controls
       className="flex min-h-0 flex-1 flex-col animate-read-appearance"
@@ -446,7 +428,7 @@ function TaskRows({ rows, section, dated, compactSpeed, listRef }: TaskRowsProps
   return (
     <ul ref={listRef} data-inbox-rows={section} className="m-0 flex list-none flex-col p-0">
       {rows.map(({ task, row }) => (
-        <InboxTaskRow
+        <TaskRow
           key={task.id}
           task={task}
           row={row}
@@ -483,119 +465,3 @@ function DayLine({ day, count }: { day: Day<Listed>; count?: number }) {
     </div>
   );
 }
-
-/**
- * Unified two-line editorial task row across desktop and phone:
- * - Zero leading status icon and zero section indentation: title and line-2 metadata align flush with headings.
- * - An unread row's title is bold in the full ink until it is read, so nothing is added to the row; pending arc sits beside the time.
- * - Line 1: readable full-width task title + right-aligned time.
- * - Line 2: what the task is at the start (status word, ID, project, expected report time), one even gap apart, and
- *   which agents run and how fast at the end. Items take the width of their own words; only the ID and the speed keep a slot.
- */
-const InboxTaskRow = memo(function InboxTaskRow({
-  task: rawTask,
-  row,
-  dated,
-  section,
-  compactSpeed,
-}: {
-  task: Task;
-  row: HomeRow | null;
-  dated: boolean;
-  section: TaskSection;
-  compactSpeed: boolean;
-}) {
-  const { t } = useTranslation(["ui", "people"]);
-  const { task, selected, progress, unread, rowProps, titleProps } = useListedRow({ task: rawTask, row, dated });
-  const waited = useWaitedWord(task);
-  const parentInView = useTaskExists(!dated ? task.parent : null, true);
-  const metaId = useId();
-  const timeId = useId();
-  const titleRef = useRef<HTMLButtonElement>(null);
-
-  const reviewTone = section === "review" && task.rowFacts.kind
-    ? (taskLook(task).tone === "error" ? "error" : "turn")
-    : null;
-  const isStoppedDone = section === "done" && task.state === "stopped";
-
-  return (
-    <li
-      {...rowProps}
-      data-motion-key={task.id}
-      data-picked={selected || undefined}
-      className="relative isolate flex items-stretch"
-    >
-      <div
-        data-row-label
-        onClick={(event) => {
-          const target = event.target as HTMLElement | null;
-          if (!target?.closest(ROW_CONTROLS)) {
-            titleRef.current?.focus({ preventScroll: true });
-            openListedTask(task.id);
-          }
-        }}
-        className="relative min-w-0 flex-1 cursor-pointer"
-      >
-        <div className="flex min-w-0 items-baseline gap-(--inbox-sp-3)">
-          <button
-            type="button"
-            ref={titleRef}
-            data-inbox-line-open
-            {...titleProps}
-            aria-describedby={`${metaId} ${timeId}`}
-            className="min-w-0 flex-1 cursor-pointer truncate text-left after:absolute after:inset-0 after:content-['']"
-          >
-            <SentWord task={task} />
-            <span data-inbox-row-title data-unread={unread || undefined} dir="auto">
-              {task.title}
-            </span>
-          </button>
-          <span id={timeId} data-inbox-row-time className="relative z-1 flex flex-none items-baseline gap-(--inbox-sp-1) text-xs tabular-nums">
-            <SentArc task={task} />
-            <StatusTime task={task} />
-          </span>
-        </div>
-
-        <div
-          id={metaId}
-          data-inbox-row-meta
-          className="flex min-w-0 flex-nowrap items-baseline gap-x-(--inbox-sp-3) text-xs"
-        >
-          {reviewTone && (
-            <span
-              data-inbox-status-word={reviewTone}
-              className={cn("inline-flex flex-none items-baseline gap-(--inbox-sp-1) font-medium", TONE[reviewTone])}
-            >
-              <RowKindWord task={task} />
-            </span>
-          )}
-          {isStoppedDone && (
-            <span data-inbox-status-word="stopped" className="flex-none font-medium text-stopped">
-              {stateWord("stopped", t)}
-            </span>
-          )}
-          <span data-inbox-row-id className="flex-none tabular-nums">
-            {parentInView && `${task.parent} › `}<TaskId data-row-own-id id={task.id} />
-          </span>
-          <RowProjectTile project={task.projectId} />
-          {section === "doing" && <ReportTime task={task} />}
-          {section === "awaited" && <AwaitedNote task={task} />}
-          {progress && (
-            <span data-row-progress className="flex-none tabular-nums">
-              {t("people:line.children", progress)}
-            </span>
-          )}
-          <WaitedNote waited={waited} />
-          <StatusNotes task={task} />
-          <MadeByMark task={task} />
-          {section === "doing" && (
-            <span className="relative z-1 ms-auto flex flex-none items-baseline gap-x-(--inbox-sp-2)">
-              <RunningRuns task={task} />
-              <RowTokenSpeed task={task} inline={compactSpeed} />
-            </span>
-          )}
-        </div>
-      </div>
-    </li>
-  );
-});

@@ -75,9 +75,6 @@
     "tomorrow": "Amanhã",
     "yesterday": "Ontem"
   },
-  "dot": {
-    "attention": "Erro"
-  },
   "duration": {
     "days_one": "{{count}} dia",
     "days_many": "{{count}} dias",
@@ -89,9 +86,6 @@
     "underMinute": "<1 min"
   },
   "finish": {
-    "after": "Após {{time}}",
-    "done": "Concluída {{time}}",
-    "end": "Relatório previsto {{time}}",
     "long": {
       "after_one": "Sem contar {{count}} tarefa sem previsão, o último relatório está previsto para {{time}}. Nem todos os relatórios chegarão antes disso",
       "after_many": "Sem contar {{count}} tarefas sem previsão, o último relatório está previsto para {{time}}. Nem todos os relatórios chegarão antes disso",
@@ -103,7 +97,6 @@
       "subtree_other": "A mais tardia de {{count}} previsões. Relatório previsto {{time}}",
       "subtreeOver": "Passou {{length}} da previsão mais tardia desta tarefa e das tarefas abaixo dela ({{time}})"
     },
-    "over": "{{length}} após {{time}}",
     "overBy": {
       "days_one": "~{{count}} dia",
       "days_many": "~{{count}} dias",
@@ -114,12 +107,7 @@
       "minutes_one": "~{{count}} min",
       "minutes_many": "~{{count}} min",
       "minutes_other": "~{{count}} min"
-    },
-    "pending": "Aguardando nova previsão",
-    "reported": "$t(ui:state.waitingReview), relatório enviado {{time}}",
-    "review": "$t(ui:state.waitingReview)",
-    "stopped": "$t(people:dot.attention)",
-    "unknown": "$t(ui:state.doing)"
+    }
   },
   "line": {
     "children": "Subtarefas {{done}}/{{total}}"

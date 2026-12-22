@@ -136,17 +136,13 @@
     "settings": "{{name}} 的设置…"
   },
   "search": {
-    "clear": "全部清除",
     "count_other": "{{count}} 个任务",
     "empty": "没有匹配的任务。",
-    "emptyHint": "请更改条件，或全部清除。",
+    "emptyHint": "请换个词再搜索。",
     "failedFirst": "无法搜索。",
     "failedWhat": "无法读取更多搜索结果。",
     "loading": "正在搜索…",
-    "more": "显示更多",
-    "queryCondition": "“{{query}}”",
-    "removeCondition": "移除此条件",
-    "removeNamedCondition": "移除条件：{{name}}"
+    "more": "显示更多"
   },
   "toolbar": {
     "searchInputLabel": "搜索标题、正文或 ID",

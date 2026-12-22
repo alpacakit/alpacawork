@@ -1,4 +1,3 @@
-import type { Tone } from "@/components/ui/tone";
 import { isFinished } from "@alpacawork/contract/branch";
 import type { HomeSection } from "@alpacawork/contract";
 import type { TaskState } from "@/data/types";
@@ -7,21 +6,20 @@ import { dayClock, roundEnd } from "./day-clock";
 import { childrenOf, type TaskIndex } from "./tasks";
 
 /**
- * When a task reports, said one way ("Expected report" form) on the card, the
- * reader's estimate and History. Words come from `people:finish.*`.
+ * When a task reports: what is known of it, and the full words a row's "Expected report" press says. Words come from
+ * `people:finish.*`.
  */
 export type FinishFacts =
   | { kind: "estimate"; estimate: TaskEstimate } | { kind: "unknown"; working: boolean } | { kind: "pending" }
-  | { kind: "reported"; at: number | null; turn: boolean } | { kind: "stopped" } | { kind: "done"; at: number }
+  | { kind: "reported" } | { kind: "stopped" } | { kind: "done" }
   | { kind: "subtree"; at: number; count: number; open: number };
 /**
  * What one task's own state and records say of its end (finishFacts): the words above, or that it has not started, which
  * says nothing of its own and only counts in the tasks above it (finishOf).
  */
 export type OwnFinish = Exclude<FinishFacts, { kind: "subtree" }> | { kind: "unstarted" };
-/** Said quietly, as your turn (a report waits for your review), past its estimate, or stopped by an error. */
-type FinishTone = Extract<Tone, "quiet" | "turn" | "late" | "error">;
-export type FinishWords = { short: string; long: string; tone: FinishTone; at: number | null };
+/** The report time of work still going on: the time, its full words, and whether that time has passed. */
+export type FinishWords = { long: string; at: number; late: boolean };
 type T = (key: string, options?: Record<string, unknown>) => string;
 
 /**
@@ -61,12 +59,11 @@ const countsEstimate = (position: HomeSection | null) => position === "doing" ||
  * (`working`: a Run of its own runs), or, not started, only that; a Run that needs attention does not stop it. Any other
  * unfinished task says only its review or a stop, else nothing (null), and is a wait on the user.
  */
-export function finishFacts({ state, position, interrupted, working, estimate, since, turn = false }: {
+export function finishFacts({ state, position, interrupted, working, estimate }: {
   state: TaskState; position: HomeSection | null; interrupted: boolean; working: boolean; estimate: TaskEstimate | null;
-  since: number | null; turn?: boolean;
 }): OwnFinish | null {
-  if (state === "done") return since === null ? null : { kind: "done", at: since };
-  if (state === "waiting") return interrupted ? { kind: "stopped" } : { kind: "reported", at: since, turn };
+  if (state === "done") return { kind: "done" };
+  if (state === "waiting") return interrupted ? { kind: "stopped" } : { kind: "reported" };
   if (countsEstimate(position)) {
     if (position === "todo") return { kind: "unstarted" };
     if (!estimate) return { kind: "unknown", working };
@@ -123,28 +120,15 @@ export function finishOf(id: string, { index, factsOf, now }: {
   return { kind: "subtree", at: latest, count, open };
 }
 
-export function finishWords(facts: FinishFacts, now: number, t: T, locale: string): FinishWords {
+export function finishWords(facts: Extract<FinishFacts, { kind: "estimate" | "subtree" }>, now: number, t: T, locale: string): FinishWords {
   const clock = (at: number) => dayClock(at, now, t, locale);
-  const said = (short: string, tone: FinishTone = "quiet", at: number | null = null, long = short) => ({ short, long, tone, at });
-  switch (facts.kind) {
-    case "done": return said(t("finish.done", { time: clock(facts.at) }), "quiet", facts.at);
-    case "stopped": return said(t("finish.stopped"), "error");
-    case "reported": return facts.at === null ? said(t("finish.review"), facts.turn ? "turn" : "quiet") : said(t("finish.reported", { time: clock(facts.at) }), facts.turn ? "turn" : "quiet", facts.at);
-    case "unknown": return said(t("finish.unknown"));
-    case "pending": return said(t("finish.pending"));
-    case "subtree": {
-      const time = clock(facts.at), after = t("finish.after", { time });
-      return facts.at <= now
-        ? said(t("finish.over", { time, length: overBy(facts.at, now, t) }), "late", facts.at,
-          t("finish.long.subtreeOver", { time, length: overBy(facts.at, now, t) }))
-        : facts.open ? said(after, "quiet", facts.at, t("finish.long.after", { count: facts.open, time }))
-        : said(t("finish.end", { time }), "quiet", facts.at, t("finish.long.subtree", { count: facts.count, time }));
-    }
-    case "estimate": {
-      const at = expectedReport(facts.estimate, now);
-      const minutes = { total: facts.estimate.minutes, used: Math.floor(facts.estimate.usedMinutes), time: clock(at), length: overBy(at, now, t) };
-      return at <= now ? said(t("finish.over", minutes), "late", at, t("finish.long.over", minutes))
-        : said(t("finish.end", { time: clock(at) }), "quiet", at, t("finish.long.end", minutes));
-    }
+  if (facts.kind === "subtree") {
+    const { at, count, open } = facts, time = clock(at), late = at <= now;
+    const long = late ? t("finish.long.subtreeOver", { time, length: overBy(at, now, t) })
+      : open ? t("finish.long.after", { count: open, time }) : t("finish.long.subtree", { count, time });
+    return { long, at, late };
   }
+  const at = expectedReport(facts.estimate, now), late = at <= now;
+  const minutes = { total: facts.estimate.minutes, used: Math.floor(facts.estimate.usedMinutes), time: clock(at), length: overBy(at, now, t) };
+  return { long: t(late ? "finish.long.over" : "finish.long.end", minutes), at, late };
 }

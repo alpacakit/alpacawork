@@ -76,26 +76,16 @@ afterAll(() => { vi.doUnmock("../src/state/clock"); vi.resetModules(); });
 
 test("an overrun says how far past the estimate it is, no finer than the estimate is said", async () => {
   await i18n.changeLanguage("ja");
-  const past = (minutes: number) => finishWords({ kind: "subtree", at: now - minutes * minute, count: 1, open: 0 }, now, i18n.getFixedT(null, "people"), i18n.language);
-  expect(past(2).short).toBe(`${clock(-2)}から約5分超過`);
-  expect(past(31).short).toBe(`${clock(-31)}から約30分超過`);
-  expect(past(58).short).toBe(`${clock(-58)}から約1時間超過`);
-  expect(past(6 * 60 + 10).short).toBe(`${clock(-370)}から約6時間超過`);
+  const past = (minutes: number) => finishWords({ kind: "subtree", at: now - minutes * minute, count: 1, open: 0 }, now, i18n.getFixedT(null, "people"), i18n.language).long;
+  expect(past(2)).toMatch(/を約5分超過$/);
+  expect(past(31)).toMatch(/を約30分超過$/);
+  expect(past(58)).toMatch(/を約1時間超過$/);
   // The long words say it is the estimate that was passed.
-  expect(past(6 * 60 + 10).long).toBe(`このタスクと下のタスクで一番遅い${clock(-370)}の見込みを約6時間超過`);
-  expect(past(3 * 24 * 60 + 100).short).toMatch(/から約3日超過$/);
+  expect(past(6 * 60 + 10)).toBe(`このタスクと下のタスクで一番遅い${clock(-370)}の見込みを約6時間超過`);
+  expect(past(3 * 24 * 60 + 100)).toMatch(/を約3日超過$/);
   await i18n.changeLanguage("en");
-  expect(past(6 * 60 + 10).short).toBe(`~6 hours past ${clock(-370)}`);
-  expect(past(6 * 60 + 10).long).toBe(`Past the latest estimate of this task and the tasks under it (${clock(-370)}) by ~6 hours`);
-  expect(past(24 * 60).short).toMatch(/^~1 day past /);
-});
-
-test("an estimate an instruction or send-back made void says it waits for a new one, not that it was passed", async () => {
-  await i18n.changeLanguage("ja");
-  const said = () => finishWords({ kind: "pending" }, now, i18n.getFixedT(null, "people"), i18n.language).short;
-  expect(said()).toBe("見込みの更新待ち");
-  await i18n.changeLanguage("en");
-  expect(said()).toBe("Awaiting a new estimate");
+  expect(past(6 * 60 + 10)).toBe(`Past the latest estimate of this task and the tasks under it (${clock(-370)}) by ~6 hours`);
+  expect(past(24 * 60)).toMatch(/ by ~1 day$/);
 });
 
 /** A parent at work whose responsible is not working on it: it waits for the tasks under it. */
@@ -130,7 +120,7 @@ test("a child awaiting the user's answer adds no estimate, even a past one: the 
   const index = indexTasks(data([parent(), kid("T11"), kid("T12")]).tasks);
   const estimate = (remainingMinutes: number) => ({ minutes: 30, usedMinutes: 0, remainingMinutes, pending: false });
   const facts = (position: "doing" | "review" | "held", remaining: number | null) => finishFacts({ state: "doing", position, interrupted: false,
-    working: false, estimate: remaining === null ? null : estimate(remaining), since: null });
+    working: false, estimate: remaining === null ? null : estimate(remaining) });
   const own = new Map([["T1", facts("doing", null)], ["T11", facts("doing", 40)], ["T12", facts("review", -3 * 24 * 60)]]);
   expect(own.get("T12")).toBeNull();
   expect(finishOf("T1", { index, now, factsOf: id => own.get(id) ?? null })).toEqual({ kind: "subtree", at: now + 40 * minute, count: 1, open: 1 });
@@ -150,7 +140,7 @@ test("a child awaiting the user's answer adds no estimate, even a past one: the 
 test("the position alone says whether a task's end is its agents': a Run needing attention stops only a task waiting on the user", () => {
   const index = indexTasks(data([parent(), kid("T11"), kid("T12")]).tasks);
   const estimate = { minutes: 40, usedMinutes: 0, remainingMinutes: 40, pending: false };
-  const stopped = (position: "doing" | "error") => finishFacts({ state: "doing", position, interrupted: true, working: true, estimate, since: null });
+  const stopped = (position: "doing" | "error") => finishFacts({ state: "doing", position, interrupted: true, working: true, estimate });
   // A member's Run needs attention while the task is at work: its estimate still counts.
   expect(stopped("doing")).toEqual({ kind: "estimate", estimate });
   // An error to handle is a wait on the user: it says it stopped, and no estimate above covers it.
@@ -161,19 +151,19 @@ test("the position alone says whether a task's end is its agents': a Run needing
 
 test("a report says its review while the Run that reported still runs, not the estimate", () => {
   const estimate = { minutes: 40, usedMinutes: 0, remainingMinutes: 40, pending: false };
-  expect(finishFacts({ state: "waiting", position: "doing", interrupted: false, working: true, estimate, since: now - minute }))
-    .toEqual({ kind: "reported", at: now - minute, turn: false });
+  expect(finishFacts({ state: "waiting", position: "doing", interrupted: false, working: true, estimate }))
+    .toEqual({ kind: "reported" });
 });
 
 test("a row not started says what the tasks under it say, and nothing of its own", () => {
   const index = indexTasks(data([parent({ state: "todo" }), kid("T11")]).tasks);
-  const own = new Map([["T1", finishFacts({ state: "todo", position: "todo", interrupted: false, working: false, estimate: null, since: null })],
+  const own = new Map([["T1", finishFacts({ state: "todo", position: "todo", interrupted: false, working: false, estimate: null })],
     ["T11", finishFacts({ state: "doing", position: "doing", interrupted: false, working: true,
-      estimate: { minutes: 40, usedMinutes: 0, remainingMinutes: 40, pending: false }, since: null })]]);
+      estimate: { minutes: 40, usedMinutes: 0, remainingMinutes: 40, pending: false } })]]);
   expect(finishOf("T1", { index, now, factsOf: id => own.get(id) ?? null })).toEqual({ kind: "subtree", at: now + 40 * minute, count: 1, open: 0 });
   // Alone, or with nothing timed under it, it says nothing: no word of a task at work, whatever is placed on it.
   for (const working of [false, true]) {
-    const unstarted = finishFacts({ state: "todo", position: "todo", interrupted: false, working, estimate: null, since: null });
+    const unstarted = finishFacts({ state: "todo", position: "todo", interrupted: false, working, estimate: null });
     expect(finishOf("T11", { index, now, factsOf: () => unstarted })).toBeNull();
     expect(finishOf("T1", { index, now, factsOf: () => unstarted })).toBeNull();
   }
@@ -182,9 +172,9 @@ test("a row not started says what the tasks under it say, and nothing of its own
 test("work under a task waiting on the user is read on every row above it, the waiting task an end left unsaid", () => {
   const index = indexTasks(data([parent(), kid("T11"), kid("T111", { parentId: "T11" })]).tasks);
   const estimate = { minutes: 40, usedMinutes: 0, remainingMinutes: 40, pending: false };
-  const atWork = finishFacts({ state: "doing", position: "doing", interrupted: false, working: true, estimate, since: null });
-  const held = finishFacts({ state: "held", position: "held", interrupted: false, working: false, estimate: null, since: null });
-  const failed = finishFacts({ state: "doing", position: "error", interrupted: true, working: false, estimate: null, since: null });
+  const atWork = finishFacts({ state: "doing", position: "doing", interrupted: false, working: true, estimate });
+  const held = finishFacts({ state: "held", position: "held", interrupted: false, working: false, estimate: null });
+  const failed = finishFacts({ state: "doing", position: "error", interrupted: true, working: false, estimate: null });
   // A held row says the time of the work under it, not before.
   expect(finishOf("T11", { index, now, factsOf: id => id === "T111" ? atWork : held })).toEqual({ kind: "subtree", at: now + 40 * minute, count: 1, open: 1 });
   // A failed child says it stopped; its parent reads the time of the work under it.

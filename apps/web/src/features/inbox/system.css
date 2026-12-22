@@ -846,7 +846,7 @@ html[data-inbox-page="columns"] :is([data-slot="popover-content"], [role="dialog
 }
 
 /* Role: input (search field, fields in popovers). Focus is the border, not a halo. */
-[data-inbox-search] label,
+[data-inbox-search] [data-inbox-search-field],
 html[data-inbox-page="columns"] [data-slot="popover-content"] :is([data-slot="input"], [data-slot="textarea"]) {
   border-width: var(--inbox-search-border, var(--inbox-hair));
   border-radius: var(--inbox-r-sm);
@@ -859,7 +859,7 @@ html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="input"
   height: var(--field-action-height, var(--inbox-ctrl-h));
   padding-block: 0;
 }
-[data-inbox-search] label:focus-within,
+[data-inbox-search] [data-inbox-search-field]:focus-within,
 html[data-inbox-page] :is([data-composer-frame], [data-coordinator-capsule]):focus-within,
 html[data-inbox-page="columns"] [data-slot="popover-content"] :is([data-slot="input"], [data-slot="textarea"]):focus-visible {
   border-color: var(--inbox-ink-2);

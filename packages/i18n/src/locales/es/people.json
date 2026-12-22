@@ -75,9 +75,6 @@
     "tomorrow": "Mañana",
     "yesterday": "Ayer"
   },
-  "dot": {
-    "attention": "Error"
-  },
   "duration": {
     "days_one": "{{count}} día",
     "days_many": "{{count}} días",
@@ -89,9 +86,6 @@
     "underMinute": "<1 min"
   },
   "finish": {
-    "after": "Después de {{time}}",
-    "done": "Completada {{time}}",
-    "end": "Informe previsto {{time}}",
     "long": {
       "after_one": "Sin contar {{count}} tarea sin estimación, el último informe previsto es {{time}}. No todos los informes llegarán antes de ese momento",
       "after_many": "Sin contar {{count}} tareas sin estimación, el último informe previsto es {{time}}. No todos los informes llegarán antes de ese momento",
@@ -103,7 +97,6 @@
       "subtree_other": "La más tardía de {{count}} estimaciones. Informe previsto {{time}}",
       "subtreeOver": "Superó en {{length}} la estimación más tardía de esta tarea y las inferiores ({{time}})"
     },
-    "over": "{{length}} de retraso ({{time}})",
     "overBy": {
       "days_one": "~{{count}} día",
       "days_many": "~{{count}} días",
@@ -114,12 +107,7 @@
       "minutes_one": "~{{count}} min",
       "minutes_many": "~{{count}} min",
       "minutes_other": "~{{count}} min"
-    },
-    "pending": "A la espera de una nueva estimación",
-    "reported": "$t(ui:state.waitingReview), informe enviado {{time}}",
-    "review": "$t(ui:state.waitingReview)",
-    "stopped": "$t(people:dot.attention)",
-    "unknown": "$t(ui:state.doing)"
+    }
   },
   "line": {
     "children": "Subtareas {{done}}/{{total}}"

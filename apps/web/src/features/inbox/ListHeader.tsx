@@ -2,6 +2,7 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
+import { toolbarField } from "@/components/ui/input";
 import { useOfflineShown } from "@/data/reach";
 import {
   HEADER_STOPPED_FORMS,
@@ -26,6 +27,7 @@ import { dismissSearch, isListSearchOpen } from "@/features/chrome/search-ref";
 import { UpdateMark } from "@/features/update/UpdateView";
 import { useWidthBucket } from "@/lib/element-width";
 import { useHistoryReach } from "@/lib/history";
+import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
 import { inboxTip } from "./ui/tooltip";
 
@@ -307,8 +309,9 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
         </span>
       )}
       {open ? (
-        <div data-inbox-search-field className="flex items-center">
-          <SearchField scope={scope} showShortcut={layout.showSearchShortcut} className="min-w-0 flex-1" />
+        // The frame is the field as it looks, so the button that closes the search stands inside it, beside the input.
+        <div data-inbox-search-field className={cn(toolbarField, "flex min-w-0 items-center text-muted")}>
+          <SearchField scope={scope} className="h-auto min-w-0 flex-1 self-stretch rounded-none border-0 bg-transparent" />
           <button
             type="button"
             data-inbox-icon-button

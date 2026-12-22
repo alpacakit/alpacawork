@@ -3,7 +3,6 @@ import { beforeAll, expect, test, vi } from "vitest";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import type { ControlRunDTO } from "@alpacawork/contract/control";
 import { failureCause, titleTurn, reasonedTurn } from "../src/domain/lead";
-import { BriefLine } from "../src/features/reader/BriefLine";
 import { TurnReason } from "../src/features/reader/TurnReason";
 import { RowKindWord } from "../src/features/tree/RowStatus";
 import { at, logEntry, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
@@ -35,10 +34,6 @@ test("a diagnosed failure shows its cause with both ways to continue and the opt
     expect(reason.firstChild?.textContent).toBe(i18n.t(key));
     expect(i18n.t(key)).not.toBe(i18n.t("ui:turn.reason.failed"));
     expect([...reason.querySelectorAll<HTMLElement>("[data-turn-action]")].map(button => button.dataset.turnAction)).toEqual(["retry", "switch", "stop"]);
-    cleanup();
-    // The list's brief of the same task says the same.
-    const brief = render(<TestWorkspace data={data}><BriefLine task={task} people={data.people} /></TestWorkspace>);
-    expect(brief.container.querySelector('[data-turn-reason="failed"]')?.textContent).toBe(i18n.t(key));
     cleanup();
   }
 });
@@ -120,9 +115,6 @@ test("a turn that is not a failure never says a failure's cause", () => {
       placements: [placement], runs: [capacity] }));
     const task = data.tasks.find(each => each.id === "T1")!;
     expect(failureCause(task, data.people)).toBeNull();
-    const brief = render(<TestWorkspace data={data}><BriefLine task={task} people={data.people} /></TestWorkspace>);
-    expect(brief.container.textContent).not.toContain(i18n.t("ui:run.cause.modelCapacity"));
-    cleanup();
   }
 });
 
@@ -145,10 +137,7 @@ test("an open question leaves the failure cause and recovery actions under the r
   expect(reason.firstChild?.textContent).toBe(i18n.t("ui:run.cause.modelCapacity"));
   expect([...reason.querySelectorAll<HTMLElement>("[data-turn-action]")].map(button => button.dataset.turnAction)).toEqual(["retry", "switch", "stop"]);
   cleanup();
-  // The list's brief still says the question; a question on a task that is not failed says no failure.
-  const brief = render(<TestWorkspace data={data}><BriefLine task={task} people={data.people} /></TestWorkspace>);
-  expect(brief.container.querySelector('[data-turn-reason]')).toBeNull();
-  cleanup();
+  // A question on a task that is not failed says no failure.
   expect(titleTurn(failedAsking("user", "doing").tasks.find(each => each.id === "T1")!)).toBeNull();
   // A failure the parent decides is never offered to the user, though the user's question is open.
   const parents = failedAsking("parent");

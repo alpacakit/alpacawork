@@ -1545,7 +1545,6 @@ test("in English a time alone starts with a capital, while inside a sentence its
   const tomorrow = new Date(2026, 9, 28, 1, 20).getTime();
   expect(dayClockLabel(tomorrow, now, en, "en")).toBe("Tomorrow 01:20");
   expect(dayClock(tomorrow, now, en, "en")).toBe("tomorrow 01:20");
-  expect(en("finish.end", { time: dayClock(tomorrow, now, en, "en") })).toBe("Expected report tomorrow 01:20");
   expect(dayClockLabel(tomorrow, now, i18n.getFixedT("ja", "people"), "ja")).toBe("明日 01:20");
   // After a "·" the time is a label too, never "answered at yesterday 16:51".
   const reader = i18n.getFixedT("en", "reader"), yesterday = new Date(2026, 9, 26, 16, 51).getTime();

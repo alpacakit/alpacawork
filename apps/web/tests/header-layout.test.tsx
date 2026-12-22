@@ -248,7 +248,7 @@ test("phone keeps a single-row layout without an overflow menu and always shows 
 });
 
 test("search open stays single-row, keeps inbox and primary limits entry visible whenever typing room allows, and drops lower-priority items first", () => {
-  // Desktop 520px (content 504px): keeps inbox, both rings, offline, history, and ⌘K hint inline
+  // Desktop 520px (content 504px): keeps inbox, both rings, offline, and history inline
   const wideSearch = desktop(504, {
     searchOpen: true,
     hasHistory: true,
@@ -259,11 +259,10 @@ test("search open stays single-row, keeps inbox and primary limits entry visible
   expect(wideSearch.limitsRingCount).toBe(2);
   expect(wideSearch.showOfflineInline).toBe(true);
   expect(wideSearch.showHistoryInline).toBe(true);
-  expect(wideSearch.showSearchShortcut).toBe(true);
   expect(wideSearch.showOverflowMenu).toBe(false);
   expect(wideSearch.stoppedForm).toBeNull();
 
-  // Desktop 300px (content 284px): keeps inbox and 1 primary limit ring (dropping ⌘K, 2nd ring, offline, and history)
+  // Desktop 300px (content 284px): keeps inbox and 1 primary limit ring (dropping the 2nd ring, offline, and history)
   const midSearch = desktop(284, {
     searchOpen: true,
     hasHistory: true,
@@ -274,9 +273,8 @@ test("search open stays single-row, keeps inbox and primary limits entry visible
   expect(midSearch.limitsRingCount).toBe(1);
   expect(midSearch.showOfflineInline).toBe(false);
   expect(midSearch.showHistoryInline).toBe(false);
-  expect(midSearch.showSearchShortcut).toBe(false);
 
-  // Desktop 260px (content 244px): keeps inbox and the primary limit ring entry visible while dropping history and ⌘K
+  // Desktop 260px (content 244px): keeps inbox and the primary limit ring entry visible while dropping history
   const col260Search = desktop(244, {
     searchOpen: true,
     hasHistory: true,
@@ -285,7 +283,6 @@ test("search open stays single-row, keeps inbox and primary limits entry visible
   expect(col260Search.showInboxInline).toBe(true);
   expect(col260Search.limitsRingCount).toBe(1);
   expect(col260Search.showHistoryInline).toBe(false);
-  expect(col260Search.showSearchShortcut).toBe(false);
 
   // Desktop 240px (content 224px): still keeps inbox and the primary stopped-limit entry visible on one row
   const narrowSearch = desktop(224, {
@@ -297,7 +294,6 @@ test("search open stays single-row, keeps inbox and primary limits entry visible
   expect(narrowSearch.limitsRingCount).toBe(1);
   expect(narrowSearch.showOfflineInline).toBe(false);
   expect(narrowSearch.showHistoryInline).toBe(false);
-  expect(narrowSearch.showSearchShortcut).toBe(false);
   expect(narrowSearch.showOverflowMenu).toBe(false);
   expect(narrowSearch.stoppedForm).toBeNull();
   expect(narrowSearch.compactSearch).toBe(true);
@@ -315,7 +311,6 @@ test("search open stays single-row, keeps inbox and primary limits entry visible
   expect(phone390Search.showInboxInline).toBe(true);
   expect(phone390Search.limitsRingCount).toBe(2);
   expect(phone390Search.showHistoryInline).toBe(false);
-  expect(phone390Search.showSearchShortcut).toBe(false);
 
   // Phone 320px (content 296px): keeps inbox and 1 primary limit ring (both normal 2-ring and stopped) while protecting >= 120px input
   const phone320Search = resolveHeaderLayout({
@@ -330,7 +325,6 @@ test("search open stays single-row, keeps inbox and primary limits entry visible
   expect(phone320Search.showInboxInline).toBe(true);
   expect(phone320Search.limitsRingCount).toBe(1);
   expect(phone320Search.showHistoryInline).toBe(false);
-  expect(phone320Search.showSearchShortcut).toBe(false);
 
   const phone320StoppedSearch = resolveHeaderLayout({
     width: 296,

@@ -859,13 +859,11 @@ test("automations face keeps automation search in the filter row while the left 
     const taskSearch = view.container.querySelector<HTMLInputElement>('[data-inbox-search] [data-search-input][data-search-scope="tasks"]');
     expect(taskSearch).toBeTruthy();
     expect(taskSearch!.value).toBe("");
-    expect(view.container.querySelector("[data-search-shortcut]")).toBeNull();
 
     fireEvent.change(taskSearch!, { target: { value: "Alpha" } });
     act(() => { vi.advanceTimersByTime(200); });
     expect(useViewStore.getState().automations).toBeNull();
     expect(useViewStore.getState().query).toBe("Alpha");
-    expect(view.container.querySelector("[data-inbox-search] [data-search-shortcut]")).toBeTruthy();
   } finally {
     vi.useRealTimers();
     view.unmount();
