@@ -498,8 +498,8 @@ html[data-page-inbox-chat-held] [data-inbox] {
   --inbox-row-py: var(--inbox-sp-2);
   --inbox-row-title-lh: var(--inbox-lh-body);
   --inbox-shelf-line: color-mix(in oklab, var(--inbox-line) 75%, transparent);
-  /* In em of the words they hold: a four-character status word (レビュー, Question) and a five-character number (T1601). */
-  --inbox-col-status: 4em;
+  /* In em of the words they hold: the common status words (レビュー, Question) and a five-character number (T1601). */
+  --inbox-col-status: 4.5em;
   --inbox-col-id: 3em;
   --inbox-col-agents: 2.75rem;
   --inbox-col-rate: 3.75rem;

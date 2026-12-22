@@ -38,7 +38,7 @@ function InboxListRow({ row }: { row: number }) {
         <Bar className={cn("h-3.5", length(row))} />
         <Bar className="ms-auto h-3 w-10 flex-none" />
       </div>
-      <div className="mt-(--inbox-sp-1) flex h-4 items-center gap-(--inbox-sp-3)">
+      <div className="mt-(--inbox-sp-0) flex h-4 items-center gap-(--inbox-sp-3) text-xs">
         <div className="w-(--inbox-col-status) flex-none"><Bar className="h-3 w-12" /></div>
         <div className="w-(--inbox-col-id) flex-none"><Bar className="h-3 w-8" /></div>
         <Bar className="h-3 w-16 flex-none" />
