@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { SettingRow } from "@/components/settings/SettingRow";
 import { CopyButton } from "@/components/ui/copy-button";
 import { FieldHint } from "@/components/ui/field";
-import { NativeSelect } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
 import { Loadable, ReadFailure } from "@/components/ui/loadable";
 import { ProjectTile } from "@/components/ui/project-tile";
@@ -14,18 +12,16 @@ import { projectArchiveIntentKey } from "@/features/archive/archive-operations";
 import { useArchiveCatalog } from "@/features/archive/use-archive-catalog";
 import { afterSave } from "@/features/forms/drafts";
 import { textClip } from "@/lib/clipboard";
-import { useDialogStore, type ProjectDialogTarget } from "@/state/dialog-store";
+import { useDialogStore } from "@/state/dialog-store";
 import { CreateProject } from "./CreateProject";
-import { ProjectOptions } from "./ProjectOptions";
 import { ProjectSettings } from "./ProjectSettings";
 import { SettingsDraftNavigation } from "./settings-leave";
 import { useSettingsFrame } from "./SettingsFrame";
-import { projectSettingsTarget } from "./settings-face";
 import type { Project } from "./use-project-save";
 
 /**
  * A project's settings, the one dialog it is made and changed in (the header's project menu): Create project when no
- * `project` is given, else that project's settings (`null`: every project is shown, and the dialog asks which).
+ * `project` is given, else that project's settings.
  */
 export function ProjectDialog() {
   const { Root } = useSettingsFrame();
@@ -33,53 +29,33 @@ export function ProjectDialog() {
   if (opening?.kind !== "project") return null;
   return <Root>{opening.project === undefined
     ? <CreateProject key={opening.request} />
-    : <SettingsDraftNavigation kind="project" key={`${opening.project ?? "all"}:${opening.request}`}>
-        <EditProject opening={opening} />
+    : <SettingsDraftNavigation kind="project" key={`${opening.project}:${opening.request}`}>
+        <EditProject id={opening.project} />
       </SettingsDraftNavigation>}
   </Root>;
 }
 
-/**
- * One project's settings. While every project is shown it asks which first, by title and ID, and moves to another
- * only with nothing unsaved; each project is a draft of its own, read afresh.
- */
-function EditProject({ opening }: { opening: ProjectDialogTarget }) {
+/** One project's settings; each project is a draft of its own, read afresh. */
+function EditProject({ id }: { id: string }) {
   const { Footer } = useSettingsFrame();
-  const { t } = useTranslation("panels");
-  const choose = useDialogStore(state => state.chooseProject);
   const projects = useProjects();
   const root = useWorkspaceInfo(info => info.root);
-  const chosen = projectSettingsTarget(opening, projects);
-  const [unsaved, setUnsaved] = useState(false);
   const [actions, setActions] = useState<HTMLDivElement | null>(null);
-  // Choose once when the first list arrives; losing that ID never selects another project's draft.
-  useEffect(() => {
-    if (opening.project === null && opening.choice === undefined && chosen !== null) choose(chosen);
-  }, [opening.project, opening.choice, chosen, choose]);
-  const project = projects.find(({ id }) => id === chosen);
+  const project = projects.find((each) => each.id === id);
   // Archived, the dialog is done: it goes back to what it was opened from (Settings' Projects, the project now marked
   // there), or closes when it was opened on its own.
   const leave = useDialogStore((state) => state.back);
   const completion = useRef<ReturnType<typeof watchNewWriteConfirmation> | undefined>(undefined);
   useEffect(() => {
-    if (chosen === null) return;
-    const followed = watchNewWriteConfirmation(projectArchiveIntentKey(root, chosen), afterSave(leave));
+    const followed = watchNewWriteConfirmation(projectArchiveIntentKey(root, id), afterSave(leave));
     completion.current = followed;
     return () => { followed.stop(); completion.current = undefined; };
-  }, [root, chosen, leave]);
+  }, [root, id, leave]);
   const onArchived = () => completion.current?.check();
   // A project not listed is looked up among the archived ones: its settings come back once it is restored.
-  if (!project && chosen !== null) return <ShelvedProject id={chosen} />;
-  return <ProjectLayout project={project} asks={!!project} actions={<Footer ref={setActions} />}>
-    {opening.project === null && projects.length > 1 && <SettingRow id="project-settings-target" label={t("project.target")} className="mb-4"
-      hint={unsaved ? t("project.targetHeld") : undefined}>
-      <NativeSelect id="project-settings-target" value={chosen ?? ""} disabled={unsaved} onChange={event => choose(event.target.value)}
-        className="w-64 max-w-[50vw] min-w-0">
-        <ProjectOptions projects={projects} />
-      </NativeSelect>
-    </SettingRow>}
-    {project ? <ProjectSettings key={project.id} project={project} projects={projects} actions={actions}
-      onUnsaved={setUnsaved} onArchived={onArchived} /> : <FieldHint role="status">{t("project.gone")}</FieldHint>}
+  if (!project) return <ShelvedProject id={id} />;
+  return <ProjectLayout project={project} asks actions={<Footer ref={setActions} />}>
+    <ProjectSettings key={project.id} project={project} projects={projects} actions={actions} onArchived={onArchived} />
   </ProjectLayout>;
 }
 

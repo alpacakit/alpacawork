@@ -454,31 +454,6 @@ test("a written finished top-level task leaves its place to the server: no finis
   }
 });
 
-test("the project in settings is chosen by its title and public ID; it cannot be changed while its goal (its body) holds unsaved words; saved, it can", async () => {
-  const value = projectsTree();
-  vi.mocked(globalThis.fetch).mockImplementation(async (input) => {
-    const url = new URL(String(input), "http://screen");
-    const answer = url.pathname === "/api/task/view" ? viewsOf(value).find((view) => view.task.id === url.searchParams.get("task"))
-      : url.pathname === "/api/commands/field/get" ? schemaOfTasks(url) : url.pathname === "/api/commands/field/list" ? fieldList()
-      : url.pathname === "/api/commands/automation/approval/get" ? { project: url.searchParams.get("under"), editApproval: { setting: null, effective: "manual", source: { kind: "global" }, inherited: { value: "manual", source: { kind: "global" } } } }
-      : { hash: "b".repeat(64), agentsText: "agents: {}\n", agents: {}, catalog: [], limits: { ...DEFAULT_LIMITS, run_minutes: 120 } };
-    return new Response(JSON.stringify(answer), { headers: { "Content-Type": "application/json" } });
-  });
-  useDialogStore.getState().openProject(null);
-  render(<TestWorkspace data={screenData(value)}><ProjectDialog /></TestWorkspace>);
-  const goal = () => document.getElementById("project-policy") as HTMLTextAreaElement;
-  const select = () => document.getElementById("project-settings-target") as HTMLSelectElement;
-  await waitFor(() => expect(goal()?.value).toBe("# alp"));
-  expect([...select().options].map((option) => [option.value, option.textContent]))
-    .toEqual([["P100", "alpacawork P100"], ["P200", "Mobile rewrite P200"], ["P300", "\u00a0\u00a0Mobile web P300"]]);
-  expect(select().disabled).toBe(false);
-  fireEvent.change(goal(), { target: { value: "# unsaved" } });
-  await waitFor(() => expect(select().disabled).toBe(true));
-  // Back to what is saved: nothing is unsaved, the project can be changed.
-  fireEvent.change(goal(), { target: { value: "# alp" } });
-  await waitFor(() => expect(select().disabled).toBe(false));
-});
-
 test("a new project is named and put in the project chosen (the one in view at first), made as a project Task, then shown", async () => {
   const made = project({ id: "P400", parentId: "P200", title: "Mobile tools" });
   const value = projectsTree();
