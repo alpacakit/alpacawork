@@ -433,6 +433,10 @@ export function glideFlowAround(
  * is handed to a frame behind its content and drawn in two parts that only translate: the box revealed by a sliding
  * clip down to the bottom corners, and a cap with the bottom corners that rides the edge. Content is not clipped; what
  * the surface holds below the edge is the folding body, which clips itself, and the rows gliding up with the edge.
+ * A surface may also paint parts of its inside that must keep the edge's shape, on a lining: an element marked
+ * `data-surface-lining` that reaches the surface's inner bottom and clips to its bottom corners, around one child that
+ * does the drawing. The box rides the edge and its child rides back, so the drawing stays put while the corners cut it.
+ * The surface isolates, so that the frame (z -2) lies behind the lining (z -1), and both behind the content.
  * A move that takes over a running one starts where that one draws the edge now. The ground is drawn as a flat fill and
  * per-side borders without shadow, inside the surface's border box (a surface that clips its overflow would cut a
  * border drawn there): what every fold surface has.
@@ -492,7 +496,7 @@ function glideSurfaceEdge(
   frame.dataset.surfaceEdge = "";
   Object.assign(frame.style, {
     position: "absolute", left: `${-left}px`, top: `${-top}px`, width: `${width}px`, height: `${height}px`,
-    zIndex: "-1", pointerEvents: "none", contain: "layout style",
+    zIndex: "-2", pointerEvents: "none", contain: "layout style",
   });
   const reveal = doc.createElement("div");
   Object.assign(reveal.style, {
@@ -513,6 +517,11 @@ function glideSurfaceEdge(
     timing,
   );
   const animations = [glide(reveal, 1), glide(box, -1), glide(corners, 1)];
+  for (const lining of surface.querySelectorAll<HTMLElement>("[data-surface-lining]")) {
+    // One inside a surface within this one is moved by that surface.
+    if (lining.closest("[data-fold-surface]") !== surface) continue;
+    animations.push(glide(lining, 1), glide(lining.firstElementChild as HTMLElement, -1));
+  }
   let stopped = false;
   const stop = () => {
     if (stopped) return;
