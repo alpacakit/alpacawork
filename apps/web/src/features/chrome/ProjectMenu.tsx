@@ -221,8 +221,15 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
   const row = (value: string | null, title: string, tile: ReactNode, count: ProjectCounts, waiting: number, shortcut: number, depth = 0) => {
     const current = !multi || project === value;
     const settings = value !== null && current;
+    const parts = [
+      value === null ? title : sameName(value, title) ? `${title} ${value}` : title,
+      ...(count.turn > 0 ? [`${tt("home.turn")} ${count.turn}`] : []),
+      ...(count.running > 0 ? [`${tt("home.running")} ${count.running}`] : []),
+      ...(waiting > 0 ? [tt("home.unreadCount", { count: waiting })] : []),
+    ];
+    const rowLabel = parts.join(", ");
     return <div key={value ?? "all"} role="none" className="relative">
-      <button type="button" role="menuitemradio" aria-checked={current} data-project-item={value ?? "all"} onClick={() => choose(multi ? value : null)}
+      <button type="button" role="menuitemradio" aria-checked={current} aria-label={rowLabel} data-project-item={value ?? "all"} onClick={() => choose(multi ? value : null)}
         className={cn(menuRow(false), MENU_ACTION_SPACE, current && "bg-(--inbox-selected) font-semibold hover:bg-(--inbox-selected)")}>
         <span className="flex size-5 flex-none items-center justify-center" style={depth ? { marginInlineStart: `${Math.min(depth, 3)}em` } : undefined}>{tile}</span>
         <span className="flex min-w-0 flex-1 items-baseline gap-1.5" title={value === null ? title : `${title} (${value})`}>
@@ -234,11 +241,11 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
           {waiting > 0 && <span data-count="unread" title={tt("home.unreadCount", { count: waiting })} className="flex items-center gap-1 text-changed">
             <i aria-hidden="true" className="size-1.5 rounded-full bg-(--inbox-unread-badge)" /><span className="cap-box">{waiting}</span></span>}
         </span>
-        {/* The key's place; on the row in view the settings button stands over it, a phone's too. */}
+        {/* Fixed trailing slot shared by every row so counts never shift when selection changes (shortcut or settings button). */}
         {(multi || settings) && (
-          <kbd className={cn("flex-none text-right font-sans text-xs font-normal text-soft", settings ? "w-7 narrow:w-10" : "w-9 narrow:hidden")}>
-            {!settings && shortcut <= 9 ? `${key}${shortcut}` : ""}
-          </kbd>
+          !settings && shortcut <= 9
+            ? <kbd className="w-9 flex-none text-right font-sans text-xs font-normal text-soft narrow:w-10">{`${key}${shortcut}`}</kbd>
+            : <span aria-hidden="true" className="w-9 flex-none narrow:w-10" />
         )}
       </button>
       {settings && <button type="button" role="menuitem" data-project-settings="" aria-label={t("projects.settings", { name: title })} title={t("projects.settings", { name: title })}

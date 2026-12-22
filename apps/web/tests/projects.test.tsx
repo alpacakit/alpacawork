@@ -146,6 +146,8 @@ test("the header's name lists every project, a nested one indented under its own
   expect(["P100", "P200", "P300"].map(id => isIndented(item(id)))).toEqual([false, false, true]);
   expect(item("P100").querySelector('[data-count="turn"]')!.textContent).toBe("1");
   expect(item("P100").querySelector('[data-count="unread"]')!.textContent).toBe("1");
+  expect(item("P100").getAttribute("aria-label")).toContain(i18n.t("tree:home.turn"));
+  expect(item("P100").getAttribute("aria-label")).toContain(i18n.t("tree:home.unreadCount", { count: 1 }));
   expect(item("P200").textContent).toContain("Mobile rewrite");
   expect(menu.querySelector("[data-project-settings]")).toBeNull();
   expect(item("P200").querySelector('[data-count="turn"]')!.textContent).toBe("2");

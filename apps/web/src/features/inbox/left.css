@@ -253,9 +253,6 @@ html[data-page-inbox-chat-held] [data-inbox] {
   outline: var(--inbox-ring) solid var(--inbox-here);
   pointer-events: none;
 }
-[data-face="inbox"] [data-inbox-view-count] {
-  background: var(--inbox-unread-badge);
-}
 /* Keep the wider 99+ pill cleanly inside the bar's top and right safe edges. */
 [data-inbox-view-count][data-badge-capped] {
   inset-block-start: -3px;
