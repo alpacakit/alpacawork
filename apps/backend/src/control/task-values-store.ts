@@ -181,7 +181,7 @@ export function readTaskValues(db: DatabaseSync, taskIds?: readonly string[]): M
   return values;
 }
 /**
- * Stores a Task's values whole as of `at` (the time of the log record the write goes with, else now): a row per field with a value,
+ * Stores a Task's values whole as of `at` (the time of the log record the write goes with): a row per field with a value,
  * none for the rest. Only the fields whose value changes are written, each through replaceValue, so the value it had
  * before stays in task_value_versions.
  */
