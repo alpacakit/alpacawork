@@ -226,7 +226,7 @@
     "withdrawRestoredUnknown": "Volvió al cuadro de texto. No se pudo confirmar el resultado de la ejecución anterior.",
     "withdrawStarted": "Ya había empezado, así que no se pudo cancelar.",
     "withdrawUnknown": "No se pudo confirmar si se canceló.",
-    "working": "{{words}} {{seconds}} s",
+    "workSeconds": "{{seconds}} s",
     "you": "Tú"
   },
   "copied": "Copiado",

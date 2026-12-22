@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { startWorkBeat } from "@/lib/work-beat";
+import { stylesheet } from "./stylesheet";
 
 const BEAT = 3400;
 /** A sign of work as the sheet starts it: paused at its start. */
@@ -41,6 +42,13 @@ test("the signs of work move together for a beat and stand as long, and leave ot
   expect(states()).toEqual(["paused", "paused"]);
   vi.advanceTimersByTime(1);
   expect(states()).toEqual(["running", "running"]);
+});
+
+test("the beat plays every motion the sheet leaves paused for it", () => {
+  const signs = [...stylesheet.matchAll(/--animate-[a-z-]+:\s*([a-z-]+)[^;]*\binfinite paused;/g)].map(match => motion(match[1]!));
+  page(...signs);
+  expect(signs.length).toBeGreaterThan(0);
+  expect(signs.filter(sign => sign.playState !== "running").map(sign => sign.animationName)).toEqual([]);
 });
 
 test("a sign that appears during a beat joins it where the others are", () => {
