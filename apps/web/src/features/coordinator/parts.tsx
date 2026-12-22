@@ -122,47 +122,40 @@ export function TurnWork({ turn }: { turn: Pick<CoordinatorTurn, 'id' | 'at' | '
     setOpen(!open);
   };
   return <div>
-    {running && mine?.words && <div data-working-words dir="auto" className="mb-2 [overflow-wrap:anywhere]"><MarkdownBody text={mine.words} task={null} variant="note" onFollow={followTask} /></div>}
+    {running && mine?.words && <div data-working-words dir="auto" className="mb-2 [overflow-wrap:anywhere] narrow:mb-type-block"><MarkdownBody text={mine.words} task={null} variant="note" onFollow={followTask} /></div>}
     {/* The work line beside the message, at the size of its other states and the answer's own line. */}
-    <div ref={block} data-answer-steps={running ? undefined : ''} className={cn("scroll-mt-[max(3rem,calc(var(--pane-head,1.25rem)+1rem))] text-xs", running ? RUNNING_PLACE : ANSWERED_PLACE)}>
-    {!worked ? <WorkLine data-ask-thinking step={undefined} idle={t('coordinatorCard.thinking')} end={<WorkSeconds at={turn.at} />} />
+    <div ref={block} data-answer-steps={running ? undefined : ''} className="scroll-mt-[max(3rem,calc(var(--pane-head,1.25rem)+1rem))] mb-[calc(var(--text-base)/2)] text-xs">
+    {!worked ? <div className={LINE_PLACE}><WorkLine data-ask-thinking step={undefined} idle={t('coordinatorCard.thinking')} end={<WorkSeconds at={turn.at} />} className="min-w-0 flex-1 text-xs" /></div>
       : <button type="button" data-turn-work-line data-working-steps={running ? '' : undefined} aria-expanded={open} onClick={toggle} className={running ? STEPS_BUTTON : ANSWERED_LINE}>
         {running ? <WorkLine data-ask-thinking step={mine?.latestStep ?? undefined} idle={t('coordinatorCard.thinking')} label={count === undefined ? undefined : p('now.step.count', { count })}
-          className="min-w-0 flex-1 group-hover/steps:text-ink" end={<><WorkSeconds at={turn.at} /><Chevron open={open} /></>} />
-        : <><span className="min-w-0 cap-truncate">{count === undefined ? p('now.step.answered') : p('now.step.answeredCount', { count })}</span>
-          <Icon name="right" className={cn("size-3 flex-none text-muted transition-transform duration-(--motion-base) group-hover/steps:text-ink", open && "rotate-90")} /></>}</button>}
-    {worked && <StepList steps={steps} open={open} className={cn(CHAT_LOG, !running && ANSWERED_LOG)} />}
+          className="min-w-0 flex-1 text-xs group-hover/steps:text-ink" end={<><WorkSeconds at={turn.at} /><Chevron open={open} /></>} />
+        : <span className="flex min-h-lh min-w-0 items-center gap-1 text-xs"><span className="min-w-0 cap-truncate">{count === undefined ? p('now.step.answered') : p('now.step.answeredCount', { count })}</span>
+          <Icon name="right" className={cn("size-3 flex-none text-muted transition-transform duration-(--motion-base) group-hover/steps:text-ink", open && "rotate-90")} /></span>}</button>}
+    {worked && <StepList steps={steps} open={open} className={CHAT_LOG} />}
   </div></div>;
 }
 /**
- * A line that opens a Run's steps under it: its whole width a press, a finger's height on a phone. The press overhangs
- * the line evenly (RUNNING_PLACE), so its words stand where the line's words stand before it can be pressed (and where
- * any other state of a message is said).
+ * Where the work line stands in every state of it: sized as the answer is (text-base, whose line height may be a ratio
+ * or a length), its words at text-xs. Over it is the conversation's room between blocks and under it half the answer's
+ * size, so its letters stand as far from the message as from the answer's letters. On a phone the line's box is a
+ * finger's height and takes no more room for it: it reaches over both of those rooms (so whatever stands over it keeps
+ * type-block under itself), and the answer's half-leading over its words keeps them equally far from the two.
  */
-const STEPS_BUTTON = "group/steps flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-sm -my-1 py-1 text-left outline-none focus-visible:outline-2 focus-visible:outline-ring narrow:min-h-11 narrow:-mt-(--press-up) narrow:-mb-(--press-down)";
+const LINE_PLACE = "flex items-center text-base narrow:min-h-11 narrow:-mt-type-block narrow:-mb-[calc(var(--text-base)/2)] narrow:pt-[calc((1lh-1em)/2)] narrow:pb-0";
+/** A line that opens a Run's steps under it. Focused, its ring is drawn over the list beside it. */
+const LINE_PRESS = cn(LINE_PLACE, "group/steps relative -my-1 min-w-0 cursor-pointer rounded-sm py-1 text-left focus-visible:z-2");
+/** At work: the line's whole width is the press. */
+const STEPS_BUTTON = cn(LINE_PRESS, "w-full gap-1.5 outline-none focus-visible:outline-2 focus-visible:outline-ring");
 /**
- * The line at work on a phone: how far its press overhangs it, and the same room kept under it when anything follows,
- * so the press covers nothing pressed there. With nothing after it, it takes no room.
+ * Answered: one quiet line, its words at the answer's left edge and › after them. Its focus ring is the app's own
+ * (base.css: shown while the keyboard is in use), so nothing here turns the outline off.
  */
-const RUNNING_PLACE = "narrow:[--press-up:calc((--spacing(11)-1lh)/2)] narrow:[--press-down:var(--press-up)] narrow:[*:not(:last-child)>&]:mb-(--press-down)";
+const ANSWERED_LINE = cn(LINE_PRESS, "w-fit max-w-full text-muted hover:text-ink aria-expanded:text-ink");
 /**
- * The answered turn's way into its work: one quiet line, its words at the answer's left edge and › after them. On a phone
- * its press is a finger's height, overhanging the line by the room over and under it (ANSWERED_PLACE). Its focus ring
- * is the app's own (base.css: shown while the keyboard is in use), so nothing here turns the outline off.
+ * The conversation is short: its steps' box keeps the answer under it in sight, a step opened in it too. It starts
+ * below the line's press, which reaches half the answer's size under the line on a phone.
  */
-const ANSWERED_LINE = "group/steps box-content inline-flex min-h-lh max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-sm -my-1 py-1 text-left text-muted hover:text-ink aria-expanded:text-ink narrow:-mt-(--press-up) narrow:-mb-(--press-down) narrow:pt-(--press-up) narrow:pb-(--press-down)";
-/**
- * The answered line's letters stand as far from the message over it as from the answer's letters under it: the room over
- * the line is the room under it and the answer's own half-leading, the white above the answer's letters in its line.
- * Over it is the conversation's room between blocks (type-block of the answer's line, which the reply keeps over it
- * already), so under it is half the answer's size. On a phone the two rooms are the press's overhang instead, a finger's
- * height between them with the line, so the press covers neither the message nor the answer.
- */
-const ANSWERED_PLACE = "mt-[calc(var(--text-base)*var(--text-base--line-height)/2)] mb-[calc(var(--text-base)/2)] narrow:[--press-up:calc((--spacing(11)-1lh)/2+(var(--text-base)*var(--text-base--line-height)-var(--text-base))/4)] narrow:[--press-down:calc((--spacing(11)-1lh)/2-(var(--text-base)*var(--text-base--line-height)-var(--text-base))/4)] narrow:mt-(--press-up) narrow:mb-(--press-down)";
-/** Open under the answered line on a phone, the steps start below the press's overhang, so their first step is pressed as itself. */
-const ANSWERED_LOG = "narrow:mt-(--press-down)";
-/** The conversation is short: its steps' box keeps the answer under it in sight, a step opened in it too. */
-const CHAT_LOG = "mt-1 max-h-[min(14rem,35vh)] narrow:max-h-[min(16rem,40vh)] has-[[data-run-step-open]]:max-h-[min(14rem,35vh)] narrow:has-[[data-run-step-open]]:max-h-[min(16rem,40vh)]";
+const CHAT_LOG = "mt-1 narrow:mt-[calc(var(--text-base)/2)] max-h-[min(14rem,35vh)] narrow:max-h-[min(16rem,40vh)] has-[[data-run-step-open]]:max-h-[min(14rem,35vh)] narrow:has-[[data-run-step-open]]:max-h-[min(16rem,40vh)]";
 function Chevron({ open }: { open: boolean }) {
   return <Icon name="down" className={cn("size-3.5 flex-none self-center text-muted transition-transform duration-(--motion-base) group-hover/steps:text-ink", open && "rotate-180")} />;
 }
