@@ -29,7 +29,7 @@ import installJaLight from "./app-guide/install-ja-light.png";
  * the prose measure. Room round a control or a picture stays on the 4px spacing.
  */
 export function AppGuideTab() {
-  return <div data-app-guide className="min-w-0 text-base [word-break:auto-phrase]">
+  return <div data-app-guide className="flex min-w-0 flex-col gap-8 text-base [word-break:auto-phrase]">
     <DesktopApp />
     <PhoneAccess />
     <Notifications />
@@ -153,11 +153,11 @@ function Notifications() {
 }
 
 /**
- * One of the tab's parts under its heading, parted from the one before by a line. Its own words stop at the prose
- * measure; the steps under it set theirs, since a step's words start further in.
+ * One of the tab's parts under its heading, parted from the one before by room, as the other tabs' groups are. Its own
+ * words stop at the prose measure; the steps under it set theirs, since a step's words start further in.
  */
 function Part({ id, title, note, wide = false, children }: { id: string; title: string; note?: string; wide?: boolean; children: ReactNode }) {
-  return <section aria-labelledby={id} className="mt-6 border-t border-line pt-6 first:mt-0 first:border-t-0 first:pt-0">
+  return <section aria-labelledby={id}>
     <h2 id={id} className={SETTING_HEADING}>{title}</h2>
     {note && <p className={cn("mt-type-close", PROSE_MEASURE)}>{note}</p>}
     <div className={cn(wide ? "mt-type-section" : ["mt-type-close", PROSE_MEASURE])}>{children}</div>

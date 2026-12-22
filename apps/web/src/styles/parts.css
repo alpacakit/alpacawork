@@ -50,14 +50,16 @@
     pointer-events: none;
   }
 }
-/* A row pressed as a whole, the one look of it: its ground stops a little inside the list's frame and its words stay
-   on the rows' edge. */
-@utility row-press {
-  @apply focus-inset;
+/* Where a row's hover ground lies: a little inside the list's frame, its words staying on the rows' edge. */
+@utility row-ground {
   width: calc(100% - --spacing(2));
   margin-inline: --spacing(1);
   padding-inline: calc(var(--row-inset, 0px) - --spacing(1));
   border-radius: var(--radius-sm);
+}
+/* A row pressed as a whole, the one look of it. */
+@utility row-press {
+  @apply focus-inset row-ground;
   cursor: pointer;
   @variant hover {
     background-color: var(--color-hover);

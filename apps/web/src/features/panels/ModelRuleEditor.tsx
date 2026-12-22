@@ -13,6 +13,7 @@ import { Message } from '@/components/ui/message';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
 import { Tag } from '@/components/ui/tag';
+import { SettingList } from '@/components/settings/SettingList';
 import { SettingRow } from '@/components/settings/SettingRow';
 import { AgentLabel } from '@/features/people/AgentLabel';
 import { launchName, modelLabel } from '@/domain/agent-label';
@@ -112,7 +113,7 @@ function History({ row, context }: { row: OrderDraft; context: EditorContext }) 
     <ol className="list-none divide-y divide-line p-0">
       {shown.map((version, index) => <HistoryEntry key={version.id} version={version} previous={versions[index + 1]} row={row} context={context} />)}
     </ol>
-    {versions.length > shown.length && <Button variant="quiet" className="justify-self-start narrow:min-h-11" onClick={() => showAll(true)}>
+    {versions.length > shown.length && <Button variant="quiet" className="justify-self-start" onClick={() => showAll(true)}>
       {t('models.olderVersions', { count: versions.length - shown.length })}
     </Button>}
     {row.key.work && <p className="text-xs text-muted">{t('models.rowId', { id: row.key.work })}</p>}
@@ -204,21 +205,21 @@ function Exclusions({ row, agents, change }: { row: OrderDraft; agents: AgentDra
         const text = exclusionText(rule);
         return <li key={index} className="flex min-h-10 items-center justify-between gap-2 text-base wrap-anywhere narrow:min-h-11">
           {text}
-          <Button type="button" variant="quiet" size="bar" className="narrow:h-11 narrow:w-11" aria-label={t('models.excludeRemove', { name: text })} title={t('models.excludeRemove', { name: text })}
+          <Button type="button" variant="quiet" size="bar" aria-label={t('models.excludeRemove', { name: text })} title={t('models.excludeRemove', { name: text })}
             onClick={() => set(row.order.exclude.filter((_, at) => at !== index))}><Icon name="close" className="size-4" /></Button>
         </li>;
       })}
     </ul>}
     <div className="flex flex-wrap items-center gap-2">
-      <NativeSelect className="narrow:min-h-11 narrow:grow" aria-label={t('models.excludeAgent')} value={agent} onChange={event => { setAgent(event.target.value); setModel(''); }}>
+      <NativeSelect className="narrow:grow" aria-label={t('models.excludeAgent')} value={agent} onChange={event => { setAgent(event.target.value); setModel(''); }}>
         <option value="">{t('models.excludeChoose')}</option>
         {enabled.map(each => <option key={each.id} value={each.name}>{each.name}</option>)}
       </NativeSelect>
-      {!!models.length && <NativeSelect className="narrow:min-h-11 narrow:grow" aria-label={t('models.excludeModel')} value={model} onChange={event => setModel(event.target.value)}>
+      {!!models.length && <NativeSelect className="narrow:grow" aria-label={t('models.excludeModel')} value={model} onChange={event => setModel(event.target.value)}>
         <option value="">{t('models.excludeAllModels')}</option>
         {models.map(each => <option key={each} value={each!}>{each}</option>)}
       </NativeSelect>}
-      <Button type="button" variant="outline" className="narrow:min-h-11" disabled={!chosen || listed} onClick={() => {
+      <Button type="button" variant="outline" disabled={!chosen || listed} onClick={() => {
         set([...row.order.exclude, next]);
         setAgent('');
         setModel('');
@@ -230,7 +231,7 @@ function Exclusions({ row, agents, change }: { row: OrderDraft; agents: AgentDra
 /** Keeps the text as typed: a year half typed is an old date, which would not come back from its instant the same. */
 function ExpiryInput({ id, until, update }: { id: string; until: string; update: (until: string) => void }) {
   const [typed, type] = useState('');
-  return <Input id={id} data-expiry type="datetime-local" className="w-auto min-w-0" value={isoOfLocalInput(typed) === until ? typed : localInputOf(until)}
+  return <Input id={id} data-expiry type="datetime-local" className="w-auto min-w-0 @max-[32rem]/setting-list:w-full" value={isoOfLocalInput(typed) === until ? typed : localInputOf(until)}
     onChange={event => { type(event.target.value); update(isoOfLocalInput(event.target.value)); }} />;
 }
 
@@ -248,19 +249,20 @@ function Advanced({ row, context }: { row: OrderDraft; context: EditorContext })
     ...(row.order.preferTo.length ? [t('models.preferred')] : []),
   ].join(' · ');
   return <Fold title={t('models.advanced')} note={note} data-details>
-    <div>
-      <SettingRow id={`${id}-mode`} label={t('models.mode')} className="border-t-0" hint={row.state === 'normal' ? undefined : t('models.untilHint')}>
-        <NativeSelect id={`${id}-mode`} className="narrow:min-h-11" value={row.state}
+    {/* Rows of the panel they stand in, so they take no room of their own at the sides. */}
+    <SettingList className="[--row-inset:0px]">
+      <SettingRow id={`${id}-mode`} layout="drop" label={t('models.mode')} hint={row.state === 'normal' ? undefined : t('models.untilHint')}>
+        <NativeSelect id={`${id}-mode`} variant="field" className="w-44 max-w-full min-w-0 @max-[32rem]/setting-list:w-full" value={row.state}
           onChange={(event) => change({ ...row, state: event.target.value as ModelRuleState })}>
           <option value="normal">{t('models.normal')}</option>
           <option value="temporary">{t('models.temporary')}</option>
           {trial && <option value="trial">{t('models.trial')}</option>}
         </NativeSelect>
       </SettingRow>
-      {row.state !== 'normal' && <SettingRow id={`${id}-until`} label={t('models.until')}>
+      {row.state !== 'normal' && <SettingRow id={`${id}-until`} layout="drop" label={t('models.until')}>
         <ExpiryInput id={`${id}-until`} until={row.until} update={until => change({ ...row, until })} />
       </SettingRow>}
-    </div>
+    </SettingList>
     {row.state === 'trial' && <div data-reviewer>
       <AiStack title={t('models.reviewer')} single kind="tasks" agents={agents} rows={row.reviewer} onChange={(reviewer) => change({ ...row, reviewer })} />
     </div>}
@@ -292,7 +294,7 @@ function AfterLast({ rule, order, context, onChange }: {
   return <div className="grid gap-2 border-t border-line px-4 py-3 narrow:px-3">
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
       <label htmlFor={onChange && id} className="text-base">{t('models.after')}</label>
-      {onChange ? <NativeSelect id={id} data-after-last className="narrow:min-h-11 narrow:w-full" value={order.fixed ? 'stop' : 'continue'}
+      {onChange ? <NativeSelect id={id} data-after-last className="narrow:w-full" value={order.fixed ? 'stop' : 'continue'}
         onChange={event => onChange(event.target.value === 'stop')}>
         <option value="continue">{goesOn}</option>
         <option value="stop">{stops}</option>
@@ -345,7 +347,7 @@ export function ModelRuleEditor({ rule, context, children }: { rule: ModelOrderK
       {row.base?.reviewTarget && <div className="text-sm text-warn">{t('models.missingTarget')}</div>}
       {followed ? (
         <StackCard title={t('models.order')} lead={followsText(rule, inherited.key)}
-          action={<Button variant="outline" className="narrow:min-h-11" onClick={copy}>{t('models.override')}</Button>}>
+          action={<Button variant="outline" onClick={copy}>{t('models.override')}</Button>}>
           <ol className="list-none p-0">
             {candidates.map((candidate, index) => (
               <li className="flex min-h-11 items-center gap-3 border-t border-line px-4 py-2 text-base narrow:px-3" key={candidate.id}>

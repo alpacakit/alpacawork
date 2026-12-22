@@ -35,10 +35,15 @@ import { Button } from '@/components/ui/button';
 import { DisclosureChevron, TreeDisclosureChevron } from '@/components/ui/disclosure';
 import { Icon } from '@/components/ui/icon';
 import { FieldError } from '@/components/ui/field';
+import { AddButton } from '@/components/settings/AddButton';
+import { SettingList } from '@/components/settings/SettingList';
+import { SettingPlaceholder } from '@/components/settings/SettingPlaceholder';
+import { SettingReadFailure } from '@/components/settings/SettingReadFailure';
+import { SettingRow } from '@/components/settings/SettingRow';
 import { SETTING_HEADING } from '@/components/settings/SettingSection';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
-import { PendingRegion } from '@/components/ui/loadable';
+import { RegionSkeleton } from '@/components/ui/skeleton';
 import { Tag } from '@/components/ui/tag';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { menuRow } from '@/components/ui/menu-rows';
@@ -112,12 +117,9 @@ function ModelRowNameField({ value, onChange, duplicate, autoFocus }: {
 
 /**
  * One row of the list. Its order's button covers the whole row, so a press anywhere on it opens the one panel under it;
- * only the fold of its children stands above that. The ground reaches past the words, so the words, the lines between
- * rows and the headings share one edge.
+ * only the fold of its children stands above that. Its ground and its words stand as any settings row's do.
  */
-function ModelRow({ title, description, order, toggle, tag, status, removal, children, standalone = false }: {
-  /** Stands alone under no list heading, so its name is the heading. */
-  standalone?: boolean;
+function ModelRow({ title, description, order, toggle, tag, status, removal, children }: {
   title: string;
   description?: string;
   order: ReactNode;
@@ -132,11 +134,11 @@ function ModelRow({ title, description, order, toggle, tag, status, removal, chi
   const gone = removed && removal.gone;
   return (
     <section className="min-w-0">
-      <div className={cn('relative -mx-2 grid min-w-0 items-start rounded-sm pointer-fine:has-[[data-model-order]:hover]:bg-hover @max-sm/model-table:pb-1 @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)] @sm/model-table:py-1', removed && 'bg-hover')}>
+      <div className={cn('row-ground relative grid min-w-0 items-start gap-x-4 pointer-fine:has-[[data-model-order]:hover]:bg-hover @max-sm/model-table:pb-1 @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)] @sm/model-table:py-1', removed && 'bg-hover')}>
         {/* Stacked, a lone name sits at the bottom of its touch height, next to its model, unless a fold needs the room below it. */}
-        <div className={cn('grid min-w-0 grid-cols-[minmax(0,1fr)] content-start px-2 py-2 narrow:min-h-11 @max-sm/model-table:pt-2.5 @max-sm/model-table:pb-1', !toggle && '@max-sm/model-table:content-end')}>
+        <div className={cn('grid min-w-0 grid-cols-[minmax(0,1fr)] content-start py-2 narrow:min-h-11 @max-sm/model-table:pt-2.5 @max-sm/model-table:pb-1', !toggle && '@max-sm/model-table:content-end')}>
           <div className="flex min-w-0 items-start gap-x-1.5 text-base">
-            <h3 tabIndex={-1} className={cn('flex min-w-0 flex-wrap items-center gap-x-1.5', standalone ? SETTING_HEADING : 'text-base font-medium')} aria-label={tag ? undefined : title}>
+            <h3 tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-base font-normal" aria-label={tag ? undefined : title}>
               <span className={cn('min-w-0 max-w-full wrap-anywhere', gone && 'text-muted line-through')}>{title}</span>
               {tag && <Tag className="max-w-full whitespace-normal">{tag}</Tag>}
             </h3>
@@ -152,13 +154,14 @@ function ModelRow({ title, description, order, toggle, tag, status, removal, chi
             aria-hidden={!removed} inert={!removed}>{removal.note}</div>}
         </div>
       </div>
-      {children && <div className="grid min-w-0 gap-3 pt-1 pb-4">{children}</div>}
+      {children && <div className="row-inset grid min-w-0 gap-3 pt-1 pb-4">{children}</div>}
     </section>
   );
 }
 
 function ModelChildren({ children, id, hidden }: { children: ReactNode; id?: string; hidden?: boolean }) {
-  return <ul id={id} hidden={hidden} className="ms-6 list-none divide-y divide-line border-t border-line p-0">
+  // The first line, over the first child, starts where the children's words do, as the lines between them do.
+  return <ul id={id} hidden={hidden} className="row-lines relative ms-6 list-none p-0 before:absolute before:inset-x-(--row-inset) before:top-0 before:border-t before:border-line">
     {children}
   </ul>;
 }
@@ -178,7 +181,7 @@ function ModelOrderButton({ label, open, onClick, preview, inherited, notes, rul
   const lines = inherited ? [{ text: inherited, warning: false }, ...notes] : notes;
   return (
     <button type="button" data-model-order={ruleKey}
-      className="flex w-full min-w-0 items-center justify-between gap-2 px-2 py-2 text-start after:absolute after:inset-0 after:rounded-sm enabled:cursor-pointer narrow:min-h-11"
+      className="flex w-full min-w-0 items-center justify-between gap-2 py-2 text-start after:absolute after:inset-0 after:rounded-sm enabled:cursor-pointer narrow:min-h-11"
       aria-label={label} aria-describedby={description} aria-expanded={open} onClick={onClick}>
       <span id={description} className="grid min-w-0">
         <span className={cn('flex min-h-[1lh] min-w-0 items-center text-base', inherited ? 'text-muted' : 'font-medium')}>
@@ -476,17 +479,22 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     }
   };
   if ((query.isError && !query.data) || (server.isError && !server.data) || (profiles && !profiles.ok))
-    return (
-      <Button
-        onClick={() => {
+    return <SettingList>
+      <SettingReadFailure what={t('settings.personal.loadError')} error={query.error ?? server.error ?? undefined}
+        retry={() => {
           void query.refetch();
           void server.refetch();
-        }}
-      >
-        {t('models.retry')}
-      </Button>
-    );
-  if (!editor || !profiles) return <PendingRegion pending shape="settingsAi" />;
+        }} />
+    </SettingList>;
+  // The frames the tab opens with: the scope, the coordinator's row, then the works under their heading.
+  if (!editor || !profiles) return <div className="grid gap-8">
+    <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={1} /></SettingPlaceholder>
+    <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={1} /></SettingPlaceholder>
+    <div>
+      <h2 className={cn('m-0', SETTING_HEADING)}>{t('models.works')}</h2>
+      <SettingPlaceholder className="mt-2"><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>
+    </div>
+  </div>;
   const applyStage = (stage: StagedChange, reveal = true) => {
     updateDrafts(stage.applied, stage.appliedReasons);
     expand('');
@@ -585,16 +593,13 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     return <ModelOrderButton ruleKey={modelRuleId(key)} preview={preview(key, source)} inherited={inherited} notes={notes} label={t('models.editOrder', { name: title })}
       open={section === sectionOf(key) && same(target, key.target)} onClick={() => openOrder(key)} />;
   };
-  const stack = (key: ModelOrderKey, title: string, description: string, standalone = false) => {
-    const open = section === sectionOf(key);
-    return (
-      <div className="min-w-0 border-b border-line">
-        <ModelRow standalone={standalone} title={title} description={description} order={orderButton(key, title)}>
-          {open && <ModelRuleEditor rule={key} context={context} />}
-        </ModelRow>
-      </div>
-    );
-  };
+  const stack = (key: ModelOrderKey, title: string, description: string) => (
+    <div className="min-w-0">
+      <ModelRow title={title} description={description} order={orderButton(key, title)}>
+        {section === sectionOf(key) && <ModelRuleEditor rule={key} context={context} />}
+      </ModelRow>
+    </div>
+  );
   const counts = new Map<Scope, number>();
   for (const { key } of drafts.values()) counts.set(key.project, (counts.get(key.project) ?? 0) + 1);
   const removedProjects = new Set([...drafts.values()].flatMap(draft => {
@@ -626,7 +631,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     const duplicate = !!table.siblingNamed(parent, workName);
     const invalidName = duplicate || !modelRowNameSchema.safeParse(workName).success;
     return (
-      <form className="flex min-w-0 flex-wrap items-end gap-2 py-2" onSubmit={(event) => {
+      <form className="row-inset flex min-w-0 flex-wrap items-end gap-2 py-2" onSubmit={(event) => {
         event.preventDefault();
         if (invalidName) return;
         const localWork = crypto.randomUUID();
@@ -660,13 +665,13 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   };
   const removeButton = (key: ModelRuleKey, label: string) => {
     const text = t(key.kind === 'row' ? 'models.deleteNamed' : 'models.clearNamed', { name: label });
-    return <Button key={modelRuleId(key)} variant="quiet" type="button" className="max-w-full text-start whitespace-normal narrow:min-h-11"
+    return <Button key={modelRuleId(key)} variant="quiet" type="button" className="max-w-full text-start whitespace-normal"
       onClick={() => stageRemoval(key)}>{text}</Button>;
   };
   const removalNote = (key: ModelRuleKey, definitionDeleted: boolean, canUndo = true) => {
     const id = modelRuleId(key);
     const undoAvailable = canUndo && removals.has(id);
-    return <div className="flex items-center justify-between gap-x-2 px-2 text-xs text-muted">
+    return <div className="flex items-center justify-between gap-x-2 text-xs text-muted">
       <span className="min-w-0">{t(definitionDeleted ? 'models.willDelete' : 'models.willClear')}</span>
       <Button variant="ref" className={cn('min-h-10 shrink-0', !undoAvailable && 'invisible')} aria-hidden={!undoAvailable} disabled={!undoAvailable}
         data-model-undo={undoAvailable ? id : undefined}
@@ -725,7 +730,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
           </ModelRuleEditor>
           {!!available.length && <label className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-base">
             {t('models.addTarget')}
-            <NativeSelect className="w-60 min-w-0 narrow:min-h-11 narrow:w-full" value=""
+            <NativeSelect className="w-60 min-w-0 narrow:w-full" value=""
               onChange={event => { select(available[Number(event.target.value)]!.target); fold(new Set([...folded].filter(id => id !== work))); }}>
               <option value="" disabled>{t('models.chooseTarget')}</option>
               {available.map(({ target }, index) => <option key={index} value={index}>
@@ -734,7 +739,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
             </NativeSelect>
           </label>}
           {(nests || !!removals.length) && <div className="flex flex-wrap items-center justify-between gap-2">
-            {nests && <Button type="button" variant="outline" className="narrow:min-h-11" onClick={() => startRow(work)}>{t('models.addChild')}</Button>}
+            {nests && <AddButton onClick={() => startRow(work)}>{t('models.addChild')}</AddButton>}
             <div className="ms-auto flex flex-wrap justify-end gap-2">{removals.map(each => removeButton(each, title))}</div>
           </div>}
           {defines && adding?.parent === work && addRow(work)}
@@ -844,13 +849,15 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   const failureText = failureMessage();
   const failureDestination = failure?.kind === 'refusal' && failure.refusal.kind !== 'duplicate_work_name'
     ? refusalDestination(failure.refusal, failure.fallbackKey) : undefined;
+  const worksHeading = `${deletedHeading}-works`;
+  // The bar stands only while there is something to save, to wait for, or to set right.
+  const saveBar = dirty || pending || uncertain || !!failure;
   return (
     <div ref={top} className="@container/model-table min-w-0 wrap-anywhere">
-      <fieldset disabled={pending || uncertain || disabled || !!restoring} className="min-w-0 border-0 p-0 [--model-value-width:max(10.5rem,40cqi)]">
-        <div className="mb-8 grid min-w-0 gap-2">
-          <label className="grid min-w-0 items-center gap-y-1 text-sm text-muted @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width)-1rem,100%)]">
-            {t('models.scope')}
-            <NativeSelect className="w-full min-w-0" value={scope ?? ''} onChange={event => {
+      <fieldset disabled={pending || uncertain || disabled || !!restoring} className="grid min-w-0 gap-8 border-0 p-0 [--model-value-width:max(10.5rem,40cqi)]">
+        <SettingList>
+          <SettingRow id="model-scope" layout="drop" label={t('models.scope')} hint={t(scope ? 'models.projectHint' : 'models.globalHint')}>
+            <NativeSelect id="model-scope" variant="field" className="w-44 max-w-full min-w-0 @max-[32rem]/setting-list:w-full" value={scope ?? ''} onChange={event => {
               setScope(event.target.value || null);
               expand('');
               select(null);
@@ -863,58 +870,56 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
               {[null, ...projects.map(item => item.id)].map(project =>
                 <option key={project ?? ''} value={project ?? ''}>{name(project)}</option>)}
             </NativeSelect>
-          </label>
-          <p className="text-sm text-muted">{t(scope ? 'models.projectHint' : 'models.globalHint')}</p>
-        </div>
-        <div className="min-w-0">
-          {!scope && <div className="mb-8">
-            {stack(modelOrderKey(null, null, null, true), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'), true)}
-          </div>}
-          <div className="min-w-0">
-            <div className="mb-3 flex flex-wrap items-center gap-2">
-              <h2 className={cn('min-w-0 flex-1', SETTING_HEADING)}>{t('models.works')}</h2>
-              <Input type="search" aria-label={t('models.filter')} placeholder={t('models.filter')}
-                className="min-h-control-sm py-1 narrow:min-h-11 @max-xl/model-table:order-last @xl/model-table:w-56"
-                value={filter} onChange={event => setFilter(event.target.value)} />
-              <div className="flex items-center gap-2">
-                {adding?.parent !== null && <Button type="button" variant="outline" className="narrow:min-h-11"
-                  onClick={() => startRow(null)}>{t('models.add')}</Button>}
-                <Popover open={menu} onOpenChange={setMenu}>
-                  <PopoverTrigger asChild>
-                    <Button type="button" variant="outline" size="bar" aria-label={t('models.actions')} aria-haspopup="menu">
-                      <Icon name="more" />
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent align="end" collisionPadding={8} role="menu" aria-label={t('models.actions')}
-                    onKeyDown={moveMenuFocus} className="w-max max-w-[calc(100dvw-16px)] p-1">
-                    <button type="button" role="menuitem" className={menuRow(false)} onClick={() => {
-                      setMenu(false);
-                      setShowDeleted(!showDeleted);
-                      setRestoreError(false);
-                    }}>{t('models.deleted')}</button>
-                    <button type="button" role="menuitem" className={menuRow(false)} onClick={() => {
-                      setMenu(false);
-                      resetRows();
-                    }}>{t(scope ? 'models.resetProject' : 'models.resetRecommended')}</button>
-                  </PopoverContent>
-                </Popover>
-              </div>
+          </SettingRow>
+        </SettingList>
+        {!scope && <SettingList>
+          {stack(modelOrderKey(null, null, null, true), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'))}
+        </SettingList>}
+        <section aria-labelledby={worksHeading} className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id={worksHeading} className={cn('m-0 min-w-0 flex-1 [word-break:auto-phrase]', SETTING_HEADING)}>{t('models.works')}</h2>
+            <Input type="search" aria-label={t('models.filter')} placeholder={t('models.filter')}
+              className="min-h-control-sm py-1 @max-xl/model-table:order-last @xl/model-table:w-56"
+              value={filter} onChange={event => setFilter(event.target.value)} />
+            <div className="flex items-center gap-2">
+              {adding?.parent !== null && <AddButton onClick={() => startRow(null)}>{t('models.add')}</AddButton>}
+              <Popover open={menu} onOpenChange={setMenu}>
+                <PopoverTrigger asChild>
+                  <Button type="button" variant="outline" size="bar" aria-label={t('models.actions')} aria-haspopup="menu">
+                    <Icon name="more" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="end" collisionPadding={8} role="menu" aria-label={t('models.actions')}
+                  onKeyDown={moveMenuFocus} className="w-max max-w-[calc(100dvw-16px)] p-1">
+                  <button type="button" role="menuitem" className={menuRow(false)} onClick={() => {
+                    setMenu(false);
+                    setShowDeleted(!showDeleted);
+                    setRestoreError(false);
+                  }}>{t('models.deleted')}</button>
+                  <button type="button" role="menuitem" className={menuRow(false)} onClick={() => {
+                    setMenu(false);
+                    resetRows();
+                  }}>{t(scope ? 'models.resetProject' : 'models.resetRecommended')}</button>
+                </PopoverContent>
+              </Popover>
             </div>
-            {showDeleted && (
-              <DeletedModelRows heading={deletedHeading} scope={scope} query={deleted} live={workById}
-                close={() => setShowDeleted(false)} restore={restoreRow} error={restoreError}
-                disabled={row => !!restoring || drafts.has(modelRuleId(row.key))} />
-            )}
+          </div>
+          {showDeleted && (
+            <DeletedModelRows heading={deletedHeading} scope={scope} query={deleted} live={workById}
+              close={() => setShowDeleted(false)} restore={restoreRow} error={restoreError}
+              disabled={row => !!restoring || drafts.has(modelRuleId(row.key))} />
+          )}
+          <SettingList className="mt-2">
             {stack(modelOrderKey(scope), t('models.default'), t('models.defaultHint'))}
             {adding?.parent === null && addRow(null)}
-            {topRows.length > 0 && <ul className="min-w-0 list-none divide-y divide-line p-0">
+            {topRows.length > 0 && <ul className="row-lines min-w-0 list-none p-0">
               {topRows.map(row => workBranch(row, matches(row)))}
             </ul>}
-            {queryText && !topRows.length && <p className="text-sm text-muted">{t('models.noMatch')}</p>}
-          </div>
-        </div>
+            {queryText && !topRows.length && <p className="row-inset py-3 text-sm text-muted">{t('models.noMatch')}</p>}
+          </SettingList>
+        </section>
       </fieldset>
-      {actions &&
+      {actions && saveBar &&
         createPortal(
           <>
             {dirty && (
@@ -945,7 +950,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
                 dirty
                   ? t('models.unsaved', { count: drafts.size }) +
                     (counts.size > 1 ? ' · ' + [...counts].map(([project, count]) => name(project) + ' ' + count).join(' · ') : '')
-                  : t('settings.status.saved')
+                  : ''
               }
               issues={
                 (overLimit || failureText || (attempted && issues.some(item => item.field !== 'duplicateName'))) && (

@@ -146,7 +146,7 @@ export function ProjectNameRow({ preview, stacked = false }: { preview?: string;
 function ProjectAliasRow() {
   const { t } = useTranslation("panels");
   const { register, formState: { errors } } = useFormContext<ProjectDraft>();
-  return <SettingRow id="project-alias" label={t("project.alias")} hint={t("project.aliasHint", { max: MAX_PROJECT_ALIAS_LENGTH })} error={errors.alias?.message}>
+  return <SettingRow id="project-alias" layout="drop" label={t("project.alias")} hint={t("project.aliasHint", { max: MAX_PROJECT_ALIAS_LENGTH })} error={errors.alias?.message}>
     <Input id="project-alias" dir="auto" autoComplete="off" maxLength={MAX_PROJECT_ALIAS_LENGTH}
       placeholder={t("project.aliasPlaceholder")} aria-invalid={!!errors.alias} className="w-44 max-w-full min-w-0 @max-[32rem]/setting-list:w-full" {...register("alias")} />
   </SettingRow>;

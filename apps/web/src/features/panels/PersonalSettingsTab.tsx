@@ -1,4 +1,5 @@
 import { RegionSkeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { personalSettings, quietTimes, type SettingDefinition, type SettingValues } from '@alpacawork/contract';
@@ -61,10 +62,12 @@ function ControlRow({ definition }: { definition: SettingDefinition }) {
   const id = `setting-${definition.key.replaceAll('.', '-')}`;
   const label = t(definition.labelKey);
   const value = visibleSettingValue(definition.key, state) ?? definition.defaultValue;
-  return <SettingRow id={id} label={label}
+  // A yes or no is a switch and stays beside the name; a choice can run long.
+  const layout = definition.kind === 'select' ? 'drop' : 'control';
+  return <SettingRow id={id} label={label} layout={layout}
     hint={definition.helpKey ? t(definition.helpKey) : undefined} status={status} error={error}>
-    {/* On a phone the way to read again stands under the choice, so the choice keeps its width beside the name. */}
-    <div className="flex min-w-0 items-center gap-2 narrow:flex-col-reverse narrow:items-end narrow:not-has-[[role=switch]]:items-stretch">
+    {/* On a phone the way to read again stands under the control. */}
+    <div className={cn('flex min-w-0 items-center gap-2 narrow:flex-col-reverse', layout === 'drop' ? 'narrow:items-stretch' : 'narrow:items-end')}>
       {retry}
       <SettingControl definition={definition} id={id} value={value} label={label}
         disabled={locked}
@@ -102,7 +105,8 @@ function QuietHoursRow() {
   const { state, locked, status, error, retry } = useSettingRow(QUIET_KEYS);
   const enabled = state.values['push.quiet'] === true;
   const save = (key: string, value: string | boolean) => state.save(key, value);
-  const times = <div className="flex items-center gap-2 @max-[32rem]/setting-list:col-span-2 @max-[32rem]/setting-list:row-start-3 @max-[32rem]/setting-list:mt-2">
+  // In a narrow list the switch stays beside the name and the two times stand under the words.
+  const times = <div className="flex items-center gap-2 @max-[32rem]/setting-list:order-2 @max-[32rem]/setting-list:basis-full">
     <NativeSelect variant="field" className="w-24" aria-label={t('settings.personal.quietFrom')}
       value={quietTime('push.quietFrom', state.values)} disabled={locked || !enabled}
       onChange={event => void save('push.quietFrom', event.target.value)}>
@@ -123,7 +127,7 @@ function QuietHoursRow() {
       {times}
       <Switch id="setting-push-quiet" aria-label={t('settings.personal.quiet')} checked={enabled}
         disabled={locked} onCheckedChange={value => void save('push.quiet', value)}
-        className="@max-[32rem]/setting-list:col-start-2 @max-[32rem]/setting-list:row-start-1" />
+        className="@max-[32rem]/setting-list:ms-auto" />
     </div>
   </SettingRow>;
 }

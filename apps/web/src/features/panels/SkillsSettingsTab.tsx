@@ -112,7 +112,7 @@ export function SkillsSettingsTab() {
             current={version.kind === "current"} behind={version.kind === "behind"}
             incomplete={incompleteUpdate} checking={latest.isPending} />;
         return <li key={offer.name} data-settings-skill={offer.name} data-skill-state={version.kind}>
-          <SettingRow id={`skill-${offer.name}`} group
+          <SettingRow id={`skill-${offer.name}`} group layout="drop"
             label={<SkillOfferTitle offer={offer} />}
             hint={<SkillOfferAbout offer={offer} detail={versions} />}
             error={failed && <span className="block [overflow-wrap:anywhere] [word-break:auto-phrase]">

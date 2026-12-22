@@ -70,11 +70,13 @@ test('a model added in the settings is kept, offered when asking, and given to t
   await page.getByRole('tab', { name: 'Models' }).click();
   const unchanged = page.getByRole('button', { name: 'Edit “Default”', exact: true });
   const available = await unchanged.innerText();
+  // The Models tab's bar stands only while there is something to save.
+  await expect(save(page)).toBeHidden();
   await page.getByRole('button', { name: 'Edit “Coordinator AI”', exact: true }).click();
   await page.locator('[data-ai-stack="coordinator"]').getByLabel('Primary: Model').selectOption('my-model');
   await expect(unchanged).toHaveText(available, { useInnerText: true });
   await save(page).click();
-  await saved(page);
+  await expect(save(page)).toBeHidden();
   await page.keyboard.press('Escape');
   await openCoordinator(page);
   const card = page.locator('[data-coordinator-card], [data-coordinator-panel]');
