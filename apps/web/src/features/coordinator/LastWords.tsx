@@ -9,7 +9,9 @@ import { localDeliveryText } from './delivery-copy';
 import { deliveryLine, deliveryLineWords, deliveryOf, type DeliveryFacts, type DeliveryLine } from './delivery-line';
 import { useChatArrival } from "@/state/chat-arrival";
 import { passedOn } from "@/domain/handed-over";
-import { useTask } from "@/data/queries";
+import { taskIndex, useTask } from "@/data/queries";
+import { useWorkspaceSelector } from "@/data/workspace-store";
+import { sameValue } from "@/domain/history-rows";
 import { useDraftStore } from '@/features/forms/draft-store';
 import { useShallow } from 'zustand/react/shallow';
 import type { CSSProperties, ReactNode } from "react";
@@ -20,7 +22,7 @@ import { cn } from "@/lib/utils";
 import { useConversation } from "./coordinator";
 import { useShownConversation, type SentTurn, type Shown } from "./shown";
 import { firstSentence } from "./foot";
-import { coordinatorErrorReason, useWorkingWords } from "./parts";
+import { coordinatorErrorReason, useWorkingFor, useWorkingWords } from "./parts";
 import { UnreadMark } from "./unread-mark";
 
 /** Shared pill frame for the folded coordinator status button and its phone loading skeleton. */
@@ -48,12 +50,8 @@ function speaking(shown: Shown, facts: DeliveryFacts): Speaking | undefined {
   return lines.filter(({ line }) => !waits(line)).at(-1) ?? lines.at(-1);
 }
 const waits = (line: DeliveryLine) => line.kind === 'waiting' || line.kind === 'outcome' && line.turn.stage === 'queued';
-/** A message on its way or at work says what it passes on, when it names tasks; else `otherwise`. */
-function onItsWay(turn: SentTurn, otherwise: string): ReactNode {
-  const passed = passedOn(turn);
-  return passed ? <PassingOn {...passed} /> : otherwise;
-}
-function lastWords(shown: Shown, now: Speaking | undefined, read: boolean, working: string, t: TFunction<'ui'>): LastWords {
+type Passed = ReturnType<typeof passedOn>;
+function lastWords(shown: Shown, now: Speaking | undefined, passed: Passed, read: boolean, working: string, t: TFunction<'ui'>): LastWords {
   const mine = latestOutgoing(shown.local);
   const last = shown.thread.at(-1);
   // The last turn's own words: its answer's first sentence, or that it failed or was stopped (not an older answer).
@@ -62,11 +60,13 @@ function lastWords(shown: Shown, now: Speaking | undefined, read: boolean, worki
   const unread = !read && !!answer;
   if (now) {
     const words = deliveryLineWords(now.line, t) ?? '';
-    if (now.line.kind === 'working') return { running: true, said: null, unread: false, saying: onItsWay(now.turn, working) };
+    // A message on its way or at work says what it is still passing on; else `otherwise`.
+    const onItsWay = (otherwise: string) => passed ? <PassingOn {...passed} at={now.turn.at} /> : otherwise;
+    if (now.line.kind === 'working') return { running: true, said: null, unread: false, saying: onItsWay(working) };
     // An answer not read yet stays the notice over a message that only waits.
     if (waits(now.line)) return unread ? { running: false, said: answer, unread } : { running: false, said: words, unread: false, waiting: true };
     if (now.line.kind === 'outcome' && now.line.turn.stage !== 'sending') return { running: false, said: words, unread: true };
-    return { running: true, said: null, unread: false, saying: now.line.kind === 'outcome' ? onItsWay(now.turn, words) : words };
+    return { running: true, said: null, unread: false, saying: now.line.kind === 'outcome' ? onItsWay(words) : words };
   }
   // A send that did not go, when nothing is under way, is the conversation's last word.
   if (mine) return { running: false, said: localDeliveryText(mine, t), unread: true };
@@ -87,20 +87,26 @@ function useLastWords(): LastWords {
   const live = useOutbox(state => state.live);
   const now = speaking(shown, { root, conversationId, entries, live, shown });
   const working = useWorkingWords(now?.line.kind === 'working' ? now.turn : undefined);
+  const passed = useWorkspaceSelector(data => now ? passedOn(now.turn, taskIndex(data.tasks).byId) : null, sameValue);
   const read = useConversation(state => state.read);
-  return lastWords(shown, now, read, working, t);
+  return lastWords(shown, now, passed, read, working, t);
 }
-/** What is being passed on and to which tasks. Short of room, the words around give way and the task numbers stay whole. */
-function PassingOn({ kind, tasks }: NonNullable<ReturnType<typeof passedOn>>) {
+/**
+ * What is being passed on, to which tasks, and the seconds since it was sent (`at`), as the line at work counts them.
+ * Short of room, the words around give way; the task numbers and the seconds stay whole.
+ */
+function PassingOn({ kind, tasks, at }: NonNullable<Passed> & { at: string }) {
   const { t, i18n } = useTranslation("ui");
   const named = tasks.length > 2 ? t("coordinatorCard.passingOn.andMore", { task: tasks[0], count: tasks.length - 1 })
     : new Intl.ListFormat(i18n.resolvedLanguage).format(tasks);
   const slot = "\uFFFC";
   const [before, after] = t(`coordinatorCard.passingOn.${kind}`, { tasks: slot }).split(slot);
+  const [, seconds] = useWorkingFor(at, slot).split(slot);
   return <span className="flex min-w-0 items-baseline">
     <span className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{before}</span>
     <bdi className="shrink-0 whitespace-nowrap">{named}</bdi>
     <span className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{after}</span>
+    <span className="shrink-0 whitespace-pre">{seconds}</span>
   </span>;
 }
 

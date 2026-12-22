@@ -38,7 +38,7 @@ export function useWorkingWords(turn?: { id: string; at: string }): string {
   return useWorkingFor(turn?.at, words);
 }
 /** `words` with the whole seconds since `at` after them, drawn again each second; `words` alone without `at`. */
-function useWorkingFor(at: string | undefined, words: string): string {
+export function useWorkingFor(at: string | undefined, words: string): string {
   const { t } = useTranslation('ui');
   const seconds = useSecondsSince(at);
   return seconds === null ? words : t('coordinatorCard.working', { words, seconds });

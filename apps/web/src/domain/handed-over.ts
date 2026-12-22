@@ -28,11 +28,18 @@ export function messageTasks({ ask, answers, intent }: Words): MessageTasks {
 /** A message the coordinator has not finished with: when it came, and the tasks it is for. */
 export type OpenMessage = { id: string; at: string } & MessageTasks;
 
-/** What a message on its way says it passes on, and to which tasks; nothing when it names none. */
-export function passedOn(message: Words): { kind: "answer" | "instruction"; tasks: readonly string[] } | null {
+/** Whether the task has taken what was sent at `at`: its state has moved since, or a question of it was answered. */
+const takenSince = (at: string, task: Task) => Date.parse(stateSince(task) ?? "") > Date.parse(at)
+  || task.stateLog.some(entry => entry.kind === "answered" && Date.parse(entry.at) > Date.parse(at));
+
+/** What a message on its way says it passes on, and to which tasks yet to take it; nothing when there are none. */
+export function passedOn(message: Words & { at: string }, tasks: ReadonlyMap<string, Task>): { kind: "answer" | "message"; tasks: readonly string[] } | null {
   const { answered, names } = messageTasks(message);
-  const tasks = (answered.length ? answered : names).filter(id => parseTaskId(id)?.kind === "task");
-  return tasks.length ? { kind: answered.length ? "answer" : "instruction", tasks } : null;
+  const pending = (answered.length ? answered : names).filter(id => {
+    const task = tasks.get(id);
+    return parseTaskId(id)?.kind === "task" && !(task && takenSince(message.at, task));
+  });
+  return pending.length ? { kind: answered.length ? "answer" : "message", tasks: pending } : null;
 }
 
 /** Whether the conversation made the task after the message came. */

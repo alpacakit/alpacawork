@@ -118,7 +118,7 @@
       "andMore_one": "{{task}} y {{count}} más",
       "andMore_other": "{{task}} y {{count}} más",
       "answer": "Enviando la respuesta a {{tasks}}",
-      "instruction": "Enviando las instrucciones a {{tasks}}"
+      "message": "Enviando el mensaje sobre {{tasks}}"
     },
     "popOut": "Abrir en una ventana aparte",
     "popOutFailed": "No se pudo abrir una ventana aparte",

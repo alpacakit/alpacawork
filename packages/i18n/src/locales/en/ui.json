@@ -112,7 +112,7 @@
       "andMore_one": "{{task}} and {{count}} more",
       "andMore_other": "{{task}} and {{count}} more",
       "answer": "Passing your answer to {{tasks}}",
-      "instruction": "Passing your instructions to {{tasks}}"
+      "message": "Passing on your message about {{tasks}}"
     },
     "popOut": "Open in a separate window",
     "popOutFailed": "Could not open a separate window",

@@ -105,7 +105,7 @@
     "passingOn": {
       "andMore_other": "{{task}} ほか{{count}}件",
       "answer": "{{tasks}} に回答を伝えています",
-      "instruction": "{{tasks}} に指示を伝えています"
+      "message": "{{tasks}} の件を伝えています"
     },
     "popOut": "別ウィンドウで開く",
     "popOutFailed": "別ウィンドウを開けませんでした",
