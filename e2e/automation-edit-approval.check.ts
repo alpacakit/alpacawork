@@ -117,3 +117,35 @@ test("new version band checkbox skips future review, auto-switches next edit, an
 
   expect(errors).toEqual([]);
 });
+
+test("a long version diff keeps the band's buttons in reach on a phone", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const created = await createEnabledAutomation(page, runtime.origin, "Morning review flow");
+  await saveVersion(page, runtime.origin, created.id, `
+    export const config = { on: { event: 'schedule', where: { cron: '0 9 * * *' } }, timezone: 'UTC', limits: { perDay: 1 } };
+    /** Summarize the morning tasks v2. */
+    export async function run() {
+${Array.from({ length: 120 }, (_, at) => `      const step${at} = ${at};`).join("\n")}
+      return { summary: 'ok' };
+    }
+  `);
+
+  await page.goto(`${runtime.origin}/?face=automations&agent=1`);
+  await page.locator(`[data-automation-open="${created.id}"]`).click();
+  const band = page.locator('[data-automation-band="awaiting"]');
+  await band.locator("[data-automation-diff]").click();
+  await expect(band.locator('[data-automation-source-diff] [data-line="add"]').first()).toBeVisible();
+  await expect.poll(() => band.evaluate(element => element.getBoundingClientRect().height)).toBeGreaterThan(1600);
+
+  // Checked before pressing, since a press would scroll the button into view by itself.
+  const switchButton = band.locator("[data-automation-band-act]");
+  for (const button of [switchButton, band.locator("[data-automation-discard]")]) {
+    await expect(button).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => button.evaluate(element => {
+      const { top, bottom, left, width } = element.getBoundingClientRect();
+      return [top + 4, bottom - 4].every(y => element.contains(document.elementFromPoint(left + width / 2, y)));
+    })).toBe(true);
+  }
+  await switchButton.click();
+  await expect(band).toBeHidden();
+});

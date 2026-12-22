@@ -233,7 +233,8 @@
   "mark": {
     "awaiting": "新しい版",
     "draft": "下書き",
-    "off": "無効"
+    "off": "無効",
+    "on": "有効"
   },
   "next": {
     "other": "{{date}} {{time}}",
@@ -286,7 +287,8 @@
   },
   "pane": {
     "about": "概要",
-    "code": "コード"
+    "code": "コード",
+    "log": "実行履歴"
   },
   "reason": {
     "consecutive_failures": "3 回連続で失敗しました。",

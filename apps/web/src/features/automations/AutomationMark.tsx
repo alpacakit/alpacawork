@@ -16,10 +16,9 @@ export const ROW_COVER = "after:absolute after:inset-0 after:content-[''] focus-
 
 /**
  * A row of the automations screen (the table, all runs, one automation's history): its ground is a rounded box hanging
- * past the text rail, and only a rule stands between rows. A picked (`aria-current`) or opened (`data-open`) row has no
- * rule against its ground.
+ * past the text rail, and only a rule stands between rows. A picked (`aria-current`) row has no rule against its ground.
  */
-export const LIST_ROW = "relative -mx-2 rounded-lg px-2 before:absolute before:inset-x-2 before:top-0 before:h-px before:bg-rule before:content-[''] first:before:hidden aria-[current=true]:before:hidden [[aria-current=true]+&]:before:hidden data-open:before:hidden [[data-open]+&]:before:hidden";
+export const LIST_ROW = "relative -mx-2 rounded-lg px-2 before:absolute before:inset-x-2 before:top-0 before:h-px before:bg-rule before:content-[''] first:before:hidden aria-[current=true]:before:hidden [[aria-current=true]+&]:before:hidden";
 
 /** Expands a phone tap target around an inline `ref` button without inflating its visual line height. */
 export const REF_TOUCH = "relative narrow:after:absolute narrow:after:-inset-x-2 narrow:after:-inset-y-3 narrow:after:content-['']";

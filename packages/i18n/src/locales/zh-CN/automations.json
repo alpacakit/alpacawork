@@ -22,7 +22,7 @@
   "approval": {
     "alwaysSkip": "此自动化以后无需确认直接切换",
     "auto": "无需确认",
-    "followGlobal": "同全局（{{value}}）",
+    "followGlobal": "与全局相同（{{value}}）",
     "followProject": "与“{{project}}”相同（{{value}}）",
     "globalHint": "当 AI 修改自动化时，在你确认前仍会继续运行旧版本。即使关闭，新增权限或发送目标的修改仍需确认。",
     "globalLabel": "确认自动化的新版本后再切换",
@@ -233,7 +233,8 @@
   "mark": {
     "awaiting": "新版本",
     "draft": "草稿",
-    "off": "关闭"
+    "off": "关闭",
+    "on": "开启"
   },
   "next": {
     "other": "{{date}} {{time}}",
@@ -286,7 +287,8 @@
   },
   "pane": {
     "about": "概览",
-    "code": "代码"
+    "code": "代码",
+    "log": "运行历史"
   },
   "reason": {
     "consecutive_failures": "已连续失败 3 次。",

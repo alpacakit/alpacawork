@@ -80,8 +80,8 @@ export function RunRow({ automation, run, facts, autoOpen = false }: { automatio
     head.scrollIntoView?.({ block: "nearest" });
   }, [autoOpen]);
   const line = runLine(t, run) ?? outcomeWord(t, run);
-  return <li data-automation-run={run.number} data-run-state={run.state} data-open={open || undefined}
-    className={cn(LIST_ROW, "transition-colors", open ? "bg-row-picked/40" : "hover:bg-row-pointed")}>
+  return <li data-automation-run={run.number} data-run-state={run.state}
+    className={cn(LIST_ROW, "transition-colors hover:bg-row-pointed")}>
     <div ref={headRef} className="relative grid grid-cols-[--spacing(4)_minmax(0,1fr)_auto_auto] items-center gap-x-2 py-2 text-sm">
       <RunMark run={run} />
       <button type="button" data-automation-run-open aria-expanded={open} onClick={() => setOpen(!open)}

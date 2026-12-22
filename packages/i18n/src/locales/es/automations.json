@@ -26,7 +26,7 @@
   "approval": {
     "alwaysSkip": "Omitir la revisión de las próximas versiones de esta automatización",
     "auto": "Sin revisión",
-    "followGlobal": "Global ({{value}})",
+    "followGlobal": "Usar global ({{value}})",
     "followProject": "«{{project}}» ({{value}})",
     "globalHint": "Cuando la IA edita una automatización, la versión anterior sigue en ejecución hasta que revises la versión nueva. Aunque esté desactivada, las ediciones que añaden permisos o destinos siguen requiriendo revisión.",
     "globalLabel": "Revisar la versión nueva de las automatizaciones antes de cambiar",
@@ -72,7 +72,7 @@
     "intentNothing": "No crea tareas ni realiza envíos externos",
     "madeByAsk": "Solicitud: «{{words}}»",
     "readRuns": "Ver historial",
-    "switchVersion": "Cambiar versión",
+    "switchVersion": "Pasar a la nueva",
     "tried": "Resultado de prueba",
     "turnOn": "Activar",
     "updateProgram": "Pide al coordinador que la actualice y luego activa la versión nueva."
@@ -255,7 +255,8 @@
   "mark": {
     "awaiting": "Versión nueva",
     "draft": "Borrador",
-    "off": "Desactivada"
+    "off": "Desactivada",
+    "on": "Activada"
   },
   "next": {
     "other": "{{date}} {{time}}",
@@ -308,7 +309,8 @@
   },
   "pane": {
     "about": "Resumen",
-    "code": "Código"
+    "code": "Código",
+    "log": "Historial"
   },
   "reason": {
     "consecutive_failures": "Falló 3 veces seguidas.",

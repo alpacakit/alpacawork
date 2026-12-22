@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { TaskId } from "@/components/ui/task-id";
@@ -6,7 +6,6 @@ import { lazyModuleFailure } from "@/lib/lazy-module";
 import { LazyFailureView, preloadOnIntent } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
-import { RowLines, RowLineTitle } from "@/features/tree/RowLines";
 import { automationAttention } from "./attention";
 import { AttentionLabel, AutomationMark, BuiltinMark, ROW_COVER } from "./AutomationMark";
 import { useAutomationsAttention, useAutomationsInView } from "./home-data";
@@ -28,6 +27,7 @@ export function AutomationAttentionRows({ stacked = false }: { stacked?: boolean
   const { t } = useTranslation("automations");
   const { automations, failed: readError, retry } = useAutomationsInView();
   const open = useViewStore(state => state.automation?.id ?? null);
+  const metaId = useId();
   if (!automations) {
     const lazyFailure = lazyModuleFailure(readError);
     if (!lazyFailure) return null;
@@ -52,19 +52,18 @@ export function AutomationAttentionRows({ stacked = false }: { stacked?: boolean
     const builtin = automation.builtin && <BuiltinMark />;
     const status = <AttentionLabel attention={attention} />;
     return <ul data-home-automations className={HOME_ROWS}>
-      {/* The stacked lines' lead column is this row's inset, so the whole row stays pressable. */}
-      <li data-home-automation={automation.id} className={cn(HOME_ROW, current ? "bg-row-picked" : "hover:bg-row-hover",
-        stacked && "py-1 [--spacing-list-lead:var(--inbox-row-pad)]")}>
-        {stacked ? <RowLines
-          title={(content, layout, describedBy) => <button type="button" aria-current={current ? "true" : undefined} aria-describedby={describedBy}
+      <li data-home-automation={automation.id} className={cn(HOME_ROW, current ? "bg-row-picked" : "hover:bg-row-hover")}>
+        {/* A narrow column takes the two lines of the task rows under it, set by the list's own row type. */}
+        {stacked ? <div className="relative px-(--inbox-row-pad) py-(--inbox-row-py)">
+          <button type="button" aria-current={current ? "true" : undefined} aria-describedby={metaId}
             {...preloadOnIntent(automationWindowSurface)} onClick={() => openAutomation(automation.id)}
-            className={cn(layout, HOME_COVER)}>
-            {content}
-          </button>}
-          name={<RowLineTitle>{automation.name}</RowLineTitle>}
-        >
-          {id}{builtin}{mark}<span className="ms-auto min-w-0 truncate text-xs text-muted">{status}</span>
-        </RowLines> : <div className="relative flex h-(--inbox-row-h) w-full min-w-0 items-center gap-1.5 px-(--inbox-row-pad)">
+            className={cn("flex w-full min-w-0 text-start", HOME_COVER)}>
+            <span data-inbox-row-title dir="auto" className="min-w-0 flex-1 truncate">{automation.name}</span>
+          </button>
+          <div id={metaId} data-inbox-row-meta className="flex min-w-0 items-baseline gap-x-(--inbox-sp-3) text-xs">
+            {status}<TaskId id={automation.id} className="flex-none tabular-nums" />{builtin}{mark}
+          </div>
+        </div> : <div className="relative flex h-(--inbox-row-h) w-full min-w-0 items-center gap-1.5 px-(--inbox-row-pad)">
           <button type="button" aria-current={current ? "true" : undefined} {...preloadOnIntent(automationWindowSurface)} onClick={() => openAutomation(automation.id)}
             className={cn("flex min-w-0 items-center gap-1.5 text-start", HOME_COVER)}>
             {id}<span dir="auto" className="min-w-0 truncate text-base">{automation.name}</span>

@@ -24,7 +24,7 @@
   "approval": {
     "alwaysSkip": "Skip review for future versions of this automation",
     "auto": "No review",
-    "followGlobal": "Global ({{value}})",
+    "followGlobal": "Use global ({{value}})",
     "followProject": "“{{project}}” ({{value}})",
     "globalHint": "When AI edits an automation, the previous version keeps running until you review the new version. Even when off, edits that add permissions or destinations still need review.",
     "globalLabel": "Review new versions of automations before switching",
@@ -70,7 +70,7 @@
     "intentNothing": "No tasks created or external sends",
     "madeByAsk": "Request: “{{words}}”",
     "readRuns": "View history",
-    "switchVersion": "Switch version",
+    "switchVersion": "Use new version",
     "tried": "Trial result",
     "turnOn": "Turn on",
     "updateProgram": "Ask the coordinator to update it, then turn on the new version."
@@ -244,7 +244,8 @@
   "mark": {
     "awaiting": "New version",
     "draft": "Draft",
-    "off": "Off"
+    "off": "Off",
+    "on": "On"
   },
   "next": {
     "other": "{{date}} {{time}}",
@@ -297,7 +298,8 @@
   },
   "pane": {
     "about": "Overview",
-    "code": "Code"
+    "code": "Code",
+    "log": "Run history"
   },
   "reason": {
     "consecutive_failures": "Failed 3 times in a row.",
