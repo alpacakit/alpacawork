@@ -53,9 +53,12 @@ test("a row whose closed words are all it has to show does not open: no toggle, 
     fireEvent.click(head);
     expect(row(key).querySelector("[data-report-card-open]")).toBeNull();
     expect(row(key).querySelector("[data-disclosure-body]")?.getAttribute("data-open")).toBe("false");
-    // Its ground when pointed at is the record's, as every row's: your own rows on your ground, framed turn cards on theirs.
+    // Its ground is the record's, as every row's: your own rows on your ground, framed turn cards on theirs.
+    // Band hover is owned by [data-record-head] when a toggle button is present, not the outer card.
     const record = row(key).querySelector<HTMLElement>("[data-record]")!;
-    expect(record.className).toContain(record.dataset.yours ? "hover:bg-you-hover" : "hover:bg-history-turn-hover");
+    expect(record.className).toContain(record.dataset.yours ? "bg-you-ground" : "bg-history-turn-ground");
+    expect(record.className).toContain(record.dataset.yours ? "data-lit:bg-you-hover" : "data-lit:bg-history-turn-hover");
+    expect(record.className).not.toMatch(/hover:bg-(?:you|history-turn)-hover/);
   }
   expect(useViewStore.getState().event).toBeNull();
   // A report with a body opens whatever its title's length.

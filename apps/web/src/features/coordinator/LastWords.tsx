@@ -160,11 +160,3 @@ function ArrivalVoice({ arrival, task }: {
     <TitledLine line={arrival.phase === "running" ? "started" : "created"} title={task.title} id={task.id} />
   </span>;
 }
-
-export function ThreadArrival() {
-  const arrival = useChatArrival();
-  const task = useTask(arrival?.id);
-  return arrival && task ? <div className="flex min-w-0 shrink-0 px-3 py-2 text-sm text-muted">
-    <ArrivalVoice arrival={arrival} task={task} />
-  </div> : null;
-}

@@ -190,11 +190,11 @@ function TurnWorkFace({ rows = 2 }: { rows?: number }) {
 export const turnWorkRoom = (rows: number) => ({ className: "h-[calc(var(--room)+135px)] @xl:h-[calc(var(--room)+117px)] narrow:h-[calc(var(--room)+139px)]",
   style: { "--room": `${(rows - 1) * 37}px` } as CSSProperties });
 
-/** How tall a turn's work stands while it is one line: embedded in its result card, or standalone for a resultless turn. */
-export const workLineRoom = (embedded: boolean) => embedded ? "h-10 narrow:h-13" : "h-10 narrow:h-11";
+/** How tall a turn's work stands while it is one line: shared by embedded result footers and standalone work rows. */
+export const WORK_LINE_ROOM = "h-10 narrow:h-11";
 /** A turn's work that is one line until it is opened. */
-const TurnWorkLine = ({ embedded = false }: { embedded?: boolean }) => (
-  <div className={cn("flex items-center", embedded ? "px-0" : "px-(--history-inset)", workLineRoom(embedded))}>
+const TurnWorkLine = () => (
+  <div className={cn("flex items-center px-[var(--card-px,var(--history-inset))]", WORK_LINE_ROOM)}>
     <Bar className="h-3 w-20" />
     <Bar className="ml-auto size-2.5" />
   </div>
@@ -367,7 +367,6 @@ const SHAPES = {
   // A turn's work being read, with as many rows as it lists; and one that is a line until it is opened.
   turnWork: (rows = 2) => <TurnWorkFace rows={rows} />,
   turnWorkLine: () => <TurnWorkLine />,
-  embeddedWorkLine: () => <TurnWorkLine embedded />,
   // The Task's figures on its Stats page: scope toggle, totals, token breakdown box, then models a row each.
   stats: () => <div className="pt-1"><Bar className="h-8 w-56 rounded-md" />
     <div className="mt-4 flex gap-x-10">{[0, 1].map(each => <div key={each}><Bar className="h-3 w-14" /><Bar className="mt-2 h-8 w-36" /></div>)}</div>

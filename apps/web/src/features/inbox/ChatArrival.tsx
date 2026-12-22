@@ -29,7 +29,7 @@ type Screen = {
   old: Set<string>;
   seen: Set<string>;
   followed: Map<string, Followed>;
-  /** The agent last seen at work on each task. */
+  /** The agent seen at work on each task, until its words have been brought back. */
   ran: Map<string, string>;
   /** Each wait for the person it has seen, with the agent's words still on their way to it. */
   waits: Map<string, Signal | null>;
@@ -116,7 +116,7 @@ export function useChatArrivals(list: RefObject<HTMLElement | null>, sections: R
     const each: Followed = { task, message, unsaid: !latest.current.working[task], arrived: false, until: Date.now() + RECENT };
     screen.current!.followed.set(key, each);
     if (made) announceArrival(task, "created");
-    each.signal = sendSignal(() => placeOf(task), spokenFrom, "var(--working)", made, at => {
+    each.signal = sendSignal(() => placeOf(task), () => spokenFrom(task), "var(--working)", made, at => {
       each.arrived = true;
       if (at && !latest.current.working[task]) flash(at, "var(--working)", false);
       advance(key, each);
@@ -152,12 +152,14 @@ export function useChatArrivals(list: RefObject<HTMLElement | null>, sections: R
     for (const { task } of waiting) {
       const wait = `${task.id} ${stateSince(task)}`, agent = ran.get(task.id);
       current.add(wait);
-      if (!waits.has(wait)) waits.set(wait, agent && !document.hidden ? bringBack(task.id, agent) : null);
+      if (waits.has(wait)) continue;
+      waits.set(wait, agent && !document.hidden ? bringBack(task.id, agent) : null);
+      ran.delete(task.id);
     }
     // Set to work again before its words arrived.
     for (const [wait, signal] of waits) if (!current.has(wait)) signal?.cancel();
-    // Kept after the waits are read: an agent is seen at work before its task comes to wait.
-    for (const [task, agent] of Object.entries(running)) ran.set(task, agent);
+    // An agent still ending its reply has already said what its task waits for.
+    for (const [task, agent] of Object.entries(running)) if (!waiting.some(row => row.task.id === task)) ran.set(task, agent);
     const said = trackedArrival();
     if (said && (!tasks.some(task => task.id === said.id) || said.phase === "running" && !working[said.id])) clearArrival();
   }, [conversation, project, messages, tasks, running, working, settings, doing, waiting, open, index]);

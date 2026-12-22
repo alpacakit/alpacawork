@@ -254,6 +254,7 @@ function DoingSection({
               <AnimatedRows rows={shown} section="doing" dated={false} compactSpeed={compactSpeed} />
             </div>
           </DisclosureBody>
+          <div data-surface-lining aria-hidden="true"><div /></div>
         </div>
       </section>
     </DisclosureBody>

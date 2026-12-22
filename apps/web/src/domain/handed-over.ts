@@ -40,27 +40,19 @@ export function answerOnItsWay(message: Words & { at: string }, tasks: ReadonlyM
   });
 }
 
-/** Whether the conversation made the task after the message came. */
-const madeSince = (at: string, task: Task) => !!task.createdInChat && !!task.createdAt && Date.parse(task.createdAt) >= Date.parse(at);
-
 /** Whether an open message is for this task: it names it, or the task was made for it. */
 export const isSentTo = (task: Task, messages: readonly OpenMessage[]) =>
-  messages.some(message => message.names.includes(task.id) || madeSince(message.at, task));
+  messages.some(message => message.names.includes(task.id) || message.id === task.createdByMessage);
 
 /** One message reaching one task; `made`, the task was made for it. `key` stays the same however often it is read. */
 export type Reach = { key: string; message: string; task: string; made: boolean };
 
 /** Which of these tasks the open messages have reached: each message and task once, and a new task only as made. */
 export function reachedTasks(messages: readonly OpenMessage[], tasks: Iterable<Task>): Reach[] {
-  const latestFirst = [...messages].reverse();
-  return [...tasks].flatMap(task => {
-    // The latest message that could have asked for it.
-    const maker = latestFirst.find(message => madeSince(message.at, task));
-    return messages.flatMap((message): Reach[] => {
-      const made = message === maker;
-      return made || message.names.includes(task.id) ? [{ key: `${made ? "made" : message.id} ${task.id}`, message: message.id, task: task.id, made }] : [];
-    });
-  });
+  return [...tasks].flatMap(task => messages.flatMap((message): Reach[] => {
+    const made = message.id === task.createdByMessage;
+    return made || message.names.includes(task.id) ? [{ key: `${message.id} ${task.id}`, message: message.id, task: task.id, made }] : [];
+  }));
 }
 
 /**
@@ -91,8 +83,8 @@ export function isHandedOver({ section }: Pick<HomeList["rows"][number], "sectio
 
 // Unlike `takenSince`, an answered question does not end this: the server's list moves the row only once an agent is
 // asked, so it stays handed over until the task's state moves.
-function handsOver({ at, acts }: OpenMessage, section: HomeList["rows"][number]["section"], task: Task): boolean {
-  if (section === "todo") return madeSince(at, task);
+function handsOver({ id, at, acts }: OpenMessage, section: HomeList["rows"][number]["section"], task: Task): boolean {
+  if (section === "todo") return task.createdByMessage === id;
   if (section !== "review" && section !== "error") return false;
   return acts.includes(task.id) && Date.parse(stateSince(task) ?? "") <= Date.parse(at);
 }

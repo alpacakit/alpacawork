@@ -83,10 +83,10 @@ test("the folded heading announces only a new screen coordinator task and follow
     for (const key of ["notice", "base"]) style.removeProperty(`--motion-${key}`);
   });
   const at = new Date().toISOString();
-  const chat = logEntry({ at, actor: { kind: "main", provider: "screen", conversationId: "chat", message: "request" } });
+  const chat = logEntry({ at, actor: { kind: "main", provider: "screen", conversationId: "chat", message: "m1" } });
   nothingInSight();
   converse();
-  const tasks = [dto({ id: "T1", title: "Existing", log: [chat] })];
+  const tasks = [dto({ id: "T1", title: "Existing" })];
   const list = (running = false) => {
     const data = screenData(tree({ tasks: [...tasks], home: homeFixture(tasks.map(task => ({ taskId: task.id, section: "doing" }))),
       ...(running && { runs: [run("R1", { taskId: "T3", state: "running", endedAt: null })], runningRuns: { T3: 1 } }) }));
@@ -176,7 +176,7 @@ test("a task whose agent was at work is lit once as it comes to wait; one alread
 
 test("a new chat task is asked for while its message is at work, then says the same queue or warning in the heading and its row", () => {
   const sent = new Date().toISOString();
-  const chat = logEntry({ at: sent, actor: { kind: "main", provider: "screen", conversationId: "chat", message: "request" } });
+  const chat = logEntry({ at: sent, actor: { kind: "main", provider: "screen", conversationId: "chat", message: "m1" } });
   nothingInSight();
   converse();
   const list = (status?: "queued" | "unclear" | null) => {
@@ -206,7 +206,7 @@ test("a new chat task is asked for while its message is at work, then says the s
 
 test("what a message hands over stands first in progress until the coordinator ends, and leaves again if it has moved on", () => {
   const later = new Date(Date.parse(at) + 1).toISOString();
-  const chat = logEntry({ at: later, actor: { kind: "main", provider: "screen", conversationId: "chat", message: "request" } });
+  const chat = logEntry({ at: later, actor: { kind: "main", provider: "screen", conversationId: "chat", message: "m1" } });
   const asked = (id: string, since: string) => dto({ id, state: "waiting", log: [logEntry({ at: since, fromState: "doing", toState: "waiting" })] });
   const tasks = [dto({ id: "T1", state: "doing" }), asked("T2", at), asked("T3", later), asked("T4", at), dto({ id: "T5" }), dto({ id: "T6", log: [chat] })];
   const sections = ["doing", "review", "review", "review", "todo", "todo"] as const;
@@ -214,7 +214,7 @@ test("what a message hands over stands first in progress until the coordinator e
   const home = { rows: data.info.home, counts: data.info.counts.home.root! };
   const byId = new Map(data.tasks.map(task => [task.id, task]));
   // The message answers T2 and T3, and T3 has asked something new since; T6 was created for it.
-  const message = { id: "m", at, ...messageTasks({ ask: "", answers: [{ task: "T2" }, { task: "T3" }] }) };
+  const message = { id: "m1", at, ...messageTasks({ ask: "", answers: [{ task: "T2" }, { task: "T3" }] }) };
   const handed = withHandedOver(home, byId, [message]);
   expect(handed.rows.map(row => [row.taskId, row.section])).toEqual(
     [["T2", "doing"], ["T6", "doing"], ["T1", "doing"], ["T3", "review"], ["T4", "review"], ["T5", "todo"]]);
