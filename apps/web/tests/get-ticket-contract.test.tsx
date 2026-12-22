@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { QueryObserver } from '@tanstack/react-query';
 import { waitFor } from '@testing-library/react';
 import { queryClient as client } from '../src/data/query-client';
-import { acceptedGet, cutReadScope, getReadProof, readAcceptedSequence, readAcquisition, readGetTicket, readQuery, readRefused } from '../src/data/read-model';
+import { acceptedGet, cutReadScope, getReadProof, readAcquisition, readGetTicket, readQuery, readRefused } from '../src/data/read-model';
 import { resources, receiveFullIndex, captureResourceRead, acceptPersonalRead, applyReadEvidence, fetchAcceptedResource, assessRead } from '../src/data/resources';
 import { ApiError } from '../src/data/client';
 import { createNoticeStore } from '../src/data/notice-store';
@@ -36,7 +36,7 @@ for (const direct of [false, true]) test(`GET resolved before receipt cannot rol
   if (direct) await expect(reading).rejects.toMatchObject({ revert: true }); else await expect(reading).resolves.toEqual(person);
   expect(order).toEqual(['raw-resolved', 'manual', 'GET-setData']);
   expect(query.state).toMatchObject({ data: { revision: 's2', values: { theme: 'dark' } }, status: 'success', error: null, fetchStatus: 'idle' });
-  expect(readAcquisition(query)?.source).toBe('derived'); expect(readAcceptedSequence(query)).toBe(0); expect(getReadProof(query)!.acquiredAt).toBe(time);
+  expect(readAcquisition(query)?.source).toBe('derived'); expect(getReadProof(query)!.acquiredAt).toBe(time);
   expect(acceptedGet(ticket, person)).toBe(false); expect(fetcher).toHaveBeenCalledTimes(2); stop();
 });
 
@@ -55,7 +55,7 @@ test('initial no-old refusal in the final setData window restores the same error
   expect(readRefused(query)).toBe(true); expect(query.state.data).toBeUndefined(); expect(query.state.error).toBe(error);
   expect((query.state.error as ApiError).reason).toBe(reason); expect(query.state.fetchStatus).toBe('idle'); expect(query.state.status).toBe('error');
   expect(assessRead(client, query)).toMatchObject({ display: false, persist: false, state: 'refused' });
-  expect(readAcceptedSequence(query)).toBe(0); expect(ticket?.cancelled).toBeUndefined(); expect(readGetTicket(query)).toBeUndefined();
+  expect(readAcquisition(query)).toBeUndefined(); expect(ticket?.cancelled).toBeUndefined(); expect(readGetTicket(query)).toBeUndefined();
 });
 
 test('equal GETs have distinct acquisitions while manual/select/placeholder input uses standard structural sharing', async () => {
@@ -64,7 +64,7 @@ test('equal GETs have distinct acquisitions while manual/select/placeholder inpu
   vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json(person)); await client.fetchQuery(options);
   const query = readQuery(client, options.queryKey)!, first = query.state.data, acquisition = readAcquisition(query)!;
   await client.fetchQuery({ ...options, staleTime: 0 });
-  expect(query.state.data).toBe(first); expect(readAcquisition(query)!.id).not.toBe(acquisition.id); expect(readAcceptedSequence(query)).toBeGreaterThan(acquisition.issued);
+  expect(query.state.data).toBe(first); expect(readAcquisition(query)!.id).not.toBe(acquisition.id); expect(readAcquisition(query)!.issued).toBeGreaterThan(acquisition.issued);
   const observer = new QueryObserver(client, { ...options, select: data => data.revision, placeholderData: person });
   const stop = observer.subscribe(() => {}); expect(observer.getCurrentResult().data).toBe('s1');
   client.setQueryData(options.queryKey, { ...person }); expect(query.state.data).toBe(first); expect(observer.getCurrentResult().data).toBe('s1');

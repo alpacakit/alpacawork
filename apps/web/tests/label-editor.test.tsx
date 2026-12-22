@@ -347,6 +347,19 @@ test('the recipient hint follows the first distinct draft label and its language
 });
 
 
+test('the hint says what sending does for a finished Task, an unfinished one, a project and several', async () => {
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto({ id: 'T3', state: 'doing' }), dto({ id: 'T5', state: 'done' })] }))}><Harness /></TestWorkspace>);
+  for (const [ids, hint] of [
+    [['T5'], i18n.t('ui:input.placeholderContinue')],
+    [['T3'], i18n.t('ui:input.placeholderTask', { id: 'T3' })],
+    [[PROJECT_TASK], i18n.t('ui:input.placeholderProject')],
+    [['T5', 'T3'], i18n.t('ui:input.placeholderTasks', { id: 'T5' })],
+  ] as const) {
+    act(() => current().commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: ids.map(id => taskLabel({ id, title: id })) }] }));
+    await waitFor(() => expect(hintText()).toBe(hint));
+  }
+});
+
 test('loading draft merge keeps one reply reference and one automation badge, and the retained ones win', async () => {
   const retained = { id: 'retained-reply', answeredAt: '2026-10-22T11:00:00Z' };
   const incoming = { id: 'incoming-reply', answeredAt: '2026-10-22T11:01:00Z' };

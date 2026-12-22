@@ -9,11 +9,8 @@ const intentSchema = coordinatorIntentSchema.required({ expectedTaskHash: true }
 const capturedOperationTurn = z.object({ taskId: z.string(), turn: z.string(), phase: z.string() });
 type EditableIntent = { intent: SentIntent; turn: ReturnType<typeof readerTurn> };
 
-/**
- * The draft fields that hold an operation's meaning while it can still be edited. `readerRetry` has no writer now: it
- * stays listed so that what an older version saved leaves with the rest.
- */
-export const EDITABLE_INTENT_FIELDS = ['readerRetry', 'readerIntent', 'readerIntentTurn'] as const;
+/** The draft fields that hold an operation's meaning while it can still be edited. */
+export const EDITABLE_INTENT_FIELDS = ['readerIntent', 'readerIntentTurn'] as const;
 /** The draft without those fields: what a frozen send keeps (Fixed.intent owns the fact from there). */
 export function withoutEditableIntent(values: Record<string, string>) {
   const rest = { ...values };

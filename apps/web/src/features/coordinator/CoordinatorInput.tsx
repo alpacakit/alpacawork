@@ -236,7 +236,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   const send = (way: 'input' | 'finish' | 'retry' = 'input', by: 'button' | 'key' = 'button'): ReaderAdmission => {
     const explicitRetry = way === 'retry';
     const entries = useDraftStore.getState().entries, stored = entries[draftKey];
-    const available = availableInput(entries, root, draftKey);
+    const available = availableInput(entries, draftKey);
     const current = stored && available ? { ...stored, values: available } : stored;
     const doc = current ? draftDocument(current.values) : currentInputDraftDocument(draftKey);
     const attached = current ? attachmentsOf(current.values) : [];

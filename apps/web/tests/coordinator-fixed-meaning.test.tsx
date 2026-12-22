@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { queryClient } from '../src/data/query-client';
 import { receiveFullIndex } from '../src/data/resources';
 import { useConversation } from '../src/features/coordinator/coordinator';
-import { availableInput, begin, freeze, hasSubmission, isolateConflicts, nextDelivery, outgoingKey, useOutbox, type Fixed } from '../src/features/coordinator/editor/outbox';
+import { availableInput, begin, deliveryOutcome, freeze, isolateConflicts, nextDelivery, outgoingKey, useOutbox, type Fixed } from '../src/features/coordinator/editor/outbox';
 import { draftKey, useDraftStore } from '../src/features/forms/draft-store';
 import { textDocument } from '../src/features/coordinator/editor/document';
 import { screenData, tree, dto, indexOf } from './fixtures';
@@ -44,7 +44,7 @@ for (const [name, fixedMeaning, receivedMeaning] of [
   const fetcher = vi.fn().mockResolvedValue(new Response(snapshotJson(received)));
   vi.stubGlobal('fetch', fetcher);
   // Observe each production entrance without building a second meaning comparator.
-  expect.soft(hasSubmission(received, id, fixed)).toBe(false);
+  expect.soft(deliveryOutcome(received, id, fixed)).toBe('conflict');
   await useConversation.getState().refresh();
   const kept = useDraftStore.getState().entries[outgoingKey(root, id)];
   expect.soft(kept?.values.stage).toBe('refused'); expect.soft(kept?.values.conflict).toBe('1');
@@ -60,7 +60,7 @@ for (const [name, meaning] of [['Q1', answer('Q1')], ['continue', intent('contin
     expect(freeze(root, fixed, words(), { from: key })).toBe(id);
     const attempt = begin(root, id)!; expect(attempt.check()).toBe('posted'); attempt.finish();
     const received = snapshot(meaning);
-    expect(hasSubmission(received, id, fixed)).toBe(true);
+    expect(deliveryOutcome(received, id, fixed)).toBe('accepted');
     const fetcher = vi.fn().mockImplementation(() => Promise.resolve(new Response(snapshotJson(received))));
     vi.stubGlobal('fetch', fetcher);
     await useConversation.getState().refresh(); await useConversation.getState().refresh();
@@ -69,7 +69,7 @@ for (const [name, meaning] of [['Q1', answer('Q1')], ['continue', intent('contin
       stage: 'accepted', submitted: JSON.stringify(fixed),
     });
     expect(begin(root, id)).toBeNull();
-    const next = availableInput(useDraftStore.getState().entries, root, key)!;
+    const next = availableInput(useDraftStore.getState().entries, key)!;
     expect(JSON.parse(next.doc!)).toEqual(textDocument(''));
     expect(next.requestId).not.toBe(id);
     expect(nextDelivery(useDraftStore.getState().entries, root, cid)).toBeNull();

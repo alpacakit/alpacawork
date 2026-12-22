@@ -202,9 +202,7 @@ export function DeliverableItemList({ options, unchangedOptions, itemChanges, se
       <aside
         data-deliverable-items="sidebar"
         aria-label={t("deliverable.itemList")}
-        className={cn(
-          "sticky top-4 flex max-h-[min(70vh,32rem)] min-w-0 flex-col overflow-hidden rounded-box border border-line bg-surface",
-        )}
+        className="sticky top-4 flex max-h-[min(70vh,32rem)] min-w-0 flex-col overflow-hidden rounded-box border border-line bg-surface"
       >
         <div className="flex flex-none items-baseline justify-between gap-2 border-b border-line px-3 py-2">
           <h2 className="m-0 text-xs font-semibold text-ink">{t("deliverable.itemList")}</h2>

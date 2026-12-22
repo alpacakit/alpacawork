@@ -54,11 +54,6 @@ function contrastFromLuminances(a: number, b: number): number {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
-/** WCAG contrast ratio between two `#rrggbb` colours. */
-export function contrastRatio(a: string, b: string): number {
-  return contrastFromLuminances(luminance(a), luminance(b));
-}
-
 /** The letters' colour on a square of `color`: white or black, whichever has the higher contrast, compared unrounded. */
 export function inkOn(color: string): "#ffffff" | "#000000" {
   const background = luminance(color);

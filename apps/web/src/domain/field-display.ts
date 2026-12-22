@@ -29,16 +29,9 @@ export function shownSizeNote(def: FieldDef): string {
 
 /**
  * A Task's values as the context tab shows them: the server's text (what launches carry) rebuilt with the titles as
- * the screen shows them. When the catalog lacks a field the values use, the server's text stands as it is.
- */
-export function shownContext(values: { values: Record<string, unknown>; fields: readonly string[]; context: string },
-  catalog: FieldCatalog): string {
-  return shownContextParts(values, catalog).filter(Boolean).join("\n\n");
-}
-
-/**
- * The same text in two parts: up to the goal, and after it, so what judges the goal met (the checklist) can stand right
- * under it. Where the server's text stands as it is, it is all the first part.
+ * the screen shows them, in two parts: up to the goal, and after it, so what judges the goal met (the checklist) can
+ * stand right under it. When the catalog lacks a field the values use, the server's text stands as it is, all of it the
+ * first part.
  */
 export function shownContextParts(values: { values: Record<string, unknown>; fields: readonly string[]; context: string },
   catalog: FieldCatalog): [string, string] {

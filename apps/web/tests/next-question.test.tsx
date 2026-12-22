@@ -1,5 +1,5 @@
-import { draftKey, updateDraft, discardDraft, useDraftStore } from '../src/features/forms/draft-store';
-import { freeze, returnReaderSubmission, outgoingKey, reconcileOutbox } from '../src/features/coordinator/editor/outbox';
+import { draftKey, updateDraft, useDraftStore } from '../src/features/forms/draft-store';
+import { cancelOutgoing, freeze, returnReaderSubmission, outgoingKey, reconcileOutbox } from '../src/features/coordinator/editor/outbox';
 import { readerTurn } from '../src/features/reader/submission';
 import { served, snapshotJson, SERVED } from './conversation-fixture';
 import { setConversationState } from './conversation-fixture';
@@ -197,7 +197,8 @@ test('reader shelf ignores editable drafts but follows submitted answer entries'
   expect(renders).toBeGreaterThan(submitted);
   expect(waiting).toEqual(['T1']);
   const returned = renders;
-  act(() => { discardDraft(outgoingKey(root, requestId)); });
+  act(() => { cancelOutgoing(root, requestId, null); });
+  expect(useDraftStore.getState().entries[outgoingKey(root, requestId)]).toBeUndefined();
   expect(renders).toBeGreaterThan(returned);
   expect(waiting).toEqual(['T1']);
   cleanup();

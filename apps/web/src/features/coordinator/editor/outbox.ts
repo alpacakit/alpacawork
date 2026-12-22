@@ -522,13 +522,13 @@ const retainsOriginal = (entry: DraftEntry, input: string, draft: DraftEntry) =>
   && retainedInput(entry.values, draft);
 
 /** A next message is projected from the same position ownership that admission consumes. */
-export function availableInput(entries: Record<string, DraftEntry>, _root: string, input: string, values = entries[input]?.values): Record<string, string> | undefined {
+export function availableInput(entries: Record<string, DraftEntry>, input: string, values = entries[input]?.values): Record<string, string> | undefined {
   return projectInput(entries, input, values);
 }
 
 /** An unchanged draft is still waiting for its send. Editing it permits the ordinary next message. */
 export function pendingInput(entries: Record<string, DraftEntry>, root: string, input: string, values = entries[input]?.values): boolean {
-  const available = availableInput(entries, root, input, values);
+  const available = availableInput(entries, input, values);
   return !!values && !!available && !hasContent(draftDocument(available), attachmentsOf(available)) && !available.uploadOps
     && Object.entries(entries).some(([key, entry]) => isOutgoingIn(key, root)
       && entry.values.from === input && entry.values.fresh === values.requestId
@@ -633,9 +633,6 @@ export function deliveryOutcome(conversation: CoordinatorConversation | null | u
   // Ask fixes its content; withdraw names only the ID, including a row admitted by another page.
   return last === 'withdraw' || taken === coordinatorMessageDigest({ ...fixed, id: requestId }) ? 'accepted' : 'conflict';
 }
-/** The one proof of HTTP admission; both reconciliation and a late transport failure use this exact identity. */
-export const hasSubmission = (conversation: CoordinatorConversation, requestId: string, fixed: Fixed) =>
-  deliveryOutcome(conversation, requestId, fixed) === 'accepted';
 /** A withdrawal that has ended, by serve or by the local undo alike (outgoingDisplay tells those apart). */
 export const isWithdrawn = (values: Record<string, string>) => values.stage === 'refused' && values.last === 'withdraw';
 /** The cancellation fact is terminal. Recovery uses the same path as refusal, always under a fresh request ID. */
