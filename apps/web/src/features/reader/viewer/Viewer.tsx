@@ -29,6 +29,7 @@ import { deviceValue, jsonCodec, useDeviceValue, type DeviceValue } from "@/lib/
 import { cn } from "@/lib/utils";
 import { isNarrow, useViewStore } from "@/state/view-store";
 import { openReaderFile } from "../../inbox/state";
+import { usePageFlag } from "../../inbox/inbox-page";
 import { diffDocument, useDiffNaming, OFFSCREEN_DIFF_BODY, type DiffNaming } from "../diff/DiffPages";
 import { DiffFileHeading } from "../diff/DiffParts";
 import { DisclosureBody } from "@/components/ui/disclosure";
@@ -232,6 +233,8 @@ export function DockedViewerSheet({ children, onDismiss, labelledBy }: {
   const transitionRef = useRef<Animation | null>(null);
   const dismissSpeedRef = useRef<number | undefined>(undefined);
   const wasActiveRef = useRef(false);
+  // The rules for what lies under the sheet read this flag on <html> (phone-details.css).
+  usePageFlag("data-page-viewer-dock", active);
 
   useLayoutEffect(() => {
     if (active) setRetained(children);

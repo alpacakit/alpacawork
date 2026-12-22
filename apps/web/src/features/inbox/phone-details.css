@@ -279,7 +279,7 @@
     inset: 0 var(--screen-right) var(--resource-foot) var(--screen-left);
     overflow: clip;
   }
-  html[data-inbox-page="sheet"]:has([data-viewer-dock][data-open]) [data-coordinator-card]::after {
+  html[data-inbox-page="sheet"][data-page-viewer-dock] [data-coordinator-card]::after {
     display: none;
   }
   [data-viewer-dock-grip] {
@@ -553,7 +553,7 @@
 }
 
 /* Outside the layer: surfaces.css names the coordinator card's ground outside any layer. */
-html[data-inbox-page="sheet"]:has([data-viewer-dock][data-open]) [data-coordinator-card] {
+html[data-inbox-page="sheet"][data-page-viewer-dock] [data-coordinator-card] {
   --foot-ground: var(--sheet);
 }
 
