@@ -314,6 +314,9 @@ export function firstFlowInView(element: HTMLElement, view: { top: number; botto
   return null;
 }
 
+/** The flow's glides (`glideFlowAround`), each with where it draws what it carries against where that is laid out. */
+const flowGlides = new WeakMap<Animation, { from: number; to: number }>();
+
 /**
  * Single owner for gliding surrounding flow around a height-changing element (`element`) without per-frame layout.
  * `shift` is where the flow after `element` is drawn, against where it is laid out, at the start and at the end:
@@ -404,6 +407,7 @@ export function glideFlowAround(
   for (const sibling of siblings) {
     if (typeof sibling.animate !== "function") continue;
     const animation = flipTranslateY(sibling, fromY, siblingTiming, { to: toY, moved: moved?.get(sibling) });
+    flowGlides.set(animation, { from: fromY, to: toY });
     animations.push(animation);
     siblingGlides.push({ element: sibling, animation, fromY, toY });
   }
@@ -1712,17 +1716,27 @@ const move = (moves: Moves, item: HTMLElement, { by: from, on }: Start, timing: 
   void animation.finished.then(() => { for (const [key, each] of moves) if (each === under) moves.delete(key); }, () => {});
 };
 /**
- * How much longer the surface a list stands in is moving (the reader coming in or turning to another task, a sheet
- * rising): a change in the list waits for it, so the one is seen after the other and never both at once.
+ * How a change in a list goes with the motion of what the list stands in. A surface still moving (the reader coming in or
+ * turning to another task, a sheet rising) is waited for (`wait`), so the one is seen after the other and never both at
+ * once. A flow glide starting with the change to carry the list (a section above unfolding as a row leaves the list for
+ * it) is the other half of that change, so the list goes with it (`carried`), on its clock and curve: what the two move
+ * against each other stands still.
  */
-const surfaceMoving = (root: HTMLElement) => {
-  let left = 0;
-  for (let at = root.parentElement; at; at = at.parentElement) for (const animation of at.getAnimations?.() ?? []) {
+const surroundingMotion = (root: HTMLElement) => {
+  let wait = 0;
+  let carried: { from: number; to: number; timing: KeyframeAnimationOptions } | null = null;
+  for (let at: HTMLElement | null = root; at; at = at.parentElement) for (const animation of at.getAnimations?.() ?? []) {
+    const flow = flowGlides.get(animation);
+    if (flow && animation.startTime === null) {
+      const { duration, easing } = animation.effect!.getTiming();
+      carried ??= { ...flow, timing: { duration: duration as number, easing } };
+      continue;
+    }
     const { endTime, localTime } = animation.effect?.getComputedTiming() ?? {};
-    if (animation.playState === "running" && Number.isFinite(Number(endTime)))
-      left = Math.max(left, Number(endTime) - Number(localTime ?? 0));
+    if (at !== root && animation.playState === "running" && Number.isFinite(Number(endTime)))
+      wait = Math.max(wait, Number(endTime) - Number(localTime ?? 0));
   }
-  return left;
+  return { wait, carried: wait ? null : carried };
 };
 /**
  * What a change set going inside the items it moves (a report folding as a newer one opens above it) ends at once: the
@@ -2117,7 +2131,8 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  * once, only what is in sight moves. An item moved a screen or more from where it was seen (pushed out of sight by many
  * arriving above it) is not seen crossing the screen: a picture of it fades where it stood, as one gone does, while what
  * arrives fades in, so the old rows go on being drawn as the new ones come in. While the surface the list stands in is
- * still moving, the change waits for it to end.
+ * still moving, the change waits for it to end; a flow glide carrying the list as the change is drawn is gone along with
+ * instead (`surroundingMotion`).
  * A list read in a column that keeps one of its items where it stands on the screen as the list changes (a reader read
  * below its top) names that item (`holds`) and how far the column has still to move to keep it there: the column moves
  * the list by as much as that item moves in it, so every item moves from where it was seen, around that one, and what
@@ -2652,12 +2667,13 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       was = seenFrom(now);
       ({ arriving, glides, grows, leaving } = plan());
     }
-    const wait = surfaceMoving(root);
+    const { wait, carried } = surroundingMotion(root);
     // Read the shared tokens before starting any moves: reading style between row writes flushes it for each row.
     const rise = distance("shift");
     // Moving, an item starts from rest and settles long, so no frame jumps; appearing and going, it fades on ease-out.
-    const timing: KeyframeAnimationOptions = { duration: duration("base"), delay: wait, easing: easing("move"), fill: "backwards" };
-    const fade: KeyframeAnimationOptions = { ...timing, easing: easing("out") };
+    const step: KeyframeAnimationOptions = { duration: duration("base"), delay: wait, fill: "backwards" };
+    const timing: KeyframeAnimationOptions = { ...step, easing: easing("move"), ...carried?.timing };
+    const fade: KeyframeAnimationOptions = { ...step, easing: easing("out") };
     for (const [item, by, on] of glides) move(moves, item, { by, on }, timing);
     const shift = arrivalStarts(items, arriving, new Map(glides.map(([item, by, on]) => [item, { by, on }])), rise);
     // A new part shows only where the item under it has gone by: the first item below it that was there before (what
@@ -2703,6 +2719,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       for (const [item, spot] of leaving) gone.set(pictureOf(item), spot);
       if (gone.size) {
         fadeOut(root, gone, screen, fade);
+        // A flow carrying the list carries the pictures too: they move back by as much, to go from where they stood.
+        if (carried) for (const picture of gone.keys()) picture.animate(
+          [{ transform: "none" }, { transform: `translateY(${carried.from - carried.to}px)` }], { ...carried.timing, fill: "forwards" });
         // Putting them back in the list is no change to plan for.
         watcher.current?.takeRecords();
         // The boxes around the list start their own moves after it, in the same commit: they may move the list, and a
