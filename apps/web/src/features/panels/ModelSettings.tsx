@@ -198,7 +198,14 @@ function ModelOrderButton({ label, open, onClick, preview, inherited, notes, rul
   );
 }
 
-export function ModelSettings({ actions, focus, request }: { actions: HTMLElement | null; focus?: StackKind; request?: number }) {
+export function ModelSettings({ actions, saved, onSaved, focus, request }: {
+  actions: HTMLElement | null;
+  /** Whether the last save went through. The dialog holds it, so it outlives this tab as the other tabs' does. */
+  saved: boolean;
+  onSaved: (saved: boolean) => void;
+  focus?: StackKind;
+  request?: number;
+}) {
   const { t, i18n } = useTranslation('panels');
   const root = useWorkspaceInfo((info) => info.root);
   const projects = useProjects();
@@ -302,7 +309,12 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     setName('');
     if (!uncertain) intent.reset();
   };
-  useSettingsDraft({ dirty: dirty || (!!adding && !!workName), busy: pending || !!restoring, discard });
+  // Undoing an edit by hand also empties the draft; only a discard the person asks for takes back "saved".
+  const discardByPerson = () => {
+    discard();
+    onSaved(false);
+  };
+  useSettingsDraft({ dirty: dirty || (!!adding && !!workName), busy: pending || !!restoring, discard: discardByPerson });
   const updateDrafts = (next: Map<string, Draft>, draftReasons = reasons, nextWork = editor?.nextWork) => {
     if (!next.size) return discard();
     if (!nextWork) return;
@@ -416,6 +428,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   });
   const submit = async () => {
     if (!uncertain && overLimit) return;
+    onSaved(false);
     attempt(true);
     const first = issues[0];
     if (first && !uncertain) {
@@ -447,6 +460,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       }
       await operation;
       discard();
+      onSaved(true);
     } catch (error) {
       if (error instanceof ApiError && modelRowAllocationConflictSchema.safeParse(error.detail).success) {
         fail({ kind: 'allocation' });
@@ -850,8 +864,8 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   const failureDestination = failure?.kind === 'refusal' && failure.refusal.kind !== 'duplicate_work_name'
     ? refusalDestination(failure.refusal, failure.fallbackKey) : undefined;
   const worksHeading = `${deletedHeading}-works`;
-  // The bar stands only while there is something to save, to wait for, or to set right.
-  const saveBar = dirty || pending || uncertain || !!failure;
+  // The bar stands only while there is something to save, to wait for, to set right, or a save just made.
+  const saveBar = dirty || pending || uncertain || !!failure || saved;
   return (
     <div ref={top} className="@container/model-table min-w-0 wrap-anywhere">
       <fieldset disabled={pending || uncertain || disabled || !!restoring} className="grid min-w-0 gap-8 border-0 p-0 [--model-value-width:max(10.5rem,40cqi)]">
@@ -950,7 +964,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
                 dirty
                   ? t('models.unsaved', { count: drafts.size }) +
                     (counts.size > 1 ? ' · ' + [...counts].map(([project, count]) => name(project) + ' ' + count).join(' · ') : '')
-                  : ''
+                  : saved && !pending && !uncertain && !failure ? t('settings.status.saved') : ''
               }
               issues={
                 (overLimit || failureText || (attempted && issues.some(item => item.field !== 'duplicateName'))) && (
@@ -1003,7 +1017,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
                 )
               }
             >
-              <Button variant="outline" disabled={!dirty || pending || uncertain || !!restoring} onClick={discard}>
+              <Button variant="outline" disabled={!dirty || pending || uncertain || !!restoring} onClick={discardByPerson}>
                 {t('settings.discard')}
               </Button>
               <Button disabled={disabled || pending || !!restoring || (!uncertain && (!dirty || overLimit || !!conflict || failure?.kind === 'allocation'))} onClick={submit}>

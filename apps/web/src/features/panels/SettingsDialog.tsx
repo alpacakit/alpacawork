@@ -36,6 +36,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   const { tab: requestedTab = "ai", request, focus } = opening;
   const navigation = useSettingsLeave()!;
   const [modelActions, setModelActions] = useState<HTMLDivElement | null>(null);
+  const [modelsSaved, setModelsSaved] = useState(false);
   const [snippetActions, setSnippetActions] = useState<HTMLDivElement | null>(null);
   const focusNotifications = focus === "notifications";
   const focusStack = focus === "tasksAi" ? "tasks" : focus === "coordinatorAi" ? "coordinator" : undefined;
@@ -93,7 +94,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
         <AiSettingsTab />
       </TabsContent>
       <TabsContent value="models">
-        <ModelSettings actions={modelActions} focus={focusStack} request={request} />
+        <ModelSettings actions={modelActions} saved={modelsSaved} onSaved={setModelsSaved} focus={focusStack} request={request} />
       </TabsContent>
       <TabsContent value="snippets">
         <SnippetsTab actions={snippetActions} />
