@@ -1007,6 +1007,7 @@
     "history": "Change history",
     "restore": "Go back to this version",
     "restoring": "Going back to v{{version}}. Save to apply.",
+    "restoringEndless": "Going back to v{{version}} without its end date. Save to apply.",
     "restorePending": "Applies on save",
     "restoreBlocked": "Save or discard your changes to go back to an earlier version.",
     "current": "Current",
@@ -1098,6 +1099,7 @@
       "first": "First set",
       "added": "Added {{names}}",
       "changed": "Changed {{from}} to {{to}}",
+      "setting": "Changed {{setting}} of {{name}} from {{from}} to {{to}}",
       "removed": "Removed {{names}}",
       "reordered": "Changed the order",
       "stop": "When none is available, stop the work and notify",
@@ -1106,8 +1108,10 @@
       "allowed": "Took {{names}} out of the AIs not to use",
       "preferred": "This order comes before the policy of {{names}}",
       "yielded": "The policy of {{names}} comes before this order",
-      "trial": "On trial until {{date}}",
-      "until": "Used until {{date}}"
+      "trial": "On trial until {{date}}, reviewed by {{reviewer}}",
+      "until": "Used until {{date}}",
+      "endless": "Removed the end date",
+      "same": "Same as the version before"
     },
     "chooseTarget": "Choose a check or category",
     "excludedCount_one": "{{count}} AI not used",

@@ -1024,6 +1024,7 @@
     "history": "Historial de cambios",
     "restore": "Volver a esta versión",
     "restoring": "Se volverá a v{{version}}. Guarda para aplicar el cambio.",
+    "restoringEndless": "Se volverá a v{{version}} sin su fecha de fin. Guarda para aplicar el cambio.",
     "restorePending": "Se aplica al guardar",
     "restoreBlocked": "Guarda o descarta los cambios para volver a una versión anterior.",
     "current": "Actual",
@@ -1115,6 +1116,7 @@
       "first": "Primera configuración",
       "added": "Se añadió {{names}}",
       "changed": "{{from}} cambió a {{to}}",
+      "setting": "{{setting}} de {{name}} cambió de {{from}} a {{to}}",
       "removed": "Se quitó {{names}}",
       "reordered": "Se cambió el orden",
       "stop": "Si ninguna está disponible, detener el trabajo y avisar",
@@ -1123,8 +1125,10 @@
       "allowed": "Se quitó {{names}} de las IA que no se usan",
       "preferred": "Este orden va antes que la política de {{names}}",
       "yielded": "La política de {{names}} va antes que este orden",
-      "trial": "A prueba hasta {{date}}",
-      "until": "En uso hasta {{date}}"
+      "trial": "A prueba hasta {{date}}, con {{reviewer}} como revisor",
+      "until": "En uso hasta {{date}}",
+      "endless": "Se quitó la fecha de fin",
+      "same": "Igual que la versión anterior"
     },
     "chooseTarget": "Elige una comprobación o categoría",
     "excludedCount_one": "{{count}} IA sin usar",

@@ -18,6 +18,7 @@ import { AgentLabel } from '@/features/people/AgentLabel';
 import { launchName, modelLabel } from '@/domain/agent-label';
 import { exclusionText } from '@/domain/model-exclusion';
 import { formatCalendarDate, formatClock, isoOfLocalInput, localInputOf } from '@/domain/time';
+import { useChoiceText } from '@/features/forms/choice-text';
 import { AiStack, StackCard, useStackRole } from './AiStack';
 import { activeStackRows, launched, pinStackOrder, rowChoices, syncAiStacks, type StackRowDraft } from './ai-stack-draft';
 import { draftAdapter, type AgentDraft } from './agent-settings-draft';
@@ -124,19 +125,30 @@ function HistoryEntry({ version, previous, row, context }: {
 }) {
   const { t, i18n } = useTranslation('panels');
   const { t: changes } = useTranslation('changes');
+  const choice = useChoiceText();
   const { agents, change, name } = context;
   const at = (entry: Version) => draftOf(row.key, row.base, entry);
   const now = at(version);
   const current = version.id === row.base?.activeVersion || !row.base?.active && !!now.order.cleared && version.version === row.base?.latestVersion;
   const list = (words: string[]) => new Intl.ListFormat(i18n.resolvedLanguage).format(words);
-  const names = (rows: StackRowDraft[]) => list(rows.map(entry => candidateModelName(entry, agents).full));
   const said = () => {
     if (now.order.cleared) return [t('models.cleared')];
-    const { first, added, removed, changed, reordered, fixed, excluded, allowed, preferred, yielded } = orderChanges(previous && at(previous), now);
-    return [
+    const before = previous && at(previous);
+    const { first, added, removed, changed, reordered, fixed, endless, excluded, allowed, preferred, yielded } = orderChanges(before, now, agents);
+    const known = [...before?.rows ?? [], ...now.rows].map(entry => ({ agent: entry.agent, full: candidateModelName(entry, agents).full }));
+    const named = (entry: StackRowDraft) => {
+      const { full } = candidateModelName(entry, agents);
+      return known.some(other => other.agent !== entry.agent && other.full === full) ? `${full} · ${entry.agent}` : full;
+    };
+    const names = (rows: StackRowDraft[]) => list(rows.map(named));
+    const lines = [
       ...(first ? [t('models.change.first')] : []),
       ...(added.length ? [t('models.change.added', { names: names(added) })] : []),
-      ...changed.map(({ from, to }) => t('models.change.changed', { from: names([from]), to: names([to]) })),
+      ...changed.flatMap(({ from, to, settings }) => [
+        ...(settings.some(({ key }) => key === 'effort') ? [t('models.change.changed', { from: named(from), to: named(to) })] : []),
+        ...settings.filter(({ key }) => key !== 'effort').map(each => t('models.change.setting',
+          { name: named(to), setting: choice.row(each.key), from: each.from ?? choice(null), to: each.to ?? choice(null) })),
+      ]),
       ...(removed.length ? [t('models.change.removed', { names: names(removed) })] : []),
       ...(reordered ? [t('models.change.reordered')] : []),
       ...(fixed ? [t(now.fixed ? 'models.change.stop' : 'models.change.continue')] : []),
@@ -144,8 +156,11 @@ function HistoryEntry({ version, previous, row, context }: {
       ...(allowed.length ? [t('models.change.allowed', { names: list(allowed.map(exclusionText)) })] : []),
       ...(preferred.length ? [t('models.change.preferred', { names: list(preferred.map(name)) })] : []),
       ...(yielded.length ? [t('models.change.yielded', { names: list(yielded.map(name)) })] : []),
-      ...(now.state !== 'normal' ? [t(now.state === 'trial' ? 'models.change.trial' : 'models.change.until', { date: moment(now.until, i18n.resolvedLanguage!) })] : []),
+      ...(now.state !== 'normal' ? [t(now.state === 'trial' ? 'models.change.trial' : 'models.change.until',
+        { date: moment(now.until, i18n.resolvedLanguage!), reviewer: names(now.reviewer) })] : []),
+      ...(endless ? [t('models.change.endless')] : []),
     ];
+    return lines.length ? lines : [t('models.change.same')];
   };
   const reason = version.reason.status === 'recorded' ? t('models.reasonGiven', { reason: version.reason.text })
     : version.reason.status === 'restricted' ? changes('detail.reasonRestricted') : undefined;
@@ -158,7 +173,7 @@ function HistoryEntry({ version, previous, row, context }: {
         : <Button variant="ref" className="flex-none narrow:min-h-11" disabled={unsaved(row, context)} aria-label={t('models.restoreVersion', { version: version.version })}
           onClick={() => change(fromVersion(row.key, row.base, version))}>{t('models.restore')}</Button>}
     </div>
-    <ul className="list-none p-0 text-base">{said().map(line => <li key={line}>{line}</li>)}</ul>
+    <ul className="list-none p-0 text-base">{said().map((line, index) => <li key={index}>{line}</li>)}</ul>
     {!!now.rows.length && <Trail rows={now.rows} agents={agents} className="text-muted" />}
     {reason && <p className="text-sm whitespace-pre-wrap text-muted">{reason}</p>}
   </li>;
@@ -322,7 +337,7 @@ export function ModelRuleEditor({ rule, context, children }: { rule: ModelOrderK
   };
   return (
     <div className="grid min-w-0 gap-3" data-rule={modelRuleId(rule)}>
-      {row.restore && <Message size="line" tone="info" title={t('models.restoring', { version: row.restore })} />}
+      {row.restore && <Message size="line" tone="info" title={t(row.dropsExpiry ? 'models.restoringEndless' : 'models.restoring', { version: row.restore })} />}
       {row.base?.expiry === 'expired' && <div className="text-sm text-muted">{t('models.expired')}</div>}
       {row.base?.reviewTarget && <div className="text-sm text-warn">{t('models.missingTarget')}</div>}
       {followed ? (
@@ -337,6 +352,7 @@ export function ModelRuleEditor({ rule, context, children }: { rule: ModelOrderK
             ))}
           </ol>
           <AfterLast rule={rule} order={inherited} context={context} />
+          {inherited.fixed && !candidates.length && <Message size="line" tone="error" className="px-4 pb-3" title={t('models.unavailable')} />}
         </StackCard>
       ) : (
         <AiStack

@@ -990,6 +990,7 @@
     "history": "更改历史",
     "restore": "恢复到此版本",
     "restoring": "将恢复到 v{{version}}。保存后生效。",
+    "restoringEndless": "将恢复到 v{{version}}，且不再有截止时间。保存后生效。",
     "restorePending": "保存后恢复",
     "restoreBlocked": "保存或放弃更改后，才能恢复到以前的版本。",
     "current": "当前",
@@ -1081,6 +1082,7 @@
       "first": "首次设置",
       "added": "添加了 {{names}}",
       "changed": "将 {{from}} 改为 {{to}}",
+      "setting": "将 {{name}} 的 {{setting}} 从“{{from}}”改为“{{to}}”",
       "removed": "移除了 {{names}}",
       "reordered": "更改了顺序",
       "stop": "全部不可用时停止工作并通知",
@@ -1089,8 +1091,10 @@
       "allowed": "将 {{names}} 移出不使用的 AI",
       "preferred": "此设置优先于 {{names}} 的准则",
       "yielded": "{{names}} 的准则优先于此设置",
-      "trial": "试用到 {{date}}",
-      "until": "使用到 {{date}}"
+      "trial": "试用到 {{date}}（检查人：{{reviewer}}）",
+      "until": "使用到 {{date}}",
+      "endless": "取消了截止时间",
+      "same": "与上一版本相同"
     },
     "chooseTarget": "选择检查项或类别",
     "excludedCount_other": "不使用的 AI：{{count}} 个",

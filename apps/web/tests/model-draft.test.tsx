@@ -64,22 +64,26 @@ test('a version says what it changed against the one before', () => {
     content: { ...emptyModelOrder, prefix } as never, state: 'normal', expiresAt: null, trial: null });
   const [a, b, c] = ['claude', 'codex', 'pi'].map(agent => ({ agent }));
   const said = (before: ReturnType<typeof order> | undefined, after: ReturnType<typeof order>) => {
-    const { added, removed, ...rest } = orderChanges(before, after);
+    const { added, removed, ...rest } = orderChanges(before, after, []);
     return { ...rest, added: added.map(row => row.agent), removed: removed.map(row => row.agent) };
   };
-  const same = { first: false, added: [], removed: [], changed: [], reordered: false, fixed: false, excluded: [], allowed: [], preferred: [], yielded: [] };
+  const same = { first: false, added: [], removed: [], changed: [], reordered: false, fixed: false, endless: false, excluded: [], allowed: [], preferred: [], yielded: [] };
   expect(said(undefined, order(a, b))).toEqual({ ...same, first: true });
   expect(said(order(a, b), order(b, a, 'stop'))).toEqual({ ...same, reordered: true, fixed: true });
   // Adding or removing alone does not count as a new order of those that stay.
   expect(said(order(a, b), order(c, b))).toEqual({ ...same, added: ['pi'], removed: ['claude'] });
   // The same model at another effort is one change, wherever it stands.
   const at = (effort: string) => ({ agent: 'claude', values: { model: 'opus', effort } });
-  const { changed, ...others } = orderChanges(order(at('high'), b), order(at('medium'), b));
+  const { changed, ...others } = orderChanges(order(at('high'), b), order(at('medium'), b), []);
   expect(changed.map(({ from, to }) => [from.values.effort, to.values.effort])).toEqual([['high', 'medium']]);
   expect(others).toMatchObject({ added: [], removed: [], reordered: false });
   // An exclusion is named, whether it came or went.
   const barring = (...exclude: object[]) => ({ ...order(a), order: { ...emptyModelOrder, exclude } });
-  expect(orderChanges(barring({ agent: 'pi' }), barring({ agent: 'codex' }))).toMatchObject({ excluded: [{ agent: 'codex' }], allowed: [{ agent: 'pi' }] });
+  expect(orderChanges(barring({ agent: 'pi' }), barring({ agent: 'codex' }), [])).toMatchObject({ excluded: [{ agent: 'codex' }], allowed: [{ agent: 'pi' }] });
+  // What a name does not say is told by the setting: here fast alone.
+  const fast = (fast: string | null) => ({ agent: 'codex', values: { model: 'gpt-6.2-sol', effort: 'medium', fast } });
+  expect(orderChanges(order(fast(null)), order(fast('on')), []).changed.map(each => each.settings)).toEqual([[{ key: 'fast', from: null, to: 'on' }]]);
+  expect(orderChanges({ ...order(a), state: 'temporary' }, order(a), [])).toMatchObject({ endless: true });
 });
 
 test('an AI an unsaved order excludes is not the one it starts from', () => {

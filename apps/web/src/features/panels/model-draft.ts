@@ -60,6 +60,8 @@ export function excludes(rules: ModelExclusion[], row: StackRowDraft, agents: Ag
 type ListingView = ModelRuleView & { availability?: ModelAvailability | null };
 type Common = { base?: ListingView; restore?: number; localWork?: string };
 export type OrderDraft = Common & {
+  /** The version being gone back to had an expiry, which going back drops. */
+  dropsExpiry?: boolean;
   key: ModelOrderKey;
   order: ModelRuleOrder;
   rows: StackRowDraft[];
@@ -203,22 +205,30 @@ export function modelOrderPreview(table: ReturnType<typeof modelTable>, key: Mod
 }
 
 export function fromVersion(key: ModelOrderKey, base: ModelRuleView | undefined, version: ModelRuleVersion): OrderDraft {
-  return { ...draftOf(key, base, { ...version, content: restoredModelContent(version) }), restore: version.version, state: 'normal', until: '', reviewer: [] };
+  return { ...draftOf(key, base, { ...version, content: restoredModelContent(version) }), restore: version.version, dropsExpiry: version.state !== 'normal', state: 'normal', until: '', reviewer: [] };
 }
 
 const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-/** What an order changed against the version before it. A cleared or missing version before makes it the first. */
-export function orderChanges(before: OrderDraft | undefined, after: OrderDraft) {
+/**
+ * What an order changed against the version before it. A cleared or missing version before makes it the first. AIs are
+ * told apart by all they launch with, not only by the model and effort their names say.
+ */
+export function orderChanges(before: OrderDraft | undefined, after: OrderDraft, agents: AgentDraft[]) {
   const first = !before || !!before.order.cleared;
-  const was = first ? { rows: [], fixed: false, order: { exclude: [], preferTo: [] } as Pick<ModelRuleOrder, 'exclude' | 'preferTo'> } : before;
-  const id = (row: StackRowDraft) => JSON.stringify([row.agent, Object.entries(row.values).sort(([a], [b]) => a < b ? -1 : 1)]);
+  const was = first ? { rows: [], fixed: false, state: 'normal', order: { exclude: [], preferTo: [] } as Pick<ModelRuleOrder, 'exclude' | 'preferTo'> } : before;
+  const settings = (row: StackRowDraft) => Object.fromEntries(Object.entries({ ...row.values, ...launched(agents, row) })
+    .filter(([, value]) => value !== null).sort(([a], [b]) => a < b ? -1 : 1));
+  const id = (row: StackRowDraft) => JSON.stringify([row.agent, settings(row)]);
   const missing = (rows: StackRowDraft[], others: StackRowDraft[]) => rows.filter(row => !others.some(other => id(other) === id(row)));
   const gained = first ? [] : missing(after.rows, was.rows), lost = missing(was.rows, after.rows);
   // The same model run another way is one change of that AI, not one removed and another added.
-  const changed: { from: StackRowDraft; to: StackRowDraft }[] = [];
+  const changed: { from: StackRowDraft; to: StackRowDraft; settings: { key: string; from: string | null; to: string | null }[] }[] = [];
   for (const from of lost) {
-    const to = gained.find(row => row.agent === from.agent && row.values.model === from.values.model && !changed.some(each => each.to === row));
-    if (to) changed.push({ from, to });
+    const to = gained.find(row => row.agent === from.agent && settings(row).model === settings(from).model && !changed.some(each => each.to === row));
+    if (!to) continue;
+    const [then, now] = [settings(from), settings(to)];
+    changed.push({ from, to, settings: [...new Set([...Object.keys(then), ...Object.keys(now)])]
+      .map(key => ({ key, from: then[key] ?? null, to: now[key] ?? null })).filter(each => each.from !== each.to) });
   }
   const added = gained.filter(row => !changed.some(each => each.to === row)), removed = lost.filter(row => !changed.some(each => each.from === row));
   const differing = <T>(now: T[], then: T[]) => now.filter(each => !then.some(other => equal(each, other)));
@@ -228,6 +238,7 @@ export function orderChanges(before: OrderDraft | undefined, after: OrderDraft) 
     first, added, removed, changed,
     reordered: !first && !equal(kept(was.rows, removed), kept(after.rows, added)),
     fixed: was.fixed !== after.fixed,
+    endless: was.state !== 'normal' && after.state === 'normal',
     excluded: differing(after.order.exclude, was.order.exclude), allowed: differing(was.order.exclude, after.order.exclude),
     preferred: differing(after.order.preferTo, was.order.preferTo), yielded: differing(was.order.preferTo, after.order.preferTo),
   };
