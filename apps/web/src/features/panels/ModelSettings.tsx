@@ -54,6 +54,7 @@ import { readServerAgents } from './server-agent-draft';
 import { ChangeReasonField, changeReasonText } from '@/components/settings/ChangeReasonField';
 import { Description, Fold, ModelRuleEditor } from './ModelRuleEditor';
 import {
+  excludes,
   issue,
   nextDraftWork,
   modelOrderPreview,
@@ -69,7 +70,7 @@ import {
 } from './model-draft';
 import { plannedDrafts, restorationDrafts, stageDrafts, stageModelRemoval, resetModelDrafts, undoStage, type StagedChange } from './model-settings-stage';
 import type { StackKind } from './AiStack';
-import { activeStackRows } from './ai-stack-draft';
+import { activeStackRows, launched } from './ai-stack-draft';
 import { DeletedModelRows } from './DeletedModelRows';
 
 type Target = ModelOrderKey['target'];
@@ -333,7 +334,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
         JSON.stringify(row.definition) === JSON.stringify(modelRuleRowSchema.parse(row.base.active.content))) next.delete(modelRuleId(row.key));
       else {
         const prior = drafts.get(modelRuleId(row.key));
-        next.set(modelRuleId(row.key), 'order' in row && prior?.restore ? { ...row, restore: undefined } : row);
+        next.set(modelRuleId(row.key), 'order' in row && prior?.restore && row.restore === prior.restore ? { ...row, restore: undefined } : row);
       }
     }
     const numbered = updateDrafts(next);
@@ -572,8 +573,8 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     const unavailable = current && !source.isDraft(current.key) ? current.base?.unavailable.length : 0;
     const deadline = current?.state !== 'normal' && current?.until
       ? t('models.endsOn', { date: formatCalendarDate(Date.parse(current.until), Date.now(), i18n.resolvedLanguage!) }) : undefined;
-    const fallback = current && activeStackRows(current.rows, agents).slice(1)
-      .map(candidate => candidate.values.model || candidate.agent).join(' → ');
+    const fallback = current && activeStackRows(current.rows, agents).filter(each => !excludes(current.order.exclude, each, agents)).slice(1)
+      .map(candidate => launched(agents, candidate)?.model || candidate.values.model || candidate.agent).join(' → ');
     const notes = [
       ...(status ? [{ text: status }] : []),
       ...(unavailable ? [{ text: t('models.unavailableCandidates', { count: unavailable }), warning: true }] : []),

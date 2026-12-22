@@ -6,6 +6,7 @@ import { commandRoute } from '@alpacawork/contract/command-path';
 import { api } from '@/data/resources';
 import { useWorkspaceInfo } from '@/data/queries';
 import { Button } from '@/components/ui/button';
+import { DisclosureSummary } from '@/components/ui/caret';
 import { DisclosureChevron } from '@/components/ui/disclosure';
 import { Icon } from '@/components/ui/icon';
 import { Message } from '@/components/ui/message';
@@ -18,9 +19,9 @@ import { launchName, modelLabel } from '@/domain/agent-label';
 import { exclusionText } from '@/domain/model-exclusion';
 import { formatCalendarDate, formatClock, isoOfLocalInput, localInputOf } from '@/domain/time';
 import { AiStack, StackCard, useStackRole } from './AiStack';
-import { activeStackRows, pinStackOrder, rowChoices, syncAiStacks, type StackRowDraft } from './ai-stack-draft';
+import { activeStackRows, launched, pinStackOrder, rowChoices, syncAiStacks, type StackRowDraft } from './ai-stack-draft';
 import { draftAdapter, type AgentDraft } from './agent-settings-draft';
-import { draftOf, fromVersion, orderChanges, rootOrder, type Draft, type OrderDraft, type Scope, type modelTable } from './model-draft';
+import { draftOf, excludes, fromVersion, orderChanges, rootOrder, type Draft, type OrderDraft, type Scope, type modelTable } from './model-draft';
 
 export type EditorContext = {
   table: ReturnType<typeof modelTable>;
@@ -33,19 +34,20 @@ export type EditorContext = {
 };
 export function candidateModelName(candidate: StackRowDraft, agents: AgentDraft[]) {
   const profile = agents.find(agent => agent.name === candidate.agent);
-  return launchName({ ...candidate, adapter: (profile && draftAdapter(profile)) ?? candidate.agent });
+  return launchName({ ...candidate, values: { ...candidate.values, ...launched(agents, candidate) }, adapter: (profile && draftAdapter(profile)) ?? candidate.agent });
 }
 const pinRows = (rows: StackRowDraft[]) => rows.map(({ automatic: _, ...candidate }) => candidate);
 /** An expiry as a person reads it: the day, with the year when it is not this one, and the time. */
 const moment = (iso: string, locale: string) => `${formatCalendarDate(Date.parse(iso), Date.now(), locale)} ${formatClock(iso)}`;
 
-/** The AIs of an order on one wrapping line, first to last. */
+/** The AIs of an order on one wrapping line, first to last. Two agents on the same model are told apart by their names. */
 function Trail({ rows, agents, className }: { rows: StackRowDraft[]; agents: AgentDraft[]; className?: string }) {
   const names = rows.map(row => candidateModelName(row, agents));
   return <ol className={`flex min-w-0 list-none flex-wrap items-center gap-x-2 gap-y-1.5 p-0 text-sm ${className ?? ''}`}>
     {rows.map((row, index) => <li key={row.id} data-trail-agent={row.agent} className="flex min-w-0 max-w-full items-center gap-2">
       {index > 0 && <Icon name="arrowRight" className="size-3 flex-none text-soft" />}
       <AgentLabel agent={row.agent} label={modelLabel(names[index]!.full, names)} />
+      {rows.some((other, at) => other.agent !== row.agent && names[at]!.full === names[index]!.full) && <span className="text-xs text-muted">{row.agent}</span>}
     </li>)}
   </ol>;
 }
@@ -54,11 +56,11 @@ function Trail({ rows, agents, className }: { rows: StackRowDraft[]; agents: Age
 export function Fold({ title, note, children, onToggle, ...details }: ComponentProps<'details'> & { title: string; note?: string }) {
   const [opened, setOpened] = useState(!!details.open);
   return <details {...details} className="min-w-0 border-t border-line" onToggle={event => { setOpened(event.currentTarget.open); onToggle?.(event); }}>
-    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 text-base [&::-webkit-details-marker]:hidden">
+    <DisclosureSummary className="min-h-11 gap-3 text-base narrow:min-h-11">
       <span className="flex-none">{title}</span>
       <span className="min-w-0 flex-1 truncate text-end text-sm text-muted">{note}</span>
       <DisclosureChevron open={opened} />
-    </summary>
+    </DisclosureSummary>
     <div className="grid min-w-0 gap-3 pt-1 pb-4">{children}</div>
   </details>;
 }
@@ -88,6 +90,9 @@ type Version = NonNullable<ReturnType<typeof modelRulesReadResultSchema.parse>['
 /** How many versions show before the rest is asked for. */
 const RECENT = 5;
 
+/** Going back to a version would drop what the person has changed here, so it waits until that is saved or discarded. */
+const unsaved = (row: OrderDraft, { table }: EditorContext) => table.isDraft(row.key) && !row.restore;
+
 function History({ row, context }: { row: OrderDraft; context: EditorContext }) {
   const { t } = useTranslation('panels');
   const root = useWorkspaceInfo((info) => info.root);
@@ -102,6 +107,7 @@ function History({ row, context }: { row: OrderDraft; context: EditorContext }) 
   const versions = [...history.data?.history ?? []].sort((a, b) => b.version - a.version);
   const shown = all ? versions : versions.slice(0, RECENT);
   return <>
+    {unsaved(row, context) && <p className="text-sm text-muted">{t('models.restoreBlocked')}</p>}
     <ol className="list-none divide-y divide-line p-0">
       {shown.map((version, index) => <HistoryEntry key={version.id} version={version} previous={versions[index + 1]} row={row} context={context} />)}
     </ol>
@@ -113,18 +119,20 @@ function History({ row, context }: { row: OrderDraft; context: EditorContext }) 
 }
 
 /** One saved version: when and by whom, what it changed, the order it left, and the way back to it. */
-function HistoryEntry({ version, previous, row, context: { agents, change } }: {
+function HistoryEntry({ version, previous, row, context }: {
   version: Version; previous?: Version; row: OrderDraft; context: EditorContext;
 }) {
   const { t, i18n } = useTranslation('panels');
   const { t: changes } = useTranslation('changes');
+  const { agents, change, name } = context;
   const at = (entry: Version) => draftOf(row.key, row.base, entry);
   const now = at(version);
   const current = version.id === row.base?.activeVersion || !row.base?.active && !!now.order.cleared && version.version === row.base?.latestVersion;
-  const names = (rows: StackRowDraft[]) => new Intl.ListFormat(i18n.resolvedLanguage).format(rows.map(entry => candidateModelName(entry, agents).full));
+  const list = (words: string[]) => new Intl.ListFormat(i18n.resolvedLanguage).format(words);
+  const names = (rows: StackRowDraft[]) => list(rows.map(entry => candidateModelName(entry, agents).full));
   const said = () => {
     if (now.order.cleared) return [t('models.cleared')];
-    const { first, added, removed, changed, reordered, fixed, exclude, preferTo } = orderChanges(previous && at(previous), now);
+    const { first, added, removed, changed, reordered, fixed, excluded, allowed, preferred, yielded } = orderChanges(previous && at(previous), now);
     return [
       ...(first ? [t('models.change.first')] : []),
       ...(added.length ? [t('models.change.added', { names: names(added) })] : []),
@@ -132,8 +140,10 @@ function HistoryEntry({ version, previous, row, context: { agents, change } }: {
       ...(removed.length ? [t('models.change.removed', { names: names(removed) })] : []),
       ...(reordered ? [t('models.change.reordered')] : []),
       ...(fixed ? [t(now.fixed ? 'models.change.stop' : 'models.change.continue')] : []),
-      ...(exclude ? [t('models.change.exclude')] : []),
-      ...(preferTo ? [t('models.change.prefer')] : []),
+      ...(excluded.length ? [t('models.change.excluded', { names: list(excluded.map(exclusionText)) })] : []),
+      ...(allowed.length ? [t('models.change.allowed', { names: list(allowed.map(exclusionText)) })] : []),
+      ...(preferred.length ? [t('models.change.preferred', { names: list(preferred.map(name)) })] : []),
+      ...(yielded.length ? [t('models.change.yielded', { names: list(yielded.map(name)) })] : []),
       ...(now.state !== 'normal' ? [t(now.state === 'trial' ? 'models.change.trial' : 'models.change.until', { date: moment(now.until, i18n.resolvedLanguage!) })] : []),
     ];
   };
@@ -144,7 +154,8 @@ function HistoryEntry({ version, previous, row, context: { agents, change } }: {
       <span className="min-w-0"><time dateTime={version.createdAt}>{moment(version.createdAt, i18n.resolvedLanguage!)}</time>
         {' · '}{t('models.' + version.origin)}{' · '}v{version.version}</span>
       {current ? <Tag>{t('models.current')}</Tag>
-        : <Button variant="ref" className="flex-none narrow:min-h-11" aria-label={t('models.restoreVersion', { version: version.version })}
+        : version.version === row.restore ? <Tag>{t('models.restorePending')}</Tag>
+        : <Button variant="ref" className="flex-none narrow:min-h-11" disabled={unsaved(row, context)} aria-label={t('models.restoreVersion', { version: version.version })}
           onClick={() => change(fromVersion(row.key, row.base, version))}>{t('models.restore')}</Button>}
     </div>
     <ul className="list-none p-0 text-base">{said().map(line => <li key={line}>{line}</li>)}</ul>
@@ -198,6 +209,13 @@ function Exclusions({ row, agents, change }: { row: OrderDraft; agents: AgentDra
   </div>;
 }
 
+/** Keeps the text as typed: a year half typed is an old date, which would not come back from its instant the same. */
+function ExpiryInput({ id, until, update }: { id: string; until: string; update: (until: string) => void }) {
+  const [typed, type] = useState('');
+  return <Input id={id} data-expiry type="datetime-local" className="w-auto min-w-0" value={isoOfLocalInput(typed) === until ? typed : localInputOf(until)}
+    onChange={event => { type(event.target.value); update(isoOfLocalInput(event.target.value)); }} />;
+}
+
 function Advanced({ row, context }: { row: OrderDraft; context: EditorContext }) {
   const { t, i18n } = useTranslation('panels');
   const id = useId();
@@ -222,8 +240,7 @@ function Advanced({ row, context }: { row: OrderDraft; context: EditorContext })
         </NativeSelect>
       </SettingRow>
       {row.state !== 'normal' && <SettingRow id={`${id}-until`} label={t('models.until')}>
-        <Input id={`${id}-until`} data-expiry type="datetime-local" className="w-auto min-w-0" value={localInputOf(row.until)}
-          onChange={(event) => change({ ...row, until: isoOfLocalInput(event.target.value) })} />
+        <ExpiryInput id={`${id}-until`} until={row.until} update={until => change({ ...row, until })} />
       </SettingRow>}
     </div>
     {row.state === 'trial' && <div data-reviewer>
@@ -287,7 +304,7 @@ export function ModelRuleEditor({ rule, context, children }: { rule: ModelOrderK
     : common && !rule.coordinator ? active?.rows ?? row.rows : row.rows;
   const visible = activeStackRows(rows, agents);
   const followed = !local && !automatic && !!inherited && (rule.coordinator || !common);
-  const candidates = followed ? activeStackRows(inherited.rows, agents) : [];
+  const candidates = followed ? activeStackRows(inherited.rows, agents).filter(each => !excludes(inherited.order.exclude, each, agents)) : [];
   const models = candidates.map(candidate => candidateModelName(candidate, agents));
   const copy = () => {
     const source = inherited ?? draftOf(rule);
@@ -328,6 +345,7 @@ export function ModelRuleEditor({ rule, context, children }: { rule: ModelOrderK
           kind={rule.coordinator ? 'coordinator' : 'tasks'}
           rows={visible}
           agents={agents}
+          excluded={each => excludes(row.order.exclude, each, agents)}
           onChange={(next) => change({ ...row, rows: pinStackOrder(next, rows, agents) })}
           footer={<>
             {rows.length > visible.length && <p className="border-t border-line px-4 py-3 text-sm text-muted narrow:px-3">
@@ -335,7 +353,7 @@ export function ModelRuleEditor({ rule, context, children }: { rule: ModelOrderK
             </p>}
             <AfterLast rule={rule} order={{ ...row, rows }} context={context}
               onChange={fixed => change({ ...row, fixed, rows: fixed ? pinRows(rows) : row.rows })} />
-            {row.fixed && !visible.length && <Message size="line" tone="error" className="px-4 pb-3" title={t('models.unavailable')} />}
+            {row.fixed && visible.every(each => excludes(row.order.exclude, each, agents)) && <Message size="line" tone="error" className="px-4 pb-3" title={t('models.unavailable')} />}
           </>}
         />
       )}

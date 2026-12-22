@@ -167,6 +167,22 @@ test('deleting a folded parent reveals its removed children and hands focus to u
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit “Build”' }));
 });
 
+test('retyping the year of an expiry keeps the date and time beside it', async () => {
+  // Years this old ran on local mean time, whose offset has seconds.
+  vi.stubEnv('TZ', 'Asia/Tokyo');
+  mockModelsApi({ onSet: () => answer({ rows: [], hidden: [], changeId: 'unused' }) });
+  await act(async () => { await activateLocale('en'); });
+  await openModelsTab();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit “Default”' }));
+  fireEvent.change(screen.getByRole('combobox', { name: 'Duration' }), { target: { value: 'temporary' } });
+  const until = screen.getByLabelText<HTMLInputElement>('Ends');
+  for (const year of ['2027', '0002', '0020', '0202', '2028']) {
+    fireEvent.change(until, { target: { value: `${year}-01-10T18:00` } });
+    expect(until.value).toBe(`${year}-01-10T18:00`);
+  }
+  vi.unstubAllEnvs();
+});
+
 test('clearing an unsaved project order hands focus back to its row', async () => {
   mockModelsApi({ child: true, onSet: () => answer({ rows: [], hidden: [], changeId: 'unused' }) });
   await act(async () => { await activateLocale('en'); });

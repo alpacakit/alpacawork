@@ -67,7 +67,7 @@ test('a version says what it changed against the one before', () => {
     const { added, removed, ...rest } = orderChanges(before, after);
     return { ...rest, added: added.map(row => row.agent), removed: removed.map(row => row.agent) };
   };
-  const same = { first: false, added: [], removed: [], changed: [], reordered: false, fixed: false, exclude: false, preferTo: false };
+  const same = { first: false, added: [], removed: [], changed: [], reordered: false, fixed: false, excluded: [], allowed: [], preferred: [], yielded: [] };
   expect(said(undefined, order(a, b))).toEqual({ ...same, first: true });
   expect(said(order(a, b), order(b, a, 'stop'))).toEqual({ ...same, reordered: true, fixed: true });
   // Adding or removing alone does not count as a new order of those that stay.
@@ -77,6 +77,25 @@ test('a version says what it changed against the one before', () => {
   const { changed, ...others } = orderChanges(order(at('high'), b), order(at('medium'), b));
   expect(changed.map(({ from, to }) => [from.values.effort, to.values.effort])).toEqual([['high', 'medium']]);
   expect(others).toMatchObject({ added: [], removed: [], reordered: false });
+  // An exclusion is named, whether it came or went.
+  const barring = (...exclude: object[]) => ({ ...order(a), order: { ...emptyModelOrder, exclude } });
+  expect(orderChanges(barring({ agent: 'pi' }), barring({ agent: 'codex' }))).toMatchObject({ excluded: [{ agent: 'codex' }], allowed: [{ agent: 'pi' }] });
+});
+
+test('an AI an unsaved order excludes is not the one it starts from', () => {
+  const agents = readServerAgents(agentsText);
+  if (!agents.ok) throw new Error('Invalid agent fixture');
+  const work = modelOrderKey(null, 'W1');
+  const first = (own: object, common: object) => {
+    const [mine, root] = [[work, own], [modelOrderKey(null), common]].map(([key, content]) => draftOf(key as typeof work, undefined, {
+      content: { ...emptyModelOrder, ...content }, state: 'normal', expiresAt: null, trial: null }));
+    const table = modelTable([], new Map<string, Draft>([[modelRuleId(work), mine!], [modelRuleId(root!.key), root!]]), [null], agents.value.agents);
+    return modelOrderPreview(table, work, new Map(), agents.value.agents)?.agent;
+  };
+  const [claude, codex] = ['claude', 'codex'].map(agent => ({ agent }));
+  expect(first({ prefix: [claude, codex], exclude: [claude] }, { prefix: [claude] })).toBe('codex');
+  // It stays out of the default order that takes over as well.
+  expect(first({ prefix: [claude], exclude: [claude] }, { prefix: [claude, codex] })).toBe('codex');
 });
 
 function saved(key: ModelRuleView['key'], content: NonNullable<ModelRuleView['active']>['content']): ModelRuleView {

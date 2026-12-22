@@ -49,9 +49,11 @@ export function useStackRole() {
  * models. A row is moved by its place at the start: dragged, or with the arrow keys. A row the agents' settings no longer
  * run says so here, as the settings change, and keeps the save back. `footer` stands under the list, in the same card.
  */
-export function AiStack({ title, lead, single, kind, rows, agents, onChange, footer }: {
+export function AiStack({ title, lead, single, kind, rows, agents, excluded, onChange, footer }: {
   kind: StackKind; rows: StackRowDraft[]; agents: AgentDraft[]; onChange: (rows: StackRowDraft[]) => void;
   title: string; lead?: string; single?: boolean; footer?: ReactNode;
+  /** Whether a row stands on the list and is still never used, as the order's exclusions name it. */
+  excluded?: (row: StackRowDraft) => boolean;
 }) {
   const { t } = useTranslation('panels');
   const role = useStackRole();
@@ -93,7 +95,7 @@ export function AiStack({ title, lead, single, kind, rows, agents, onChange, foo
       <ol ref={list} aria-label={title} className={cn('m-0 list-none p-0', COLUMN_ROW)}>
         {rows.map((row, index) => <StackRow key={row.id} row={row} place={drag.place(index)} movable={rows.length > 1}
           agents={agents} enabled={enabled} start={start}
-          issues={issues.filter(issue => issue.rowId === row.id)} repeats={repeatedRow(rows, index, agents)}
+          issues={issues.filter(issue => issue.rowId === row.id)} repeats={repeatedRow(rows, index, agents)} excluded={!!excluded?.(row)}
           onChange={next => onChange(rows.map(was => was.id === row.id ? next : was))}
           drag={drag.row(row.id, index)} handle={drag.handle(row.id, index)} dragging={drag.active}
           onStep={by => move(row.id, index + by)}
@@ -125,9 +127,9 @@ function ChoiceName({ name, className }: { name: string; className?: string }) {
  * value names itself, short choices share a line, and long values wrap inside their own box. Row errors stand below the
  * choices and a refused value's box is marked.
  */
-function StackRow({ row, place, movable, agents, enabled, start, issues, repeats, onChange, drag, handle, dragging, onStep, onRemove }: {
+function StackRow({ row, place, movable, agents, enabled, start, issues, repeats, excluded, onChange, drag, handle, dragging, onStep, onRemove }: {
   row: StackRowDraft; place: number; movable: boolean; agents: AgentDraft[]; enabled: AgentDraft[]; start: typeof startValues; issues: StackIssue[];
-  repeats: number | null; onChange: (row: StackRowDraft) => void; drag: ComponentProps<'li'>; handle: ComponentProps<'button'>; dragging: boolean;
+  repeats: number | null; excluded: boolean; onChange: (row: StackRowDraft) => void; drag: ComponentProps<'li'>; handle: ComponentProps<'button'>; dragging: boolean;
   onStep: (by: -1 | 1) => void; onRemove: () => void;
 }) {
   const { t } = useTranslation('panels');
@@ -189,9 +191,10 @@ function StackRow({ row, place, movable, agents, enabled, start, issues, repeats
     <Button type="button" variant="quiet" size="bar" className="col-start-6 h-control-md narrow:h-11 narrow:w-11" data-ai-stack-remove
       aria-label={t('agentSettings.aiStack.remove', { role: name })} title={t('agentSettings.aiStack.remove', { role: name })}
       disabled={row.automatic} onClick={onRemove}><Icon name="close" className="size-4" /></Button>
-    {(issues.length > 0 || repeats !== null) && <div className="col-start-2 -col-end-1 flex flex-col gap-1 @max-[36.5rem]/ai-stack:order-1 @max-[36.5rem]/ai-stack:basis-full">
+    {(issues.length > 0 || repeats !== null || excluded) && <div className="col-start-2 -col-end-1 flex flex-col gap-1 @max-[36.5rem]/ai-stack:order-1 @max-[36.5rem]/ai-stack:basis-full">
       {issues.map((issue, at) => <FieldError key={at}>{issueText(issue)}</FieldError>)}
-      {repeats !== null && <Message size="line" tone="info" quiet title={t('agentSettings.aiStack.repeated', { role: role(repeats) })} />}
+      {excluded && <Message size="line" tone="info" quiet title={t('agentSettings.aiStack.excluded')} />}
+      {repeats !== null && !excluded && <Message size="line" tone="info" quiet title={t('agentSettings.aiStack.repeated', { role: role(repeats) })} />}
     </div>}
   </li>;
 }

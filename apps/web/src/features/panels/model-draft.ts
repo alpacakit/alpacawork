@@ -51,6 +51,12 @@ export function parseModelSaveRefusal(detail: unknown): ModelSaveRefusal | undef
 export type Scope = string | null;
 export const rootOrder = (key: ModelOrderKey) => !key.project && !key.work;
 
+/** Whether an order's exclusions keep one of its AIs from being used, given the values it would run with. */
+export function excludes(rules: ModelExclusion[], row: StackRowDraft, agents: AgentDraft[]) {
+  const effective = launched(agents, row);
+  return !!effective && rules.some(rule => modelExclusionMatches(rule, row.agent, effective));
+}
+
 type ListingView = ModelRuleView & { availability?: ModelAvailability | null };
 type Common = { base?: ListingView; restore?: number; localWork?: string };
 export type OrderDraft = Common & {
@@ -143,10 +149,7 @@ export function modelTable(rows: ListingView[], drafts: Map<string, Draft>, scop
    */
   const followers = (key: ModelOrderKey, active: OrderDraft): StackRowDraft[] => {
     const chain = [active, ...continuation(key, active)];
-    const allowed = (rows: StackRowDraft[], rules: ModelExclusion[]) => rows.filter(row => {
-      const effective = launched(agents, row);
-      return effective && !rules.some(rule => modelExclusionMatches(rule, row.agent, effective));
-    });
+    const allowed = (rows: StackRowDraft[], rules: ModelExclusion[]) => rows.filter(row => launched(agents, row) && !excludes(rules, row, agents));
     const following: StackRowDraft[] = [];
     let inherited: ModelExclusion[] = [], rules: ModelExclusion[] = [];
     for (const order of chain) {
@@ -177,9 +180,13 @@ export function modelOrderPreview(table: ReturnType<typeof modelTable>, key: Mod
   saved: ReadonlyMap<string, Preview>, agents: AgentDraft[]): Preview {
   const savedPreview = saved.get(modelRuleId(key));
   if (!table.affectsPreview(key) && savedPreview !== undefined) return savedPreview;
+  // A work order's exclusions reach the orders after it, so what those had saved no longer answers for them.
+  let inherited: ModelExclusion[] = [];
   for (const source of table.sources(key)) {
-    if (table.isDraft(source.key)) {
+    const rules = [...inherited, ...source.order.exclude];
+    if (table.isDraft(source.key) || inherited.length) {
       for (const row of activeStackRows(source.rows, agents)) {
+        if (excludes(rules, row, agents)) continue;
         const effective = launched(agents, row);
         if (effective) return { agent: row.agent, effective: {
           ...(effective.model && { model: effective.model }), ...(effective.effort && { effort: effective.effort }),
@@ -190,6 +197,7 @@ export function modelOrderPreview(table: ReturnType<typeof modelTable>, key: Mod
       if (first) return first;
     }
     if (source.fixed) break;
+    if (source.key.work) inherited = rules;
   }
   return null;
 }
@@ -202,7 +210,7 @@ const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b
 /** What an order changed against the version before it. A cleared or missing version before makes it the first. */
 export function orderChanges(before: OrderDraft | undefined, after: OrderDraft) {
   const first = !before || !!before.order.cleared;
-  const was = first ? { rows: [], fixed: false, order: { exclude: [], preferTo: [] } } : before;
+  const was = first ? { rows: [], fixed: false, order: { exclude: [], preferTo: [] } as Pick<ModelRuleOrder, 'exclude' | 'preferTo'> } : before;
   const id = (row: StackRowDraft) => JSON.stringify([row.agent, Object.entries(row.values).sort(([a], [b]) => a < b ? -1 : 1)]);
   const missing = (rows: StackRowDraft[], others: StackRowDraft[]) => rows.filter(row => !others.some(other => id(other) === id(row)));
   const gained = first ? [] : missing(after.rows, was.rows), lost = missing(was.rows, after.rows);
@@ -213,14 +221,15 @@ export function orderChanges(before: OrderDraft | undefined, after: OrderDraft) 
     if (to) changed.push({ from, to });
   }
   const added = gained.filter(row => !changed.some(each => each.to === row)), removed = lost.filter(row => !changed.some(each => each.from === row));
+  const differing = <T>(now: T[], then: T[]) => now.filter(each => !then.some(other => equal(each, other)));
   const settled = (row: StackRowDraft) => id(changed.find(each => each.from === row)?.to ?? row);
   const kept = (rows: StackRowDraft[], others: StackRowDraft[]) => rows.filter(row => !others.includes(row)).map(settled);
   return {
     first, added, removed, changed,
     reordered: !first && !equal(kept(was.rows, removed), kept(after.rows, added)),
     fixed: was.fixed !== after.fixed,
-    exclude: !equal(was.order.exclude, after.order.exclude),
-    preferTo: !equal(was.order.preferTo, after.order.preferTo),
+    excluded: differing(after.order.exclude, was.order.exclude), allowed: differing(was.order.exclude, after.order.exclude),
+    preferred: differing(after.order.preferTo, was.order.preferTo), yielded: differing(was.order.preferTo, after.order.preferTo),
   };
 }
 
@@ -284,6 +293,7 @@ export function serialize(row: Draft, agents: AgentDraft[]): ModelRuleEdit {
 }
 
 export function issue(row: Draft, agents: AgentDraft[]) {
+  if (!row.restore && 'definition' in row && !row.definition.deleted && !row.definition.name.trim()) return 'nameError';
   if (!row.restore && 'order' in row) {
     if (row.state !== 'normal' && (!modelExpirySchema.safeParse(row.until).success || !(Date.parse(row.until) > Date.now())))
       return 'expiryError';
