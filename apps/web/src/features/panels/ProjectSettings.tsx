@@ -107,7 +107,6 @@ export function ProjectSettings({ project, projects, actions, onArchived }: {
           : catalog.isError ? <ReadFailure error={catalog.error} retry={() => void catalog.refetch()} /> : <RegionSkeleton shape="text" />}
       </SettingSection>
       </fieldset>
-      <hr data-project-archive-divider className="mt-7 mb-5 border-0 border-t border-line" />
       <ProjectArchiveSection project={{ id: project.id, title: task.title, hash: task.hash }} dirty={dirty} saving={saving}
         onArchived={onArchived} />
     </div>

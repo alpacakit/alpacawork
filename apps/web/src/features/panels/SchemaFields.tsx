@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FIELD_LIMITS, isPlaceableField, isSystemField } from "@alpacawork/contract";
+import { SettingList } from "@/components/settings/SettingList";
 import { Button } from "@/components/ui/button";
-import { Caret } from "@/components/ui/caret";
+import { DisclosureChevron } from "@/components/ui/disclosure";
 import { FieldHint } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -11,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { shownField } from "@/domain/field-display";
 import { FieldDefEditor } from "./FieldDefEditor";
 
-/** The list clips to its rounded edge, so a keyboard ring is drawn inside what it marks. */
+/** Rows lie against each other, so a keyboard ring is drawn inside what it marks. */
 const RING_INSIDE = "focus-visible:-outline-offset-2";
 /** A row's move and remove buttons: a step stronger than the lit row they sit on, so the one under the pointer stands out. */
 const ROW_ACTION = `min-h-7 w-7 hover:bg-line disabled:hover:bg-transparent ${RING_INSIDE}`;
@@ -64,16 +65,15 @@ export function SchemaFields({ fields, own, views, inheritedFrom, inherited, onC
     <FieldHint className="mt-0 mb-2" data-schema-source>
       {own ? t("fields.own") : inheritedFrom ? t("fields.inheritsFrom", { project: inheritedFrom }) : t("fields.inheritsDefault")}
     </FieldHint>
-    <ul className="m-0 list-none overflow-hidden rounded-sm border border-line p-0">
+    <SettingList as="ul">
       {fields.map((id, index) => {
         const view = byId.get(id), system = isSystemField(id), expanded = open === id;
-        // The whole row lights under the pointer, its buttons too; an opened field is one sunk block, its row and
-        // definition together.
-        return <li key={id} data-schema-field={id} className={cn("border-b border-line last:border-b-0", expanded && "bg-bg")}>
-          <div className="flex items-center gap-1 pr-1.5 hover:bg-hover">
+        // The whole row lights under the pointer, its buttons too. The list's one edge holds the names, and the mark that
+        // says it opens stands at the right end, as on the other lists' rows.
+        return <li key={id} data-schema-field={id}>
+          <div className="-mx-2 flex items-center gap-1 rounded-sm px-2 hover:bg-hover">
             <button type="button" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : id)}
-              className={cn("flex min-h-control-sm min-w-0 flex-1 cursor-pointer touch-manipulation items-center gap-2 self-stretch rounded-sm py-1 pr-1 pl-3 text-left text-base narrow:min-h-10", RING_INSIDE)}>
-              <Caret open={expanded} />
+              className={cn("flex min-h-control-sm min-w-0 flex-1 cursor-pointer touch-manipulation items-center gap-2 self-stretch rounded-sm py-1 pr-1 text-left text-base narrow:min-h-10", RING_INSIDE)}>
               {/* On a phone the kind goes under the name, so neither is cut short. */}
               <span className="flex min-w-0 flex-1 items-center gap-2 narrow:flex-col narrow:items-start narrow:gap-0">
                 <span className="min-w-0 max-w-full flex-auto truncate narrow:flex-none">{view ? shownField(view).title : id}</span>
@@ -88,15 +88,18 @@ export function SchemaFields({ fields, own, views, inheritedFrom, inherited, onC
               <Button type="button" variant="ghost" size="icon" className={ROW_ACTION} aria-label={t("settings.down")} title={t("settings.down")} disabled={index === fields.length - 1} onClick={() => move(index, 1)}><Icon name="down" className="size-3" /></Button>
               <Button type="button" variant="ghost" size="icon" className={ROW_ACTION} aria-label={t("fields.remove")} title={system ? t("fields.system") : t("fields.removeHint")} disabled={system}
                 onClick={() => { change(fields.filter(field => field !== id)); if (expanded) setOpen(null); }}><Icon name="close" className="size-3" /></Button>
+              {/* A second place to press for the pointer; the name's button is the keyboard's and the reader's. */}
+              <span aria-hidden="true" data-schema-open onClick={() => setOpen(expanded ? null : id)} className="grid w-7 cursor-pointer place-items-center">
+                <DisclosureChevron open={expanded} /></span>
             </span>
           </div>
-          {expanded && view && <div className="px-3 pt-1 pb-3">
+          {expanded && view && <div className="pt-1 pb-3">
             <FieldDefEditor key={id} view={view} onSaved={() => setOpen(null)} />
           </div>}
         </li>;
       })}
-      <li className="px-1" data-schema-add>
-        {adding === "closed" && <Button type="button" variant="ghost" disabled={full} onClick={() => setAdding(addable.length ? "choose" : "new")} className={cn("w-full justify-start gap-1.5 text-muted hover:bg-transparent hover:text-ink", RING_INSIDE)}>
+      <li data-schema-add>
+        {adding === "closed" && <Button type="button" variant="ghost" disabled={full} onClick={() => setAdding(addable.length ? "choose" : "new")} className={cn("w-full justify-start gap-1.5 text-muted [--inbox-button-pad:0px] px-0 hover:bg-transparent hover:text-ink", RING_INSIDE)}>
           <Icon name="plus" className="size-3.5" />{t("fields.add")}
         </Button>}
         {adding === "choose" && <div className="flex flex-wrap items-center gap-2 py-2">
@@ -112,11 +115,11 @@ export function SchemaFields({ fields, own, views, inheritedFrom, inherited, onC
           </NativeSelect>
           <Button type="button" variant="quiet" className="min-h-control-xs" onClick={() => setAdding("closed")}>{t("fields.def.cancel")}</Button>
         </div>}
-        {adding === "new" && <div className="px-2 py-2">
+        {adding === "new" && <div className="py-2">
           <FieldDefEditor view={null} onCancel={() => setAdding("closed")} onSaved={def => { add(def.id); setAdding("closed"); }} />
         </div>}
       </li>
-    </ul>
+    </SettingList>
     {own && <div className="mt-2.5 flex flex-wrap gap-2">
       <Button type="button" variant="quiet" className="min-h-control-xs" disabled={!inherited} data-schema-inherit
         onClick={() => { if (inherited) onChange([...inherited], false); setOpen(null); }}>{t("fields.inherit")}</Button>
