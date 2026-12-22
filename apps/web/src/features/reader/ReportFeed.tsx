@@ -1676,14 +1676,15 @@ const POINTED = "data-opens:hover:bg-row-pointed";
  */
 const LIT = "data-lit:outline-2 data-lit:-outline-offset-2 data-lit:outline-muted";
 const RECORD = `${RECORD_BOX} ${INSET} [--card-px:var(--history-inset)] ${POINTED} [&[data-lit]:not(:hover)]:bg-row-pointed ${LIT}`;
-/**
- * Your own rows stand on a ground of your colour, so going back through it finds where you spoke at a glance; lit, the
- * ground goes a step deeper and stays yours. A question put to you stands in a cool slate frame beside these once it
- * was answered (QUESTION_RECORD), and takes a crisper frame while waiting on your answer (QUESTION_WAITING_RECORD).
- */
-const YOUR_RECORD = `${RECORD_BOX} ${INSET} [--card-px:var(--history-inset)] ${GROUND_ROOM} bg-you-ground data-opens:hover:bg-you-hover [&[data-lit]:not(:hover)]:bg-you-hover ${LIT}`;
 /** Framed History records absorb their 1px border inside --history-inset so rail marks, text, and chevrons align with unframed rows. */
 const FRAMED_RECORD_BOX = `${RECORD_BOX} ${GROUND_ROOM} rounded-(--history-card-radius) border [--card-px:calc(var(--history-inset)-1px)] px-(--card-px) transition-colors`;
+/**
+ * Your own rows stand in the turn cards' frame, on a ground of your colour, so going back through it finds where you
+ * spoke at a glance; lit, the ground goes a step deeper and stays yours. A question put to you stands in a cool slate
+ * frame beside these once it was answered (QUESTION_RECORD), and takes a crisper frame while waiting on your answer
+ * (QUESTION_WAITING_RECORD).
+ */
+const YOUR_RECORD = `${FRAMED_RECORD_BOX} border-you-line bg-you-ground data-opens:hover:bg-you-hover [&[data-lit]:not(:hover)]:bg-you-hover ${LIT}`;
 /**
  * Past turn outcomes (owner reports/reviews and answered user questions) stand on a quiet cool slate card with a
  * hairline border, open and closed alike. Pointed at or lit from elsewhere, the ground goes a step deeper.
