@@ -18,8 +18,6 @@ test('the count follows the Runs that really run, live, and only on Working rows
   await expect(mark(page, scene.busy)).toHaveAttribute('data-row-running-runs', '5');
   await expect(mark(page, scene.single)).toHaveAttribute('data-row-running-runs', '1');
   await expect(mark(page, scene.crowded)).toHaveAttribute('data-row-running-runs', '128');
-  const earlier = page.locator('[data-inbox-day-line] button[aria-expanded="false"]');
-  if (await earlier.isVisible()) await earlier.click();
   await expect(page.locator(`[data-row="${scene.asked}"]`)).toHaveCount(1);
   await expect(mark(page, scene.asked)).toHaveCount(0);
 
