@@ -129,8 +129,9 @@ function AgentSettingsCard({ agent, onChange, onRemove, issues, nextId, environm
           aria-label={t(expanded ? 'agentSettings.collapse' : 'agentSettings.expand', { name: agent.name })} onClick={() => setExpanded(value => !value)}><DisclosureChevron open={expanded} /></Button>
       </div>
     </div>
-    {/* What an opened agent holds is a list of its own rows. */}
-    {expanded && <SettingList id={`${id}-body`} className="border-t border-line">
+    {/* What an opened agent holds is a list of its own rows, set in under its name: its lines start further in than
+        the line that parts it from the next agent. */}
+    {expanded && <SettingList id={`${id}-body`} className="ms-7 @max-[32rem]/setting-list:ms-3">
       {adapter && <p className="m-0 py-2"><a href={AGENT_ADAPTERS[adapter].referenceUrl} target="_blank" rel="noopener noreferrer" className="inline-link text-sm">{t('agentSettings.reference', { adapter })}</a></p>}
       <AgentExecutableRow agent={agent} onChange={onChange} issues={issues} />
       {!agent.listed &&

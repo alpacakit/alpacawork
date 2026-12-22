@@ -73,7 +73,7 @@ function ModelRow({ agent, model, aliases, choices, listed, enabled, fresh, onCh
     </span>
     {fresh && <Tag>{t('agentModels.new')}</Tag>}
   </>;
-  return <div className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 ${rowDivider}`} data-model={model}>
+  return <div className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2 ${rowDivider}`} data-model={model}>
     {listed && <label className="flex min-h-12 cursor-pointer items-center" title={t('agentModels.use', { model })}>
       <Switch checked={enabled} aria-label={t('agentModels.use', { model })}
         onCheckedChange={use => { setOpen(false); patch({ use }); }} />
