@@ -266,28 +266,51 @@ test('returning to the same hidden PreservedSurface keeps live scroll once settl
   expect(readerHistoryPosition).not.toHaveBeenCalled();
 });
 
-test('held scroll restoration clamps to keep actual content visible and settles instead of landing in blank space', async () => {
+test('held scroll restoration clamps to keep the last live row visible below sticky day headers and settles', async () => {
   vi.mocked(readerHistoryPosition).mockReturnValueOnce({
     ...original, pane: 'task', scroll: 1800, heldRange: true,
   });
-  const view = render(<Reading acquired={false} report />);
+  function ReadingWithRow({ acquired }: { acquired: boolean }) {
+    const content = useRef<HTMLDivElement>(null);
+    const placing = useRef<string | null>(null);
+    useReaderRestoration(content, true, 'T1', 'task', null, 'T1', acquired, reset, start, placing);
+    useReaderReportPosition(content, 'T1/task', placing, reset);
+    const defineRow = (el: HTMLLIElement | null) => {
+      if (!el) return;
+      Object.defineProperty(el, 'offsetTop', { configurable: true, get: () => 920 });
+      Object.defineProperty(el, 'offsetHeight', { configurable: true, get: () => 77 });
+    };
+    return <div data-reader-content ref={content}>
+      <div data-report-feed data-history-ready={acquired} data-history-exhausted={acquired}>
+        <div className="day-head" />
+        <ol>
+          {acquired && <li ref={defineRow} data-report-key="request:original"><button aria-expanded="true">Original instruction</button></li>}
+        </ol>
+      </div>
+    </div>;
+  }
+  const view = render(<ReadingWithRow acquired={false} />);
   const area = view.container.querySelector<HTMLElement>('[data-reader-content]')!;
-  const column = area.firstElementChild as HTMLElement;
-  Object.defineProperty(column, 'offsetTop', { configurable: true, get: () => 0 });
-  Object.defineProperty(column, 'offsetHeight', { configurable: true, get: () => 900 });
+  const dayHead = view.container.querySelector<HTMLElement>('.day-head')!;
+  Object.defineProperty(area, 'offsetTop', { configurable: true, get: () => 0 });
+  Object.defineProperty(dayHead, 'offsetHeight', { configurable: true, get: () => 24 });
   const limit = () => Math.max(500, parseFloat(area.style.getPropertyValue('--reader-scroll-floor')) || 0);
   let scroll = 0;
   Object.defineProperties(area, {
     clientHeight: { configurable: true, get: () => 400 },
-    scrollHeight: { configurable: true, get: () => limit() + 400 },
+    // Simulate trailing feed padding past the last row (bottom 1021 vs last row bottom 997).
+    scrollHeight: { configurable: true, get: () => Math.max(1021, limit() + 400) },
     scrollTop: { configurable: true, get: () => scroll, set: value => { scroll = Math.min(value, limit()); } },
   });
 
   await flush();
-  view.rerender(<Reading acquired report />);
+  view.rerender(<ReadingWithRow acquired />);
+  const lastRow = view.container.querySelector<HTMLElement>('[data-report-key="request:original"]')!;
   await flush();
-  // Clamped to 900 - 48 = 852 so the bottom of actual content remains in view.
-  expect(area.style.getPropertyValue('--reader-scroll-floor')).toBe('852px');
-  expect(area.scrollTop).toBe(852);
+  // The last live row must still have visible content below the sticky day header, and the restoration must settle.
+  expect(area.style.getPropertyValue('--reader-scroll-floor')).toBe('925px');
+  expect(area.scrollTop).toBe(925);
+  const visibleRowHeight = (lastRow.offsetTop + lastRow.offsetHeight) - (area.scrollTop + dayHead.offsetHeight);
+  expect(visibleRowHeight).toBeGreaterThanOrEqual(48);
   expect(area.hasAttribute('data-placing')).toBe(false);
 });

@@ -28,7 +28,7 @@ type ColumnState = {
   /** Active column hook to clear anchors and scroll floor when switching places resets scroll to top. */
   clearState: (() => void) | null;
 };
-/** Minimum height of actual content kept visible when lending scroll range past the natural bottom. */
+/** Minimum height of actual row content kept visible below any sticky day divider when lending scroll range. */
 const MIN_VISIBLE_CONTENT_PX = 48;
 
 const columnsIn = new WeakMap<HTMLElement, ColumnState>();
@@ -376,19 +376,31 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       if (!cachedReadingAnchors) cachedReadingAnchors = Array.from(feedEl.querySelectorAll<HTMLElement>("[data-reading-anchor]"));
       return cachedReadingAnchors;
     };
-    const keepScrollRange = (top: number, minBottom?: number) => {
+    const maxSafeScrollFloor = (anchorRow?: HTMLElement): number | null => {
+      const feedEl = getFeed();
+      let targetRow: HTMLElement | null = anchorRow && live(anchorRow) ? anchorRow : null;
+      if (!targetRow && feedEl) {
+        const { allRows } = getRows(feedEl);
+        for (let i = allRows.length - 1; i >= 0; i--) {
+          const row = allRows[i]!;
+          if (live(row) && row.offsetHeight > 0) { targetRow = row; break; }
+        }
+      }
+      if (!targetRow) return null;
+      const height = targetRow.offsetHeight;
+      if (height <= 0) return null;
+      const stickyHead = feedEl?.querySelector<HTMLElement>(".day-head");
+      const stickyInset = stickyHead ? stickyHead.offsetHeight : 0;
+      // Keep actual row content (not trailing feed padding or sticky day headers) visible.
+      // For rows shorter than MIN_VISIBLE_CONTENT_PX, keep the entire row in view.
+      const keepVisible = Math.min(height, MIN_VISIBLE_CONTENT_PX);
+      return Math.max(0, Math.floor(topIn(targetRow) + height - keepVisible - stickyInset));
+    };
+    const keepScrollRange = (top: number, anchorRow?: HTMLElement) => {
       let next = foldFlow ? 0 : Math.ceil(Math.max(0, top));
       if (next > 0) {
-        let bottom = minBottom ?? 0;
-        if (minBottom === undefined) {
-          for (const child of area.children) {
-            if (!(child instanceof HTMLElement) || child.hasAttribute("data-sheet-scroll-room")) continue;
-            const b = child.offsetTop + child.offsetHeight;
-            if (b > bottom) bottom = b;
-          }
-        }
-        // Never extend the scroll range past the bottom of actual content, so scrollTop cannot strand the viewport in blank space.
-        if (bottom > 0) next = Math.min(next, Math.max(0, bottom - Math.min(bottom, MIN_VISIBLE_CONTENT_PX)));
+        const limit = maxSafeScrollFloor(anchorRow);
+        if (limit !== null) next = Math.min(next, limit);
       }
       if (next === scrollFloor) return;
       scrollFloor = next;
@@ -662,7 +674,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       const shift = topIn(anchor.row) - top - anchor.offset;
       if (Math.abs(shift) >= 1 || top !== col.top) {
         const target = top + shift;
-        keepScrollRange(target, topIn(anchor.row) + anchor.row.offsetHeight);
+        keepScrollRange(target, anchor.row);
         area.scrollTop = Math.max(0, target);
         col.top = area.scrollTop;
         // Draw any shift the scroll range cannot absorb from the held position to its landing.
@@ -779,7 +791,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       pressed = row;
       col.top = area.scrollTop;
       anchors = [anchorAt(row, topIn(row) - col.top + cancelledShift)];
-      keepScrollRange(col.top);
+      keepScrollRange(col.top, row);
       if (Math.abs(cancelledShift) >= 1) settle();
       clearPressArrival(col);
       // Wait one frame for any disclosure toggled by this press to start, then release once all folds in `area` arrive.
@@ -848,11 +860,10 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         ? saved.anchors.find(held) : undefined;
       if (resumed) {
         const want = Math.max(0, topIn(resumed.row) - resumed.offset);
-        const minBottom = topIn(resumed.row) + resumed.row.offsetHeight;
-        keepScrollRange(saved.scrollFloor, minBottom);
+        keepScrollRange(saved.scrollFloor, resumed.row);
         area.scrollTop = want;
         if (area.scrollTop < want - 1) {
-          keepScrollRange(want, minBottom);
+          keepScrollRange(want, resumed.row);
           area.scrollTop = want;
         }
         col.top = area.scrollTop;
