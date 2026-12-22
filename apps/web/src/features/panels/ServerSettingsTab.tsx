@@ -7,7 +7,7 @@ import { SettingList } from "@/components/settings/SettingList";
 import { SettingSection } from "@/components/settings/SettingSection";
 import { SETTING_ROW_SIZE, SettingRow } from "@/components/settings/SettingRow";
 import { Button } from "@/components/ui/button";
-import { Caret, DisclosureSummary } from "@/components/ui/caret";
+import { DisclosureSummary } from "@/components/ui/caret";
 import { DisclosureChevron } from "@/components/ui/disclosure";
 import { SettingsActions } from "@/components/settings/SettingsActions";
 import { FieldError, FieldHint } from "@/components/ui/field";
@@ -361,8 +361,6 @@ export function AdvancedServerOptions() {
       {readFailure}
       {ready ? <>
         <LimitFields />
-        <ServerYamlExample />
-        <FieldHint className="mt-3">{t("settings.server.effect")}</FieldHint>
       </> : <PendingRegion pending={!readFailure} shape="settingRows" />}
     </div>
   </details>;
@@ -374,7 +372,7 @@ function LimitFields() {
   const { errors } = useFormState<ConfigDraft>();
   const { actions, commandTimeoutUnavailable } = useServerDraft();
   // A fieldset holds the fields still without dropping their values from the draft, as the AI tab's do.
-  return <SettingSection id="server-limits" title={t("settings.server.limits")} sub><fieldset disabled={!actions.edit} className="m-0 flex min-w-0 flex-col border-0 p-0 [&>*+*]:border-t [&>*+*]:border-line">
+  return <SettingSection id="server-limits" title={t("settings.server.limits")} note={t("settings.server.effect")} sub><fieldset disabled={!actions.edit} className="m-0 flex min-w-0 flex-col border-0 p-0 [&>*+*]:border-t [&>*+*]:border-line">
     {LIMIT_KEYS.map((limitName) => {
       const id = `limit-${limitName}`;
       const issue = errors.limits?.[limitName];
@@ -390,7 +388,7 @@ function LimitFields() {
           {...register(`limits.${limitName}`, { valueAsNumber: true })} disabled={unavailable} />
       </SettingRow>;
     })}
-  </fieldset></SettingSection>;
+  </fieldset><ServerYamlExample /></SettingSection>;
 }
 
 function ServerYamlExample() {
@@ -398,8 +396,8 @@ function ServerYamlExample() {
   const draft = useWatch<ConfigDraft>() as ConfigDraft;
   const [open, setOpen] = useState(false);
   const agents = open ? serverAgentsYaml(draft) : undefined;
-  return <details className="mt-6 text-base" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
-    <DisclosureSummary className="gap-x-2 text-sm text-muted hover:text-ink"><Caret open={open} />{t('settings.server.yamlExample')}</DisclosureSummary>
+  return <details open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+    <DisclosureSummary className={cn(SETTING_ROW_SIZE, "justify-between gap-4 text-base")}>{t('settings.server.yamlExample')}<DisclosureChevron open={open} /></DisclosureSummary>
     {agents && (agents.ok ? <YamlTab yaml={`${configYaml(draft)}${agents.value}`} /> : <FieldError>{t('agentSettings.errors.invalidValue')}</FieldError>)}
   </details>;
 }
