@@ -79,7 +79,7 @@ html[data-inbox-page] {
   --inbox-pad-read: 20px;       /* middle pane edge → text */
   --inbox-pad-side: 16px;       /* right pane edge → text */
   --inbox-pad-section: 12px;    /* block padding of a right-column section */
-  --inbox-list-mark: 8px;       /* row box → centre of the small marks (unread dot, section square) */
+  --inbox-list-mark: 8px;       /* row box → centre of a section heading's square */
   --inbox-list-lead: 16px;      /* row box → state icon */
   --inbox-list-icon: 14px;
   --inbox-row-inset: 8px;       /* row box → its content at the end; right-column rows hang out by this much */
@@ -909,8 +909,7 @@ html[data-inbox-page] :is([data-composer-frame], [data-coordinator-capsule], [da
   font-weight: var(--inbox-fw-medium);
 }
 /* New-arrival dot. */
-[data-inbox] [data-inbox-new-dot],
-[data-inbox-task-list] [data-unread] {
+[data-inbox] [data-inbox-new-dot] {
   display: inline-block;
   flex: none;
   width: var(--inbox-dot);

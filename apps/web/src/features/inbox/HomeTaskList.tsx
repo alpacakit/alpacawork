@@ -479,7 +479,7 @@ function DayLine({ day, count, fold }: { day?: Day<Listed>; count?: number; fold
 /**
  * Unified two-line editorial task row across desktop and phone:
  * - Zero leading status icon and zero section indentation: title and line-2 metadata align flush with headings.
- * - Unread dot sits quietly inside the row's left padding with 0px title shift; pending arc sits beside the time.
+ * - An unread row's title is bold until it is read, so nothing is added to the row; pending arc sits beside the time.
  * - Line 1: readable full-width task title + right-aligned time.
  * - Line 2: aligned micro-grid tracks for status word, quiet ID, project swatch + name, and right-aligned live telemetry.
  */
@@ -499,7 +499,7 @@ const InboxTaskRow = memo(function InboxTaskRow({
   compactSpeed: boolean;
 }) {
   const { t } = useTranslation(["ui", "people"]);
-  const { task, selected, progress, unread: changed, rowProps, titleProps } = useListedRow({ task: rawTask, row, dated });
+  const { task, selected, progress, unread, rowProps, titleProps } = useListedRow({ task: rawTask, row, dated });
   const waited = useWaitedWord(task);
   const parentInView = useTaskExists(!dated ? task.parent : null, true);
   const metaId = useId();
@@ -531,7 +531,6 @@ const InboxTaskRow = memo(function InboxTaskRow({
         }}
         className="relative min-w-0 flex-1 cursor-pointer"
       >
-        {changed && <i data-unread aria-hidden="true" />}
         <div className="flex min-w-0 items-baseline gap-(--inbox-sp-3)">
           <button
             type="button"
@@ -542,7 +541,7 @@ const InboxTaskRow = memo(function InboxTaskRow({
             className="min-w-0 flex-1 cursor-pointer truncate text-left after:absolute after:inset-0 after:content-['']"
           >
             <SentWord task={task} />
-            <span data-inbox-row-title data-quiet-title={quietTitle || undefined} dir="auto">
+            <span data-inbox-row-title data-unread={unread || undefined} data-quiet-title={quietTitle || undefined} dir="auto">
               {task.title}
             </span>
           </button>

@@ -3,7 +3,7 @@ import { commandPost } from './command-post.ts';
 
 test.use({ isolated: true, fixedTime: false });
 // The read mark has no width of its own (read-store.ts, HomeTaskList's one data-unread): each case runs once, the widths shared between them.
-for (const [width, fail] of [[390, true]] as const) test(`unread dot leaves on the click frame through list updates and ${fail ? 'returns on refusal' : 'stays read after save'} · ${width}`, async ({ page, runtime }, info) => {
+for (const [width, fail] of [[390, true]] as const) test(`the unread mark leaves on the click frame through list updates and ${fail ? 'returns on refusal' : 'stays read after save'} · ${width}`, async ({ page, runtime }, info) => {
   await page.setViewportSize({ width, height: 950 });
   await open(page, runtime);
   // Wait for the baseline's initial save before introducing unread news.
@@ -13,7 +13,8 @@ for (const [width, fail] of [[390, true]] as const) test(`unread dot leaves on t
   const { task } = await response.json();
   await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
   const row = page.locator(`[data-row="${task.id}"]`);
-  await expect(row.locator('[data-unread]')).toBeVisible();
+  // Weight is all that tells an unread title from a read one.
+  await expect(row.locator('[data-unread]')).toHaveCSS('font-weight', '600');
   await row.scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath(`before-${width}.png`) });
   let release!: () => void;

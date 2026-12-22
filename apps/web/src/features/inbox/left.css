@@ -311,7 +311,6 @@ html[data-page-inbox-chat-held] [data-inbox] {
   --inbox-list-scroll-room: var(--inbox-list-frame-pad);
   --inbox-row-pad: var(--inbox-sp-3);
   --inbox-row-py: var(--inbox-sp-2);
-  --inbox-row-title-lh: var(--inbox-lh-body);
   --inbox-shelf-line: color-mix(in oklab, var(--inbox-line) 75%, transparent);
   /* In em of the words they hold: the common status words (レビュー, Question) and a five-character number (T1601). */
   --inbox-col-status: 4.5em;
@@ -588,28 +587,18 @@ ul[data-inbox-rows] + :is([data-inbox-day-line], [data-inbox-earlier]) {
   padding-inline: var(--inbox-row-pad);
   border-radius: inherit;
 }
-[data-inbox-task-list] li[data-row] > [data-row-label] > [data-unread] {
-  position: absolute;
-  inset-inline-start: var(--inbox-sp-0);
-  inset-block-start: calc(var(--inbox-row-py) + (var(--inbox-row-title-lh) - var(--inbox-dot)) / 2);
-  display: block;
-  width: var(--inbox-dot);
-  height: var(--inbox-dot);
-  border-radius: var(--inbox-r-full);
-  background: var(--inbox-accent);
-  pointer-events: none;
-}
+/* Weight alone tells unread from read: a read row that still waits for you keeps the full ink, which only finished and
+   held rows give up. The open row is bold too, on its own tint. */
 [data-inbox-task-list] [data-inbox-row-title] {
   font-size: var(--inbox-fs-body);
   line-height: var(--inbox-lh-body);
-  font-weight: var(--inbox-fw-medium);
+  font-weight: var(--inbox-fw-regular);
   color: var(--inbox-ink);
 }
 [data-inbox-task-list] [data-inbox-row-title][data-quiet-title] {
-  font-weight: var(--inbox-fw-regular);
   color: var(--inbox-ink-2);
 }
-[data-inbox-task-list] [data-picked] [data-inbox-row-title] {
+[data-inbox-task-list] :is([data-picked] [data-inbox-row-title], [data-inbox-row-title][data-unread]) {
   font-weight: var(--inbox-fw-strong);
   color: var(--inbox-ink);
 }
@@ -690,7 +679,6 @@ ul[data-inbox-rows] + :is([data-inbox-day-line], [data-inbox-earlier]) {
   --inbox-row-h: var(--inbox-bar-h);
   --inbox-ctrl-sm-h: var(--inbox-subbar-h);
   --inbox-row-py: calc(var(--inbox-sp-2) + var(--inbox-sp-0));
-  --inbox-row-title-lh: var(--inbox-lh-read);
 }
 [data-inbox="sheet"] [data-inbox-mode-bar] [data-seg] {
   --seg-height: var(--inbox-subbar-h);

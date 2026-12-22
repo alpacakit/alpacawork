@@ -255,14 +255,14 @@ test("R on a row's title opens the report input; Shift+Enter opens the full text
 /** A task waiting on the user's review since `when`. */
 const waiting = (id: string, when = at) => taskFixture({ id, state: "waiting", ball: review("L2", when),
   log: [logEntry({ toState: "waiting" }), reported] });
-test("an unread row has a dot at its start, in the one colour for not yet read; a read row has none", () => {
+test("an unread row's title is marked unread; a read row's is not", () => {
   const screenful = screenData(tree({ tasks: [waiting("T1"), dto({ id: "T2", state: "doing" }), dto({ id: "T3", state: "todo" })],
     home: homeFixture([{ taskId: "T2", section: "doing" }, { taskId: "T1", section: "review" }, { taskId: "T3", section: "todo" }]) }));
   screenful.readIds = new Set(["T3"]);
   const { container } = list(screenful);
-  const dot = (id: string) => head(container, id).querySelector("[data-unread]");
-  expect(dot("T1")).toBeTruthy();
-  expect(dot("T2")).toBeTruthy();
+  const unread = (id: string) => head(container, id).querySelector("[data-inbox-row-title][data-unread]");
+  expect(unread("T1")).toBeTruthy();
+  expect(unread("T2")).toBeTruthy();
   cleanup();
   render(<TestWorkspace data={screenful}><HomeTaskList mode="other" widthTier="wide" /></TestWorkspace>);
   expect(document.querySelector('[data-row="T3"] [data-unread]')).toBeNull();

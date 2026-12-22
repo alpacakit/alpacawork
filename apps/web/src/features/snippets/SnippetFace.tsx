@@ -18,9 +18,9 @@ export function SnippetFace({ snippet: { key, text } }: { snippet: Snippet }) {
 /** How long a new row stays in sight before it counts as seen. */
 const SEEN_AFTER_MS = 1000;
 /**
- * The dot of a snippet an AI added that no list has shown yet: before the row, on its centre line, as a task row's
- * unread dot is. Its row is `relative`; `className` places it left of what the row begins with. It says when it comes
- * into sight and stays a moment (`shown`): a row scrolled out of a long list, or passed over while typing, is not seen.
+ * The dot of a snippet an AI added that no list has shown yet: before the row, on its centre line. Its row is
+ * `relative`; `className` places it left of what the row begins with. It says when it comes into sight
+ * and stays a moment (`shown`): a row scrolled out of a long list, or passed over while typing, is not seen.
  */
 export function NewMark({ snippet: { id, unseen }, className, shown }: { snippet: Snippet; className: string; shown: (id: string) => void }) {
   const { t } = useTranslation('ui');

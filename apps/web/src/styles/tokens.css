@@ -635,7 +635,7 @@
   --container-dialog-wide: 790px;
 
   /* The home list's grid: the lines a row, a section's heading and its "N more items" share, from the row's left.
-     list-mark is the centre of the small marks before a line: a heading's square and a row's unread dot.
+     list-mark is the centre of a heading's square.
      list-lead is where a row's state icon box starts; list-icon is that icon's size (a phone's is larger, below). */
   --spacing-list-mark: calc(var(--spacing) * 3.75);
   --spacing-list-lead: calc(var(--spacing) * 5.5);
