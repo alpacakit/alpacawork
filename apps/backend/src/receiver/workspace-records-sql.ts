@@ -406,15 +406,6 @@ export function recordChangeTriggerSpecs(): readonly RecordChangeTriggerSpec[] {
 export const RECORD_CHANGES_TABLE_SQL =
   'CREATE TABLE `record_changes` (\n\t`seq` integer PRIMARY KEY AUTOINCREMENT NOT NULL,\n\t`tbl` text NOT NULL,\n\t`op` text NOT NULL,\n\t`old_pk` text,\n\t`new_pk` text,\n\t`old_link` text,\n\t`new_link` text\n) STRICT';
 
-/** Format the complete DDL for the `record_changes` table and all ledger-derived triggers. */
-export function recordChangeTriggersSql(): string {
-  const statements = [
-    `${RECORD_CHANGES_TABLE_SQL};`,
-    ...recordChangeTriggerSpecs().map(spec => `${spec.sql};`),
-  ];
-  return statements.join('\n--> statement-breakpoint\n') + '\n';
-}
-
 /**
  * Recreate the `record_changes` table from empty and every trigger named by `recordChangeTriggerSpecs()`.
  * Never uses prefix matching so user-created triggers on ledger tables are preserved; triggers attached to

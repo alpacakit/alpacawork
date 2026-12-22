@@ -15,7 +15,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { controlDatabasePath, prepareControlConnection } from '@alpacawork/db';
 import { RunStore, type RunTransaction } from '@alpacawork/runs';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
-import { AGENTS_TEMPLATE } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { AGENTS_TEMPLATE } from './helpers/agents-template.ts';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';

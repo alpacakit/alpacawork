@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { syncBuiltinESMExports } from 'node:module';
 import { setTimeout as delay } from 'node:timers/promises';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
-import { AGENTS_TEMPLATE } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { AGENTS_TEMPLATE } from './helpers/agents-template.ts';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { createNoticeState } from '@alpacawork/backend/test-dist/receiver/person-state.js';
 import { initializeControlFixture } from './helpers/control-fixture.ts';

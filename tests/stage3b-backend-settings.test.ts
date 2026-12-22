@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { stringify } from 'yaml';
 import { initialPlacementValues } from '../apps/backend/test-dist/control/placement-launch-values.js';
 import { optionsBase, AGENT_ADAPTERS } from '../packages/contract/dist/agent-adapters.js';
-import { AGENTS_TEMPLATE, parseAgentsSettings as parseSettings, launchSnapshot, coordinatorLaunchSnapshot, assignedSession, agentProfile } from '../apps/backend/test-dist/agents-settings.js';
+import { parseAgentsSettings as parseSettings, launchSnapshot, coordinatorLaunchSnapshot, assignedSession, agentProfile } from '../apps/backend/test-dist/agents-settings.js';
+import { AGENTS_TEMPLATE } from './helpers/agents-template.ts';
 import { resolveLaunchArgv } from '../packages/contract/dist/launch-options.js';
 
 function parseAgentsSettings(text: string) {

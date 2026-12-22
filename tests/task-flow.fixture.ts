@@ -134,7 +134,7 @@ export async function taskFlow(t: { after(cleanup: () => void): unknown }) {
     assert.ok(received?.runId, 'The real router must wake this seat with its result');
     const next = { ...seat, runId: received.runId };
     start(next);
-    // The real manager's started agent proves the initial input receipt (ReturnLifecycle.returnReceipt).
+    // The real manager's started agent proves the initial input receipt (returnReceipts in return-lifecycle).
     store(runs => runs.write(tx => tx.update({ ...tx.get(next.runId)!, pids: { manager: 1, agent: 2 } })));
     return next;
   };

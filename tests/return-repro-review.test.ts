@@ -6,7 +6,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ReturnLifecycle } from '@alpacawork/backend/test-dist/control/return-lifecycle.js';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
-import { reconcileStateLinks } from '@alpacawork/backend/test-dist/control/task-reports.js';
+import { reconcileStateLinks } from './helpers/state-links.ts';
 import { cli, pass, asyncPass, requestAttempt, fixture, userBall } from './return-repro.fixture.ts';
 test('done is refused while a worker is running or still needs review', async (t) => {
     const h = await fixture(t);

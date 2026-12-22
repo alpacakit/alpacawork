@@ -4,7 +4,8 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { defaultAgentSetting, agentSettingSchemaFor, type AgentSetting, type AgentAvailability } from '@alpacawork/contract';
+import { agentSettingSchemaFor, type AgentSetting, type AgentAvailability } from '@alpacawork/contract';
+import { defaultAgentSetting } from './helpers/agent-settings.ts';
 import { AGENT_ADAPTERS, optionsBase } from '@alpacawork/contract/agent-adapters';
 import { inspectAgent, inspectAgents, commandPrefix } from '@alpacawork/backend/test-dist/agents/availability.js';
 import { initialAgentsTemplate, parseAgentsSettings, launchSnapshot, coordinatorLaunchSnapshot } from '@alpacawork/backend/test-dist/agents-settings.js';

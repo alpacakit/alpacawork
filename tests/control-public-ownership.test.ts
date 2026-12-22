@@ -88,7 +88,6 @@ const publicEntries = (subject: typeof db, root: string) => {
     dedicatedRead: () => subject.openControlDatabase(root, options, true).close(),
     dedicatedMaintenance: () => subject.openControlMaintenanceDatabase(root, options).close(),
     commonWrite: () => subject.openDatabase(file, 'control', options).$client.close(),
-    commonRead: () => subject.openDatabaseReadOnly(file, 'control', options).$client.close(),
     stoppedHistory: () => subject.inspectDatabaseHistory(file, 'control', options),
     commonMaintenance: () => subject.migrateExistingDatabase(file, 'control', options),
   };

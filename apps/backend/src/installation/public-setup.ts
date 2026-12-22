@@ -273,7 +273,7 @@ async function performSetup(plan: SetupPlan, request: SetupRequest, say: (line: 
     const saved = prior ?? newSetupSkills(plan.workspace, root, writeRequest);
     if (!prior) saveSetupSkills(plan.releases, saved);
     await recordInstallationService(plan.releases, plan.workspace, service.definition, request.env);
-    await finishSetupSkills(plan.releases, saved, writer, say);
+    await finishSetupSkills(saved, writer, say);
     for (const line of skillLinkConflicts(inspectAgentSkillLinks(root, saved.request.intent.place, agents), language)) say(line);
     const installedService = readInstallationService({ releases: plan.releases, workspace: prepared.installation.workspace, env: request.env });
     starting = true;

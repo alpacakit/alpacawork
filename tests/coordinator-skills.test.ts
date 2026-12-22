@@ -13,7 +13,8 @@ import { tmpdir } from 'node:os';
 import { coordinatorSkills } from '@alpacawork/backend/test-dist/coordinator/skills.js';
 import { parseToml } from '@alpacawork/backend/test-dist/coordinator/skill-catalog/toml.js';
 import { coordinatorCwd } from '@alpacawork/backend/test-dist/runs/execution-control.js';
-import { compileAgentSetting, defaultAgentSetting } from '@alpacawork/contract/agent-settings';
+import { compileAgentSetting } from '@alpacawork/contract/agent-settings';
+import { defaultAgentSetting } from './helpers/agent-settings.ts';
 import { resolveLaunchArgv } from '@alpacawork/contract/launch-options';
 import { prepareCoordinatorLaunch, resolveAgentLaunchArgv } from '@alpacawork/contract/agent-launch';
 

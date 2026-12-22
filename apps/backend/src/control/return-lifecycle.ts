@@ -53,13 +53,7 @@ export function activeDelivery(row: StoredReturn) { return row.deliveries.find(d
  * wake's input, and the Run whose work it went into (a joined Run's `into`).
  */
 type ReturnReceipt<Run> = { received: boolean; unknown: boolean; actual: Run | null };
-export function returnReceipt<Run extends ReadRunRecord>(db: DatabaseSync, records: readonly Run[], delivery: ReturnDelivery): ReturnReceipt<Run> {
-  const wake = records.find(run => run.requestId === delivery.wakeRequestId);
-  const states = wake ? inputStatesByRequest(db, [delivery.wakeRequestId]).get(delivery.wakeRequestId) ?? [] : [];
-  return receiptFrom(wake, states, id => records.find(run => run.id === id));
-}
-
-/** The one receipt rule for both single reads and batches. */
+/** The one receipt rule every batch applies to a delivery's wake Run. */
 function receiptFrom<Run extends ReadRunRecord>(wake: Run | undefined, states: readonly string[],
   find: (id: string) => Run | undefined): ReturnReceipt<Run> {
   if (!wake) return { received: false, unknown: false, actual: null };
@@ -70,7 +64,7 @@ function receiptFrom<Run extends ReadRunRecord>(wake: Run | undefined, states: r
 }
 
 /** One operation's input evidence; callers do not retain receipts across writes to run_inputs. */
-function returnReceipts<Run extends ReadRunRecord>(db: DatabaseSync, records: readonly Run[],
+export function returnReceipts<Run extends ReadRunRecord>(db: DatabaseSync, records: readonly Run[],
   deliveries: readonly ReturnDelivery[]): Map<string, ReturnReceipt<Run>> {
   if (!deliveries.length) return new Map();
   const byRequest = new Map<string, Run>(), byId = new Map<string, Run>();
@@ -198,7 +192,7 @@ export class ReturnLifecycleRead {
   }
   protected get requests() {
     this.refresh();
-    return this.requestRecords ??= routingRequests(this.db, this.tx, this.routing, this.root);
+    return this.requestRecords ??= routingRequests(this.db, this.tx, this.routing);
   }
   protected get rows() { this.refresh(); return this.returnRecords ??= pendingReturns(this.db, [...this.routing.tasks], undefined, true); }
   /** The return rules' facts of this read point, indexed once; a Task is responsible while a responsible holds it. */
@@ -295,7 +289,7 @@ export class ReturnLifecycleRead {
     const end = Date.parse(endedAt), rows = pendingReturns(this.db, [taskId], endedAt);
     const closing = new Map(rows.flatMap(row => row.requestId === null ? [] : [[row.requestId, row] as const]));
     const historical = this.tx.getRequests(rows.flatMap(row => row.requestId === null ? [] : [row.requestId]));
-    const sent = new Set(unclosedSent(this.db, this.root, [taskId]).get(taskId));
+    const sent = new Set(unclosedSent(this.db, [taskId]).get(taskId));
     const requests = [...new Map([...this.requests.filter(request => sent.has(request.id)), ...historical.values()].map(request => [request.id, request])).values()]
       .filter(request => !(Date.parse(request.submittedAt) > end) && awaitsClosure(request));
     const notices = rows.filter(row => row.requestId === null && row.toTaskId === taskId && this.applicable(row, endedAt) &&

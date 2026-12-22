@@ -493,8 +493,3 @@ const buildBusinessReasonOptions = () => [
 let builtBusinessReasonOptions: ReturnType<typeof buildBusinessReasonOptions> | undefined;
 export const getBusinessReasonOptions = () => (builtBusinessReasonOptions ??= buildBusinessReasonOptions());
 
-export type BusinessReason = z.infer<ReturnType<typeof buildBusinessReasonOptions>[number]>;
-let builtBusinessReasonSchema: z.ZodType<BusinessReason> | undefined;
-export const businessReasonSchema: z.ZodType<BusinessReason> = z.lazy(
-  () => (builtBusinessReasonSchema ??= z.discriminatedUnion('kind', getBusinessReasonOptions())),
-);

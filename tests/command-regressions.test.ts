@@ -7,7 +7,7 @@ import {mkdtempSync,realpathSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {FileWriter} from '@alpacawork/backend/test-dist/raw/storage.js';
-import {AGENTS_TEMPLATE} from '@alpacawork/backend/test-dist/agents-settings.js';
+import { AGENTS_TEMPLATE } from './helpers/agents-template.ts';
 import {ControlTaskCommands} from '@alpacawork/backend/test-dist/control/task-commands.js';
 import {TaskReportService} from '@alpacawork/backend/test-dist/control/report.js';
 import {TaskRequestService} from '@alpacawork/backend/test-dist/control/task-request.js';

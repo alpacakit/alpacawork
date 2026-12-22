@@ -85,7 +85,7 @@ function lastContext(source: Pick<ControlSource, 'root' | 'runRecords'>, head: R
   }
   return null;
 }
-function readWords(root: string, messages: readonly string[], question?: string): Words {
+export function readWords(root: string, messages: readonly string[], question?: string): Words {
   if (!messages.length && question === undefined) return NO_WORDS;
   return readControl(root, db => {
     const rows = question === undefined ? [] : db.prepare(`SELECT log_id, text FROM log_texts
@@ -95,14 +95,7 @@ function readWords(root: string, messages: readonly string[], question?: string)
   });
 }
 
-/** Every Task of the workspace with every word its views read but a question's text. */
-export async function readControlSource(root: string): Promise<ControlSource> {
-  const snapshot = await new ControlTaskStore(root).snapshot();
-  return sourceFromSnapshot(root, snapshot, null,
-    readWords(root, markMessages(snapshot.tasks.map(task => task.meta.log))));
-}
-
-function sourceFromSnapshot(root: string, snapshot: ControlSnapshot<TaskValues | undefined>, scope: string | null,
+export function sourceFromSnapshot(root: string, snapshot: ControlSnapshot<TaskValues | undefined>, scope: string | null,
   words: Words, taskIds?: readonly string[], estimatesScope: string | null = scope): ControlSource {
   const view = controlSnapshotView(snapshot);
   const tree = new TaskTree(snapshot.tasks);

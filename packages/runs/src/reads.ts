@@ -262,7 +262,7 @@ function runRow(db: DatabaseSync, id: RunId, condition = 'TRUE'): Record<string,
   return storageOperation(() => db.prepare(`SELECT id, task_id, record FROM runs WHERE id = ? AND ${condition}`).get(n));
 }
 /** Current user heads are selected for the supplied Tasks. */
-export function latestUserRequests(db: DatabaseSync, _root: string, seats: readonly string[]): Map<string, { id: string; at: string }> {
+export function latestUserRequests(db: DatabaseSync, seats: readonly string[]): Map<string, { id: string; at: string }> {
   const latest = new Map<string, { id: string; at: string }>();
   for (const row of db.prepare(`SELECT id,task_id,submitted_at FROM requests
     WHERE task_id IN (SELECT value FROM json_each(?))
@@ -276,17 +276,13 @@ export function latestUserRequests(db: DatabaseSync, _root: string, seats: reado
 
 /** Admission links are read with their permanent closes at the connection's read point. */
 export type AdmissionFacts = { sent: Map<string, string[]>; callers: Map<string, Set<string>> };
-export function admissionFacts(db: DatabaseSync, _root: string, seats: readonly string[]): AdmissionFacts {
+export function admissionFacts(db: DatabaseSync, seats: readonly string[]): AdmissionFacts {
   const callers = new Map(seats.map(seat => [seat, new Set<string>()]));
   for (const row of db.prepare(`SELECT DISTINCT r.task_id,caller.task_id AS caller FROM runs r
     JOIN runs caller ON caller.id=CAST(substr(r.caller_run,2) AS INTEGER)
     WHERE r.task_id IN (SELECT value FROM json_each(?)) AND caller.task_id IS NOT NULL`).all(JSON.stringify(seats)))
     callers.get(String(row.task_id))!.add(String(row.caller));
   return { sent: sentFromDatabase(db, seats), callers };
-}
-/** Historical caller ownership is immutable and independent of how many Requests have closed. */
-export function requesterTaskIds(db: DatabaseSync, root: string, seats: readonly string[]): Set<string> {
-  return new Set([...admissionFacts(db, root, seats).callers.values()].flatMap(ids => [...ids]));
 }
 /** Only undisposed causes cross a current routing boundary. Their owner is looked up once, by log ID. */
 export function returnCauses(db: DatabaseSync, seats: readonly string[], questionsOnly = false): Map<string, Set<string>> {
@@ -302,7 +298,7 @@ export function returnCauses(db: DatabaseSync, seats: readonly string[], questio
   return owners;
 }
 /** Current causes retained for callers that need only their IDs. */
-export function returnCauseIds(db: DatabaseSync, _root: string, seats: readonly string[], questionsOnly = false): Set<string> {
+export function returnCauseIds(db: DatabaseSync, seats: readonly string[], questionsOnly = false): Set<string> {
   return new Set([...returnCauses(db, seats, questionsOnly).values()].flatMap(ids => [...ids]));
 }
 /** Permanent Request closes, shared by routing's Run selection, facts and writer. */
@@ -323,7 +319,7 @@ function sentFromDatabase(db: DatabaseSync, seats: readonly string[]): Map<strin
   return result;
 }
 /** Candidates only: continuation, delivery and closure policy remain the return rules' responsibility. */
-export function unclosedSent(db: DatabaseSync, _root: string, seats: readonly string[]): Map<string, string[]> {
+export function unclosedSent(db: DatabaseSync, seats: readonly string[]): Map<string, string[]> {
   return sentFromDatabase(db, seats);
 }
 

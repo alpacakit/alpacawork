@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { CONFIG_FILE } from '@alpacawork/raw';
-import { AGENTS_TEMPLATE, launchSnapshot, parseAgentsSettings as parseSettings, readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { launchSnapshot, parseAgentsSettings as parseSettings, readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { AGENTS_TEMPLATE } from './helpers/agents-template.ts';
 import { DEFAULT_LIMITS } from '@alpacawork/contract';
 import { agentEnvironment } from '@alpacawork/backend/test-dist/runs/env.js';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
@@ -17,7 +18,7 @@ function parseAgentsSettings(text: string) {
   return config;
 }
 
-test('config.yaml template provides built-in profiles and all default limits', () => {
+test('built-in names alone give built-in profiles, and unset limits take their defaults', () => {
   const config = parseAgentsSettings(AGENTS_TEMPLATE);
   assert.deepEqual(config.limits, DEFAULT_LIMITS);
   assert.deepEqual(Object.keys(config.agents), ['claude', 'codex']);

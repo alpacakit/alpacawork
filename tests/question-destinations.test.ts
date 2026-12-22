@@ -14,7 +14,7 @@ import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-r
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { readControlTree } from './helpers/control-tree.ts';
 import { readWorkspaceProjection } from './helpers/workspace-projection.ts';
-import { deriveEvents } from '@alpacawork/backend/test-dist/receiver/push.js';
+import { deriveEvents } from './helpers/push-events.ts';
 import { taskProjectedViewSchema } from '@alpacawork/contract/control';
 import { defaultSettings, taskTurnsSchema } from '@alpacawork/contract';
 import { analysisFindingsViewSchema, analysisTraceViewSchema, analysisTurnsListSchema, analysisTurnDetailSchema, analysisUnitValuesSchema } from '@alpacawork/contract/analysis';
@@ -462,7 +462,7 @@ test('Core: a leaf asks a distant ancestor, rejects invalid seats and supplies a
   assert.deepEqual(top.incomingQuestions.map((q: { id: string }) => q.id), [q1, q2]);
   assert.equal((await h.current(h.child.id)).incomingQuestions.length, 0, 'intermediate parent is not the answering seat');
   await assert.rejects(h.answer(h.leaf.id, q1, h.owner), { code: 'forbidden' });
-  const { readControlSource } = await import('@alpacawork/backend/test-dist/control/task-views.js');
+  const { readControlSource } = await import('./helpers/control-source.ts');
   const { startText } = await import('@alpacawork/backend/test-dist/control/start-text.js');
   const { readTaskContexts } = await import('@alpacawork/backend/test-dist/control/task-context.js');
   const { readControl } = await import('@alpacawork/backend/test-dist/control/task-store.js');

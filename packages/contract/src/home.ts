@@ -71,15 +71,11 @@ const HOME_RULES: readonly { id: string; when: (f: HomeFacts) => boolean; sectio
   { id: 'position', when: () => true, section: taskPosition },
 ];
 
-/** One pass through the tree propagates work through every active depth, including held children.
- * Projects and inactive branches stop propagation. Rows retain the input order; cycles are a fault. */
-export function projectHome(tasks: readonly HomeTask[], balls: Readonly<Record<string, Ball>>, working: ReadonlySet<string>):
-  z.infer<typeof homeRowSchema>[] {
-  return placeHome(tasks, balls, working).flatMap(({ row }) => row ? [row] : []);
-}
 /**
- * projectHome with, for each active Task, its position and whether a doing row (its own or one above) lists the work on
- * and below it: the fact the Tasks below it read, so only a change to it reaches them.
+ * One pass through the tree propagates work through every active depth, including held children. Projects and inactive
+ * branches stop propagation. Rows retain the input order; cycles are a fault. Each active Task gets its home row, its
+ * position and whether a doing row (its own or one above) lists the work on and below it: the fact the Tasks below it
+ * read, so only a change to it reaches them.
  */
 export function placeHome(tasks: readonly HomeTask[], balls: Readonly<Record<string, Ball>>, working: ReadonlySet<string>):
   { taskId: string; row: z.infer<typeof homeRowSchema> | null; position: HomeSection; listsWork: boolean }[] {
