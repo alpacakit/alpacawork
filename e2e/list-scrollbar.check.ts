@@ -39,9 +39,9 @@ test('scrolling leaves the task list’s right edge readable and clickable', asy
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, runtime, '?agent=1');
     const dayLine = (await page.locator('[data-inbox-day-line]:not([data-day-fold])').first().boundingBox())!;
-    const row = (await page.locator('[data-inbox-task-list="inbox"] [data-row-label]').first().boundingBox())!;
-    expect(dayLine.x + dayLine.width).toBeLessThan(row.x + row.width);
-    expect(row.x + row.width - (dayLine.x + dayLine.width)).toBeLessThan(16);
+    const textEnd = await page.locator('[data-inbox-task-list="inbox"] [data-inbox-section="review"] [data-row-label]').first()
+      .evaluate(el => el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingInlineEnd));
+    expect(dayLine.x + dayLine.width).toBeCloseTo(textEnd, 0);
     await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
     const otherSection = (await page.locator('[data-inbox-other-sections] [data-section]').first().boundingBox())!;
     const otherRow = (await page.locator('[data-inbox-task-list="other"] [data-row-label]').first().boundingBox())!;

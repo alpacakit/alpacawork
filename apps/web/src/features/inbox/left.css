@@ -488,13 +488,13 @@ html[data-page-inbox-chat-held] [data-inbox] {
 /* ── The task list ──
    Waiting-first, icon-free, single-rail editorial grid (zero section indentation):
    - Outer box rail (0px): project trigger, In progress card, active Seg pill, row pill, coordinator pill, composer box
-   - Single inner text rail (--inbox-row-pad = 12px): project title, In progress label, Seg label, day/section headings,
+   - Single inner text rail (--inbox-text-rail = 16px): project title, In progress label, Seg label, day/section headings,
      every task title & line-2 status word, and coordinator trigger
    - Micro-grid column tracks: aligned status word, task ID, and right-hand live telemetry (agents, rate, waveform bars) */
 [data-inbox-task-list] [data-inbox-list-scroll] { overflow-anchor: none; }
 :is([data-inbox-task-list], [data-inbox-list-skeleton]) {
   --inbox-list-scroll-room: var(--inbox-list-frame-pad);
-  --inbox-row-pad: var(--inbox-sp-3);
+  --inbox-row-pad: var(--inbox-text-rail);
   --inbox-row-py: var(--inbox-sp-2);
   --inbox-row-title-lh: var(--inbox-lh-body);
   --inbox-shelf-line: color-mix(in oklab, var(--inbox-line) 75%, transparent);
@@ -652,11 +652,12 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-doing-speed]:empty {
   display: none;
 }
-/* Concentric tray inset: hair (1px) border + (sp-1 - hair) (3px) body padding + sp-2 (8px) row padding = sp-3 (12px) exact single-rail alignment. */
+/* Concentric tray inset: the rows sit --inbox-sp-0 inside the card's edge and give it back in their own padding, so their
+   text stays on the rail and the unread dot keeps its room inside the row's box. */
 [data-inbox-doing-body] {
-  --inbox-row-pad: var(--inbox-sp-2);
+  --inbox-row-pad: calc(var(--inbox-text-rail) - var(--inbox-sp-0));
   border-top: var(--inbox-hair) solid var(--inbox-line);
-  padding: calc(var(--inbox-sp-1) - var(--inbox-hair));
+  padding: calc(var(--inbox-sp-0) - var(--inbox-hair));
 }
 [data-inbox-task-list]:not([data-width-tier="wide"]) [data-inbox-doing-body] {
   --inbox-col-agents: 2rem;
@@ -665,7 +666,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
   min-inline-size: var(--inbox-col-agents);
 }
 [data-inbox] [data-inbox-doing-body] li[data-row] {
-  border-radius: var(--inbox-r-sm);
+  border-radius: calc(var(--inbox-r-md) - var(--inbox-sp-0));
 }
 
 /* Shared Seg mode switcher directly above the list it controls; constant top gap keeps fold glides jump-free. */
@@ -799,9 +800,10 @@ ul[data-inbox-rows] + :is([data-inbox-day-line], [data-inbox-earlier]) {
   padding-inline: var(--inbox-row-pad);
   border-radius: inherit;
 }
+/* The dot stands its own width clear of the title, measured from the text so every section keeps the same gap. */
 [data-inbox-task-list] li[data-row] > [data-row-label] > [data-unread] {
   position: absolute;
-  inset-inline-start: var(--inbox-sp-0);
+  inset-inline-start: calc(var(--inbox-row-pad) - 2 * var(--inbox-dot));
   inset-block-start: calc(var(--inbox-row-py) + (var(--inbox-row-title-lh) - var(--inbox-dot)) / 2);
   display: block;
   width: var(--inbox-dot);
@@ -972,8 +974,8 @@ html[data-inbox-page="columns"] {
     color: var(--inbox-ink-2);
   }
   & [data-coordinator-fold-area] [data-coordinator-pill]:not([data-coordinator-pill-split]) {
-    /* Align on the task list's single inner text rail (--inbox-sp-3). */
-    padding-inline: var(--inbox-sp-3);
+    /* Align on the task list's single inner text rail. */
+    padding-inline: var(--inbox-text-rail);
   }
   @media (hover: hover) {
     & [data-coordinator-fold-area] :is([data-coordinator-pill]:not([data-coordinator-pill-split]), [data-coordinator-queue-button], [data-coordinator-take-back-parked]):not(:disabled):hover {
@@ -987,7 +989,7 @@ html[data-inbox-page="columns"] {
     gap: var(--inbox-sp-1);
   }
   & [data-coordinator-fold-area] [data-coordinator-pill-split] [data-coordinator-expand] {
-    padding-inline: var(--inbox-sp-3) var(--inbox-sp-2);
+    padding-inline: var(--inbox-text-rail) var(--inbox-sp-2);
     color: var(--inbox-ink-2);
   }
   & [data-coordinator-fold-area] [data-coordinator-pill-split] [data-coordinator-cancel-unsent] {

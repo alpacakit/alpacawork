@@ -75,6 +75,7 @@ html[data-inbox-page] {
   --inbox-dot: 6px;             /* new / unread dot */
   --inbox-ring: 2px;            /* focus outline width and offset; the count badge's ring */
   --inbox-col-pad: var(--inbox-sp-2); /* the list's pane edge → row box, conversation and input, on every side (the side column's rows hang out the same) */
+  --inbox-text-rail: var(--inbox-sp-4); /* the list's box rail → its text: room for the unread dot with air on both sides */
   --inbox-id-min: 2em;          /* a row's number keeps this width, so titles start on one line whatever the number's length */
   --inbox-pad-read: 20px;       /* middle pane edge → text */
   --inbox-pad-side: 16px;       /* right pane edge → text */
