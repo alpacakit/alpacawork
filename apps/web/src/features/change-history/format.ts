@@ -1,3 +1,4 @@
+import { exclusionText } from "@/domain/model-exclusion";
 import { modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema } from "@alpacawork/contract";
 import type { ChangeHistoryKind, HistoryEntry, HistoryGit, HistoryRestorePlan, HistoryValue, ModelRuleKey } from "@alpacawork/contract";
 import type { TFunction } from "i18next";
@@ -36,17 +37,18 @@ export function modelRuleTargetLabel(
   t: TFunction<"changes">,
   key: ModelRuleKey,
   projects: ReadonlyMap<string, string>,
+  title: string,
 ): string {
-  const projectName = (project: string | null) => project ? projects.get(project) ?? project : t("panels:models.global");
-  const row = key.work ?? (key.kind === "order" && key.coordinator
-    ? t("panels:models.coordinator") : t("panels:models.default"));
-  if (key.kind === "row") return [projectName(key.project), row].join(" › ");
+  const project = key.project ? projects.get(key.project) ?? key.project : t("panels:models.global");
+  // With a work row, the recorded title already names it and what the rule narrows to; the key holds only its ID.
+  if (key.kind === "row" || key.work !== null) return [project, title].join(" › ");
+  const row = t(key.coordinator ? "panels:models.coordinator" : "panels:models.default");
   const target = key.target
     ? key.target.kind === "folder"
       ? `${t("panels:models.folder")} · ${key.target.folder}`
       : [key.target.check, key.target.folder].filter(Boolean).join(" · ")
     : null;
-  return [projectName(key.project), row, target].filter(Boolean).join(" › ");
+  return [project, row, target].filter(Boolean).join(" › ");
 }
 
 /** Readable target name for history rows, translating scope-level entries and resolving project titles. */
@@ -173,8 +175,11 @@ function modelSettingsValue(
   const add = (name: string, entries: string[]) => {
     if (entries.length) lines.push(name, ...entries.map((entry) => `  ${entry}`));
   };
+  // The model and effort read as they are; other settings keep their name, and unset ones are left out.
   const agentText = (agent: string, values?: Record<string, string | number | boolean | null>) => {
-    const settings = Object.entries(values ?? {}).map(([key, selected]) => `${key}=${selected}`);
+    const settings = Object.entries(values ?? {})
+      .filter(([, selected]) => selected !== null)
+      .map(([key, selected]) => (key === "model" || key === "effort" ? String(selected) : `${key}=${selected}`));
     return [agent, ...settings].join(" · ");
   };
 
@@ -190,7 +195,7 @@ function modelSettingsValue(
       item === "stop" ? t("panels:models.fixed") : `${index + 1}. ${agentText(item.agent, item.values)}`,
     ));
     add(t("panels:models.prefer"), order.data.preferTo);
-    add(t("panels:models.exclude"), order.data.exclude.map((entry) => JSON.stringify(entry)));
+    add(t("panels:models.exclude"), order.data.exclude.map(exclusionText));
   } else {
     const row = modelRuleRowSchema.safeParse(value);
     if (!row.success) return raw;

@@ -152,8 +152,7 @@ const ListViewButtons = memo(function ListViewButtons({ showSecondary, showInbox
           icon={item.icon}
           label={item.label}
           pressed={item.pressed}
-          badge={item.badge}
-          automationsAttention={item.id === "automations"}
+          badge={item.badge ? <CountBadge count={item.badge} automationsAttention={item.id === "automations"} /> : undefined}
         />
       ))}
       {showInbox && <InboxWaitingButton />}

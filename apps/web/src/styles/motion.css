@@ -9,16 +9,17 @@
            --motion-slow 320ms  crosses the screen: a sheet from the bottom, a toast
            --motion-tint 2000ms "this changed here": a row or a report tinted, holding, then fading
            --motion-beat 3400ms a sign of work at work: it moves for one beat, then stands as long (lib/work-beat.ts)
-   Hold    --motion-read 500ms  words that say what was just done, held still after they land so they are read before
-           what carries them moves on: the answered card's stamp (500ms, so with the firm press and the fling that
-           moves at once the stamp is still seen held). Not motion, so reduced motion keeps it.
-   Stamp    the answered card, one rhythm for every way of answering: the stamp is pressed on over
-           --motion-stamp 160ms ease-stamp (a firm press that gives only a little), held still for --motion-read, then
-           the card is flung off over --motion-fling 280ms ease-fling: it moves from its first frame and gains only a
-           little speed, so the hold ends on the push and not on a creep, and it is seen crossing rather than vanishing;
-           it fades over the second half of the way. The next card comes forward over the same --motion-fling, ease-out.
-           A card a finger let go is already moving: it is flung at once, its stamp pressed on as it goes, starting at
-           the finger's speed (the fling then takes from --motion-fast/2 to --motion-base), and the next card comes forward as long.
+   Hold    --motion-read 500ms  words that say what was just done, held still so they are read before what carries them
+           moves on. Not motion, so reduced motion keeps it.
+   Stamp    the answered card, one rhythm for every way of answering and one part moving at a time, so the eye always
+           knows where to look: the stamp appears whole, with its words, over fast; its ring closes over --motion-stamp
+           280ms ease-in-out; its glyph lands over base ease-stamp, the one thing that bounces; everything rests for
+           --motion-stamp-rest 160ms; then the card takes the stamp off the screen over --motion-fling 300ms
+           ease-fling, gaining speed. The words are readable from fast on, longer than --motion-read. The next card lies
+           under it and does not move. The card fades on its way only where it passes over other panes. Reduced motion:
+           the stamp fades in whole, is held for --motion-read, and the card fades.
+           Under a finger the ring closes with the way to the line and the glyph lands on it. Let go, the card goes on
+           evenly at the finger's speed (from --motion-fast to --motion-base) while what is left of the stamp plays, whole by half the way.
    Swipe    a card follows the finger as it is. Let go without answering, it springs back from where it is at the
            finger's speed, as a spring of 30 rad/s damped 0.8 (lib/motion.ts settle): it eases in and out, goes a
            px or two past its place and settles in about 0.25s; a finger that catches it on the way carries it from there.
@@ -77,18 +78,19 @@
   --motion-slow: 320ms;
   --motion-tint: 2000ms;
   --motion-read: 500ms;
-  --motion-stamp: 160ms;
-  --motion-fling: 280ms;
+  --motion-stamp: 280ms;
+  --motion-stamp-rest: 160ms;
+  --motion-fling: 300ms;
   --motion-beat: 3400ms;
   /* The handoff travels after a reading pause. Each hold starts on landing or on a change of state. */
   --ease-linear: linear;
   --motion-arrival-flight: 700ms;
   --motion-arrival-wait: 5000ms;
   --motion-arrival-start: 3300ms;
-  /* The stamp's curves live here, not in @theme: only script reads them (departure.ts), and Tailwind leaves
+  /* The stamp's curves live here, not in @theme: only script and parts.css read them, and Tailwind leaves
      out a theme curve no class names. */
-  --ease-stamp: cubic-bezier(0.3, 1.35, 0.5, 1);
-  --ease-fling: cubic-bezier(0.3, 0.3, 0.8, 0.6);
+  --ease-stamp: cubic-bezier(0.3, 2.1, 0.5, 1);
+  --ease-fling: cubic-bezier(0.4, 0, 0.7, 0.4);
   --ease-move: cubic-bezier(0.3, 0, 0, 1);
   /* A disclosure's height (components/ui/disclosure.tsx): also only script reads it. */
   --ease-unfold: cubic-bezier(0.25, 0.35, 0.5, 1);
@@ -175,6 +177,14 @@
     66%, 76% { translate: 0 0; animation-timing-function: var(--ease-mark-out); }
     100% { translate: 0 -133.333%; }
   }
+  /* The light over the words of what is being done now (components/ui/passing-light.tsx): a soft-edged window crosses
+     them while the lit words in it go back by as much. It goes over twice on each beat of the work beat
+     (lib/work-beat.ts), which plays it; paused until then, the light before the words' start, out of sight. */
+  --ease-passing-light: cubic-bezier(0.45, 0.1, 0.55, 0.9);
+  --animate-passing-light: passing-light calc(var(--motion-beat) / 2) infinite paused;
+  @keyframes passing-light { 0% { translate: -75% 0; animation-timing-function: var(--ease-passing-light); } 88%, 100% { translate: 75% 0; } }
+  --animate-passing-light-words: passing-light-words calc(var(--motion-beat) / 2) infinite paused;
+  @keyframes passing-light-words { 0% { translate: 75% 0; animation-timing-function: var(--ease-passing-light); } 88%, 100% { translate: -75% 0; } }
   @keyframes motion-spin { to { transform: rotate(1turn); } }
 
   /* The progress line: a segment runs across again and again; a wait over fills it and lets it go. */

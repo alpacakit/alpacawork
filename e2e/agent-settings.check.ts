@@ -49,20 +49,12 @@ test('a model added in the settings is kept, offered when asking, and given to t
   await save(page).click();
   await saved(page);
   await page.getByRole('tab', { name: 'Models' }).click();
-  {
-    const kind = 'tasks', effort = 'medium';
-    await page.getByRole('heading', { name: 'Default AI', exact: true }).click();
-    const stack = page.locator(`[data-ai-stack="${kind}"]`);
-    await expect(stack.getByRole('listitem')).toHaveCount(2);
-    await stack.getByRole('button', { name: 'Show 4 more' }).click();
-    await expect.poll(() => stack.locator('[data-ai-stack-row]').evaluateAll(items => items.map(item => item.getAttribute('data-ai-stack-row'))))
-      .toEqual(['fake', 'agy', 'grok', 'copilot', 'pi', 'opencode']);
-    await expect(stack.locator('[data-ai-stack-row="agy"] [data-ai-stack-choice="effort"] select')).toHaveValue(effort);
-    for (const name of ['grok', 'pi']) {
-      await expect(stack.locator(`[data-ai-stack-row="${name}"] [data-ai-stack-choice="effort"] select`))
-        .toHaveValue('-');
-    }
-  }
+  await page.getByRole('button', { name: 'Edit “Default”', exact: true }).click();
+  // Agents turned on take over after the order's own rows, without being written into it.
+  const stack = page.locator('[data-ai-stack="tasks"]');
+  await expect(stack.locator('[data-ai-stack-row]')).toHaveCount(1);
+  await expect.poll(() => stack.locator('[data-trail-agent]').evaluateAll(items => items.map(item => item.getAttribute('data-trail-agent'))))
+    .toEqual(['agy', 'grok', 'copilot', 'pi', 'opencode']);
   await page.reload();
   agent = await openAgent(page);
   await agy().click();
@@ -76,9 +68,9 @@ test('a model added in the settings is kept, offered when asking, and given to t
   await expect(agent.getByRole('textbox', { name: 'Available values for model' })).toHaveValue(/, my-model$/);
   // It is offered for the input's AI, and the launch carries it.
   await page.getByRole('tab', { name: 'Models' }).click();
-  const unchanged = page.getByRole('heading', { name: 'Default AI', exact: true });
+  const unchanged = page.getByRole('button', { name: 'Edit “Default”', exact: true });
   const available = await unchanged.innerText();
-  await page.getByRole('heading', { name: 'Coordinator AI', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit “Coordinator AI”', exact: true }).click();
   await page.locator('[data-ai-stack="coordinator"]').getByLabel('Primary: Model').selectOption('my-model');
   await expect(unchanged).toHaveText(available, { useInnerText: true });
   await save(page).click();
@@ -143,7 +135,7 @@ test.describe('AI stack controls on a phone', () => {
     await open(page, runtime);
     await page.keyboard.press('Control+,');
     await page.getByRole('tab', { name: 'Models' }).click();
-    await page.getByRole('heading', { name: 'Default AI', exact: true }).click();
+    await page.getByRole('button', { name: 'Edit “Default”', exact: true }).click();
 
     const pi = page.locator('[data-ai-stack="tasks"] [data-ai-stack-row="pi"]');
     const agent = pi.getByLabel('Primary: Agent');
@@ -156,7 +148,7 @@ test.describe('AI stack controls on a phone', () => {
     expect(effortBox!.height).toBeGreaterThanOrEqual(44);
 
     await page.setViewportSize({ width: 320, height: 844 });
-    await page.getByRole('heading', { name: 'Coordinator AI', exact: true }).click();
+    await page.getByRole('button', { name: 'Edit “Coordinator AI”', exact: true }).click();
     const row = page.locator('[data-ai-stack="coordinator"] [data-ai-stack-row="codex"]');
     const model = row.getByLabel('Primary: Model');
     const choice = row.locator('[data-ai-stack-choice="model"]');
@@ -195,7 +187,7 @@ test('model order values start in one column across work row depths', async ({ p
   await open(page, runtime, '?agent=1');
   await page.keyboard.press('Control+,');
   await page.getByRole('tab', { name: 'Models', exact: true }).click();
-  const model = (row: string) => page.getByRole('button', { name: `Edit model order for “${row}”`, exact: true })
+  const model = (row: string) => page.getByRole('button', { name: `Edit “${row}”`, exact: true })
     .locator('[data-agent-name]');
   const child = model('Design review');
   await expect(child).toHaveText('gpt-6.3-astra');
@@ -215,7 +207,7 @@ test('model order values start in one column across work row depths', async ({ p
   }
 });
 
-test('clearing a project model order keeps the next row in place when the inherited order wraps', async ({ page, runtime }) => {
+test('a cleared project model order takes the space of the closed row, also when the inherited order wraps', async ({ page, runtime }) => {
   const model = (name: string) => ({ agent: 'codex', values: { model: name, effort: 'medium' } });
   const astra = model('gpt-6.3-astra');
   writeFixtureConfig(runtime.root, stringify({
@@ -244,13 +236,15 @@ test('clearing a project model order keeps the next row in place when the inheri
   await page.keyboard.press('Control+,');
   await page.getByRole('tab', { name: 'Models', exact: true }).click();
   await page.getByLabel('Settings scope').selectOption(project);
-  const clear = page.getByRole('button', { name: 'Clear settings for “Draft”' });
+  const clear = page.getByRole('button', { name: 'Clear custom order for “Draft”' });
   const next = page.getByRole('heading', { level: 3, name: 'Revise', exact: true });
-  await clear.scrollIntoViewIfNeeded();
+  const order = page.getByRole('button', { name: 'Edit “Draft”', exact: true });
+  await order.scrollIntoViewIfNeeded();
   await page.evaluate(() => document.fonts.ready);
   const position = () => next.evaluate(el => el.getBoundingClientRect().top -
     el.closest('.\\@container\\/model-table')!.getBoundingClientRect().top);
   const before = await position();
+  await order.click();
   await clear.click();
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeFocused();
   expect(await position()).toBe(before);

@@ -17,7 +17,6 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { DatabaseSync } from 'node:sqlite';
 import { chromium, type CDPSession, type Page } from '@playwright/test';
-import { openFolds } from '../list-folds.ts';
 import { copyWorkspace, createOriginal, profiles } from '../../scripts/dev-fixtures/fixture.ts';
 
 const { values: args } = parseArgs({ options: {
@@ -224,7 +223,6 @@ try {
           await page.locator(mode === 'other' ? '[data-inbox-mode-bar] [data-seg="other"]' : '[data-face="inbox"]').click();
         }
         for (const heading of await list.locator('h2 button[aria-expanded="false"]').all()) await heading.click();
-        await openFolds(page);
       };
       const open = async () => {
         await page.goto(new URL('?agent=1', app.url).toString());

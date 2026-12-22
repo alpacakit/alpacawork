@@ -1,0 +1,103 @@
+import type { HistoryEntry } from "@alpacawork/contract";
+import type { ComponentProps, ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { DisclosureChevron } from "@/components/ui/disclosure";
+import { Icon, type IconName } from "@/components/ui/icon";
+import { useTaskNames } from "@/data/queries";
+import { cn } from "@/lib/utils";
+import { useProjectNames } from "./data";
+import { actionLabel, formatEntryClock, historyEntryTitle, kindIcon, kindLabel } from "./format";
+
+/**
+ * One line of the history: an entry, the fold of small changes, or a change linked from an open row. Every line shares
+ * these columns, so titles start on one edge and times end on one edge; a phone puts the facts on a second line. The
+ * words share a baseline, the marks sit on the title's first line and the padding alone fills the row, so a title that
+ * wraps on opening moves nothing.
+ */
+export function TimelineRow({ icon, title, aside, meta, at, open, oneLine = false, quiet = false, className, ...props }: {
+  /** Left out: no icon column (linked changes). `null`: the column stays empty. */
+  icon?: IconName | null;
+  title: string;
+  /** A second title read after the first, in the muted ink. */
+  aside?: string;
+  meta?: string;
+  at?: number;
+  /** Set on a row that opens in place: its mark is a chevron and, once open, the title is whole. A link's mark points on. */
+  open?: boolean;
+  /** Keeps a closed row's title on one line on a phone too. */
+  oneLine?: boolean;
+  /** A small change: its title reads lighter than the others'. */
+  quiet?: boolean;
+} & Omit<ComponentProps<"button">, "title">) {
+  const { i18n } = useTranslation("changes");
+  const linked = icon === undefined;
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      className={cn(
+        "focus-inset grid min-h-10 w-full cursor-pointer content-center items-baseline gap-x-2 gap-y-0.5 px-2 py-2.5 text-left hover:bg-row-hover active:bg-press narrow:min-h-11 narrow:py-2",
+        linked
+          ? "grid-cols-[minmax(0,1fr)_auto_auto_--spacing(3)] narrow:grid-cols-[minmax(0,1fr)_--spacing(3)]"
+          : "grid-cols-[--spacing(4)_minmax(0,1fr)_auto_auto_--spacing(3)] narrow:grid-cols-[--spacing(4)_minmax(0,1fr)_--spacing(3)]",
+        className,
+      )}
+      {...props}
+    >
+      {!linked && (
+        <span className="flex h-5 items-center self-start">{icon && <Icon name={icon} className="text-muted" />}</span>
+      )}
+      <span
+        data-change-title
+        className={cn(
+          "min-w-0 text-sm",
+          quiet ? "text-muted" : "font-medium text-ink",
+          open
+            ? "[overflow-wrap:anywhere]"
+            : ["truncate", !oneLine && "narrow:whitespace-normal narrow:[overflow-wrap:anywhere]"],
+        )}
+      >
+        {title}
+        {aside && <span className="ms-2 font-normal text-muted">{aside}</span>}
+      </span>
+      <span
+        className={cn(
+          "contents text-xs text-muted narrow:row-start-2 narrow:flex narrow:items-baseline narrow:justify-between narrow:gap-x-2",
+          linked ? "narrow:col-start-1" : "narrow:col-start-2",
+        )}
+      >
+        <span className="min-w-0 whitespace-nowrap narrow:whitespace-normal">{meta}</span>
+        <span data-change-time={at === undefined ? undefined : ""} className="tabular-nums">
+          {at !== undefined && formatEntryClock(at, i18n.language)}
+        </span>
+      </span>
+      <span aria-hidden="true" className="flex h-5 items-center justify-end self-start narrow:row-start-1 narrow:-col-start-2">
+        {open === undefined
+          ? <Icon name="right" className="size-3 flex-none text-muted" />
+          : <DisclosureChevron open={open} />}
+      </span>
+    </button>
+  );
+}
+
+/** A history entry as a `TimelineRow`. A Git entry carries the title of the task it came from, when that task is known. */
+export function EntryTimelineRow({ entry, linked = false, ...props }: {
+  entry: HistoryEntry;
+  linked?: boolean;
+} & Omit<ComponentProps<typeof TimelineRow>, "title" | "aside" | "icon" | "meta" | "at" | "oneLine">) {
+  const { t } = useTranslation("changes");
+  const projectNames = useProjectNames();
+  const git = entry.target.kind === "git";
+  const taskTitle = useTaskNames(git && entry.task ? [entry.task] : [], false).get(entry.task ?? "")?.title;
+  return (
+    <TimelineRow
+      icon={linked ? undefined : kindIcon(entry.target.kind)}
+      title={historyEntryTitle(entry, t, projectNames)}
+      aside={taskTitle}
+      meta={`${kindLabel(t, entry.target.kind)} · ${actionLabel(t, entry.action)}`}
+      at={entry.at}
+      oneLine={git}
+      {...props}
+    />
+  );
+}

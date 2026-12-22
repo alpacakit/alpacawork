@@ -86,9 +86,7 @@
     "thumbnails": "缩略图"
   },
   "answer": {
-    "chooseDraft": "选择后保存为草稿",
     "chosen": "已选择",
-    "draftNeedsAi": "草稿（发送前需设置 AI）",
     "other": "其他",
     "question": "提问 {{n}}/{{total}}",
     "stop": "停止",

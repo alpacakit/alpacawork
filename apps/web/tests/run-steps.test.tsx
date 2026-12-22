@@ -57,9 +57,12 @@ test('the work line shows the shell command and extra lines, or how many steps a
   expect(screen.getByText('$')).toBeTruthy();
   expect(screen.getByText('+2 lines')).toBeTruthy();
   expect(screen.getByText('pnpm test --filter web')).toBeTruthy();
+  expect(container.querySelector('[data-passing-light]')).toBeTruthy();
   rerender(<WorkLine step={latest} label="12 steps so far" />);
   expect(screen.queryByText('pnpm test --filter web')).toBeNull();
   expect(screen.getByText('12 steps so far')).toBeTruthy();
+  // The count heads the list; it is not what is being done, so no light passes over it.
+  expect(container.querySelector('[data-passing-light]')).toBeNull();
 });
 
 test('an answer\'s steps are read only once opened, the latest first, and every earlier one a page at a time', async () => {
