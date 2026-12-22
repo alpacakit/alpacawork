@@ -156,7 +156,7 @@ test('deleting a folded parent reveals its removed children and hands focus to u
   const details = screen.getByRole('heading', { name: 'Details' });
   fireEvent.click(screen.getByRole('button', { name: 'Collapse “Build”' }));
   expect(details.closest('[hidden]')).not.toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Edit row “Build”' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Edit “Build”' }));
   const remove = screen.getByRole('button', { name: 'Delete “Build”' });
   remove.focus();
   fireEvent.click(remove);
@@ -164,7 +164,7 @@ test('deleting a folded parent reveals its removed children and hands focus to u
   const undo = screen.getByRole('button', { name: 'Undo' });
   expect(document.activeElement).toBe(undo);
   fireEvent.click(undo);
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit model order for “Build”' }));
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit “Build”' }));
 });
 
 test('clearing an unsaved project order hands focus back to its row', async () => {
@@ -172,13 +172,12 @@ test('clearing an unsaved project order hands focus back to its row', async () =
   await act(async () => { await activateLocale('en'); });
   await openModelsTab();
   fireEvent.change(screen.getByRole('combobox', { name: 'Settings scope' }), { target: { value: PROJECT_TASK } });
-  await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit row “Details”' })).toBeNull());
-  fireEvent.click(await screen.findByRole('button', { name: 'Edit model order for “Details”' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit “Details”' }));
   fireEvent.click(screen.getByRole('button', { name: 'Set custom order' }));
-  const clear = screen.getByRole('button', { name: 'Clear settings for “Details”' });
+  const clear = screen.getByRole('button', { name: 'Clear custom order for “Details”' });
   clear.focus();
   fireEvent.click(clear);
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit model order for “Details”' }));
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit “Details”' }));
 });
 
 test('a restoration conflict directs the user to the editable row with the same name', async () => {
@@ -201,7 +200,7 @@ async function openModelsTab() {
   const data = screenData(tree({ tasks: [dto(), project({ id: PROJECT_TASK, title: "Alpha" })] }));
   useDialogStore.getState().open("settings", { tab: "models" });
   render(<TestWorkspace data={data}><SettingsDialog /><Toaster /></TestWorkspace>);
-  await waitFor(() => expect(screen.getByRole("button", { name: "Edit model order for “Default”" })).toBeTruthy());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Edit “Default”" })).toBeTruthy());
 }
 
 test("work_in_use refusal keeps the deletion and its dependent edits so the user can retry", async () => {
@@ -228,7 +227,7 @@ test("work_in_use refusal keeps the deletion and its dependent edits so the user
   await act(async () => { await activateLocale("en"); });
   await openModelsTab();
 
-  fireEvent.click(screen.getByRole("button", { name: "Edit row “Build”" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit “Build”" }));
   fireEvent.click(screen.getByRole("button", { name: "Delete “Build”" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Drop Build" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
@@ -237,7 +236,7 @@ test("work_in_use refusal keeps the deletion and its dependent edits so the user
     const text = screen.getByRole("alert").textContent ?? "";
     expect(text).toContain("Build");
     expect(text).toContain("Tasks with an assigned AI: T15");
-    expect(text.indexOf("Tasks with an assigned AI: T15")).toBeLessThan(text.indexOf("Your drafts have been kept."));
+    expect(text.indexOf("Tasks with an assigned AI: T15")).toBeLessThan(text.indexOf("Your changes have been kept."));
   });
 
   // All 5 locales interpolate the work type and reference without leaking keys.
@@ -287,9 +286,9 @@ test("no_launch_candidates refusal shows the affected setting and recovery guida
   await act(async () => { await activateLocale("en"); });
   await openModelsTab();
 
-  fireEvent.click(screen.getByRole("button", { name: "Edit model order for “Coordinator AI”" }));
-  const fixedSwitch = screen.getByRole("switch", { name: /Fixed order/ });
-  fireEvent.click(fixedSwitch);
+  fireEvent.click(screen.getByRole("button", { name: "Edit “Coordinator AI”" }));
+  const after = screen.getByRole("combobox", { name: "When none is available" });
+  fireEvent.change(after, { target: { value: "stop" } });
   fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Pin coordinator" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
 
@@ -298,19 +297,19 @@ test("no_launch_candidates refusal shows the affected setting and recovery guida
     expect(text).toContain("Global › Coordinator AI");
     expect(text).toContain("AI priority order");
     expect(text).toContain("Default");
-    expect(text).toContain("Your drafts have been kept.");
+    expect(text).toContain("Your changes have been kept.");
   });
   expect(screen.getByRole("button", { name: "Go to the row" })).toBeTruthy();
 
-  // Turn fixed order off and re-save with the kept draft reason.
-  fireEvent.click(fixedSwitch);
+  // Let other AIs take over again and re-save with the kept reason.
+  fireEvent.change(after, { target: { value: "continue" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
 
   await waitFor(() => expect(bodies).toHaveLength(2));
   await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
 });
 
-test("the model order controls show availability and mark only the order being edited as a draft", async () => {
+test("the model order controls show availability and mark only the order being edited as unsaved", async () => {
   mockModelsApi({
     coordinatorAvailable: false,
     onSet: () => answer({ rows: [], hidden: [], changeId: "unused" }),
@@ -319,18 +318,18 @@ test("the model order controls show availability and mark only the order being e
   await act(async () => { await activateLocale("en"); });
   await openModelsTab();
 
-  const defaultHeading = screen.getByRole("button", { name: "Edit model order for “Default”" });
-  const coordinatorHeading = screen.getByRole("button", { name: "Edit model order for “Coordinator AI”" });
+  const defaultHeading = screen.getByRole("button", { name: "Edit “Default”" });
+  const coordinatorHeading = screen.getByRole("button", { name: "Edit “Coordinator AI”" });
   expect(defaultHeading.textContent).toContain("opus(high)");
   expect(coordinatorHeading.textContent).toContain("No AI available");
 
-  // Edit only Default AI and collapse it: Draft appears only on Default AI, not on Coordinator AI.
+  // Edit only Default AI and collapse it: Unsaved appears only on Default AI, not on Coordinator AI.
   fireEvent.click(defaultHeading);
-  fireEvent.click(screen.getByRole("switch", { name: /Fixed order/ }));
+  fireEvent.change(screen.getByRole("combobox", { name: "When none is available" }), { target: { value: "stop" } });
   fireEvent.click(defaultHeading);
 
-  expect(defaultHeading.textContent).toContain("Draft");
-  expect(coordinatorHeading.textContent).not.toContain("Draft");
+  expect(defaultHeading.textContent).toContain("Unsaved");
+  expect(coordinatorHeading.textContent).not.toContain("Unsaved");
   expect(coordinatorHeading.textContent).toContain("No AI available");
 });
 
@@ -358,7 +357,7 @@ test("a saved custom order stays in the editor until the new version can be read
 
   await act(async () => { await activateLocale("en"); });
   await openModelsTab();
-  const order = screen.getByRole<HTMLButtonElement>("button", { name: "Edit model order for “Build”" });
+  const order = screen.getByRole<HTMLButtonElement>("button", { name: "Edit “Build”" });
   fireEvent.click(order);
   fireEvent.click(screen.getByRole("button", { name: "Set custom order" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Set Build order" } });
@@ -444,5 +443,5 @@ test("a sibling name already in use is explained before adding, or on refusal if
   expect(refusal).toContain("Analysis");
   expect(refusal).toContain("Alpha");
   expect(onSet).toHaveBeenCalledTimes(1);
-  expect(screen.getByRole("button", { name: "Edit row “Analysis”" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Edit “Analysis”" })).toBeTruthy();
 });

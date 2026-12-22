@@ -1,56 +1,64 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ComponentProps, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { modelRuleId, modelOrderKey, modelRuleRowSchema, modelRulesReadResultSchema, type ModelOrderKey, type ModelRuleState,
-  type ModelRuleKey } from '@alpacawork/contract';
+import { modelRuleId, modelOrderKey, modelRulesReadResultSchema, type ModelExclusion, type ModelOrderKey, type ModelRuleState } from '@alpacawork/contract';
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { api } from '@/data/resources';
 import { useWorkspaceInfo } from '@/data/queries';
 import { Button } from '@/components/ui/button';
-import { DisclosureSummary } from '@/components/ui/caret';
-import { FieldError } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
+import { Message } from '@/components/ui/message';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
+import { Tag } from '@/components/ui/tag';
+import { SettingRow } from '@/components/settings/SettingRow';
 import { AgentLabel } from '@/features/people/AgentLabel';
 import { launchName, modelLabel } from '@/domain/agent-label';
-import { AiStack } from './AiStack';
-import { activeStackRows, pinStackOrder, syncAiStacks, type StackRowDraft } from './ai-stack-draft';
+import { exclusionText } from '@/domain/model-exclusion';
+import { formatCalendarDate, formatClock, isoOfLocalInput, localInputOf } from '@/domain/time';
+import { AiStack, StackCard, useStackRole } from './AiStack';
+import { activeStackRows, pinStackOrder, rowChoices, syncAiStacks, type StackRowDraft } from './ai-stack-draft';
 import { draftAdapter, type AgentDraft } from './agent-settings-draft';
-import {
-  draftOf,
-  fromVersion,
-  rootOrder,
-  type Draft,
-  type OrderDraft,
-  type Scope,
-  type modelTable,
-} from './model-draft';
+import { draftOf, fromVersion, orderChanges, rootOrder, type Draft, type OrderDraft, type Scope, type modelTable } from './model-draft';
 
 export type EditorContext = {
   table: ReturnType<typeof modelTable>;
   scopes: Scope[];
   name: (scope: Scope) => string;
   orderSource: (key: ModelOrderKey) => string;
+  followsText: (key: ModelOrderKey, followed: ModelOrderKey) => string;
   agents: AgentDraft[];
   change: (...rows: Draft[]) => void;
-  dirty: boolean;
 };
-const summary = (rows: StackRowDraft[]) =>
-  rows.map((row) => [row.values.model || row.agent, row.values.effort, row.values.fast].filter(Boolean).join(' ')).join(' → ');
 export function candidateModelName(candidate: StackRowDraft, agents: AgentDraft[]) {
   const profile = agents.find(agent => agent.name === candidate.agent);
   return launchName({ ...candidate, adapter: (profile && draftAdapter(profile)) ?? candidate.agent });
 }
-
 const pinRows = (rows: StackRowDraft[]) => rows.map(({ automatic: _, ...candidate }) => candidate);
+/** An expiry as a person reads it: the day, with the year when it is not this one, and the time. */
+const moment = (iso: string, locale: string) => `${formatCalendarDate(Date.parse(iso), Date.now(), locale)} ${formatClock(iso)}`;
 
-function ModelDisclosureSummary({ children }: { children: ReactNode }) {
-  return <DisclosureSummary className="gap-2 py-2 narrow:min-h-11">
-    <Icon name="down" className="size-3 flex-none text-muted group-open/model-details:rotate-180" />
-    <span className="min-w-0 wrap-anywhere">{children}</span>
-  </DisclosureSummary>;
+/** The AIs of an order on one wrapping line, first to last. */
+function Trail({ rows, agents, className }: { rows: StackRowDraft[]; agents: AgentDraft[]; className?: string }) {
+  const names = rows.map(row => candidateModelName(row, agents));
+  return <ol className={`flex min-w-0 list-none flex-wrap items-center gap-x-2 gap-y-1.5 p-0 text-sm ${className ?? ''}`}>
+    {rows.map((row, index) => <li key={row.id} className="flex min-w-0 max-w-full items-center gap-2">
+      {index > 0 && <Icon name="arrowRight" className="size-3 flex-none text-soft" />}
+      <AgentLabel agent={row.agent} label={modelLabel(names[index]!.full, names)} />
+    </li>)}
+  </ol>;
+}
+
+/** One of the parts folded under a row's order. Its heading says what of it differs from the usual. */
+export function Fold({ title, note, children, ...details }: ComponentProps<'details'> & { title: string; note?: string }) {
+  return <details {...details} className="group/fold min-w-0 border-t border-line">
+    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 text-base [&::-webkit-details-marker]:hidden">
+      <span className="flex-none">{title}</span>
+      <span className="min-w-0 flex-1 truncate text-end text-sm text-muted">{note}</span>
+      <Icon name="down" className="size-3 flex-none text-muted transition-transform duration-(--motion-base) group-open/fold:rotate-180" />
+    </summary>
+    <div className="grid min-w-0 gap-3 pt-1 pb-4">{children}</div>
+  </details>;
 }
 
 export function Description({ value, update }: { value: string; update: (text: string) => void }) {
@@ -74,175 +82,211 @@ export function Description({ value, update }: { value: string; update: (text: s
   );
 }
 
-function RuleHistory({ rule, latest, render }: { rule: ModelRuleKey; latest: number | undefined;
-  render: (version: NonNullable<ReturnType<typeof modelRulesReadResultSchema.parse>['history']>[number]) => React.ReactNode }) {
-  const { t } = useTranslation('panels');
-  const { t: changes } = useTranslation('changes');
-  const root = useWorkspaceInfo((info) => info.root);
-  const key = modelRuleId(rule);
-  const history = useQuery({
-    queryKey: ['model-history', root, key, latest],
-    queryFn: ({ signal }) =>
-      api.request(commandRoute('model/rules/get') + '?' + new URLSearchParams({ key, history: 'all' }), modelRulesReadResultSchema, signal),
-  });
-  return (
-    <div className="grid gap-1">
-      {rule.work && <span className="font-mono text-xs text-muted">{t('models.rowId', { id: rule.work })}</span>}
-      {history.isError && (
-        <Button variant="ref" onClick={() => history.refetch()}>
-          {t('models.retry')}
-        </Button>
-      )}
-      {history.data?.history?.map((version) => (
-          <div key={version.id} className="border-t border-line py-2 text-sm wrap-anywhere">
-            <div>v{version.version} · {new Date(version.createdAt).toLocaleString()} · {t('models.' + version.origin)}</div>
-            <div className="whitespace-pre-wrap">
-              {version.reason.status === 'recorded' ? version.reason.text :
-                changes(version.reason.status === 'restricted' ? 'detail.reasonRestricted' : 'detail.reasonEmpty')}
-            </div>
-            {render(version)}
-          </div>
-      ))}
-    </div>
-  );
-}
+type Version = NonNullable<ReturnType<typeof modelRulesReadResultSchema.parse>['history']>[number];
+/** How many versions show before the rest is asked for. */
+const RECENT = 5;
 
 function History({ row, context }: { row: OrderDraft; context: EditorContext }) {
   const { t } = useTranslation('panels');
-  return <RuleHistory rule={row.key} latest={row.base?.latestVersion} render={version => {
-    const current = version.id === row.base?.activeVersion ||
-      (!row.base?.active && 'cleared' in version.content && version.version === row.base?.latestVersion);
-    const snap = fromVersion(row.key, row.base, version);
-    return <>
-      <p className="text-muted">
-        {snap.order.cleared ? t('models.cleared') : summary(snap.rows) + (snap.fixed ? ' · ' + t('models.fixed') : '')}
-      </p>
-      {current ? <span className="text-muted">{t('models.current')}</span> :
-        <Button variant="ref" disabled={context.dirty} onClick={() => context.change(snap)}>{t('models.restore')}</Button>}
-    </>;
-  }} />;
+  const root = useWorkspaceInfo((info) => info.root);
+  const [all, showAll] = useState(false);
+  const key = modelRuleId(row.key);
+  const history = useQuery({
+    queryKey: ['model-history', root, key, row.base?.latestVersion],
+    queryFn: ({ signal }) =>
+      api.request(commandRoute('model/rules/get') + '?' + new URLSearchParams({ key, history: 'all' }), modelRulesReadResultSchema, signal),
+  });
+  if (history.isError) return <Button variant="ref" className="justify-self-start" onClick={() => history.refetch()}>{t('models.retry')}</Button>;
+  const versions = [...history.data?.history ?? []].sort((a, b) => b.version - a.version);
+  const shown = all ? versions : versions.slice(0, RECENT);
+  return <>
+    <ol className="list-none divide-y divide-line p-0">
+      {shown.map((version, index) => <HistoryEntry key={version.id} version={version} previous={versions[index + 1]} row={row} context={context} />)}
+    </ol>
+    {versions.length > shown.length && <Button variant="quiet" className="justify-self-start narrow:min-h-11" onClick={() => showAll(true)}>
+      {t('models.olderVersions', { count: versions.length - shown.length })}
+    </Button>}
+    {row.key.work && <p className="text-xs text-muted">{t('models.rowId', { id: row.key.work })}</p>}
+  </>;
+}
+
+/** One saved version: when and by whom, what it changed, the order it left, and the way back to it. */
+function HistoryEntry({ version, previous, row, context: { agents, change } }: {
+  version: Version; previous?: Version; row: OrderDraft; context: EditorContext;
+}) {
+  const { t, i18n } = useTranslation('panels');
+  const { t: changes } = useTranslation('changes');
+  const at = (entry: Version) => draftOf(row.key, row.base, entry);
+  const now = at(version);
+  const current = version.id === row.base?.activeVersion || !row.base?.active && !!now.order.cleared && version.version === row.base?.latestVersion;
+  const names = (rows: StackRowDraft[]) => new Intl.ListFormat(i18n.resolvedLanguage).format(rows.map(entry => candidateModelName(entry, agents).full));
+  const said = () => {
+    if (now.order.cleared) return [t('models.cleared')];
+    const { first, added, removed, changed, reordered, fixed, exclude, preferTo } = orderChanges(previous && at(previous), now);
+    return [
+      ...(first ? [t('models.change.first')] : []),
+      ...(added.length ? [t('models.change.added', { names: names(added) })] : []),
+      ...changed.map(({ from, to }) => t('models.change.changed', { from: names([from]), to: names([to]) })),
+      ...(removed.length ? [t('models.change.removed', { names: names(removed) })] : []),
+      ...(reordered ? [t('models.change.reordered')] : []),
+      ...(fixed ? [t(now.fixed ? 'models.change.stop' : 'models.change.continue')] : []),
+      ...(exclude ? [t('models.change.exclude')] : []),
+      ...(preferTo ? [t('models.change.prefer')] : []),
+      ...(now.state !== 'normal' ? [t(now.state === 'trial' ? 'models.change.trial' : 'models.change.until', { date: moment(now.until, i18n.resolvedLanguage!) })] : []),
+    ];
+  };
+  const reason = version.reason.status === 'recorded' ? t('models.reasonGiven', { reason: version.reason.text })
+    : version.reason.status === 'restricted' ? changes('detail.reasonRestricted') : undefined;
+  return <li className="grid gap-1.5 py-3 first:pt-0 wrap-anywhere">
+    <div className="flex min-h-6 items-center justify-between gap-3 text-sm text-muted">
+      <span className="min-w-0"><time dateTime={version.createdAt}>{moment(version.createdAt, i18n.resolvedLanguage!)}</time>
+        {' · '}{t('models.' + version.origin)}{' · '}v{version.version}</span>
+      {current ? <Tag>{t('models.current')}</Tag>
+        : <Button variant="ref" className="flex-none narrow:min-h-11" aria-label={t('models.restoreVersion', { version: version.version })}
+          onClick={() => change(fromVersion(row.key, row.base, version))}>{t('models.restore')}</Button>}
+    </div>
+    <ul className="list-none p-0 text-base">{said().map(line => <li key={line}>{line}</li>)}</ul>
+    {!!now.rows.length && <Trail rows={now.rows} agents={agents} className="text-muted" />}
+    {reason && <p className="text-sm whitespace-pre-wrap text-muted">{reason}</p>}
+  </li>;
+}
+
+/** The AIs an order never uses: each said in words, taken out one by one, and added by agent and model. */
+function Exclusions({ row, agents, change }: { row: OrderDraft; agents: AgentDraft[]; change: EditorContext['change'] }) {
+  const { t } = useTranslation('panels');
+  const id = useId();
+  const enabled = agents.filter(agent => agent.enabled !== false);
+  const [agent, setAgent] = useState('');
+  const [model, setModel] = useState('');
+  const chosen = enabled.find(each => each.name === agent);
+  const models = chosen ? rowChoices(chosen, {}).find(choice => choice.key === 'model')?.candidates.filter(value => value !== null) ?? [] : [];
+  const set = (exclude: ModelExclusion[]) => change({ ...row, order: { ...row.order, exclude } });
+  const next: ModelExclusion = { agent, ...(model && { model }) };
+  const listed = row.order.exclude.some(rule => exclusionText(rule) === exclusionText(next));
+  return <div role="group" aria-labelledby={id} className="grid gap-2 border-t border-line pt-3">
+    <div>
+      <h4 id={id} className="text-base font-normal">{t('models.exclude')}</h4>
+      <p className="text-sm text-muted">{t('models.excludeHint')}</p>
+    </div>
+    {!!row.order.exclude.length && <ul className="list-none divide-y divide-line p-0">
+      {row.order.exclude.map((rule, index) => {
+        const text = exclusionText(rule);
+        return <li key={index} className="flex min-h-10 items-center justify-between gap-2 text-base wrap-anywhere narrow:min-h-11">
+          {text}
+          <Button type="button" variant="quiet" size="bar" className="narrow:h-11 narrow:w-11" aria-label={t('models.excludeRemove', { name: text })} title={t('models.excludeRemove', { name: text })}
+            onClick={() => set(row.order.exclude.filter((_, at) => at !== index))}><Icon name="close" className="size-4" /></Button>
+        </li>;
+      })}
+    </ul>}
+    <div className="flex flex-wrap items-center gap-2">
+      <NativeSelect className="narrow:min-h-11 narrow:grow" aria-label={t('models.excludeAgent')} value={agent} onChange={event => { setAgent(event.target.value); setModel(''); }}>
+        <option value="">{t('models.excludeChoose')}</option>
+        {enabled.map(each => <option key={each.id} value={each.name}>{each.name}</option>)}
+      </NativeSelect>
+      {!!models.length && <NativeSelect className="narrow:min-h-11 narrow:grow" aria-label={t('models.excludeModel')} value={model} onChange={event => setModel(event.target.value)}>
+        <option value="">{t('models.excludeAllModels')}</option>
+        {models.map(each => <option key={each} value={each!}>{each}</option>)}
+      </NativeSelect>}
+      <Button type="button" variant="outline" className="narrow:min-h-11" disabled={!chosen || listed} onClick={() => {
+        set([...row.order.exclude, next]);
+        setAgent('');
+        setModel('');
+      }}>{t('models.confirmAdd')}</Button>
+    </div>
+  </div>;
 }
 
 function Advanced({ row, context }: { row: OrderDraft; context: EditorContext }) {
-  const { t } = useTranslation('panels');
-  const [open, setOpen] = useState(false);
+  const { t, i18n } = useTranslation('panels');
+  const id = useId();
   const { change, agents, scopes, name } = context;
   const { key, base } = row;
-  const trial =
-    key.project &&
-    key.work &&
-    (base?.active?.state === 'normal' || base?.active?.returnVersion);
-  return (
-    <details className="group/model-details min-w-0 text-sm text-muted" data-details onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <ModelDisclosureSummary>
-        {t('models.advanced')}
-        {row.state !== 'normal' && ' · ' + t('models.' + row.state)}
-      </ModelDisclosureSummary>
-      <div className="grid min-w-0 gap-3 py-2 text-ink">
-        {row.restore && <span>{t('models.restoring', { version: row.restore })}</span>}
-        <NativeSelect
-          data-mode
-          aria-label={t('models.mode')}
-          value={row.state}
-          onChange={(event) => change({ ...row, state: event.target.value as ModelRuleState })}
-        >
+  const trial = key.project && key.work && (base?.active?.state === 'normal' || base?.active?.returnVersion);
+  const preferable = key.project && key.work && !key.target ? scopes.filter(scope => scope !== null) : [];
+  const note = [
+    ...(row.state === 'normal' ? [] : [Number.isFinite(Date.parse(row.until))
+      ? t('models.endsOn', { date: moment(row.until, i18n.resolvedLanguage!) }) : t('models.' + row.state)]),
+    ...(row.order.exclude.length ? [t('models.excludedCount', { count: row.order.exclude.length })] : []),
+    ...(row.order.preferTo.length ? [t('models.preferred')] : []),
+  ].join(' · ');
+  return <Fold title={t('models.advanced')} note={note} data-details>
+    <div>
+      <SettingRow id={`${id}-mode`} label={t('models.mode')} className="border-t-0" hint={row.state === 'normal' ? undefined : t('models.untilHint')}>
+        <NativeSelect id={`${id}-mode`} className="narrow:min-h-11" value={row.state}
+          onChange={(event) => change({ ...row, state: event.target.value as ModelRuleState })}>
           <option value="normal">{t('models.normal')}</option>
           <option value="temporary">{t('models.temporary')}</option>
           {trial && <option value="trial">{t('models.trial')}</option>}
         </NativeSelect>
-        {row.state !== 'normal' && (
-          <label>
-            {t('models.until')}
-            <Input
-              data-expiry
-              placeholder="2030-12-31T18:00:00+09:00"
-              value={row.until}
-              onChange={(event) => change({ ...row, until: event.target.value })}
-            />
-          </label>
-        )}
-        {row.state === 'trial' && (
-          <div data-reviewer>
-            <AiStack
-              title={t('models.reviewer')}
-              single
-              kind="tasks"
-              agents={agents}
-              rows={row.reviewer}
-              onChange={(reviewer) => change({ ...row, reviewer })}
-            />
-          </div>
-        )}
-        {key.project && key.work && !key.target && (
-          <div className="grid gap-2">
-            {t('models.prefer')}
-            {scopes.map(
-              (scope) =>
-                scope && (
-                  <label key={scope}>
-                    <input
-                      type="checkbox"
-                      checked={row.order.preferTo.includes(scope)}
-                      onChange={(event) =>
-                        change({
-                          ...row,
-                          order: {
-                            ...row.order,
-                            preferTo: event.target.checked
-                              ? [...row.order.preferTo, scope]
-                              : row.order.preferTo.filter((item) => item !== scope),
-                          },
-                        })
-                      }
-                    />{' '}
-                    {name(scope)}
-                  </label>
-                ),
-            )}
-          </div>
-        )}
-        <label>
-          {t('models.exclude')}
-          <Input
-            data-format
-            placeholder='[{"agent":"codex","values":{"fast":"fast"}}]'
-            value={row.exclude === '[]' ? '' : row.exclude}
-            onChange={(event) => change({ ...row, exclude: event.target.value || '[]' })}
-          />
-        </label>
-        {open && !!base?.latestVersion && <div className="grid gap-2">
-          <strong>{t('models.history')}</strong>
-          <History row={row} context={context} />
-        </div>}
-      </div>
-    </details>
-  );
+      </SettingRow>
+      {row.state !== 'normal' && <SettingRow id={`${id}-until`} label={t('models.until')}>
+        <Input id={`${id}-until`} data-expiry type="datetime-local" className="w-auto min-w-0" value={localInputOf(row.until)}
+          onChange={(event) => change({ ...row, until: isoOfLocalInput(event.target.value) })} />
+      </SettingRow>}
+    </div>
+    {row.state === 'trial' && <div data-reviewer>
+      <AiStack title={t('models.reviewer')} single kind="tasks" agents={agents} rows={row.reviewer} onChange={(reviewer) => change({ ...row, reviewer })} />
+    </div>}
+    <Exclusions row={row} agents={agents} change={change} />
+    {!!preferable.length && <fieldset className="grid gap-1 border-t border-line pt-3">
+      <legend className="sr-only">{t('models.prefer')}</legend>
+      <span aria-hidden className="text-base">{t('models.prefer')}</span>
+      {preferable.map(scope => <label key={scope} className="flex min-h-8 items-center gap-2 text-base narrow:min-h-11">
+        <input type="checkbox" checked={row.order.preferTo.includes(scope)} onChange={(event) => change({ ...row, order: { ...row.order,
+          preferTo: event.target.checked ? [...row.order.preferTo, scope] : row.order.preferTo.filter((item) => item !== scope) } })} />
+        {name(scope)}
+      </label>)}
+    </fieldset>}
+  </Fold>;
 }
 
-export function ModelRuleEditor({ rule, context }: { rule: ModelOrderKey; context: EditorContext }) {
+/** What happens once every AI of an order has failed: a choice where the order is edited, words where it is followed. */
+function AfterLast({ rule, order, context, onChange }: {
+  rule: ModelOrderKey; order: OrderDraft; context: EditorContext; onChange?: (fixed: boolean) => void;
+}) {
+  const { t, i18n } = useTranslation('panels');
+  const id = useId();
+  const { table, agents, orderSource } = context;
+  // Named by where they are, so an order followed in another scope under the same name is said once.
+  const names = [...new Set(table.continuation(rule, order).map(next => orderSource(next.key)))].map(name => t('models.quotedName', { name }));
+  const goesOn = names.length ? t('models.afterContinue', { names: new Intl.ListFormat(i18n.resolvedLanguage, { type: 'unit' }).format(names) }) : t('models.afterOthers');
+  const stops = t('models.afterStop');
+  const followers = order.fixed ? [] : table.followers(rule, order);
+  return <div className="grid gap-2 border-t border-line px-4 py-3 narrow:px-3">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+      <label htmlFor={onChange && id} className="text-base">{t('models.after')}</label>
+      {onChange ? <NativeSelect id={id} data-after-last className="narrow:min-h-11 narrow:w-full" value={order.fixed ? 'stop' : 'continue'}
+        onChange={event => onChange(event.target.value === 'stop')}>
+        <option value="continue">{goesOn}</option>
+        <option value="stop">{stops}</option>
+      </NativeSelect> : <span className="text-base text-muted">{order.fixed ? stops : goesOn}</span>}
+    </div>
+    {!order.fixed && (followers.length ? <Trail rows={followers} agents={agents} className="text-muted" />
+      : <p className="text-sm text-muted">{t('models.afterNone')}</p>)}
+  </div>;
+}
+
+export function ModelRuleEditor({ rule, context, children }: { rule: ModelOrderKey; context: EditorContext;
+  /** The row's own folds, shown before the order's. */
+  children?: ReactNode }) {
   const { t } = useTranslation('panels');
-  const { table, agents, change, orderSource } = context;
+  const role = useStackRole();
+  const { table, agents, change, followsText } = context;
   const row = table.read(rule);
   const active = table.resolve(rule);
   const local = active && modelRuleId(active.key) === modelRuleId(rule);
   const inherited = local ? table.resolve(rule, true) : active;
-  const kind = rule.coordinator ? 'coordinator' : 'tasks';
   const common = rootOrder(rule);
-  const shared = kind === 'coordinator' ? table.resolve(modelOrderKey(null)) : undefined;
-  const rows =
-    rule.coordinator && !shared?.order.prefix.length
-      ? syncAiStacks({ aiStack: row.rows, coordinatorAiStack: row.rows }, agents,
-          { tasks: row.fixed, coordinator: row.fixed }).coordinatorAiStack
-      : common && !rule.coordinator ? active?.rows ?? row.rows : row.rows;
+  const shared = rule.coordinator ? table.resolve(modelOrderKey(null)) : undefined;
+  // The input's AI without an order of its own starts from the default's, or from the enabled agents when that has none.
+  const automatic = rule.coordinator && !shared?.order.prefix.length;
+  const rows = automatic
+    ? syncAiStacks({ aiStack: row.rows, coordinatorAiStack: row.rows }, agents, { tasks: row.fixed, coordinator: row.fixed }).coordinatorAiStack
+    : common && !rule.coordinator ? active?.rows ?? row.rows : row.rows;
   const visible = activeStackRows(rows, agents);
-  const showInherited = !local && !common && (rule.project || inherited || row.order.cleared);
-  const candidates = showInherited ? inherited?.rows ?? [] : [];
+  const followed = !local && !automatic && !!inherited && (rule.coordinator || !common);
+  const candidates = followed ? activeStackRows(inherited.rows, agents) : [];
   const models = candidates.map(candidate => candidateModelName(candidate, agents));
-  const continuation = table.continuation(rule, active);
-  const follows = !!continuation.length && <p className="text-sm text-muted">
-    {t('models.continuation', { names: continuation.map(key => t('models.quotedName', { name: orderSource(key) })).join(' → ') })}
-    {shared?.order.prefix.length && shared.rows.length ? <span className="block">{summary(shared.rows)}</span> : null}
-  </p>;
   const copy = () => {
     const source = inherited ?? draftOf(rule);
     change({
@@ -258,70 +302,55 @@ export function ModelRuleEditor({ rule, context }: { rule: ModelOrderKey; contex
     });
   };
   return (
-    <div className="grid min-w-0 gap-2" data-rule={modelRuleId(rule)}>
+    <div className="grid min-w-0 gap-3" data-rule={modelRuleId(rule)}>
+      {row.restore && <Message size="line" tone="info" title={t('models.restoring', { version: row.restore })} />}
       {row.base?.expiry === 'expired' && <div className="text-sm text-muted">{t('models.expired')}</div>}
       {row.base?.reviewTarget && <div className="text-sm text-warn">{t('models.missingTarget')}</div>}
-      {showInherited ? (
-        <>
-          {!!candidates.length && (
-            <ol className="list-none border-b border-line p-0 text-sm">
-              {candidates.map((candidate, index) => (
-                <li className="flex items-center gap-3 border-t border-line py-2" key={candidate.id}>
-                  <span className="shrink-0 text-muted">
-                    {index ? t('agentSettings.aiStack.fallback', { n: index }) : t('agentSettings.aiStack.first')}
-                  </span>
-                  <AgentLabel agent={candidate.agent} label={modelLabel(models[index]!.full, models)} />
-                </li>
-              ))}
-            </ol>
-          )}
-          {follows}
-          <div>
-            <Button variant="outline" onClick={copy}>
-              {t('models.override')}
-            </Button>
-          </div>
-          {!!row.base?.latestVersion && (
-            <details className="group/model-details text-sm">
-              <ModelDisclosureSummary>{t('models.history')}</ModelDisclosureSummary>
-              <History row={row} context={context} />
-            </details>
-          )}
-        </>
+      {followed ? (
+        <StackCard title={t('models.order')} lead={followsText(rule, inherited.key)}
+          action={<Button variant="outline" className="narrow:min-h-11" onClick={copy}>{t('models.override')}</Button>}>
+          <ol className="list-none p-0">
+            {candidates.map((candidate, index) => (
+              <li className="flex min-h-11 items-center gap-3 border-t border-line px-4 py-2 text-base narrow:px-3" key={candidate.id}>
+                <span className="min-w-12 flex-none text-muted">{role(index)}</span>
+                <AgentLabel agent={candidate.agent} label={modelLabel(models[index]!.full, models)} />
+              </li>
+            ))}
+          </ol>
+          <AfterLast rule={rule} order={inherited} context={context} />
+        </StackCard>
       ) : (
-        <>
-          <AiStack
-            title={t('models.order')}
-            kind={kind}
-            rows={visible}
-            agents={agents}
-            onChange={(next) => change({ ...row, rows: pinStackOrder(next, rows, agents) })}
-          />
-          {follows}
-          {rows.length > visible.length && (
-            <span className="text-sm text-muted">
-              {t('models.disabled', {
-                names: rows
-                  .filter((r) => !visible.includes(r))
-                  .map((r) => r.agent)
-                  .join(', '),
-              })}
-            </span>
-          )}
-          <label className="flex w-fit items-center gap-2 text-sm narrow:min-h-11">
-            <Switch size="sm" checked={row.fixed} onCheckedChange={(fixed) => change({
-              ...row,
-              fixed,
-              rows: fixed ? pinRows(rows) : row.rows,
-            })} />
-            {t('models.fixedHint')}
-          </label>
-          {row.fixed && !visible.length && (
-            <FieldError className="mt-0">{t('models.unavailable')}</FieldError>
-          )}
-          <Advanced row={row} context={context} />
-        </>
+        <AiStack
+          title={t('models.order')}
+          lead={t('models.orderLead')}
+          kind={rule.coordinator ? 'coordinator' : 'tasks'}
+          rows={visible}
+          agents={agents}
+          onChange={(next) => change({ ...row, rows: pinStackOrder(next, rows, agents) })}
+          footer={<>
+            {rows.length > visible.length && <p className="border-t border-line px-4 py-3 text-sm text-muted narrow:px-3">
+              {t('models.disabled', { names: [...new Set(rows.filter(each => !visible.includes(each)).map(each => each.agent))].join(', ') })}
+            </p>}
+            <AfterLast rule={rule} order={{ ...row, rows }} context={context}
+              onChange={fixed => change({ ...row, fixed, rows: fixed ? pinRows(rows) : row.rows })} />
+            {row.fixed && !visible.length && <Message size="line" tone="error" className="px-4 pb-3" title={t('models.unavailable')} />}
+          </>}
+        />
       )}
+      <div className="min-w-0">
+        {children}
+        {!followed && <Advanced row={row} context={context} />}
+        {!!row.base?.latestVersion && <HistoryFold row={row} context={context} />}
+      </div>
     </div>
   );
+}
+
+/** The versions are read only once the fold is opened. */
+function HistoryFold({ row, context }: { row: OrderDraft; context: EditorContext }) {
+  const { t } = useTranslation('panels');
+  const [open, setOpen] = useState(false);
+  return <Fold title={t('models.history')} note={t('models.versionCount', { count: row.base!.latestVersion })} onToggle={event => setOpen(event.currentTarget.open)}>
+    {open && <History row={row} context={context} />}
+  </Fold>;
 }

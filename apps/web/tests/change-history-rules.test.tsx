@@ -205,7 +205,7 @@ describe("change history formatting, Git labels, code diffs, and restore effects
 
     const order = JSON.stringify({ prefix: [{ agent: "codex", values: { model: "review" } }, "stop"] });
     expect(resolveDiffValue({ label: "modelOrder", before: null, after: order }, "after", t, "ja"))
-      .toBe("1. codex · model=review\n固定順");
+      .toBe("1. codex · model=review\nほかの AI は使わない");
   });
 
   test("formats limits JSON, version numbers, Git refs, and Git tab titles", () => {
