@@ -15,11 +15,12 @@ import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Icon } from "@/components/ui/icon";
+import { PassingLight } from "@/components/ui/passing-light";
 import { cn } from "@/lib/utils";
 import { useConversation } from "./coordinator";
 import { useShownConversation, type SentTurn, type Shown } from "./shown";
 import { firstSentence } from "./foot";
-import { coordinatorErrorReason, useWorkingWords } from "./parts";
+import { coordinatorErrorReason, useWorkingWords, WorkSeconds } from "./parts";
 import { UnreadMark } from "./unread-mark";
 
 /** Shared pill frame for the folded coordinator status button and its phone loading skeleton. */
@@ -31,9 +32,9 @@ export const COORDINATOR_PILL_FRAME = "flex h-9 max-w-full items-center gap-2 ro
  * it failed or was stopped), unread until its end has been on screen (`read`: read-boundary).
  * Said by the one way into the folded conversation over the input (LastWordsPill).
  */
-/** `saying`: what it says while running, when not that it thinks. */
-type LastWords = { running: true; said: null; unread: false; saying: string; waiting?: never }
-  | { running: false; said: string | null; unread: boolean; waiting?: boolean; saying?: never };
+/** `saying`: what it says while running. `since`: when the message was sent, once at work on it (not while it is sent or taken back). */
+type LastWords = { running: true; said: null; unread: false; saying: string; since?: string; waiting?: never }
+  | { running: false; said: string | null; unread: boolean; waiting?: boolean; saying?: never; since?: never };
 type Speaking = { turn: SentTurn; line: DeliveryLine };
 /**
  * The message the folded line speaks for: the latest whose line says more than that it waits; else the latest waiting
@@ -56,7 +57,7 @@ function lastWords(shown: Shown, now: Speaking | undefined, read: boolean, worki
   const unread = !read && !!answer;
   if (now) {
     const words = deliveryLineWords(now.line, t) ?? '';
-    if (now.line.kind === 'working') return { running: true, said: null, unread: false, saying: working };
+    if (now.line.kind === 'working') return { running: true, said: null, unread: false, saying: working, since: now.turn.at };
     // An answer not read yet stays the notice over a message that only waits.
     if (waits(now.line)) return unread ? { running: false, said: answer, unread } : { running: false, said: words, unread: false, waiting: true };
     if (now.line.kind === 'outcome' && now.line.turn.stage !== 'sending') return { running: false, said: words, unread: true };
@@ -102,13 +103,13 @@ const TOUCH_BELOW = "relative pointer-coarse:before:absolute pointer-coarse:befo
 /**
  * The one way into the folded conversation: always over the input's left end while the conversation is folded,
  * the input up or down to its one line (`style` places it), saying what the conversation says last with its mark: a
- * blue dot pulsing while it thinks, the conversation's mark with its not-yet-read point on an answer not read yet
- * (UnreadMark), the same mark without the point beside an answer read; with nothing said yet, where it opens. A press
- * opens the conversation.
+ * blue dot pulsing while it runs, a light passing over its words (PassingLight) once at work, the conversation's mark with its
+ * not-yet-read point on an answer not read yet (UnreadMark), the same mark without the point beside an answer read; with
+ * nothing said yet, where it opens. A press opens the conversation.
  */
 export function LastWordsPill({ style }: { style: CSSProperties }) {
   const { t } = useTranslation("ui");
-  const { running, said, unread, saying, waiting } = useLastWords();
+  const { running, said, unread, saying, since, waiting } = useLastWords();
   const soon = useSoon();
   const arrival = useChatArrival();
   const task = useTask(arrival?.id);
@@ -136,9 +137,10 @@ export function LastWordsPill({ style }: { style: CSSProperties }) {
         : waiting ? <i aria-hidden="true" className="size-2 flex-none rounded-full border border-muted" />
         : unread ? <UnreadMark data-coordinator-unseen label={t("coordinatorCard.newAnswer")} className="size-4 flex-none" />
         : <Icon name="chat" className="size-4 flex-none text-muted" />}
-      {/* At work only its dot pulses: the words stay as legible as the rest. */}
-      <span className={cn("min-w-0 flex-1 cap-truncate", running ? "text-muted tabular-nums" : unread ? "font-medium text-ink" : "text-muted")}>
-        {running ? saying : said ?? t("coordinatorCard.expand")}</span>
+      {running ? <span className="flex min-w-0 flex-1 items-center gap-1 text-muted">
+        {since ? <><PassingLight><span className="min-w-0 cap-truncate">{saying}</span></PassingLight>{" "}<WorkSeconds at={since} /></>
+          : <span className="min-w-0 cap-truncate">{saying}</span>}</span>
+        : <span className={cn("min-w-0 flex-1 cap-truncate", unread ? "font-medium text-ink" : "text-muted")}>{said ?? t("coordinatorCard.expand")}</span>}
     </>}
   </button>;
 }

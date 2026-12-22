@@ -177,6 +177,14 @@
     66%, 76% { translate: 0 0; animation-timing-function: var(--ease-mark-out); }
     100% { translate: 0 -133.333%; }
   }
+  /* The light over the words of what is being done now (components/ui/passing-light.tsx): a soft-edged window crosses
+     them while the lit words in it go back by as much. It goes over twice on each beat of the work beat
+     (lib/work-beat.ts), which plays it; paused until then, the light before the words' start, out of sight. */
+  --ease-passing-light: cubic-bezier(0.45, 0.1, 0.55, 0.9);
+  --animate-passing-light: passing-light calc(var(--motion-beat) / 2) infinite paused;
+  @keyframes passing-light { 0% { translate: -75% 0; animation-timing-function: var(--ease-passing-light); } 88%, 100% { translate: 75% 0; } }
+  --animate-passing-light-words: passing-light-words calc(var(--motion-beat) / 2) infinite paused;
+  @keyframes passing-light-words { 0% { translate: 75% 0; animation-timing-function: var(--ease-passing-light); } 88%, 100% { translate: -75% 0; } }
   @keyframes motion-spin { to { transform: rotate(1turn); } }
 
   /* The progress line: a segment runs across again and again; a wait over fills it and lets it go. */
