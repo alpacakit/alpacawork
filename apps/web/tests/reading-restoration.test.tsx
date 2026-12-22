@@ -153,14 +153,14 @@ test('after the cap native focus scroll does not replace an unfinished request; 
 });
 
 
-test('Back restores an acquired report and its inner reading position at a held scroll limit', async () => {
+test('Back to a position held in lent room stands at the end of the History once its height is still, not in empty room', async () => {
   vi.mocked(readerHistoryPosition).mockReturnValueOnce({
     ...original, pane: 'task', heldRange: true, referenceId: 'T2', occurrence: 0, referenceScroll: 180,
   });
   const view = render(<Reading acquired={false} report />);
   const area = view.container.querySelector<HTMLElement>('[data-reader-content]')!;
-  const limit = () => Math.max(450, parseFloat(area.style.getPropertyValue('--reader-scroll-floor')) || 0);
-  let scroll = 0;
+  let end = 300, scroll = 0;
+  const limit = () => Math.max(end, parseFloat(area.style.getPropertyValue('--reader-scroll-floor')) || 0);
   Object.defineProperties(area, {
     clientHeight: { get: () => 400 },
     scrollHeight: { get: () => limit() + 400 },
@@ -169,14 +169,22 @@ test('Back restores an acquired report and its inner reading position at a held 
 
   await flush();
   expect(area.scrollTop).toBe(0);
-  expect(limit()).toBe(450);
+  expect(limit()).toBe(300);
 
   view.rerender(<Reading acquired report />);
-  await flush();
-  expect(area.scrollTop).toBe(500);
+  await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+  expect(area.scrollTop).toBe(300);
+  // The rows are drawn in full only now: the end moves, and the place is not lost to the shorter one.
+  end = 450; area.append(document.createElement('div'));
+  await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+  expect(area.scrollTop).toBe(450);
+  expect(area.hasAttribute('data-placing')).toBe(true);
+  await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+  expect(area.scrollTop).toBe(450);
+  expect(area.hasAttribute('data-placing')).toBe(false);
   expect(view.container.querySelector<HTMLElement>('[data-turn-whole]')?.scrollTop).toBe(180);
   expect(noteReaderPosition).toHaveBeenCalledWith({
-    ...original, heldRange: true, referenceId: 'T2', occurrence: 0, referenceScroll: 180,
+    ...original, scroll: 450, heldRange: true, referenceId: 'T2', occurrence: 0, referenceScroll: 180,
   });
   fireEvent.scroll(area);
   expect(noteReaderScroll).not.toHaveBeenCalled();
@@ -264,51 +272,4 @@ test('returning to the same hidden PreservedSurface keeps live scroll once settl
   await flush();
   expect(top).toBe(320);
   expect(readerHistoryPosition).not.toHaveBeenCalled();
-});
-
-test('held scroll restoration clamps to the natural bottom instead of opening blank space below rows', async () => {
-  vi.mocked(readerHistoryPosition).mockReturnValueOnce({
-    ...original, pane: 'task', scroll: 5000, heldRange: true,
-  });
-  function ReadingWithRow({ acquired }: { acquired: boolean }) {
-    const content = useRef<HTMLDivElement>(null);
-    const placing = useRef<string | null>(null);
-    useReaderRestoration(content, true, 'T1', 'task', null, 'T1', acquired, reset, start, placing);
-    useReaderReportPosition(content, 'T1/task', placing, reset);
-    const defineRow = (el: HTMLLIElement | null) => {
-      if (!el) return;
-      Object.defineProperty(el, 'offsetTop', { configurable: true, get: () => 920 });
-      Object.defineProperty(el, 'offsetHeight', { configurable: true, get: () => 77 });
-    };
-    return <div data-reader-content ref={content}>
-      <div data-report-feed data-history-ready={acquired} data-history-exhausted={acquired}>
-        <div className="day-head" />
-        <ol>
-          {acquired && <li ref={defineRow} data-report-key="request:original"><button aria-expanded="true">Original instruction</button></li>}
-        </ol>
-      </div>
-    </div>;
-  }
-  const view = render(<ReadingWithRow acquired={false} />);
-  const area = view.container.querySelector<HTMLElement>('[data-reader-content]')!;
-  const dayHead = view.container.querySelector<HTMLElement>('.day-head')!;
-  Object.defineProperty(area, 'offsetTop', { configurable: true, get: () => 0 });
-  Object.defineProperty(dayHead, 'offsetHeight', { configurable: true, get: () => 24 });
-  const naturalMax = 138;
-  const limit = () => Math.max(naturalMax, parseFloat(area.style.getPropertyValue('--reader-scroll-floor')) || 0);
-  let scroll = 0;
-  Object.defineProperties(area, {
-    clientHeight: { configurable: true, get: () => 1000 },
-    // Tall viewport: natural bottom is 138 while the last row ends at 997.
-    scrollHeight: { configurable: true, get: () => Math.max(1000 + naturalMax, limit() + 1000) },
-    scrollTop: { configurable: true, get: () => scroll, set: value => { scroll = Math.min(value, limit()); } },
-  });
-
-  await flush();
-  view.rerender(<ReadingWithRow acquired />);
-  await flush();
-  // No artificial blank floor is added during restoration; scrollTop stops at the natural bottom and settles.
-  expect(area.style.getPropertyValue('--reader-scroll-floor')).toBe('');
-  expect(area.scrollTop).toBe(naturalMax);
-  expect(area.hasAttribute('data-placing')).toBe(false);
 });

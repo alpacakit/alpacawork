@@ -5,11 +5,14 @@ import { isDisclosureMoving, onFoldSettled } from "@/components/ui/disclosure";
 import { tint } from "@/lib/motion";
 import { readerEventElement } from "./reader-event";
 import { onReadingMove } from "./reading-move";
-import { atHeldScrollLimit, cancelResetReadingScroll, resetReadingScroll, restoreHeldScrollLimit, takeResumedPlace, writeReadingScroll } from "./reading-position";
+import { atHeldScrollLimit, cancelResetReadingScroll, resetReadingScroll, takeResumedPlace, writeReadingScroll } from "./reading-position";
 import { cancelWorkAfterSend } from "./work-after-send";
 
 /** The file the view shows, if its pane shows one: what both a read request and "here" hold a file place to. */
 const shownFile = (view: ReturnType<typeof useViewStore.getState>) => view.reader.pane === "files" ? view.filePath?.path || null : null;
+
+/** How long the column's height must stand still before its end is taken as where a held position is put back. */
+const STILL_MS = 400;
 
 type ReadRequest = { moved: boolean; key: string; event: string | null; position: NonNullable<ReturnType<typeof readerHistoryPosition>> };
 
@@ -172,6 +175,8 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     // The reference followed from here, marked once it is drawn (it is counted inside the row the URL's event names,
     // the one it was read in).
     let marked = place.referenceId === undefined;
+    // The column's height while a held position waits at its end, and the wait for it to stand still.
+    let still: { height: number; timer: ReturnType<typeof setTimeout> } | null = null;
     // It is put back when it stands where it was read, whatever else it found on the way.
     const restore = () => {
       // Only the common move owner ends restoration for a person. Late acquisition must not put them back.
@@ -206,16 +211,22 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
       // Disclosure folds still change where that pixel falls. Their settled callback also retries restore.
       const unfolding = isDisclosureMoving(area);
       if (!marked || unfolding) return;
-      // Re-create the range of an already acquired report after leaving its pane cleared the old range.
-      const restoredHeld = !!(place.heldRange && feed && acquired() && area.scrollTop < place.scroll - 1);
-      if (restoredHeld) restoreHeldScrollLimit(area, place.scroll);
-      // Settle when the saved position is reached, or when the held scroll limit was clamped to a safe floor or the natural bottom.
-      const atLimit = restoredHeld && (atHeldScrollLimit(area, area.scrollTop) || area.scrollTop >= area.scrollHeight - area.clientHeight - 1);
-      if ((Math.abs(area.scrollTop - place.scroll) <= 1 || atLimit) && acquired()) {
+      if (!acquired()) return;
+      const finish = () => {
         const body = reference?.closest<HTMLElement>("[data-turn-whole]");
         if (body && place.referenceScroll !== undefined) body.scrollTop = place.referenceScroll;
         settle();
-      }
+      };
+      if (Math.abs(area.scrollTop - place.scroll) <= 1) { finish(); return; }
+      // A held position stood in room lent under the end, and what it was lent for may be shorter now: that room is not
+      // lent again, and the column stands at its end. Rows still being drawn move the end, so it waits for a still height.
+      if (!place.heldRange || !feed || still?.height === area.scrollHeight) return;
+      clearTimeout(still?.timer);
+      still = { height: area.scrollHeight, timer: setTimeout(() => {
+        still = null;
+        // A fold under way is not still: its settled callback restores again.
+        if (request.current === original && placing.current === key && !isDisclosureMoving(area)) finish();
+      }, STILL_MS) };
     };
     const observer = new MutationObserver(restore);
     const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(restore);
@@ -227,7 +238,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     }, 30_000);
     let stopFolds: (() => void) | null = null;
     function stop() {
-      observer.disconnect(); sizes?.disconnect(); clearTimeout(cap);
+      observer.disconnect(); sizes?.disconnect(); clearTimeout(cap); clearTimeout(still?.timer);
       stopFolds?.(); stopFolds = null;
     }
     observer.observe(area, { childList: true, subtree: true, attributes: true });
