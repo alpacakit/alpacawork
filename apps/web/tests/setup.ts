@@ -65,13 +65,13 @@ beforeEach(async () => {
   useReaderSend.setState({ receipts: new Map(), sendDraft: null, action: null, post: null });
   useSitting.setState({ departures: {}, outcomeKey: "", sent: null, emptied: null });
   if (typeof sessionStorage !== "undefined") sessionStorage.clear();
-  // The home list's open folds are kept on the device; each test starts with the rows from before yesterday open, as the fixtures' dates are.
+  // The home list's open folds are kept on the device; each test starts with the working card open.
   const { foldsOpen } = await import("../src/features/tree/section-fold");
   const { useInboxStore } = await import("../src/features/inbox/state");
   useInboxStore.setState(useInboxStore.getInitialState());
   const { useDeskTabs } = await import("../src/features/inbox/desk-tabs");
   useDeskTabs.setState(useDeskTabs.getInitialState());
-  foldsOpen.set({ doing: true, "review/earlier": true });
+  foldsOpen.set({ doing: true });
   useDraftStore.setState({ entries: {}, unavailable: false });
   useWriteIntentStore.setState({ entries: {}, unavailable: false });
   const { reloadedWrites, reloadedWaiting } = await import('../src/data/write-intent');

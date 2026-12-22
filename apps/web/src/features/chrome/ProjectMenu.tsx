@@ -221,28 +221,51 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
   const row = (value: string | null, title: string, tile: ReactNode, count: ProjectCounts, waiting: number, shortcut: number, depth = 0) => {
     const current = !multi || project === value;
     const settings = value !== null && current;
-    return <div key={value ?? "all"} role="none" className="relative">
-      <button type="button" role="menuitemradio" aria-checked={current} data-project-item={value ?? "all"} onClick={() => choose(multi ? value : null)}
-        className={cn(menuRow(false), MENU_ACTION_SPACE, current && "bg-(--inbox-selected) font-semibold hover:bg-(--inbox-selected)")}>
-        <span className="flex size-5 flex-none items-center justify-center" style={depth ? { marginInlineStart: `${Math.min(depth, 3)}em` } : undefined}>{tile}</span>
-        <span className="flex min-w-0 flex-1 items-baseline gap-1.5" title={value === null ? title : `${title} (${value})`}>
-          <span dir="auto" className="min-w-0 truncate">{title}</span>
-          {value !== null && sameName(value, title) && <span data-project-id className="flex-none text-xs font-normal text-soft">{" "}{value}</span>}
-        </span>
-        <span className="flex flex-none items-center gap-2 text-sm font-normal tabular-nums">
-          {count.running > 0 && <span data-count="running" title={`${tt("home.running")} ${count.running}`} className="flex items-center gap-1 text-working">
-            <i aria-hidden="true" className="size-2 rounded-xs bg-working" /><span className="cap-box">{count.running}</span></span>}
-          {waiting > 0 && <span data-count="unread" title={tt("home.unreadCount", { count: waiting })} className="flex items-center gap-1 text-changed">
-            <i aria-hidden="true" className="size-1.5 rounded-full bg-(--inbox-unread-badge)" /><span className="cap-box">{waiting}</span></span>}
-        </span>
-        {/* The key's place; on the row in view the settings button stands over it, a phone's too. */}
-        {multi && <kbd className={cn("w-9 flex-none text-right font-sans text-xs font-normal text-soft", !settings && "narrow:hidden")}>{!settings && shortcut <= 9 ? `${key}${shortcut}` : ""}</kbd>}
+    const parts = [
+      value === null ? title : sameName(value, title) ? `${title} ${value}` : title,
+      ...(count.turn > 0 ? [`${tt("home.turn")} ${count.turn}`] : []),
+      ...(count.running > 0 ? [`${tt("home.running")} ${count.running}`] : []),
+      ...(waiting > 0 ? [tt("home.unreadCount", { count: waiting })] : []),
+    ];
+    const rowLabel = parts.join(", ");
+    const hasSlot = multi || settings;
+    const trailingSlot = "flex w-9 flex-none items-center justify-end narrow:w-10";
+    const rowBody = <>
+      <span className="flex size-5 flex-none items-center justify-center" style={depth ? { marginInlineStart: `${Math.min(depth, 3)}em` } : undefined}>{tile}</span>
+      <span className="flex min-w-0 flex-1 items-baseline gap-1.5" title={value === null ? title : `${title} (${value})`}>
+        <span dir="auto" className="min-w-0 truncate">{title}</span>
+        {value !== null && sameName(value, title) && <span data-project-id className="flex-none text-xs font-normal text-soft">{" "}{value}</span>}
+      </span>
+      <span className="flex flex-none items-center gap-2 text-sm font-normal tabular-nums">
+        <CountMarks counts={count} className="gap-2" />
+        {waiting > 0 && <span data-count="unread" title={tt("home.unreadCount", { count: waiting })} className="flex items-center gap-1 text-changed">
+          <i aria-hidden="true" className="size-1.5 rounded-full bg-(--inbox-unread-badge)" /><span className="cap-box">{waiting}</span></span>}
+      </span>
+    </>;
+    const itemBtn = (trailing?: ReactNode) => (
+      <button type="button" role="menuitemradio" aria-checked={current} aria-label={rowLabel} data-project-item={value ?? "all"} onClick={() => choose(multi ? value : null)}
+        className={cn(menuRow(false), "min-w-0 flex-1 gap-0 bg-transparent px-0 hover:bg-transparent", current && "font-semibold")}>
+        <span className={cn("flex min-w-0 flex-1 items-center", MENU_ACTION_SPACE, hasSlot && "pe-1")}>{rowBody}</span>
+        {trailing}
       </button>
-      {settings && <button type="button" role="menuitem" data-project-settings="" aria-label={t("projects.settings", { name: title })} title={t("projects.settings", { name: title })}
-        {...preloadOnIntent(projectDialogSurface)} onClick={() => dialog(value)}
-        className="absolute inset-y-0 end-1 my-auto flex size-7 items-center justify-center rounded-sm text-muted hover:bg-hover hover:text-ink narrow:size-10">
-        <Icon name="settings" className="size-3.5" />
-      </button>}
+    );
+    return <div key={value ?? "all"} role="none"
+      className={cn("flex items-center rounded-sm", hasSlot && "pe-1 narrow:pe-0", current ? "bg-(--inbox-selected)" : "hover:bg-hover")}>
+      {settings ? <>
+        {itemBtn()}
+        {/* Fixed trailing slot in normal flow shared by every row so counts never shift when selection changes. */}
+        <span className={trailingSlot}>
+          <button type="button" role="menuitem" data-project-settings="" aria-label={t("projects.settings", { name: title })} title={t("projects.settings", { name: title })}
+            {...preloadOnIntent(projectDialogSurface)} onClick={() => dialog(value)}
+            className="flex size-7 items-center justify-center rounded-sm text-muted hover:bg-hover hover:text-ink narrow:size-10">
+            <Icon name="settings" className="size-3.5" />
+          </button>
+        </span>
+      </> : itemBtn(multi && (
+        <span className={trailingSlot}>
+          {shortcut <= 9 && <kbd className="pe-1.5 font-sans text-xs font-normal text-soft narrow:hidden">{`${key}${shortcut}`}</kbd>}
+        </span>
+      ))}
     </div>;
   };
   // Only the projects scroll: Create project stays in sight under them, however many there are.

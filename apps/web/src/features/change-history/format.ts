@@ -1,3 +1,4 @@
+import { exclusionText } from "@/domain/model-exclusion";
 import { modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema } from "@alpacawork/contract";
 import type { ChangeHistoryKind, HistoryEntry, HistoryGit, HistoryRestorePlan, HistoryValue, ModelRuleKey } from "@alpacawork/contract";
 import type { TFunction } from "i18next";
@@ -194,7 +195,7 @@ function modelSettingsValue(
       item === "stop" ? t("panels:models.fixed") : `${index + 1}. ${agentText(item.agent, item.values)}`,
     ));
     add(t("panels:models.prefer"), order.data.preferTo);
-    add(t("panels:models.exclude"), order.data.exclude.map((entry) => JSON.stringify(entry)));
+    add(t("panels:models.exclude"), order.data.exclude.map(exclusionText));
   } else {
     const row = modelRuleRowSchema.safeParse(value);
     if (!row.success) return raw;

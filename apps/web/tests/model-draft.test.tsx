@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { clearedModelOrder, emptyModelOrder, modelOrderKey, modelRuleId, type ModelRuleView } from '@alpacawork/contract';
 import { readServerAgents } from '../src/features/panels/server-agent-draft';
-import { draftOf, identifyNewWork, modelOrderPreview, modelTable, nextDraftWork, renumberNewWork, serialize, type Draft, type RowDraft } from '../src/features/panels/model-draft';
+import { draftOf, identifyNewWork, modelOrderPreview, modelTable, nextDraftWork, orderChanges, renumberNewWork, serialize, type Draft, type RowDraft } from '../src/features/panels/model-draft';
 import { resetModelDrafts, restorationDrafts, stageDrafts, stageModelRemoval, undoStage, type Drafts } from '../src/features/panels/model-settings-stage';
 
 const agentsText = `agents:
@@ -33,10 +33,86 @@ test('the continuation uses the parent and default orders, and ends at a fixed p
     [modelRuleId(child), draftOf(child)],
   ]);
   const table = modelTable([], edits, [null], []);
-  expect(table.continuation(child, table.resolve(child))).toEqual([parent, modelOrderKey(null)]);
+  expect(table.continuation(child, table.resolve(child)!).map(order => order.key)).toEqual([parent, modelOrderKey(null)]);
   edits.set(modelRuleId(parent), { ...draftOf(parent), fixed: true });
   const fixed = modelTable([], edits, [null], []);
-  expect(fixed.continuation(child, fixed.resolve(child))).toEqual([parent]);
+  expect(fixed.continuation(child, fixed.resolve(child)!).map(order => order.key)).toEqual([parent]);
+});
+
+test('the AIs that take over leave out those already tried and those the order excludes', () => {
+  const agents = readServerAgents(agentsText);
+  if (!agents.ok) throw new Error('Invalid agent fixture');
+  const work = modelOrderKey(null, 'W1');
+  const root = modelOrderKey(null);
+  const order = (key: typeof work, content: object) => draftOf(key, undefined, {
+    content: { ...emptyModelOrder, ...content }, state: 'normal', expiresAt: null, trial: null });
+  const after = (own: object, common: object) => {
+    const table = modelTable([], new Map<string, Draft>([[modelRuleId(work), order(work, own)], [modelRuleId(root), order(root, common)]]), [null], agents.value.agents);
+    return table.followers(work, table.resolve(work)!).map(({ agent }) => agent);
+  };
+  const claude = { agent: 'claude', values: { model: 'sonnet' } }, codex = { agent: 'codex', values: { model: 'gpt-6.3-astra' } };
+  // Default's own AI, then the enabled agent it does not name.
+  expect(after({ prefix: [codex] }, { prefix: [claude] })).toEqual(['claude']);
+  expect(after({ prefix: [codex], exclude: [{ agent: 'claude' }] }, { prefix: [claude] })).toEqual([]);
+  expect(after({ prefix: [claude] }, { prefix: [claude] })).toEqual(['codex']);
+  expect(after({ prefix: [claude] }, { prefix: [claude, 'stop'] })).toEqual([]);
+});
+
+test('a version says what it changed against the one before', () => {
+  const key = modelOrderKey(null);
+  const order = (...prefix: unknown[]) => draftOf(key, undefined, {
+    content: { ...emptyModelOrder, prefix } as never, state: 'normal', expiresAt: null, trial: null });
+  const [a, b, c] = ['claude', 'codex', 'pi'].map(agent => ({ agent }));
+  const said = (before: ReturnType<typeof order> | undefined, after: ReturnType<typeof order>) => {
+    const { added, removed, ...rest } = orderChanges(before, after, []);
+    return { ...rest, added: added.map(row => row.agent), removed: removed.map(row => row.agent) };
+  };
+  const same = { first: false, added: [], removed: [], changed: [], reordered: false, fixed: false, ended: undefined, excluded: [], allowed: [], preferred: [], yielded: [] };
+  expect(said(undefined, order(a, b))).toEqual({ ...same, first: true });
+  expect(said(order(a, b), order(b, a, 'stop'))).toEqual({ ...same, reordered: true, fixed: true });
+  // Adding or removing alone does not count as a new order of those that stay.
+  expect(said(order(a, b), order(c, b))).toEqual({ ...same, added: ['pi'], removed: ['claude'] });
+  // The same model at another effort is one change, wherever it stands.
+  const at = (effort: string) => ({ agent: 'claude', values: { model: 'opus', effort } });
+  const { changed, ...others } = orderChanges(order(at('high'), b), order(at('medium'), b), []);
+  expect(changed.map(({ from, to }) => [from.values.effort, to.values.effort])).toEqual([['high', 'medium']]);
+  expect(others).toMatchObject({ added: [], removed: [], reordered: false });
+  // An exclusion is named, whether it came or went.
+  const barring = (...exclude: object[]) => ({ ...order(a), order: { ...emptyModelOrder, exclude } });
+  expect(orderChanges(barring({ agent: 'pi' }), barring({ agent: 'codex' }), [])).toMatchObject({ excluded: [{ agent: 'codex' }], allowed: [{ agent: 'pi' }] });
+  // What a name does not say is told by the setting: here fast alone.
+  const fast = (fast: string | null) => ({ agent: 'codex', values: { model: 'gpt-6.2-sol', effort: 'medium', fast } });
+  expect(orderChanges(order(fast(null)), order(fast('on')), []).changed.map(each => each.settings)).toEqual([[{ key: 'fast', from: null, to: 'on' }]]);
+  expect(orderChanges({ ...order(a), state: 'temporary' }, order(a), [])).toMatchObject({ ended: 'temporary' });
+  // The same AI may stand twice: one more, one fewer or one edited is not a new order, and trading places is only that.
+  const [high, medium] = [at('high'), at('medium')];
+  const told = (before: unknown[], after: unknown[]) => {
+    const { added, removed, changed, reordered } = orderChanges(order(...before), order(...after), []);
+    return [added.length, removed.length, changed.map(({ from, to }) => `${from.values.effort}>${to.values.effort}`).join(), reordered];
+  };
+  expect(told([high, b], [high, b, high])).toEqual([1, 0, '', false]);
+  expect(told([high, b, high], [b, high])).toEqual([0, 1, '', false]);
+  expect(told([high, b, medium], [high, b, high])).toEqual([0, 0, 'medium>high', false]);
+  expect(told([high, high], [medium, high])).toEqual([0, 0, 'high>medium', false]);
+  expect(told([high, b, medium], [medium, b, high])).toEqual([0, 0, '', true]);
+  expect(told([high, b], [b, medium])).toEqual([0, 0, 'high>medium', true]);
+
+});
+
+test('an AI an unsaved order excludes is not the one it starts from', () => {
+  const agents = readServerAgents(agentsText);
+  if (!agents.ok) throw new Error('Invalid agent fixture');
+  const work = modelOrderKey(null, 'W1');
+  const first = (own: object, common: object) => {
+    const [mine, root] = [[work, own], [modelOrderKey(null), common]].map(([key, content]) => draftOf(key as typeof work, undefined, {
+      content: { ...emptyModelOrder, ...content }, state: 'normal', expiresAt: null, trial: null }));
+    const table = modelTable([], new Map<string, Draft>([[modelRuleId(work), mine!], [modelRuleId(root!.key), root!]]), [null], agents.value.agents);
+    return modelOrderPreview(table, work, new Map(), agents.value.agents)?.agent;
+  };
+  const [claude, codex] = ['claude', 'codex'].map(agent => ({ agent }));
+  expect(first({ prefix: [claude, codex], exclude: [claude] }, { prefix: [claude] })).toBe('codex');
+  // It stays out of the default order that takes over as well.
+  expect(first({ prefix: [claude], exclude: [claude] }, { prefix: [claude, codex] })).toBe('codex');
 });
 
 function saved(key: ModelRuleView['key'], content: NonNullable<ModelRuleView['active']>['content']): ModelRuleView {

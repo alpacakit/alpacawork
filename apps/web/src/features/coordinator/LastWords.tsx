@@ -33,7 +33,7 @@ export const COORDINATOR_PILL_FRAME = "flex h-9 max-w-full items-center gap-2 ro
  * it failed or was stopped), unread until its end has been on screen (`read`: read-boundary).
  * Said by the one way into the folded conversation over the input (LastWordsPill).
  */
-/** `saying`: what it says while running: the work, how the message goes, or that what it answers is asked for. */
+/** `saying`: what it says while running: the work, how the message goes, or the word on the row of the task it answers. */
 type LastWords = { running: true; said: null; unread: false; saying: string; waiting?: never }
   | { running: false; said: string | null; unread: boolean; waiting?: boolean; saying?: never };
 type Speaking = { turn: SentTurn; line: DeliveryLine };

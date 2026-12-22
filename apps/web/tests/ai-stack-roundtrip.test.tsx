@@ -56,7 +56,7 @@ test('both AI stacks are sent back as they were read, values a model leaves unus
   expect(again.coordinatorAiStack).toEqual(read.coordinatorAiStack);
   // Only the rows below move: the first is sent as it came.
   const draft = serverDraft(again);
-  const moved = { ...draft, coordinatorAiStack: moveRow(draft.coordinatorAiStack, 1, 1) };
+  const moved = { ...draft, coordinatorAiStack: moveRow(draft.coordinatorAiStack, 1, 2) };
   expect((sent(moved).coordinatorAiStack as unknown[])[0]).toEqual(again.coordinatorAiStack![0]);
 });
 
