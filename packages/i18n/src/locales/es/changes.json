@@ -44,7 +44,7 @@
     "path": "Carpeta",
     "scope": "Alcance",
     "enabled": "Activado",
-    "trigger": "Activador",
+    "trigger": "Disparador",
     "condition": "Condición",
     "run": "Acción",
     "limits": "Límites",
