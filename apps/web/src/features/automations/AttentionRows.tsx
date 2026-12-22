@@ -58,7 +58,10 @@ export function AutomationAttentionRows({ stacked = false }: { stacked?: boolean
           <button type="button" aria-current={current ? "true" : undefined} aria-describedby={metaId}
             {...preloadOnIntent(automationWindowSurface)} onClick={() => openAutomation(automation.id)}
             className={cn("flex w-full min-w-0 text-start", HOME_COVER)}>
-            <span data-inbox-row-title dir="auto" className="min-w-0 flex-1 truncate">{automation.name}</span>
+            {/* Full ink on the name itself: the task rows' second ink means "read", which this row never is. */}
+            <span data-inbox-row-title className="min-w-0 flex-1">
+              <span dir="auto" className="block truncate text-ink">{automation.name}</span>
+            </span>
           </button>
           <div id={metaId} data-inbox-row-meta className="flex min-w-0 items-baseline gap-x-(--inbox-sp-3) text-xs">
             {status}<TaskId id={automation.id} className="flex-none tabular-nums" />{builtin}{mark}
