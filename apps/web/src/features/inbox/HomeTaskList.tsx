@@ -49,7 +49,7 @@ import { useWidthBucket } from "@/lib/element-width";
 import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { type TaskList, useViewStore } from "@/state/view-store";
-import { ArrivalGlow, ArrivalStatus, type Joined, useListArrival } from "./ChatArrival";
+import { HeadingArrival, useListArrival } from "./ChatArrival";
 
 /** Layout tier derived from the list's own width: telemetry density and touch spacing. */
 export type ListWidthTier = "stacked" | "compact" | "wide";
@@ -224,50 +224,52 @@ function DoingSection({
 }) {
   const { t: tt } = useTranslation("tree");
   const { card, arrival } = useListArrival({ doing: rows, todo }, tasks, open);
-  if (rows.length === 0) return null;
+  // The last row leaving takes the card with it: closing, the card still holds that row.
+  const held = useRef(rows);
+  if (rows.length) held.current = rows;
+  const shown = held.current;
   return (
-    <section data-inbox-section="doing">
-      <div ref={card} data-inbox-doing-card data-fold-surface="" data-open={open || undefined}>
-        <div
-          data-section="doing"
-          data-inbox-doing-head
-          className={cn("flex items-center", open && "gap-(--inbox-sp-1)")}
-        >
-          <DisclosureButton
-            data-inbox-doing-toggle
-            name={sectionName(tt, "doing")}
-            count={rows.length}
-            open={open}
-            onToggle={onToggle}
-            quiet
-            truncate
-            className="min-w-0 flex-1 gap-(--inbox-sp-3)"
+    <DisclosureBody open={rows.length > 0} release>
+      <section data-inbox-section="doing">
+        <div ref={card} data-inbox-doing-card data-fold-surface="" data-open={open || undefined}>
+          <div
+            data-section="doing"
+            data-inbox-doing-head
+            className={cn("flex items-center", open && "gap-(--inbox-sp-1)")}
           >
-            {!open && arrival && <>
-              <ArrivalStatus key={arrival.task.id} arrival={arrival} heading />
-              <ArrivalGlow arrival={arrival} />
-            </>}
-            {workingTops.length > 0 && (
-              <span className="ms-auto flex min-w-0 flex-none items-baseline gap-(--inbox-sp-3)">
-                <HeadingAgents tops={workingTops} />
-                {!open && <HeadingTokenSpeed tops={workingTops} compact={compactSpeed} folded />}
+            <DisclosureButton
+              data-inbox-doing-toggle
+              name={sectionName(tt, "doing")}
+              count={shown.length}
+              open={open}
+              onToggle={onToggle}
+              quiet
+              truncate
+              className="min-w-0 flex-1 gap-(--inbox-sp-3)"
+            >
+              {!open && arrival && <HeadingArrival key={arrival.task.id} arrival={arrival} />}
+              {workingTops.length > 0 && (
+                <span className="ms-auto flex min-w-0 flex-none items-baseline gap-(--inbox-sp-3)">
+                  <HeadingAgents tops={workingTops} />
+                  {!open && <HeadingTokenSpeed tops={workingTops} compact={compactSpeed} folded />}
+                </span>
+              )}
+            </DisclosureButton>
+            {/* Expanded speed includes the interactive SpeedHelp button, so it sits beside rather than inside DisclosureButton. */}
+            {open && workingTops.length > 0 && (
+              <span data-inbox-doing-speed className="flex flex-none items-baseline">
+                <HeadingTokenSpeed tops={workingTops} compact={compactSpeed} />
               </span>
             )}
-          </DisclosureButton>
-          {/* Expanded speed includes the interactive SpeedHelp button, so it sits beside rather than inside DisclosureButton. */}
-          {open && workingTops.length > 0 && (
-            <span data-inbox-doing-speed className="flex flex-none items-baseline">
-              <HeadingTokenSpeed tops={workingTops} compact={compactSpeed} />
-            </span>
-          )}
-        </div>
-        <DisclosureBody open={open} release>
-          <div data-inbox-doing-body>
-            <AnimatedRows rows={rows} arrival={open ? arrival : null} section="doing" dated={false} compactSpeed={compactSpeed} />
           </div>
-        </DisclosureBody>
-      </div>
-    </section>
+          <DisclosureBody open={open} swap={`${shown.length}`} release>
+            <div data-inbox-doing-body>
+              <AnimatedRows rows={shown} started={arrival?.phase === "running" ? arrival.task.id : undefined} section="doing" dated={false} compactSpeed={compactSpeed} />
+            </div>
+          </DisclosureBody>
+        </div>
+      </section>
+    </DisclosureBody>
   );
 }
 
@@ -401,9 +403,10 @@ function AnimatedRows({
   section,
   dated,
   compactSpeed,
-  arrival,
+  started,
 }: {
-  arrival?: Joined | null;
+  /** The task whose agent has just started for the first time. */
+  started?: string;
   rows: readonly Listed[];
   section: TaskSection;
   dated: boolean;
@@ -416,7 +419,7 @@ function AnimatedRows({
       {rows.map(({ task, row }) => (
         <InboxTaskRow
           key={task.id}
-          arrival={arrival?.task.id === task.id ? arrival : undefined}
+          started={started === task.id}
           task={task}
           row={row}
           dated={!row && dated}
@@ -481,9 +484,9 @@ const InboxTaskRow = memo(function InboxTaskRow({
   dated,
   section,
   compactSpeed,
-  arrival,
+  started,
 }: {
-  arrival?: Joined | null;
+  started: boolean;
   task: Task;
   row: HomeRow | null;
   dated: boolean;
@@ -509,9 +512,9 @@ const InboxTaskRow = memo(function InboxTaskRow({
       {...rowProps}
       data-motion-key={task.id}
       data-picked={selected || undefined}
+      data-just-started={started || undefined}
       className="relative flex items-stretch"
     >
-      {arrival && <ArrivalGlow arrival={arrival} />}
       <div
         data-row-label
         onClick={(event) => {
@@ -540,7 +543,7 @@ const InboxTaskRow = memo(function InboxTaskRow({
           </button>
           <span id={timeId} data-inbox-row-time className="relative z-1 flex flex-none items-baseline gap-(--inbox-sp-1) text-xs tabular-nums">
             <SentArc task={task} />
-            {arrival ? <ArrivalStatus arrival={arrival} /> : <StatusTime task={task} />}
+            <StatusTime task={task} />
           </span>
         </div>
 
@@ -584,7 +587,7 @@ const InboxTaskRow = memo(function InboxTaskRow({
               )}
             >
               <ReportTime task={task} />
-              {!arrival && <RunningRuns task={task} className="justify-end" />}
+              <RunningRuns task={task} className="justify-end" />
               <RowTokenSpeed task={task} inline={compactSpeed} />
             </span>
           )}

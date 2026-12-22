@@ -6,7 +6,7 @@ import { pickVisibleCandidates } from "./visible-rows";
  * The motion rules for what script moves: the same steps and curves styles.css names, read from it, so a Web
  * Animation and a class are timed alike and reduced motion changes both in one place.
  */
-type Step = "fast" | "base" | "slow" | "unfold" | "tint" | "read" | "stamp" | "fling" | "beat" | "arrival-flight" | "arrival-wait" | "arrival-start";
+type Step = "fast" | "base" | "slow" | "unfold" | "tint" | "read" | "stamp" | "fling" | "beat" | "notice";
 type Curve = "out" | "in" | "in-out" | "pop" | "stamp" | "fling" | "move" | "unfold";
 
 /**
@@ -1165,10 +1165,7 @@ export function carry(from: HTMLElement | null, mark: Element | null) {
   if (reducedMotion()) { mark.animate([{ opacity: 0 }, { opacity: 1 }], { duration: duration("fast"), easing: easing("out") }); return; }
   const start = from.getBoundingClientRect(), end = mark.getBoundingClientRect();
   if (!start.width || !end.width) return;
-  const { copy, place, remove } = stillCopy(from);
-  Object.assign(copy.style, { position: "fixed", left: `${start.left}px`, top: `${start.top}px`, width: `${start.width}px`, height: `${start.height}px`,
-    margin: "0", zIndex: "var(--layer-popover)", boxShadow: "var(--shadow-float)", willChange: "transform, opacity" });
-  place();
+  const { copy, remove } = lift(from, start);
   // It lands a little larger than the mark, so it is still a picture when it gets there.
   const scale = Math.max(end.width, CARRIED_PX) / start.width;
   const dx = end.left + end.width / 2 - (start.left + start.width / 2), dy = end.top + end.height / 2 - (start.top + start.height / 2);
@@ -1177,6 +1174,36 @@ export function carry(from: HTMLElement | null, mark: Element | null) {
     { duration: total, easing: easing("in-out"), fill: "forwards" });
   void flight.finished.then(remove, remove);
   mark.animate([{ opacity: 0, scale: 0.75 }, { opacity: 1, scale: 1 }], { duration: duration("base"), delay: total * 0.8, easing: easing("pop"), fill: "backwards" });
+}
+/** A still copy of `from` standing over the page where `from` stands, ready to travel. */
+function lift(from: HTMLElement, at: DOMRect) {
+  const { copy, place, remove } = stillCopy(from);
+  Object.assign(copy.style, { position: "fixed", left: `${at.left}px`, top: `${at.top}px`, width: `${at.width}px`, height: `${at.height}px`,
+    margin: "0", zIndex: "var(--layer-popover)", boxShadow: "var(--shadow-float)", willChange: "transform, opacity" });
+  place();
+  return { copy, remove };
+}
+
+/**
+ * "These words are now there": a still copy of `from` lifts off as a small card and moves, at its own size, to where
+ * the same words start in `to`, which comes in under it over the last part of the way. Over --motion-slow ×1.5,
+ * ease-move; only transform and opacity move. `to` may stand in a list item still moving into place: it is met where
+ * that item comes to rest. `landed` follows the landing. Reduced motion: nothing travels, and it has landed at once.
+ */
+export function flyInto(from: HTMLElement, to: HTMLElement, landed: () => void) {
+  if (reducedMotion() || !canAnimate(from) || !canAnimate(to)) return landed();
+  const start = from.getBoundingClientRect(), end = to.getBoundingClientRect();
+  const item = to.closest("[data-motion-key]"), drawn = item && getComputedStyle(item).transform;
+  const settling = drawn && drawn !== "none" ? new DOMMatrix(drawn).m42 : 0;
+  const { copy, remove } = lift(from, start);
+  Object.assign(copy.style, { background: "var(--color-raised)", borderRadius: "2px", boxShadow: "0 0 0 6px var(--color-raised), var(--shadow-float)" });
+  const dx = end.left - start.left, dy = end.top + end.height / 2 - settling - (start.top + start.height / 2);
+  const timing = { duration: duration("slow") * 1.5, easing: easing("move") };
+  const path = copy.animate([{ transform: "none" }, { transform: `translate(${dx}px, ${dy}px)` }], { ...timing, fill: "forwards" });
+  // The curve settles long: by half the time the copy is all but there, so the words change hands over the rest.
+  copy.animate([{ opacity: 1 }, { opacity: 1, offset: 0.6 }, { opacity: 0 }], { duration: timing.duration, fill: "forwards" });
+  to.animate([{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], { duration: timing.duration });
+  void path.finished.then(landed, () => {}).finally(remove);
 }
 /** The width a carried picture lands at, when the mark it lands on is smaller. */
 const CARRIED_PX = 28;

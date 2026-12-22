@@ -5,6 +5,7 @@ import { i18n,startI18n } from "@alpacawork/i18n";
 import { resolveAgentSetting } from "@alpacawork/contract/agent-settings";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
+import { withHandoff } from "../src/domain/handoff";
 import { LastWordsPill, ThreadArrival } from "../src/features/coordinator/LastWords";
 import { ShownConversationProvider } from "../src/features/coordinator/shown";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
@@ -62,12 +63,14 @@ test("a row's summary is the server's: its children finished of all", () => {
 test("the folded heading announces only a new screen coordinator task and follows it into work", () => {
   vi.useFakeTimers();
   const style = document.documentElement.style;
-  style.setProperty("--motion-arrival-wait", "5000ms");
-  style.setProperty("--motion-arrival-start", "3000ms");
+  style.setProperty("--motion-notice", "5000ms");
   style.setProperty("--motion-base", "200ms");
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return new DOMRect(0, this.matches("[data-coordinator-pill] *") ? 500 : 100, 300, 20);
+  });
   onTestFinished(() => {
     vi.useRealTimers();
-    for (const key of ["arrival-wait", "arrival-start", "base"]) style.removeProperty(`--motion-${key}`);
+    for (const key of ["notice", "base"]) style.removeProperty(`--motion-${key}`);
   });
   const at = new Date().toISOString();
   const chat = logEntry({ at, actor: { kind: "main", provider: "screen", conversationId: "chat", message: "request" } });
@@ -95,14 +98,14 @@ test("the folded heading announces only a new screen coordinator task and follow
   expect(pill().textContent).toContain(i18n.t("tree:home.created", { title }));
   expect(pill().textContent).toContain("T3");
   expect(heading(container, "doing")).toContain(i18n.t("tree:status.queued"));
-  act(() => vi.advanceTimersByTime(5100));
-  rerender(list(true));
-  act(() => vi.advanceTimersByTime(2500));
-  expect(heading(container, "doing")).toContain(title);
-  expect(pill().textContent).toContain(i18n.t("tree:home.started"));
-  act(() => vi.advanceTimersByTime(700));
+  act(() => vi.advanceTimersByTime(5300));
   expect(heading(container, "doing")).not.toContain(title);
-  expect(pill().textContent).not.toContain(i18n.t("tree:home.started"));
+  rerender(list(true));
+  expect(heading(container, "doing")).toContain(title);
+  expect(pill().textContent).toContain(i18n.t("tree:home.started", { title }));
+  act(() => vi.advanceTimersByTime(5300));
+  expect(heading(container, "doing")).not.toContain(title);
+  expect(pill().textContent).not.toContain(title);
 });
 
 test("a new chat task reports the same queue or warning in the heading and its row", () => {
@@ -127,57 +130,43 @@ test("a new chat task reports the same queue or warning in the heading and its r
   }
 });
 
-test.each([false, true])("the conversation delivers once when the row becomes readable (reduced motion: %s)", async reduced => {
-  const media = window.matchMedia;
-  vi.spyOn(window, "matchMedia").mockImplementation(query => query.includes("prefers-reduced-motion")
-    ? { ...media(query), matches: reduced } : media(query));
+test("a title is delivered once its place is no longer covered by the open conversation", () => {
   const chat = logEntry({ at: new Date().toISOString(), actor: { kind: "main", provider: "screen", conversationId: "chat", message: "request" } });
-  const list = (phase?: "waiting" | "running") => {
-    const tasks = [dto({ id: "T1" })];
-    if (phase) tasks.unshift(dto({ id: "T2", title: "New work", log: [chat] }));
-    const data = screenData(tree({ tasks, home: homeFixture(tasks.map(task => ({ taskId: task.id, section: "doing" }))),
-      ...(phase === "running" && { runs: [run("R1", { taskId: "T2", state: "running", endedAt: null })], runningRuns: { T2: 1 } }) }));
+  const list = (...added: string[]) => {
+    const tasks = [...added.map(id => dto({ id, title: "New work", log: [chat] })), dto({ id: "T1" })];
+    const data = screenData(tree({ tasks, home: homeFixture(tasks.map(task => ({ taskId: task.id, section: "doing" }))) }));
     return <TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" />
       <div data-coordinator-panel><ThreadArrival /></div>
     </TestWorkspace>;
   };
   let sheetTop = 80;
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    if (this.matches("[data-arrival-voice]")) return new DOMRect(20, 500, 250, 20);
+    if (this.matches("[data-arrival-voice] *")) return new DOMRect(20, 500, 250, 20);
     if (this.matches("[data-coordinator-panel]")) return new DOMRect(10, sheetTop, 300, 550);
-    if (this.matches('[data-motion-key="T2"]')) return new DOMRect(10, 100, 300, 50);
-    return new DOMRect(0, 0, 320, 600);
+    return new DOMRect(10, 100, 300, 50);
   });
   const { container, rerender } = render(list());
-  const rail = () => document.querySelector<HTMLElement>("[data-arrival-rail]");
-  const voice = () => container.querySelector("[data-coordinator-panel]")!.textContent;
-  rerender(list("waiting"));
-  expect(voice()).toContain("New work");
-  expect(heading(container, "doing")).not.toContain("New work");
-  rerender(list("running"));
-  expect(voice()).toContain(i18n.t("tree:home.started"));
-  expect(rail()).toBeNull();
-  expect(container.querySelector("[data-arrival-glow]")).toBeNull();
-  sheetTop = 110;
-  fireEvent.resize(window);
-  const label = container.querySelector('[data-row="T2"] [data-row-label]')!;
-  expect(getComputedStyle(label).visibility).toBe("visible");
-  expect(label.textContent).toContain("New work");
-  expect(container.querySelector("[data-arrival-glow]")).toBeNull();
-  expect(rail()).toBeNull();
+  fireEvent.click(container.querySelector("[data-inbox-doing-toggle]")!);
+  rerender(list("T2"));
+  const stage = () => container.querySelector<HTMLElement>("[data-heading-arrival]")?.dataset.headingArrival;
+  expect(container.querySelector("[data-coordinator-panel]")!.textContent).toContain("New work");
+  expect(stage()).toBe("pending");
   sheetTop = 140;
   fireEvent.resize(window);
-  if (reduced) {
-    expect(rail()).toBeNull();
-  } else {
-    expect(getComputedStyle(label).visibility).toBe("visible");
-    expect(rail()?.style.top).toBe("125px");
-    expect(rail()?.style.height).toBe("385px");
-    await act(async () => {});
-  }
-  expect(container.querySelector('[data-row="T2"] [data-arrival-glow]')).toBeTruthy();
-  fireEvent.resize(window);
-  expect(rail()).toBeNull();
+  expect(stage()).toBe("shown");
+});
+
+test("a task the coordinator creates stands first in progress while it works, and goes back to the plans if no agent takes it", () => {
+  const chat = logEntry({ at, actor: { kind: "main", provider: "screen", conversationId: "chat", message: "request" } });
+  const tasks = [dto({ id: "T1", state: "doing" }), dto({ id: "T2" }), dto({ id: "T3", log: [chat] })];
+  const data = screenData(tree({ tasks, home: homeFixture([{ taskId: "T1", section: "doing" }, { taskId: "T2", section: "todo" }, { taskId: "T3", section: "todo" }]) }));
+  const home = { rows: data.info.home, counts: data.info.counts.home.root! };
+  const byId = new Map(data.tasks.map(task => [task.id, task]));
+  const handed = withHandoff(home, byId, at);
+  expect(handed.rows.map(row => [row.taskId, row.section])).toEqual([["T3", "doing"], ["T1", "doing"], ["T2", "todo"]]);
+  expect(handed.counts).toMatchObject({ doing: 2, todo: 1 });
+  expect(withHandoff(home, byId, new Date(Date.parse(at) + 1).toISOString())).toBe(home);
+  expect(withHandoff(home, byId, undefined)).toBe(home);
 });
 
 test("the In progress heading counts agents by logo both when open and when folded", () => {

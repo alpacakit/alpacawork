@@ -12,6 +12,7 @@
    Hold    --motion-read 500ms  words that say what was just done, held still after they land so they are read before
            what carries them moves on: the answered card's stamp (500ms, so with the firm press and the fling that
            moves at once the stamp is still seen held). Not motion, so reduced motion keeps it.
+           --motion-notice 5000ms a line that says what has just happened, then gives its place back (state/chat-arrival.ts)
    Stamp    the answered card, one rhythm for every way of answering: the stamp is pressed on over
            --motion-stamp 160ms ease-stamp (a firm press that gives only a little), held still for --motion-read, then
            the card is flung off over --motion-fling 280ms ease-fling: it moves from its first frame and gains only a
@@ -64,6 +65,10 @@
    Carried  a picture copied to the clipboard (the share card): a still copy of it lifts off the picture and shrinks
            into the ✓ drawn where it was taken (the post's box, the Copy button), over slow ×1.5, in-out, fading over
            the last part as the ✓ lands with ease-pop over base. Reduced motion: the ✓ only fades in (lib/motion.ts carry)
+   Handed over  a task the conversation has just created: its title lifts off the conversation's line and moves to where
+           the task now stands among the work in progress, over slow ×1.5, ease-move, and its place is tinted as it lands.
+           Its agent's first start only lands the agent's mark there. Reduced motion: the place is only tinted
+           (lib/motion.ts flyInto)
    Frequent things move least: the clock's tick moves nothing; a row's update only tints it.
    Every question answered: once the stamp is read (its hold) and the card is half gone (fling ÷2), a ring of one
    piece per answer fills piece by piece (each base, all within slow ×2), its tick draws in base, it settles with
@@ -80,11 +85,7 @@
   --motion-stamp: 160ms;
   --motion-fling: 280ms;
   --motion-beat: 3400ms;
-  /* The handoff travels after a reading pause. Each hold starts on landing or on a change of state. */
-  --ease-linear: linear;
-  --motion-arrival-flight: 700ms;
-  --motion-arrival-wait: 5000ms;
-  --motion-arrival-start: 3300ms;
+  --motion-notice: 5000ms;
   /* The stamp's curves live here, not in @theme: only script reads them (departure.ts), and Tailwind leaves
      out a theme curve no class names. */
   --ease-stamp: cubic-bezier(0.3, 1.35, 0.5, 1);

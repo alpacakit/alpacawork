@@ -85,10 +85,10 @@ function useLastWords(): LastWords {
   return lastWords(shown, now, read, working, t);
 }
 /** Keep both sides of the translated title intact, including verbs that follow the title. */
-function CreationLine({ title, id }: { title: string; id: string }) {
+function TitledLine({ line, title, id }: { line: "created" | "started"; title: string; id: string }) {
   const { t } = useTranslation("tree");
   const slot = "￼";
-  const [before, after] = t("home.created", { title: slot }).split(slot);
+  const [before, after] = t(`home.${line}`, { title: slot }).split(slot);
   return <>
     <span className="shrink-0 whitespace-pre">{before}</span>
     <bdi className="min-w-0 truncate">{title}</bdi>
@@ -147,11 +147,10 @@ function ArrivalVoice({ arrival, task }: {
   arrival: NonNullable<ReturnType<typeof useChatArrival>>;
   task: { title: string; id: string };
 }) {
-  const { t } = useTranslation("tree");
   return <span role="status" data-arrival-voice data-arrival-leaving={arrival.stage === "leaving" || undefined}
     className="flex min-w-0 items-center whitespace-nowrap">
     <Icon name="chat" className="me-2 size-4 flex-none text-muted" />
-    {arrival.phase === "running" ? t("home.started") : <CreationLine title={task.title} id={task.id} />}
+    <TitledLine line={arrival.phase === "running" ? "started" : "created"} title={task.title} id={task.id} />
   </span>;
 }
 

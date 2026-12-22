@@ -58,7 +58,7 @@
     "finished": "Concluídas",
     "held": "Adiadas",
     "running": "Em andamento",
-    "started": "O agente começou a trabalhar",
+    "started": "O trabalho em “{{title}}” começou",
     "todo": "Não iniciadas",
     "turn": "Aguardando revisão",
     "turnNone": "Nenhuma tarefa aguardando revisão",
