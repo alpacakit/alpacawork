@@ -141,7 +141,7 @@ export function TelemetrySection() {
   const hint = current?.state === 'blocked' && current.blockedBy ? t(`telemetry.blocked.${current.blockedBy}`)
     : current?.state === 'not_asked' ? t('telemetry.hintAsk') : current?.state === 'needs_reask' ? t('telemetry.hintReask') : t('telemetry.hintOn');
   return <div data-telemetry-settings>
-    {status.isError ? <div className="border-t border-line py-2"><ReadFailure what={t('telemetry.readFailed')} error={status.error} retry={() => void status.refetch()} /></div>
+    {status.isError ? <div className="py-2"><ReadFailure what={t('telemetry.readFailed')} error={status.error} retry={() => void status.refetch()} /></div>
       : <SettingRow id="telemetry-switch" label={t('telemetry.label')} hint={status.isPending ? t('settings.personal.loading') : hint}>
         <Switch id="telemetry-switch" aria-label={t('telemetry.label')} checked={current?.state === 'on'}
           disabled={!current || current.state === 'blocked' || busy} onCheckedChange={on => void choose(on ? 'on' : 'off', error => choiceFailure(error, t('telemetry.saveRetry')))} />

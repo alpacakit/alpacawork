@@ -405,7 +405,7 @@
     "denied": "Notifications are blocked for this site. Allow them in the browser settings, then try again.",
     "devices": "Registered devices",
     "hint": "Notifies you of the changes chosen under “{{events}}”, even when the screen is closed.",
-    "noDevices": "No device is registered.",
+    "none": "None",
     "remove": "Remove",
     "subscribe": "Receive on this device",
     "subscribed": "This device gets notifications even when the screen is closed. Tap a task notification to open its details.",
@@ -543,6 +543,12 @@
     },
     "discard": "Discard changes",
     "down": "Down",
+    "general": {
+      "display": "Display",
+      "guide": "Guides",
+      "data": "Automation and data",
+      "server": "This server"
+    },
     "global": {
       "readError": "Could not load project settings."
     },
@@ -669,7 +675,8 @@
       "rootsSaved": "The AI order was saved, but agent and limit settings could not be saved.",
       "configFailed": "Agent and limit settings could not be saved.",
       "rootsFailed": "The AI order could not be saved.",
-      "bothFailed": "Neither agent and limit settings nor the AI order could be saved."
+      "bothFailed": "Neither agent and limit settings nor the AI order could be saved.",
+      "version": "Version"
     },
     "skills": {
       "bulk": {
@@ -940,7 +947,6 @@
       "app": "alpacawork (the app)",
       "appSkill": "The skill for using alpacawork",
       "handEdits": "If you edited any of these skills manually, the new version replaces your edits.",
-      "skill": "Skill",
       "targets": "Update targets",
       "targetsNote": "alpacawork and the skills that come with it move to the new version together. No skill needs updating on its own."
     },

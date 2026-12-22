@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { SETTING_HEADING } from '@/components/settings/SettingSection';
 import { Button } from '@/components/ui/button';
 import { FieldHint } from '@/components/ui/field';
 import { useWorkspaceInfo, useWriteDisabled } from '@/data/queries';
@@ -10,6 +11,7 @@ import { checkDirectIntent, sendDirectIntent } from '@/data/direct-write';
 import { useWriteIntent, useCheckShownHere } from '@/data/write-intent';
 import { ArchiveProjectDialog } from './ArchiveProjectDialog';
 import { archiveRefusal, projectArchiveIntentKey } from './archive-operations';
+import { cn } from '@/lib/utils';
 
 type ArchivedProjectRef = { id: string; title: string; hash: string };
 type ProjectArchiveSectionProps = {
@@ -35,7 +37,7 @@ export function ProjectArchiveSection({ project, dirty, saving, onArchived }: Pr
   });
   const blocked = dirty || saving || disabled || archive.isPending || intent.status === 'pending' || intent.unavailable || intent.blocked;
   return <section data-project-archive>
-    <h3 className="m-0 text-base font-medium">{t('archive.section.title')}</h3>
+    <h3 className={cn('m-0', SETTING_HEADING)}>{t('archive.section.title')}</h3>
     <FieldHint>{t('archive.section.note')}</FieldHint>
     {dirty && <FieldHint>{t('archive.section.dirty')}</FieldHint>}
     <Button variant="outline" disabled={blocked} onClick={() => { archive.reset(); setOpen(true); }}>{checking ? t('reader:recovery.check') : t('archive.section.action')}</Button>

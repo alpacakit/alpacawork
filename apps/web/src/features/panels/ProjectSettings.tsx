@@ -1,8 +1,8 @@
-import { useSettingsFrame } from "./SettingsFrame";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { FormProvider, useFormContext, useFormState, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
+import { SettingList } from "@/components/settings/SettingList";
 import { SettingRow } from "@/components/settings/SettingRow";
 import { SettingSection } from "@/components/settings/SettingSection";
 import { SettingsActions } from "@/components/settings/SettingsActions";
@@ -43,7 +43,6 @@ export function ProjectSettings({ project, projects, actions, onArchived }: {
 }) {
   const { t } = useTranslation("panels");
   const { t: automationsT } = useTranslation("automations");
-  const { keepIdleActions } = useSettingsFrame();
   const { form, base, task, query, tasksSchema, approvalQuery, pending, busy, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason } = useProjectSave(project, { includeApproval: true });
   const { fields: views, query: catalog } = useFieldCatalog();
   const above = useTaskSchema(project.parentId);
@@ -77,25 +76,28 @@ export function ProjectSettings({ project, projects, actions, onArchived }: {
     <div className="py-1" data-project-settings>
       {/* The fields hold still while a save is under way: what it answers is the base the next save starts from. */}
       <fieldset disabled={saving} data-project-fields className="m-0 min-w-0 border-0 p-0">
-      <ProjectNameRow />
-      <ProjectAliasRow />
-      <ProjectSummaryRow />
-      <SettingRow id="project-color" label={t("project.color")} className="narrow:grid-cols-1 narrow:gap-y-2">
-        <ProjectColorField id="project-color" labelledBy="project-color-label" name={draft.title ?? project.title} value={draft.color}
-          onChange={(color) => form.setValue("color", color, { shouldDirty: true })} />
-      </SettingRow>
-      <SettingRow id="project-parent-shown" label={t("project.parent")}>
-        <span id="project-parent-shown" className="text-muted">{parent ? t("project.named", { title: parent.title, id: parent.id }) : t("forms:moveForm.top")}</span>
-      </SettingRow>
-      <ProjectLocationRow project={project} projects={projects} />
-      <SettingRow id="project-automation-approval" label={approvalLabel} className="narrow:grid-cols-1 narrow:gap-y-2">
-        <div data-project-automation-approval={editApproval} className="min-w-0 max-w-[min(24rem,50vw)] justify-self-end narrow:w-full narrow:max-w-full narrow:justify-self-start">
-          <NativeSelect id="project-automation-approval" variant="field" value={editApproval} className="w-full"
-            onChange={(event) => form.setValue("editApproval", event.target.value as typeof editApproval, { shouldDirty: true })}>
-            {approvalChoices(automationsT, approvalQuery.data?.editApproval.inherited ?? null, projects).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </NativeSelect>
-        </div>
-      </SettingRow>
+      <SettingList>
+        <ProjectNameRow />
+        <ProjectAliasRow />
+        <ProjectSummaryRow />
+        <SettingRow id="project-color" label={t("project.color")} layout="stack">
+          <ProjectColorField id="project-color" labelledBy="project-color-label" name={draft.title ?? project.title} value={draft.color}
+            onChange={(color) => form.setValue("color", color, { shouldDirty: true })} />
+        </SettingRow>
+        <SettingRow id="project-parent-shown" label={t("project.parent")} layout="field">
+          <span id="project-parent-shown" className="block text-muted [overflow-wrap:anywhere] [word-break:auto-phrase] @min-[32rem]/setting-list:text-end">
+            {parent ? t("project.named", { title: parent.title, id: parent.id }) : t("forms:moveForm.top")}</span>
+        </SettingRow>
+        <ProjectLocationRow project={project} projects={projects} />
+        <SettingRow id="project-automation-approval" label={approvalLabel} layout="field">
+          <div data-project-automation-approval={editApproval} className="min-w-0">
+            <NativeSelect id="project-automation-approval" variant="field" value={editApproval} className="w-full"
+              onChange={(event) => form.setValue("editApproval", event.target.value as typeof editApproval, { shouldDirty: true })}>
+              {approvalChoices(automationsT, approvalQuery.data?.editApproval.inherited ?? null, projects).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </NativeSelect>
+          </div>
+        </SettingRow>
+      </SettingList>
       <div className="mt-8" />
       <ProjectPolicySection project={project} projects={projects} />
       <SettingSection id="project-fields" title={t("settings.tabs.fields")} note={t("project.fieldsNote")} spaced>
@@ -109,7 +111,7 @@ export function ProjectSettings({ project, projects, actions, onArchived }: {
       <ProjectArchiveSection project={{ id: project.id, title: task.title, hash: task.hash }} dirty={dirty} saving={saving}
         onArchived={onArchived} />
     </div>
-    {actions && (keepIdleActions || dirty || saving || issues || isSubmitSuccessful) && createPortal(<div data-project-save>
+    {actions && (dirty || saving || issues || isSubmitSuccessful) && createPortal(<div data-project-save>
       {showReason && <ChangeReasonField id="project-reason" className="mb-2" value={reason} onChange={setReason} disabled={saving} />}
       <SettingsActions status={status}
         issues={issues &&
@@ -122,13 +124,16 @@ export function ProjectSettings({ project, projects, actions, onArchived }: {
   </FormProvider>;
 }
 
-/** The project's name, as the settings and the setup's last step show it, in the form of `useProjectSave`. */
+/**
+ * The project's name, as the settings and the setup's last step show it, in the form of `useProjectSave`. `stacked`: the
+ * box under the name, full width, where the place is narrower than Settings.
+ */
 export function ProjectNameRow({ preview, stacked = false }: { preview?: string; stacked?: boolean }) {
   const { t } = useTranslation("panels");
   const { register, formState: { errors } } = useFormContext<ProjectDraft>();
-  return <SettingRow id="project-name" label={t("project.name")} error={errors.title?.message}>
+  return <SettingRow id="project-name" label={t("project.name")} layout={stacked ? "stack" : "field"} error={errors.title?.message}>
     <Input key={preview === undefined ? "draft" : "preview"} id="project-name" dir="auto" autoComplete="off"
-      aria-invalid={!!errors.title} className={stacked ? undefined : "w-64 max-w-[50vw]"} {...(preview === undefined ? register("title") : { value: preview, readOnly: true })} />
+      aria-invalid={!!errors.title} {...(preview === undefined ? register("title") : { value: preview, readOnly: true })} />
   </SettingRow>;
 }
 
@@ -138,7 +143,7 @@ function ProjectAliasRow() {
   const { register, formState: { errors } } = useFormContext<ProjectDraft>();
   return <SettingRow id="project-alias" label={t("project.alias")} hint={t("project.aliasHint", { max: MAX_PROJECT_ALIAS_LENGTH })} error={errors.alias?.message}>
     <Input id="project-alias" dir="auto" autoComplete="off" maxLength={MAX_PROJECT_ALIAS_LENGTH}
-      placeholder={t("project.aliasPlaceholder")} aria-invalid={!!errors.alias} className="w-44 max-w-[50vw] min-w-0" {...register("alias")} />
+      placeholder={t("project.aliasPlaceholder")} aria-invalid={!!errors.alias} className="w-44 max-w-full min-w-0" {...register("alias")} />
   </SettingRow>;
 }
 
@@ -150,14 +155,14 @@ function ProjectSummaryRow() {
   const { t } = useTranslation("panels");
   const { register, formState: { errors } } = useFormContext<ProjectDraft>();
   return <SettingRow id="project-summary" label={t("project.summary")} hint={t("project.summaryHint")} error={errors.summary?.message}
-    className="narrow:grid-cols-1 narrow:gap-y-2">
-    <Textarea id="project-summary" dir="auto" rows={2} aria-invalid={!!errors.summary} className="min-h-0 w-110 max-w-full min-w-0 narrow:min-h-[calc(3lh+--spacing(4)+2px)] narrow:w-full"
+    layout="field">
+    <Textarea id="project-summary" dir="auto" rows={2} aria-invalid={!!errors.summary} className="block min-h-0 w-full min-w-0 narrow:min-h-[calc(3lh+--spacing(4)+2px)]"
       placeholder={t("project.summaryEmpty")} {...register("summary")} />
   </SettingRow>;
 }
 
 /** Where its agents start on this PC; empty, where the nearest project above names, else the workspace. */
-export function ProjectLocationRow({ project, projects, rootHint, preview }: { project: Project; projects: WorkspaceInfo["projects"]; preview?: string;
+export function ProjectLocationRow({ project, projects, rootHint, preview, stacked = false }: { project: Project; projects: WorkspaceInfo["projects"]; preview?: string; stacked?: boolean;
   /** Where it is read before the person has chosen a folder (setup), a hint for the folder it falls back to. */
   rootHint?: (path: string) => string }) {
   const { t } = useTranslation("panels");
@@ -166,9 +171,9 @@ export function ProjectLocationRow({ project, projects, rootHint, preview }: { p
   const cwd = useWatch({ control, name: "cwd" });
   const inherited = inheritedLocation(projects, project);
   // The label stays by the field while the folder list below it is open.
-  return <SettingRow id="project-location" label={t("project.cwd")} className="items-start narrow:grid-cols-1 narrow:gap-y-2"
+  return <SettingRow id="project-location" label={t("project.cwd")} layout={stacked ? "stack" : "field"} className="items-start"
     hint={inherited ? t("project.locationInherits", { path: inherited }) : (rootHint?.(root) ?? t("project.locationRoot", { path: root }))} error={errors.cwd?.message}>
-    <div className="w-110 max-w-full min-w-0 narrow:w-full">
+    <div className="min-w-0">
       <FolderInput id="project-location" value={preview ?? cwd} onChange={(value) => setValue("cwd", value, { shouldDirty: true })} />
     </div>
   </SettingRow>;
@@ -183,7 +188,7 @@ export function ProjectPolicySection({ project, projects, note, unread }: { proj
   const policy = useWatch({ control, name: "policy" }) ?? "";
   return <SettingSection id="project-policy-heading" title={t("project.policy")} note={note ?? t("project.policyNote")} spaced>
     {/* Shown, not behind a hover, so a phone gets it too; the detail is an element so it starts its own line under the title. */}
-    <Message data-policy-vs-agents-md tone="info" size="band" title={t("project.policyVsAgentsMd.title")}
+    <Message data-policy-vs-agents-md tone="info" size="band" className="rounded-lg" title={t("project.policyVsAgentsMd.title")}
       description={<>{t("project.policyVsAgentsMd.detail")}</>} />
     <Textarea key={unread === undefined ? "draft" : "unread"} id="project-policy" dir="auto" aria-labelledby="project-policy-heading"
       aria-describedby={unread === undefined ? "project-policy-count" : undefined}

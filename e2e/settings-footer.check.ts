@@ -67,12 +67,14 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
   await limit.fill('60');
   await save.click();
   await expect(status).toHaveText('Saved');
-  // The save row is still in reach even at the top of General on a phone.
+  // With a change waiting, the save row is still in reach even at the top of General on a phone.
   await page.setViewportSize({ width: 390, height: 800 });
   await page.locator('#server-advanced > summary').click();
   await expect(attachment).toHaveValue('60');
+  await attachment.fill('70');
   await page.locator('[data-slot="dialog-body"]').evaluate(element => element.scrollTo({ top: 0 }));
   await expect(save).toBeInViewport();
+  await discard.click();
   // Left/Right moves focus along the desktop tabs. Enter selects the focused tab.
   await page.setViewportSize({ width: 1280, height: 720 });
   const generalTab = page.getByRole('tab', { name: 'General' });

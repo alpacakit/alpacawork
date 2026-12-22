@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
@@ -7,14 +7,16 @@ import { AiAddedMark, AiAddedNote } from '@/components/ui/ai-added-mark';
 import { BackButton } from '@/components/ui/back-button';
 import { Button } from '@/components/ui/button';
 import { SettingsActions } from '@/components/settings/SettingsActions';
-import { Field, FieldError, FieldHint } from '@/components/ui/field';
+import { Field, FieldError } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
 import { Input } from '@/components/ui/input';
 import { Loadable } from '@/components/ui/loadable';
 import { Message } from '@/components/ui/message';
 import { RegionSkeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
-import { SETTING_ROW } from '@/components/settings/SettingRow';
+import { SettingLinkRow } from '@/components/settings/SettingLinkRow';
+import { SettingList } from '@/components/settings/SettingList';
+import { FLUSH_QUIET } from '@/components/settings/SettingRow';
 import { SettingSection } from '@/components/settings/SettingSection';
 import { ApiError, errorText } from '@/data/client';
 import { useWriteDisabled } from '@/data/queries';
@@ -32,6 +34,8 @@ type Draft = { before: Snippet | null; opened: Words; now: Words };
 /** The snippet being written and the list position to return to. */
 const useDraft = create<{ draft: Draft | null; query: string; left: string | null }>(() => ({ draft: null, query: '', left: null }));
 const write = (draft: Draft | null) => useDraft.setState({ draft });
+/** Whether a snippet's page stands in place of the list. */
+export const useSnippetEditing = () => useDraft(state => state.draft !== null);
 const DELETED = 'snippet-deleted';
 const wordsOf = (snippet: Snippet | null): Words => ({ key: snippet?.key ?? '', text: snippet?.text ?? '', category: snippet?.category ?? '' });
 /** Opens a snippet's page or starts a new one from `words`. */
@@ -66,42 +70,45 @@ function SnippetList({ list }: { list: Snippet[] }) {
   const found = inUseOrder(searchSnippets(list, query)), categories = categoriesOf(list);
   // The new snippets that came into sight here are seen once the list closes, as in the input's list.
   const marks = useSnippetMarks();
+  const groups = [...categories, null].map(category => ({ category, own: found.filter(each => each.category === category) }))
+    .filter(group => group.own.length > 0);
+  const row = (each: Snippet, open = () => openPage(each)) => <SnippetRow key={each.id} snippet={each} open={open} shown={marks.shown} />;
   return <div ref={root}>
-    <FieldHint className="mt-0 mb-4">{t('settings.snippets.lead', { mark: SNIPPET_MARK })}</FieldHint>
-    <div className="field-action-row mb-6 flex flex-wrap items-center gap-2">
-      {list.length > 0 && <div className="relative min-w-0 flex-1 basis-60">
+    <div className="field-action-row mb-6 flex items-center gap-2">
+      {list.length > 0 && <div className="relative min-w-0 flex-1">
         <Icon name="search" aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-soft" />
-        <Input aria-label={t('settings.snippets.search')} placeholder={t('settings.snippets.search')} className="pl-8" value={query} onChange={event => useDraft.setState({ query: event.target.value })} />
+        <Input aria-label={t('settings.snippets.search')} placeholder={t('settings.snippets.search')} className="truncate pl-8" value={query} onChange={event => useDraft.setState({ query: event.target.value })} />
       </div>}
-      <Button type="button" variant="outline" data-add-snippet className="flex-none gap-1.5 narrow:min-h-control-lg" onClick={() => openPage(null)}>
+      <Button type="button" variant="outline" data-add-snippet className="ms-auto flex-none gap-1.5 narrow:min-h-control-lg" onClick={() => openPage(null)}>
         <Icon name="plus" className="size-3.5" />{t('settings.snippets.add')}</Button>
     </div>
-    {list.length === 0 && <Section title={t('settings.snippets.example')} note={t('settings.snippets.exampleNote')}>
-      <Rows list={[example]} open={each => openPage(null, wordsOf(each))} shown={marks.shown} />
-    </Section>}
+    {list.length === 0 && <SettingSection id="snippet-example" title={t('settings.snippets.example')} note={t('settings.snippets.exampleNote')} spaced>
+      <Rows>{row(example, () => openPage(null, wordsOf(example)))}</Rows>
+    </SettingSection>}
     {list.length > 0 && !found.length && <Message tone="empty" icon="search" title={t('settings.snippets.noMatches')} />}
-    {[...categories, null].map(category => {
-      const own = found.filter(each => each.category === category);
-      return own.length > 0 && <Section key={category ?? ''} title={categories.length ? category ?? t('settings.snippets.uncategorized') : null}>
-        <Rows list={own} open={each => openPage(each)} shown={marks.shown} />
-      </Section>;
-    })}
+    {groups.length > 0 && <Rows>
+      {groups.map(({ category, own }) => <Fragment key={category ?? ''}>
+        {/* Without any category there is nothing to head. */}
+        {categories.length > 0 && <li className="col-span-full flex min-h-9 items-end pt-2 pb-1">
+          <h3 className="m-0 min-w-0 text-sm font-semibold text-muted [overflow-wrap:anywhere]">{category ?? t('settings.snippets.uncategorized')}</h3>
+        </li>}
+        {own.map(each => row(each))}
+      </Fragment>)}
+    </Rows>}
   </div>;
 }
-/** One category's rows under its name; without any category there is nothing to head. */
-function Section({ title, note, children }: { title: string | null; note?: string; children: ReactNode }) {
-  const id = useId();
-  return title === null ? children : <SettingSection id={id} title={title} note={note}>{children}</SettingSection>;
+/** The snippets as one list, the keys and texts of its rows in columns. */
+function Rows({ children }: { children: ReactNode }) {
+  return <SettingList as="ul" className={cn("grid gap-x-3", SNIPPET_COLUMNS)}>{children}</SettingList>;
 }
-function Rows({ list, open, shown }: { list: Snippet[]; open: (snippet: Snippet) => void; shown: (id: string) => void }) {
-  return <ul className={cn("m-0 grid list-none gap-x-3 border-b border-line p-0", SNIPPET_COLUMNS)}>{list.map(each => <li key={each.id} className={cn(SETTING_ROW, 'col-span-full grid grid-cols-subgrid py-0 narrow:py-0')}>
-    <button type="button" data-snippet={each.id} onClick={() => open(each)}
-      className="relative -mx-2 col-span-full grid min-h-13 w-[calc(100%+1rem)] cursor-pointer grid-cols-subgrid items-center rounded-sm px-2 text-start text-base text-ink hover:bg-hover focus:bg-hover focus-visible:outline-2 focus-visible:outline-muted narrow:min-h-14">
-      <NewMark snippet={each} className="-left-1" shown={shown} />
-      <SnippetFace snippet={each} />
-      <span className="flex items-center gap-2">{each.auto && <AiAddedMark />}<Icon name="right" aria-hidden className="size-4 flex-none text-soft" /></span>
-    </button>
-  </li>)}</ul>;
+function SnippetRow({ snippet, open, shown }: { snippet: Snippet; open: () => void; shown: (id: string) => void }) {
+  return <li className="col-span-full grid grid-cols-subgrid">
+    <SettingLinkRow data-snippet={snippet.id} onClick={open} end={snippet.auto && <AiAddedMark />}
+      className="relative col-span-full grid grid-cols-subgrid focus:bg-hover">
+      <NewMark snippet={snippet} className="-left-1" shown={shown} />
+      <SnippetFace snippet={snippet} />
+    </SettingLinkRow>
+  </li>;
 }
 
 function SnippetPage({ draft, list, actions }: { draft: Draft; list: Snippet[]; actions: HTMLElement | null }) {
@@ -150,8 +157,10 @@ function SnippetPage({ draft, list, actions }: { draft: Draft; list: Snippet[]; 
     });
   }, error => fail(error, false));
   return <form id={formId} ref={form} data-snippet-form onSubmit={event => { event.preventDefault(); if (!busy && !denied && (dirty || !before)) submit(); }}>
-    <BackButton type="button" data-snippet-back label={tt('dialog.back')} className="-ms-2 mb-2" onClick={() => leave(() => write(null))} />
-    <h2 className={cn('mt-0 text-base font-semibold', before?.auto ? 'mb-1' : 'mb-4')}>{t(before ? 'settings.snippets.edit' : 'settings.snippets.add')}</h2>
+    <div className={cn('flex min-w-0 items-center gap-2', before?.auto ? 'mb-1' : 'mb-4')}>
+      <BackButton type="button" data-snippet-back label={tt('dialog.back')} className="-ms-2" onClick={() => leave(() => write(null))} />
+      <h2 className="m-0 min-w-0 text-base font-semibold">{t(before ? 'settings.snippets.edit' : 'settings.snippets.add')}</h2>
+    </div>
     {before?.auto && <AiAddedNote className="mt-0 mb-4 text-sm text-soft" />}
     <fieldset disabled={busy} className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0 [&>[data-slot=field]]:m-0">
       <Field label={t('settings.snippets.text')} htmlFor="snippet-text" hint={t('settings.snippets.textHint', { open: '{{', close: '}}' })}>
@@ -182,9 +191,7 @@ function SnippetPage({ draft, list, actions }: { draft: Draft; list: Snippet[]; 
         <Button type="submit" form={formId} disabled={busy || denied || !dirty && !!before}>{t('settings.server.save')}</Button>
       </SettingsActions>
     </div>, actions)}
-    {before && <>
-      <hr className="mt-7 mb-5 border-0 border-t border-line" />
-      <Button type="button" variant="outline" data-delete-snippet disabled={busy || denied} onClick={() => erase(before)}>{t('settings.snippets.delete')}</Button>
-    </>}
+    {before && <Button type="button" variant="quiet" data-delete-snippet className={cn(FLUSH_QUIET, "mt-8 text-error hover:text-error")} disabled={busy || denied}
+      onClick={() => erase(before)}>{t('settings.snippets.delete')}</Button>}
   </form>;
 }

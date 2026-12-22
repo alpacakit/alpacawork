@@ -397,7 +397,7 @@
     "denied": "此网站的通知已被阻止。请在浏览器设置中允许通知，然后重试。",
     "devices": "已注册的设备",
     "hint": "即使关闭了界面，也会把在“{{events}}”中选择的变化通知你。",
-    "noDevices": "没有已注册的设备。",
+    "none": "无",
     "remove": "移除",
     "subscribe": "在此设备上接收",
     "subscribed": "此设备在界面关闭时也能收到通知。轻点任务通知即可打开其详情。",
@@ -535,6 +535,12 @@
     },
     "discard": "放弃更改",
     "down": "下移",
+    "general": {
+      "display": "显示",
+      "guide": "使用指南",
+      "data": "自动化与数据",
+      "server": "此服务器"
+    },
     "global": {
       "readError": "无法读取项目设置。"
     },
@@ -661,7 +667,8 @@
       "rootsSaved": "已保存 AI 顺序，但未能保存智能体与上限设置。",
       "configFailed": "未能保存智能体与上限设置。",
       "rootsFailed": "未能保存 AI 顺序。",
-      "bothFailed": "未能保存智能体与上限设置及 AI 顺序。"
+      "bothFailed": "未能保存智能体与上限设置及 AI 顺序。",
+      "version": "版本"
     },
     "skills": {
       "bulk": {
@@ -922,7 +929,6 @@
       "app": "alpacawork 本体",
       "appSkill": "使用 alpacawork 的技能",
       "handEdits": "如果你手动修改过这些技能，新版本会覆盖你的修改。",
-      "skill": "技能",
       "targets": "更新内容",
       "targetsNote": "alpacawork 及其附带技能将一同更新至新版本，无需逐个更新。"
     },
