@@ -1431,7 +1431,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   return <><article data-report-card-open={open ? "" : undefined} data-released={report.released} className="relative border-b border-rule">
     {/* Each interactive band (record head, footer tray rows) owns its own full-bleed hover and inset focus ring.
         data-lit also sits on the header's group/row so the row-on variant (variants.css) highlights its chevron on jumps. */}
-    <ReaderCardFrame data-record data-lit={flash || undefined} data-yours={mine || undefined} data-opens={opens && !open || undefined} className={GROUND[ground]}>
+    <ReaderCardFrame data-record data-lit={flash || undefined} data-yours={mine || undefined} className={GROUND[ground]}>
     <div data-record-head data-lit={flash || undefined} className={RECORD_HEAD_FRAME}>
       {opens ? <button id={triggerId} type="button" data-record-toggle aria-expanded={open} aria-labelledby={hasWords ? `${triggerId} ${wordsId}` : undefined} onClick={() => onToggle(row, open)} className={RECORD_PRESS}>{metaLine}</button>
         : <div data-row-whole className={RECORD_PRESS_BASE}>{metaLine}</div>}

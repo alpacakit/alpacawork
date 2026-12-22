@@ -1626,20 +1626,14 @@ test("a row's head says who sent it and on which model, in the same place closed
     // It is said once, on the head: no line under it says who again.
     expect(row.querySelectorAll("[data-row-end]")).toHaveLength(1);
   }
-  // Closed with more to open, pointed at, or lit from elsewhere (a jump, its mark on the list's line), the record takes
-  // the ground on itself, lit also a ring: one rule for every kind, with no part of its own for it and no layer over the rail. Open, it
-  // keeps its ground; the pointer on it alone does not light it.
-  // Framed owner reports subtract their 1px border from --history-inset and delegate horizontal padding, hover,
+  // Lit from elsewhere (a jump, its mark on the list's line), the record takes a ground and ring with no layer over the
+  // rail. Framed owner reports subtract their 1px border from --history-inset and delegate horizontal padding, hover,
   // and inset focus rings to each full-bleed band ([data-record-head], footer tray rows) via row-frame/row-stack.
   const record = report.querySelector<HTMLElement>("[data-record]")!;
   for (const rule of ["row-frame", "row-stack", "data-lit:bg-history-turn-hover", "data-lit:outline-2", "[--card-px:calc(var(--history-inset)-1px)]", "[--gutter:--spacing(8)]", "narrow:[--gutter:--spacing(7)]"]) expect(record.className).toContain(rule);
   expect(record.className).not.toMatch(/data-opens:hover:bg-|px-\(--card-px\)|overflow-clip/);
   const recordHead = report.querySelector<HTMLElement>("[data-record-head]")!;
   for (const rule of ["frame-row", "px-(--card-px)"]) expect(recordHead.className).toContain(rule);
-  for (const _ of [0, 1]) {
-    expect(record.hasAttribute("data-opens")).toBe(head(report).getAttribute("aria-expanded") === "false");
-    fireEvent.click(head(report));
-  }
   expect(record.className).not.toMatch(/isolate|z-1/);
   expect(report.querySelector("[data-row-ground]")).toBeNull();
   expect(head(report).hasAttribute("data-record-toggle")).toBe(true);
