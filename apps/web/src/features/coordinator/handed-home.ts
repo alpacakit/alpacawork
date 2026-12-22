@@ -12,9 +12,11 @@ const openMessages = (conversation: CoordinatorConversation | null): OpenMessage
     at, tasks: [...answers?.map(answer => answer.task) ?? [], ...typeof intent?.task === "string" ? [intent.task] : []],
   })) ?? [];
 
+export const useOpenMessages = () => useStoreWithEqualityFn(useConversation, state => openMessages(state.conversation), sameValue);
+
 /** The home list as the person sees it: the server's, with what the conversation is handing over already in progress. */
 export function useHandedHome(): HomeList {
   const home = useHomeList();
-  const messages = useStoreWithEqualityFn(useConversation, state => openMessages(state.conversation), sameValue);
+  const messages = useOpenMessages();
   return useWorkspaceSelector(data => withHandoff(home, taskIndex(data.tasks).byId, messages), sameValue);
 }

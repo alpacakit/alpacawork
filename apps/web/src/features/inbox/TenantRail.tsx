@@ -11,7 +11,7 @@ import { ProjectTile } from "@/components/ui/project-tile";
 import { usePresenceActivity } from "@/data/presence";
 import { useProjectMarks } from "@/data/project-marks";
 import { useAllProjectCounts, useProjects } from "@/data/queries";
-import { useUnreadWaiting, useUnreadWaitingElsewhere } from "@/data/unread-waiting";
+import { useUnreadWaiting, useUnreadWaitingElsewhere } from "@/features/inbox/use-unread-waiting";
 import { HowItWorksPopup, useHowItWorksShown } from "@/features/chrome/HowItWorks";
 import { PresenceGlyph, usePresenceControls } from "@/features/chrome/PresenceMenu";
 import { commandKey } from "@/features/chrome/shortcut-label";

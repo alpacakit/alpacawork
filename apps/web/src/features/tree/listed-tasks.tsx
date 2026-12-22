@@ -30,7 +30,7 @@ export type Listed = { task: Task; row: HomeRow | null; dated?: boolean };
 
 const waitingAt = ({ task, row }: Listed) => homeRowAt(row?.section ?? "review", task.ball, task.movedAt);
 
-/** Every row waiting for a look in view, read or not (the waiting section's count and empty check); unread notifications read data/unread-waiting. */
+/** Every row waiting for a look in view, read or not (the waiting section's count and empty check); unread notifications read use-unread-waiting. */
 export function useWaitingCount() {
   const { counts } = useHandedHome();
   return counts.error + counts.review + useHomeAttention();

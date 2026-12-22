@@ -18,12 +18,17 @@ export function withHandoff(home: HomeList, tasks: ReadonlyMap<string, Task>, me
   const handed: HomeList["rows"][number][] = [], rest: typeof handed = [];
   for (const row of home.rows) {
     const task = tasks.get(row.taskId);
-    if (row.section === "done" || !task || !messages.some(message => handsOver(message, row.section, task))) { rest.push(row); continue; }
+    if (row.section === "done" || !isHandedOver(row, task, messages)) { rest.push(row); continue; }
     handed.push({ ...row, section: "doing" });
     counts[row.section]--;
     counts.doing++;
   }
   return handed.length ? { rows: [...handed, ...rest], counts } : home;
+}
+
+/** Whether an open message hands this row's task over, so it no longer waits where the server lists it. */
+export function isHandedOver({ section }: Pick<HomeList["rows"][number], "section">, task: Task | undefined, messages: readonly OpenMessage[]): boolean {
+  return !!task && messages.some(message => handsOver(message, section, task));
 }
 
 function handsOver({ at, tasks }: OpenMessage, section: HomeList["rows"][number]["section"], task: Task): boolean {
