@@ -51,7 +51,7 @@ test.describe('three-second unsent undo', () => {
     expect((await commandPost(page.request,runtime.origin+'/api/commands/task/archive',{data:{task:task.id,expectedTaskHash:task.hash}})).ok()).toBe(true);
     await open(page,runtime,'?agent=1');
     await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
-    await page.locator('[data-shelved] summary').click();
+    await page.locator('[data-shelved] [aria-expanded]').click();
     const posts: number[]=[];
     page.on('request',request=>{if(new URL(request.url()).pathname==='/api/commands/task/restore'&&request.method()==='POST') posts.push(Date.now());});
     const sent=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/commands/task/restore'&&response.request().method()==='POST');

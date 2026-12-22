@@ -473,7 +473,7 @@ turnChecklistTest('a desktop checklist turn opens its drawer in Overview and scr
     await expect(narrowRows).toHaveCount(1);
     await expect(narrowOlder).toBeVisible();
     await expect(narrowOlder).toHaveAttribute('aria-expanded', 'false');
-    await expect(narrowOlder).toHaveText('Turnos anteriores (1)');
+    await expect(narrowOlder).toHaveText(/^Turnos anteriores\s*1$/);
     await expectRowsToFit('folded');
     await narrowOlder.click();
     await expect(narrowOlder).toHaveAttribute('aria-expanded', 'true');

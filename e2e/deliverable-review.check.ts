@@ -137,7 +137,7 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
       if (phone) {
         const growReader = page.locator('[data-reader-grow]:visible');
         await growReader.click();
-        await expect(growReader).toHaveAttribute('aria-pressed', 'true');
+        await expect(growReader).toHaveAccessibleName('シートに戻す');
       }
       const entry = page.getByText(name, { exact: true }).first();
       if (!await entry.isVisible()) await page.getByRole('button', { name: new RegExp(report) }).click();
