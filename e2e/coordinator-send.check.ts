@@ -40,11 +40,11 @@ function hold(page: Page) {
 const statusLine = (row: import('@playwright/test').Locator) => row.evaluate(item => {
   const said = item.querySelector('[data-sent-message]')!.getBoundingClientRect();
   const line = item.querySelector<HTMLElement>('[data-ask-thinking], [role=status]')!;
-  // Its words, measured as text: a mark before them (the ring, the dot) may make its box taller than the words.
+  // Its words, measured as text: the box around them may hold a mark or a press, and its height differs between states.
   const words = document.createTreeWalker(line, NodeFilter.SHOW_TEXT).nextNode()!, range = document.createRange();
   range.selectNodeContents(words);
-  return { size: getComputedStyle(line).fontSize, left: Math.round(line.getBoundingClientRect().left),
-    below: Math.round(range.getBoundingClientRect().top - said.bottom), height: Math.round(line.getBoundingClientRect().height) };
+  return { size: getComputedStyle(words.parentElement!).fontSize, left: Math.round(line.getBoundingClientRect().left),
+    below: Math.round(range.getBoundingClientRect().top - said.bottom) };
 });
 async function ready(page: Page, runtime: Parameters<typeof open>[1]) {
   await open(page, runtime, '?agent=1');
