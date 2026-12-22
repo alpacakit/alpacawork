@@ -156,6 +156,7 @@ test('deleting a folded parent reveals its removed children and hands focus to u
   const details = screen.getByRole('heading', { name: 'Details' });
   fireEvent.click(screen.getByRole('button', { name: 'Collapse “Build”' }));
   expect(details.closest('[hidden]')).not.toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit row “Build”' }));
   const remove = screen.getByRole('button', { name: 'Delete “Build”' });
   remove.focus();
   fireEvent.click(remove);
@@ -163,7 +164,21 @@ test('deleting a folded parent reveals its removed children and hands focus to u
   const undo = screen.getByRole('button', { name: 'Undo' });
   expect(document.activeElement).toBe(undo);
   fireEvent.click(undo);
-  expect(document.activeElement).toBe(remove);
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit model order for “Build”' }));
+});
+
+test('clearing an unsaved project order hands focus back to its row', async () => {
+  mockModelsApi({ child: true, onSet: () => answer({ rows: [], hidden: [], changeId: 'unused' }) });
+  await act(async () => { await activateLocale('en'); });
+  await openModelsTab();
+  fireEvent.change(screen.getByRole('combobox', { name: 'Settings scope' }), { target: { value: PROJECT_TASK } });
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit row “Details”' })).toBeNull());
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit model order for “Details”' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Set custom order' }));
+  const clear = screen.getByRole('button', { name: 'Clear settings for “Details”' });
+  clear.focus();
+  fireEvent.click(clear);
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit model order for “Details”' }));
 });
 
 test('a restoration conflict directs the user to the editable row with the same name', async () => {
@@ -213,6 +228,7 @@ test("work_in_use refusal keeps the deletion and its dependent edits so the user
   await act(async () => { await activateLocale("en"); });
   await openModelsTab();
 
+  fireEvent.click(screen.getByRole("button", { name: "Edit row “Build”" }));
   fireEvent.click(screen.getByRole("button", { name: "Delete “Build”" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Drop Build" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
