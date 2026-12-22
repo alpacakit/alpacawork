@@ -66,7 +66,11 @@ function Destination({ project, name, host, ready, others, onEnter }: {
   const writeDisabled = useWriteDisabled();
   const fieldId = useId();
   const editButton = useRef<HTMLButtonElement>(null);
-  const focusUrl = useCallback((input: HTMLInputElement | null) => { input?.focus({ preventScroll: true }); }, []);
+  // The whole form, so its buttons clear the phone's floating footer.
+  const focusUrl = useCallback((input: HTMLInputElement | null) => {
+    input?.focus({ preventScroll: true });
+    input?.form?.scrollIntoView?.({ block: "nearest" });
+  }, []);
   const close = () => {
     setEditing(false);
     setUrl("");
