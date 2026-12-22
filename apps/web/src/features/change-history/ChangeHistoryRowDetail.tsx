@@ -73,8 +73,6 @@ export function ChangeHistoryRowDetail({
   const projectForCheck = entry.project ?? activeProject ?? projects[0]?.id ?? null;
   // A check catalog folder is recorded with its path as the target ID (it starts with `/`).
   const isFolderEntry = entry.target.kind === "check" && entry.target.id.startsWith("/");
-  const isModelRule = entry.target.kind === "model-rule";
-  const isGlobalApproval = entry.target.kind === "automation-approval" && entry.target.id === "global";
 
   const openLinkedTarget = () => {
     if (entry.target.kind === "check") {
@@ -158,21 +156,23 @@ export function ChangeHistoryRowDetail({
     });
   }
   facts.push({ name: t("detail.actor"), value: formatActor(entry.actor, t) });
-  if (isModelRule && detail.modelKey) {
+  if (entry.target.kind === "model-rule" && detail.modelKey) {
     facts.push({
       name: t("detail.appliesTo"),
       "data-change-applies-to": true,
       value: modelRuleTargetLabel(t, detail.modelKey, projectNames, entry.title),
     });
-  } else if (!isGlobalApproval) {
-    facts.push({
-      name: t("detail.target"),
-      value: <>
-        {entry.target.id}
-        {gitRef && <> · <span data-change-git-ref className="font-mono">{gitRef}</span></>}
-        {entry.project && ` · ${projectNames.get(entry.project) ?? entry.project}`}
-      </>,
-    });
+  } else {
+    // A check or an automation is titled by its name, so its number is a fact of its own; other titles carry it.
+    if (entry.target.kind === "check" || entry.target.kind === "automation") {
+      facts.push({ name: t("detail.id"), value: entry.target.id });
+    }
+    if (gitRef) {
+      facts.push({ name: t("field.ref"), "data-change-git-ref": true, value: <span className="font-mono">{gitRef}</span> });
+    }
+    if (entry.project) {
+      facts.push({ name: t("detail.project"), value: projectNames.get(entry.project) ?? entry.project });
+    }
   }
   if (entry.task) {
     facts.push({
@@ -272,7 +272,7 @@ export function ChangeHistoryRowDetail({
             <Button asChild variant="quiet" className="no-underline after:hidden -ms-1 narrow:min-h-10">
               <a data-change-git-url href={git.url} target="_blank" rel="noreferrer" title={git.url}>
                 <Icon name="externalLink" className="size-3.5" />
-                {GITHUB_URL.test(git.url) ? t("detail.openOnGitHub") : t("detail.openLink")}
+                {GITHUB_URL.test(git.url) ? t("detail.openOnGitHub") : t("detail.openOnHost", { host: new URL(git.url).host })}
               </a>
             </Button>
           )}
@@ -314,7 +314,7 @@ function LinkedEntries({
               entry={related}
               linked
               data-change-related-entry={related.seq}
-              className="min-h-8 py-1.5"
+              className="min-h-8 py-1.5 narrow:py-1.5"
               onClick={() => onSelectEntry(related.seq)}
             />
           </li>

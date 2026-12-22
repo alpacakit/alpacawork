@@ -273,7 +273,7 @@ export function RestoreDrawer({
                           {gitEntry.title}
                         </span>
                         <span className="text-muted tabular-nums">
-                          {gitEntry.target.id} · {formatLogTime(new Date(gitEntry.at).toISOString(), i18n.language)}
+                          {formatLogTime(new Date(gitEntry.at).toISOString(), i18n.language)}
                         </span>
                       </li>
                     ))}

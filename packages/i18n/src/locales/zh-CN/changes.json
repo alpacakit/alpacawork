@@ -133,10 +133,11 @@
   "detail": {
     "failed": "无法加载变更详情",
     "actor": "来源",
-    "target": "对象",
+    "id": "ID",
+    "project": "项目",
     "liveVersion": "运行版本：{{version}}",
     "task": "任务",
-    "affectedProjects": "影响项目：{{projects}}",
+    "affectedProjects": "受影响的项目：{{projects}}",
     "affected": "受影响的项目",
     "relatedTitle_other": "同一任务中的关联变更（{{count}} 项）",
     "reason": "更改原因",
@@ -165,7 +166,7 @@
     "openDeliverable": "打开交付物",
     "openGeneralSettings": "打开常规设置",
     "openOnGitHub": "在 GitHub 中打开",
-    "openLink": "打开链接"
+    "openOnHost": "在 {{host}} 中打开"
   },
   "diff": {
     "empty": "（无）",

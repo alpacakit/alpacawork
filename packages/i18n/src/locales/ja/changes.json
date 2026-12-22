@@ -133,7 +133,8 @@
   "detail": {
     "failed": "変更の詳細を読み込めませんでした",
     "actor": "変更元",
-    "target": "対象",
+    "id": "ID",
+    "project": "プロジェクト",
     "liveVersion": "稼働版: {{version}}",
     "task": "タスク",
     "affectedProjects": "影響するプロジェクト: {{projects}}",
@@ -165,7 +166,7 @@
     "openDeliverable": "成果物を開く",
     "openGeneralSettings": "一般設定を開く",
     "openOnGitHub": "GitHub で開く",
-    "openLink": "リンクを開く"
+    "openOnHost": "{{host}} で開く"
   },
   "diff": {
     "empty": "（なし）",

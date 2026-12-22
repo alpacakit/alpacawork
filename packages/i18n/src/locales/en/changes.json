@@ -136,7 +136,8 @@
   "detail": {
     "failed": "Could not load change details",
     "actor": "Changed by",
-    "target": "Target",
+    "id": "ID",
+    "project": "Project",
     "liveVersion": "Live: {{version}}",
     "task": "Task",
     "affectedProjects": "Affects projects: {{projects}}",
@@ -169,7 +170,7 @@
     "openDeliverable": "Open deliverable",
     "openGeneralSettings": "Open general settings",
     "openOnGitHub": "Open on GitHub",
-    "openLink": "Open link"
+    "openOnHost": "Open on {{host}}"
   },
   "diff": {
     "empty": "(none)",

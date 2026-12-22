@@ -241,14 +241,18 @@ describe("change history formatting, Git labels, code diffs, and restore effects
     expect(resolveDiffValue({ label: "savedVersion", before: "2", after: "1" }, "before", t, "en")).toBe("Version 2");
     expect(resolveDiffValue({ label: "liveVersion", before: "1", after: null }, "before", t, "en")).toBe("Version 1");
     const projectNames = new Map([["P1", "Project Alpha"]]);
-    // The work row is named as the entry's title recorded it, never by its internal ID.
+    // With a work row the recorded title is shown as it is, never the row's internal ID.
     expect(modelRuleTargetLabel(t, { kind: "order", project: "P1", coordinator: false, work: "W3", target: null }, projectNames, "Review"))
       .toBe("Project Alpha › Review");
     expect(modelRuleTargetLabel(t, { kind: "row", project: null, work: "W3" }, projectNames, "Review")).toBe("Global › Review");
     expect(modelRuleTargetLabel(t, {
       kind: "order", project: null, coordinator: false, work: "W3",
       target: { kind: "folder", folder: "screens/phone" },
-    }, projectNames, "Review · screens/phone")).toBe("Global › Review › Category · screens/phone");
+    }, projectNames, "Review · screens/phone")).toBe("Global › Review · screens/phone");
+    expect(modelRuleTargetLabel(t, {
+      kind: "order", project: null, coordinator: false, work: null,
+      target: { kind: "folder", folder: "screens/phone" },
+    }, projectNames, "Default · screens/phone")).toBe("Global › Default › Category · screens/phone");
 
     expect(
       displayGitRef(

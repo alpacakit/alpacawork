@@ -31,14 +31,6 @@ export function kindLabel(t: TFunction<"changes">, kind: ChangeHistoryKind): str
   return t(`kind.${kind}`);
 }
 
-/** The work row's name as recorded in the entry's title, before the check or folder the rule narrows to: the key holds only the row's ID. */
-function recordedRowName(key: ModelRuleKey, title: string): string {
-  const narrowed = key.kind === "order"
-    ? [key.target?.folder, key.target?.kind === "check" && key.target.check].filter(Boolean).join(" · ")
-    : "";
-  return narrowed && title.endsWith(` · ${narrowed}`) ? title.slice(0, -narrowed.length - 3) : title;
-}
-
 /** Where a model rule applies, in the same words the model settings use. */
 export function modelRuleTargetLabel(
   t: TFunction<"changes">,
@@ -46,16 +38,16 @@ export function modelRuleTargetLabel(
   projects: ReadonlyMap<string, string>,
   title: string,
 ): string {
-  const projectName = (project: string | null) => project ? projects.get(project) ?? project : t("panels:models.global");
-  const row = key.work !== null ? recordedRowName(key, title) : key.kind === "order" && key.coordinator
-    ? t("panels:models.coordinator") : t("panels:models.default");
-  if (key.kind === "row") return [projectName(key.project), row].join(" › ");
+  const project = key.project ? projects.get(key.project) ?? key.project : t("panels:models.global");
+  // With a work row, the recorded title already names it and what the rule narrows to; the key holds only its ID.
+  if (key.kind === "row" || key.work !== null) return [project, title].join(" › ");
+  const row = t(key.coordinator ? "panels:models.coordinator" : "panels:models.default");
   const target = key.target
     ? key.target.kind === "folder"
       ? `${t("panels:models.folder")} · ${key.target.folder}`
       : [key.target.check, key.target.folder].filter(Boolean).join(" · ")
     : null;
-  return [projectName(key.project), row, target].filter(Boolean).join(" › ");
+  return [project, row, target].filter(Boolean).join(" › ");
 }
 
 /** Readable target name for history rows, translating scope-level entries and resolving project titles. */

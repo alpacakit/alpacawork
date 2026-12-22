@@ -139,7 +139,8 @@
   "detail": {
     "failed": "Não foi possível carregar os detalhes da alteração",
     "actor": "Origem",
-    "target": "Item",
+    "id": "ID",
+    "project": "Projeto",
     "liveVersion": "Em execução: {{version}}",
     "task": "Tarefa",
     "affectedProjects": "Projetos afetados: {{projects}}",
@@ -173,7 +174,7 @@
     "openDeliverable": "Abrir entregável",
     "openGeneralSettings": "Abrir configurações gerais",
     "openOnGitHub": "Abrir no GitHub",
-    "openLink": "Abrir link"
+    "openOnHost": "Abrir em {{host}}"
   },
   "diff": {
     "empty": "(nenhum)",

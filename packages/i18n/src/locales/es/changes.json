@@ -116,7 +116,7 @@
       "30d": "Últimos 30 días"
     },
     "clear": "Limpiar filtros",
-    "clearShort": "Borrar",
+    "clearShort": "Limpiar",
     "scopedTarget": "Mostrando el historial de cambios de {{target}}",
     "showAllItems": "Mostrar todos los elementos"
   },
@@ -139,7 +139,8 @@
   "detail": {
     "failed": "No se pudieron cargar los detalles del cambio",
     "actor": "Origen",
-    "target": "Elemento",
+    "id": "ID",
+    "project": "Proyecto",
     "liveVersion": "En uso: {{version}}",
     "task": "Tarea",
     "affectedProjects": "Proyectos afectados: {{projects}}",
@@ -173,7 +174,7 @@
     "openDeliverable": "Abrir entregable",
     "openGeneralSettings": "Abrir configuración general",
     "openOnGitHub": "Abrir en GitHub",
-    "openLink": "Abrir enlace"
+    "openOnHost": "Abrir en {{host}}"
   },
   "diff": {
     "empty": "(ninguno)",
