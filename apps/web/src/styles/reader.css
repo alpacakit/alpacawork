@@ -208,15 +208,18 @@
   }
   /* History shares one set of lane centers between the heading and the timeline. */
   .turn-lines {
-    --flow-working: var(--working);
     --turn-words: calc(var(--turn-track) + --spacing(1.5));
+    background: var(--surface);
+  }
+  /* The graph's inks, also for the legend that draws its shapes in a box over the page (FlowLegend). */
+  .turn-lines, .flow-legend {
+    --flow-working: var(--working);
     --flow-adopted: var(--done);
     --flow-sentback: var(--sent-back);
     --flow-dropped: var(--soft);
     --flow-on-fill: var(--surface);
     --flow-idle: color-mix(in oklab, var(--ink) 55%, var(--surface));
     --flow-handover: var(--flow-idle);
-    background: var(--surface);
   }
   .flow-head {
     z-index: 3;

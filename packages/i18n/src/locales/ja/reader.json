@@ -852,7 +852,22 @@
     "within": "（{{what}}）",
     "work": "作業の詳細",
     "workUnread": "作業の詳細を読み込めませんでした",
-    "you": "あなた"
+    "you": "あなた",
+    "legend": {
+      "label": "担当と線・記号の説明",
+      "seats": "担当",
+      "lines": "線と記号",
+      "working": "動いていた時間",
+      "waiting": "待っていた時間",
+      "compacted": "会話を圧縮した",
+      "anew": "新しい会話で始めた",
+      "live": "まだ動いている",
+      "handover": "依頼や回答などを渡した",
+      "report": "報告した",
+      "question": "質問した",
+      "record": "記録や判断を残した",
+      "failed": "エラー・停止"
+    }
   },
   "viewer": {
     "collapsePanel": "パネルを折りたたむ",

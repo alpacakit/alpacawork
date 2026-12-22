@@ -1117,6 +1117,7 @@
     "chooseTarget": "选择检查项或类别",
     "excludedCount_other": "不使用的 AI：{{count}} 个",
     "versionCount_other": "{{count}} 个版本",
-    "olderVersions_other": "显示更早的 {{count}} 个版本"
+    "olderVersions_other": "显示更早的 {{count}} 个版本",
+    "lead": "保存后，模型的更改才会生效。"
   }
 }

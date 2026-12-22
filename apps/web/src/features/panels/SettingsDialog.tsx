@@ -54,6 +54,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   const writingSnippet = tab === "snippets" && snippetEditing;
   const description: Partial<Record<SettingsTab, string>> = {
     ai: t("settings.server.aiNote"),
+    models: t("models.lead"),
     snippets: t("settings.snippets.lead", { mark: SNIPPET_MARK }),
     skills: setup("skills.lead"),
     notifications: t("settings.personal.pushScope"),

@@ -3,7 +3,6 @@ import { userTurn } from "@alpacawork/contract";
 import type { Task } from "@/data/types";
 import { exampleInDraft } from "@/features/coordinator/editor/draft";
 import { openSettings } from "@/state/dialog-store";
-import type { ShowHowKind } from "@/lib/show-how";
 import type { GuideStage } from "./guide-state";
 
 /** The two walkthroughs share one ordered step table and one progression rule (advanceGuide). */
@@ -162,13 +161,15 @@ export type GuideEntry = {
   say: (t: TFunction, facts: GuideFacts) => string;
   again?: (t: TFunction) => string;
   reads?: readonly GuideRead[];
-  show?: ShowHowKind;
   roles?: GuideRole;
-  picture?: GuidePicture;
+  picture?: (facts: GuideFacts) => GuidePicture;
 };
 
-/** A picture a step can show under its words (`picture`): answering on a phone, by a swipe. */
-export type GuidePicture = "phone-swipe";
+/**
+ * A picture a step can show under its words (`picture`): answering on a phone by a swipe, which sends a question's
+ * answer or finishes a report's Task.
+ */
+export type GuidePicture = "send" | "done";
 
 const turnSection = (t: TFunction) => t("tree:home.turn");
 /**
@@ -235,15 +236,15 @@ export const GUIDE: readonly GuideEntry[] = [
     say: t => t("tree:guide.say.label") },
   { id: "accept", phase: "task", turn: true, part: "finish", side: "top", align: "end", repeatWhen: f => openTurn(f, "result") && !f.drafting, when: f => openTurn(f, "result") && !f.drafting,
     say: t => t("tree:guide.say.accept", { finish: finish(t) }), again: t => t("tree:guide.again.accept", { finish: finish(t) }) },
-  { id: "phone", phase: "close", part: "settings", side: "bottom", align: "end", next: true, picture: "phone-swipe",
+  { id: "phone", phase: "close", part: "settings", side: "bottom", align: "end", next: true, picture: () => "send",
     action: { label: t => t("tree:guide.openSteps"), run: () => openSettings("apps") },
     past: f => !f.apps, when: f => f.apps,
     say: t => t("tree:guide.say.phone", { settings: t("chrome:appBar.settings"), apps: t("panels:settings.tabs.apps") }) },
-  { id: "phone-grip", phase: "phone", part: "grip", side: "top", next: true, show: "sheet",
+  { id: "phone-grip", phase: "phone", part: "grip", side: "top", next: true,
     when: f => f.open === "question" || f.open === "result",
     say: t => t("tree:guide.say.phoneGrip") },
   { id: "phone-swipe", phase: "phone", part: "taskButtons", clear: ["foot", "coordinator", "asked"], side: "top", align: "end", next: true,
-    show: "swipe", when: f => f.open === "question" || f.open === "result",
+    picture: f => f.open === "question" ? "send" : "done", when: f => f.open === "question" || f.open === "result",
     say: (t, f) => t(f.open === "question" ? "tree:guide.say.phoneQuestion" : "tree:guide.say.phoneResult", swipeWords(t)) },
   { id: "phone-notify", phase: "phone", part: "settingsOverList", side: "bottom", align: "end", next: true, reads: ["push"],
     when: f => f.pushOff && !f.reading,

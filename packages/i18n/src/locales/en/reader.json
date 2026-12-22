@@ -905,7 +905,22 @@
     "within": " ({{what}})",
     "work": "Work details",
     "workUnread": "Could not load work details",
-    "you": "you"
+    "you": "you",
+    "legend": {
+      "label": "About the agents, lines and symbols",
+      "seats": "Agents",
+      "lines": "Lines and symbols",
+      "working": "Time at work",
+      "waiting": "Time waiting",
+      "compacted": "Conversation compacted",
+      "anew": "Started in a new conversation",
+      "live": "Still working",
+      "handover": "Handed over a request, an answer and the like",
+      "report": "Reported",
+      "question": "Asked a question",
+      "record": "Left a record or a decision",
+      "failed": "Error or stopped"
+    }
   },
   "viewer": {
     "collapsePanel": "Collapse panel",

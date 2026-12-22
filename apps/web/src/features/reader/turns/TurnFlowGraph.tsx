@@ -2,21 +2,19 @@ import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef, useState, type
 import { flushSync } from "react-dom";
 import type { TurnSeat, TurnWork } from "@alpacawork/contract";
 import { onFoldFrame, onFoldSettled } from "@/components/ui/disclosure";
-import { Icon } from "@/components/ui/icon";
 import type { ConversationMark, WorkRow } from "@/domain/work-rows";
-import { layoutTurnFlow, workingAmong, LIVE_COMPACTION_SPACE, LIVE_DOT_RADIUS, LIVE_DOT_STROKE, PINCH_HALF, type FlowSize, type RowPosition } from "@/domain/turn-flow-layout";
+import { layoutTurnFlow, workingAmong, LIVE_COMPACTION_SPACE, type FlowSize, type RowPosition } from "@/domain/turn-flow-layout";
 import { useClockValue } from "@/state/clock";
 import { useStagedCount } from "../staged-count";
 import { ConversationHit, type ConversationGroup } from "./TurnConversation";
-import { resultIcon, seatModel } from "./turn-words";
+import { FlowBar, FlowCap, FlowLiveDot, FlowPinch, FlowTransfer, WaitDots, WaitPattern, WORKING_INK } from "./flow-marks";
+import { seatModel } from "./turn-words";
 
 export type FlowColumn = { seat: TurnSeat; label: string; number?: number; since?: string; last?: string };
 export type GraphFocus = { rows: ReadonlySet<string>; seats: ReadonlySet<string> };
 
 type Measurement = { rows: readonly WorkRow[]; positions: ReadonlyMap<string, RowPosition>; now: number | null; height: number };
 const NOW_LINE_HEIGHT = 30;
-/** Diameter of a wait dot. */
-const WAIT_DOT = 2;
 /** Progressive mounting window for a turn's work rows: paint the first screen immediately and append across frames until all rows exist. */
 const INITIAL_ROWS = 10;
 const CHUNK_ROWS = 8;
@@ -195,11 +193,7 @@ const TurnFlowGraph = memo(function TurnFlowGraph({ rows, columns, geometry, coo
       <defs>
         {trackOutline && <clipPath id={trackClip}><path d={trackOutline} clipRule="evenodd" /></clipPath>}
         {focus && <clipPath id={clip}><rect x={0} y={from} width={width} height={Math.max(0, to - from)} /></clipPath>}
-        {/* One dot per tile, centred on each multiple of dotStep (the grid of `waitDots`) and on x 0; a lane's waits move
-            there with a translate, as the pattern takes the coordinates of whatever it fills. */}
-        <pattern id={dots} patternUnits="userSpaceOnUse" x={-WAIT_DOT / 2} y={-size.dotStep / 2} width={WAIT_DOT} height={size.dotStep}>
-          <circle cx={WAIT_DOT / 2} cy={size.dotStep / 2} r={WAIT_DOT / 2} fill="var(--flow-idle)" />
-        </pattern>
+        <WaitPattern id={dots} size={size} />
       </defs>
       {columns.map(column => {
         const { seat } = column, lane = geometry.get(seat.key)!, x = coords.get(seat.key)!;
@@ -215,35 +209,18 @@ const TurnFlowGraph = memo(function TurnFlowGraph({ rows, columns, geometry, coo
         return <g key={seat.key} data-flow-lane={seat.key} className={!lit ? "flow-dim" : undefined}>
           {/* A dot pattern, not a dashed stroke: phone GPUs draw a long zero-length dash pattern unevenly and drop dots. */}
           {waits.get(seat.key)!.length > 0 && paths(<g transform={`translate(${x} 0)`}>
-            {waits.get(seat.key)!.map(([first, last]) => <rect key={first} data-flow-wait x={-WAIT_DOT / 2} y={first - size.dotStep / 2}
-              width={WAIT_DOT} height={last - first + size.dotStep} fill={`url(#${dots})`} />)}
+            {waits.get(seat.key)!.map(([first, last]) => <WaitDots key={first} first={first} last={last} size={size} pattern={dots} />)}
           </g>)}
-          {lane.bars.map((bar, index) => {
-            const pinches = [...bar.pinches].sort((a, b) => later * (a.y - b.y));
-            const points = [bar.from, ...pinches.flatMap(mark => [mark.y - later * PINCH_HALF, mark.y + later * PINCH_HALF]), bar.to];
-            const stroke = points.flatMap((y, index) => index % 2 === 0 ? `M${x} ${y}V${points[index + 1]}` : []).join(" ");
-            return <g key={index} style={{ color: "var(--flow-working)" }}>
-              {paths(<>
-                <path data-flow-bar d={stroke} fill="none" stroke="currentColor" strokeWidth={size.bar} />
-                {!bar.cap && <circle cx={x} cy={bar.from} r={size.bar / 2} fill="currentColor" />}
-                <circle cx={x} cy={bar.to} r={size.bar / 2} fill="currentColor" />
-              </>)}
-              {pinches.map(({ y, events }) => {
-                const inner = size.bar / 2 + size.gutter, outer = inner + size.chevron, h = size.chevronHeight;
-                return <g data-flow-pinch key={events[0]?.id} className={limit && (y < from || y > to) ? "flow-dim" : undefined}>
-                  <path d={`M${x} ${y - PINCH_HALF}v${2 * PINCH_HALF}`} stroke="currentColor" strokeWidth={size.pinch} />
-                  <path d={`M${x - outer} ${y - h}L${x - inner} ${y}l${-size.chevron} ${h}M${x + outer} ${y - h}L${x + inner} ${y}l${size.chevron} ${h}`}
-                    fill="none" stroke="currentColor" strokeWidth={size.pinch} strokeLinecap="round" strokeLinejoin="round" />
-                </g>;
-              })}
-            </g>;
-          })}
-          {lane.caps.map(({ y, row, events }) => <line key={events[0]?.id} data-flow-cap x1={x - (size.cap - 2) / 2} x2={x + (size.cap - 2) / 2}
-            y1={y} y2={y} stroke="var(--flow-working)" strokeWidth={2} strokeLinecap="round" className={focus && seat.role !== "owner" && (row ? !focus.rows.has(row) : y < from || y > to) ? "flow-dim" : undefined} />)}
+          {lane.bars.map((bar, index) => <g key={index} style={WORKING_INK}>
+            {paths(<FlowBar x={x} {...bar} later={later} size={size} />)}
+            {bar.pinches.map(({ y, events }) => <FlowPinch key={events[0]?.id} x={x} y={y} size={size}
+              className={limit && (y < from || y > to) ? "flow-dim" : undefined} />)}
+          </g>)}
+          {lane.caps.map(({ y, row, events }) => <FlowCap key={events[0]?.id} x={x} y={y} size={size}
+            className={focus && seat.role !== "owner" && (row ? !focus.rows.has(row) : y < from || y > to) ? "flow-dim" : undefined} />)}
           {/* A live lane continues from its working mark in the heading down to its dot on the Now line. */}
           {fromHead && lane.live && now !== null && <line data-flow-head-link x1={x} x2={x} y1={0} y2={now} stroke="var(--flow-working)" strokeWidth={size.bar} />}
-          {lane.live && now !== null && <circle data-flow-live cx={x} cy={now} r={LIVE_DOT_RADIUS} fill="var(--surface)" stroke="var(--flow-working)"
-            strokeWidth={LIVE_DOT_STROKE} className="motion-safe:animate-pulse" />}
+          {lane.live && now !== null && <FlowLiveDot x={x} y={now} className="motion-safe:animate-pulse" />}
         </g>;
       })}
       {rows.map(row => {
@@ -267,30 +244,6 @@ function Transfer({ row, sender, recipient, y, size, pitch, crossings }: {
   const question = row.kind === "record" && row.row.report.kind === "question";
   const failed = report && !!row.job.report?.failure || row.kind === "note" && row.note.of === "ending";
   const badge = report && row.result?.kind !== "held" ? row.result?.kind : undefined;
-  const handover = sender !== undefined && recipient !== undefined && sender !== recipient;
-  const x = handover ? recipient : sender ?? recipient;
-  if (x === undefined) return null;
-  const radius = Math.min(pitch * 0.43, size.resultRadius);
-  const head = report || question || failed;
-  const sign = handover ? Math.sign(recipient - sender) : 0;
-  const tail = Math.min(pitch * .21, 3.5), arrow = Math.min(pitch * .36, 6);
-  const end = x - sign * (head ? radius : size.bar / 2 + .5);
-  const stops = handover ? crossings.filter(cross => (cross - sender) * (cross - recipient) < 0).sort((a, b) => (a - b) * sign) : [];
-  const gap = size.bar / 2 + 2;
-  const points = handover ? [sender + sign * tail, ...stops.flatMap(cross => [cross - sign * gap, cross + sign * gap]), end - (head ? 0 : sign * arrow)] : [];
-  const line = points.flatMap((at, index) => index % 2 === 0 && (points[index + 1]! - at) * sign > 0 ? `M${at} ${y}H${points[index + 1]}` : []).join(" ");
-  const result = failed ? "failed" : badge;
-  return <>
-    {handover && <>
-      {line && <path d={line} stroke="var(--flow-handover)" strokeWidth={1.5} strokeDasharray={question ? "4 3" : undefined} />}
-      <circle cx={sender} cy={y} r={tail} fill="var(--ink)" />
-    </>}
-    {result ? <g data-flow-result-dot={result} className={`flow-result-${result}`}>
-      <circle cx={x} cy={y} r={radius} fill="var(--flow-result)" />
-      <Icon name={failed ? "close" : resultIcon(badge!)} x={x - radius * .9} y={y - radius * .9}
-        width={radius * 1.8} height={radius * 1.8} style={{ width: radius * 1.8, height: radius * 1.8, color: "var(--flow-on-fill)" }} strokeWidth={3} />
-    </g> : head || !handover || row.kind === "record" && sender === undefined
-      ? <circle cx={x} cy={y} r={head ? radius - .75 : tail - .25} fill="var(--surface)" stroke="var(--ink)" strokeWidth={1.5} />
-      : <path d={`M${end} ${y}l${-sign * arrow} -2.5v5Z`} fill="var(--flow-handover)" />}
-  </>;
+  return <FlowTransfer {...{ sender, recipient, y, size, pitch, crossings, question }} head={report || question || failed}
+    result={failed ? "failed" : badge} />;
 }

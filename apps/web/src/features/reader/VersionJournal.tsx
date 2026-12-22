@@ -78,7 +78,7 @@ function VersionRow({
             )}
           </span>
           {showTime && <time className="tabular-nums text-soft in-aria-pressed:text-muted" dateTime={row.created_at}>{clock(row.created_at)}</time>}
-          {row.change && <span className="line-clamp-2 break-words text-muted" title={row.change}>{row.change}</span>}
+          {row.change && <span className={cn("break-words text-muted", !selected && "line-clamp-6")} title={row.change}>{row.change}</span>}
         </span>
       </button>
     </li>
