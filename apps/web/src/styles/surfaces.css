@@ -27,7 +27,8 @@
 }
 
 /* The reply's line height as a length, for the line under a message in its smaller type (STATE_LINE in
- * delivery-presentation.ts). */
+ * delivery-presentation.ts). Registered, so 1lh is worked out here, at the reply, and not again at that line's own size;
+ * --text-base--line-height cannot stand in for it, being a ratio in some places and a length in others. */
 @property --answer-line { syntax: "<length>"; inherits: true; initial-value: 0px; }
 [data-coordinator-reply] { --answer-line: 1lh; }
 
