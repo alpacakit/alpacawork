@@ -13,13 +13,12 @@ import { rowTask } from '@/data/map';
 import { useCallback, useSyncExternalStore, useEffect, useMemo, useRef, type RefObject } from "react";
 import { useQueryClient, useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
 import type { TaskProjectedPageDTO, TaskPageRowDTO } from "@alpacawork/contract/control";
-import { useClosedCounts, useHomeList, useIsTaskRead, readerTask, useReadState, useTaskChildProgress, useTaskIndex, useWorkspaceInfo } from "@/data/queries";
+import { useClosedCounts, useIsTaskRead, readerTask, useReadState, useTaskChildProgress, useTaskIndex, useWorkspaceInfo } from "@/data/queries";
 import { resources } from "@/data/resources";
 import { usePageSentinel } from "@/data/page-sentinel";
 import type { Task, WorkspaceInfo } from "@/data/types";
 import { pageRow } from "@/data/read-model";
-import { withHandoff } from "@/domain/handoff";
-import { useConversation } from "@/features/coordinator/coordinator";
+import { useHandedHome } from "@/features/coordinator/handed-home";
 import { homeTaskSection, pathTo, type TaskIndex, type TaskSection } from "@/domain/tasks";
 import { PageReadFailure, type PageRead, type ReadView } from "./PageReadFailure";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -33,7 +32,7 @@ const waitingAt = ({ task, row }: Listed) => homeRowAt(row?.section ?? "review",
 
 /** Every row waiting for a look in view, read or not (the waiting section's count and empty check); unread notifications read data/unread-waiting. */
 export function useWaitingCount() {
-  const { counts } = useHomeList();
+  const { counts } = useHandedHome();
   return counts.error + counts.review + useHomeAttention();
 }
 
@@ -56,11 +55,9 @@ function useSelectedSection(rows: readonly HomeRow[], index: TaskIndex, root: st
 }
 
 export function useListedTasks(mode: "inbox" | "other") {
-  const listed = useHomeList();
-  useEffect(() => { if (listed.rows.length) countPageOpened(); }, [listed.rows.length]);
+  const home = useHandedHome();
+  useEffect(() => { if (home.rows.length) countPageOpened(); }, [home.rows.length]);
   const index = useTaskIndex();
-  const since = useConversation(state => state.conversation?.turns.find(turn => turn.status === "running")?.at);
-  const home = useMemo(() => withHandoff(listed, index.byId, since), [listed, index.byId, since]);
   const closedCounts = useClosedCounts();
   const root = useWorkspaceInfo(info => info.root);
   const project = useViewStore(state => state.project);

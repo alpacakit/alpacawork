@@ -72,6 +72,8 @@ export function useRowStatus(task: Task) {
   const { status, warning } = task.rowFacts;
   const order = useOrderWord(task);
   const work = representedWork(task);
+  // Alone and with nobody on it, as when it has just been answered: its past work says nothing of now.
+  if (work === "queued" && !task.homeRow?.summary.total) return { kind: "queued", word: t("status.queued") } as const;
   if (!saysRuns(task) || work || status?.kind === "running") {
     const empty = work ?? "running";
     return { kind: "work", empty, word: t(`status.${empty}`) } as const;

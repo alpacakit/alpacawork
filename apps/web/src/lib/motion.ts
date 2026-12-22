@@ -1165,7 +1165,8 @@ export function carry(from: HTMLElement | null, mark: Element | null) {
   if (reducedMotion()) { mark.animate([{ opacity: 0 }, { opacity: 1 }], { duration: duration("fast"), easing: easing("out") }); return; }
   const start = from.getBoundingClientRect(), end = mark.getBoundingClientRect();
   if (!start.width || !end.width) return;
-  const { copy, remove } = lift(from, start);
+  const { copy, place, remove } = lift(from, start);
+  place();
   // It lands a little larger than the mark, so it is still a picture when it gets there.
   const scale = Math.max(end.width, CARRIED_PX) / start.width;
   const dx = end.left + end.width / 2 - (start.left + start.width / 2), dy = end.top + end.height / 2 - (start.top + start.height / 2);
@@ -1175,13 +1176,12 @@ export function carry(from: HTMLElement | null, mark: Element | null) {
   void flight.finished.then(remove, remove);
   mark.animate([{ opacity: 0, scale: 0.75 }, { opacity: 1, scale: 1 }], { duration: duration("base"), delay: total * 0.8, easing: easing("pop"), fill: "backwards" });
 }
-/** A still copy of `from` standing over the page where `from` stands, ready to travel. */
+/** A still copy of `from` that stands over the page where `from` stands once placed, ready to travel. */
 function lift(from: HTMLElement, at: DOMRect) {
   const { copy, place, remove } = stillCopy(from);
   Object.assign(copy.style, { position: "fixed", left: `${at.left}px`, top: `${at.top}px`, width: `${at.width}px`, height: `${at.height}px`,
     margin: "0", zIndex: "var(--layer-popover)", boxShadow: "var(--shadow-float)", willChange: "transform, opacity" });
-  place();
-  return { copy, remove };
+  return { copy, place, remove };
 }
 
 /**
@@ -1190,12 +1190,20 @@ function lift(from: HTMLElement, at: DOMRect) {
  * ease-move; only transform and opacity move. `to` may stand in a list item still moving into place: it is met where
  * that item comes to rest. `landed` follows the landing. Reduced motion: nothing travels, and it has landed at once.
  */
-export function flyInto(from: HTMLElement, to: HTMLElement, landed: () => void) {
-  if (reducedMotion() || !canAnimate(from) || !canAnimate(to)) return landed();
-  const start = from.getBoundingClientRect(), end = to.getBoundingClientRect();
+export const flyInto = (from: HTMLElement, to: HTMLElement, landed: () => void) => takeOff(from)(to, landed);
+
+/** flyInto for words that will be gone from the page by the time their new place is on it: taken here, flown from here. */
+export function takeOff(from: HTMLElement): (to: HTMLElement, landed: () => void) => void {
+  if (reducedMotion() || !canAnimate(from)) return (_, landed) => landed();
+  const start = from.getBoundingClientRect(), lifted = lift(from, start);
+  return (to, landed) => canAnimate(to) ? fly(lifted, start, to, landed) : landed();
+}
+
+function fly({ copy, place, remove }: ReturnType<typeof lift>, start: DOMRect, to: HTMLElement, landed: () => void) {
+  const end = to.getBoundingClientRect();
   const item = to.closest("[data-motion-key]"), drawn = item && getComputedStyle(item).transform;
   const settling = drawn && drawn !== "none" ? new DOMMatrix(drawn).m42 : 0;
-  const { copy, remove } = lift(from, start);
+  place();
   Object.assign(copy.style, { background: "var(--color-raised)", borderRadius: "2px", boxShadow: "0 0 0 6px var(--color-raised), var(--shadow-float)" });
   const dx = end.left - start.left, dy = end.top + end.height / 2 - settling - (start.top + start.height / 2);
   const timing = { duration: duration("slow") * 1.5, easing: easing("move") };

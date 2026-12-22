@@ -19,7 +19,10 @@ function show(next: Arrival | null) {
   }, duration("notice"));
 }
 
+/** What the folded conversation says: a notice, gone after its time. */
 export const useChatArrival = () => useArrival(state => state?.stage === "hidden" ? null : state);
+/** The arrival being followed, its notice over or not. */
+export const useTrackedArrival = () => useArrival();
 export const trackedArrival = useArrival.getState;
 export const clearArrival = () => show(null);
 

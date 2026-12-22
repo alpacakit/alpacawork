@@ -286,7 +286,7 @@ test.each([false, true])('a grouped parent with elapsed work uses that time whil
   try {
     const data = served(tree({ tasks: [dto({id:'T1',state:'doing'}),dto({id:'T2',parentId:'T1',state:'doing'})],
       usage: { T1: { usage: {runs:1,runMs:5*minute,tokens:null,tokensUnknown:1}, usageBelow:{runs:1,runMs:7*minute,tokens:null,tokensUnknown:1} } },
-      home:homeFixture([{taskId:'T1',section:'doing'}]) }));
+      home:homeFixture([{taskId:'T1',section:'doing',summary:{done:0,total:1}}]) }));
     expect(data.tasks.find(t=>t.id==='T1')!.rowFacts.status?.kind).toBeUndefined();
     render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
     expect(row('T1').querySelector('[data-row-status]')?.textContent).toBe('12分');

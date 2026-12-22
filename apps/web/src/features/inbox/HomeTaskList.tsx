@@ -50,6 +50,7 @@ import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { type TaskList, useViewStore } from "@/state/view-store";
 import { HeadingArrival, useListArrival } from "./ChatArrival";
+import { useRowCrossing } from "./row-crossing";
 
 /** Layout tier derived from the list's own width: telemetry density and touch spacing. */
 export type ListWidthTier = "stacked" | "compact" | "wide";
@@ -79,7 +80,7 @@ export function useListWidthTier(
  * - Top collapsible In progress live telemetry drawer (`DisclosureBody` + `data-fold-surface`) with aligned tracks.
  * - Shared `Seg` mode switcher directly above the list it controls (`Waiting for you` | `Others`).
  * - Zero horizontal section indentation: headings, day shelves, and two-line micro-grid rows align on one rail.
- * - Compositor-only motion: `DisclosureBody` owns folds, CSS `motion-rise` owns mode switches, `AnimatedRows` owns live row moves.
+ * - Compositor-only motion: `DisclosureBody` owns folds, CSS `motion-rise` owns mode switches, `useListMotion` owns live row moves.
  */
 export function HomeTaskList({ mode, overlaid = false, widthTier }: {
   mode: TaskList;
@@ -102,6 +103,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
   const modeSwitched = useRef(false);
   if (mode !== initialMode.current) modeSwitched.current = true;
   useLayoutEffect(() => { if (scrollRoot.current) scrollRoot.current.scrollTop = 0; }, [mode]);
+  useRowCrossing(scrollRoot, bySection.doing, openSections.doing);
 
   const workingTops = useMemo(() => sectionTops(bySection.doing, index), [bySection.doing, index]);
   const visibleOthers = useMemo(
@@ -293,8 +295,11 @@ function InboxView({
 }) {
   const { t: tt } = useTranslation("tree");
   const showDayCounts = activeDays.length > 1 || Boolean(earlier);
+  // One owner for every day: a row or a day leaving closes up all that stands below it, its headings too.
+  const list = useRef<HTMLElement>(null);
+  useListMotion(list, [activeDays, earlier]);
   return (
-    <section data-inbox-section="review">
+    <section ref={list} data-inbox-section="review">
       <AutomationAttentionRows stacked={stacked} />
       {waitingCount === 0 ? (
         <p data-inbox-empty-review className="m-0 text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)] text-soft">
@@ -305,7 +310,7 @@ function InboxView({
           {activeDays.map((day) => (
             <Fragment key={day.key}>
               <DayLine day={day} count={showDayCounts ? day.rows.length : undefined} />
-              <AnimatedRows rows={day.rows} section="review" dated={false} compactSpeed={compactSpeed} />
+              <TaskRows rows={day.rows} section="review" dated={false} compactSpeed={compactSpeed} />
             </Fragment>
           ))}
           {earlier && (
@@ -316,7 +321,7 @@ function InboxView({
                   {earlier.days.map((day) => (
                     <Fragment key={day.key}>
                       <DayLine day={day} />
-                      <AnimatedRows rows={day.rows} section="review" dated={false} compactSpeed={compactSpeed} />
+                      <TaskRows rows={day.rows} section="review" dated={false} compactSpeed={compactSpeed} />
                     </Fragment>
                   ))}
                 </div>
@@ -397,23 +402,23 @@ function OtherView({
   );
 }
 
-/** Open-section row list with its own `useListMotion` owner, separate from `DisclosureBody` folds and mode switches. */
-function AnimatedRows({
-  rows,
-  section,
-  dated,
-  compactSpeed,
-  started,
-}: {
+type TaskRowsProps = {
   /** The task whose agent has just started for the first time. */
   started?: string;
   rows: readonly Listed[];
   section: TaskSection;
   dated: boolean;
   compactSpeed: boolean;
-}) {
+};
+
+/** A section's rows with their own `useListMotion` owner, separate from `DisclosureBody` folds and mode switches. */
+function AnimatedRows(props: TaskRowsProps) {
   const listRef = useRef<HTMLUListElement>(null);
-  useListMotion(listRef, [rows]);
+  useListMotion(listRef, [props.rows]);
+  return <TaskRows {...props} listRef={listRef} />;
+}
+
+function TaskRows({ rows, section, dated, compactSpeed, started, listRef }: TaskRowsProps & { listRef?: RefObject<HTMLUListElement | null> }) {
   return (
     <ul ref={listRef} data-inbox-rows={section} className="m-0 flex list-none flex-col p-0">
       {rows.map(({ task, row }) => (
@@ -447,7 +452,7 @@ function DayLine({ day, count, fold }: { day?: Day<Listed>; count?: number; fold
   const { name, date } = useDayWords(day);
   const shownCount = count !== undefined && count > 0 ? count : undefined;
   return (
-    <div data-inbox-day-line data-day-fold={fold ? "true" : undefined} className="flex items-center gap-(--inbox-sp-2)">
+    <div data-inbox-day-line data-motion-key={`day-${day?.key ?? "earlier"}`} data-day-fold={fold ? "true" : undefined} className="flex items-center gap-(--inbox-sp-2)">
       {fold ? (
         <DisclosureButton
           data-list-fold="review/earlier"

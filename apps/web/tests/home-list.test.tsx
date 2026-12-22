@@ -98,8 +98,10 @@ test("the folded heading announces only a new screen coordinator task and follow
   expect(pill().textContent).toContain(i18n.t("tree:home.created", { title }));
   expect(pill().textContent).toContain("T3");
   expect(heading(container, "doing")).toContain(i18n.t("tree:status.queued"));
+  // The conversation's notice passes; the heading keeps the title until the work has started.
   act(() => vi.advanceTimersByTime(5300));
-  expect(heading(container, "doing")).not.toContain(title);
+  expect(pill().textContent).not.toContain(title);
+  expect(heading(container, "doing")).toContain(title);
   rerender(list(true));
   expect(heading(container, "doing")).toContain(title);
   expect(pill().textContent).toContain(i18n.t("tree:home.started", { title }));
@@ -156,17 +158,43 @@ test("a title is delivered once its place is no longer covered by the open conve
   expect(stage()).toBe("shown");
 });
 
-test("a task the coordinator creates stands first in progress while it works, and goes back to the plans if no agent takes it", () => {
-  const chat = logEntry({ at, actor: { kind: "main", provider: "screen", conversationId: "chat", message: "request" } });
-  const tasks = [dto({ id: "T1", state: "doing" }), dto({ id: "T2" }), dto({ id: "T3", log: [chat] })];
-  const data = screenData(tree({ tasks, home: homeFixture([{ taskId: "T1", section: "doing" }, { taskId: "T2", section: "todo" }, { taskId: "T3", section: "todo" }]) }));
+test("what a message hands over stands first in progress until the coordinator ends, and leaves again if it has moved on", () => {
+  const later = new Date(Date.parse(at) + 1).toISOString();
+  const chat = logEntry({ at: later, actor: { kind: "main", provider: "screen", conversationId: "chat", message: "request" } });
+  const asked = (id: string, since: string) => dto({ id, state: "waiting", log: [logEntry({ at: since, fromState: "doing", toState: "waiting" })] });
+  const tasks = [dto({ id: "T1", state: "doing" }), asked("T2", at), asked("T3", later), asked("T4", at), dto({ id: "T5" }), dto({ id: "T6", log: [chat] })];
+  const sections = ["doing", "review", "review", "review", "todo", "todo"] as const;
+  const data = screenData(tree({ tasks, home: homeFixture(tasks.map((task, i) => ({ taskId: task.id, section: sections[i]! }))) }));
   const home = { rows: data.info.home, counts: data.info.counts.home.root! };
   const byId = new Map(data.tasks.map(task => [task.id, task]));
-  const handed = withHandoff(home, byId, at);
-  expect(handed.rows.map(row => [row.taskId, row.section])).toEqual([["T3", "doing"], ["T1", "doing"], ["T2", "todo"]]);
-  expect(handed.counts).toMatchObject({ doing: 2, todo: 1 });
-  expect(withHandoff(home, byId, new Date(Date.parse(at) + 1).toISOString())).toBe(home);
-  expect(withHandoff(home, byId, undefined)).toBe(home);
+  // The message answers T2 and T3, and T3 has asked something new since; T6 was created for it.
+  const handed = withHandoff(home, byId, [{ at, tasks: ["T2", "T3"] }]);
+  expect(handed.rows.map(row => [row.taskId, row.section])).toEqual(
+    [["T2", "doing"], ["T6", "doing"], ["T1", "doing"], ["T3", "review"], ["T4", "review"], ["T5", "todo"]]);
+  expect(handed.counts).toMatchObject({ doing: 3, review: 2, todo: 1 });
+  expect(withHandoff(home, byId, [])).toBe(home);
+});
+
+test("a row answered in sight has its title carried to its place in progress", () => {
+  const animate = vi.fn(() => ({ finished: new Promise(() => {}), cancel() {}, pause() {}, play() {}, effect: null, playState: "running", startTime: 0 }) as unknown as Animation);
+  Object.assign(HTMLElement.prototype, { animate });
+  document.elementFromPoint = () => document.querySelector('[data-inbox-rows="review"] [data-inbox-line-open]');
+  onTestFinished(() => {
+    delete (HTMLElement.prototype as Partial<HTMLElement>).animate;
+    delete (document as Partial<Document>).elementFromPoint;
+    document.querySelectorAll("[data-still-copy]").forEach(copy => copy.remove());
+  });
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => new DOMRect(10, 100, 300, 20));
+  const list = (section: "review" | "doing") => {
+    const data = screenData(tree({ tasks: [dto({ id: "T1", state: "doing" }), dto({ id: "T2", title: "Pick an order", state: "doing" })],
+      home: homeFixture([{ taskId: "T2", section }, { taskId: "T1", section: "doing" }]) }));
+    return <TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>;
+  };
+  const { rerender } = render(list("review"));
+  const carried = () => [...document.querySelectorAll("[data-still-copy]")].filter(copy => copy.textContent === "Pick an order").length;
+  expect(carried()).toBe(0);
+  rerender(list("doing"));
+  expect(carried()).toBe(1);
 });
 
 test("the In progress heading counts agents by logo both when open and when folded", () => {

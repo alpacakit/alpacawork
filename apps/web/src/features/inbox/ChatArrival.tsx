@@ -6,7 +6,7 @@ import { useConversation } from "@/features/coordinator/coordinator";
 import { listedTask, type Listed } from "@/features/tree/listed-tasks";
 import { useRowStatus } from "@/features/tree/RowStatus";
 import { flyInto, tint } from "@/lib/motion";
-import { announceArrival, clearArrival, landArrival, trackedArrival, useChatArrival } from "@/state/chat-arrival";
+import { announceArrival, clearArrival, landArrival, trackedArrival, useTrackedArrival } from "@/state/chat-arrival";
 import { useViewStore } from "@/state/view-store";
 
 type Rows = { todo: readonly Listed[]; doing: readonly Listed[] };
@@ -44,7 +44,7 @@ export function useListArrival({ todo, doing }: Rows, tasks: ReadonlyMap<string,
     announceArrival(id, phase, placed);
   }, [project, tasks, doing, todo]);
 
-  const arrival = useChatArrival();
+  const arrival = useTrackedArrival();
   const listed = arrival?.placed && doing.find(row => row.task.id === arrival.id);
   const pending = listed && arrival.stage === "pending" ? listed.task : null;
   const expanded = useConversation(state => !!pending && state.expanded);
@@ -56,7 +56,9 @@ export function useListArrival({ todo, doing }: Rows, tasks: ReadonlyMap<string,
     if (!place || !title || !pending.createdAt) return landArrival();
     return deliver(place, title, Date.parse(pending.createdAt) + RECENT);
   }, [pending?.id, open, expanded]);
-  return { card, arrival: listed ? { task: listedTask(listed), phase: arrival.phase, stage: arrival.stage } : null };
+  // The heading keeps the title until the work has started; only then does it leave with the notice.
+  const stage = arrival?.phase === "created" && arrival.stage !== "pending" ? "shown" : arrival?.stage;
+  return { card, arrival: listed ? { task: listedTask(listed), phase: arrival.phase, stage } : null };
 }
 
 /** Where the conversation says the title: its folded line, or the open conversation's foot. */
