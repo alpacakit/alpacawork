@@ -6,8 +6,8 @@ export type SettingsTab = "ai" | "models" | "snippets" | "skills" | "notificatio
 /** A part of the settings an opening brings into view and focuses: Notifications, the tasks' AI or the input's AI (AI). */
 export type SettingsFocus = "notifications" | "tasksAi" | "coordinatorAi";
 
-/** A missing project creates one; null opens the picker and remembers its choice. */
-export type ProjectDialogTarget = { kind: "project"; project?: string | null; choice?: string; request: number };
+/** A missing project creates one. */
+export type ProjectDialogTarget = { kind: "project"; project?: string; request: number };
 
 /**
  * The one thing open at a time: a modal dialog (settings,
@@ -18,10 +18,7 @@ export type OpenDialog =
   /** `request` counts openings, so asking for a tab while the dialog is open moves it there without remounting it. */
   | { kind: "settings"; tab?: SettingsTab; focus?: SettingsFocus; request?: number }
   | { kind: "diagnostics" }
-  /**
-   * A project's settings: Create project (`project` left out), or one project's (`null`: every project is shown, and
-   * the dialog asks which).
-   */
+  /** A project's settings, or Create project (`project` left out). */
   | ProjectDialogTarget
   | ({ kind: "run" } & RunFormTarget)
   | OpenInput;
@@ -51,9 +48,8 @@ type DialogState = {
   rememberSettingsTab: (tab: SettingsTab) => void;
   openRun: (target: RunFormTarget) => void;
   open: (kind: "settings" | "diagnostics", options?: { tab?: SettingsTab; focus?: SettingsFocus }) => void;
-  /** Create project with no `project`; a project's settings with its ID, or `null` to choose it there. */
-  openProject: (project?: string | null) => void;
-  chooseProject: (project: string) => void;
+  /** Create project with no `project`; a project's settings with its ID. */
+  openProject: (project?: string) => void;
   openInput: (input: Omit<OpenInput, "kind">) => void;
   /** Back to the nearest dialog behind the open one; with none behind, closes it. */
   back: () => void;
@@ -108,9 +104,6 @@ export const useDialogStore = create<DialogState>((set, get) => {
       const { dialog } = get();
       openDialog({ kind: "project", project, request: (dialog?.kind === "project" ? dialog.request : 0) + 1 });
     },
-    chooseProject: (project) => set(({ dialog }) =>
-      dialog?.kind === "project" && dialog.project === null && dialog.choice !== project
-        ? { dialog: { ...dialog, choice: project } } : {}),
     openInput: (input) => leaveDialog(() => set({ dialog: { kind: "input", ...input }, behind: [] })),
     back: () => leaveDialog(() => set((state) => ({ dialog: state.behind.at(-1) ?? null, behind: state.behind.slice(0, -1) }))),
     close: (afterClose) => leaveDialog(() => { set({ dialog: null, behind: [] }); afterClose?.(); }),

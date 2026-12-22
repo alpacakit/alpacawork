@@ -2,191 +2,6 @@
 
 /* ════════ left.css ════════ */
 
-/* Rail: part of the ground. Top padding matches the sheet's gutter so the first tile aligns with every header row. */
-[data-inbox] [data-inbox-rail] {
-  position: relative;
-  width: var(--inbox-rail-flow);
-  flex: none;
-  background: transparent;
-  border: 0;
-}
-[data-inbox] [data-inbox-rail-body] {
-  width: var(--inbox-rail-w);
-  padding-block: var(--inbox-gutter);
-}
-/* The pin is for where the rail can step aside (below); elsewhere the rail always stands. */
-[data-inbox] [data-inbox-rail-pin] {
-  display: none;
-}
-[data-inbox] [data-inbox-rail-handle] {
-  display: none;
-  appearance: none;
-  padding: 0;
-  border: 0;
-  font: inherit;
-}
-[data-inbox] [data-inbox-rail-pin][aria-pressed="true"] {
-  background: var(--inbox-tint);
-  color: var(--inbox-ink);
-}
-/* The rail out of the way: its place in the row is the frame gap at the window's start edge, where the pointer calls
-   it. It comes out over the list once the pointer has rested there, and stays while the pointer is on it, while the
-   keyboard's focus is in its body, while its handle has opened it and while its menu is open. */
-@media (hover: hover) {
-  [data-inbox] [data-inbox-rail-pin] {
-    display: flex;
-  }
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail] {
-    z-index: var(--layer-project-rail);
-  }
-  /* What says the rail opens from here: a thin pull tab at the window's edge, clear of the sheet by a small gap, on the
-     header row's line. Its raised face and small shadow lift it off the ground in either shade; its chevron points
-     into the sheet, and a small purple dot waits directly above it on the same axis when another project has unread
-     waiting Tasks. */
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail-handle] {
-    display: flex;
-    position: absolute;
-    inset-block-start: calc(var(--inbox-gutter) + (var(--inbox-bar-h) - var(--inbox-rail-tab-h)) / 2);
-    inset-inline-start: 0;
-    z-index: 0;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-    width: var(--inbox-rail-tab-w);
-    height: var(--inbox-rail-tab-h);
-    border-block: var(--inbox-hair) solid var(--inbox-line-strong);
-    border-inline-end: var(--inbox-hair) solid var(--inbox-line-strong);
-    border-start-end-radius: var(--inbox-r-sm);
-    border-end-end-radius: var(--inbox-r-sm);
-    background: var(--inbox-raised);
-    color: var(--inbox-ink-2);
-    cursor: pointer;
-    @apply shadow-float;
-    transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
-  }
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail-handle]::before {
-    content: "";
-    display: none;
-    width: var(--inbox-dot);
-    height: var(--inbox-dot);
-    border-radius: var(--inbox-r-full);
-    background: var(--changed);
-  }
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail-handle] svg {
-    width: var(--inbox-sp-3);
-    height: var(--inbox-sp-3);
-    margin: 0;
-    flex: none;
-  }
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail]:is([data-inbox-rail-open], :has([data-inbox-rail-handle]:focus-visible)) [data-inbox-rail-handle] {
-    color: var(--inbox-ink);
-  }
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail][data-inbox-rail-waiting] [data-inbox-rail-handle]::before {
-    display: block;
-  }
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail-body] {
-    position: absolute;
-    z-index: 1;
-    inset-block: 0;
-    inset-inline-start: 0;
-    background: var(--inbox-ground);
-    border-inline-end: var(--inbox-hair) solid var(--inbox-line);
-    translate: -100% 0;
-    transition: translate var(--inbox-dur-panel-out) var(--inbox-ease-in);
-  }
-  /* Shadow lives on a pseudo-element whose opacity animates on the compositor instead of repainting box-shadow per frame. */
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail-body]::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    z-index: -1;
-    @apply shadow-float;
-    opacity: 0;
-    transition: opacity var(--inbox-dur-panel-out) var(--inbox-ease-in);
-  }
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail][data-inbox-rail-open] > [data-inbox-rail-body] {
-    translate: 0 0;
-    transition: translate var(--inbox-dur-panel-in) var(--inbox-ease-out);
-  }
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail][data-inbox-rail-open] > [data-inbox-rail-body]::after {
-    opacity: 1;
-    transition: opacity var(--inbox-dur-panel-in) var(--inbox-ease-out);
-  }
-}
-[data-inbox] [data-inbox-rail-projects] {
-  padding-block-start: calc((var(--inbox-bar-h) - var(--inbox-ctrl-h)) / 2);
-}
-/* The last button stands on the composer's tool row, not on a gap of its own. */
-[data-inbox] [data-inbox-rail-foot] {
-  padding-block-end: calc(var(--inbox-col-pad) + var(--inbox-composer-inset));
-}
-[data-inbox] [data-inbox-rail] [data-inbox-rail-marker] {
-  position: absolute;
-  inset-inline-start: calc(var(--inbox-sp-1) * -1);
-  width: var(--inbox-sp-0);
-  height: var(--inbox-sp-5);
-}
-/* The dot sits on the tile's rounded corner, its centre on the curve, so it marks the tile without covering its
-   letters; the ring of ground cuts it from the tile. The rail's gaps leave the ring clear of the tile above and of
-   the rail's edge. Unread dots show on the active tile too so opening the rail reveals every unread project at once. */
-[data-inbox] [data-inbox-rail] [data-inbox-rail-dot] {
-  position: absolute;
-  inset-block-start: calc(var(--inbox-sp-0) * -1);
-  inset-inline-end: calc(var(--inbox-sp-0) * -1);
-  width: var(--inbox-sp-2);
-  height: var(--inbox-sp-2);
-  outline: var(--inbox-ring) solid var(--inbox-ground);
-}
-[data-inbox] [data-inbox-presence-dot] {
-  position: absolute;
-  inset-block-end: var(--inbox-sp-1);
-  inset-inline-end: var(--inbox-sp-1);
-  width: var(--inbox-sp-2);
-  height: var(--inbox-sp-2);
-  outline: var(--inbox-ring) solid var(--inbox-ground);
-}
-[data-inbox] [data-inbox-rail] button {
-  border-radius: var(--inbox-r-sm);
-  transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
-}
-[data-inbox] [data-inbox-rail] button:where(:not([data-inbox-rail-handle])):hover {
-  background: var(--inbox-hover);
-}
-[data-inbox] [data-inbox-settings][aria-expanded="true"],
-[data-inbox] [data-inbox-rail-add]:hover {
-  background: var(--inbox-hover);
-  color: var(--inbox-ink);
-}
-[data-inbox] [data-inbox-settings][aria-current="page"],
-[data-inbox] [data-inbox-rail-add][aria-pressed="true"],
-[data-inbox] [data-inbox-rail-foot] [data-search-toggle][aria-pressed="true"] {
-  background: var(--inbox-tint);
-  color: var(--inbox-ink);
-}
-[data-inbox] [data-inbox-rail] [data-rail-project][aria-pressed="true"] {
-  background: var(--inbox-selected);
-}
-[data-inbox] [data-inbox-rail] [data-project-tile] {
-  border-radius: var(--inbox-r-sm);
-  @apply shadow-none;
-}
-
-/* While the hover rail is out over the list on a computer, keep the left column's content clear of its tiles.
-   The margin is set as soon as the rail opens (including when unpinning) and held until the closing body is fully
-   away, for the same time as its slide, so the headings stay readable throughout without animating layout per frame.
-   TenantRail owns the hover rest before open and after leave. */
-@media (hover: hover) {
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail] ~ main#main [data-inbox-left] {
-    transition: padding-inline-start 0s linear var(--inbox-dur-panel-out);
-  }
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail][data-inbox-rail-open] ~ main#main [data-inbox-left] {
-    padding-inline-start: calc(var(--inbox-list-frame-pad) + var(--inbox-rail-w) - var(--inbox-rail-flow));
-    transition-delay: 0ms;
-  }
-}
-
 /* Chat height intermediates stay on the panel that computes them, never cascading into its turns. */
 @property --inbox-chat-tallest { syntax: "*"; inherits: false; }
 @property --inbox-chat-first { syntax: "*"; inherits: false; }
@@ -236,7 +51,7 @@
   --inbox-chat-h: initial;
 }
 /* The handle on the open conversation's top edge (chat-height.tsx): a short bar centred on the edge, clear of the
-   panel's corners. It stands with the input, under the rail when that comes out over the column. */
+   panel's corners. It stands with the input. */
 [data-inbox] [data-inbox-chat-edge] {
   position: absolute;
   inset-inline: var(--inbox-r-md);
@@ -270,7 +85,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
   user-select: none;
 }
 /* The header and the search line reach the pane's edges, so their hairline meets the middle's.
-   Align the left anchor directly with the task list below (the hover rail overlays from the window edge when called). */
+   Align the left anchor directly with the task list below. */
 [data-inbox-left] :is([data-inbox-left-head], [data-inbox-search]) {
   margin-inline: calc(-1 * var(--inbox-col-pad));
   padding-inline: var(--inbox-col-pad);
@@ -393,7 +208,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-left-head] [data-project-trigger]:hover {
   background: var(--inbox-hover);
 }
-/* The phone menu's unread dot sits on the menu icon's upper shoulder, opposite the inbox count's corner; when the
+/* The menu icon's unread dot sits on its upper shoulder, opposite the inbox count's corner; when the
    update mark shares that shoulder, the dot steps down to the lower one so both stay whole and apart. */
 [data-inbox-left-head] [data-project-trigger] [data-turn-elsewhere] {
   position: absolute;

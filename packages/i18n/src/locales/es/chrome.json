@@ -34,7 +34,7 @@
     "button": "Roles",
     "child": "El responsable de una subtarea entrega su resultado al responsable de la tarea superior, no a ti.",
     "coordinator": "La IA con la que interactúas en el cuadro de entrada. Convierte solicitudes en tareas y las asigna a un responsable.",
-    "hide": "Ocultar este botón",
+    "hide": "Ocultar del menú",
     "hideHint": "Vuelve a mostrarlo desde {{settings}} → {{tab}}, en «{{name}}».",
     "member": "Un miembro asignado por el responsable cuando es necesario. Devuelve sus resultados al responsable.",
     "owner": "El responsable asignado a cada tarea. Ejecuta el trabajo, envía preguntas e informes y divide tareas grandes en subtareas.",
@@ -146,13 +146,10 @@
   },
   "projects": {
     "all": "Todos los proyectos",
-    "allShort": "Proyectos",
     "elsewhereUnread": "Hay tareas por revisar sin leer en otro proyecto",
     "menu": "Proyectos",
     "new": "Nuevo proyecto",
-    "settings": "Configuración de {{name}}…",
-    "settingsAll": "Configuración del proyecto…",
-    "settingsOf": " · configuración…"
+    "settings": "Configuración de {{name}}…"
   },
   "search": {
     "clear": "Borrar todo",

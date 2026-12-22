@@ -403,8 +403,6 @@
     "summary": "Resumen",
     "summaryEmpty": "Si queda vacío, el coordinador lo escribe con la próxima petición",
     "summaryHint": "Una frase sobre de qué trata este proyecto. El coordinador la lee para elegir dónde va una petición, y los agentes al trabajar aquí.",
-    "target": "Proyecto",
-    "targetHeld": "Guarda o descarta los cambios para elegir otro proyecto.",
     "title": "Nuevo proyecto"
   },
   "push": {
@@ -569,8 +567,8 @@
       "guide": "Tutorial",
       "guideHelp": "Vuelve a mostrar el tutorial de primer uso desde el principio.",
       "guideShow": "Mostrar de nuevo",
-      "howItWorks": "Botón de roles",
-      "howItWorksHelp": "Muestra arriba el botón «Roles». Solo se aplica a este navegador.",
+      "howItWorks": "Roles",
+      "howItWorksHelp": "Muestra «Roles» en el menú que se abre desde el nombre del proyecto. Solo se aplica a este navegador.",
       "issue": {
         "conflict": "Cambió en otra vista. Comprueba el valor más reciente.",
         "error": "No se pudo guardar. Vuelve a intentarlo.",

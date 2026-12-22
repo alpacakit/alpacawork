@@ -387,8 +387,6 @@
     "summary": "简介",
     "summaryEmpty": "留空时，协调员会在下次请求时写好",
     "summaryHint": "用一句话说明这个项目做什么。协调员选择请求放在哪里时会读它，智能体在这里工作时也会读它。",
-    "target": "项目",
-    "targetHeld": "保存或放弃更改后，才能选择其他项目。",
     "title": "新建项目"
   },
   "push": {
@@ -553,8 +551,8 @@
       "guide": "教程",
       "guideHelp": "从头再次显示首次使用时的教程。",
       "guideShow": "再次显示",
-      "howItWorks": "角色说明按钮",
-      "howItWorksHelp": "在屏幕顶部显示“角色说明”按钮。仅对此浏览器生效。",
+      "howItWorks": "角色说明",
+      "howItWorksHelp": "在点击项目名称打开的菜单中显示“角色说明”。仅对此浏览器生效。",
       "issue": {
         "conflict": "已在别处更改。请查看最新的值。",
         "error": "无法保存。请重试。",

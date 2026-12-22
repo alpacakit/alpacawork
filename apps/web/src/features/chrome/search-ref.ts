@@ -43,16 +43,8 @@ export function dismissSearch(scope?: string, { restoreFocus = false }: { restor
   else if (isSearchShown(view)) view.toggleSearch();
   if (restoreFocus) {
     requestAnimationFrame(() => {
-      // Desktop returns focus to an open/pinned rail search button when visible on screen, otherwise lands on the
-      // header's project trigger so closing search never pops a closed hover rail open. On a phone, both triggers share one button.
-      const toggle = findVisible("[data-search-toggle]");
-      const visibleToggle =
-        toggle && !toggle.closest('[data-inbox-rail-mode="hover"] [data-inbox-rail]:not([data-inbox-rail-open])')
-          ? toggle
-          : null;
-      const opener = visibleToggle
-        ?? findVisible("[data-bar-menu-trigger]")
-        ?? findVisible("[data-project-trigger]");
+      // The button that opens the menu search is in: the project's name, or a phone's menu button.
+      const opener = findVisible("[data-bar-menu-trigger]") ?? findVisible("[data-project-trigger]");
       opener?.focus();
     });
   }

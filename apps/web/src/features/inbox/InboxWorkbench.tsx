@@ -6,8 +6,6 @@ import { faceDesk } from "./resource-desk-address";
 import { ResourceDesk } from "./ResourceDesk";
 import { urlValue } from "@/state/screen-settings";
 import { faceOf, useViewStore } from "@/state/view-store";
-import { useDeviceValue } from "@/lib/device-storage";
-import { railPin } from "./preferences";
 import { InboxDesk } from "./CenterWorkspace";
 import { useDeskShape } from "./DeskWorkspace";
 import { useDeskPlacement } from "./desk-tabs";
@@ -15,7 +13,6 @@ import { useInboxPage, usePageFlag } from "./inbox-page";
 import { LeftColumn } from "./LeftColumn";
 import { RightPanelSkeleton } from "./RightPanel";
 import { useColumnWidths } from "./column-width";
-import { TenantRail, TenantRailSkeleton } from "./TenantRail";
 import { DialogHost } from "@/features/shell/DialogHost";
 import { useSettingsFaceKind } from "@/features/panels/settings-face";
 import type { WorkbenchParts } from "@/features/shell/Workbench";
@@ -23,11 +20,8 @@ import type { WorkbenchParts } from "@/features/shell/Workbench";
 export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }: WorkbenchParts) {
   const settingsOpen = useSettingsFaceKind() !== null;
   const face = useViewStore(faceOf);
-  const railPinned = useDeviceValue(railPin);
   const mainRef = useRef<HTMLElement>(null);
-  const railMode = railPinned ? "pinned" : "hover";
   useInboxPage("columns");
-  usePageFlag("data-page-inbox-rail-hover", railMode === "hover");
   const urlOpensTask = Boolean(urlValue("task"));
   const urlOpensDetail = urlOpensTask || Boolean(urlValue("automation"));
   const task = useViewStore((state) => state.reader.open ? state.selected : null);
@@ -45,12 +39,9 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
     <div
       data-page
       data-inbox="columns"
-      data-inbox-rail-mode={railMode}
       className="flex h-dvh overflow-hidden"
     >
       {progress}
-
-      {ready ? <TenantRail /> : <TenantRailSkeleton />}
 
       <main
         ref={mainRef}

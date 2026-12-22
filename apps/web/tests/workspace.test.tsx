@@ -140,9 +140,7 @@ const refuseOpening = (status: number) => fetchEventSource.mockImplementation(as
 /** The projected list: Task one (at work) is under Working, which is never folded. */
 function searchBox() {
   if (!document.querySelector("[data-search-input]")) {
-    const button = document.querySelector("[data-search-toggle]");
-    if (button) fireEvent.click(button);
-    else fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
   }
   return screen.getAllByRole("searchbox")[0]!;
 }
@@ -388,8 +386,6 @@ test.each(["pending", "retry", "stopped"])("before the first snapshot the %s sta
   expect(screen.queryByRole("alert")).toBeNull();
   // The settings are read for the workspace the first snapshot names, so until then the name's place is its skeleton.
   await waitFor(() => expect(skeletons()).toContain("title"));
-  expect(document.querySelector("[data-search-toggle]")).toBeNull();
-  expect(document.querySelector("[data-inbox-rail-skeleton]")).toBeTruthy();
   expect(document.querySelector('[data-inbox-coordinator-skeleton="composer"]')).toBeTruthy();
   expect(document.querySelector("[data-inbox-right-skeleton]")).toBeNull();
   expect(document.documentElement.hasAttribute("data-page-inbox-tabbar")).toBe(false);

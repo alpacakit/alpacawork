@@ -189,7 +189,8 @@ test("the phone's history control returns after following to another task", asyn
 test("Escape inside search leaves the current task open", () => {
   const { container } = mount();
   act(() => useViewStore.getState().openTask("T1", { reader: true }));
-  fireEvent.click(container.querySelector("[data-search-toggle]")!);
+  fireEvent.click(container.querySelector("[data-project-trigger]")!);
+  fireEvent.click(document.querySelector("[data-bar-menu-search]")!);
   const input = container.querySelector<HTMLInputElement>("[data-search-input]")!;
   fireEvent.change(input, { target: { value: "pending" } });
   fireEvent.keyDown(input, { key: "Escape" });

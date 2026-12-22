@@ -407,20 +407,14 @@ test("a project opened from Settings' Projects goes back to that list with Back;
   expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
 });
 
-test("the name menu opens the settings of the project in view, or Project settings while every project is", async () => {
+test("the name menu opens the settings of the project in view", async () => {
   const value = tree({ tasks: [dto(), goal("# Goal\n", OPEN), project({ id: "P200", title: "Mobile rewrite", hash: OPEN })] });
   vi.spyOn(globalThis, "fetch").mockImplementation(async () => refusal(404));
   act(() => useViewStore.getState().setProject(PROJECT_TASK));
-  const view = render(<TestWorkspace data={screenData(value)}><ProjectMenu /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(value)}><ProjectMenu /></TestWorkspace>);
   fireEvent.click(document.querySelector("[data-project-trigger]")!);
   fireEvent.click(await screen.findByRole("menuitem", { name: "default settings…" }));
   await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: PROJECT_TASK }));
-  view.unmount();
-  act(() => { useDialogStore.getState().close(); useViewStore.getState().setProject(null); });
-  render(<TestWorkspace data={screenData(value)}><ProjectMenu /></TestWorkspace>);
-  fireEvent.click(document.querySelector("[data-project-trigger]")!);
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Project settings…" }));
-  await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: null }));
 });
 
 test("confirming a location save whose answer was lost keeps the Task's fields that were not sent", async () => {

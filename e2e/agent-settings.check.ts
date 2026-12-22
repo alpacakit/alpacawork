@@ -13,9 +13,8 @@ const fake = new URL('../tests/fixtures/fake-coordinator-agent.mjs', import.meta
 test.use({ isolated: true, viewport: { width: 1280, height: 720 } });
 
 async function openAgent(page: Page) {
-  await page.locator('[data-inbox-rail]').hover();
-  await page.getByRole('button', { name: /^Settings/ }).click();
-  await page.getByRole('button', { name: 'All settings…' }).click();
+  await page.locator('[data-project-trigger]').click();
+  await page.locator('[data-bar-menu-settings]').click();
   await page.getByRole('tab', { name: 'AI', exact: true }).click();
   await page.getByRole('button', { name: 'Expand fake' }).click();
   return page.locator('[data-agent-name="fake"]');

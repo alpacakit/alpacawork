@@ -22,9 +22,9 @@ test("closing the settings face reveals the same task to the screen controls", (
   }
 });
 
-test("desktop project guidance follows the project picked by its name", () => {
+test("desktop project guidance names the project the settings are of", () => {
   const projects = [{ id: "P1", title: "Studio" }, { id: "P2", title: "Workshop" }];
-  const opening: ProjectDialogTarget = { kind: "project", project: null, choice: "P2", request: 1 };
+  const opening: ProjectDialogTarget = { kind: "project", project: "P2", request: 1 };
   const t = ((_key: string, values?: { project?: string }) => values?.project ?? "") as unknown as TFunction<"panels">;
 
   expect(settingsGuidance(t, opening, false, projects)?.placeholder).toBe(projects[1]!.title);

@@ -489,17 +489,6 @@
     "web": "Web search"
   },
   "inbox": {
-    "railLabel": "Projects and settings",
-    "railPin": {
-      "pin": "Pin sidebar",
-      "unpin": "Unpin"
-    },
-    "allProjects": "All projects",
-    "notifySection": "Notifications",
-    "notifySettings": "Notification settings…",
-    "howItWorks": "Roles",
-    "projectSettings": "Project settings…",
-    "allSettings": "All settings…",
     "view": {
       "inbox": "Tasks",
       "analysis": "Analysis",

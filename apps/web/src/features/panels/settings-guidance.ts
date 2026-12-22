@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { useProjects, useWriteDisabled } from "@/data/queries";
 import { settingsFaceKind, useDialogStore, type OpenDialog, type SettingsTab } from "@/state/dialog-store";
 import { useNarrow } from "@/state/view-store";
-import { projectSettingsTarget } from "./settings-face";
 
 type Example = { label: string; words: string };
 type Guidance = { placeholder: string; examples: Example[] };
@@ -49,8 +48,7 @@ export function settingsGuidance(t: TFunction<"panels">, dialog: OpenDialog | nu
     examples: CREATE_EXAMPLE_KEYS.map(key => labeledExample(t, key)),
   };
   if (face === "project" && dialog?.kind === "project") {
-    const id = projectSettingsTarget(dialog, projects);
-    const project = projects.find(each => each.id === id);
+    const project = projects.find(each => each.id === dialog.project);
     if (!project) return null;
     const values = { project: project.title, id: project.id };
     const display = { project: shortProjectName(project.title) };

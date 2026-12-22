@@ -476,17 +476,6 @@
     "web": "ウェブ検索"
   },
   "inbox": {
-    "railLabel": "プロジェクトと設定",
-    "railPin": {
-      "pin": "サイドバーを固定",
-      "unpin": "固定を解除"
-    },
-    "allProjects": "すべてのプロジェクト",
-    "notifySection": "通知",
-    "notifySettings": "通知の詳細設定…",
-    "howItWorks": "役割の説明",
-    "projectSettings": "プロジェクト設定…",
-    "allSettings": "すべての設定…",
     "view": {
       "inbox": "タスク",
       "analysis": "分析",

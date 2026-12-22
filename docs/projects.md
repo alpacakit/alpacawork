@@ -6,7 +6,7 @@ How to set up projects, the policy and the AIs to use. The AI changes any of the
 
 Make the repository's folder the project's "Working folder". You don't need to move anything. The AI reads the folder's `AGENTS.md` and `CLAUDE.md` as usual.
 
-To change it later: the project name at the top left → "(project name) settings…" → "Choose" under "Working folder" → "Save".
+To change it later: press the project name at the top left → "Settings" → "Projects" → the project → "Choose" under "Working folder" → "Save" (when that project is selected, you can also press the gear on its row in the menu).
 
 The AI changes files without asking for confirmation. If you commit before you start, you can tell the AI's changes apart and undo them.
 
@@ -46,7 +46,7 @@ alpacawork runs the official Antigravity CLI in headless mode, which Google allo
 
 To let Antigravity discover the alpacawork skill, add the absolute path to `~/.agents/skills` to the `entries` in `~/.gemini/config/skills.json`. See [Google’s skill discovery example](https://antigravity.google/docs/customization-discovery?tab=cli#share-customizations-across-projects).
 
-Turn on the AIs to use under "Settings for each agent" in "Settings (the gear) → AI", and press "Save". To split work between AIs, write it in the policy ("Codex for implementation, Claude Code for review").
+Turn on the AIs to use under "Settings for each agent" in "Settings → AI", and press "Save". To split work between AIs, write it in the policy ("Codex for implementation, Claude Code for review").
 
 Start OpenCode 2 on the server machine and use `/connect` if your provider requires sign-in. OpenCode uses its configured model unless you choose a `provider/model` in alpacawork. Add `#variant` to select a model variant. OpenCode follows its [tool permissions](https://opencode.ai/docs/permissions/) and declines requests for approval during a run.
 
@@ -63,19 +63,19 @@ Your current AI plans and settings are used as they are. Usage is billed under t
 
 ## Choose a model
 
-Beside the input box's send button you see the model the coordinator uses (for example `opus(low)`). Press it, then the gear, to open "Coordinator AI" in "Settings (the gear) → Models", where you choose that AI and the fallback AIs that take over when it stops. On the same screen, choose the priority order of AIs and models for tasks under "Models by work" (including "Default AI"). To use another model for one piece of work, name it in your request or in the policy ("Do this work with opus"). A conversation that moved to a fallback AI because of a usage limit or capacity goes on with that AI. To go back to the primary AI, press "Clear conversation" or change that row in the settings.
+Beside the input box's send button you see the model the coordinator uses (for example `opus(low)`). Press it, then the gear, to open "Coordinator AI" in "Settings → Models", where you choose that AI and the fallback AIs that take over when it stops. On the same screen, choose the priority order of AIs and models for tasks under "Models by work" (including "Default AI"). To use another model for one piece of work, name it in your request or in the policy ("Do this work with opus"). A conversation that moved to a fallback AI because of a usage limit or capacity goes on with that AI. To go back to the primary AI, press "Clear conversation" or change that row in the settings.
 
-Which models and option values are available is configured in "Settings (the gear) → AI" under "Settings for each agent". For AIs that choose models from a list (Claude Code, Codex, Antigravity, and Grok Build), open the AI's card, turn on the models you want to use and choose their initial values in "Values available when requesting work", then press "Save" (press "Refresh" to fetch the latest list). To write model or option values by hand, press "Edit": a confirmation opens, and confirming ("Duplicate and edit") creates a custom copy you can edit by hand while keeping the original AI updating from the list. For AIs where you enter models freely (GitHub Copilot, pi, OpenCode, and custom AIs), add model names to the `model` row and press "Save".
+Which models and option values are available is configured in "Settings → AI" under "Settings for each agent". For AIs that choose models from a list (Claude Code, Codex, Antigravity, and Grok Build), open the AI's card, turn on the models you want to use and choose their initial values in "Values available when requesting work", then press "Save" (press "Refresh" to fetch the latest list). To write model or option values by hand, press "Edit": a confirmation opens, and confirming ("Duplicate and edit") creates a custom copy you can edit by hand while keeping the original AI updating from the list. For AIs where you enter models freely (GitHub Copilot, pi, OpenCode, and custom AIs), add model names to the `model` row and press "Save".
 
 ## Pass an API key
 
 Don't write keys in the input box or on the screen; write them in a file yourself.
 
-1. Check where the file is under "Environment file" at the very bottom of "Settings (the gear) → General" (usually `~/.config/alpacawork/env`).
+1. Check where the file is under "Environment file" at the very bottom of "Settings → General" (usually `~/.config/alpacawork/env`).
 2. Write one per line, like `ANTHROPIC_API_KEY=...`, and make the file unreadable to other users: `chmod 600 ~/.config/alpacawork/env`
 3. Restart alpacawork ([Stop and start](manage.md#stop-and-start)).
 4. Check that the name is in "Additional environment variables" on the AI's card. If it isn't, add it and press "Save".
 
 ## How many run at once
 
-At first, up to 8 AIs run at the same time. If that uses up too much of your plan's limits, lower "Max concurrent runs" under "Settings (the gear) → General" → "Advanced options", and press "Save".
+At first, up to 8 AIs run at the same time. If that uses up too much of your plan's limits, lower "Max concurrent runs" under "Settings → General" → "Advanced options", and press "Save".
