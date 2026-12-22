@@ -6,42 +6,68 @@ import { RecommendedMark } from "./parts";
 import { BetaMark } from "@/components/ui/beta-mark";
 import { Tag } from "@/components/ui/tag";
 import { CapCentred } from "@/components/ui/text-mark";
+import { cn } from "@/lib/utils";
 
 type Offer = typeof SKILL_OFFERS[number];
 
 /**
  * One offered skill, as setup and Settings both show it: what it changes, then how, then which skill and where it
- * comes from (the name means little before it is used). A skill made outside alpacawork names its maker beside the
- * title, where a person reads before choosing. A skill that drives a command says it also puts a tool on the PC and links
- * its guide (what it needs, where the command comes from, how to remove it). `state` stands at the end of the heading's
- * line, dropping under it where the heading leaves no room (a phone); `marked` shows the recommended mark (setup, where
- * it urges a tick).
+ * comes from (the name means little before it is used). `state` stands at the end of the heading's line, dropping under
+ * it where the heading leaves no room (a phone); `marked` shows the recommended mark (setup, where it urges a tick).
  */
 export function SkillOfferText({ offer, state, marked = false }: { offer: Offer; state?: React.ReactNode; marked?: boolean }) {
+  return <span className="block min-w-0">
+    <span className="block font-semibold"><SkillOfferTitle offer={offer} state={state} marked={marked} /></span>
+    <SkillOfferAbout offer={offer} />
+  </span>;
+}
+
+/**
+ * A skill's name as a person reads it. A skill made outside alpacawork names its maker beside the title, where a person
+ * reads before choosing.
+ */
+export function SkillOfferTitle({ offer, state, marked = false }: { offer: Offer; state?: React.ReactNode; marked?: boolean }) {
+  const { t } = useTranslation("setup");
+  return <span className="flex flex-wrap items-baseline gap-x-3">
+    <span className="[word-break:auto-phrase]">{t(`skills.items.${offer.name}.title`)}</span>
+    {marked && offer.recommended && <CapCentred><RecommendedMark /></CapCentred>}
+    {"maker" in offer.from && <CapCentred><Tag data-skill-maker>{t("skills.maker", { maker: offer.from.maker })}</Tag></CapCentred>}
+    {offer.beta && <CapCentred><BetaMark /></CapCentred>}
+    {state}
+  </span>;
+}
+
+/**
+ * A line of small print in parts that wraps between them. A part after `PARTED`'s mark carries it into the gap before
+ * itself, so no line ends on a mark; at a line's start the mark falls outside what is shown (the margin kept round the
+ * line is a link's focus ring, and ends short of the mark).
+ */
+const PARTS = "flex flex-wrap items-baseline gap-x-3 [clip-path:inset(-4px)]";
+export const PARTED = "relative before:absolute before:right-full before:w-3 before:text-center before:content-['·']";
+
+/**
+ * What a skill changes, and its small print: which skill, where from, and `detail` (Settings' versions, parts of the
+ * same line) on one line that wraps. A skill that drives a command says it also puts a tool on the PC and links its
+ * guide (what it needs, where the command comes from, how to remove it).
+ */
+export function SkillOfferAbout({ offer, detail }: { offer: Offer; detail?: React.ReactNode }) {
   const { t, i18n } = useTranslation("setup");
   const tool = "tool" in offer ? offer.tool : null;
-  return <span className="block min-w-0">
-    <span className="flex flex-wrap items-baseline gap-x-3">
-      <span className="font-semibold [word-break:auto-phrase]">{t(`skills.items.${offer.name}.title`)}</span>
-      {marked && offer.recommended && <CapCentred><RecommendedMark /></CapCentred>}
-      {"maker" in offer.from && <CapCentred><Tag data-skill-maker>{t("skills.maker", { maker: offer.from.maker })}</Tag></CapCentred>}
-      {offer.beta && <CapCentred><BetaMark /></CapCentred>}
-      {state}
-    </span>
+  return <>
     <span className="mt-type-close block text-sm text-muted [word-break:auto-phrase]">{t(`skills.items.${offer.name}.what`)}</span>
-    {/* The small print, one fact to a line: which skill and where from, then the tool it also puts on the PC. */}
     <span className="mt-type-block block text-xs text-soft">
-      <span className="flex flex-wrap items-baseline gap-x-2">
+      <span className={PARTS}>
         <code className="font-mono [overflow-wrap:anywhere]">{offer.name}</code>
         {/* Only a skill fetched from elsewhere says where from; one that comes with alpacawork needs no word. */}
-        {offer.from.kind === "repo" && <span className="[word-break:auto-phrase]">
+        {offer.from.kind === "repo" && <span className={cn(PARTED, "[word-break:auto-phrase]")}>
           <Trans t={t} i18nKey="skills.from.repo" values={{ repo: offer.from.repo }}
             components={{ repo: <a className="inline-link" href={`https://github.com/${offer.from.repo}`} target="_blank" rel="noreferrer" /> }} /></span>}
+        {detail}
       </span>
       {tool && <span className="flex flex-wrap items-baseline gap-x-2">
         <span className="[word-break:auto-phrase]">{t("skills.from.tool")}</span>
         <a className="inline-link" href={documentUrl(uiLocaleOrDefault(i18n.language), tool.guide)} target="_blank" rel="noreferrer">{t("skills.guide")}</a>
       </span>}
     </span>
-  </span>;
+  </>;
 }

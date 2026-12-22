@@ -39,14 +39,13 @@
   "agentSettings": {
     "adapter": "Adaptador",
     "add": "Añadir",
-    "addAgent": "+ Añadir agente",
-    "addRow": "+ Añadir fila",
+    "addAgent": "Añadir agente",
+    "addRow": "Añadir fila",
     "aiStack": {
-      "add": "+ Añadir una IA alternativa",
-      "addFirst": "+ Añadir la IA principal",
+      "add": "Añadir una IA alternativa",
+      "addFirst": "Añadir la IA principal",
       "agentFor": "{{role}}: Agente",
-      "agentsNote": "Elige los modelos y su prioridad en Modelos.",
-      "agentsTitle": "Ajustes de cada agente",
+      "agentsTitle": "Agentes",
       "fallback": "Alternativa {{n}}",
       "first": "Principal",
       "issue": {
@@ -91,13 +90,11 @@
       "title": "IA coordinadora"
     },
     "defaultsChanged": "Se actualizaron las opciones de inicio predeterminadas de este adaptador",
-    "disabled": "Desactivado",
     "duplicateName": "{{name}} ya existe. Elige otro nombre.",
     "editAdvanced": "Editar en la configuración avanzada",
     "edited": "Editado",
     "editedWarning": "Editado: sin soporte",
     "emptyOptional": "Déjalo vacío para omitirlo (valor predeterminado de la CLI)",
-    "enabled": "Activado",
     "envHint": "Nombres (separados por comas; los valores vienen del entorno del servidor)",
     "envHintFile": "Nombres (separados por comas). Define sus valores en {{path}} en el PC del servidor y luego reinicia el servidor",
     "envNames": "Variables de entorno adicionales",
@@ -157,7 +154,9 @@
     "unusedAdapter": "No disponible para este adaptador",
     "unusedOptions": "No se usa en las opciones de inicio",
     "useAgent": "Activar {{name}}",
-    "values": "Valores (separados por comas)"
+    "values": "Valores (separados por comas)",
+    "savedEffect": "Los cambios guardados se usan en las solicitudes posteriores.",
+    "referenceLink": "Documentación oficial de {{adapter}}"
   },
   "archive": {
     "confirm": {
@@ -182,7 +181,8 @@
       "inside": "Archivado por separado. Restaura primero “{{title}}”.",
       "insideDeleted": "Dentro de un proyecto eliminado.",
       "restore": "Restaurar",
-      "restoring": "Restaurando…"
+      "restoring": "Restaurando…",
+      "loadError": "No se pudieron leer los proyectos archivados."
     },
     "notice": {
       "archived": "Archivado",
@@ -261,7 +261,8 @@
       "owner": "Pertenece a un usuario distinto del que ejecuta el servidor.",
       "permissions": "Otros usuarios pueden leerlo o escribir en él. Ejecuta chmod 600 sobre él para que solo tú puedas.",
       "unreadable": "No se pudo leer. Debe ser texto UTF-8 que el usuario del servidor pueda leer."
-    }
+    },
+    "loadError": "No se pudo leer el estado del archivo de entorno."
   },
   "fields": {
     "add": "Añadir un campo",
@@ -313,7 +314,8 @@
     "own": "Campos propios de este proyecto. Los proyectos que contiene también los usan.",
     "remove": "Quitar",
     "removeHint": "Quitar (lo escrito se conserva y vuelve si añades el campo de nuevo)",
-    "system": "Todos los proyectos necesitan este campo, así que no se puede quitar"
+    "system": "Todos los proyectos necesitan este campo, así que no se puede quitar",
+    "loadError": "No se pudieron leer los campos."
   },
   "host": {
     "automationPreview": "Vista previa de automatización",
@@ -399,7 +401,8 @@
     "summary": "Resumen",
     "summaryEmpty": "Si queda vacío, el coordinador lo escribe con la próxima petición",
     "summaryHint": "Una frase sobre de qué trata este proyecto. El coordinador la lee para elegir dónde va una petición, y los agentes al trabajar aquí.",
-    "title": "Nuevo proyecto"
+    "title": "Nuevo proyecto",
+    "inheritedError": "No se pudo leer «{{title}}»."
   },
   "push": {
     "unsupportedDesktop": "Las notificaciones no están disponibles en este PC.",
@@ -409,7 +412,7 @@
     "denied": "Las notificaciones están bloqueadas para este sitio. Permítelas en la configuración del navegador y vuelve a intentarlo.",
     "devices": "Dispositivos registrados",
     "hint": "Te avisa de los cambios elegidos en «{{events}}», incluso con la pantalla cerrada.",
-    "noDevices": "No hay ningún dispositivo registrado.",
+    "none": "Ninguno",
     "remove": "Quitar",
     "subscribe": "Recibir en este dispositivo",
     "subscribed": "Este dispositivo recibe notificaciones incluso con la pantalla cerrada. Toca la notificación de una tarea para abrir sus detalles.",
@@ -418,7 +421,8 @@
     "title": "Notificaciones push",
     "unsubscribe": "Dejar de recibir en este dispositivo",
     "unsubscribeFailed": "No se pudieron detener las notificaciones en este dispositivo",
-    "unsupported": "No disponible aquí. Abre la pantalla por HTTPS (en un iPhone, añádela primero a la pantalla de inicio)."
+    "unsupported": "No disponible aquí. Abre la pantalla por HTTPS (en un iPhone, añádela primero a la pantalla de inicio).",
+    "devicesError": "No se pudieron leer los dispositivos registrados."
   },
   "settings": {
     "ask": {
@@ -547,6 +551,12 @@
     },
     "discard": "Descartar cambios",
     "down": "Bajar",
+    "general": {
+      "display": "Visualización",
+      "guide": "Guías",
+      "data": "Automatización y datos",
+      "server": "Este servidor"
+    },
     "global": {
       "readError": "No se pudo leer la configuración del proyecto."
     },
@@ -624,7 +634,7 @@
       "commandSecondsUnavailable": "Los límites de tiempo por comando no están disponibles en este servidor",
       "commandSecondsHint": "Detiene los comandos que duran más. Las ejecuciones de responsables y miembros no se ven afectadas · predeterminado {{value}}",
       "defaultHint": "Predeterminado {{value}}",
-      "diagnostics": "Estado de carga y conexión…",
+      "diagnostics": "Ver estado",
       "effect": "Guardar no cambia el límite de tiempo de las ejecuciones en curso ni la configuración de agentes de las solicitudes ya aceptadas.",
       "folder": "Carpeta del espacio de trabajo",
       "folderCopy": "Copiar ruta",
@@ -673,7 +683,8 @@
       "rootsSaved": "Se guardó el orden de las IA, pero no se pudo guardar la configuración de agentes y límites.",
       "configFailed": "No se pudo guardar la configuración de agentes y límites.",
       "rootsFailed": "No se pudo guardar el orden de las IA.",
-      "bothFailed": "No se pudieron guardar la configuración de agentes y límites ni el orden de las IA."
+      "bothFailed": "No se pudieron guardar la configuración de agentes y límites ni el orden de las IA.",
+      "version": "Versión"
     },
     "skills": {
       "bulk": {
@@ -723,7 +734,8 @@
         "unknownInstalled": "Versión instalada desconocida (actualiza para tener la última)"
       },
       "waiting": "En espera",
-      "withApp": "Se actualiza con alpacawork"
+      "withApp": "Se actualiza con alpacawork",
+      "loadError": "No se pudieron leer las skills recomendadas."
     },
     "snippets": {
       "add": "Añadir un fragmento",
@@ -741,11 +753,14 @@
       "lead": "Escribe {{mark}} en el cuadro de texto y después una clave o el comienzo de un texto para insertar el texto guardado aquí.",
       "noMatches": "No hay fragmentos que coincidan",
       "search": "Buscar claves, textos y categorías",
+      "searchPlaceholder": "Buscar claves o textos",
       "text": "Texto que se inserta",
       "textHint": "Escribe {{open}}tema{{close}} donde haya una parte que cambia cada vez. Con el texto ya insertado, Tab selecciona esas partes una tras otra; pulsar una también la selecciona",
       "textNeeded": "Escribe el texto",
       "uncategorized": "Sin categoría",
-      "undo": "Deshacer"
+      "undo": "Deshacer",
+      "addShort": "Añadir",
+      "loadError": "No se pudieron leer los fragmentos."
     },
     "status": {
       "dirty": "Cambios sin guardar",
@@ -954,7 +969,6 @@
       "app": "alpacawork (la aplicación)",
       "appSkill": "La skill para usar alpacawork",
       "handEdits": "Si editaste manualmente alguna de estas skills, la nueva versión reemplaza tus cambios.",
-      "skill": "Skill",
       "targets": "Elementos a actualizar",
       "targetsNote": "alpacawork y las skills incluidas se actualizan juntos a la nueva versión. No es necesario actualizar cada skill por separado."
     },
@@ -964,7 +978,8 @@
     "retry": "Reintentar",
     "start": "Actualizar",
     "startNow": "Actualizar ahora",
-    "unavailable": "La actualización no se puede iniciar en este momento. Vuelve a intentarlo más tarde."
+    "unavailable": "La actualización no se puede iniciar en este momento. Vuelve a intentarlo más tarde.",
+    "loadError": "No se pudo leer el estado de la actualización."
   },
   "workspaceStop": {
     "failed": "No se pudo mostrar la pantalla.",
@@ -992,7 +1007,7 @@
     "works": "Modelos por trabajo",
     "name": "Nombre de la fila",
     "editOrder": "Editar «{{name}}»",
-    "add": "+ Añadir fila",
+    "add": "Añadir fila",
     "confirmAdd": "Añadir",
     "description": "Cuándo usarlo",
     "guide": "unos 100 caracteres",
@@ -1060,10 +1075,15 @@
     "scope": "Ámbito de los ajustes",
     "filter": "Nombre o uso",
     "noMatch": "No hay filas que coincidan.",
-    "addChild": "+ Añadir fila dentro",
+    "addChild": "Añadir fila dentro",
     "cancel": "Cancelar",
-    "fold": "Contraer «{{name}}»",
-    "unfold": "Expandir «{{name}}»",
+    "fold": "Contraer «{{name}}» ({{children}})",
+    "unfold": "Expandir «{{name}}» ({{children}})",
+    "childCount_one": "{{count}} fila dentro",
+    "childCount_other": "{{count}} filas dentro",
+    "childCount_many": "{{count}} filas dentro",
+    "childRows": "Filas dentro",
+    "loadError": "No se pudieron leer los ajustes de modelos.",
     "deleted": "Filas eliminadas",
     "noDeleted": "No hay filas eliminadas.",
     "deletedLoadError": "No se pudieron cargar las filas eliminadas.",
@@ -1094,7 +1114,7 @@
     "unsaved": "Cambios sin guardar: {{count}}",
     "orderLead": "Se usan de arriba abajo. Si una no está disponible, la sustituye la siguiente.",
     "after": "Si ninguna está disponible",
-    "afterContinue": "Continuar con {{names}}",
+    "afterContinue": "Usar {{names}}",
     "afterOthers": "Usar las demás IA activadas",
     "afterStop": "Detener el trabajo y avisarme",
     "afterNone": "No queda ninguna otra IA, así que el trabajo se detiene y recibes un aviso.",

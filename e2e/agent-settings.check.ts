@@ -70,6 +70,8 @@ test('a model added in the settings is kept, offered when asking, and given to t
   await page.getByRole('tab', { name: 'Models' }).click();
   const unchanged = page.getByRole('button', { name: 'Edit “Default”', exact: true });
   const available = await unchanged.innerText();
+  // The Models tab's bar stands only while there is something to save, or a save just made.
+  await expect(save(page)).toBeHidden();
   await page.getByRole('button', { name: 'Edit “Coordinator AI”', exact: true }).click();
   await page.locator('[data-ai-stack="coordinator"]').getByLabel('Primary: Model').selectOption('my-model');
   await expect(unchanged).toHaveText(available, { useInnerText: true });
@@ -105,11 +107,11 @@ test('a model added in the settings is kept, offered when asking, and given to t
   await saved(page);
   expect(savedAgent(runtime.root).options).toBeUndefined();
 
-  // Adding is offered beside the section's heading as well as after its list: the same form, picked by the kind's
-  // logo and name, and closed, the focus is back on the button that opened it.
-  const fromHeading = page.getByRole('button', { name: '+ Add agent' }).first();
+  // Adding is offered beside the section's heading: the form picks the kind by its logo and name, and closed, the
+  // focus is back on the button that opened it.
+  const fromHeading = page.getByRole('button', { name: 'Add agent', exact: true });
   await fromHeading.click();
-  const form = page.getByRole('dialog', { name: '+ Add agent' });
+  const form = page.getByRole('dialog', { name: 'Add agent', exact: true });
   await form.getByRole('button', { name: 'Codex', exact: true }).click();
   await form.getByRole('textbox', { name: 'Name' }).fill('codex-review');
   await form.getByRole('button', { name: 'Add', exact: true }).click();
@@ -140,6 +142,8 @@ test.describe('AI stack controls on a phone', () => {
     const pi = page.locator('[data-ai-stack="tasks"] [data-ai-stack-row="pi"]');
     const agent = pi.getByLabel('Primary: Agent');
     await expect(agent).toHaveValue('pi');
+    // Nothing in the opened order may make the window itself scroll: its title and tabs would leave the screen.
+    expect(await page.locator('[data-slot=dialog-content]').evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);
     const [agentBox, effortBox] = await Promise.all([
       pi.locator('label').filter({ has: page.getByLabel('Primary: Agent') }).boundingBox(),
       pi.locator('label').filter({ has: page.getByLabel('Primary: Effort') }).boundingBox(),

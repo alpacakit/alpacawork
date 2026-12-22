@@ -24,6 +24,15 @@ test('a snippet saved in Settings is called in the input by its key, and one wit
   await page.locator('#snippet-text').fill('Reply in three lines');
   await page.locator('[data-snippet-save] [type=submit]').click();
   await expect(page.locator('[data-snippet]')).toHaveCount(2);
+  // A saved snippet opened again has a save bar only while it is changed.
+  await page.locator('[data-snippet]').filter({ hasText: 'Reply in three lines' }).click();
+  await expect(page.locator('#snippet-text')).toHaveValue('Reply in three lines');
+  await expect(page.locator('[data-snippet-save]')).toHaveCount(0);
+  await page.locator('#snippet-text').fill('Reply in four lines');
+  await expect(page.locator('[data-snippet-save] [type=submit]')).toBeEnabled();
+  await page.locator('#snippet-text').fill('Reply in three lines');
+  await expect(page.locator('[data-snippet-save]')).toHaveCount(0);
+  await page.locator('[data-snippet-back]').click();
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-settings-snippets]')).toHaveCount(0);
 

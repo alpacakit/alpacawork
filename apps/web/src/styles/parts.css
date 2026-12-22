@@ -31,6 +31,74 @@
   border-end-end-radius: var(--row-end-radius, 0px);
 }
 
+/* A settings list's rows keep the list's room at their sides themselves (--row-inset, set by a list that has a frame;
+   none outside one), so a press's ground, its ring and the line between rows all stay inside the frame with no
+   negative margin. */
+@utility row-inset {
+  padding-inline: var(--row-inset, 0px);
+}
+/* The one line between rows: from where their words start to where they end. */
+@utility row-lines {
+  :where(& > * + *) {
+    position: relative;
+  }
+  :where(& > * + *)::before {
+    content: "";
+    position: absolute;
+    inset: 0 var(--row-inset, 0px) auto;
+    border-top: 1px solid var(--color-line);
+    pointer-events: none;
+  }
+}
+/* Where a row's hover ground lies: a little inside the list's frame, its words staying on the rows' edge. */
+@utility row-ground {
+  width: calc(100% - --spacing(2));
+  margin-inline: --spacing(1);
+  padding-inline: calc(var(--row-inset, 0px) - --spacing(1));
+  border-radius: var(--radius-sm);
+}
+/* A row pressed as a whole, the one look of it. */
+@utility row-press {
+  @apply focus-inset row-ground;
+  cursor: pointer;
+  @variant hover {
+    background-color: var(--color-hover);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--color-ink);
+  }
+}
+
+/* A settings surface's controls on a phone, decided here alone: drawn 36 high, and a button reaches 44 round its face.
+   A field has no reach to draw, so it is its own 36. A link in a sentence (`ref`) is words, not a control. A button is
+   known by its variant, which stays when a popover or menu takes it as its trigger. */
+@utility phone-controls {
+  @variant narrow {
+    & :is(button[data-variant]:not([data-variant="ref"], .press-reach), [data-phone-control]) {
+      position: relative;
+      min-height: --spacing(9);
+      &::after {
+        content: "";
+        position: absolute;
+        inset: min(0px, calc((100% - --spacing(11)) / 2));
+      }
+    }
+    & button[data-variant]:is([data-size="icon"], [data-size="bar"]):not(.press-reach) {
+      --edge-press: --spacing(9);
+      width: --spacing(9);
+      height: --spacing(9);
+    }
+    & :is([data-slot="input"], [data-slot="native-select"]) {
+      height: --spacing(9);
+      min-height: --spacing(9);
+      padding-block: --spacing(1);
+    }
+    & .field-action-row {
+      --field-action-height: --spacing(9);
+    }
+  }
+}
+
 /* Words boxed from their capitals to their baseline, so a row that centres its items (items-center, place-items-center)
    centres the letters as drawn, not their line box with the font's room above and below. Its baseline stays the words'
    own, so it lines up on a baseline too. A browser without text-box keeps the whole line box, about 1px lower. */

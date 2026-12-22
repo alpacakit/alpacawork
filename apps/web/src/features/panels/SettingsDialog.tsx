@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { SNIPPET_MARK } from "@alpacawork/contract";
 import { useTranslation } from "react-i18next";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCoarsePointer } from "@/lib/input-capabilities";
@@ -9,7 +10,7 @@ import { GeneralSettingsTab, NotificationSettingsTab } from "./PersonalSettingsT
 import { AdvancedServerOptions, AiSettingsTab, ServerDraftFooter, ServerDraftProvider, ServerFolderLines, showsServerDraft } from "./ServerSettingsTab";
 import { AppGuideTab } from "./AppGuideTab";
 import { ProjectsSettingsTab } from "./ProjectsSettingsTab";
-import { SnippetsTab } from "@/features/snippets/SnippetsTab";
+import { SnippetsTab, useSnippetEditing } from "@/features/snippets/SnippetsTab";
 import { SettingsDraftNavigation, useSettingsLeave } from "./settings-leave";
 import { SkillsSettingsTab } from "./SkillsSettingsTab";
 import { bringIntoRow, useScrollMore } from "@/lib/scroll-more";
@@ -19,11 +20,6 @@ import { UpdateConfirmDialog, UpdateSettingsTab, useUpdateMarked, VersionLine } 
 import { useSettingsFrame } from "./SettingsFrame";
 
 const TABS = ["ai", "models", "snippets", "skills", "notifications", "projects", "general", "apps", "host", "update"] as const satisfies readonly SettingsTab[];
-const TAB_DESCRIPTION = {
-  ai: "settings.server.aiNote",
-  notifications: "settings.personal.pushScope",
-  general: "settings.scope.server",
-} as const satisfies Partial<Record<SettingsTab, string>>;
 
 export function SettingsDialog() {
   const { Root } = useSettingsFrame();
@@ -40,10 +36,12 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   const { tab: requestedTab = "ai", request, focus } = opening;
   const navigation = useSettingsLeave()!;
   const [modelActions, setModelActions] = useState<HTMLDivElement | null>(null);
+  const [modelsSaved, setModelsSaved] = useState(false);
   const [snippetActions, setSnippetActions] = useState<HTMLDivElement | null>(null);
   const focusNotifications = focus === "notifications";
   const focusStack = focus === "tasksAi" ? "tasks" : focus === "coordinatorAi" ? "coordinator" : undefined;
   const { t, i18n } = useTranslation("panels");
+  const { t: setup } = useTranslation("setup");
   const coarsePointer = useCoarsePointer();
   const updateMarked = useUpdateMarked();
   const setTab = useDialogStore(state => state.rememberSettingsTab);
@@ -51,6 +49,16 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   const availableTabs = TABS.filter(value => value !== "apps" || !coarsePointer);
   const tab = availableTabs.includes(requestedTab) ? requestedTab : TABS[0];
   useEffect(() => { if (tab !== requestedTab) setTab(tab); }, [tab, requestedTab, setTab]);
+  const snippetEditing = useSnippetEditing();
+  // What each tab is for, said at its head. A snippet's page is its own: the list's head steps aside for it.
+  const writingSnippet = tab === "snippets" && snippetEditing;
+  const description: Partial<Record<SettingsTab, string>> = {
+    ai: t("settings.server.aiNote"),
+    snippets: t("settings.snippets.lead", { mark: SNIPPET_MARK }),
+    skills: setup("skills.lead"),
+    notifications: t("settings.personal.pushScope"),
+    general: t("settings.scope.server"),
+  };
   const [list, setList] = useState<HTMLDivElement | null>(null);
   const tabsMore = useScrollMore(list);
   const body = useRef<HTMLDivElement>(null);
@@ -86,7 +94,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
         <AiSettingsTab />
       </TabsContent>
       <TabsContent value="models">
-        <ModelSettings actions={modelActions} focus={focusStack} request={request} />
+        <ModelSettings actions={modelActions} saved={modelsSaved} onSaved={setModelsSaved} focus={focusStack} request={request} />
       </TabsContent>
       <TabsContent value="snippets">
         <SnippetsTab actions={snippetActions} />
@@ -101,8 +109,11 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
         <ProjectsSettingsTab />
       </TabsContent>
       <TabsContent value="general" forceMount hidden={tab !== "general"}>
-        <GeneralSettingsTab><AdvancedServerOptions /></GeneralSettingsTab>
-        <ServerFolderLines />
+        <GeneralSettingsTab>
+          <AdvancedServerOptions />
+          <ServerFolderLines />
+          <VersionLine />
+        </GeneralSettingsTab>
       </TabsContent>
       {availableTabs.includes("apps") && <TabsContent value="apps">
         <AppGuideTab />
@@ -122,11 +133,10 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
         navigation.leave(() => setTab(destination), destination);
       }}>
       <Bar>{tabList}</Bar>
-      <Body ref={body} description={tab in TAB_DESCRIPTION ? t(TAB_DESCRIPTION[tab as keyof typeof TAB_DESCRIPTION]) : undefined}
-        examples version={<VersionLine />}>
+      <Body ref={body} description={writingSnippet ? undefined : description[tab]} examples={!writingSnippet}>
         {panels}
       </Body>
-      {showsServerDraft(tab) && <ServerDraftFooter tab={tab} />}
+      {showsServerDraft(tab) && <ServerDraftFooter />}
       {tab === "models" && <Footer ref={setModelActions} data-settings-foot />}
       {tab === "snippets" && <Footer ref={setSnippetActions} />}
     </Tabs>

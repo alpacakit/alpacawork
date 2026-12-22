@@ -16,6 +16,8 @@ import { useDialogStore } from "@/state/dialog-store";
 import { CreateProject } from "./CreateProject";
 import { ProjectSettings } from "./ProjectSettings";
 import { SettingsDraftNavigation } from "./settings-leave";
+import { SETTING_HEADING } from "@/components/settings/SettingSection";
+import { cn } from "@/lib/utils";
 import { useSettingsFrame } from "./SettingsFrame";
 import type { Project } from "./use-project-save";
 
@@ -88,7 +90,7 @@ function ShelvedProject({ id }: { id: string }) {
           const target = shelved.shelf.restoreTarget, own = target?.id === shelved.id;
           if (target === null) return <FieldHint role="status" className="mt-0">{t("archive.list.insideDeleted")}</FieldHint>;
           return <section data-project-restore>
-            <h3 className="m-0 text-base font-medium">{t("archive.restore.title")}</h3>
+            <h3 className={cn("m-0", SETTING_HEADING)}>{t("archive.restore.title")}</h3>
             <FieldHint className="[word-break:auto-phrase]">{own ? t("archive.restore.note") : t("archive.list.inside", { title: target.title })}</FieldHint>
             {own && <Button variant="outline" disabled={restoreDisabled || !!restoring} onClick={() => onRestore(target)}>
               {restoring === target.id ? t("archive.list.restoring") : t("archive.list.restore")}</Button>}

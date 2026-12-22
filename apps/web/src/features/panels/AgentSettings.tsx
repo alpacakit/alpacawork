@@ -2,14 +2,16 @@ import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } fro
 import { useTranslation } from 'react-i18next';
 import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, defaultAgentOrder } from '@alpacawork/contract/agent-adapters';
 import { AgentMark } from '@/components/ui/agent-mark';
-import { SETTING_HEADING } from '@/components/settings/SettingSection';
+import { SettingList } from '@/components/settings/SettingList';
+import { SettingSection } from '@/components/settings/SettingSection';
+import { AddButton } from '@/components/settings/AddButton';
 import { Button } from '@/components/ui/button';
-import { DisclosureChevron } from '@/components/ui/disclosure';
 import { FieldError, FieldHint } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { SettingRow } from '@/components/settings/SettingRow';
+import { SettingOpenRow } from '@/components/settings/SettingOpenRow';
 import { AgentSettingsDisabled } from './agent-settings-editing';
 import { cn } from '@/lib/utils';
 import { Tag } from '@/components/ui/tag';
@@ -34,7 +36,7 @@ function ParamRows({ agent, onChange, issues, nextId }: {
   const adapter = draftAdapter(agent);
   const update = (row: ParamRowDraft) => onChange({ ...agent, params: agent.params.map(was => was.id === row.id ? row : was) });
   const rowErrors = (row: ParamRowDraft, field: 'key' | 'values') => issues.filter(issue => issue.rowId === row.id && issue.field === field).map(issue => agentDraftIssueText(issue, t, agent)).join('\n');
-  return <SettingRow id={id} group label={t('agentSettings.choices')} hint={t('agentSettings.choicesHint')} className="grid-cols-[10rem_minmax(0,1fr)] items-start narrow:grid-cols-1 narrow:gap-y-3">
+  return <SettingRow id={id} group label={t('agentSettings.choices')} hint={t('agentSettings.choicesHint')} layout="editor">
     <div role="group" aria-labelledby={`${id}-label`} data-agent-param-rows className="min-w-0">
       <div className="grid grid-cols-[8rem_minmax(0,1fr)_2rem] gap-2 narrow:grid-cols-[fit-content(5.5rem)_minmax(0,1fr)_2rem]">
         <div className="col-span-full grid grid-cols-subgrid text-sm text-muted">
@@ -69,7 +71,7 @@ function ParamRows({ agent, onChange, issues, nextId }: {
         </div>;
       })}
       </div>
-      <Button type="button" variant="outline" className="mt-2" onClick={() => onChange({ ...agent, params: [...agent.params, { id: nextId(), key: '', values: '' }] })}>{t('agentSettings.addRow')}</Button>
+      <AddButton className="mt-2" onClick={() => onChange({ ...agent, params: [...agent.params, { id: nextId(), key: '', values: '' }] })}>{t('agentSettings.addRow')}</AddButton>
       {issues.filter(issue => (issue.field === 'key' || issue.field === 'values') && !issue.rowId).map((issue, index) => <FieldError key={index}>{agentDraftIssueText(issue, t, agent)}</FieldError>)}
     </div>
   </SettingRow>;
@@ -106,48 +108,43 @@ function AgentSettingsCard({ agent, onChange, onRemove, issues, nextId, environm
   const adapter = draftAdapter(agent);
   const custom = isCustomAgent(agent, adapter);
   const version = agentOptionsVersion(agent);
-  // A disabled agent's name is dimmed part by part: a logo stays as it is (AgentMark). On the light theme the words
-  // take the soft grey instead, which keeps 7:1: they are read to choose which to turn on, and the switch beside says off.
+  // A disabled agent's words take the soft grey, which keeps them readable: they are read to choose which to turn on.
+  // Its logo stays as it is (AgentMark), and the switch beside says off.
   const disabled = agent.enabled === false;
-  const off = disabled ? 'opacity-50' : undefined;
-  const offWords = disabled ? 'text-soft dark:text-inherit dark:opacity-50' : undefined;
-  return <section ref={section} aria-labelledby={`${id}-heading`} data-agent-name={agent.name} className="min-w-0 rounded-lg border border-line bg-raised p-4 narrow:p-3">
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-      {/* Pressing the name opens the card too, like its caret button (which stays the keyboard's way in). */}
-      <div onClick={() => setExpanded(value => !value)} className="flex min-w-0 cursor-pointer flex-wrap items-center gap-2">
-        <h3 id={`${id}-heading`} className="flex items-center gap-2 text-base font-semibold [overflow-wrap:anywhere]"><AgentMark name={agent.name} kind={adapter ?? undefined} roomy className={off} /><span className={cn('cap-box', offWords)}>{agent.name}</span></h3>
-        {adapter && adapter !== agent.name && <span className={cn('whitespace-nowrap text-sm text-muted', disabled && 'text-soft dark:text-muted dark:opacity-50')}>{t('agentSettings.kind', { adapter })}</span>}
-        {custom && <Tag>{t('agentModels.custom')}</Tag>}
-        {agent.options && <span className={cn('rounded-full border border-warn px-2 py-0.5 text-sm text-warn', disabled && 'border-control-off text-soft dark:border-warn dark:text-warn dark:opacity-50')}>{t('agentSettings.edited')}</span>}
-      </div>
-      <div className="col-span-full row-start-2 min-w-0 empty:hidden"><AgentNoticeLine agent={agent} /></div>
-      <div className="flex items-center gap-1">
-        <div className="flex items-center gap-2">
-          <Switch id={`${id}-enabled`} checked={agent.enabled !== false} onCheckedChange={enabled => onChange({ ...agent, enabled })}
-            aria-label={t('agentSettings.useAgent', { name: agent.name })} />
-          <label htmlFor={`${id}-enabled`} className="text-sm">{t(agent.enabled === false ? 'agentSettings.disabled' : 'agentSettings.enabled')}</label>
-        </div>
-        <Button type="button" variant="quiet" size="icon" aria-expanded={expanded} aria-controls={`${id}-body`}
-          aria-label={t(expanded ? 'agentSettings.collapse' : 'agentSettings.expand', { name: agent.name })} onClick={() => setExpanded(value => !value)}><DisclosureChevron open={expanded} /></Button>
-      </div>
-    </div>
-    {expanded && <div id={`${id}-body`} className="mt-5 space-y-5">
-      {adapter && <p><a href={AGENT_ADAPTERS[adapter].referenceUrl} target="_blank" rel="noopener noreferrer" className="inline-link text-sm">{t('agentSettings.reference', { adapter })}</a></p>}
+  const off = disabled ? 'text-soft' : undefined;
+  return <section ref={section} aria-labelledby={`${id}-heading`} data-agent-name={agent.name} className="min-w-0">
+    {/* Its note stands under the name, past the logo. */}
+    <SettingOpenRow note={<div className="mt-type-close ps-6 text-sm empty:hidden"><AgentNoticeLine agent={agent} /></div>}
+      control={<Switch id={`${id}-enabled`} checked={agent.enabled !== false} onCheckedChange={enabled => onChange({ ...agent, enabled })}
+        aria-label={t('agentSettings.useAgent', { name: agent.name })} />}
+      toggle={{ open: expanded, onToggle: () => setExpanded(value => !value), controls: `${id}-body`,
+        label: t(expanded ? 'agentSettings.collapse' : 'agentSettings.expand', { name: agent.name }) }}>
+      <h3 id={`${id}-heading`} className="flex min-h-lh items-center gap-2 text-base font-normal [overflow-wrap:anywhere]">
+        <AgentMark name={agent.name} kind={adapter ?? undefined} roomy /><span className={cn('cap-box', off)}>{agent.name}</span></h3>
+      {adapter && adapter !== agent.name && <span className={cn('whitespace-nowrap text-sm', off ?? 'text-muted')}>{t('agentSettings.kind', { adapter })}</span>}
+      {custom && <Tag>{t('agentModels.custom')}</Tag>}
+      {agent.options && <span className={cn('rounded-full border px-2 py-0.5 text-sm', disabled ? 'border-control-off text-soft' : 'border-warn text-warn')}>{t('agentSettings.edited')}</span>}
+    </SettingOpenRow>
+    {/* What an opened agent holds is a list of its own rows, set in under its name: its lines start further in than
+        the line that parts it from the next agent. */}
+    {expanded && <SettingList id={`${id}-body`} className="ms-6">
+      {adapter && <p className="row-inset m-0 py-2"><a href={AGENT_ADAPTERS[adapter].referenceUrl} target="_blank" rel="noopener noreferrer"
+        aria-label={t('agentSettings.reference', { adapter })} className="inline-link text-sm">{t('agentSettings.referenceLink', { adapter })}</a></p>}
       <AgentExecutableRow agent={agent} onChange={onChange} issues={issues} />
       {!agent.listed &&
         <ParamRows agent={agent} onChange={onChange} issues={issues} nextId={nextId} />}
       <AgentModelSettings agent={agent} onChange={onChange} refresh={refresh} onEdit={onEdit} savedAgent={savedAgent} />
       <AgentContextRows agent={agent} onChange={onChange} issues={issues} reported={reportedContext} />
-      {version.changed && <FieldHint>{t('agentSettings.defaultsChanged')}</FieldHint>}
+      {version.changed && <FieldHint className="row-inset my-0 py-2">{t('agentSettings.defaultsChanged')}</FieldHint>}
       <AgentSettingsOptions agent={agent} onChange={onChange} issues={issues} base={version.base} />
       <AgentExtraFields agent={agent} onChange={onChange} issues={issues} environmentFile={environmentFile} />
-      {onRemove && <div className="flex flex-wrap gap-2">
+      {onRemove && <div className="row-inset flex flex-wrap gap-2 py-3">
         <Button type="button" variant="outline" className="text-error" onClick={onRemove}>{t('agentSettings.remove', { name: agent.name })}</Button>
       </div>}
-    </div>}
-    {issues.filter(issue => issue.field === 'name' || issue.field === 'adapter' || issue.field === 'enabled' || issue.field === 'without').map((issue, index) => <FieldError key={index}>{agentDraftIssueText(issue, t, agent)}</FieldError>)}
+    </SettingList>}
+    {issues.filter(issue => issue.field === 'name' || issue.field === 'adapter' || issue.field === 'enabled' || issue.field === 'without').map((issue, index) => <FieldError key={index} className="row-inset">{agentDraftIssueText(issue, t, agent)}</FieldError>)}
     {!expanded && issues.some(issue => issue.rowId || issue.field === 'start' || issue.field === 'resume' || issue.field === 'base' || issue.field === 'env' || issue.field === 'command') &&
-      <FieldError><Button type="button" variant="ref" onClick={() => setExpanded(true)}>{t('agentSettings.openErrors')}</Button></FieldError>}
+      <FieldError className="row-inset pb-2"><Button type="button" variant="ref" onClick={() => setExpanded(true)}>{t('agentSettings.openErrors')}</Button></FieldError>}
   </section>;
 }
 
@@ -196,19 +193,10 @@ export function AgentSettings({ draft, onChange, issues = [], disabled = false, 
   });
   const rows = defaultAgentOrder([...draft.agents, ...available], agent => agent.name);
   const foundDuplicate = duplicating && { ...duplicating, modelLists: modelLists ?? duplicating.modelLists };
-  const addControl = (side: 'top' | 'bottom', align: 'start' | 'end') => <AddAgentControl side={side} align={align}
-    names={draft.agents.map(agent => agent.name)} nextId={nextId} environmentFile={environmentFile} onAdd={add} />;
   return <AgentSettingsDisabled value={disabled}><fieldset ref={fieldset} disabled={disabled} className="min-w-0 border-0 p-0">
-    {/* The agents get their own heading under the stacks, so their cards do not read as more rows of them. Adding is
-        offered beside it, seen before the list, and again after the list; on a phone it goes under the note. */}
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-      <div className="min-w-0">
-        <h3 className={SETTING_HEADING}>{t('agentSettings.aiStack.agentsTitle')}</h3>
-        <p className="mt-type-close text-sm text-muted">{t('agentSettings.aiStack.agentsNote')}</p>
-      </div>
-      {addControl('bottom', 'end')}
-    </div>
-    <div className="flex flex-col gap-4">
+    <SettingSection id={`${id}-agents`} title={t('agentSettings.aiStack.agentsTitle')}
+      note={t('agentSettings.savedEffect')}
+      action={<AddAgentControl names={draft.agents.map(agent => agent.name)} nextId={nextId} environmentFile={environmentFile} onAdd={add} />}>
       {rows.map(agent => <AgentSettingsCard key={agent.id} agent={{ ...agent, modelLists: modelLists ?? agent.modelLists }}
         refresh={refresh} savedAgent={savedAgents?.[agent.originalName ?? agent.name]} onEdit={() => setDuplicating(agent)} focusCandidates={focusedCopy === agent.id}
         ref={handle => { if (handle) cards.current.set(agent.id, handle); else cards.current.delete(agent.id); }}
@@ -217,9 +205,8 @@ export function AgentSettings({ draft, onChange, issues = [], disabled = false, 
           : change({ ...draft, agents: draft.agents.map(was => was.id === agent.id ? updated : was) })}
         onRemove={available.includes(agent) ? undefined
           : () => requestRemoval(agent)} />)}
-      {addControl('top', 'start')}
-      {issues.filter(issue => !issue.agentId).map((issue, index) => <FieldError key={index} tabIndex={-1}>{agentDraftIssueText(issue, t)}</FieldError>)}
-    </div>
+    </SettingSection>
+    {issues.filter(issue => !issue.agentId).map((issue, index) => <FieldError key={index} tabIndex={-1}>{agentDraftIssueText(issue, t)}</FieldError>)}
     {removing && <RemoveCustomAgentDialog name={removing.name} root={root} onCancel={() => setRemoving(undefined)}
       onRemove={() => { remove(removing); setRemoving(undefined); }} />}
     {foundDuplicate && <DuplicateAgentDialog agent={foundDuplicate} names={[...configured]} root={root} nextId={nextId}

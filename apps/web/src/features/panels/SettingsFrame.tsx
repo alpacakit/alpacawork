@@ -17,17 +17,17 @@ import { useSettingsGuidance } from "./settings-guidance";
 
 type BarProps = { title?: ReactNode; description?: string; children?: ReactNode };
 type BodyProps = ComponentProps<"div"> & {
-  heading?: ReactNode; description?: string; examples?: boolean; version?: ReactNode;
+  heading?: ReactNode; description?: string; examples?: boolean;
 };
 type FooterProps = ComponentProps<"div">;
 
 const faceParts = {
   Root: Fragment, Bar: FaceBar, Body: FaceBody, Footer: FaceFooter,
-  keepIdleActions: false, tabListClass: "min-w-0 flex-auto gap-0.5 py-1", tabClass: "px-1.5",
+  tabListClass: "min-w-0 flex-auto gap-0.5 py-1", tabClass: "px-1.5",
 };
 const dialogParts = {
   Root: ModalFrame, Bar: ModalBar, Body: ModalBody, Footer: ModalFooter,
-  keepIdleActions: true, tabListClass: "-mx-1", tabClass: undefined,
+  tabListClass: "-mx-1", tabClass: undefined,
 };
 const Parts = createContext<typeof faceParts | typeof dialogParts>(faceParts);
 const Surface = createContext<{ kind: SettingsSurface; label: string }>({ kind: "settings", label: "" });
@@ -52,7 +52,7 @@ function ModalFrame({ children }: { children: ReactNode }) {
   const close = useDialogStore(state => state.close);
   return <Dialog open onOpenChange={open => { if (!open) close(); }}>
     <DialogContent size={kind === "create" ? "default" : "large"}
-      className={kind === "create" ? "narrow:mt-3 narrow:h-[calc(var(--screen-height)-24px)] narrow:max-h-[calc(var(--screen-height)-24px)]" : undefined}
+      className={kind === "create" ? "narrow:mt-3 narrow:h-[calc(var(--screen-height)-24px)] narrow:max-h-[calc(var(--screen-height)-24px)]" : "phone-controls"}
       {...(kind === "create" ? {} : { "aria-describedby": undefined })}
       onOpenAutoFocus={kind === "create" ? event => {
         if (focusOpeningForm((event.currentTarget as HTMLElement | null)?.querySelector("form") ?? null)) event.preventDefault();
@@ -81,7 +81,7 @@ function SettingsFace({ label, children }: { label: string; children: ReactNode 
     if (event.target instanceof Element && event.target.closest("input:not([type=button]), textarea, [contenteditable=true], [role=searchbox]")) return;
     close();
   });
-  return <div ref={root} data-inbox-col data-inbox-face-pane data-settings-column className="flex min-h-0 min-w-0 flex-col">
+  return <div ref={root} data-inbox-col data-inbox-face-pane data-settings-column className="phone-controls flex min-h-0 min-w-0 flex-col">
     <Column label={label} className="flex-1">{children}</Column>
   </div>;
 }
@@ -114,27 +114,31 @@ function ModalBar({ title, description, children }: BarProps) {
   </>;
 }
 
-function FaceBody({ children, heading, description, examples, version, ...props }: BodyProps) {
+/* A settings body is the containing block of everything it scrolls (`relative`). Without it an absolute box inside,
+   such as screen-reader-only text far down the page, hangs off the window, and the window itself can then be
+   scrolled, taking its title and tabs out of sight with nothing to bring them back. */
+
+/** A page's head (its name, what it is, then words to ask an agent) is drawn here alone, over its body.
+ * The scrolling box fills a pane that clips, so its focus ring is drawn inside it, round its corner. */
+function FaceBody({ children, heading, description, examples, ...props }: BodyProps) {
   const guidance = useSettingsGuidance();
   const hasExamples = Boolean(examples && guidance?.examples.length);
   return <ScrollEdgeBox tabIndex={0} data-slot="settings-body" data-settings-face-scroll {...props}
-    className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 [scrollbar-gutter:stable_both-edges]", props.className)}>
+    className={cn("relative min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-ee-pane px-5 [scrollbar-gutter:stable_both-edges] focus-visible:focus-inset", props.className)}>
     <div className={cn(COLUMN.body, "py-6")}>
-      {heading && <h2 className={cn("m-0 text-lg font-semibold text-ink", !description && !hasExamples && "mb-5")}>{heading}</h2>}
-      {description && <p className={cn("m-0 text-sm text-muted", heading ? "mt-2" : "mt-0", !hasExamples && "mb-5")}>{description}</p>}
+      {heading && <h2 className={cn("m-0 text-lg font-semibold text-ink", !description && !hasExamples && "mb-6")}>{heading}</h2>}
+      {description && <p className={cn("m-0 text-sm text-muted [word-break:auto-phrase]", heading ? "mt-2" : "mt-0", !hasExamples && "mb-6")}>{description}</p>}
       {hasExamples && <SettingsPromptChips className={heading || description ? "mt-3" : "mt-0"} />}
       {children}
-      {version && <div className="mt-8 border-t border-line pt-3 [&>p]:mt-0">{version}</div>}
     </div>
   </ScrollEdgeBox>;
 }
 
-function ModalBody({ children, heading: _heading, description, examples: _examples, version, ...props }: BodyProps) {
+function ModalBody({ children, heading: _heading, description, examples: _examples, ...props }: BodyProps) {
   const { kind } = useContext(Surface);
-  return <DialogBody {...props} className={cn(version && "flex flex-col border-t-0 pt-5", props.className)}>
-    {kind === "settings" && description && <p className="mt-0 mb-5 text-sm text-muted">{description}</p>}
+  return <DialogBody {...props} className={cn("relative", kind === "settings" && "border-t-0 pt-5", props.className)}>
+    {kind === "settings" && description && <p className="mt-0 mb-6 text-sm text-muted [word-break:auto-phrase]">{description}</p>}
     {children}
-    {version && <div className="mt-auto">{version}</div>}
   </DialogBody>;
 }
 

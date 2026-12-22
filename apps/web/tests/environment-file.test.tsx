@@ -81,9 +81,9 @@ test.each([
 });
 
 test.each([
-  ["en", "+ Add agent", `Authentication required. On the server's PC, run claude auth login, or add the line ANTHROPIC_API_KEY=your-key to ${PATH} on the server's PC and restart the server`,
+  ["en", "Add agent", `Authentication required. On the server's PC, run claude auth login, or add the line ANTHROPIC_API_KEY=your-key to ${PATH} on the server's PC and restart the server`,
     "Authentication required. On the server's PC, run claude auth login", "Expand codex", `Names (comma-separated). Set their values in ${PATH} on the server's PC, then restart the server`],
-  ["ja", "＋ エージェントを追加", `認証が必要です。サーバーの PC で claude auth login を実行するか、サーバーの PC の ${PATH} に ANTHROPIC_API_KEY=キー の行を書いて、サーバーを再起動してください`,
+  ["ja", "エージェントを追加", `認証が必要です。サーバーの PC で claude auth login を実行するか、サーバーの PC の ${PATH} に ANTHROPIC_API_KEY=キー の行を書いて、サーバーを再起動してください`,
     "認証が必要です。サーバーの PC で claude auth login を実行してください", "codex を開く", `名前（カンマ区切り）。値はサーバーの PC の ${PATH} に書き、サーバーを再起動します`],
 ] as const)("where an agent's key is asked for, the file is named and a restart asked for (%s)", async (language, add, withFile, withoutFile, expand, hint) => {
   await i18n.changeLanguage(language);

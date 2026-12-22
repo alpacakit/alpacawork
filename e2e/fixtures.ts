@@ -227,7 +227,7 @@ export async function openDiagnostics(page: Page) {
   if (await page.getByRole("dialog").count()) await page.keyboard.press("Escape");
   await page.keyboard.press("Control+,");
   await page.getByRole("tab", { name: "General", exact: true }).click();
-  await page.getByRole("button", { name: "Loading and connection status…", exact: true }).click();
+  await page.getByRole("button", { name: "View status", exact: true }).click();
 }
 
 

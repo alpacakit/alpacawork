@@ -126,9 +126,7 @@ test("Update all sends only behind installed repository skills, tracks progress,
   });
   expect(bulk.textContent).toContain(i18n.t("panels:settings.skills.bulk.available", { count: 2 }));
 
-  // Row buttons step down to outline while bulk bar holds the primary CTA.
   const desktopRow = container.querySelector<HTMLElement>('[data-settings-skill="agent-desktop"]')!;
-  expect(desktopRow.querySelector<HTMLElement>("[data-skill-action]")?.getAttribute("data-variant")).toBe("outline");
   // Up-to-date rows do not repeat the same date as both Installed and Latest.
   const currentRow = container.querySelector<HTMLElement>('[data-settings-skill="doyourjob"]')!;
   expect(currentRow.textContent).not.toContain(i18n.t("panels:settings.skills.versions.installed", { version: "" }).trim());
@@ -138,7 +136,7 @@ test("Update all sends only behind installed repository skills, tracks progress,
   await waitFor(() => expect(postedBodies).toHaveLength(1));
   expect(postedBodies[0]).toEqual({ names: ["askmeclearly", "agent-desktop"] });
 
-  // While running, askmeclearly is updating, agent-desktop is waiting, and uninstalled row stays outline (never primary).
+  // While running, askmeclearly is updating and agent-desktop is waiting.
   await waitFor(() => {
     expect(container.querySelector("[data-skills-bulk]")?.getAttribute("data-skills-bulk")).toBe("busy");
   });
@@ -146,7 +144,6 @@ test("Update all sends only behind installed repository skills, tracks progress,
     i18n.t("panels:settings.skills.bulk.updating", { done: 0, total: 2 }),
   );
   expect(desktopRow.querySelector("[data-skill-waiting]")?.textContent).toBe(i18n.t("panels:settings.skills.waiting"));
-  expect(container.querySelector('[data-settings-skill="agent-browser"] [data-skill-action]')?.getAttribute("data-variant")).toBe("outline");
 
   // Poll resolves to partial failure: bulk bar shows readable title chip + bulk retry, and row shows update-specific error + individual retry.
   await waitFor(() => {
@@ -181,7 +178,7 @@ test("Update all sends only behind installed repository skills, tracks progress,
   expect(fetchMock).toHaveBeenCalled();
 });
 
-test("hides the bulk bar when nothing can be updated and shows update-specific failure text if starting an update fails", async () => {
+test("leaves a single update to its row, and shows update-specific failure text if starting it fails", async () => {
   const onlyOneUpdatable = skillsPayload({
     askmeclearly: { installed: true, installedAt: OLD },
     doyourjob: { installed: true, installedAt: NEW },
@@ -200,11 +197,13 @@ test("hides the bulk bar when nothing can be updated and shows update-specific f
   });
 
   const { container } = render(<TestWorkspace><SkillsSettingsTab /></TestWorkspace>);
-  const btn = await waitFor(() => {
-    const found = container.querySelector<HTMLButtonElement>("[data-skills-update-all]");
+  const row = await waitFor(() => {
+    const found = container.querySelector<HTMLElement>('[data-skills-bulk="available"]');
     expect(found).not.toBeNull();
-    return found!;
+    return container.querySelector<HTMLElement>('[data-settings-skill="askmeclearly"]')!;
   });
+  expect(container.querySelector("[data-skills-update-all]")).toBeNull();
+  const btn = within(row).getByRole("button", { name: i18n.t("panels:settings.skills.update") });
   await act(async () => { fireEvent.click(btn); });
   await waitFor(() => {
     expect(screen.getByText(i18n.t("panels:settings.skills.updateFailedRequest"))).toBeTruthy();
@@ -234,6 +233,4 @@ test("shows the up-to-date summary bar when all installed repository skills are 
   });
   expect(bulk.textContent).toContain(i18n.t("panels:settings.skills.bulk.current"));
   expect(container.querySelector("[data-skills-update-all]")).toBeNull();
-  // Without a bulk primary CTA, an uninstalled skill keeps its primary Install button.
-  expect(container.querySelector('[data-settings-skill="agent-browser"] [data-skill-action]')?.getAttribute("data-variant")).toBe("default");
 });

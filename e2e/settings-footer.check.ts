@@ -56,7 +56,8 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
   await expect(refusal).toBeInViewport();
   await expect(page.locator('#server-advanced > summary')).toBeInViewport();
   await expect(limit).toHaveValue('60');
-  await expect(status).toHaveText('Unsaved changes (General → Advanced options)');
+  // The refusal is the one thing said: the waiting change is not reported over its reason.
+  await expect(foot(page).getByText('Unsaved changes')).toHaveCount(0);
   await scroll.evaluate(element => element.scrollTo({ top: element.scrollHeight }));
   await refusal.click();
   await expect(limit).toHaveValue(limitBefore);
@@ -67,12 +68,14 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
   await limit.fill('60');
   await save.click();
   await expect(status).toHaveText('Saved');
-  // The save row is still in reach even at the top of General on a phone.
+  // With a change waiting, the save row is still in reach even at the top of General on a phone.
   await page.setViewportSize({ width: 390, height: 800 });
   await page.locator('#server-advanced > summary').click();
   await expect(attachment).toHaveValue('60');
+  await attachment.fill('70');
   await page.locator('[data-slot="dialog-body"]').evaluate(element => element.scrollTo({ top: 0 }));
   await expect(save).toBeInViewport();
+  await discard.click();
   // Left/Right moves focus along the desktop tabs. Enter selects the focused tab.
   await page.setViewportSize({ width: 1280, height: 720 });
   const generalTab = page.getByRole('tab', { name: 'General' });

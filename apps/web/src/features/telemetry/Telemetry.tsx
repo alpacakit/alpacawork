@@ -4,10 +4,12 @@ import { TELEMETRY_DELETE_URL, dayRange } from '@alpacawork/contract/telemetry';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
-import { Caret, DisclosureSummary } from '@/components/ui/caret';
+import { DisclosureSummary } from '@/components/ui/caret';
+import { DisclosureChevron } from '@/components/ui/disclosure';
 import { ReadFailure } from '@/components/ui/loadable';
 import { Message } from '@/components/ui/message';
 import { SettingRow } from '@/components/settings/SettingRow';
+import { SettingReadFailure } from '@/components/settings/SettingReadFailure';
 import { i18n } from '@alpacawork/i18n';
 import { describeProblem } from '@/features/forms/problem-text';
 import { notify, recordFailure } from '@/lib/notify';
@@ -37,11 +39,14 @@ function dayName(day: string, language: string): string {
 
 /** One request or report, folded to its line; opened, it shows the request and the body exactly as sent or to be sent. */
 function SentRow({ when, what, outcome, request, body }: { when?: string; what: string; outcome: string; request?: string; body?: string }) {
+  const [open, setOpen] = useState(false);
   return <li className="border-t border-line">
-    <details className="group">
-      <DisclosureSummary className="flex min-h-10 flex-wrap items-center gap-x-4 py-2 text-base">
-        <Caret className="group-open:rotate-90" />
-        {when && <span className="tabular-nums">{when}</span>}<span>{what}</span><span className="text-muted">{outcome}</span>
+    <details onToggle={event => setOpen(event.currentTarget.open)}>
+      <DisclosureSummary className="flex min-h-10 items-center justify-between gap-4 py-2 text-base">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-4">
+          {when && <span className="tabular-nums">{when}</span>}<span>{what}</span><span className="text-muted">{outcome}</span>
+        </span>
+        <DisclosureChevron open={open} />
       </DisclosureSummary>
       <pre className="m-0 mb-3 overflow-x-auto rounded-sm bg-lit p-3 text-xs">{[request, body === undefined ? undefined : sentText(body)].filter(Boolean).join('\n\n')}</pre>
     </details>
@@ -141,12 +146,12 @@ export function TelemetrySection() {
   const hint = current?.state === 'blocked' && current.blockedBy ? t(`telemetry.blocked.${current.blockedBy}`)
     : current?.state === 'not_asked' ? t('telemetry.hintAsk') : current?.state === 'needs_reask' ? t('telemetry.hintReask') : t('telemetry.hintOn');
   return <div data-telemetry-settings>
-    {status.isError ? <div className="border-t border-line py-2"><ReadFailure what={t('telemetry.readFailed')} error={status.error} retry={() => void status.refetch()} /></div>
+    {status.isError ? <SettingReadFailure what={t('telemetry.readFailed')} error={status.error} retry={() => void status.refetch()} />
       : <SettingRow id="telemetry-switch" label={t('telemetry.label')} hint={status.isPending ? t('settings.personal.loading') : hint}>
         <Switch id="telemetry-switch" aria-label={t('telemetry.label')} checked={current?.state === 'on'}
           disabled={!current || current.state === 'blocked' || busy} onCheckedChange={on => void choose(on ? 'on' : 'off', error => choiceFailure(error, t('telemetry.saveRetry')))} />
       </SettingRow>}
-    <p className="m-0 -mt-1 flex flex-wrap gap-x-4 pb-3 text-sm">
+    <p className="row-inset m-0 -mt-1 flex flex-wrap gap-x-4 pb-3 text-sm">
       <button type="button" className="inline-link" onClick={() => setPreview(true)}>{t('telemetry.see')}</button>
       {current?.id && <button type="button" className="inline-link" onClick={() => setDeleting(current.id)}>{t('telemetry.delete')}</button>}
       <a className="inline-link" href={TELEMETRY_DELETE_URL} target="_blank" rel="noreferrer">{t('telemetry.deletePage')}</a>

@@ -39,14 +39,13 @@
   "agentSettings": {
     "adapter": "種類",
     "add": "追加",
-    "addAgent": "＋ エージェントを追加",
-    "addRow": "＋ 行を追加",
+    "addAgent": "エージェントを追加",
+    "addRow": "行を追加",
     "aiStack": {
-      "add": "＋ 予備の AI を追加",
-      "addFirst": "＋ メインの AI を追加",
+      "add": "予備の AI を追加",
+      "addFirst": "メインの AI を追加",
       "agentFor": "「{{role}}」のエージェント",
-      "agentsNote": "モデルとその優先順は「モデル」で設定します。",
-      "agentsTitle": "エージェントごとの設定",
+      "agentsTitle": "エージェント",
       "fallback": "予備 {{n}}",
       "first": "メイン",
       "issue": {
@@ -76,7 +75,7 @@
     "collapse": "{{name}} を閉じる",
     "context": {
       "from": "{{value}}（{{source}}）",
-      "hint": "タスクの詳細に出る、会話の使用量の円の上限（トークン数）です。空欄なら AI が知らせた値か既定値を使います。",
+      "hint": "タスクの詳細で、会話の使用量を示すリングが100%になるトークン数です。空欄なら AI が知らせた値か既定値を使います。",
       "noModel": "モデル指定なし",
       "source": {
         "default": "既定",
@@ -91,13 +90,11 @@
       "title": "コーディネーター AI"
     },
     "defaultsChanged": "この種類の標準の起動オプションが更新されています",
-    "disabled": "無効",
     "duplicateName": "{{name}} はもうあります。別の名前を付けてください",
     "editAdvanced": "高度な設定で編集",
     "edited": "編集済み",
     "editedWarning": "編集済み：動作保証の対象外",
     "emptyOptional": "空なら渡さない（CLI の標準）",
-    "enabled": "有効",
     "envHint": "名前（カンマ区切り・値はサーバーの環境から）",
     "envHintFile": "名前（カンマ区切り）。値はサーバーの PC の {{path}} に書き、サーバーを再起動します",
     "envNames": "追加で渡す環境変数",
@@ -157,7 +154,9 @@
     "unusedAdapter": "この種類では使えません",
     "unusedOptions": "起動オプションで使われていません",
     "useAgent": "{{name}} を有効にする",
-    "values": "値（カンマ区切り）"
+    "values": "値（カンマ区切り）",
+    "savedEffect": "保存した変更は、その後の依頼から使われます。",
+    "referenceLink": "{{adapter}} 公式ドキュメント"
   },
   "archive": {
     "confirm": {
@@ -182,7 +181,8 @@
       "inside": "個別にアーカイブしたもの。先に「{{title}}」を復元",
       "insideDeleted": "削除済みのプロジェクトの中にあります",
       "restore": "復元",
-      "restoring": "復元しています…"
+      "restoring": "復元しています…",
+      "loadError": "アーカイブしたプロジェクトを読めませんでした。"
     },
     "notice": {
       "archived": "アーカイブ済み",
@@ -259,7 +259,8 @@
       "owner": "サーバーを動かしているユーザーのファイルではありません。",
       "permissions": "ほかのユーザーが読み書きできます。chmod 600 で自分だけが読み書きできるようにしてください。",
       "unreadable": "読めませんでした。サーバーのユーザーが読める UTF-8 のテキストにしてください。"
-    }
+    },
+    "loadError": "環境変数ファイルの状態を読めませんでした。"
   },
   "fields": {
     "add": "項目を追加",
@@ -305,7 +306,8 @@
     "own": "このプロジェクト専用の設定です。中のプロジェクトにも使われます。",
     "remove": "除外",
     "removeHint": "除外（入力済みの内容は残り、再追加すると再び表示されます）",
-    "system": "すべてのプロジェクトで必須の項目のため除外できません"
+    "system": "すべてのプロジェクトで必須の項目のため除外できません",
+    "loadError": "項目を読めませんでした。"
   },
   "host": {
     "automationPreview": "自動化のプレビュー",
@@ -385,7 +387,8 @@
     "summary": "概要",
     "summaryEmpty": "空のままなら、次の依頼のときにコーディネーターが書きます",
     "summaryHint": "何を扱うプロジェクトかの1文です。コーディネーターが依頼の置き先を選ぶときと、エージェントが作業するときに読みます。",
-    "title": "プロジェクトを作成"
+    "title": "プロジェクトを作成",
+    "inheritedError": "「{{title}}」を読めませんでした。"
   },
   "push": {
     "unsupportedDesktop": "この PC では通知を利用できません。",
@@ -395,7 +398,7 @@
     "denied": "このサイトの通知がブロックされています。ブラウザーの設定で許可してから、もう一度試してください。",
     "devices": "登録した端末",
     "hint": "「{{events}}」で選んだ変化を、画面を閉じていても通知します。",
-    "noDevices": "登録した端末はありません。",
+    "none": "なし",
     "remove": "削除",
     "subscribe": "この端末で受け取る",
     "subscribed": "この端末は画面を閉じていても通知を受け取ります。タスクの通知を押すとその詳細を開きます。",
@@ -404,7 +407,8 @@
     "title": "プッシュ通知",
     "unsubscribe": "この端末では受け取らない",
     "unsubscribeFailed": "この端末の通知の受け取りを止められませんでした",
-    "unsupported": "この環境では受け取れません。HTTPS で画面を開いてください（iPhone は先にホーム画面へ追加）。"
+    "unsupported": "この環境では受け取れません。HTTPS で画面を開いてください（iPhone は先にホーム画面へ追加）。",
+    "devicesError": "登録した端末を読めませんでした。"
   },
   "settings": {
     "ask": {
@@ -489,50 +493,56 @@
       "openFailed": "接続先の設定を開けませんでした。もう一度お試しください。"
     },
     "apps": {
-      "askBody": "alpacaworkが動いているPCのターミナルでClaude CodeやCodexなどのAIを開き、次の指示（Tailscaleを使う場合の文）を貼り付けます。スマホから開くHTTPSのURLをAIが用意します。",
+      "askBody": "alpacawork が動いている PC のターミナルで Claude Code や Codex などの AI を開き、次の指示（Tailscale を使う場合の文）を貼り付けます。スマホから開く HTTPS の URL を AI が用意します。",
       "askPrompt": "alpacawork をスマホから使えるようにしてください。alpacawork スキルの手順書（references/setup.md の「Connect」と、この PC の OS の節）に従って、この PC に HTTPS の入口を作り、その名前を setup で alpacawork に設定してください。VPN アプリ（Tailscale）は、この PC とスマホに入れてログイン済みです。sudo が要るコマンドなど、私にしかできないことがあれば教えてください。インターネットには公開しないでください。",
       "askReady": "接続の準備はできています。手順3へ進みます。",
-      "askTitle": "PCのAIに接続の準備を頼む",
-      "checking": "設定されているURLを確認しています…",
+      "askTitle": "PC の AI に接続の準備を頼む",
+      "checking": "設定されている URL を確認しています…",
       "copyPrompt": "指示をコピー",
-      "copyUrl": "URLをコピー",
-      "desktopBody": "ChromeかEdgeでこの画面を開き、アドレスバーの右端にある<ui>インストール</ui>（Edgeは同じ場所のアイコン）を押します。入れると、Dockやタスクバーのアイコンから専用のウィンドウで開けます。",
-      "desktopImage": "Chromeのアドレスバー。右端の「インストール」に印が付いている",
+      "copyUrl": "URL をコピー",
+      "desktopBody": "Chrome か Edge でこの画面を開き、アドレスバーの右端にある<ui>インストール</ui>（Edge は同じ場所のアイコン）を押します。入れると、Dock やタスクバーのアイコンから専用のウィンドウで開けます。",
+      "desktopImage": "Chrome のアドレスバー。右端の「インストール」に印が付いている",
       "desktopInstall": "インストール",
       "desktopInstalled": "いま、インストールしたアプリで開いています。",
-      "desktopOther": "ボタンが無いときは、MacのSafari（macOS Sonoma以降）ならメニューの<ui>ファイル</ui> → <ui>Dockに追加</ui>を選びます。このブラウザに入れる方法が無ければ、ChromeかEdgeで開いてください。",
-      "desktopPromptBody": "入れると、Dockやタスクバーのアイコンから専用のウィンドウで開けます。",
+      "desktopOther": "ボタンが無いときは、Mac の Safari（macOS Sonoma 以降）ならメニューの<ui>ファイル</ui> → <ui>Dock に追加</ui>を選びます。このブラウザに入れる方法が無ければ、Chrome か Edge で開いてください。",
+      "desktopPromptBody": "入れると、Dock やタスクバーのアイコンから専用のウィンドウで開けます。",
       "desktopTitle": "デスクトップアプリとして使う",
-      "installAndroid": "Android：Chrome推奨",
-      "installAndroidBody": "Chromeのメニュー（︙）で<ui>インストールしてショートカットを作成</ui> → <ui>インストール</ui>を選びます。",
-      "installIos": "iPhone・iPad：Safari推奨",
-      "installIosBody": "Safariの共有メニューで<ui>ホーム画面に追加</ui>を選びます。",
-      "installIosWebApp": "<ui>Webアプリとして開く</ui>が表示されたら、オンにして追加します。",
+      "installAndroid": "Android：Chrome 推奨",
+      "installAndroidBody": "Chrome のメニュー（︙）で<ui>インストールしてショートカットを作成</ui> → <ui>インストール</ui>を選びます。",
+      "installIos": "iPhone・iPad：Safari 推奨",
+      "installIosBody": "Safari の共有メニューで<ui>ホーム画面に追加</ui>を選びます。",
+      "installIosWebApp": "<ui>Web アプリとして開く</ui>が表示されたら、オンにして追加します。",
       "installTitle": "スマホで開いて、ホーム画面に追加する",
-      "keepAwake": "使っている間は、PCとサーバーを起動したままにし、両方のVPN接続を保ってください。画面にログインは無いため、VPNには自分の端末だけをつなぎます。",
-      "manualBody": "Tailscale Serveなどで、このアプリにつながるHTTPSのURLをPCに作ります。次のコマンドで、そのURLのホスト名を設定します。",
-      "manualHost": "<host> には、URLから「https://」と末尾の「/」を除いたものを入れます。",
-      "manualLink": "Tailscale Serveの設定手順",
+      "keepAwake": "使っている間は、PC とサーバーを起動したままにし、両方の VPN 接続を保ってください。画面にログインは無いため、VPN には自分の端末だけをつなぎます。",
+      "manualBody": "Tailscale Serve などで、このアプリにつながる HTTPS の URL を PC に作ります。次のコマンドで、その URL のホスト名を設定します。",
+      "manualHost": "<host> には、URL から「https://」と末尾の「/」を除いたものを入れます。",
+      "manualLink": "Tailscale Serve の設定手順",
       "manualTitle": "自分で設定する場合",
-      "notifyAway": "PCやスマホでこのアプリを使っている間は、通知が止まります。",
-      "notifyBody": "通知は端末ごとにオンにします。受け取りたいPCとスマホのそれぞれで<ui>{{settings}}</ui> → <ui>{{notifications}}</ui>を開き、<ui>{{subscribe}}</ui>を押して通知を許可します。",
-      "notifyIos": "iPhone・iPadでは、ホーム画面に追加したアイコンから開いて設定します。iOS / iPadOS 16.4以降が必要です。",
+      "notifyAway": "PC やスマホでこのアプリを使っている間は、通知が止まります。",
+      "notifyBody": "通知は端末ごとにオンにします。受け取りたい PC とスマホのそれぞれで<ui>{{settings}}</ui> → <ui>{{notifications}}</ui>を開き、<ui>{{subscribe}}</ui>を押して通知を許可します。",
+      "notifyIos": "iPhone・iPad では、ホーム画面に追加したアイコンから開いて設定します。iOS / iPadOS 16.4 以降が必要です。",
       "notifyOpen": "この端末の通知設定を開く",
       "notifyTitle": "通知を受け取る",
       "openInstalled": "追加したホーム画面のアイコンからアプリを開きます。",
-      "openLater": "手順2が終わると、ここにQRコードが出ます。スマホのカメラで読み取り、下の推奨ブラウザで開きます。",
-      "openQr": "スマホのカメラでQRコードを読み取るか、URLを入力して、下の推奨ブラウザで開きます。",
-      "phoneLead": "PCで動いているalpacaworkを、VPN経由でスマホから開きます。",
+      "openLater": "手順2が終わると、ここに QR コードが出ます。スマホのカメラで読み取り、下の推奨ブラウザで開きます。",
+      "openQr": "スマホのカメラで QR コードを読み取るか、URL を入力して、下の推奨ブラウザで開きます。",
+      "phoneLead": "PC で動いている alpacawork を、VPN 経由でスマホから開きます。",
       "phoneTitle": "スマホから使う",
-      "qrLabel": "スマホでこのアプリを開くQRコード",
-      "readError": "設定されているURLを確認できませんでした。",
-      "vpnBody": "TailscaleなどのVPNアプリを両方に入れ、同じアカウントでログインして接続します。",
-      "vpnLink": "Tailscaleを入れる（例）",
-      "vpnTitle": "PCとスマホにVPNアプリを入れる",
-      "vpnWindows": "Windowsでは、Ubuntu（WSL）の中ではなくWindows側に入れます。"
+      "qrLabel": "スマホでこのアプリを開く QR コード",
+      "readError": "設定されている URL を確認できませんでした。",
+      "vpnBody": "Tailscale などの VPN アプリを両方に入れ、同じアカウントでログインして接続します。",
+      "vpnLink": "Tailscale を入れる（例）",
+      "vpnTitle": "PC とスマホに VPN アプリを入れる",
+      "vpnWindows": "Windows では、Ubuntu（WSL）の中ではなく Windows 側に入れます。"
     },
     "discard": "変更を破棄",
     "down": "下へ",
+    "general": {
+      "display": "表示",
+      "guide": "使い方の案内",
+      "data": "自動化とデータ",
+      "server": "このサーバー"
+    },
     "global": {
       "readError": "プロジェクトの設定を読み込めませんでした。"
     },
@@ -610,7 +620,7 @@
       "commandSecondsUnavailable": "このサーバーではコマンドごとの時間制限を利用できません",
       "commandSecondsHint": "超えたコマンドを止めます。責任者・作業者の実行は対象外・既定 {{value}}",
       "defaultHint": "既定 {{value}}",
-      "diagnostics": "読み取りと接続の状況…",
+      "diagnostics": "状況を見る",
       "effect": "実行中の時間の上限と、受付済み依頼のエージェント設定は、保存しても変わりません。",
       "folder": "読み込んでいるフォルダ",
       "folderCopy": "パスをコピー",
@@ -659,7 +669,8 @@
       "rootsSaved": "AI の並びは保存しました。エージェント・上限の設定は保存できませんでした。",
       "configFailed": "エージェント・上限の設定を保存できませんでした。",
       "rootsFailed": "AI の並びを保存できませんでした。",
-      "bothFailed": "エージェント・上限の設定と AI の並びを保存できませんでした。"
+      "bothFailed": "エージェント・上限の設定と AI の並びを保存できませんでした。",
+      "version": "版"
     },
     "skills": {
       "bulk": {
@@ -701,7 +712,8 @@
         "unknownInstalled": "現在の版は不明（更新で最新に）"
       },
       "waiting": "待機中",
-      "withApp": "alpacawork と一緒に更新"
+      "withApp": "alpacawork と一緒に更新",
+      "loadError": "推奨スキルを読めませんでした。"
     },
     "snippets": {
       "add": "スニペットを追加",
@@ -719,11 +731,14 @@
       "lead": "入力欄で {{mark}} に続けてキーか文の先頭を打つと、ここに登録した文が入ります。",
       "noMatches": "当てはまるスニペットがありません",
       "search": "キー・文・カテゴリを検索",
+      "searchPlaceholder": "キーや文を検索",
       "text": "入力欄に入る文",
       "textHint": "毎回書き換える所は {{open}}対象{{close}} のように書きます。入力欄に入れた後、Tab で順に選ぶか、押して選び、書き換えられます",
       "textNeeded": "文を入れてください",
       "uncategorized": "カテゴリなし",
-      "undo": "元に戻す"
+      "undo": "元に戻す",
+      "addShort": "追加",
+      "loadError": "スニペットを読めませんでした。"
     },
     "status": {
       "dirty": "未保存の変更があります",
@@ -920,7 +935,6 @@
       "app": "alpacawork 本体",
       "appSkill": "alpacawork を使うためのスキル",
       "handEdits": "これらのスキルを手動で編集していた場合、その内容は新しいバージョンで上書きされます。",
-      "skill": "スキル",
       "targets": "アップデート対象",
       "targetsNote": "alpacawork と付属のスキルがまとめて新しいバージョンに更新されます。スキルを個別に更新する必要はありません。"
     },
@@ -930,7 +944,8 @@
     "retry": "再試行",
     "start": "アップデート",
     "startNow": "今すぐアップデート",
-    "unavailable": "今はアップデートを始められません。しばらくして、もう一度お試しください。"
+    "unavailable": "今はアップデートを始められません。しばらくして、もう一度お試しください。",
+    "loadError": "アップデートの状態を読めませんでした。"
   },
   "workspaceStop": {
     "failed": "画面を表示できませんでした。",
@@ -958,7 +973,7 @@
     "works": "作業ごとに使うモデル",
     "name": "行の名前",
     "editOrder": "『{{name}}』を編集",
-    "add": "＋ 行を追加",
+    "add": "行を追加",
     "confirmAdd": "追加",
     "description": "用途の説明",
     "guide": "目安 100字",
@@ -1026,10 +1041,13 @@
     "scope": "設定の範囲",
     "filter": "名前や用途で絞る",
     "noMatch": "該当する行がありません。",
-    "addChild": "＋ 配下に行を追加",
+    "addChild": "配下に行を追加",
     "cancel": "キャンセル",
-    "fold": "『{{name}}』を折りたたむ",
-    "unfold": "『{{name}}』を展開",
+    "fold": "『{{name}}』の{{children}}を折りたたむ",
+    "unfold": "『{{name}}』の{{children}}を展開",
+    "childCount_other": "配下{{count}}件",
+    "childRows": "配下の行",
+    "loadError": "モデルの設定を読めませんでした。",
     "deleted": "削除した行",
     "noDeleted": "削除した行はありません。",
     "deletedLoadError": "削除した行を読み込めませんでした。",

@@ -1,11 +1,14 @@
 import { RegionSkeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { personalSettings, quietTimes, type SettingDefinition, type SettingValues } from '@alpacawork/contract';
 import { Button } from '@/components/ui/button';
 import { FieldHint } from '@/components/ui/field';
+import { SettingPlaceholder } from '@/components/settings/SettingPlaceholder';
 import { SettingSection } from '@/components/settings/SettingSection';
 import { SettingRow } from '@/components/settings/SettingRow';
+import { SettingReadFailure } from '@/components/settings/SettingReadFailure';
 import { SettingControl } from '@/components/settings/SettingControl';
 import { ChangeReasonDialog } from '@/components/settings/ChangeReasonDialog';
 import { ThemeOptions } from '@/components/settings/ThemeOptions';
@@ -60,10 +63,12 @@ function ControlRow({ definition }: { definition: SettingDefinition }) {
   const id = `setting-${definition.key.replaceAll('.', '-')}`;
   const label = t(definition.labelKey);
   const value = visibleSettingValue(definition.key, state) ?? definition.defaultValue;
-  return <SettingRow id={id} label={label}
+  // A yes or no is a switch and stays beside the name; a choice can run long.
+  const layout = definition.kind === 'select' ? 'drop' : 'control';
+  return <SettingRow id={id} label={label} layout={layout}
     hint={definition.helpKey ? t(definition.helpKey) : undefined} status={status} error={error}>
-    {/* On a phone the way to read again stands under the choice, so the choice keeps its width beside the name. */}
-    <div className="flex items-center gap-2 narrow:flex-col-reverse narrow:items-end">
+    {/* On a phone the way to read again stands under the control. */}
+    <div className={cn('flex min-w-0 items-center gap-2 narrow:flex-col-reverse', layout === 'drop' ? 'narrow:items-stretch' : 'narrow:items-end')}>
       {retry}
       <SettingControl definition={definition} id={id} value={value} label={label}
         disabled={locked}
@@ -74,8 +79,7 @@ function ControlRow({ definition }: { definition: SettingDefinition }) {
 
 /**
  * The theme, chosen from pictures of the page as in setup and usable while it saves as there: the page shows the pick at
- * once, so no saving line moves the pictures. Beside the name where the row has room, under it where it has not and on
- * a phone.
+ * once, so no saving line moves the pictures.
  */
 function ThemeRow({ definition }: { definition: SettingDefinition }) {
   const { t } = useTranslation('panels');
@@ -83,15 +87,13 @@ function ThemeRow({ definition }: { definition: SettingDefinition }) {
   const id = 'setting-theme';
   const label = t(definition.labelKey);
   const hint = definition.helpKey ? t(definition.helpKey) : undefined;
-  return <div className="@container/theme-row">
-    <SettingRow id={id} group label={label} hint={hint} error={error} className="items-start @max-[34rem]/theme-row:grid-cols-1 narrow:grid-cols-1">
-      <div className="flex items-start gap-2 @max-[34rem]/theme-row:mt-3 @max-[34rem]/theme-row:flex-col-reverse @max-[34rem]/theme-row:items-stretch narrow:mt-3 narrow:flex-col-reverse narrow:items-stretch">
-        {retry}
-        <ThemeOptions labelledBy={`${id}-label`} describedBy={hint ? `${id}-hint` : undefined} value={visibleSettingValue(definition.key, state)}
-          disabled={held} onPick={next => void state.save(definition.key, next)} className="w-88 @max-[34rem]/theme-row:w-full narrow:w-full" />
-      </div>
-    </SettingRow>
-  </div>;
+  return <SettingRow id={id} group label={label} hint={hint} error={error} layout="field" className="items-start">
+    <div className="flex flex-col-reverse items-end gap-2">
+      {retry}
+      <ThemeOptions labelledBy={`${id}-label`} describedBy={hint ? `${id}-hint` : undefined} value={visibleSettingValue(definition.key, state)}
+        disabled={held} onPick={next => void state.save(definition.key, next)} className="w-full" />
+    </div>
+  </SettingRow>;
 }
 
 const QUIET_KEYS = ['push.quiet', 'push.quietFrom', 'push.quietTo'];
@@ -104,7 +106,8 @@ function QuietHoursRow() {
   const { state, locked, status, error, retry } = useSettingRow(QUIET_KEYS);
   const enabled = state.values['push.quiet'] === true;
   const save = (key: string, value: string | boolean) => state.save(key, value);
-  const times = <div className="flex items-center gap-2 narrow:col-span-2 narrow:row-start-3 narrow:mt-2">
+  // In a narrow list the switch stays beside the name and the two times stand under the words.
+  const times = <div className="flex items-center gap-2 @max-[32rem]/setting-list:order-2 @max-[32rem]/setting-list:basis-full">
     <NativeSelect variant="field" className="w-24" aria-label={t('settings.personal.quietFrom')}
       value={quietTime('push.quietFrom', state.values)} disabled={locked || !enabled}
       onChange={event => void save('push.quietFrom', event.target.value)}>
@@ -120,12 +123,12 @@ function QuietHoursRow() {
   return <SettingRow id="setting-push-quiet" label={t('settings.personal.quiet')}
     hint={t('settings.personal.quietHelp')}
     status={status} error={error}>
-    <div className="flex items-center gap-4 narrow:contents">
+    <div className="flex items-center gap-4 @max-[32rem]/setting-list:contents">
       {retry}
       {times}
       <Switch id="setting-push-quiet" aria-label={t('settings.personal.quiet')} checked={enabled}
         disabled={locked} onCheckedChange={value => void save('push.quiet', value)}
-        className="narrow:col-start-2 narrow:row-start-1" />
+        className="@max-[32rem]/setting-list:ms-auto" />
     </div>
   </SettingRow>;
 }
@@ -162,12 +165,12 @@ function AutomationEditApprovalRow() {
   const writeDisabled = useWriteDisabled();
   const [pending, setPending] = useState<'manual' | 'auto' | null>(null);
   if (approval.isError) {
-    return <div data-global-automation-approval="error" className="border-t border-line py-2">
-      <ReadFailure what={t('automations:approval.readFailed')} error={approval.error} retry={() => void approval.refetch()} />
+    return <div data-global-automation-approval="error">
+      <SettingReadFailure what={t('automations:approval.readFailed')} error={approval.error} retry={() => void approval.refetch()} />
     </div>;
   }
   if (approval.isPending) {
-    return <RegionSkeleton shape="settingRows" rows={1} />;
+    return <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={1} /></SettingPlaceholder>;
   }
   const current = approval.data?.editApproval.effective ?? 'manual';
   const locked = writeDisabled || save.isPending;
@@ -237,34 +240,40 @@ function DesktopConnectionRow() {
       setFailed(true);
     }
   };
-  return <div className="mb-6 border-b border-line">
-    <SettingRow id="desktop-connection" label={t('settings.desktopConnection.label')}
-      error={failed ? t('settings.desktopConnection.openFailed') : undefined}>
-      <Button variant="outline" aria-describedby="desktop-connection-label" onClick={() => void open()}>
-        {t('settings.desktopConnection.change')}
-      </Button>
-    </SettingRow>
-  </div>;
+  return <SettingRow id="desktop-connection" label={t('settings.desktopConnection.label')}
+    error={failed ? t('settings.desktopConnection.openFailed') : undefined}>
+    <Button variant="outline" aria-describedby="desktop-connection-label" onClick={() => void open()}>
+      {t('settings.desktopConnection.change')}
+    </Button>
+  </SettingRow>;
 }
 
 /**
- * General: who the values reach, how the screen looks, the guide shown again, How it works in the bar, then usage data, where settings lists usually keep it; what the
- * dialog adds (`children`, its Advanced options) closes the list.
+ * General, in four groups: how the screen looks, the ways to learn it, what runs or is sent by itself, and this server
+ * (the desktop app's connection, then what the dialog adds, `children`: its advanced options, folder, environment file
+ * and version).
  */
 export function GeneralSettingsTab({ definitions = personalSettings, children }: { definitions?: readonly SettingDefinition[]; children?: ReactNode }) {
+  const { t } = useTranslation('panels');
   const loading = usePersonalLoading();
   return <>
-    <DesktopConnectionRow />
-    <div className="border-b border-line">
-      <PersonalReadState />
-      {loading ? <RegionSkeleton shape="settingRows" rows={3} />
+    <PersonalReadState />
+    <SettingSection id="settings-general-display" title={t('settings.general.display')}>
+      {loading ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={2} /></SettingPlaceholder>
         : shown(definitions).filter(item => item.group === 'display').map(item => <PersonalSettingRow key={item.key} definition={item} />)}
+    </SettingSection>
+    <SettingSection id="settings-general-guide" title={t('settings.general.guide')}>
       <GuideRow />
       <HowItWorksRow />
+    </SettingSection>
+    <SettingSection id="settings-general-data" title={t('settings.general.data')}>
       <AutomationEditApprovalRow />
       <TelemetrySection />
+    </SettingSection>
+    <SettingSection id="settings-general-server" title={t('settings.general.server')}>
+      <DesktopConnectionRow />
       {children}
-    </div>
+    </SettingSection>
   </>;
 }
 
@@ -286,7 +295,7 @@ export function NotificationSettingsTab({ definitions = personalSettings }: {
       <PushSection />
     </SettingSection>
     <SettingSection id="settings-notification-events" title={t('settings.personal.pushEvents')}>
-      {loading ? <RegionSkeleton shape="settingRows" rows={3} />
+      {loading ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>
         : notifications.filter(item => !TIMING_KEYS.includes(item.key)).map(item => <PersonalSettingRow key={item.key} definition={item} />)}
     </SettingSection>
     <SettingSection id="settings-notification-timing" title={t('settings.personal.pushTiming')}>

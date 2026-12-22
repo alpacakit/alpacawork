@@ -90,7 +90,7 @@ test("a blocked permission offers no button; stopping unsubscribes the browser a
   await waitFor(() => expect(screen.getByRole("button", { name: "Receive on this device" })).toBeTruthy());
   expect(browser.own.unsubscribe).toHaveBeenCalledOnce();
   expect(browser.calls.find((call) => call.path === "notify/unsubscribe")?.body).toEqual({ id: "1234567890abcdef" });
-  expect(await screen.findByText("No device is registered.")).toBeTruthy();
+  expect(await screen.findByText("None")).toBeTruthy();
 });
 
 test("a subscription serve no longer lists is offered again", async () => {
@@ -98,7 +98,7 @@ test("a subscription serve no longer lists is offered again", async () => {
   browser.devices.splice(0);
   render(<TestWorkspace><PushSection /></TestWorkspace>);
   expect(await screen.findByRole("button", { name: "Receive on this device" })).toBeTruthy();
-  expect(screen.getByText("No device is registered.")).toBeTruthy();
+  expect(screen.getByText("None")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Receive on this device" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Stop receiving on this device" })).toBeTruthy());
   expect(browser.pushManager.subscribe).not.toHaveBeenCalled();

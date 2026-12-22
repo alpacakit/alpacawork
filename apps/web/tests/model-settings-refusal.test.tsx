@@ -154,7 +154,7 @@ test('deleting a folded parent reveals its removed children and hands focus to u
   await act(async () => { await activateLocale('en'); });
   await openModelsTab();
   const details = screen.getByRole('heading', { name: 'Details' });
-  fireEvent.click(screen.getByRole('button', { name: 'Collapse “Build”' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse “Build” (1 row inside)' }));
   expect(details.closest('[hidden]')).not.toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Edit “Build”' }));
   const remove = screen.getByRole('button', { name: 'Delete “Build”' });
@@ -405,12 +405,12 @@ test("reload after a row ID conflict keeps new parents, children, and the reason
   });
   await act(async () => { await activateLocale("en"); });
   await openModelsTab();
-  const add = () => screen.getByRole("button", { name: "+ Add row" });
+  const add = () => screen.getByRole("button", { name: "Add row" });
   const name = () => screen.getByRole("textbox", { name: "Row name" });
   fireEvent.click(add());
   fireEvent.change(name(), { target: { value: "Publish" } });
   fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
-  fireEvent.click(screen.getByRole("button", { name: "+ Add row inside" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add row inside" }));
   const names = screen.getAllByRole("textbox", { name: "Row name" });
   fireEvent.change(names.at(-1)!, { target: { value: "Release notes" } });
   fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
@@ -441,7 +441,7 @@ test("a sibling name already in use is explained before adding, or on refusal if
   await act(async () => { await activateLocale("en"); });
   await openModelsTab();
 
-  fireEvent.click(screen.getByRole("button", { name: "+ Add row" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add row" }));
   const input = screen.getByRole("textbox", { name: "Row name" });
   const add = screen.getByRole<HTMLButtonElement>("button", { name: /^Add$/ });
   fireEvent.change(input, { target: { value: " Build " } });

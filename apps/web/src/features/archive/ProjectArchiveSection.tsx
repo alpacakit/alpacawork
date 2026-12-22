@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { SettingList } from '@/components/settings/SettingList';
+import { SettingRow } from '@/components/settings/SettingRow';
 import { Button } from '@/components/ui/button';
-import { FieldHint } from '@/components/ui/field';
 import { useWorkspaceInfo, useWriteDisabled } from '@/data/queries';
 import { serverReadFacts } from '@/data/read-model';
 import { workspaceWriteBasis, rowWriteBasis } from '@/data/connection';
@@ -34,11 +35,13 @@ export function ProjectArchiveSection({ project, dirty, saving, onArchived }: Pr
     },
   });
   const blocked = dirty || saving || disabled || archive.isPending || intent.status === 'pending' || intent.unavailable || intent.blocked;
-  return <section data-project-archive>
-    <h3 className="m-0 text-base font-medium">{t('archive.section.title')}</h3>
-    <FieldHint>{t('archive.section.note')}</FieldHint>
-    {dirty && <FieldHint>{t('archive.section.dirty')}</FieldHint>}
-    <Button variant="outline" disabled={blocked} onClick={() => { archive.reset(); setOpen(true); }}>{checking ? t('reader:recovery.check') : t('archive.section.action')}</Button>
+  return <section data-project-archive className="mt-8">
+    <SettingList>
+      <SettingRow id="project-archive" group label={t('archive.section.title')}
+        hint={<>{t('archive.section.note')}{dirty && <span className="block">{t('archive.section.dirty')}</span>}</>}>
+        <Button variant="outline" disabled={blocked} onClick={() => { archive.reset(); setOpen(true); }}>{checking ? t('reader:recovery.check') : t('archive.section.action')}</Button>
+      </SettingRow>
+    </SettingList>
     {open && <ArchiveProjectDialog title={project.title} onOpenChange={setOpen}
       pending={blocked} onArchive={() => { if (!blocked) archive.mutate(undefined, {
         onSuccess: () => { setOpen(false); onArchived(); },

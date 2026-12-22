@@ -39,14 +39,13 @@
   "agentSettings": {
     "adapter": "Adapter",
     "add": "Add",
-    "addAgent": "+ Add agent",
-    "addRow": "+ Add row",
+    "addAgent": "Add agent",
+    "addRow": "Add row",
     "aiStack": {
-      "add": "+ Add a fallback AI",
-      "addFirst": "+ Add the primary AI",
+      "add": "Add a fallback AI",
+      "addFirst": "Add the primary AI",
       "agentFor": "{{role}}: Agent",
-      "agentsNote": "Choose models and their priority in Models.",
-      "agentsTitle": "Settings for each agent",
+      "agentsTitle": "Agents",
       "fallback": "Fallback {{n}}",
       "first": "Primary",
       "issue": {
@@ -76,7 +75,7 @@
     "collapse": "Collapse {{name}}",
     "context": {
       "from": "{{value}} ({{source}})",
-      "hint": "Token limit for the conversation usage ring in task details. If left empty, the limit reported by the AI or the default is used.",
+      "hint": "Tokens at which the conversation usage ring in task details reads 100%. If left empty, the limit reported by the AI or the default is used.",
       "noModel": "No model chosen",
       "source": {
         "default": "default",
@@ -91,13 +90,11 @@
       "title": "Coordinator AI"
     },
     "defaultsChanged": "This adapter's default launch options have been updated",
-    "disabled": "Disabled",
     "duplicateName": "{{name}} already exists. Choose another name.",
     "editAdvanced": "Edit in advanced settings",
     "edited": "Edited",
     "editedWarning": "Edited: not supported",
     "emptyOptional": "Leave empty to omit (CLI default)",
-    "enabled": "Enabled",
     "envHint": "Names (comma-separated; values come from the server environment)",
     "envHintFile": "Names (comma-separated). Set their values in {{path}} on the server's PC, then restart the server",
     "envNames": "Additional environment variables",
@@ -157,7 +154,9 @@
     "unusedAdapter": "Unavailable for this adapter",
     "unusedOptions": "Not used in launch options",
     "useAgent": "Enable {{name}}",
-    "values": "Values (comma-separated)"
+    "values": "Values (comma-separated)",
+    "savedEffect": "Saved changes apply to requests made after this.",
+    "referenceLink": "{{adapter}} official docs"
   },
   "archive": {
     "confirm": {
@@ -182,7 +181,8 @@
       "inside": "Archived separately. Restore “{{title}}” first.",
       "insideDeleted": "Inside a deleted project.",
       "restore": "Restore",
-      "restoring": "Restoring…"
+      "restoring": "Restoring…",
+      "loadError": "Could not read the archived projects."
     },
     "notice": {
       "archived": "Archived",
@@ -260,7 +260,8 @@
       "owner": "It belongs to a different user than the one running the server.",
       "permissions": "Other users can read or write it. Run chmod 600 on it so that only you can.",
       "unreadable": "It could not be read. It must be UTF-8 text that the server's user can read."
-    }
+    },
+    "loadError": "Could not read the environment file status."
   },
   "fields": {
     "add": "Add a field",
@@ -309,7 +310,8 @@
     "own": "This project's own fields. Projects inside it use them too.",
     "remove": "Remove",
     "removeHint": "Remove (what was written stays and returns if you add the field again)",
-    "system": "Every project needs this field, so it cannot be removed"
+    "system": "Every project needs this field, so it cannot be removed",
+    "loadError": "Could not read the fields."
   },
   "host": {
     "automationPreview": "Automation preview",
@@ -392,7 +394,8 @@
     "summary": "Summary",
     "summaryEmpty": "Left empty, the coordinator writes it with the next request",
     "summaryHint": "One sentence on what this project is for. The coordinator reads it to choose where a request goes, and agents read it when they work here.",
-    "title": "New project"
+    "title": "New project",
+    "inheritedError": "Could not read “{{title}}”."
   },
   "push": {
     "unsupportedDesktop": "Notifications are unavailable on this PC.",
@@ -402,7 +405,7 @@
     "denied": "Notifications are blocked for this site. Allow them in the browser settings, then try again.",
     "devices": "Registered devices",
     "hint": "Notifies you of the changes chosen under “{{events}}”, even when the screen is closed.",
-    "noDevices": "No device is registered.",
+    "none": "None",
     "remove": "Remove",
     "subscribe": "Receive on this device",
     "subscribed": "This device gets notifications even when the screen is closed. Tap a task notification to open its details.",
@@ -411,7 +414,8 @@
     "title": "Push notifications",
     "unsubscribe": "Stop receiving on this device",
     "unsubscribeFailed": "Could not stop notifications on this device",
-    "unsupported": "Not available here. Open the screen over HTTPS (on an iPhone, add it to the Home Screen first)."
+    "unsupported": "Not available here. Open the screen over HTTPS (on an iPhone, add it to the Home Screen first).",
+    "devicesError": "Could not read the registered devices."
   },
   "settings": {
     "ask": {
@@ -540,6 +544,12 @@
     },
     "discard": "Discard changes",
     "down": "Down",
+    "general": {
+      "display": "Display",
+      "guide": "Guides",
+      "data": "Automation and data",
+      "server": "This server"
+    },
     "global": {
       "readError": "Could not load project settings."
     },
@@ -617,7 +627,7 @@
       "commandSecondsUnavailable": "Per-command time limits are unavailable on this server",
       "commandSecondsHint": "Stops commands that run longer. Owner and member runs are not affected · default {{value}}",
       "defaultHint": "Default {{value}}",
-      "diagnostics": "Loading and connection status…",
+      "diagnostics": "View status",
       "effect": "Saving does not change the time limit of runs in progress or the agent settings of requests already accepted.",
       "folder": "Workspace folder",
       "folderCopy": "Copy path",
@@ -666,7 +676,8 @@
       "rootsSaved": "The AI order was saved, but agent and limit settings could not be saved.",
       "configFailed": "Agent and limit settings could not be saved.",
       "rootsFailed": "The AI order could not be saved.",
-      "bothFailed": "Neither agent and limit settings nor the AI order could be saved."
+      "bothFailed": "Neither agent and limit settings nor the AI order could be saved.",
+      "version": "Version"
     },
     "skills": {
       "bulk": {
@@ -712,7 +723,8 @@
         "unknownInstalled": "Installed version unknown (update to get the latest)"
       },
       "waiting": "Waiting",
-      "withApp": "Updated with alpacawork"
+      "withApp": "Updated with alpacawork",
+      "loadError": "Could not read the recommended skills."
     },
     "snippets": {
       "add": "Add a snippet",
@@ -730,11 +742,14 @@
       "lead": "Type {{mark}} in the input box, followed by a key or the start of a snippet, to insert saved text.",
       "noMatches": "No matching snippets",
       "search": "Search keys, text and categories",
+      "searchPlaceholder": "Search keys or text",
       "text": "Text to insert",
       "textHint": "Write {{open}}topic{{close}} for placeholders to fill in each time. Once inserted, press Tab to move between them or click one to select it",
       "textNeeded": "Enter the text",
       "uncategorized": "No category",
-      "undo": "Undo"
+      "undo": "Undo",
+      "addShort": "Add",
+      "loadError": "Could not read the snippets."
     },
     "status": {
       "dirty": "Unsaved changes",
@@ -937,7 +952,6 @@
       "app": "alpacawork (the app)",
       "appSkill": "The skill for using alpacawork",
       "handEdits": "If you edited any of these skills manually, the new version replaces your edits.",
-      "skill": "Skill",
       "targets": "Update targets",
       "targetsNote": "alpacawork and the skills that come with it move to the new version together. No skill needs updating on its own."
     },
@@ -947,7 +961,8 @@
     "retry": "Try again",
     "start": "Update",
     "startNow": "Update now",
-    "unavailable": "The update cannot start right now. Try again later."
+    "unavailable": "The update cannot start right now. Try again later.",
+    "loadError": "Could not read the update status."
   },
   "workspaceStop": {
     "failed": "Could not show the screen.",
@@ -975,7 +990,7 @@
     "works": "Models by work",
     "name": "Row name",
     "editOrder": "Edit “{{name}}”",
-    "add": "+ Add row",
+    "add": "Add row",
     "confirmAdd": "Add",
     "description": "When to use this",
     "guide": "about 100 characters",
@@ -1043,10 +1058,14 @@
     "scope": "Settings scope",
     "filter": "Name or purpose",
     "noMatch": "No matching rows.",
-    "addChild": "+ Add row inside",
+    "addChild": "Add row inside",
     "cancel": "Cancel",
-    "fold": "Collapse “{{name}}”",
-    "unfold": "Expand “{{name}}”",
+    "fold": "Collapse “{{name}}” ({{children}})",
+    "unfold": "Expand “{{name}}” ({{children}})",
+    "childCount_one": "{{count}} row inside",
+    "childCount_other": "{{count}} rows inside",
+    "childRows": "Rows inside",
+    "loadError": "Could not read the model settings.",
     "deleted": "Deleted rows",
     "noDeleted": "No deleted rows.",
     "deletedLoadError": "Could not load deleted rows.",
