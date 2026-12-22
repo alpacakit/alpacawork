@@ -12,13 +12,15 @@ export const FLUSH_QUIET = '-mx-1 [--inbox-button-pad:--spacing(1)]';
 /**
  * Where a row's control stands. `control`: at the right end of the name's line (a switch, a button, a short `w-44`
  * box); it takes at most half the list (and 18rem) and wraps there, so it never squeezes the name. `field`: a long
- * `w-72` box or a value that can run long, at the right end. `stack`: under the words, full width. `editor`: an editor
- * of several parts in its own column beside the name. Where the list is too narrow for two columns (a phone, a narrow
- * column of the computer's screen), `field` and `editor` stand under the words, full width.
+ * `w-72` box or a value that can run long, at the right end. `action`: a button whose words run long, at the right end
+ * at its own width. `stack`: under the words, full width. `editor`: an editor of several parts in its own column beside
+ * the name. Where the list is too narrow for two columns (a phone, a narrow column of the computer's screen), `field`,
+ * `action` and `editor` stand under the words, full width.
  */
 const LAYOUT = {
   control: { row: 'grid-cols-[minmax(0,1fr)_fit-content(min(18rem,50%))] items-center [&>button]:whitespace-normal [&>button]:text-balance [&>button]:[word-break:auto-phrase]', body: '' },
   field: { row: 'grid-cols-1 items-center @min-[32rem]/setting-list:grid-cols-[minmax(0,1fr)_18rem]', body: 'min-w-0 @max-[32rem]/setting-list:mt-2' },
+  action: { row: 'grid-cols-1 items-center @min-[32rem]/setting-list:grid-cols-[minmax(0,1fr)_fit-content(18rem)]', body: 'flex min-w-0 flex-col @max-[32rem]/setting-list:mt-2' },
   stack: { row: 'grid-cols-1', body: 'mt-2 min-w-0' },
   editor: { row: 'grid-cols-1 items-start @min-[32rem]/setting-list:grid-cols-[10rem_minmax(0,1fr)]', body: 'min-w-0 @max-[32rem]/setting-list:mt-2' },
 } as const;

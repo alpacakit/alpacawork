@@ -51,7 +51,7 @@ export function PushSection() {
     : ownDevice ? (native ? t("push.desktopSubscribed") : t("push.subscribed"))
     : native ? t("push.desktopHint") : t("push.hint", { events: t("settings.personal.pushEvents") });
   return <>
-    <SettingRow id="push-this-device" group label={t("push.title")} hint={hint}>
+    <SettingRow id="push-this-device" group label={t("push.title")} hint={hint} layout="action">
       {supported && permission !== "denied" && own !== undefined && devices.data && (ownDevice
         ? <Button variant="outline" disabled={busy} onClick={() => removeDevice(ownDevice)}>{t("push.unsubscribe")}</Button>
         : <Button disabled={busy} onClick={start}>{t("push.subscribe")}</Button>)}
