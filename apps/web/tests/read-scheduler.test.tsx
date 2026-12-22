@@ -213,11 +213,12 @@ test('a Task pointed at is read once, with what its History calls for, and openi
   await new Promise(resolve => setTimeout(resolve, 10));
   expect(s.asked).toHaveLength(4);
 
-  // The pointer went on to another row before T2's History came: nothing further is read for T2.
+  // The pointer went on to another row before T2's History came: T2's reads stop.
   s.hold(true);
   s.scheduler.ahead('T2', true);
   await eventually(() => expect(s.asked).toContain('history T2'));
   s.scheduler.ahead('T3', true);
+  expect(s.client.getQueryState(resources.taskView('/fixture', 'T2').queryKey)?.fetchStatus).toBe('idle');
   s.answerAll();
   await new Promise(resolve => setTimeout(resolve, 10));
   expect(s.asked).not.toContain('checklist T2');

@@ -7,7 +7,7 @@ import { measureMedia } from '@/features/reader/media-size';
 import { taskDeliverablesOptions } from './deliverables';
 import { historyWindow, type HistoryData, type HistoryWindow } from './history-window';
 import { readIndex, readQuery } from './read-model';
-import { heldReadIsCurrent, onReadEvent, recheckHeldRead, resources, taskShownOptions } from './resources';
+import { cancelResourceRead, heldReadIsCurrent, onReadEvent, recheckHeldRead, resources, taskShownOptions } from './resources';
 import { turnResources } from './turns';
 import { useConnection } from './connection';
 
@@ -19,6 +19,8 @@ const OPENING_FRAMES_PREFETCH_MAX = 4;
 type ReadScheduler = {
   /** The person is about to open this Task (a pointer rests on its row): start what opening it reads. */
   ahead(id: string, history: boolean): void;
+  /** The pointer left without opening it: what is still on its way is dropped. */
+  passed(): void;
   opened(id: string, history: boolean): void;
   closed(): void;
 };
@@ -41,10 +43,12 @@ function openingFrames({ events }: HistoryWindow) {
 export function startReadScheduler(client: QueryClient): () => void {
   type Opening = { root: string; id: string; pending: Set<QueryKey> };
   let shown: Opening | null = null, pointed: Opening | null = null;
-  const read = (key: QueryKey) => {
+  const read = (opening: Opening, key: QueryKey) => {
     const held = readQuery(client, key);
-    if (held && held.state.data !== undefined && !heldReadIsCurrent(client, held)) return recheckHeldRead(client, key);
-    return client.prefetchQuery({ ...taskShownOptions(key), retry: false } as Parameters<typeof client.prefetchQuery>[0]);
+    opening.pending.add(key);
+    return (held && held.state.data !== undefined && !heldReadIsCurrent(client, held) ? recheckHeldRead(client, key)
+      : client.prefetchQuery({ ...taskShownOptions(key), retry: false } as Parameters<typeof client.prefetchQuery>[0]))
+      .finally(() => opening.pending.delete(key));
   };
   const wanted = (opening: Opening) => !useConnection.getState().offline && document.visibilityState !== 'hidden'
     && (shown === opening || pointed === opening) && readIndex(client)?.root === opening.root;
@@ -96,16 +100,17 @@ export function startReadScheduler(client: QueryClient): () => void {
   };
   const start = (opening: Opening, history: boolean) => {
     const { root, id } = opening;
-    void read(resources.taskView(root, id).queryKey).then(() => followView(opening), () => {});
-    void read(resources.taskFiles(root, id).queryKey).catch(() => {});
+    void read(opening, resources.taskView(root, id).queryKey).then(() => followView(opening), () => {});
+    void read(opening, resources.taskFiles(root, id).queryKey).catch(() => {});
     const runs = taskAutomationRunsAhead(client, root, id, readIndex(client)!.automationsVersion);
     if (runs) void follow(opening, runs);
-    if (history) void read(resources.history(root, id).queryKey).then(() => followHistory(opening), () => {});
+    if (history) void read(opening, resources.history(root, id).queryKey).then(() => followHistory(opening), () => {});
   };
   const leave = (opening: Opening | null) => {
     // A mounted reader owns any read it joined; its observers release it when they unmount.
     for (const key of opening?.pending ?? []) {
-      if (!readQuery(client, key)?.isActive()) void client.cancelQueries({ queryKey: key, exact: true });
+      const query = readQuery(client, key);
+      if (!query?.isActive()) cancelResourceRead(query);
     }
   };
   const close = () => {
@@ -122,13 +127,18 @@ export function startReadScheduler(client: QueryClient): () => void {
       leave(left);
       start(pointed, history);
     },
+    passed() {
+      const left = pointed;
+      pointed = null;
+      leave(left);
+    },
     opened(id, history) {
       const root = readIndex(client)?.root;
       if (!root) return;
       const left = shown;
-      if (pointed?.id === id && pointed.root === root) { shown = pointed; pointed = null; }
-      else shown = { root, id, pending: new Set() };
-      leave(left);
+      shown = [shown, pointed].find(opening => opening?.id === id && opening.root === root) ?? { root, id, pending: new Set() };
+      if (shown === pointed) pointed = null;
+      if (left !== shown) leave(left);
       start(shown, history);
     },
     closed: close,

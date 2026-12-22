@@ -193,7 +193,8 @@ test("switching tasks keeps the rail's icons in place without the figures of the
   queryClient.setQueryData(["task-history", root, "T1"], (held: { pages: object[] }) => ({ ...held, pages: [{ ...held.pages[0], checklist: "c1" }] }));
   queryClient.setQueryData(["history-checklist", root, "T1"], { of: "c1", checklist: { summary: { unchecked: 1, ok: 2, ng: 0, excluded: 0 }, senders: {}, groups: [] } });
   queryClient.removeQueries({ queryKey: ["task", root, "T2"] });
-  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  let refuse!: (answer: Response) => void;
+  vi.spyOn(globalThis, "fetch").mockImplementation((url) => new Promise((resolve) => { if (String(url).includes("/task/view")) refuse = resolve; }));
   const select = (id: string) => useViewStore.setState((state) => ({ selected: id, view: "", reader: { ...state.reader, open: true, pane: "task" } }));
   select("T1");
   const { container } = render(
@@ -213,6 +214,10 @@ test("switching tasks keeps the rail's icons in place without the figures of the
   // Past the wait after which the column shows its skeleton, the icons still stand.
   await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
   expect(rail()).toHaveLength(icons);
+
+  // A Task that cannot be read is no longer on its way: nothing of the Task left stays.
+  refuse(new Response(JSON.stringify({ error: { code: "forbidden", message: "no" } }), { status: 403, headers: { "content-type": "application/json" } }));
+  await vi.waitFor(() => expect(rail()).toHaveLength(0));
   vi.restoreAllMocks();
 });
 

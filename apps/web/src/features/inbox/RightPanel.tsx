@@ -513,11 +513,11 @@ type DeskRight = DockContent & {
 };
 
 export const InboxRightPanel = memo(function InboxRightPanel({ placement, desk }: { placement: RightPlacement; desk?: DeskRight }) {
-  const { task, detail, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading } = useSideTaskData();
+  const { task, detail, detailStopped, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading } = useSideTaskData();
   const { t } = useTranslation("ui");
   const openData = useMemo<OpenTaskData | null>(
-    () => (task ? { task, detail, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading } : null),
-    [task, detail, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading],
+    () => (task ? { task, detail, detailStopped, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading } : null),
+    [task, detail, detailStopped, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading],
   );
   return openData ? (
     <TaskRightPanel placement={placement} data={openData} desk={desk} />
@@ -547,7 +547,7 @@ function TaskRightPanel({ data, placement, desk }: { data: OpenTaskData; placeme
   const { widgets, loading, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = useWidgets(data);
   const { t } = useTranslation("ui");
   // Keep the last complete set inert until the shared loading delay elapses, adjusting state during render so ready updates commit once.
-  // The rail's icons keep their places through the whole wait, without the figures of the task left (WidgetStrip's `busy`).
+  // The rail's icons keep their places while the task is read, without the figures of the task left (WidgetStrip's `busy`).
   const waited = useWaited(loading);
   const loadOlder = useCallback(() => { void loadOlderTurns(); }, [loadOlderTurns]);
   const ready = useMemo(
@@ -556,6 +556,7 @@ function TaskRightPanel({ data, placement, desk }: { data: OpenTaskData; placeme
   );
   const [held, setHeld] = useState<ReadySnapshot | null>(ready);
   if (ready !== null && held !== ready) setHeld(ready);
+  else if (data.detailStopped && held !== null) setHeld(null);
   const shown = waited ? null : ready ?? held;
 
   return (
