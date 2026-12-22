@@ -206,18 +206,17 @@ function SpeedCell({ heading = false, className, ...props }: { heading?: boolean
 }
 
 /**
- * The number in its right-aligned slot, with its unit after it where `unit` says so (the short unit, in the narrow
- * slot, on a `compact` list). In ink while output is counted now, and a step quieter while the latest rate is held or
- * at 0: on the light ground the soft grey, which keeps 7:1, as a faded ink there falls under it.
+ * The number in its right-aligned slot, with its unit after it where the caller gives one (`compact`: the narrow list's
+ * slot, the unit set against the number). In ink while output is counted now, and a step quieter while the latest rate
+ * is held or at 0: on the light ground the soft grey, which keeps 7:1, as a faded ink there falls under it.
  */
-function Rate({ reading: { rate, live }, unit = false, compact = false, strong = false, title }: {
-  reading: Reading; unit?: boolean; compact?: boolean; strong?: boolean; title?: string;
+function Rate({ reading: { rate, live }, unit, compact = false, strong = false, title }: {
+  reading: Reading; unit?: string; compact?: boolean; strong?: boolean; title?: string;
 }) {
-  const { t } = useTranslation("tree");
   return <span title={title} className={cn("inline-flex flex-none items-baseline justify-end",
     compact ? "min-w-(--inbox-col-rate-compact)" : "min-w-(--inbox-col-rate) gap-(--inbox-sp-1)")}>
     <span className={cn(!rate ? "text-soft dark:text-muted/50" : live ? "text-ink" : "text-soft dark:text-ink/55", strong && "font-medium")}>{formatRate(rate)}</span>
-    {unit && <span className="text-micro text-muted">{compact ? t("speed.perSecond") : t("speed.unit")}</span>}
+    {unit && <span className="text-micro text-muted">{unit}</span>}
   </span>;
 }
 
@@ -248,7 +247,7 @@ export function RowTokenSpeed({ task, inline = false }: { task: Task; inline?: b
   if (!row) return null;
   const mean = Math.round(row.bars.reduce((sum, bar) => sum + bar, 0) / row.bars.length);
   return <SpeedCell title={t("speed.rowTip", { rate: formatRate(row.rate), mean: formatRate(mean) })}>
-    <Rate reading={row} unit={inline} compact={inline} />
+    <Rate reading={row} unit={inline ? t("speed.perSecond") : undefined} compact={inline} />
     {!inline && <MinuteBars reading={row} />}
   </SpeedCell>;
 }
@@ -286,14 +285,14 @@ export function HeadingTokenSpeed({ tops, compact, folded = false }: {
   const tip = t("speed.totalTip", { count: tops.length });
   if (folded) {
     return <SpeedCell heading data-folded-speed title={tip}>
-      <Rate reading={total} unit compact={compact} strong />
+      <Rate reading={total} unit={compact ? t("speed.perSecond") : t("speed.unit")} compact={compact} strong />
       <MinuteBars reading={total} data-inbox-folded-bars />
     </SpeedCell>;
   }
   // The help mark is a press of its own, so the total's words carry the tip, not the frame round them both.
   if (compact) {
     return <SpeedCell heading className="gap-0.5">
-      <Rate reading={total} unit compact strong title={tip} />
+      <Rate reading={total} unit={t("speed.perSecond")} compact strong title={tip} />
       <SpeedHelp bars={false} />
     </SpeedCell>;
   }
