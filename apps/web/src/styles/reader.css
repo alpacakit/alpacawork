@@ -62,9 +62,6 @@
 [data-record-head]:has(> button[data-record-toggle]:active) {
   background: var(--press);
 }
-[data-record-head] > button[data-record-toggle]:focus-visible {
-  outline: none;
-}
 :root[data-input="keyboard"] [data-record-head]:has(> button[data-record-toggle]:focus-visible) {
   outline: 2px solid var(--ink);
   outline-offset: -2px;

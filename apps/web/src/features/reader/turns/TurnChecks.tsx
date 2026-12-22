@@ -13,7 +13,7 @@ import { keepPressedRow } from "../reading-position";
 import { lightRow } from "../scroll-report";
 import { VerdictSquare } from "../VerdictSquare";
 import { CHECK_MARK, CHECK_TONE, CheckOrigin } from "./Checklist";
-import { CARD_DISCLOSURE_ROW, CARD_PRESS, CardEnd } from "./LiveWork";
+import { CARD_DISCLOSURE_ROW, CARD_PRESS, CARD_RING, CardEnd } from "./LiveWork";
 import { TURN_HEADER_END, TurnHeaderLine } from "./TurnHeaderLine";
 import { TURN_SUMMARY_ROW, TurnRowHead } from "./TurnRowHead";
 import {
@@ -189,7 +189,7 @@ function CheckItemRow({
         data-turn-check-fresh-seq={freshSeq}
         title={t("turns.checklist.turnView.openCheck", { id })}
         onClick={onSelect}
-        className="group/row focus-inset grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 gap-y-1 rounded-sm px-2 py-2.5 text-left hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
+        className={`group/row grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 gap-y-1 rounded-sm px-2 py-2.5 text-left hover:bg-(--card-hover) ${CARD_RING}`}
       >
         <span className={`flex items-center self-start text-xs ${CHECK_TONE[status]}`}>
           <CapCentred className="min-h-lh">
@@ -254,7 +254,7 @@ function TurnEntryRow({
 
 function TurnSectionHead({ label, entries }: { label: string; entries: readonly TurnCheckEntry[] }) {
   return (
-    <div data-turn-check-section className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-1.5 pt-2 pb-0.5 text-xs font-semibold text-soft">
+    <div data-turn-check-section className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-2 pt-2 pb-0.5 text-xs font-semibold text-soft">
       <span className="min-w-0">{label}</span>
       <TurnCounts counts={countStatus(entries)} compact="list" />
     </div>
@@ -312,7 +312,7 @@ export function TurnCheckList({
           data-turn-check-more
           aria-expanded={expanded}
           onClick={toggle}
-          className="focus-inset flex min-h-8 w-full items-center justify-between gap-2 rounded-sm px-1.5 py-1 text-left text-xs text-soft hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11"
+          className={`flex min-h-8 w-full items-center justify-between gap-2 rounded-sm px-2 py-1 text-left text-xs text-soft hover:text-ink narrow:min-h-11 ${CARD_RING}`}
         >
           <span>
             {expanded

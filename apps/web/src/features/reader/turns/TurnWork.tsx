@@ -4,7 +4,7 @@ import type { LiveWorkingTurnDTO } from "@alpacawork/contract/control";
 import type { TurnHead, TurnVerdict, TurnWork as TurnWorkDTO } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron, onArrival } from "@/components/ui/disclosure";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
-import { RegionSkeleton, turnWorkRoom, useWaitFrom, workLineRoom } from "@/components/ui/skeleton";
+import { RegionSkeleton, turnWorkRoom, useWaitFrom, WORK_LINE_ROOM } from "@/components/ui/skeleton";
 import { useWorkspaceInfo } from "@/data/queries";
 import { useOfflineShown } from "@/data/reach";
 import { readQuery } from "@/data/read-model";
@@ -239,8 +239,8 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
       // Embedded folded rows already have the turn's head figures before detail loads, so render them in-place to avoid pop-in.
       : !notice && embedded && oneLine && figures ? header()
       // Far from the screen it keeps the room alone: blocks that pulse out of sight are work for nothing.
-      : !near ? (oneLine ? <div className={workLineRoom(!!embedded)} /> : embedded ? <div className={openSurface}><div {...turnWorkRoom(head.seats)} /></div> : <div {...turnWorkRoom(head.seats)} />)
-      : oneLine ? <RegionSkeleton shape={embedded ? "embeddedWorkLine" : "turnWorkLine"} waitFrom={waitFrom} />
+      : !near ? (oneLine ? <div className={WORK_LINE_ROOM} /> : embedded ? <div className={openSurface}><div {...turnWorkRoom(head.seats)} /></div> : <div {...turnWorkRoom(head.seats)} />)
+      : oneLine ? <RegionSkeleton shape="turnWorkLine" waitFrom={waitFrom} />
       : embedded ? <div className={openSurface}><RegionSkeleton shape="turnWork" waitFrom={waitFrom} rows={head.seats} /></div>
       : <RegionSkeleton shape="turnWork" waitFrom={waitFrom} rows={head.seats} />;
     return <div ref={box} data-turn-work={turnKey} data-turn-work-wait data-row-cut={embedded || undefined} className={`@container ${frame}`}>

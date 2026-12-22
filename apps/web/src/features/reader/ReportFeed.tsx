@@ -1426,10 +1426,11 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   const setup = setupQuestion !== undefined && setupQuestion === report.id ? <TaskSetupNotice /> : null;
   const work = embeddedWork
     ? <TurnWork {...embeddedWork} inTray={framed} figures={workFigures} notice={setup} />
-    : setup && <RowFold label={t("turns.work")}>{setup}</RowFold>;
+    : setup && <div className="px-(--card-px) pb-2.5"><RowFold label={t("turns.work")}>{setup}</RowFold></div>;
   const hasFooter = !!(footerChecks || work);
   return <><article data-report-card-open={open ? "" : undefined} data-released={report.released} className="relative border-b border-rule">
-    {/* Each interactive band (record head, footer tray rows) owns its own full-bleed hover and inset focus ring. */}
+    {/* Each interactive band (record head, footer tray rows) owns its own full-bleed hover and inset focus ring.
+        data-lit also sits on the header's group/row so the row-on variant (variants.css) highlights its chevron on jumps. */}
     <ReaderCardFrame data-record data-lit={flash || undefined} data-yours={mine || undefined} data-opens={opens && !open || undefined} className={GROUND[ground]}>
     <div data-record-head data-lit={flash || undefined} className={RECORD_HEAD_FRAME}>
       {opens ? <button id={triggerId} type="button" data-record-toggle aria-expanded={open} aria-labelledby={hasWords ? `${triggerId} ${wordsId}` : undefined} onClick={() => onToggle(row, open)} className={RECORD_PRESS}>{metaLine}</button>

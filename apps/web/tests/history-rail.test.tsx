@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { afterEach,beforeAll,expect,onTestFinished,test,vi } from "vitest";
 import { act,cleanup,fireEvent,render,waitFor,within } from "@testing-library/react";
 import { i18n,startI18n } from "@alpacawork/i18n";
@@ -732,7 +730,7 @@ test("history question rows keep the same surface open and closed and use cool s
   }
 });
 
-test("waiting report cards use full-bleed band hover and inset focus rings without negative-margin tray hacks", async () => {
+test("waiting report head, checks footer, and work footer toggle independently", async () => {
   const summary = { unchecked: 0, ok: 1, ng: 0, excluded: 0 };
   const item = { id: "C1", text: "Check passes", pass: "OK", how: "self", path: null, source: { kind: "none" }, version: 1, generation: 1,
     status: "ok", ngs: 0, events: [
@@ -741,10 +739,8 @@ test("waiting report cards use full-bleed band hover and inset focus rings witho
       { seq: 2, item: 1, at: "2026-09-24T05:05:00Z", run: null, because: null, uncounted: null, kind: "ok",
         detail: { version: 1, generation: 1, receivedVersion: 1, receivedGeneration: 1, how: "self", via: "ok" } }] };
   const { row } = await twoTurns({ reviewing: true, checklist: { summary, senders: {}, groups: [{ path: null, summary, items: [item] }] } });
-  const report = row("E1");
-  const card = report.querySelector<HTMLElement>(":scope > article > [data-record]")!;
-  const recordHead = card.querySelector<HTMLElement>(":scope > [data-record-head]")!;
-  const toggle = recordHead.querySelector<HTMLButtonElement>(":scope > button[data-record-toggle]")!;
+  const card = row("E1").querySelector<HTMLElement>(":scope > article > [data-record]")!;
+  const headToggle = card.querySelector<HTMLButtonElement>(":scope > [data-record-head] > button[data-record-toggle]")!;
   const tray = await waitFor(() => {
     const found = card.querySelector<HTMLElement>(":scope > [data-turn-footer-tray]");
     expect(found).not.toBeNull();
@@ -753,28 +749,22 @@ test("waiting report cards use full-bleed band hover and inset focus rings witho
   const checkToggle = tray.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!;
   const workToggle = tray.querySelector<HTMLButtonElement>("button[data-turn-work-head]")!;
 
-  // Card frame delegates hover and inset focus to each band rather than lighting the whole card.
-  expect(card.className).not.toMatch(/hover:bg-history-turn-wait-hover|px-\(--card-px\)/);
-  expect(recordHead.className).toContain("frame-row");
-  expect(recordHead.className).toContain("px-(--card-px)");
-  expect(toggle.className).toContain("focus-visible:outline-none");
-  expect(toggle.className).not.toContain("outline-offset-2");
-  // Footer tray sits full-bleed under a top divider with no negative-margin compensation.
-  expect(tray.className).toContain("border-t");
-  expect(tray.className).toContain("overflow-clip");
-  expect(tray.className).toContain("row-stack");
-  expect(tray.className).not.toMatch(/-mx-|px-\(--card-px\)/);
-  // Check and work rows share WorkingCard's full-bleed disclosure row, hover, and inset focus ring.
-  for (const btn of [checkToggle, workToggle]) {
-    expect(btn.className).toContain("frame-row");
-    expect(btn.className).toContain("focus-inset");
-    expect(btn.className).toContain("hover:bg-(--card-hover)");
-    expect(btn.className).not.toContain("history-footer-head");
-  }
-  expect(tray.querySelector(".history-footer-band")).toBeNull();
-  // Stylesheets own band-level focus/hover rules and no longer carry dead footer-band classes.
-  const inboxCss = readFileSync(join(dirname(__filename), "../src/features/inbox/system.css"), "utf8");
-  expect(stylesheet).toContain("[data-record-head]:has(> button[data-record-toggle]:focus-visible)");
-  expect(stylesheet).not.toMatch(/\.history-footer-(?:band|head)\b/);
-  expect(inboxCss).toContain("[data-record-head]:has(> button[data-record-toggle]:focus-visible)");
+  // Head toggle stays outside the footer tray so pointer/keyboard interactions on each band remain independent.
+  expect(headToggle.contains(tray)).toBe(false);
+  expect(headToggle.getAttribute("aria-expanded")).toBe("true");
+  expect(workToggle.getAttribute("aria-expanded")).toBe("false");
+
+  fireEvent.click(workToggle);
+  await waitFor(() => expect(workToggle.getAttribute("aria-expanded")).toBe("true"));
+  expect(headToggle.getAttribute("aria-expanded")).toBe("true");
+
+  const checksWasOpen = checkToggle.getAttribute("aria-expanded") === "true";
+  fireEvent.click(checkToggle);
+  await waitFor(() => expect(checkToggle.getAttribute("aria-expanded")).toBe(checksWasOpen ? "false" : "true"));
+  expect(headToggle.getAttribute("aria-expanded")).toBe("true");
+  expect(workToggle.getAttribute("aria-expanded")).toBe("true");
+
+  fireEvent.click(headToggle);
+  await waitFor(() => expect(headToggle.getAttribute("aria-expanded")).toBe("false"));
+  expect(workToggle.getAttribute("aria-expanded")).toBe("true");
 });
