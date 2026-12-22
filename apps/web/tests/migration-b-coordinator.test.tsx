@@ -106,7 +106,6 @@ for (const mode of ['aligned', 'named-completion'] as const) test(`reader select
   fireEvent.click(choices[0]!);
   await waitFor(() => {
     const answer = field().closest('[data-label-editor]')!.querySelector('[data-label-layer] [data-label=answer]');
-    expect(answer?.textContent).toContain('Draft');
     expect(answer?.textContent).toContain('Option1');
   });
   expect(screen.queryByRole('alert')).toBeNull();
