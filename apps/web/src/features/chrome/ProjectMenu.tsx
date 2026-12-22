@@ -1,8 +1,6 @@
-import { countUse } from '@/features/telemetry/count';
 import type * as React from "react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Popup } from "@/components/ui/popup";
 import { isComposingKey } from "@/components/ui/composing";
@@ -16,11 +14,16 @@ import { useViewStore } from "@/state/view-store";
 import { projectDialogSurface } from "@/features/panels/lazy";
 import { usePreloadWhenOpen, preloadOnIntent } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
+import { menuRow } from "@/components/ui/menu-rows";
 import { inboxTip } from "@/features/inbox/ui/tooltip";
 import { UpdateMark } from "@/features/update/UpdateView";
 import { HEADER_SPECS } from "./header-layout";
 import { moveMenuFocus } from "./menu-move";
 import { commandKey } from "./shortcut-label";
+import { usePresenceActivity } from "@/data/presence";
+import { countUse } from "@/features/telemetry/count";
+import { openSearchAndFocus } from "./search-ref";
+import { MENU_ACTION_MARK, MENU_ACTION_SPACE, useMenuUtilities } from "./MenuUtilities";
 import type { ProjectHeaderKind, ProjectHeaderStage } from "./project-header-display";
 
 /** The name of what the list shows: the project in view, else every project (the only one's name while there is one). */
@@ -51,20 +54,6 @@ export function CountMarks({ counts, className }: { counts: ProjectCounts; class
   </span>;
 }
 
-/** Unread waiting Tasks and Working runs in the project chooser: purple unread, blue running; none when zero. */
-function ProjectChoiceMarks({ counts, unread, className }: { counts: ProjectCounts; unread: number; className?: string }) {
-  const { t } = useTranslation("tree");
-  return <span className={cn("flex min-w-0 max-w-full flex-wrap items-center gap-x-2.5 gap-y-0.5 tabular-nums", className)}>
-    {unread > 0 && <span data-count="unread" title={t("home.unreadCount", { count: unread })} className="flex min-w-0 items-center gap-1 text-changed">
-      <i aria-hidden="true" className="size-1.5 flex-none rounded-full bg-changed" />
-      <span className="min-w-0 whitespace-normal wrap-anywhere cap-box">{t("home.unreadCount", { count: unread })}</span>
-    </span>}
-    {counts.running > 0 && <span data-count="running" title={`${t("home.running")} ${counts.running}`} className="flex flex-none items-center gap-1 text-working">
-      <i aria-hidden="true" className="size-2 rounded-xs bg-working" /><span className="cap-box">{counts.running}</span>
-    </span>}
-  </span>;
-}
-
 /** ⌘0 shows every project, ⌘1–⌘9 the first nine (as the menu lists them). */
 export function useProjectShortcuts() {
   const projects = useProjects();
@@ -82,18 +71,7 @@ export function useProjectShortcuts() {
   }, [projects]);
 }
 
-/**
- * The header's name is the list's project filter: pressed, it lists every project Task, one nested in another
- * indented under it, each with the numbers that ask for the reader and its ⌘ key, and Create project at the end.
- * The list keeps its form; it shows only the chosen project's tasks, its nested projects' included. It is the only way
- * to choose, a phone's too: while one project is in view, a small purple dot on the phone's menu icon says one outside
- * it has unread waiting Tasks; on a desktop the rail's project rows carry that mark. Its last rows open the project dialog: Create
- * project, and the settings of the project in view (while every project is, Project settings, which asks which). In a
- * folded bar the name opens the bar's menu instead (`onOpen`, BarMenu), which holds these same rows (ProjectChoices); it
- * then has no ▾.
- */
 const PROJECT_MENU_SURFACES = [projectDialogSurface] as const;
-export const PROJECT_COMPACT_LABEL_CLASS = "text-sm";
 
 export interface ProjectHeaderDisplay {
   stage: ProjectHeaderStage;
@@ -102,7 +80,6 @@ export interface ProjectHeaderDisplay {
 
 /** Shared project header label state read by both `ListHeader` (for layout measurement) and `ProjectMenu`. */
 export function useProjectHeaderData() {
-  const { t } = useTranslation("chrome");
   const name = useViewName() ?? "";
   const projects = useProjects();
   const project = useViewStore((state) => state.project);
@@ -114,10 +91,17 @@ export function useProjectHeaderData() {
     ? (marks.get(activeProject.id) ?? { name: activeProject.title, color: activeProject.color })
     : (project !== null ? marks.get(project) : undefined);
   const kind: ProjectHeaderKind = activeProject || project !== null ? "single" : "all";
-  const shortLabel = kind === "all" ? t("projects.allShort") : activeProject?.alias?.trim() || undefined;
+  const shortLabel = activeProject?.alias?.trim() || undefined;
   return { name, kind, shortLabel, activeProject, activeMark };
 }
 
+/**
+ * The header's name is the list's project filter and the way to everything that belongs to no face: pressed, it opens
+ * one menu with every project (one nested in another indented under it), Create project, search, notifications and
+ * settings. On a computer the menu drops from the name (DesktopMenu); a phone's opens the bar's drawer with the same rows
+ * (`onOpen`, BarMenu). The list keeps its form; it shows only the chosen project's tasks, its nested projects' included.
+ * While one project is in view, a small purple dot on the menu icon says one outside it has unread waiting Tasks.
+ */
 export function ProjectMenu({ className, onOpen, menuOpen, triggerRef, display }: {
   className?: string;
   onOpen?: () => void;
@@ -129,19 +113,18 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef, display }
   const { name, kind, activeProject, activeMark } = useProjectHeaderData();
   const [open, setOpen] = useState(false);
   usePreloadWhenOpen(open, PROJECT_MENU_SURFACES);
-  // The phone's menu icon carries the dot; the menu assigns unread counts to their projects.
+  // The menu icon carries the dot; the menu assigns unread counts to their projects.
   const elsewhere = useUnreadWaitingElsewhere();
   const ownTrigger = useRef<HTMLButtonElement>(null);
   const trigger = triggerRef ?? ownTrigger;
   const resolved: ProjectHeaderDisplay = display ?? { stage: 1, label: name || null };
   const spec = HEADER_SPECS[onOpen ? "phone" : "desktop"];
-  const showAllMark = kind === "all" && (!onOpen || resolved.stage === 3);
+  const showAllMark = kind === "all" && resolved.stage === 3;
   const markSize = resolved.stage === 3 ? spec.projectTileMarkOnlySize : spec.projectTileSize;
-  const desktopTip = !onOpen
-    ? activeProject
-      ? `${activeProject.title} (${activeProject.id})`
-      : (resolved.label !== name ? name : undefined)
-    : undefined;
+  const fullName = activeProject ? `${activeProject.title} (${activeProject.id})` : name;
+  const tip = onOpen ? undefined
+    : elsewhere ? `${fullName} · ${t("projects.elsewhereUnread")}`
+      : activeProject || resolved.label !== name ? fullName : undefined;
   return <>
     <h1
       data-project-heading
@@ -153,26 +136,24 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef, display }
         type="button"
         data-project-trigger=""
         data-bar-menu-trigger={onOpen ? "" : undefined}
-        data-guide-part={onOpen ? "settings" : undefined}
+        data-guide-part="settings"
         data-project-stage={resolved.stage}
         aria-haspopup={onOpen ? "dialog" : "menu"}
         aria-expanded={onOpen ? (menuOpen ?? false) : open}
         aria-label={name || undefined}
-        aria-description={onOpen && elsewhere ? t("projects.elsewhereUnread") : undefined}
+        aria-description={elsewhere ? t("projects.elsewhereUnread") : undefined}
         onClick={() => onOpen ? onOpen() : setOpen((value) => !value)}
         className="flex min-w-0 items-center text-left hover:bg-hover aria-expanded:bg-hover"
-        {...inboxTip(desktopTip)}
+        {...inboxTip(tip)}
       >
-        {onOpen && (
-          <span className="relative me-(--project-menu-sep) inline-flex flex-none items-center justify-center text-muted">
-            <Icon name="menu" className="size-(--project-menu-size)" />
-            <UpdateMark />
-            {elsewhere && (
-              <i data-turn-elsewhere aria-hidden="true"
-                className="size-(--project-dot-size) rounded-full bg-changed ring-2 ring-bg" />
-            )}
-          </span>
-        )}
+        <span className="relative me-(--project-menu-sep) inline-flex flex-none items-center justify-center text-muted">
+          <Icon name="menu" className="size-(--project-menu-size)" />
+          <UpdateMark />
+          {elsewhere && (
+            <i data-turn-elsewhere aria-hidden="true"
+              className="size-(--project-dot-size) rounded-full bg-changed ring-2 ring-bg" />
+          )}
+        </span>
         {kind === "single" && activeMark && (
           <ProjectTile name={activeMark.name} color={activeMark.color} size={markSize} />
         )}
@@ -187,79 +168,90 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef, display }
           </span>
         )}
         {resolved.label !== null && (
-          <span dir="auto" className={cn("min-w-0 cap-truncate", resolved.stage === 2 && PROJECT_COMPACT_LABEL_CLASS)}>{resolved.label}</span>
+          <span dir="auto" className="min-w-0 cap-truncate">{resolved.label}</span>
         )}
-        {!onOpen && <Icon name="down" className="size-(--project-chevron-size) flex-none text-muted" />}
       </button>
     </h1>
-    {open && <Popup open onOpenChange={setOpen} label={t("projects.menu")} className="w-110 p-1" anchorRef={trigger}>
-      <div role="menu" aria-label={t("projects.menu")} onKeyDown={moveMenuFocus}>
-        <ProjectChoices onDone={() => setOpen(false)} focusBack={trigger} />
-      </div>
-    </Popup>}
+    {!onOpen && <DesktopMenu open={open} setOpen={setOpen} trigger={trigger} />}
   </>;
 }
 
-export const MENU_ACTION_SPACE = "gap-2.5 px-2.5 narrow:gap-3";
-export const MENU_ACTION_MARK = "flex w-3.5 flex-none items-center justify-center text-muted narrow:w-5";
+/** A computer's project menu: the projects, then the same rows a phone's menu ends with. */
+function DesktopMenu({ open, setOpen, trigger }: { open: boolean; setOpen: (open: boolean) => void; trigger: React.RefObject<HTMLButtonElement | null> }) {
+  const { t } = useTranslation("chrome");
+  const present = usePresenceActivity();
+  const close = () => setOpen(false);
+  const { rows, popups } = useMenuUtilities({ present, triggerRef: trigger, close,
+    search: () => { countUse("search"); openSearchAndFocus(close, "tasks"); },
+    searchLabel: t("toolbar.searchLabel"), searchKey: `${commandKey()}K` });
+  return <>
+    {open && <Popup open onOpenChange={setOpen} label={t("projects.menu")} className="w-80 p-0" anchorRef={trigger}>
+      <div role="menu" aria-label={t("projects.menu")} onKeyDown={moveMenuFocus}>
+        <div className="p-1"><ProjectChoices onDone={close} focusBack={trigger} /></div>
+        {rows}
+      </div>
+    </Popup>}
+    {popups}
+  </>;
+}
 
 /**
- * The project menu's rows: every project, its unread waiting and running numbers, and Create project and the settings
- * at the end. The header's menu and any other place that chooses the project show these same rows.
+ * The project menu's rows: every project with its running and unread waiting numbers and its key, the settings of the
+ * one in view on its own row, and Create project at the end. The computer's menu and the phone's drawer show these same rows.
  */
 export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focusBack?: React.RefObject<HTMLElement | null> }) {
   const { t } = useTranslation("chrome");
-  const name = useViewName();
+  const { t: tt } = useTranslation("tree");
   const projects = useProjects();
   const project = useViewStore((state) => state.project);
   const all = useAllProjectCounts();
   const unread = useUnreadWaiting();
-  const key = commandKey();
-  const choose = (next: string | null) => { onDone(); countUse('project.filter'); useViewStore.getState().setProject(next); };
-  // Settings of every project, or of one: its row's words, what it opens and its name all follow this.
-  const allProjects = project === null && projects.length > 1;
   const marks = useProjectMarks();
-  const row = (value: string | null, label: ReactNode, count: ProjectCounts, unreadCount: number, shortcut: number, depth = 0, mark?: string) =>
-    <Button key={value ?? ""} variant="ghost" role="menuitemradio" aria-checked={project === value} data-project-item={value ?? "all"}
-      onClick={() => choose(value)}
-      className="min-h-9 w-full flex-wrap justify-start gap-2.5 px-2.5 font-normal whitespace-normal aria-checked:bg-(--inbox-tint) aria-checked:font-semibold aria-checked:hover:bg-(--inbox-tint)">
-      <span className="flex w-3.5 flex-none justify-center">{project === value && <Icon name="check" className="size-3.5" />}</span>
-      {/* A project is always marked here: the menu shows projects themselves. */}
-      <span className="flex min-w-[10rem] flex-1 items-center gap-2 text-start" style={depth ? { paddingInlineStart: `${Math.min(depth, 3)}em` } : undefined}>
-        {mark && marks.get(mark) && <ProjectTile name={marks.get(mark)!.name} color={marks.get(mark)!.color} size={20} />}
-        <span className="flex min-w-0 flex-1 items-baseline gap-1.5">{label}</span>
-      </span>
-      <span className="ms-auto flex max-w-full flex-none flex-wrap items-center justify-end gap-x-2.5 gap-y-1">
-        <ProjectChoiceMarks counts={count} unread={unreadCount} className="text-sm" />
-        {projects.length > 1 && shortcut <= 9 && <kbd className="w-8 flex-none text-right font-sans text-xs text-soft narrow:hidden">{key}{shortcut}</kbd>}
-      </span>
-    </Button>;
-  const action = (mark: string, icon: "plus" | "settings", label: React.ReactNode, open: () => void, name?: string) =>
-    <Button variant="ghost" role="menuitem" aria-label={name} {...{ [`data-${mark}`]: "" }} {...preloadOnIntent(projectDialogSurface)} onClick={() => {
-        onDone();
-        requestAnimationFrame(() => { focusBack?.current?.focus({ preventScroll: true }); open(); });
-      }}
-      className={cn("h-9 w-full justify-start font-normal text-muted", MENU_ACTION_SPACE)}>
-      <span className={MENU_ACTION_MARK}><Icon name={icon} className="size-3.5" /></span>
-      <span className="flex min-w-0">{label}</span>
-    </Button>;
-  return <>
-    {projects.length > 1 && <div role="group" className="border-b border-line pb-1">
-      {row(null, <span className="min-w-0 whitespace-normal wrap-anywhere">{t("projects.all")}</span>, all, unread.all, 0)}
-    </div>}
-    <div role="group" className={cn(projects.length > 1 && "pt-1")}>
-      {/* The only project is every project: choosing it shows them all. */}
-      {projects.map(({ id, title, counts, depth }, at) => row(projects.length > 1 ? id : null, <><span dir="auto" className="min-w-0 whitespace-normal wrap-anywhere">{title}</span><span data-project-id className="flex-none text-xs text-soft">{" "}{id}</span></>, counts, unread.projects.get(id) ?? 0, at + 1, depth, id))}
-    </div>
-    <div role="group" className="mt-1 border-t border-line pt-1">
-      {/* A dialog gives the focus back to what had it: the header's name, not this row that goes with the menu. A
-          phone's menu is a sheet that holds the focus until it has gone, so the dialog opens a frame later. */}
-      {action("project-new", "plus", t("projects.new"), () => useDialogStore.getState().openProject())}
-      {/* A long name is cut, never the words after it. */}
-      {projects.length > 0 && action("project-settings", "settings", allProjects ? t("projects.settingsAll")
-        : <><span dir="auto" className="min-w-0 truncate">{name}</span><span className="flex-none whitespace-pre">{t("projects.settingsOf")}</span></>,
-        () => useDialogStore.getState().openProject(allProjects ? null : project ?? projects[0]!.id),
-        allProjects ? undefined : t("projects.settings", { name }))}
-    </div>
-  </>;
+  const key = commandKey();
+  const multi = projects.length > 1;
+  // Projects of one name are told apart by their IDs; any other's ID is in its tooltip.
+  const sameName = (id: string, title: string) => projects.some((other) => other.id !== id && other.title === title);
+  const choose = (next: string | null) => { onDone(); countUse("project.filter"); useViewStore.getState().setProject(next); };
+  // A dialog gives the focus back to what had it: the header's name, not this row that goes with the menu. A phone's menu
+  // is a sheet that holds the focus until it has gone, so the dialog opens a frame later.
+  const dialog = (id?: string) => {
+    onDone();
+    requestAnimationFrame(() => { focusBack?.current?.focus({ preventScroll: true }); useDialogStore.getState().openProject(id); });
+  };
+  const row = (value: string | null, title: string, tile: ReactNode, count: ProjectCounts, waiting: number, shortcut: number, depth = 0) => {
+    const current = !multi || project === value;
+    const settings = value !== null && current;
+    return <div key={value ?? "all"} role="none" className="relative">
+      <button type="button" role="menuitemradio" aria-checked={current} data-project-item={value ?? "all"} onClick={() => choose(multi ? value : null)}
+        className={cn(menuRow(false), MENU_ACTION_SPACE, current && "bg-(--inbox-selected) font-semibold hover:bg-(--inbox-selected)")}>
+        <span className="flex size-5 flex-none items-center justify-center" style={depth ? { marginInlineStart: `${Math.min(depth, 3)}em` } : undefined}>{tile}</span>
+        <span className="flex min-w-0 flex-1 items-baseline gap-1.5" title={value === null ? title : `${title} (${value})`}>
+          <span dir="auto" className="min-w-0 truncate">{title}</span>
+          {value !== null && sameName(value, title) && <span data-project-id className="flex-none text-xs font-normal text-soft">{" "}{value}</span>}
+        </span>
+        <span className="flex flex-none items-center gap-2 text-sm font-normal tabular-nums">
+          {count.running > 0 && <span data-count="running" title={`${tt("home.running")} ${count.running}`} className="flex items-center gap-1 text-working">
+            <i aria-hidden="true" className="size-2 rounded-xs bg-working" /><span className="cap-box">{count.running}</span></span>}
+          {waiting > 0 && <span data-count="unread" title={tt("home.unreadCount", { count: waiting })} className="flex items-center gap-1 text-changed">
+            <i aria-hidden="true" className="size-1.5 rounded-full bg-(--inbox-unread-badge)" /><span className="cap-box">{waiting}</span></span>}
+        </span>
+        {/* The key's place; on the row in view the settings button stands over it, a phone's too. */}
+        {multi && <kbd className={cn("w-7 flex-none text-right font-sans text-xs font-normal text-soft", !settings && "narrow:hidden")}>{!settings && shortcut <= 9 ? `${key}${shortcut}` : ""}</kbd>}
+      </button>
+      {settings && <button type="button" role="menuitem" data-project-settings="" aria-label={t("projects.settings", { name: title })} title={t("projects.settings", { name: title })}
+        {...preloadOnIntent(projectDialogSurface)} onClick={() => dialog(value)}
+        className="absolute inset-y-0 end-1 my-auto flex size-7 items-center justify-center rounded-sm text-muted hover:bg-hover hover:text-ink narrow:size-10">
+        <Icon name="settings" className="size-3.5" />
+      </button>}
+    </div>;
+  };
+  return <div role="group" className="max-h-[60vh] overflow-y-auto narrow:max-h-none">
+    {multi && row(null, t("projects.all"), <Icon name="rows" className="size-4 text-muted" />, all, unread.all, 0)}
+    {projects.map(({ id, title, counts, depth }, at) => row(id, title,
+      marks.get(id) && <ProjectTile name={marks.get(id)!.name} color={marks.get(id)!.color} size={20} />, counts, unread.projects.get(id) ?? 0, at + 1, depth))}
+    <button type="button" role="menuitem" data-project-new="" {...preloadOnIntent(projectDialogSurface)} onClick={() => dialog()}
+      className={cn(menuRow(false), MENU_ACTION_SPACE, "text-muted")}>
+      <span className={MENU_ACTION_MARK}><Icon name="plus" className="size-4" /></span>{t("projects.new")}
+    </button>
+  </div>;
 }

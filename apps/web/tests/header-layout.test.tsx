@@ -25,8 +25,6 @@ const ALL_PROJECTS_JA = {
   kind: "all" as const,
   fullLabel: "すべてのプロジェクト",
   fullWidth: 160,
-  shortLabel: "全プロジェクト",
-  shortWidth: 98,
 };
 
 const STOPPED_WIDTHS = {
@@ -124,6 +122,12 @@ test("narrower desktop columns fold primary views first, then history, to preser
   expect(col300Hist.projectStage).toBe(2);
   expect(col300Hist.projectLabel).toBe("AC");
 
+  // Where a name without an alias stands whole only without `< >`, the name keeps its place and `< >` folds
+  const col390Hist = desktop(374, { hasHistory: true, project: NO_ALIAS_PROJECT });
+  expect(col390Hist.mode).toBe("fold-all");
+  expect(col390Hist.projectStage).toBe(1);
+  expect(col390Hist.projectLabel).toBe("Accounting Operations");
+
   // 240px column (content 224px) with history + 2 rings: folds history into overflow menu
   const col240Hist = desktop(224, { hasHistory: true });
   expect(col240Hist.mode).toBe("fold-all");
@@ -139,30 +143,14 @@ test("narrow desktop columns drop to mark-only rather than truncating a project 
   expect(col240NoAlias.projectStage).toBe(3);
   expect(col240NoAlias.projectLabel).toBeNull();
 
-  // 240px with hover rail open (content 186px), no offline mark, and 2 rings fits mark-only + both rings exactly (120 + 66 = 186)
-  const railOpen = desktop(186, { hasHistory: true, project: NO_ALIAS_PROJECT });
-  expect(railOpen.mode).toBe("fold-all");
-  expect(railOpen.showHistoryInline).toBe(false);
-  expect(railOpen.projectStage).toBe(3);
-  expect(railOpen.projectLabel).toBeNull();
-  expect(railOpen.showInboxInline).toBe(true);
-  expect(railOpen.limitsRingCount).toBe(2);
-
-  // 240px with hover rail open (content 202px), history, offline, and 2 rings sheds the 2nd ring so the inbox tray never clips
-  const railOpenOffline = desktop(202, { hasHistory: true, offline: true, project: NO_ALIAS_PROJECT });
-  expect(railOpenOffline.mode).toBe("fold-all");
-  expect(railOpenOffline.showHistoryInline).toBe(false);
-  expect(railOpenOffline.showInboxInline).toBe(true);
-  expect(railOpenOffline.showOfflineInline).toBe(true);
-  expect(railOpenOffline.limitsRingCount).toBe(1);
-
-  // Same real inner content width (186px = 202px header - 16px horizontal padding) WITHOUT history (mode: fold-views)
-  // must preserve both the inbox tray and the offline indicator alongside the primary limit ring.
-  const railOpenNoHistoryOffline = desktop(186, { hasHistory: false, offline: true, project: NO_ALIAS_PROJECT });
-  expect(railOpenNoHistoryOffline.mode).toBe("fold-views");
-  expect(railOpenNoHistoryOffline.showInboxInline).toBe(true);
-  expect(railOpenNoHistoryOffline.showOfflineInline).toBe(true);
-  expect(railOpenNoHistoryOffline.limitsRingCount).toBe(1);
+  // The narrowest column keeps the inbox tray and the offline mark, with and without history
+  for (const hasHistory of [true, false]) {
+    const offline = desktop(224, { hasHistory, offline: true, project: NO_ALIAS_PROJECT });
+    expect(offline.mode).toBe(hasHistory ? "fold-all" : "fold-views");
+    expect(offline.showInboxInline).toBe(true);
+    expect(offline.showOfflineInline).toBe(true);
+    expect(offline.limitsRingCount).toBeGreaterThan(0);
+  }
 });
 
 test("stopped limits spend only surplus width on desktop reset text and collapse to ring-only on phone", () => {
@@ -171,8 +159,8 @@ test("stopped limits spend only surplus width on desktop reset text and collapse
   expect(wideStopped.mode).toBe("full");
   expect(wideStopped.stoppedForm).not.toBeNull();
 
-  // 360px desktop (content 344px) with history + stopped: keeps single row as ring-only
-  const midStopped = desktop(344, {
+  // 300px desktop (content 284px) with history + stopped: keeps single row as ring-only
+  const midStopped = desktop(284, {
     hasHistory: true,
     limits: { kind: "stopped", widths: STOPPED_WIDTHS },
     project: NO_ALIAS_PROJECT,
@@ -232,7 +220,7 @@ test("phone keeps a single-row layout without an overflow menu and always shows 
   expect(phone320Worst.showOverflowMenu).toBe(false);
   expect(phone320Worst.projectStage).toBe(3);
 
-  // 320px phone with history + stopped + Japanese "All projects": stays ring-only, never wraps
+  // 320px phone with history + stopped + Japanese "All projects": stays ring-only and shows its mark, never another name
   const phone320Stopped = resolveHeaderLayout({
     width: 296,
     surface: "phone",
@@ -244,7 +232,8 @@ test("phone keeps a single-row layout without an overflow menu and always shows 
   });
   expect(phone320Stopped.showHistoryInline).toBe(true);
   expect(phone320Stopped.stoppedForm).toBeNull();
-  expect(phone320Stopped.projectStage).toBe(2);
+  expect(phone320Stopped.projectStage).toBe(3);
+  expect(phone320Stopped.projectLabel).toBeNull();
 });
 
 test("search open stays single-row, keeps inbox and primary limits entry visible whenever typing room allows, and drops lower-priority items first", () => {
@@ -301,21 +290,6 @@ test("search open stays single-row, keeps inbox and primary limits entry visible
   expect(narrowSearch.showOverflowMenu).toBe(false);
   expect(narrowSearch.stoppedForm).toBeNull();
   expect(narrowSearch.compactSearch).toBe(true);
-
-  // Desktop 273px→274px with hover rail open (inner 219px→220px): stays compact so input never jumps narrower
-  const railOpen219 = desktop(219, { searchOpen: true, limits: { kind: "stopped", widths: STOPPED_WIDTHS } });
-  const railOpen220 = desktop(220, { searchOpen: true, limits: { kind: "stopped", widths: STOPPED_WIDTHS } });
-  expect(railOpen219.compactSearch).toBe(true);
-  expect(railOpen220.compactSearch).toBe(true);
-
-  // Desktop 240px with hover rail open during search (content 186px): switches to compactSearch so input stays readable beside inbox and primary ring
-  const railOpenSearch = desktop(186, {
-    searchOpen: true,
-    limits: { kind: "stopped", widths: STOPPED_WIDTHS },
-  });
-  expect(railOpenSearch.showInboxInline).toBe(true);
-  expect(railOpenSearch.limitsRingCount).toBe(1);
-  expect(railOpenSearch.compactSearch).toBe(true);
 
   // Phone 390px (content 366px): keeps inbox and both limit rings inline during search
   const phone390Search = resolveHeaderLayout({

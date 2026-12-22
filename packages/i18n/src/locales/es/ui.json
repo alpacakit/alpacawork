@@ -502,17 +502,6 @@
     "web": "Búsqueda web"
   },
   "inbox": {
-    "railLabel": "Proyectos y configuración",
-    "railPin": {
-      "pin": "Fijar barra lateral",
-      "unpin": "Desfijar"
-    },
-    "allProjects": "Todos los proyectos",
-    "notifySection": "Notificaciones",
-    "notifySettings": "Configuración de notificaciones…",
-    "howItWorks": "Roles",
-    "projectSettings": "Configuración del proyecto…",
-    "allSettings": "Toda la configuración…",
     "view": {
       "inbox": "Tareas",
       "analysis": "Análisis",

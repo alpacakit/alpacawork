@@ -1,7 +1,7 @@
 /**
  * Three-stage project header label selection from the text width left after marks and controls:
  * 1. Formal name in full when it fits.
- * 2. Configured alias (or compact "All projects" label) in full when it fits.
+ * 2. A project's configured alias in full when it fits.
  * 3. For a single project with generous text room (`PROJECT_LABEL_TRUNCATE_MIN`), a readable truncated label;
  *    otherwise only the project tile / mark so narrow headers never show cryptic stubs like "Acco…".
  */

@@ -42,7 +42,7 @@ export const PARTS = {
   taskState: "[data-task-state]:not(:disabled)",
   /** A label in that box, at its left end: the project or Task a message goes to. */
   label: ":is([data-coordinator-capsule], [data-composer-frame]) [data-label=task]",
-  /** The settings button in the project rail or the phone bar. */
+  /** The project's name (a phone's menu button), whose menu holds the settings. */
   settings: '[data-guide-part="settings"]',
   /** That button while no Task is open in the detail: the list is what is seen under it. */
   settingsOverList: 'body:not(:has(:is([data-inbox-center-pane]:not([data-empty]), [data-reader-mode=sheet]))) [data-guide-part="settings"]',

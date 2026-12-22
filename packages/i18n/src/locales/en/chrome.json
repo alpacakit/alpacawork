@@ -138,13 +138,10 @@
   },
   "projects": {
     "all": "All projects",
-    "allShort": "All projects",
     "elsewhereUnread": "Another project has unread tasks awaiting review",
     "menu": "Projects",
     "new": "New project",
-    "settings": "{{name}} settings…",
-    "settingsAll": "Project settings…",
-    "settingsOf": " settings…"
+    "settings": "{{name}} settings…"
   },
   "search": {
     "clear": "Clear all",

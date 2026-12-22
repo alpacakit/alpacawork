@@ -61,7 +61,7 @@ Before turning on Antigravity, follow the [Antigravity setup](projects.md#ais-to
 
 A project groups your tasks. You can filter tasks by project and write instructions just for it in its project policy. You can change or delete it later. To use an existing repository, make its folder the working folder. If you are only trying it out, leave the working folder empty (the AI works in the data folder, `~/alpacawork`). You can start without writing a project policy. Write what you don't want the AI to do in the project policy ([how to write it](projects.md#project-policy)).
 
-After you press "Finish setup", Chrome and Edge ask whether to install alpacawork as an app. Press "Install and start" to be able to open it again from its icon in the Dock or the taskbar. If you choose "Start in the browser", you can install it later with "Install" in "Settings (the gear) → App & phone". In Safari on a Mac, install it with "File → Add to Dock" in the menu (macOS Sonoma or later).
+After you press "Finish setup", Chrome and Edge ask whether to install alpacawork as an app. Press "Install and start" to be able to open it again from its icon in the Dock or the taskbar. If you choose "Start in the browser", you can install it later with "Install" in "Settings (the gear) → App & phone". "Settings" is in the menu that opens from the project name at the top left of the screen. In Safari on a Mac, install it with "File → Add to Dock" in the menu (macOS Sonoma or later).
 
 ## 4. Send a request
 

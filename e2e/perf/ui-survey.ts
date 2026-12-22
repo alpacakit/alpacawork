@@ -189,7 +189,7 @@ try {
         // A record arriving on another listed task while a detail is open.
         await run(`arrival-${round}`, 2500, () => comment('T2', `Arrival ${width}-${round}`));
         // Resizing: across the layout's step (desktop 1440 to 1100 and back), within it (80px down and back in 4px steps
-        // 50ms apart), pinning the rail twice (desktop), and turning a phone to landscape and back.
+        // 50ms apart), and turning a phone to landscape and back.
         if (!phone) {
           await run(`resize-narrow-${round}`, 1200, () => page.setViewportSize({ width: 1100, height: 900 }));
           await run(`resize-wide-${round}`, 1200, () => page.setViewportSize({ width, height: 900 }));
@@ -197,10 +197,6 @@ try {
             for (const step of [...Array(20).keys(), ...[...Array(20).keys()].reverse()]) { await page.setViewportSize({ width: width - 4 * (step + 1), height: 900 }); await page.waitForTimeout(50); }
             await page.setViewportSize({ width, height: 900 });
           });
-          const pin = page.locator('[data-inbox-rail-pin]');
-          const pinned = await pin.getAttribute('aria-pressed');
-          await run(`rail-pin-${round}`, 1200, async () => { await press(pin); await page.waitForTimeout(1200); await press(pin); },
-            async () => await pin.getAttribute('aria-pressed') === pinned);
         } else {
           await run(`rotate-${round}`, 1200, async () => {
             await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(800);

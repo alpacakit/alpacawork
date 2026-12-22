@@ -34,11 +34,10 @@ test('browser confirms after a manual skill edit, retries the same operation and
   try {
     await page.goto(origin + '/?agent=1');
     await expect(page.locator('[data-update-mark="available"]')).toBeVisible({ timeout: 30000 });
-    const gear = page.locator('[data-inbox-settings]');
-    await expect(gear).toHaveAccessibleName(/^Settings \(.+ available\)/);
-    await page.locator('[data-inbox-rail]').hover();
-    await gear.click();
-    await page.getByRole('button', { name: 'All settings…', exact: true }).click();
+    await page.locator('[data-project-trigger]').click();
+    const settingsRow = page.locator('[data-bar-menu-settings]');
+    await expect(settingsRow).toHaveAccessibleName(/^Settings \(.+ available\)/);
+    await settingsRow.click();
     const automatic = page.getByRole('switch', { name: 'Update automatically' });
     await expect(automatic).toHaveAttribute('aria-checked', 'false');
     await page.locator('[data-update-action]').click();

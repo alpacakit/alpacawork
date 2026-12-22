@@ -18,7 +18,6 @@ import { HistoryButtons } from "@/features/chrome/HistoryButtons";
 import { LimitsMenu, useBarLimitsData } from "@/features/chrome/LimitsMenu";
 import { OfflineMark } from "@/features/chrome/OfflineMark";
 import {
-  PROJECT_COMPACT_LABEL_CLASS,
   ProjectMenu,
   useProjectHeaderData,
 } from "@/features/chrome/ProjectMenu";
@@ -27,7 +26,6 @@ import { dismissSearch, isListSearchOpen } from "@/features/chrome/search-ref";
 import { UpdateMark } from "@/features/update/UpdateView";
 import { useWidthBucket } from "@/lib/element-width";
 import { useHistoryReach } from "@/lib/history";
-import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
 import { inboxTip } from "./ui/tooltip";
 
@@ -272,7 +270,6 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
         const row = event.currentTarget;
         const next = event.relatedTarget as Node | null;
         if (row.contains(next)) return;
-        if (next instanceof Element && next.closest("[data-search-toggle]")) return;
         if (findContainingPopup(popupsRef.current, next)) return;
         if (row.querySelector('[data-header-action][aria-expanded="true"]')) return;
         if (!row.querySelector<HTMLInputElement>("[data-search-input]")?.value) dismissSearch(scope);
@@ -292,7 +289,7 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
             <span
               ref={shortLabelRef}
               data-header-probe="project-short"
-              className={cn("inline-block whitespace-nowrap", PROJECT_COMPACT_LABEL_CLASS)}
+              className="inline-block whitespace-nowrap"
             >
               {projectData.shortLabel}
             </span>

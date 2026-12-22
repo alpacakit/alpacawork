@@ -130,13 +130,10 @@
   },
   "projects": {
     "all": "すべてのプロジェクト",
-    "allShort": "全プロジェクト",
     "elsewhereUnread": "別のプロジェクトに未読の確認待ちがあります",
     "menu": "プロジェクト",
     "new": "プロジェクトを作成",
-    "settings": "{{name}} の設定…",
-    "settingsAll": "プロジェクトの設定…",
-    "settingsOf": " の設定…"
+    "settings": "{{name}} の設定…"
   },
   "search": {
     "clear": "条件をクリア",

@@ -46,9 +46,9 @@ const DECIDE = decideValues(['Which option', ['Option1 Send current input', 'Sen
 const field = (page: Page) => page.locator('[data-coordinator-card] [data-one-input]');
 const reader = (page: Page) => page.locator('aside[data-reader-mode]');
 const labels = (page: Page) => labelLayer(field(page)).locator('[data-label=task]').evaluateAll(els => els.map(el => el.querySelector('.tabular-nums')?.textContent ?? ''));
-/** The input's words as written, each label as [its id], spaces as one. */
-const written = (page: Page) => field(page).evaluate(el => ((el as HTMLElement & { editor: { getJSON: () => { content: { content?: { type: string; text?: string; attrs?: { id: string } }[] }[] } } }).editor
-  .getJSON().content.flatMap(block => block.content ?? []).map(node => node.type === 'taskLabel' ? `[${node.attrs!.id}]` : node.text ?? '').join('').replace(/ +/g, ' ')));
+/** The input's words as written, each label as [its id], spaces as one; none while the light input still stands in for the editor. */
+const written = (page: Page) => field(page).evaluate(el => ((el as HTMLElement & { editor?: { getJSON: () => { content: { content?: { type: string; text?: string; attrs?: { id: string } }[] }[] } } }).editor
+  ?.getJSON().content.flatMap(block => block.content ?? []).map(node => node.type === 'taskLabel' ? `[${node.attrs!.id}]` : node.text ?? '').join('').replace(/ +/g, ' ')));
 const linked = (runtime: Runtime) => {
   const db = new DatabaseSync(join(runtime.root, '.alpacawork', 'alpacawork.sqlite'), { readOnly: true });
   try { return db.prepare('SELECT d.request_id AS request, k.external_id AS id FROM task_dialogues d JOIN tasks k ON k.id = d.task_uuid').all().map(row => String(row.id)).sort(); }

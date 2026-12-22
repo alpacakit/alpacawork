@@ -570,7 +570,7 @@
       "guideHelp": "Vuelve a mostrar el tutorial de primer uso desde el principio.",
       "guideShow": "Mostrar de nuevo",
       "howItWorks": "Botón de roles",
-      "howItWorksHelp": "Muestra arriba el botón «Roles». Solo se aplica a este navegador.",
+      "howItWorksHelp": "Muestra «Roles» en el menú que se abre desde el nombre del proyecto. Solo se aplica a este navegador.",
       "issue": {
         "conflict": "Cambió en otra vista. Comprueba el valor más reciente.",
         "error": "No se pudo guardar. Vuelve a intentarlo.",

@@ -146,13 +146,10 @@
   },
   "projects": {
     "all": "Todos los proyectos",
-    "allShort": "Proyectos",
     "elsewhereUnread": "Hay tareas por revisar sin leer en otro proyecto",
     "menu": "Proyectos",
     "new": "Nuevo proyecto",
-    "settings": "Configuración de {{name}}…",
-    "settingsAll": "Configuración del proyecto…",
-    "settingsOf": " · configuración…"
+    "settings": "Configuración de {{name}}…"
   },
   "search": {
     "clear": "Borrar todo",

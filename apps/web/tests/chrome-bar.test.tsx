@@ -1,5 +1,4 @@
 import { LeftColumn } from "../src/features/inbox/LeftColumn";
-import { TenantRail } from "../src/features/inbox/TenantRail";
 import { ProjectMenu } from "../src/features/chrome/ProjectMenu";
 import { afterEach,beforeAll,beforeEach,expect,test,vi } from "vitest";
 import { act,cleanup,fireEvent,render,screen,waitFor,within } from "@testing-library/react";
@@ -150,31 +149,27 @@ test("the bar and tab use the project's name from the index", async () => {
   expect(screen.getByRole("heading", { level: 1 }).title).toBe(long);
 });
 
-function mountSearch(query = '', { withRail = false, railMode = "hover" as "hover" | "pinned" } = {}) {
+function mountSearch(query = '') {
   vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
   useViewStore.setState({ query, navigationReady: true }); useDialogStore.setState({ dialog: null });
   const value = tree({ tasks: [dto({ id: 'T1', title: 'Invoice' })] });
   seedSearch(value.root, 'Invoice', ['T1']);
   vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function(this: HTMLElement) {
-    const visible = this.matches('[data-search-toggle]') || this.matches("[data-search-input]") || this.matches("[data-project-trigger]");
+    const visible = this.matches("[data-search-input]") || this.matches("[data-project-trigger]");
     return visible ? [{}] as unknown as DOMRectList : [] as unknown as DOMRectList;
   });
   return render(
     <TestWorkspace data={screenData(value)}>
       <Shortcuts />
-      <div data-inbox="columns" data-inbox-rail-mode={railMode}>
-        {withRail && <TenantRail />}
-        <LeftColumn ready coordinatorReady={false} />
-      </div>
+      <LeftColumn ready coordinatorReady={false} />
     </TestWorkspace>,
   );
 }
 const visibleSearch = () => document.querySelector<HTMLInputElement>("[data-search-input]")!;
 
-test('compact search closes with Escape or its button after entering a query without popping a closed hover rail', async () => {
-  mountSearch('', { withRail: true, railMode: 'hover' });
+test('compact search closes with Escape or its button after entering a query back at the project name, and its menu opens it again', async () => {
+  mountSearch();
   expect(document.querySelector('[data-inbox-task-list]')).toBeTruthy();
-  expect(document.querySelector('[data-inbox-left-head] [data-search-toggle]')).toBeNull();
   fireEvent.keyDown(document, { key: 'k', metaKey: true });
   expect(visibleSearch().placeholder).toBe('Search');
   expect(visibleSearch().getAttribute('aria-label')).toBe('Search title, body or ID');
@@ -184,32 +179,14 @@ test('compact search closes with Escape or its button after entering a query wit
   await waitFor(() => expect(document.querySelector('[data-inbox-search]')).toBeNull());
   const projectTrigger = document.querySelector<HTMLElement>('[data-project-trigger]')!;
   await waitFor(() => expect(document.activeElement).toBe(projectTrigger));
-  expect(document.querySelector('[data-inbox-rail]')?.hasAttribute('data-inbox-rail-open')).toBe(false);
   expect(document.documentElement.dataset.input).toBe('keyboard');
   expect(document.querySelector('[data-result-list]')).toBeNull();
-  const railToggle = document.querySelector<HTMLElement>('[data-inbox-rail-foot] [data-search-toggle]')!;
-  fireEvent.click(railToggle);
+  fireEvent.click(projectTrigger);
+  fireEvent.click(document.querySelector('[data-bar-menu-search]')!);
+  expect(document.activeElement).toBe(visibleSearch());
   fireEvent.change(visibleSearch(), { target: { value: "Invoice" } });
   fireEvent.click(document.querySelector("[data-inbox-search-field] > button")!);
   expect(document.querySelector("[data-inbox-search]")).toBeNull();
-});
-
-test('the pinned rail search button refocuses an open search and Escape returns to it', async () => {
-  mountSearch('', { withRail: true, railMode: 'pinned' });
-  const railToggle = document.querySelector<HTMLElement>('[data-inbox-rail-foot] [data-search-toggle]')!;
-  fireEvent.click(railToggle);
-  expect(railToggle.getAttribute('aria-pressed')).toBe('true');
-  expect(document.activeElement).toBe(visibleSearch());
-  act(() => railToggle.focus());
-  expect(document.activeElement).toBe(railToggle);
-  expect(railToggle.getAttribute('aria-pressed')).toBe('true');
-  fireEvent.click(railToggle);
-  expect(railToggle.getAttribute('aria-pressed')).toBe('true');
-  expect(document.activeElement).toBe(visibleSearch());
-  fireEvent.keyDown(visibleSearch(), { key: 'Escape' });
-  await waitFor(() => expect(document.querySelector('[data-inbox-search]')).toBeNull());
-  await waitFor(() => expect(document.activeElement).toBe(railToggle));
-  expect(railToggle.getAttribute('aria-pressed')).toBe('false');
 });
 
 test('Escape cancels a delayed search', async () => {
@@ -258,7 +235,7 @@ test('opening the limits popover from an empty search header keeps search and th
   useViewStore.setState({ query: '', navigationReady: true });
   useDialogStore.setState({ dialog: null });
   vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function(this: HTMLElement) {
-    const visible = this.matches('[data-search-toggle]') || this.matches('[data-search-input]');
+    const visible = this.matches('[data-search-input]');
     return visible ? [{}] as unknown as DOMRectList : [] as unknown as DOMRectList;
   });
   render(<TestWorkspace data={screenData(value)}><Shortcuts /><LeftColumn ready coordinatorReady={false} /></TestWorkspace>);

@@ -1,5 +1,4 @@
 import { ProjectMenu } from '../src/features/chrome/ProjectMenu';
-import { TenantRail } from '../src/features/inbox/TenantRail';
 import { InboxWaitingButton } from '../src/features/inbox/InboxViewButton';
 import { TaskLabelText } from '../src/features/coordinator/LabelFace';
 import { newProjectColor } from '@alpacawork/contract';
@@ -31,8 +30,7 @@ const schemaOfTasks = (url: URL) => ({ task: url.searchParams.get("task"), from:
  * The screen of every project: one list of every project's tasks, each named by its own ID; a project is a
  * project Task, one nested in another under it. The header's name narrows the list to a project's tree, its nested
  * projects' included (a menu with each project indented under its own, the numbers of its tree and ⌘ keys), a phone's
- * too, where a dot on its menu tells Your turn waits outside the tree in view; on a desktop the project rail carries
- * that mark. What the detail counts (Remaining) is what is in view. A project is made with its name and the project it
+ * too; a dot on its menu icon tells Your turn waits outside the tree in view. What the detail counts (Remaining) is what is in view. A project is made with its name and the project it
  * is in, and its goal and guidance are its body.
  */
 beforeAll(() => startI18n());
@@ -87,7 +85,7 @@ const screenWithRead = (value: ReturnType<typeof projectsTree>, read: readonly s
 const rowIds = () => [...document.querySelectorAll<HTMLElement>("li[data-row]")].map((row) => row.dataset.row).sort();
 const projectTrigger = (name?: string) => within(screen.getByRole("heading", { level: 1 })).getByRole("button", { name });
 const isIndented = (row: HTMLElement) => [...row.querySelectorAll<HTMLElement>("[style]")]
-  .some(element => Number.parseFloat(element.style.paddingInlineStart) > 0);
+  .some(element => Number.parseFloat(element.style.marginInlineStart) > 0);
 
 test("a task's project mark shows for a parent with a nested project, but not a single or absent project", () => {
   const { container } = render(<TestWorkspace data={screenData(projectsTree())}><RowProjectTile project="P300" /></TestWorkspace>);
@@ -129,7 +127,6 @@ test("with one project the header is the project's title", async () => {
   await waitFor(() => expect(rowIds()).toEqual(["T1"]));
   expect(projectTrigger("default")).toBeTruthy();
   expect(document.querySelector("[data-turn-elsewhere]")).toBeNull();
-  expect(document.querySelector("[data-inbox-rail]")?.hasAttribute("data-inbox-rail-waiting")).toBe(false);
 });
 
 test("the header's name lists every project, a nested one indented under its own, with its tree's numbers and keys; choosing one narrows the list to its tree", async () => {
@@ -139,17 +136,18 @@ test("the header's name lists every project, a nested one indented under its own
   const all = within(menu).getByRole("menuitemradio", { name: new RegExp(i18n.t("chrome:projects.all")) });
   expect(all.getAttribute("aria-checked")).toBe("true");
   // Purple is the unread waiting count, every project's for All.
-  const unread = (count: number) => i18n.t("tree:home.unreadCount", { count });
-  expect(all.querySelector('[data-count="unread"]')!.textContent).toBe(unread(3));
+  expect(all.querySelector('[data-count="unread"]')!.textContent).toBe("3");
+  expect(all.querySelector('[data-count="unread"]')!.getAttribute("title")).toBe(i18n.t("tree:home.unreadCount", { count: 3 }));
   const item = (id: string) => menu.querySelector<HTMLElement>(`[data-project-item="${id}"]`)!;
-  // Each project follows the one it is in; its counts include nested projects, and its public P number follows its title.
+  // Each project follows the one it is in; its counts include nested projects, and the settings button is on the row of the project in view alone.
   expect([...menu.querySelectorAll<HTMLElement>("[data-project-item]")].map((each) => each.dataset.projectItem))
     .toEqual(["all", "P100", "P200", "P300"]);
   expect(["P100", "P200", "P300"].map(id => isIndented(item(id)))).toEqual([false, false, true]);
-  expect(item("P100").querySelector('[data-count="unread"]')!.textContent).toBe(unread(1));
-  expect(item("P200").textContent).toContain("Mobile rewrite P200");
-  expect(item("P200").querySelector('[data-count="unread"]')!.textContent).toBe(unread(2));
-  expect(item("P300").querySelector('[data-count="unread"]')!.textContent).toBe(unread(1));
+  expect(item("P100").querySelector('[data-count="unread"]')!.textContent).toBe("1");
+  expect(item("P200").textContent).toContain("Mobile rewrite");
+  expect(menu.querySelector("[data-project-settings]")).toBeNull();
+  expect(item("P200").querySelector('[data-count="unread"]')!.textContent).toBe("2");
+  expect(item("P300").querySelector('[data-count="unread"]')!.textContent).toBe("1");
   expect(item("P200").textContent).toMatch(/(⌘|Ctrl\+)2/);
   expect(item("P300").textContent).toMatch(/(⌘|Ctrl\+)3/);
   expect(within(menu).getByRole("menuitem", { name: i18n.t("chrome:projects.new") })).toBeTruthy();
@@ -157,6 +155,11 @@ test("the header's name lists every project, a nested one indented under its own
   await waitFor(() => expect(rowIds()).toEqual(["T3", "T4"]));
   expect(projectTrigger("Mobile rewrite")).toBeTruthy();
   await waitFor(() => expect(new URL(location.href).searchParams.get("project")).toBe("P200"));
+  fireEvent.click(projectTrigger("Mobile rewrite"));
+  expect([...document.querySelectorAll("[data-project-settings]")].map((each) => each.getAttribute("aria-label")))
+    .toEqual([i18n.t("chrome:projects.settings", { name: "Mobile rewrite" })]);
+  fireEvent.click(document.querySelector("[data-project-settings]")!);
+  await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: "P200" }));
 });
 
 test("a project whose parent project is archived (not listed) stands at the top, narrows to its own tree and opens as any other", async () => {
@@ -207,8 +210,6 @@ const choose = async (id: string) => {
   fireEvent.click(await waitFor(() => document.querySelector<HTMLElement>(`[data-project-item="${id}"]`)!));
 };
 const dot = () => document.querySelector("h1 [data-turn-elsewhere]");
-const railWaiting = () => document.querySelector("[data-inbox-rail]")?.hasAttribute("data-inbox-rail-waiting") ?? false;
-const railDot = (id: string) => document.querySelector(`[data-rail-project="${id}"] [data-inbox-rail-dot]`)?.getAttribute("data-inbox-rail-dot") ?? null;
 const inboxBadge = () => document.querySelector<HTMLElement>('[data-face="inbox"] [data-inbox-view-count]')?.textContent ?? null;
 const inboxLabel = () => document.querySelector<HTMLElement>('[data-face="inbox"]')?.getAttribute("aria-label") ?? null;
 const unreadText = (count: number) => i18n.t("tree:home.unreadCount", { count });
@@ -248,104 +249,31 @@ test("the phone menu carries no elsewhere dot when only the project in view has 
   } finally { narrow.restore(); }
 });
 
-test("a project's own read waiting and another's work under way put no rail mark, while another project's unread waiting does", async () => {
+test("another project's work under way puts no mark on the menu icon, while its unread waiting does", async () => {
   // Only alpacawork waits on the reader; Mobile rewrite has a task at work, which is not Your turn.
   mount(projectsTree([alpWaits, taskFixture({ id: "T3", parentId: "P200", title: "Mob works", state: "doing", projectId: "P200" })],
     homeFixture([{ taskId: "T3", section: "doing" }, { taskId: "T1", section: "review" }])));
   await waitFor(() => expect(rowIds()).toHaveLength(2));
-  expect(railWaiting()).toBe(false);
+  expect(dot()).toBeNull();
   await choose("P100");
   await waitFor(() => expect(rowIds()).toEqual(["T1"]));
   expect(dot()).toBeNull();
-  expect(railWaiting()).toBe(false);
-  expect(railDot("all")).toBe("unread");
-  expect(railDot("P100")).toBe("unread");
-  expect(railDot("P200")).toBeNull();
   await choose("P200");
   await waitFor(() => expect(rowIds()).toEqual(["T3"]));
-  expect(dot()).toBeNull();
-  expect(railWaiting()).toBe(true);
-  expect(railDot("P100")).toBe("unread");
-  expect(railDot("P200")).toBeNull();
-  expect(document.querySelector('[data-rail-project="P100"]')?.getAttribute("aria-description")).toBe(i18n.t("tree:home.unreadCount", { count: 1 }));
-  expect(document.querySelector("[data-inbox-rail]")?.getAttribute("aria-description")).toBe(i18n.t("chrome:projects.elsewhereUnread"));
+  expect(dot()).not.toBeNull();
+  expect(projectTrigger("Mobile rewrite").getAttribute("aria-description")).toBe(i18n.t("chrome:projects.elsewhereUnread"));
 });
 
-test("all projects shows no elsewhere mark on the desktop rail while each unread waiting tile shows a purple dot", async () => {
-  mount();
-  await waitFor(() => expect(rowIds()).toContain("T1"));
-  expect(dot()).toBeNull();
-  expect(railWaiting()).toBe(false);
-  expect(railDot("all")).toBe("unread");
-  expect(railDot("P100")).toBe("unread");
-  expect(railDot("P200")).toBe("unread");
-  expect(railDot("P300")).toBe("unread");
-  expect(document.querySelector("[data-inbox-rail]")?.getAttribute("aria-description")).toBeNull();
-});
-
-test("the closed desktop rail handle opens the rail from click or keyboard, stays open through focus, and returns to the list", async () => {
-  mount();
-  await waitFor(() => expect(rowIds()).toEqual(["T1", "T2", "T3", "T4"]));
-  const handle = document.querySelector<HTMLButtonElement>("[data-inbox-rail-handle]")!;
-  const rail = document.querySelector<HTMLElement>("[data-inbox-rail]")!;
-  const trigger = document.querySelector<HTMLElement>("[data-project-trigger]")!;
-  expect(handle.tagName).toBe("BUTTON");
-  expect(handle.getAttribute("aria-label")).toBe(i18n.t("chrome:projects.menu"));
-  expect(handle.getAttribute("aria-expanded")).toBe("false");
-  expect(rail.hasAttribute("data-inbox-rail-open")).toBe(false);
-
-  // Focusing the handle alone does not latch it; activating it opens the panel at its first control.
-  fireEvent.focus(handle);
-  expect(rail.hasAttribute("data-inbox-rail-open")).toBe(false);
-  fireEvent.click(handle);
-  expect(handle.getAttribute("aria-expanded")).toBe("true");
-  expect(rail.getAttribute("data-inbox-rail-open")).toBe("direct");
-  const all = document.querySelector<HTMLElement>('[data-rail-project="all"]')!;
-  expect(document.activeElement).toBe(all);
-  // Moving focus within the panel keeps it open; Escape closes it and returns focus to the handle.
-  const p100 = document.querySelector<HTMLElement>('[data-rail-project="P100"]')!;
-  p100.focus();
-  expect(handle.getAttribute("aria-expanded")).toBe("true");
-  fireEvent.keyDown(p100, { key: "Escape" });
-  expect(rail.hasAttribute("data-inbox-rail-open")).toBe(false);
-  expect(handle.getAttribute("aria-expanded")).toBe("false");
-  expect(document.activeElement).toBe(handle);
-
-  // Pinning clears the handle's latch; unpinning leaves the rail in its hover mode.
-  fireEvent.click(handle);
-  const pin = document.querySelector<HTMLButtonElement>("[data-inbox-rail-pin]")!;
-  fireEvent.click(pin);
-  await waitFor(() => expect(pin.getAttribute("aria-pressed")).toBe("true"));
-  expect(handle.getAttribute("aria-expanded")).toBe("true");
-  fireEvent.click(pin);
-  await waitFor(() => expect(pin.getAttribute("aria-pressed")).toBe("false"));
-  (document.activeElement as HTMLElement | null)?.blur();
-  await waitFor(() => expect(rail.hasAttribute("data-inbox-rail-open")).toBe(false));
-
-  // Choosing the current project returns focus to the list's project trigger.
-  fireEvent.click(handle);
-  fireEvent.click(all);
-  expect(rail.hasAttribute("data-inbox-rail-open")).toBe(false);
-  expect(handle.getAttribute("aria-expanded")).toBe("false");
-  expect(document.activeElement).toBe(trigger);
-  expect(rowIds()).toEqual(["T1", "T2", "T3", "T4"]);
-});
-
-test("a nested project's unread waiting is in its parent's tree: no rail mark while the parent is in view", async () => {
+test("a nested project's unread waiting is in its parent's tree: no mark while the parent is in view", async () => {
   mount(projectsTree([webWaits], homeFixture([{ taskId: "T4", section: "review" }])));
   await waitFor(() => expect(rowIds()).toEqual(["T4"]));
-  expect(railWaiting()).toBe(false);
   await choose("P200");
   await waitFor(() => expect(projectTrigger("Mobile rewrite")).toBeTruthy());
   expect(rowIds()).toEqual(["T4"]);
   expect(dot()).toBeNull();
-  expect(railWaiting()).toBe(false);
-  expect(railDot("P200")).toBe("unread");
   await choose("P100");
   await waitFor(() => expect(rowIds()).toEqual([]));
-  expect(dot()).toBeNull();
-  expect(railWaiting()).toBe(true);
-  expect(railDot("P200")).toBe("unread");
+  expect(dot()).not.toBeNull();
 });
 
 test("unread waiting notifications follow the current tree, other projects, both together, and all projects; read waiting rows remain", async () => {
@@ -359,25 +287,19 @@ test("unread waiting notifications follow the current tree, other projects, both
   expect(document.querySelector('[data-face="inbox"]')?.getAttribute("data-inbox-tip")).toBe(inboxLabel());
   expect(document.querySelectorAll('[data-inbox-section="review"] [data-row]')).toHaveLength(3);
   expect(document.querySelector('[data-inbox-mode-bar] [data-seg="inbox"]')?.textContent).toContain("3");
-  expect(railWaiting()).toBe(false);
-  expect(railDot("all")).toBe("unread");
-  expect(railDot("P100")).toBe("unread");
-  expect(railDot("P200")).toBe("unread");
-  expect(railDot("P300")).toBe("unread");
+  expect(dot()).toBeNull();
   fireEvent.click(document.querySelector("[data-project-trigger]")!);
   let menu = await screen.findByRole("menu", { name: i18n.t("chrome:projects.menu") });
-  expect(unreadMark(menu, "all")).toBe(unreadText(2));
-  expect(unreadMark(menu, "P100")).toBe(unreadText(1));
-  expect(unreadMark(menu, "P200")).toBe(unreadText(1));
-  expect(unreadMark(menu, "P300")).toBe(unreadText(1));
+  expect(unreadMark(menu, "all")).toBe("2");
+  expect(unreadMark(menu, "P100")).toBe("1");
+  expect(unreadMark(menu, "P200")).toBe("1");
+  expect(unreadMark(menu, "P300")).toBe("1");
   fireEvent.click(menu.querySelector('[data-project-item="P100"]')!);
   await waitFor(() => expect(rowIds()).toEqual(["T1", "T2"]));
   // Current only? Still P100 unread and P300 unread: both scopes coexist.
   await waitFor(() => expect(inboxBadge()).toBe("1"));
   expect(inboxLabel()).toBe(`${i18n.t("ui:inbox.view.inbox")} · ${unreadText(1)}`);
-  expect(railWaiting()).toBe(true);
-  expect(railDot("P100")).toBe("unread");
-  expect(railDot("P300")).toBe("unread");
+  expect(dot()).not.toBeNull();
   fireEvent.click(document.querySelector("[data-project-trigger]")!);
   menu = await screen.findByRole("menu", { name: i18n.t("chrome:projects.menu") });
   fireEvent.click(menu.querySelector('[data-project-item="P100"]')!);
@@ -385,40 +307,30 @@ test("unread waiting notifications follow the current tree, other projects, both
   // Only the current project has unread waiting: no elsewhere dot, inbox badge stays 1.
   view.rerender(<TestWorkspace data={screenWithRead(value, ["T3", "T4"])}><Workbench /></TestWorkspace>);
   await waitFor(() => expect(inboxBadge()).toBe("1"));
-  expect(railWaiting()).toBe(false);
-  expect(railDot("P100")).toBe("unread");
-  expect(railDot("P200")).toBeNull();
+  expect(dot()).toBeNull();
   expect(rowIds()).toEqual(["T1", "T2"]);
 
-  // Only another project has unread waiting: no inbox badge for the current tree, rail dot points at P200/P300.
+  // Only another project has unread waiting: no inbox badge for the current tree, the dot stands.
   view.rerender(<TestWorkspace data={screenWithRead(value, ["T1", "T3"])}><Workbench /></TestWorkspace>);
   await waitFor(() => expect(inboxBadge()).toBeNull());
   expect(inboxLabel()).toBe(i18n.t("ui:inbox.view.inbox"));
-  expect(railWaiting()).toBe(true);
-  expect(railDot("P100")).toBeNull();
-  expect(railDot("P200")).toBe("unread");
-  expect(railDot("P300")).toBe("unread");
+  expect(dot()).not.toBeNull();
   fireEvent.click(document.querySelector("[data-project-trigger]")!);
   menu = await screen.findByRole("menu", { name: i18n.t("chrome:projects.menu") });
-  expect(unreadMark(menu, "all")).toBe(unreadText(1));
+  expect(unreadMark(menu, "all")).toBe("1");
   expect(unreadMark(menu, "P100")).toBeNull();
-  expect(unreadMark(menu, "P200")).toBe(unreadText(1));
-  expect(unreadMark(menu, "P300")).toBe(unreadText(1));
+  expect(unreadMark(menu, "P200")).toBe("1");
+  expect(unreadMark(menu, "P300")).toBe("1");
   fireEvent.click(menu.querySelector('[data-project-item="all"]')!);
   await waitFor(() => expect(rowIds()).toEqual(["T1", "T2", "T3", "T4"]));
   await waitFor(() => expect(inboxBadge()).toBe("1"));
-  expect(railWaiting()).toBe(false);
-  expect(railDot("all")).toBe("unread");
+  expect(dot()).toBeNull();
 
-  // All four waits read: no badge, no rail mark, no menu marks; all three waiting rows stay in the list.
+  // All four waits read: no badge, no dot, no menu marks; all three waiting rows stay in the list.
   view.rerender(<TestWorkspace data={screenWithRead(value, ["T1", "T3", "T4"])}><Workbench /></TestWorkspace>);
   await waitFor(() => expect(inboxBadge()).toBeNull());
   expect(inboxLabel()).toBe(i18n.t("ui:inbox.view.inbox"));
-  expect(railWaiting()).toBe(false);
-  expect(railDot("all")).toBeNull();
-  expect(railDot("P100")).toBeNull();
-  expect(railDot("P200")).toBeNull();
-  expect(railDot("P300")).toBeNull();
+  expect(dot()).toBeNull();
   expect(document.querySelectorAll('[data-inbox-section="review"] [data-row]')).toHaveLength(3);
   expect(document.querySelector('[data-inbox-mode-bar] [data-seg="inbox"]')?.textContent).toContain("3");
   fireEvent.click(document.querySelector("[data-project-trigger]")!);
@@ -457,19 +369,17 @@ test("phone menu dot and inbox badge follow unread waiting across scopes and cle
   } finally { narrow.restore(); }
 });
 
-test("a capped unread badge keeps the exact count in its label, tooltip, and rail tile while the rail shows a dot", async () => {
+test("a capped unread badge keeps the exact count in its label, tooltip and the menu", async () => {
   const count = 101;
   const waiting = Array.from({ length: count }, (_, index) => taskFixture({ id: `T${index + 1}`, state: "waiting", log: waits(), ball: review, projectId: "P100" }));
   const value = projectsTree(waiting, homeFixture(waiting.map(({ task }) => ({ taskId: task.id, section: "review" as const }))));
-  render(<TestWorkspace data={screenData(value)}><InboxWaitingButton /><TenantRail /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(value)}><InboxWaitingButton /><ProjectMenu /></TestWorkspace>);
   await waitFor(() => expect(document.querySelector('[data-face="inbox"] [data-inbox-view-count]')?.textContent).toBe("99+"));
   const button = document.querySelector<HTMLElement>('[data-face="inbox"]')!;
   expect(button.getAttribute("aria-label")).toBe(`${i18n.t("ui:inbox.view.inbox")} · ${unreadText(count)}`);
   expect(button.getAttribute("data-inbox-tip")).toBe(button.getAttribute("aria-label"));
-  const tile = document.querySelector<HTMLElement>('[data-rail-project="P100"]')!;
-  expect(tile.querySelector('[data-inbox-rail-dot="unread"]')).not.toBeNull();
-  expect(tile.getAttribute("aria-description")).toBe(unreadText(count));
-  expect(tile.getAttribute("data-inbox-tip")).toBe(`alpacawork (P100) · ${unreadText(count)}`);
+  fireEvent.click(document.querySelector("[data-project-trigger]")!);
+  expect(unreadMark(await screen.findByRole("menu"), "P100")).toBe(String(count));
 });
 
 test("unread waiting counts include Error rows, follow nested projects, and exclude read or non-waiting rows", async () => {

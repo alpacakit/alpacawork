@@ -8,7 +8,7 @@ Connect the PC and the phone over a VPN. This page uses [Tailscale](https://tail
 
 1. Install Tailscale on the PC and the phone, and log in with the same account. On Windows, install it on the Windows side.
 2. Start Claude Code or Codex in a terminal on the PC, and ask: "Make alpacawork usable from my phone."
-3. On the PC's screen, open "Settings (the gear) → App & phone", and scan the QR code shown there with your phone.
+3. On the PC's screen, open "Settings (the gear) → App & phone", and scan the QR code shown there with your phone. "Settings" is in the menu that opens from the project name at the top left of the screen.
 4. Follow the steps on the screen to add it to the Home Screen (Safari on iPhone, Chrome on Android).
 
 <img src="images/phone-setup.png" alt="“Use from your phone” in the “App & phone” settings, showing three steps and a QR code" width="560">
@@ -30,10 +30,7 @@ Notifications don't arrive while you are using alpacawork. They start 30 seconds
 
 ## Pause notifications
 
-- For a while: Press the person-shaped button at the top right of the screen (left of the gear), and choose "Pause for 1 hour" or similar.
-
-  <img src="images/header-icons.png" alt="The top right of the screen, with the person-shaped button and the gear button" width="90">
-
+- For a while: Press the project name at the top left of the screen, and choose "Pause for 1 hour" or similar under "Notification status".
 - Every night: Turn on "Daily quiet hours" in "Settings (the gear) → Notifications". When they end, anything still waiting arrives in one notification.
 - By kind: Under "When to notify" in the same "Notifications" tab, you can turn each kind of notification on or off. "When a task is done" starts off.
 

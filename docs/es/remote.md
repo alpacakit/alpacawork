@@ -8,7 +8,7 @@ El PC y el teléfono se conectan por VPN. Aquí se usa [Tailscale](https://tails
 
 1. Instala Tailscale en el PC y en el teléfono, e inicia sesión con la misma cuenta. En Windows, instálalo del lado de Windows.
 2. Inicia Claude Code o Codex en una terminal del PC y pídele “Haz que alpacawork se pueda usar desde mi teléfono”.
-3. En la pantalla del PC, abre “Configuración (el engranaje) → App y teléfono” y escanea con el teléfono el código QR que aparece.
+3. En la pantalla del PC, abre “Configuración (el engranaje) → App y teléfono” y escanea con el teléfono el código QR que aparece. “Configuración” está en el menú que se abre al pulsar el nombre del proyecto, arriba a la izquierda de la pantalla.
 4. Sigue los pasos de la pantalla para añadirla a la pantalla de inicio (en iPhone con Safari, en Android con Chrome).
 
 <img src="../images/phone-setup.png" alt="“Use from your phone” en “App & phone” de la configuración, con tres pasos y un código QR" width="560">
@@ -30,10 +30,7 @@ Mientras usas alpacawork no llegan. Empiezan a llegar 30 segundos después de ca
 
 ## Silenciar las notificaciones
 
-- Durante un rato: en el botón con forma de persona de arriba a la derecha (a la izquierda del engranaje), elige “Pausar 1 hora” u otra opción.
-
-  <img src="../images/header-icons.png" alt="La esquina superior derecha de la pantalla, con el botón con forma de persona y el botón del engranaje" width="90">
-
+- Durante un rato: pulsa el nombre del proyecto, arriba a la izquierda de la pantalla, y en “Estado de las notificaciones” elige “Pausar 1 hora” u otra opción.
 - Cada noche: activa “Horas de silencio diarias” en “Configuración (el engranaje) → Notificaciones”. Al terminar, los avisos que sigan pendientes llegan juntos en una sola notificación.
 - Por tipo: en “Cuándo se avisa”, dentro de la misma pestaña “Notificaciones”, puedes activar o desactivar cada tipo de aviso. “Cuando una tarea se completa” empieza desactivado.
 

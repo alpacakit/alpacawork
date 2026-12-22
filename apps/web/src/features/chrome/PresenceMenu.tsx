@@ -71,14 +71,14 @@ export function usePresenceWords() {
 
 /**
  * The notification state's menu: present or away, a pause, and the notification settings. It stands by what opened it
- * (`anchorRef`, a button that is seen: the drawer or the project rail) and closes by `onClose`.
+ * (`anchorRef`, a button that is seen: the project's name or a phone's menu button) and closes by `onClose`.
  * Present is `present`: the page reports its presence from the bar whether or not this button is in it.
  */
 export function PresencePopup({ anchorRef, align = 'end', present, onClose }: {
   anchorRef: React.RefObject<HTMLElement | null>; align?: 'start' | 'end'; present: () => Promise<void>; onClose: () => void;
 }) {
   const { t } = useTranslation('chrome');
-  const { presence, title, busy, pauses, mute, resume, here, away } = usePresenceControls({ open: true, anchorRef, present, onClose });
+  const { presence, title, busy, pauses, mute, resume, here, away } = usePresenceControls({ anchorRef, present, onClose });
   const item = (id: string, label: string, action: () => void, icon = false, intent?: ReturnType<typeof preloadOnIntent>) =>
     <Button key={id} variant="ghost" role="menuitem" disabled={busy} data-presence-item={id}
       {...intent} onClick={action} className={cn('w-full justify-start gap-2 text-sm narrow:min-h-11', CUT_ON_HOVER)}>
@@ -93,7 +93,7 @@ export function PresencePopup({ anchorRef, align = 'end', present, onClose }: {
       <span className="text-xs text-soft">{hint}</span>
       {presence.state === id ? <Icon name="check" className="size-3.5" /> : <span className="size-3.5" />}
     </Button>;
-  return <Popup open onOpenChange={open => { if (!open) onClose(); }} label={t('presence.menuLabel')} align={align}
+  return <Popup open onOpenChange={open => { if (!open) onClose(); }} label={t('presence.menuLabel')} heading={t('presence.menuLabel')} align={align}
     className="w-64 p-1" anchorRef={anchorRef}>
     <div role="menu" aria-label={t('presence.menuLabel')} onKeyDown={moveMenuFocus} className="text-sm [--presence-cut:var(--raised)]">
       {presence.state === 'muted' ? <div role="group">
@@ -117,12 +117,12 @@ export function PresencePopup({ anchorRef, align = 'end', present, onClose }: {
   </Popup>;
 }
 
-export function usePresenceControls({ open, anchorRef, present, onClose }: {
-  open: boolean; anchorRef: React.RefObject<HTMLElement | null>; present: () => Promise<void>; onClose: () => void;
+function usePresenceControls({ anchorRef, present, onClose }: {
+  anchorRef: React.RefObject<HTMLElement | null>; present: () => Promise<void>; onClose: () => void;
 }) {
   const now = Date.now();
   const { t, i18n } = useTranslation('chrome');
-  const { presence, short, title } = usePresenceWords();
+  const { presence, title } = usePresenceWords();
   const settings = usePersonalSettings();
   const [busy, setBusy] = useState(false);
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -134,16 +134,15 @@ export function usePresenceControls({ open, anchorRef, present, onClose }: {
     finally { setBusy(false); }
   };
   const mute = (choice: PauseChoice) => run(() => postPresence('/pause', { duration: choice, timeZone: zone }, true));
-  // Only the open menu names the next morning; the trigger's paused-until text uses the saved instant above.
-  const morningParts = open && formatUntil(new Date(morningUntil(now, { ...settings.values, 'push.timeZone': zone })).toISOString(),
+  const morningParts = formatUntil(new Date(morningUntil(now, { ...settings.values, 'push.timeZone': zone })).toISOString(),
     zone, i18n.language, now);
-  const pauses = !morningParts ? [] as const : [
+  const pauses = [
     { id: 'hour', label: t('presence.pauseHour') },
     { id: 'two-hours', label: t('presence.pauseTwoHours') },
     { id: 'morning', label: morningParts.tomorrow ? t('presence.pauseMorning', { time: morningParts.time })
       : t('presence.pauseMorningToday', { time: morningParts.time }) },
   ] as const;
-  return { presence, short, title, busy, pauses, mute,
+  return { presence, title, busy, pauses, mute,
     resume: () => run(() => postPresence('/resume', undefined, true)),
     here: () => run(present), away: () => run(() => postPresence('/away')) };
 }
