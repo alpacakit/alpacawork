@@ -107,3 +107,18 @@ test('reinstall records the freshly installed GitHub revision without changing t
   assert.equal(readFileSync(bundled, 'utf8'), 'bundled');
   assert.deepEqual(store.read()?.receipt, receipt);
 });
+
+test('a recorded date for a skill that no longer comes from a repository does not stop the list or the next installation', async t => {
+  const f = fixture(t), record = join(f.root, '.alpacawork', 'repository-skill-versions.json');
+  mkdirSync(join(f.root, '.alpacawork'), { recursive: true });
+  mkdirSync(join(f.root, 'agent-browser'));
+  writeFileSync(join(f.root, 'agent-browser', 'SKILL.md'), 'existing');
+  writeFileSync(record, JSON.stringify({ 'agent-browser': first.date, 'moved-elsewhere': first.date }));
+  const service = new FirstRunSkills({ ...f, fetchCommit: async () => commits(next), run: async () => '' });
+  t.after(() => service.close());
+
+  assert.equal((await service.status()).skills.find(skill => skill.name === 'agent-browser')?.installedAt, first.date);
+  service.install({ names: ['agent-browser'] });
+  assert.equal((await finished(service)).job?.items[0]?.state, 'done');
+  assert.deepEqual(JSON.parse(readFileSync(record, 'utf8')), { 'agent-browser': next.date });
+});

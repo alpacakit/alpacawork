@@ -1,6 +1,6 @@
 ---
 name: alpacawork-betterreport
-description: An alpacawork add-on for writing clear questions, progress reports, and results for the user. Use it once the need to ask or report is established, to show concrete examples of the choices and to learn lasting preferences from the answers.
+description: An alpacawork add-on for writing clear questions, progress reports, and results for the user. Use it once the need to ask or report is established. It shows concrete examples of the choices and learns lasting preferences from the answers.
 ---
 
 # alpacawork-betterreport

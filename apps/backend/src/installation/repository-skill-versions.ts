@@ -1,4 +1,4 @@
-import { REPOSITORY_SKILL_OFFERS, repositorySkillNameSchema, skillVersionDateSchema, type RepositorySkillOffer,
+import { REPOSITORY_SKILL_OFFERS, skillVersionDateSchema, type RepositorySkillOffer,
   type SkillName, type SkillsLatestResponse } from '@alpacawork/contract';
 import { skillsReceiptDirectory } from '@alpacawork/core/installed-skills';
 import { join } from 'node:path';
@@ -48,7 +48,9 @@ export class RepositorySkillVersions {
   }
 }
 
-const installedVersionsSchema = z.partialRecord(repositorySkillNameSchema, skillVersionDateSchema);
+/** Which skills come from a repository changes between releases, so a date kept for any other name is dropped. */
+const installedVersionsSchema = z.object(Object.fromEntries(
+  REPOSITORY_SKILL_OFFERS.map(offer => [offer.name, skillVersionDateSchema.optional()])));
 
 /** Records repository versions separately from the receipt that controls bundled replacements. */
 export class InstalledRepositorySkillVersions {

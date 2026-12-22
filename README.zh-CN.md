@@ -107,4 +107,4 @@ alpacawork setup
 
 ## 许可证
 
-[MIT License](LICENSE)
+[MIT License](LICENSE)。alpacawork-betterreport 技能内附的 [@resvg/resvg-wasm](https://www.npmjs.com/package/@resvg/resvg-wasm) 采用 [Mozilla Public License 2.0](skills/alpacawork-betterreport/scripts/vendor/resvg-wasm/LICENSE)。

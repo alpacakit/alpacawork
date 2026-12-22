@@ -107,4 +107,4 @@ En una terminal, también se abre con `alpacawork open`.
 
 ## Licencia
 
-[Licencia MIT](LICENSE)
+[Licencia MIT](LICENSE). La skill alpacawork-betterreport incluye [@resvg/resvg-wasm](https://www.npmjs.com/package/@resvg/resvg-wasm), con la [Mozilla Public License 2.0](skills/alpacawork-betterreport/scripts/vendor/resvg-wasm/LICENSE).
