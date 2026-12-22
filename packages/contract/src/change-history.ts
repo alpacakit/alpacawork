@@ -44,7 +44,7 @@ export const historyListSchema = z.object({
 
 export const historyValueSchema = z.object({
   label: z.enum(['text', 'path', 'when', 'pass', 'how', 'command', 'howText',
-    'name', 'schedule', 'condition', 'limits', 'code', 'savedVersion', 'liveVersion', 'editApproval', 'policy', 'modelOrder', 'modelRow', 'modelState', 'modelExpiry', 'modelTrial', 'modelReturnVersion']),
+    'name', 'trigger', 'condition', 'limits', 'ai', 'destinations', 'coordinator', 'code', 'savedVersion', 'liveVersion', 'editApproval', 'policy', 'modelOrder', 'modelRow', 'modelState', 'modelExpiry', 'modelTrial', 'modelReturnVersion']),
   before: z.string().nullable(),
   after: z.string().nullable(),
   beforeSavedAt: z.iso.datetime().optional(),

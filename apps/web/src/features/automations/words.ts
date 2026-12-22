@@ -128,7 +128,7 @@ export type LimitItem = { key: string; label: string; value: string };
  * Every limit declared in `config.limits` (plus `config.timezone`), separated into named rows so per-day run limits
  * and AI call limits are immediately distinguishable and no configured setting is silently omitted.
  */
-export function limitItems(t: T, facts: Facts): LimitItem[] {
+export function limitItems(t: T, facts: Pick<Facts, "limits">): LimitItem[] {
   const { limits } = facts;
   const items: LimitItem[] = [
     { key: "perDay", label: t("limits.label.perDay"), value: t("limits.perDay", { count: limits.perDay }) },
@@ -151,7 +151,7 @@ export function limitItems(t: T, facts: Facts): LimitItem[] {
 }
 
 /** An AI row as the input names a model: its model and effort (`haiku(low)`). */
-export const aiName = (row: Facts["ai"][number]) => launchName({ agent: row.agent, values: { ...row.model ? { model: row.model } : {}, ...row.effort ? { effort: row.effort } : {} } }).full;
+export const aiName = (row: Pick<Facts["ai"][number], "agent" | "model" | "effort">) => launchName({ agent: row.agent, values: { ...row.model ? { model: row.model } : {}, ...row.effort ? { effort: row.effort } : {} } }).full;
 
 /** One label for each kind of AI use when the call has no purpose of its own. */
 const aiUsageLabel = {

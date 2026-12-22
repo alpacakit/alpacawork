@@ -44,7 +44,6 @@
     "path": "Folder",
     "scope": "Scope",
     "enabled": "Enabled",
-    "schedule": "Schedule",
     "trigger": "Trigger",
     "condition": "Condition",
     "run": "Action",
@@ -70,7 +69,9 @@
     "modelExpiry": "Active until",
     "modelTrial": "Trial reviewer",
     "modelReturnVersion": "Return version",
-    "editApproval": "New version review"
+    "editApproval": "New version review",
+    "ai": "AI",
+    "coordinator": "Coordinator access"
   },
   "actor": {
     "unknown": "Unknown",

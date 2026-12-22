@@ -44,7 +44,6 @@
     "path": "Pasta",
     "scope": "Escopo",
     "enabled": "Ativo",
-    "schedule": "Agenda",
     "trigger": "Gatilho",
     "condition": "Condição",
     "run": "Ação",
@@ -70,7 +69,9 @@
     "modelExpiry": "Ativa até",
     "modelTrial": "Revisor do teste",
     "modelReturnVersion": "Versão de retorno",
-    "editApproval": "Revisão da nova versão"
+    "editApproval": "Revisão da nova versão",
+    "ai": "IA",
+    "coordinator": "Acesso de coordenador"
   },
   "actor": {
     "unknown": "Desconhecido",

@@ -44,7 +44,6 @@
     "path": "文件夹",
     "scope": "范围",
     "enabled": "启用状态",
-    "schedule": "计划",
     "trigger": "触发器",
     "condition": "条件",
     "run": "执行操作",
@@ -70,7 +69,9 @@
     "modelExpiry": "到期时间",
     "modelTrial": "试用检查人",
     "modelReturnVersion": "恢复版本",
-    "editApproval": "新版本确认"
+    "editApproval": "新版本确认",
+    "ai": "AI",
+    "coordinator": "协调员权限"
   },
   "actor": {
     "unknown": "未知",
