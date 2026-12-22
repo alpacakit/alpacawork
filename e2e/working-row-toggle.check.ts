@@ -890,6 +890,8 @@ runningRunsTest('a live Work row header never overlaps its owner/agent with its 
     await expect(head.locator('[data-work-live]')).toBeVisible();
     await expect(head.locator('[data-row-agent]')).toBeVisible();
     await settleMotion(page, head, true);
+    // A model name too long for a phone's line: the case in which a head that may wrap does.
+    await head.locator('[data-agent-name]').evaluate(el => { el.textContent = 'claude-fable-5-2-extended-thinking'; });
 
     const layout = await head.evaluate(el => {
       const box = (sel: string) => {
@@ -910,7 +912,13 @@ runningRunsTest('a live Work row header never overlaps its owner/agent with its 
         const r = n.getBoundingClientRect();
         return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
       });
+      const onKindLine = ['[data-row-party]', '[data-agent-name]', '[data-agent-effort]'].every(sel => {
+        const part = box(sel)!;
+        const middle = (part.top + part.bottom) / 2;
+        return middle > kind.top && middle < kind.bottom;
+      });
       return {
+        onKindLine,
         kindOverlapsEnd: overlaps(kind, end),
         endOverlapsLive: overlaps(end, live),
         agentOverlapsLive: overlaps(agent, live),
@@ -921,6 +929,7 @@ runningRunsTest('a live Work row header never overlaps its owner/agent with its 
         timeOutsideFirstLine: time.top < kind.top - 1 || time.bottom > kind.bottom + 1,
       };
     });
+    if (width === 390) expect(layout.onKindLine, `${width}px: kind, party, model and effort share one line`).toBe(true);
     expect(layout.kindOverlapsEnd, `${width}px: kind must not overlap party tag`).toBe(false);
     expect(layout.endOverlapsLive, `${width}px: party tag must not overlap live status`).toBe(false);
     expect(layout.agentOverlapsLive, `${width}px: agent label must not overlap live status`).toBe(false);

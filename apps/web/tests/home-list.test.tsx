@@ -5,7 +5,9 @@ import { i18n,startI18n } from "@alpacawork/i18n";
 import { resolveAgentSetting } from "@alpacawork/contract/agent-settings";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
-import { LastWordsPill, ThreadArrival } from "../src/features/coordinator/LastWords";
+import { CreatedTasks } from "../src/features/coordinator/CreatedTasks";
+import { LastWordsPill } from "../src/features/coordinator/LastWords";
+import type { CoordinatorTurn } from "../src/data/coordinator";
 import { ShownConversationProvider } from "../src/features/coordinator/shown";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { LeftColumn } from "../src/features/inbox/LeftColumn";
@@ -134,16 +136,20 @@ test.each([false, true])("the conversation delivers once when the row becomes re
   const chat = logEntry({ at: new Date().toISOString(), actor: { kind: "main", provider: "screen", conversationId: "chat", message: "request" } });
   const list = (phase?: "waiting" | "running") => {
     const tasks = [dto({ id: "T1" })];
-    if (phase) tasks.unshift(dto({ id: "T2", title: "New work", log: [chat] }));
+    // Another row of the same message stands first in the conversation: the light starts from the new Task's own.
+    if (phase) tasks.unshift(dto({ id: "T2", title: "New work", log: [chat] }),
+      dto({ id: "T3", log: [logEntry({ at: new Date(Date.parse(chat.at) - 1000).toISOString(), actor: chat.actor })] }));
     const data = screenData(tree({ tasks, home: homeFixture(tasks.map(task => ({ taskId: task.id, section: "doing" }))),
       ...(phase === "running" && { runs: [run("R1", { taskId: "T2", state: "running", endedAt: null })], runningRuns: { T2: 1 } }) }));
+    if (phase === "running") data.tasks.find(task => task.id === "T2")!.rowFacts.status = { kind: "running", since: Date.now() };
     return <TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" />
-      <div data-coordinator-panel><ThreadArrival /></div>
+      <div data-coordinator-panel><CreatedTasks turn={{ id: "request" } as CoordinatorTurn} joined={[]} /></div>
     </TestWorkspace>;
   };
   let sheetTop = 80;
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    if (this.matches("[data-arrival-voice]")) return new DOMRect(20, 500, 250, 20);
+    if (this.matches('[data-created-task="T2"]')) return new DOMRect(20, 500, 250, 20);
+    if (this.matches("[data-created-task]")) return new DOMRect(20, 300, 250, 20);
     if (this.matches("[data-coordinator-panel]")) return new DOMRect(10, sheetTop, 300, 550);
     if (this.matches('[data-motion-key="T2"]')) return new DOMRect(10, 100, 300, 50);
     return new DOMRect(0, 0, 320, 600);
@@ -155,7 +161,7 @@ test.each([false, true])("the conversation delivers once when the row becomes re
   expect(voice()).toContain("New work");
   expect(heading(container, "doing")).not.toContain("New work");
   rerender(list("running"));
-  expect(voice()).toContain(i18n.t("tree:home.started"));
+  expect(voice()).toContain(i18n.t("ui:state.doing"));
   expect(rail()).toBeNull();
   expect(container.querySelector("[data-arrival-glow]")).toBeNull();
   sheetTop = 110;
