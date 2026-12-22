@@ -45,6 +45,7 @@
     "conversationChanged": "会話が切り替わりました",
     "coordinatorAiChanged": "コーディネーター AI が変更されたため、送信を中止しました。スキルを確認して再送信してください",
     "copyAnswer": "返答をコピー",
+    "created": "作成しました",
     "deliveryRefused": "エージェントが受け取れなかったため、列で待っています。",
     "done": "タスクを完了",
     "draft": "下書き",

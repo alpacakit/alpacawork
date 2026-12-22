@@ -34,7 +34,7 @@ export function useListArrival({ todo, doing }: Rows, tasks: ReadonlyMap<string,
     previous.current = { project, tasks };
     if (before.project !== project || document.hidden) return clearArrival();
     if (before.tasks === tasks) return;
-    const fresh = ({ task }: Listed) => task.createdInChat && !before.tasks.has(task.id);
+    const fresh = ({ task }: Listed) => !!task.createdByMessage && !before.tasks.has(task.id);
     const added = doing.find(fresh) ?? todo.find(fresh);
     const current = trackedArrival();
     const id = added?.task.id ?? current?.id;
@@ -64,29 +64,35 @@ export function useListArrival({ todo, doing }: Rows, tasks: ReadonlyMap<string,
     if (!pending || !card.current) return;
     const target = card.current.querySelector<HTMLElement>(open ? `[data-motion-key="${pending.id}"]` : "[data-inbox-doing-head]");
     if (!target || !pending.createdAt) return landArrival();
-    return deliver(target, Date.parse(pending.createdAt) + RECENT, fresh);
+    return deliver(pending.id, target, Date.parse(pending.createdAt) + RECENT, fresh);
   }, [pending?.id, open, expanded]);
   return { card, arrival: joined };
 }
 
-function voice() {
-  // A closing sheet can outlive its voice while the pill is already back.
+/** Where the light starts: the folded conversation's pill, else the Task's own row in the open conversation. */
+function voice(task: string) {
+  // A closing sheet can outlive its row while the pill is already back.
   const pill = document.querySelector("[data-coordinator-fold-area]:not([inert]) [data-coordinator-pill]");
   if (pill) return { panel: null, source: pill };
   const panel = document.querySelector("[data-coordinator-panel]:not([inert])");
-  const source = panel?.querySelector("[data-arrival-voice]");
+  const source = panel?.querySelector(`[data-created-task="${task}"]`);
   return { panel, source };
 }
 
 /** Wait for both ends, including after a sheet resize or a list scroll. */
-function deliver(target: HTMLElement, expires: number, fresh: boolean) {
-  const { source, panel } = voice();
+function deliver(task: string, target: HTMLElement, expires: number, fresh: boolean) {
+  const { source, panel } = voice(task);
   if (!source) return landArrival();
+  // A row in the conversation is seen only within what scrolls there.
+  const thread = source.closest("[data-card-scroll]");
   const scroll = target.closest("[data-inbox-list-scroll]");
   let initial = fresh;
   let cancel: (() => void) | undefined;
   const check = () => {
     if (Date.now() >= expires) return clearArrival();
+    // The answer's slips took the row's place: nothing is left to start from.
+    if (!source.isConnected) return landArrival();
+    const held = thread?.getBoundingClientRect();
     const from = source.getBoundingClientRect();
     const to = target.getBoundingClientRect();
     const viewport = scroll?.getBoundingClientRect();
@@ -94,7 +100,8 @@ function deliver(target: HTMLElement, expires: number, fresh: boolean) {
     const inset = scroll ? parseFloat(getComputedStyle(scroll).scrollPaddingTop) || 0 : 0;
     const floor = Math.max(0, (viewport?.top ?? 0) + inset);
     const ceiling = Math.min(innerHeight, panel?.getBoundingClientRect().top ?? from.top, viewport?.bottom ?? innerHeight);
-    const visible = from.width && to.width && from.height && from.top >= 0 && from.bottom <= innerHeight &&
+    const visible = from.width && to.width && from.height &&
+      from.top >= Math.max(0, held?.top ?? 0) && from.bottom <= Math.min(innerHeight, held?.bottom ?? innerHeight) &&
       to.height && Math.min(to.bottom, ceiling) - Math.max(to.top, floor) >= to.height / 2;
     if (!visible) {
       cancel?.();
