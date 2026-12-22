@@ -301,8 +301,8 @@ test("a ✔ the server refused (an older version) keeps the successor and offers
 const ring = () => document.querySelector<SVGElement>("[data-answered-ring]");
 /** The page's clock stopped: a stamp's hold has all of itself still to come, so when what waits on it starts is exact. */
 const stopClock = () => vi.spyOn(performance, "now").mockReturnValue(performance.now());
-/** The ring starts once the stamp is pressed on and read, and the card is half flung off (styles.css, Stamp). */
-const ringStart = () => duration("stamp") + duration("read") + duration("fling") / 2;
+/** The ring starts once the stamp is drawn and has rested, and the card is half gone (motion.css, Stamp). */
+const ringStart = () => duration("fast") + duration("stamp") + duration("base") + duration("stamp-rest") + duration("fling") / 2;
 const fills = () => animations.filter(item => item.target.matches("[data-ring-piece]"));
 
 test("the last admitted answer completes immediately while the HTTP result is pending, and its animation never restarts at confirmation", async () => {
@@ -498,7 +498,7 @@ test("with reduced motion the answered card's ring, words and Close only fade in
     expect(shown.map(item => item.target)).toEqual([...deckBox.children]);
     for (const item of shown) {
       expect(item.keyframes).toEqual([{ opacity: 0 }, { opacity: 1 }]);
-      expect(item.options).toMatchObject({ delay: ringStart(), fill: "backwards" });
+      expect(item.options).toMatchObject({ delay: duration("fast") + duration("read") + duration("fling") / 2, fill: "backwards" });
     }
   } finally { restore(); }
 });

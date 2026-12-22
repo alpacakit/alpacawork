@@ -212,7 +212,6 @@ html[data-inbox-page] body > :not([id="root"]) {
   --raised: var(--inbox-raised);
   --side: var(--inbox-ground);
   --paper: var(--inbox-sheet);
-  --stamp: var(--inbox-sheet);
   --field: var(--inbox-sheet);
   --ink: var(--inbox-ink);
   --muted: var(--inbox-ink-2);
@@ -293,7 +292,7 @@ html[data-inbox-page] body > :not([id="root"]) {
    ancestors: a selector that does (`:has()` around History) restyles the whole page on every change inside it. */
 body {
   --app-bg: var(--bg); --app-raised: var(--raised); --app-side: var(--side); --app-paper: var(--paper);
-  --app-stamp: var(--stamp); --app-field: var(--field); --app-ink: var(--ink); --app-muted: var(--muted);
+  --app-field: var(--field); --app-ink: var(--ink); --app-muted: var(--muted);
   --app-soft: var(--soft); --app-aside: var(--aside); --app-hover: var(--hover); --app-card-hover: var(--card-hover);
   --app-row-pointed: var(--row-pointed); --app-row-hover: var(--row-hover); --app-row-picked: var(--row-picked);
   --app-press: var(--press); --app-rule: var(--rule); --app-line: var(--line); --app-lit-line: var(--lit-line);
@@ -315,7 +314,7 @@ body {
 }
 [data-inbox] [data-report-feed] {
   --bg: var(--app-bg); --raised: var(--app-raised); --side: var(--app-side); --paper: var(--app-paper);
-  --stamp: var(--app-stamp); --field: var(--app-field); --ink: var(--app-ink); --muted: var(--app-muted);
+  --field: var(--app-field); --ink: var(--app-ink); --muted: var(--app-muted);
   --soft: var(--app-soft); --aside: var(--app-aside); --hover: var(--app-hover); --card-hover: var(--app-card-hover);
   --row-pointed: var(--app-row-pointed); --row-hover: var(--app-row-hover); --row-picked: var(--app-row-picked);
   --press: var(--app-press); --rule: var(--app-rule); --line: var(--app-line); --lit-line: var(--app-lit-line);
