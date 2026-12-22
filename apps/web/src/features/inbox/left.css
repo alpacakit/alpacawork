@@ -305,19 +305,18 @@ html[data-page-inbox-chat-held] [data-inbox] {
    - Outer box rail (0px): project trigger, In progress card, active Seg pill, row pill, coordinator pill, composer box
    - Single inner text rail (--inbox-row-pad = 12px): project title, In progress label, Seg label, day/section headings,
      every task title & line-2 status word, and coordinator trigger
-   - Micro-grid column tracks: aligned status word, task ID, and right-hand live telemetry (agents, rate, waveform bars) */
+   - Line 2 sits one gap (--inbox-sp-3) apart; the task ID and the right-hand speed (rate, waveform bars) keep a slot */
 [data-inbox-task-list] [data-inbox-list-scroll] { overflow-anchor: none; }
 :is([data-inbox-task-list], [data-inbox-list-skeleton]) {
   --inbox-list-scroll-room: var(--inbox-list-frame-pad);
   --inbox-row-pad: var(--inbox-sp-3);
   --inbox-row-py: var(--inbox-sp-2);
   --inbox-shelf-line: color-mix(in oklab, var(--inbox-line) 75%, transparent);
-  /* In em of the words they hold: the common status words (レビュー, Question) and a five-character number (T1601). */
-  --inbox-col-status: 4.5em;
+  /* Slots as wide as the words they hold: a five-character ID (T1601), and a rate of three digits or 1.2k, alone or with
+     its short unit. On a wide list the folded and the open heading share the rate's slot, so the agents before it stay put. */
   --inbox-col-id: 3em;
-  --inbox-col-agents: 2.75rem;
-  --inbox-col-rate: 3.75rem;
-  --inbox-col-rate-compact: 2.75rem;
+  --inbox-col-rate: 1.625rem;
+  --inbox-col-rate-compact: 2rem;
   --inbox-col-bars: 48px;
   margin-inline-end: calc(-1 * var(--inbox-list-frame-pad));
 }
@@ -486,12 +485,6 @@ html[data-page-inbox-chat-held] [data-inbox] {
   border-top: var(--inbox-hair) solid var(--inbox-line);
   padding: calc(var(--inbox-sp-1) - var(--inbox-hair));
 }
-[data-inbox-task-list]:not([data-width-tier="wide"]) [data-inbox-doing-body] {
-  --inbox-col-agents: 2rem;
-}
-[data-inbox-doing-meta] [data-row-running-runs] {
-  min-inline-size: var(--inbox-col-agents);
-}
 [data-inbox] [data-inbox-doing-body] li[data-row] {
   border-radius: var(--inbox-r-sm);
 }
@@ -656,10 +649,7 @@ ul[data-inbox-rows] + :is([data-inbox-day-line], [data-inbox-earlier]) {
 [data-inbox-row-meta] button::before {
   inset-block: calc(-1 * var(--inbox-hair)) calc(-1 * var(--inbox-row-py));
 }
-/* Line-2 metadata micro-grid: review status words and task IDs share quiet minimum tracks so columns align vertically. */
-[data-inbox-section="review"] [data-inbox-status-word] {
-  min-inline-size: var(--inbox-col-status);
-}
+/* Task IDs keep a minimum width, so the project names after them line up. */
 [data-inbox] [data-inbox-task-list] [data-inbox-row-id] {
   min-inline-size: var(--inbox-col-id);
   color: inherit;

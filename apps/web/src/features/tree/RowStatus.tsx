@@ -103,13 +103,12 @@ export function StatusTime({ task }: { task: Task }) {
 }
 
 /**
- * Which agents run now on a Working row and under it, and how many of each (AgentCounts), just before the row's working
- * time, in grey: the time beside it is the one word of the row in the working colour. The server counts them, so a child
- * no page has loaded counts too. Out of reach it is what was last received.
+ * Which agents run now on a Working row and under it, and how many of each (AgentCounts), just before the row's output
+ * speed. The server counts them, so a child no page has loaded counts too. Out of reach it is what was last received.
  */
-export function RunningRuns({ task, className }: { task: Task; className?: string }) {
+export function RunningRuns({ task }: { task: Task }) {
   if (!runningRunsSaid(task)) return null;
-  return <RunFigures data-row-running-runs={runningRunsSaid(task)} className={className} tasks={[task]} />;
+  return <RunFigures data-row-running-runs={runningRunsSaid(task)} tasks={[task]} />;
 }
 
 /**
