@@ -184,6 +184,38 @@ test("right column skips full redraws on Run activity ticks and center tab switc
   expect(familyTreeRenders).toBe(1);
 });
 
+test("switching tasks keeps the rail's icons in place without the figures of the task left", async () => {
+  const both = tree({ tasks: [dto({ id: "T1", title: "First" }), dto({ id: "T2", title: "Second" })] });
+  const index = indexOf(both), { root } = index;
+  seedViews(both);
+  seedHistory(both);
+  seedAutomations(screenData(both), listOf([]));
+  queryClient.setQueryData(["task-history", root, "T1"], (held: { pages: object[] }) => ({ ...held, pages: [{ ...held.pages[0], checklist: "c1" }] }));
+  queryClient.setQueryData(["history-checklist", root, "T1"], { of: "c1", checklist: { summary: { unchecked: 1, ok: 2, ng: 0, excluded: 0 }, senders: {}, groups: [] } });
+  queryClient.removeQueries({ queryKey: ["task", root, "T2"] });
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  const select = (id: string) => useViewStore.setState((state) => ({ selected: id, view: "", reader: { ...state.reader, open: true, pane: "task" } }));
+  select("T1");
+  const { container } = render(
+    <QueryClientProvider client={queryClient}>
+      <WorkspaceContext value={createWorkspaceStore(toWorkspaceData(index))}>
+        <TooltipProvider><InboxRightPanel placement="strip" /></TooltipProvider>
+      </WorkspaceContext>
+    </QueryClientProvider>,
+  );
+  const rail = () => [...container.querySelectorAll("[data-inbox-right-strip-widgets] button")];
+  const icons = rail().length;
+  expect(rail()[0]?.textContent).toBe("2/3");
+
+  act(() => select("T2"));
+  expect(rail()).toHaveLength(icons);
+  expect(rail().map((icon) => icon.textContent).join("")).toBe("");
+  // Past the wait after which the column shows its skeleton, the icons still stand.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+  expect(rail()).toHaveLength(icons);
+  vi.restoreAllMocks();
+});
+
 test("phone details builds a folded section's rows only once it is unfolded, and keeps them across Details and History tab switches", () => {
   const initialTree = tree({
     tasks: [

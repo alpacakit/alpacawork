@@ -4,6 +4,7 @@ import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useHighlightedLines } from "./deliverable-data";
+import { mediaSize, noteMediaSize } from "./media-size";
 
 export type MediaAnnotation = {
   id: string;
@@ -185,6 +186,8 @@ export function AnnotatedImage({
     setCropDrawn(true);
   }, [showCropped, cropX, cropY, cropW, cropH, naturalW, naturalH]);
 
+  // The room of a picture still on its way: its own size where that is known, else a common one.
+  const room = natural ? undefined : crop ?? mediaSize(src);
   const pictureShape = showCropped && crop
     ? (crop.w > crop.h ? "wide" : "tall")
     : natural
@@ -219,9 +222,12 @@ export function AnnotatedImage({
         ref={imgRef}
         src={src}
         alt={alt}
+        width={room?.w}
+        height={room?.h}
         onLoad={event => {
           const target = event.currentTarget;
           if (target.naturalWidth > 0 && target.naturalHeight > 0) {
+            noteMediaSize(src, target.naturalWidth, target.naturalHeight);
             setNatural({ w: target.naturalWidth, h: target.naturalHeight });
           }
         }}
@@ -244,7 +250,7 @@ export function AnnotatedImage({
         "relative flex w-full justify-center overflow-hidden rounded-(--inbox-r-sm) border border-transparent bg-(--inbox-fill) p-(--inbox-sp-2) narrow:p-(--inbox-sp-1)",
         fillFrame
           ? "h-full items-center"
-          : !natural && "min-h-72",
+          : !natural && !room && "min-h-72",
       )}
     >
       <div className={cn("inline-flex max-w-full justify-center", fillFrame && "max-h-full items-center")}>

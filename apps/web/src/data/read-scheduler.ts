@@ -1,5 +1,11 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
-import { historyWindow, type HistoryData } from './history-window';
+import { deliverableReference } from '@alpacawork/contract/report-media';
+import { markdownMedia } from '@/domain/markdown';
+import { taskAutomationRunsAhead } from '@/features/automations/home-data';
+import { cachedFrameMedia, unansweredFrameReads, type ParsedDeliverableRef } from '@/features/reader/deliverable-data';
+import { measureMedia } from '@/features/reader/media-size';
+import { taskDeliverablesOptions } from './deliverables';
+import { historyWindow, type HistoryData, type HistoryWindow } from './history-window';
 import { readIndex, readQuery } from './read-model';
 import { heldReadIsCurrent, onReadEvent, recheckHeldRead, resources, taskShownOptions } from './resources';
 import { turnResources } from './turns';
@@ -7,8 +13,12 @@ import { useConnection } from './connection';
 
 // At most one batched read for the newest worked turns of the opened History.
 const OPENING_TURNS_PREFETCH_MAX = 8;
+// The deliverable frames of the report that stands open, as many as its first screens hold.
+const OPENING_FRAMES_PREFETCH_MAX = 4;
 
 type ReadScheduler = {
+  /** The person is about to open this Task (a pointer rests on its row): start what opening it reads. */
+  ahead(id: string, history: boolean): void;
   opened(id: string, history: boolean): void;
   closed(): void;
 };
@@ -16,64 +26,110 @@ type ReadScheduler = {
 const schedulers = new WeakMap<QueryClient, ReadScheduler>();
 export const readScheduler = (client: QueryClient): ReadScheduler | undefined => schedulers.get(client);
 
-/** Start reading the selected Task before its reader draws. The reader's Queries join these reads. */
+/** The deliverables embedded in what stands open when the Task opens: its newest report, and a question still asked. */
+function openingFrames({ events }: HistoryWindow) {
+  const newest = events.find(event => event.state && event.summary && event.author?.kind !== 'member');
+  return events.filter(event => event === newest || event.open)
+    .flatMap(event => markdownMedia(event.summary ?? ''))
+    .flatMap(medium => 'path' in medium ? deliverableReference(medium.path) ?? [] : []).slice(0, OPENING_FRAMES_PREFETCH_MAX);
+}
+
+/**
+ * Start reading a Task before its reader draws: the one pointed at, then the one opened, by the same steps. The
+ * reader's Queries join these reads, so opening a Task pointed at asks for nothing twice.
+ */
 export function startReadScheduler(client: QueryClient): () => void {
-  type Opening = { root: string; id: string; pendingTurns: Set<QueryKey> };
-  let openedHistory: Opening | null = null;
+  type Opening = { root: string; id: string; pending: Set<QueryKey> };
+  let shown: Opening | null = null, pointed: Opening | null = null;
   const read = (key: QueryKey) => {
     const held = readQuery(client, key);
     if (held && held.state.data !== undefined && !heldReadIsCurrent(client, held)) return recheckHeldRead(client, key);
     return client.prefetchQuery({ ...taskShownOptions(key), retry: false } as Parameters<typeof client.prefetchQuery>[0]);
   };
+  const wanted = (opening: Opening) => !useConnection.getState().offline && document.visibilityState !== 'hidden'
+    && (shown === opening || pointed === opening) && readIndex(client)?.root === opening.root;
+  /** Reads what an arrived read says the Task shows next. `again`: what is held was read for another version. */
+  const follow = (opening: Opening, options: { queryKey: QueryKey }, again = false) => {
+    opening.pending.add(options.queryKey);
+    return client.prefetchQuery({ ...options, ...(again ? { staleTime: 0 } : {}), retry: false } as Parameters<typeof client.prefetchQuery>[0])
+      .finally(() => opening.pending.delete(options.queryKey));
+  };
+  /** Follow a read of its own version: held at `version` it stands. */
+  const followVersion = <T,>(opening: Opening, options: { queryKey: QueryKey }, versionOf: (held: T) => string, version: string) => {
+    const held = readQuery(client, options.queryKey)?.state.data as T | undefined;
+    if (held === undefined || versionOf(held) !== version) void follow(opening, options, held !== undefined);
+  };
+  /** An embedded frame's reads (its version, then what that version calls for), then the size of what it shows. */
+  const followFrame = async (opening: Opening, ref: ParsedDeliverableRef) => {
+    const from = { root: opening.root, queryClient: client };
+    for (let step = 0; step < 2 && wanted(opening); step++)
+      await Promise.all(unansweredFrameReads(ref, from).map(options => follow(opening, options)));
+    if (wanted(opening)) cachedFrameMedia(ref, from).forEach(measureMedia);
+  };
+  const followView = (opening: Opening) => {
+    const { root, id } = opening;
+    if (!wanted(opening)) return;
+    const view = readQuery(client, resources.taskView(root, id).queryKey)?.state.data as { deliverableCount?: number } | undefined;
+    if (view?.deliverableCount) void follow(opening, taskDeliverablesOptions(root, id));
+  };
   /**
-   * Prefetch the newest worked turns as soon as an opened task's History arrives, so `TurnWork` attaches to an
-   * in-flight or resolved batched `task/turns` read instead of waiting for feed mount and intersection observation.
+   * As soon as the Task's History arrives, read what it draws besides: its checklist, the newest worked turns (one
+   * batched `task/turns` read) and the frames of the report standing open. Each would otherwise wait for the feed to
+   * mount, and move what is already drawn when it came.
    */
-  const prefetchOpeningTurns = (opening: Opening) => {
-    const { id, root, pendingTurns } = opening;
-    if (useConnection.getState().offline || document.visibilityState === 'hidden') return;
-    if (openedHistory !== opening || readIndex(client)?.root !== root) return;
+  const followHistory = (opening: Opening) => {
+    const { root, id } = opening;
+    if (!wanted(opening)) return;
     const query = readQuery(client, resources.history(root, id).queryKey);
     if (!query || query.state.status === 'error') return;
-    const turns = historyWindow(query.state.data as HistoryData | undefined)?.turns;
-    if (!turns) return;
-    const top = Object.entries(turns)
+    const window = historyWindow(query.state.data as HistoryData | undefined);
+    if (!window) return;
+    if (window.checklist !== undefined)
+      followVersion<{ of: string }>(opening, turnResources.checklist(root, id, window.checklist), held => held.of, window.checklist);
+    const top = Object.entries(window.turns ?? {})
       .filter(([, head]) => head.seats > 0)
       .sort(([, a], [, b]) => (Date.parse(b.from) - Date.parse(a.from)) || b.from.localeCompare(a.from))
       .slice(0, OPENING_TURNS_PREFETCH_MAX);
-    for (const [turnKey, head] of top) {
-      const options = turnResources.work(root, id, turnKey);
-      const existing = readQuery(client, options.queryKey);
-      if (existing?.state.fetchStatus === 'fetching') continue;
-      const held = existing?.state.data as { work?: { version?: string } | null } | undefined;
-      if (held !== undefined && (held.work?.version ?? '') === head.version) continue;
-      pendingTurns.add(options.queryKey);
-      void client.prefetchQuery({
-        ...options,
-        ...(held !== undefined ? { staleTime: 0 } : {}),
-        retry: false,
-      }).finally(() => pendingTurns.delete(options.queryKey));
-    }
+    for (const [turnKey, head] of top)
+      followVersion<{ work?: { version?: string } | null }>(opening, turnResources.work(root, id, turnKey), held => held.work?.version ?? '', head.version);
+    for (const frame of openingFrames(window)) void followFrame(opening, frame);
   };
-  const close = () => {
-    const closing = openedHistory;
-    openedHistory = null;
-    if (!closing) return;
-    // A mounted History owns any read it joined; its observers release it when they unmount.
-    for (const key of closing.pendingTurns) {
+  const start = (opening: Opening, history: boolean) => {
+    const { root, id } = opening;
+    void read(resources.taskView(root, id).queryKey).then(() => followView(opening), () => {});
+    void read(resources.taskFiles(root, id).queryKey).catch(() => {});
+    const runs = taskAutomationRunsAhead(client, root, id, readIndex(client)!.automationsVersion);
+    if (runs) void follow(opening, runs);
+    if (history) void read(resources.history(root, id).queryKey).then(() => followHistory(opening), () => {});
+  };
+  const leave = (opening: Opening | null) => {
+    // A mounted reader owns any read it joined; its observers release it when they unmount.
+    for (const key of opening?.pending ?? []) {
       if (!readQuery(client, key)?.isActive()) void client.cancelQueries({ queryKey: key, exact: true });
     }
   };
+  const close = () => {
+    const left = [shown, pointed];
+    shown = pointed = null;
+    left.forEach(leave);
+  };
   schedulers.set(client, {
+    ahead(id, history) {
+      const root = readIndex(client)?.root;
+      if (!root || pointed?.id === id && pointed.root === root || useConnection.getState().offline) return;
+      const left = pointed;
+      pointed = { root, id, pending: new Set() };
+      leave(left);
+      start(pointed, history);
+    },
     opened(id, history) {
       const root = readIndex(client)?.root;
       if (!root) return;
-      close();
-      const opening = history ? { root, id, pendingTurns: new Set<QueryKey>() } : null;
-      openedHistory = opening;
-      void read(resources.taskView(root, id).queryKey).catch(() => {});
-      void read(resources.taskFiles(root, id).queryKey).catch(() => {});
-      if (opening) void read(resources.history(root, id).queryKey).then(() => prefetchOpeningTurns(opening), () => {});
+      const left = shown;
+      if (pointed?.id === id && pointed.root === root) { shown = pointed; pointed = null; }
+      else shown = { root, id, pending: new Set() };
+      leave(left);
+      start(shown, history);
     },
     closed: close,
   });

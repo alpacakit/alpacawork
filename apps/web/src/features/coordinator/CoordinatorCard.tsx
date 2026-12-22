@@ -77,7 +77,7 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
   const conversation = useConversation(state => state.conversation);
   const selectedTask = useCurrentReader(reader => reader.task);
   // What the screen shows, on its two layers: the Task the panel shows or awaits, over the project in view (the list's).
-  // Nothing is shown before the address is read; then the panel's Task once its read presents it, the project once the
+  // Nothing is shown before the address is read; then the panel's Task and the project once the
   // index holds it. Until then nothing is observed, so a reload is not taken for the list showing every project, nor a
   // Task still awaited for the project behind it. The draft decides what an opening does (lifecycle.ts).
   const ready = useViewStore(state => state.navigationReady);
@@ -134,7 +134,7 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
         project: behind ? { id: behind.id, title: behind.title } : project ? undefined : null });
       return;
     }
-    if (!ready || panel && (!front || presentation === 'refused' || presentation === 'absent') || !panel && project && !behind) return;
+    if (!ready || panel && (!front || presentation === 'refused') || !panel && project && !behind) return;
     observeInputDraft(draftKey, { panel: front ? { id: front.id, title: front.title } : null,
       project: behind ? { id: behind.id, title: behind.title } : project ? undefined : null });
   }, [ready, panel, automationId, shownAutomation?.id, shownAutomation?.name, project, behind, front, selectedServerTask, presentation, root, draftKey, draftLocked, draftState.phase, draftState.seen,

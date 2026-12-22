@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { mediaKind, type MediaKind } from "@/domain/task-files";
 import { durationText } from "@/lib/media-time";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
+import { emptyPicture, mediaSize, noteMediaSize } from "./media-size";
 import { VideoControls, VideoSpeed, type VideoControlsLook } from "./VideoControls";
 import { notify, recordFailure } from "@/lib/notify";
 
@@ -70,6 +71,8 @@ function TaskVideoSource({ src, className, frameClassName, controls = true, view
   const { t } = useTranslation("reader");
   const [video, setVideo] = useState<WebKitVideo | null>(null);
   const [failed, setFailed] = useState(false);
+  // Until the video's own size is here, an empty poster of the size it is known to have keeps its room.
+  const [room, setRoom] = useState(() => viewer ? undefined : mediaSize(src));
   const [look, setLook] = useState(initialLook);
   const [busy, setBusy] = useState(false);
   // What a press on the video comes to when it fails is said as the app says any failure, in the video's window.
@@ -213,8 +216,10 @@ function TaskVideoSource({ src, className, frameClassName, controls = true, view
   const setSpeed = (speed: number) => change(element => { element.playbackRate = speed; shareSpeed(element); });
   const player = <video ref={setVideo} data-task-video data-video-fullscreen={viewer && busy ? "" : undefined}
     src={`${src}#t=0.001`} controls={viewer ? busy : controls} playsInline preload="metadata"
-    className={className} {...props} onPlay={event => { pauseTaskMedia(event.currentTarget); onPlay?.(event); }}
+    poster={room && emptyPicture(room)} className={className} {...props} onPlay={event => { pauseTaskMedia(event.currentTarget); onPlay?.(event); }}
     onLoadedMetadata={event => {
+      noteMediaSize(src, event.currentTarget.videoWidth, event.currentTarget.videoHeight);
+      setRoom(undefined);
       if (viewer && Number.isFinite(restoreAt)) change(media => { media.currentTime = Math.max(0, Number.isFinite(media.duration) ? Math.min(restoreAt, media.duration) : restoreAt); });
       onLoadedMetadata?.(event);
       refresh();

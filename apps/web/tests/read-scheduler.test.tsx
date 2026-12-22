@@ -20,7 +20,7 @@ function setVisible(visible: boolean) { visibility = visible ? 'visible' : 'hidd
 const ids = ['T1', 'T2', 'T3', 'T4'];
 const plain = tree({ tasks: ids.map(id => dto({ id })) });
 
-function screen(value = plain, navigationReady = true, turnsByTask: Record<string, Record<string, TurnHead>> = {}) {
+function screen(value = plain, navigationReady = true, turnsByTask: Record<string, Record<string, TurnHead>> = {}, checklists: Record<string, string> = {}) {
   useViewStore.setState({ navigationReady, project: null, query: '', analysis: null });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   clients.push(client); observeReadProofs(client);
@@ -42,7 +42,7 @@ function screen(value = plain, navigationReady = true, turnsByTask: Record<strin
       : kind === 'files' ? { generation: 'a', sourcePv, files: [] }
       : kind === 'checklist' ? { summary: { unchecked: 0, ok: 1, ng: 0, excluded: 0 }, senders: {}, groups: [] }
       : kind === 'turns' ? { turns: Object.fromEntries(turnKeys.map(key => [key, { version: taskTurns?.[key]?.version ?? 'v1', ms: 100, tokens: 10, toResult: true, seats: [], jobs: [], notes: [], working: [], verdicts: [] }])) }
-      : { generation: 'a', sourcePv, events: [], live: null, oldestKey: null, hasOlder: false, tasks: {}, ...(taskTurns ? { turns: taskTurns } : {}) };
+      : { generation: 'a', sourcePv, events: [], live: null, oldestKey: null, hasOlder: false, tasks: {}, ...(taskTurns ? { turns: taskTurns } : {}), ...(checklists[id] ? { checklist: checklists[id] } : {}) };
     const answer = () => resolve(failing.has(`${kind} ${id}`)
       ? new Response(JSON.stringify({ error: { code: 'unavailable', message: 'busy' } }), { status: 503, headers: { 'content-type': 'application/json' } })
       : new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } }));
@@ -203,4 +203,22 @@ test('opening a task on History prefetches newest worked turns in one batch whil
   s.scheduler.closed();
   expect(s.turnSignals.at(-1)?.aborted).toBe(true);
   s.answerAll();
+});
+
+test('a Task pointed at is read once, with what its History calls for, and opening it asks for nothing more', async () => {
+  const s = screen(plain, true, {}, { T1: 'c1', T2: 'c2' });
+  s.scheduler.ahead('T1', true);
+  await eventually(() => expect(s.asked).toEqual(['view T1', 'files T1', 'history T1', 'checklist T1']));
+  s.scheduler.opened('T1', true);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  expect(s.asked).toHaveLength(4);
+
+  // The pointer went on to another row before T2's History came: nothing further is read for T2.
+  s.hold(true);
+  s.scheduler.ahead('T2', true);
+  await eventually(() => expect(s.asked).toContain('history T2'));
+  s.scheduler.ahead('T3', true);
+  s.answerAll();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  expect(s.asked).not.toContain('checklist T2');
 });

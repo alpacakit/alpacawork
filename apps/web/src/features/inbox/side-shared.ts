@@ -22,7 +22,7 @@ export function useOpenTaskCore(taskId?: string | null) {
   const deliverables = useMemo(() => deliverablesOf(shelves), [shelves]);
   const deliverableQuery = useTaskDeliverables(detail?.deliverableCount ? detail.id : undefined);
   const deliverableEntities = deliverableQuery.data ?? EMPTY_ENTITIES;
-  return { task, detail, shelves, deliverables, deliverableEntities };
+  return { task, detail, shelves, deliverables, deliverableEntities, deliverablesLoading: deliverableQuery.isLoading };
 }
 
 /** Collects everything the right column displays for a task. */

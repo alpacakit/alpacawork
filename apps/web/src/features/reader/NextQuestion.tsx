@@ -31,10 +31,38 @@ export function useMoveOn(waiting: readonly Task[]) {
   }, [selected]);
 }
 
-/** Start the selected Task's reads before the Reader draws it. */
+/** What a press here opens: a Task's row, or a control that names the Task it goes to. */
+const OPENS_TASK = "li[data-row], [data-opens-task]";
+/** A pointer passing over rows on its way elsewhere rests on none of them this long. */
+const REST_MS = 60;
+
+/** Start a Task's reads before the Reader draws it: when a mouse rests on what opens it, and when it is opened. */
 export function useReaderReads() {
   const client = useQueryClient();
   const workspace = useWorkspaceStore();
+  useEffect(() => {
+    let rest: ReturnType<typeof setTimeout> | undefined, over: Element | null = null;
+    const ahead = (target: Element) => {
+      const { row, opensTask = row } = (target as HTMLElement).dataset, { reader, selected } = useViewStore.getState();
+      if (!opensTask || reader.open && selected === opensTask || !readerHasTask(client, workspace.getState(), opensTask)) return;
+      readScheduler(client)?.ahead(opensTask, !reader.open || reader.pane === "task");
+    };
+    // A finger is left out: its touch may be the start of a scroll, and nothing hovers before it.
+    const point = (event: PointerEvent) => {
+      if (event.pointerType === "touch") return;
+      const target = event.target instanceof Element ? event.target.closest(OPENS_TASK) : null;
+      if (target === over && event.type === "pointerover") return;
+      clearTimeout(rest);
+      over = target;
+      if (!target) return;
+      if (event.type === "pointerdown") ahead(target);
+      else rest = setTimeout(() => ahead(target), REST_MS);
+    };
+    const listeners = new AbortController(), options = { passive: true, signal: listeners.signal };
+    document.addEventListener("pointerover", point, options);
+    document.addEventListener("pointerdown", point, options);
+    return () => { clearTimeout(rest); listeners.abort(); };
+  }, [client, workspace]);
   useEffect(() => {
     const stop = useViewStore.subscribe((view, before) => {
       const id = view.reader.open ? view.selected : null;
