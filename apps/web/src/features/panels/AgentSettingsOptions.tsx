@@ -66,8 +66,7 @@ export function AgentSettingsOptions({ agent, onChange, issues, base }: {
   const modeLabels = { start: t('agentSettings.start'), resume: t('agentSettings.resume') };
   if (!options) return null;
   const modeErrors = (mode: LaunchMode) => issues.filter(issue => issue.field === mode).map(issue => agentDraftIssueText(issue, t, agent)).join('\n');
-  return <SettingRow id={id} group label={t('agentSettings.launchOptions')}
-    className="grid-cols-[10rem_minmax(0,1fr)] items-start narrow:grid-cols-1 narrow:gap-y-3">
+  return <SettingRow id={id} group label={t('agentSettings.launchOptions')} layout="editor">
     <div role="group" aria-labelledby={`${id}-label`} className="min-w-0 space-y-2">
       {agent.options && <Message size="line" tone="caution" title={t('agentSettings.editedWarning')}
         action={{ label: t('agentSettings.reset'), run: () => setConfirmReset(true) }} />}

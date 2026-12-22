@@ -93,13 +93,11 @@
       "title": "コーディネーター AI"
     },
     "defaultsChanged": "この種類の標準の起動オプションが更新されています",
-    "disabled": "無効",
     "duplicateName": "{{name}} はもうあります。別の名前を付けてください",
     "editAdvanced": "高度な設定で編集",
     "edited": "編集済み",
     "editedWarning": "編集済み：動作保証の対象外",
     "emptyOptional": "空なら渡さない（CLI の標準）",
-    "enabled": "有効",
     "envHint": "名前（カンマ区切り・値はサーバーの環境から）",
     "envHintFile": "名前（カンマ区切り）。値はサーバーの PC の {{path}} に書き、サーバーを再起動します",
     "envNames": "追加で渡す環境変数",

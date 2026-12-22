@@ -95,13 +95,11 @@
       "title": "IA coordinadora"
     },
     "defaultsChanged": "Se actualizaron las opciones de inicio predeterminadas de este adaptador",
-    "disabled": "Desactivado",
     "duplicateName": "{{name}} ya existe. Elige otro nombre.",
     "editAdvanced": "Editar en la configuración avanzada",
     "edited": "Editado",
     "editedWarning": "Editado: sin soporte",
     "emptyOptional": "Déjalo vacío para omitirlo (valor predeterminado de la CLI)",
-    "enabled": "Activado",
     "envHint": "Nombres (separados por comas; los valores vienen del entorno del servidor)",
     "envHintFile": "Nombres (separados por comas). Define sus valores en {{path}} en el PC del servidor y luego reinicia el servidor",
     "envNames": "Variables de entorno adicionales",

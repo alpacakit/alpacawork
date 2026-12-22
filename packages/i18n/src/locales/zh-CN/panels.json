@@ -93,13 +93,11 @@
       "title": "协调员 AI"
     },
     "defaultsChanged": "此适配器的默认启动选项已更新",
-    "disabled": "已停用",
     "duplicateName": "{{name}} 已存在，请换一个名称。",
     "editAdvanced": "在高级设置中编辑",
     "edited": "已编辑",
     "editedWarning": "已编辑：不在支持范围内",
     "emptyOptional": "留空则不传入（使用 CLI 的默认值）",
-    "enabled": "已启用",
     "envHint": "名称（用逗号分隔；值取自服务器的环境变量）",
     "envHintFile": "名称（用逗号分隔）。请在服务器所在电脑的 {{path}} 中设置它们的值，然后重启服务器",
     "envNames": "额外的环境变量",

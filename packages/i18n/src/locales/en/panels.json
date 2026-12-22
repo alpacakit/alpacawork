@@ -94,13 +94,11 @@
       "title": "Coordinator AI"
     },
     "defaultsChanged": "This adapter's default launch options have been updated",
-    "disabled": "Disabled",
     "duplicateName": "{{name}} already exists. Choose another name.",
     "editAdvanced": "Edit in advanced settings",
     "edited": "Edited",
     "editedWarning": "Edited: not supported",
     "emptyOptional": "Leave empty to omit (CLI default)",
-    "enabled": "Enabled",
     "envHint": "Names (comma-separated; values come from the server environment)",
     "envHintFile": "Names (comma-separated). Set their values in {{path}} on the server's PC, then restart the server",
     "envNames": "Additional environment variables",

@@ -15,7 +15,7 @@ import { catalogForAgent, changeModel, isNewModel, withoutExcludedValues } from 
 
 const unset = '-';
 const rowDivider = 'border-t border-line first:border-t-0';
-const modelRow = 'flex min-h-12 min-w-0 items-center gap-2 py-2 ps-1 pe-3 narrow:min-h-12';
+const modelRow = 'flex min-h-12 min-w-0 items-center gap-2 py-2 ps-1 narrow:min-h-12';
 
 type Refresh = { busy: boolean; failed: boolean; refresh: () => void };
 
@@ -74,7 +74,7 @@ function ModelRow({ agent, model, aliases, choices, listed, enabled, fresh, onCh
     {fresh && <Tag>{t('agentModels.new')}</Tag>}
   </>;
   return <div className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 ${rowDivider}`} data-model={model}>
-    {listed && <label className="flex min-h-12 cursor-pointer items-center ps-3" title={t('agentModels.use', { model })}>
+    {listed && <label className="flex min-h-12 cursor-pointer items-center" title={t('agentModels.use', { model })}>
       <Switch checked={enabled} aria-label={t('agentModels.use', { model })}
         onCheckedChange={use => { setOpen(false); patch({ use }); }} />
     </label>}
@@ -85,7 +85,7 @@ function ModelRow({ agent, model, aliases, choices, listed, enabled, fresh, onCh
       </DisclosureSummary>
     </details> : <div className={listed ? modelRow : `col-span-full ${modelRow}`}>{rowFace}</div>}
     {expandable && <DisclosureBody open={open} className="col-span-full min-w-0">
-      <div id={`${id}-options`} className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] gap-x-2.5 gap-y-2 ps-16 pe-3 pb-3 narrow:grid-cols-[minmax(0,1fr)_auto_auto] narrow:gap-x-2.5 narrow:px-1.5">
+      <div id={`${id}-options`} className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] gap-x-2.5 gap-y-2 ps-13 pb-3 narrow:grid-cols-[minmax(0,1fr)_auto_auto] narrow:gap-x-2.5 narrow:ps-0">
         {choices.map(row => {
           const original = full.find(choice => choice.key === row.key);
           return original && <ModelOption key={row.key} id={`${id}-${row.key}`} row={row} full={original}
@@ -136,7 +136,7 @@ export function AgentModelSettings({ agent, onChange, refresh, onEdit, focusId, 
   const hasRows = listed || visible.some(model => configured[model]?.some(choice =>
     choice.active && (choice.required || choice.candidates.some(value => value !== null))));
 
-  return <section aria-labelledby={`${id}-heading`} className="min-w-0 space-y-2 border-t border-line pt-4">
+  return <section aria-labelledby={`${id}-heading`} className="min-w-0 space-y-2 py-3">
     {listed && <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
       <h4 id={`${id}-heading`} className="font-semibold">{t('agentSettings.choices')}</h4>
       <div className="flex flex-wrap items-center gap-2">
@@ -163,11 +163,12 @@ export function AgentModelSettings({ agent, onChange, refresh, onEdit, focusId, 
       ? t('agentModels.removedFallback', { old: agent.initialModel, model: offer.model.initial })
       : t('agentModels.removed', { old: agent.initialModel })} />}
     {freshCount > 0 && <p className="text-sm text-muted">{t('agentModels.newEnabled', { count: freshCount })}</p>}
-    {hasRows && <div data-fold-surface className="rounded-md border border-line">
+    {/* Lines only, as any list inside an opened row. */}
+    {hasRows && <div data-fold-surface className="border-t border-line">
       {visible.map(render)}
       {!!unused.length && <>
         <details className={`group/unused ${rowDivider}`} open={showUnused} onToggle={event => setShowUnused(event.currentTarget.open)}>
-          <DisclosureSummary className="min-h-control-sm gap-2 px-3 py-1 text-sm text-muted hover:bg-hover group-not-open/unused:rounded-b-md narrow:min-h-control-sm">
+          <DisclosureSummary className="min-h-control-sm gap-2 py-1 text-sm text-muted hover:bg-hover narrow:min-h-control-sm">
             <TreeDisclosureChevron open={showUnused} />{t('agentModels.unused', { count: unused.length })}
           </DisclosureSummary>
         </details>

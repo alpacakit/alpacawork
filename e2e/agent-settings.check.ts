@@ -113,9 +113,9 @@ test('a model added in the settings is kept, offered when asking, and given to t
   await saved(page);
   expect(savedAgent(runtime.root).options).toBeUndefined();
 
-  // Adding is offered beside the section's heading as well as after its list: the same form, picked by the kind's
-  // logo and name, and closed, the focus is back on the button that opened it.
-  const fromHeading = page.getByRole('button', { name: '+ Add agent' }).first();
+  // Adding is offered beside the section's heading: the form picks the kind by its logo and name, and closed, the
+  // focus is back on the button that opened it.
+  const fromHeading = page.getByRole('button', { name: '+ Add agent' });
   await fromHeading.click();
   const form = page.getByRole('dialog', { name: '+ Add agent' });
   await form.getByRole('button', { name: 'Codex', exact: true }).click();

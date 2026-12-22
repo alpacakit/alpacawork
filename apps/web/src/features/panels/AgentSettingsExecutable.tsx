@@ -75,7 +75,7 @@ export function AgentExecutableRow({ agent, onChange, issues }: { agent: AgentDr
     onChange(withCommand(agent, choice === 'automatic' ? undefined : choice === 'other' ? typed || undefined : choice));
   };
   const name = `${id}-executable`;
-  return <SettingRow id={`${id}-other`} label={t('agentSettings.executable')} className="grid-cols-[10rem_minmax(0,1fr)] items-start narrow:grid-cols-1 narrow:gap-y-2">
+  return <SettingRow id={`${id}-other`} label={t('agentSettings.executable')} layout="editor">
     <div role="radiogroup" aria-labelledby={`${id}-other-label`} className="min-w-0 space-y-2">
       <label className="flex items-baseline gap-2">
         <CapCentred><input type="radio" name={name} className={RADIO} checked={selected === 'automatic'} onChange={() => choose('automatic')} /></CapCentred>

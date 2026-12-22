@@ -52,7 +52,7 @@ export function AgentContextRows({ agent, onChange, issues, reported }: {
   const count = new Intl.NumberFormat(i18n.language);
   const errors = issues.filter(issue => issue.field === 'context');
   const candidates = contextModelKeys(agent);
-  return <SettingRow id={id} group label={t('agentSettings.context.title')} className="grid-cols-[10rem_minmax(0,1fr)] items-start narrow:grid-cols-1 narrow:gap-y-2">
+  return <SettingRow id={id} group label={t('agentSettings.context.title')} layout="editor">
     <div role="group" aria-labelledby={`${id}-label`} className="min-w-0 space-y-3">
       <p className="m-0 text-sm text-muted">{t('agentSettings.context.hint')}</p>
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,12rem)] items-center gap-x-3 gap-y-2">

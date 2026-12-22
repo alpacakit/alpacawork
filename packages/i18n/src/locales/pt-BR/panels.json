@@ -95,13 +95,11 @@
       "title": "IA coordenadora"
     },
     "defaultsChanged": "As opções de inicialização padrão deste adaptador foram atualizadas",
-    "disabled": "Desativado",
     "duplicateName": "{{name}} já existe. Escolha outro nome.",
     "editAdvanced": "Editar nas configurações avançadas",
     "edited": "Editado",
     "editedWarning": "Editado: sem suporte",
     "emptyOptional": "Deixe vazio para omitir (padrão da CLI)",
-    "enabled": "Ativado",
     "envHint": "Nomes (separados por vírgula; os valores vêm do ambiente do servidor)",
     "envHintFile": "Nomes (separados por vírgula). Defina os valores em {{path}} no PC do servidor e reinicie o servidor",
     "envNames": "Variáveis de ambiente adicionais",
