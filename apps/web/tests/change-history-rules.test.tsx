@@ -269,7 +269,7 @@ describe("change history formatting, Git labels, code diffs, and restore effects
       "Time zone: Asia/Tokyo",
     ].join("\n"));
     expect(word("ai", [{ agent: "claude", model: "haiku", effort: "low" }, { agent: "codex", model: "review", effort: null }]))
-      .toBe("haiku(low)\nreview");
+      .toBe("claude · haiku · low\ncodex · review");
   });
 
   test("builds multi-file unified patches while preserving newlines and classifies restore effects", () => {

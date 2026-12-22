@@ -151,7 +151,7 @@ export function limitItems(t: T, facts: Pick<Facts, "limits">): LimitItem[] {
 }
 
 /** An AI row as the input names a model: its model and effort (`haiku(low)`). */
-export const aiName = (row: Pick<Facts["ai"][number], "agent" | "model" | "effort">) => launchName({ agent: row.agent, values: { ...row.model ? { model: row.model } : {}, ...row.effort ? { effort: row.effort } : {} } }).full;
+export const aiName = (row: Facts["ai"][number]) => launchName({ agent: row.agent, values: { ...row.model ? { model: row.model } : {}, ...row.effort ? { effort: row.effort } : {} } }).full;
 
 /** One label for each kind of AI use when the call has no purpose of its own. */
 const aiUsageLabel = {

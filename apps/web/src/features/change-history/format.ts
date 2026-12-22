@@ -8,7 +8,7 @@ import { z } from "zod";
 import type { IconName } from "@/components/ui/icon";
 import { formatCalendarDate, formatClock } from "@/domain/time";
 import { factsSchema } from "@/features/automations/shape";
-import { aiName, limitItems, whenNotes, whenText } from "@/features/automations/words";
+import { limitItems, whenNotes, whenText } from "@/features/automations/words";
 import { buildFilesPatch, type FilesPatchSummary } from "@/features/reader/diff/text-diff";
 import { localDayKey } from "./place";
 
@@ -107,7 +107,15 @@ const triggerSchema = z.object({
 });
 const aiListSchema = z.array(factsSchema.shape.ai.element.pick({ agent: true, model: true, effort: true }));
 
-/** Words the settings an automation's code declares as the Automations screen does, one per line. */
+/** An agent with its settings: the model and effort read as they are, others keep their name, and unset ones are left out. */
+function agentText(agent: string, values?: Record<string, string | number | boolean | null>): string {
+  const settings = Object.entries(values ?? {})
+    .filter(([, selected]) => selected !== null)
+    .map(([key, selected]) => (key === "model" || key === "effort" ? String(selected) : `${key}=${selected}`));
+  return [agent, ...settings].join(" · ");
+}
+
+/** Words the settings an automation's code declares, one per line. An AI keeps its agent, so swapping only that shows. */
 function automationValue(label: "trigger" | "limits" | "ai" | "coordinator", raw: string, language: string): string {
   const t = i18n.getFixedT(language, "automations");
   if (label === "coordinator") return t("band.coordinatorNote");
@@ -123,7 +131,7 @@ function automationValue(label: "trigger" | "limits" | "ai" | "coordinator", raw
       ? limitItems(t, { limits: limits.data }).map((item) => `${item.label}: ${item.value}`).join("\n") : raw;
   }
   const ai = aiListSchema.safeParse(value);
-  return ai.success ? ai.data.map(aiName).join("\n") : raw;
+  return ai.success ? ai.data.map(({ agent, model, effort }) => agentText(agent, { model, effort })).join("\n") : raw;
 }
 
 function modelSettingsValue(
@@ -141,13 +149,6 @@ function modelSettingsValue(
   const lines: string[] = [];
   const add = (name: string, entries: string[]) => {
     if (entries.length) lines.push(name, ...entries.map((entry) => `  ${entry}`));
-  };
-  // The model and effort read as they are; other settings keep their name, and unset ones are left out.
-  const agentText = (agent: string, values?: Record<string, string | number | boolean | null>) => {
-    const settings = Object.entries(values ?? {})
-      .filter(([, selected]) => selected !== null)
-      .map(([key, selected]) => (key === "model" || key === "effort" ? String(selected) : `${key}=${selected}`));
-    return [agent, ...settings].join(" · ");
   };
 
   if (label === "modelTrial") {

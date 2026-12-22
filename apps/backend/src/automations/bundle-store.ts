@@ -425,7 +425,7 @@ export function resolveAutomationEditApproval(
 
 export type BundleAccess = { coordinator: boolean; destinations: readonly string[] };
 
-function configAccess(config: Pick<AutomationConfig, 'uses'>): BundleAccess {
+export function configAccess(config: Pick<AutomationConfig, 'uses'>): BundleAccess {
   return { coordinator: Boolean(config.uses?.coordinator), destinations: config.uses?.destinations ?? [] };
 }
 
