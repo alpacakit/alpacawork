@@ -104,8 +104,8 @@
     "openExchange": "{{time}} のやり取りを開く",
     "passingOn": {
       "andMore_other": "{{task}} ほか{{count}}件",
-      "answer": "{{tasks}} に回答を伝達中",
-      "answerHere": "回答を伝達中",
+      "answer": "{{tasks}} に伝達中",
+      "answerHere": "伝達中",
       "message": "{{tasks}} の件を処理中"
     },
     "popOut": "別ウィンドウで開く",

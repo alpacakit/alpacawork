@@ -111,8 +111,8 @@
     "passingOn": {
       "andMore_one": "{{task}} and {{count}} more",
       "andMore_other": "{{task}} and {{count}} more",
-      "answer": "Relaying answer to {{tasks}}",
-      "answerHere": "Relaying answer",
+      "answer": "Relaying to {{tasks}}",
+      "answerHere": "Relaying",
       "message": "Working on {{tasks}}"
     },
     "popOut": "Open in a separate window",

@@ -104,8 +104,8 @@
     "openExchange": "展开 {{time}} 的这轮对话",
     "passingOn": {
       "andMore_other": "{{task}} 等另外 {{count}} 个",
-      "answer": "正在向 {{tasks}} 传达回答",
-      "answerHere": "正在传达回答",
+      "answer": "正在传达给 {{tasks}}",
+      "answerHere": "传达中",
       "message": "正在处理 {{tasks}}"
     },
     "popOut": "在独立窗口中打开",

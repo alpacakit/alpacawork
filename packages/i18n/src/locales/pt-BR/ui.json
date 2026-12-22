@@ -117,8 +117,8 @@
     "passingOn": {
       "andMore_one": "{{task}} e mais {{count}}",
       "andMore_other": "{{task}} e mais {{count}}",
-      "answer": "Enviando resposta para {{tasks}}",
-      "answerHere": "Enviando resposta",
+      "answer": "Enviando para {{tasks}}",
+      "answerHere": "Enviando",
       "message": "Processando {{tasks}}"
     },
     "popOut": "Abrir em outra janela",
