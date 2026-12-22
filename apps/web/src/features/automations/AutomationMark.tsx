@@ -39,16 +39,19 @@ export function AutomationScopeTile({ project }: { project: string | null }) {
 type Attention = ReturnType<typeof automationAttention>;
 type Marked = Pick<Automation, "enabled" | "everEnabled" | "awaitingEnable" | "disabledReason">;
 
-/** The tag beside a name, unless the status shown next to it already says the same. */
-export function shownMark(automation: Marked, attention: Attention) {
+/**
+ * The tag beside a name, unless what stands around it already says the same: the status next to it, or, on a `listed`
+ * row, the switch and the group heading that say it is off.
+ */
+export function shownMark(automation: Marked, attention: Attention, listed = false) {
   const mark = nameMark(automation);
-  const said = mark === "off" ? !!attention : mark === "awaiting" && attention?.display.label === "mark.awaiting";
+  const said = mark === "off" ? listed || !!attention : mark === "awaiting" && attention?.display.label === "mark.awaiting";
   return said ? null : mark;
 }
 
-export function AutomationMark({ automation, attention = null }: { automation: Marked; attention?: Attention }) {
+export function AutomationMark({ automation, attention = null, listed }: { automation: Marked; attention?: Attention; listed?: boolean }) {
   const { t } = useTranslation("automations");
-  const mark = shownMark(automation, attention);
+  const mark = shownMark(automation, attention, listed);
   return mark && <Tag data-automation-mark={mark}>{t(`mark.${mark}`)}</Tag>;
 }
 

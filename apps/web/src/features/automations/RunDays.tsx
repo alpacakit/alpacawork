@@ -39,7 +39,7 @@ export function RunDays({ runs, row, directory }: { runs: readonly Run[]; row: (
           <DayWords at={day.at} today={today}>{summary}</DayWords>
         </h3>
           : <DayHead at={day.at} today={today}>{summary}</DayHead>}
-        <ul className="isolate m-0 list-none p-0">{day.runs.map(run => <Fragment key={`${run.automationId}:${run.number}`}>{row(run)}</Fragment>)}</ul>
+        <ul className="isolate m-0 mt-1 list-none p-0">{day.runs.map(run => <Fragment key={`${run.automationId}:${run.number}`}>{row(run)}</Fragment>)}</ul>
       </section>;
     })}
   </div>;

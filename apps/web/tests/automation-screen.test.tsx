@@ -30,15 +30,18 @@ const failing = automation({ id: "A7", name: "Weekly fixes",
   lastRun: run(5, { automationId: "A7", state: "skipped", reasonKind: "daily_limit", summary: null, at: "2026-11-27T00:40:00.000Z" }) });
 const fine = automation({ id: "A2", name: "Morning" });
 const draft = automation({ id: "A9", name: "Findings", enabled: false, everEnabled: false, live: null });
+const switchedOff = automation({ id: "A10", name: "Paused", enabled: false, everEnabled: true });
 
 test("the table puts those asking for a look first, shows the run that failed, and marks a draft by its name", () => {
   const data = screenData();
-  seedAutomations(data, listOf([fine, failing, draft]));
+  seedAutomations(data, listOf([fine, failing, draft, switchedOff]));
   render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
-  expect([rows("attention"), rows("on"), rows("rest")]).toEqual([["A7"], ["A2"], ["A9"]]);
+  expect([rows("attention"), rows("on"), rows("rest")]).toEqual([["A7"], ["A2"], ["A9", "A10"]]);
   expect(document.querySelector('[data-automation-row="A7"] [data-automation-last] [data-automation-attention="runs.state.failed"]')?.textContent)
     .toContain(formatLogTime("2026-11-27T00:33:00.000Z", "en"));
   expect(document.querySelector('[data-automation-row="A9"] [data-automation-mark="draft"]')).not.toBeNull();
+  // Its switch and group heading already say a row is off.
+  expect(document.querySelector('[data-automation-row="A10"] [data-automation-mark]')).toBeNull();
   const attention = document.querySelector('[data-automation-group="attention"] button[aria-expanded]')!;
   fireEvent.click(attention);
   expect(rows("attention")).toEqual([]);

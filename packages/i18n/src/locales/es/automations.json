@@ -434,14 +434,14 @@
     "everyMinutes_one": "Cada minuto",
     "everyMinutes_other": "Cada {{count}} minutos",
     "hourly": "Cada hora, en el minuto {{minute}}",
-    "monthly_one": "Cada mes el día {{day}} {{times}}",
-    "monthly_many": "Cada mes los días {{day}} {{times}}",
-    "monthly_other": "Cada mes los días {{day}} {{times}}",
+    "monthly_one": "Cada mes el día {{day}}, {{times}}",
+    "monthly_many": "Cada mes los días {{day}}, {{times}}",
+    "monthly_other": "Cada mes los días {{day}}, {{times}}",
     "partsJoin": ", ",
     "weekdays": "Días laborables {{times}}",
     "weekends": "Fines de semana {{times}}",
     "weekly": "Cada {{days}} {{times}}",
-    "yearly": "Cada año el {{dates}} {{times}}",
+    "yearly": "Cada año el {{dates}}, {{times}}",
     "zone": "{{text}} ({{zone}})"
   },
   "signal": {
@@ -561,13 +561,13 @@
     "disableTitle": "¿Desactivar {{id}} «{{name}}»?"
   },
   "weekday": {
-    "0": "dom",
-    "1": "lun",
-    "2": "mar",
-    "3": "mié",
-    "4": "jue",
-    "5": "vie",
-    "6": "sáb"
+    "0": "domingo",
+    "1": "lunes",
+    "2": "martes",
+    "3": "miércoles",
+    "4": "jueves",
+    "5": "viernes",
+    "6": "sábado"
   },
   "window": {
     "failed": "No se pudo cargar {{id}}",

@@ -388,7 +388,7 @@
     "everyHours_other": "每 {{count}} 小时（第 {{minute}} 分）",
     "everyMinutes_other": "每 {{count}} 分钟",
     "hourly": "每小时第 {{minute}} 分",
-    "monthly_other": "每月 {{day}} 日 {{times}}",
+    "monthly_other": "每月{{day}}日 {{times}}",
     "partsJoin": "、",
     "weekdays": "工作日 {{times}}",
     "weekends": "周末 {{times}}",

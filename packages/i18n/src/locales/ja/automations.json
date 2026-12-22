@@ -192,7 +192,7 @@
   },
   "join": " · ",
   "limits": {
-    "cooldown": "{{span}} 間隔",
+    "cooldown": "{{span}}間隔",
     "label": {
       "aiCallsPerDay": "AI 呼び出し",
       "cooldown": "実行間隔",
@@ -388,11 +388,11 @@
     "everyHours_other": "{{count}}時間ごと（{{minute}}分）",
     "everyMinutes_other": "{{count}}分ごと",
     "hourly": "毎時 {{minute}}分",
-    "monthly_other": "毎月 {{day}}日 {{times}}",
+    "monthly_other": "毎月{{day}}日 {{times}}",
     "partsJoin": "・",
     "weekdays": "平日 {{times}}",
     "weekends": "土日 {{times}}",
-    "weekly": "毎週 {{days}} {{times}}",
+    "weekly": "毎週{{days}}曜 {{times}}",
     "yearly": "毎年{{dates}} {{times}}",
     "zone": "{{text}}（{{zone}}）"
   },

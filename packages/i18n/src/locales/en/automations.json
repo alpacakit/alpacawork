@@ -411,13 +411,13 @@
     "everyMinutes_one": "Every minute",
     "everyMinutes_other": "Every {{count}} minutes",
     "hourly": "Every hour at :{{minute}}",
-    "monthly_one": "Monthly on day {{day}} {{times}}",
-    "monthly_other": "Monthly on days {{day}} {{times}}",
+    "monthly_one": "Monthly on day {{day}}, {{times}}",
+    "monthly_other": "Monthly on days {{day}}, {{times}}",
     "partsJoin": ", ",
     "weekdays": "Weekdays {{times}}",
     "weekends": "Weekends {{times}}",
     "weekly": "Every {{days}} {{times}}",
-    "yearly": "Every year on {{dates}} {{times}}",
+    "yearly": "Every year on {{dates}}, {{times}}",
     "zone": "{{text}} ({{zone}})"
   },
   "signal": {

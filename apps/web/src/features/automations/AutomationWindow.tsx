@@ -287,7 +287,7 @@ function VersionDiffEntry({ id, before, after, children }: { id: string; before:
         onClick={() => setOpen(!open)}>{t("band.diff")}<DisclosureChevron open={open} /></Button>
     </p>
     <DisclosureBody open={open} release>
-      <div className="mt-1 rounded-lg bg-bg p-2"><VersionDiff id={id} before={before} after={after} /></div>
+      <div className="mt-1"><VersionDiff id={id} before={before} after={after} /></div>
     </DisclosureBody>
   </div>;
 }
@@ -398,8 +398,9 @@ function VersionDiff({ id, before, after }: { id: string; before: string; after:
   const old = new Map(oldFiles.data.map(file => [file.path, file.text]));
   const next = new Map(newFiles.data.map(file => [file.path, file.text]));
   const { patch: diff } = buildFilesPatch(old, next);
+  // Opaque under the translucent frame: the diff also opens inside the coloured band.
   return <div data-automation-source-diff>
-    {diff ? <DiffBlock text={diff} /> : <p className="m-0 text-sm text-muted">{t("code.noDiff")}</p>}
+    {diff ? <div className="rounded-md bg-bg"><DiffBlock text={diff} /></div> : <p className="m-0 text-sm text-muted">{t("code.noDiff")}</p>}
   </div>;
 }
 
