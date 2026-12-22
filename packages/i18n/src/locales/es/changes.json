@@ -3,7 +3,6 @@
   "openItemHistory": "Historial de cambios de este elemento",
   "join": ", ",
   "scope": {
-    "allProjects": "Todos los proyectos",
     "global": "Global"
   },
   "tabs": {
@@ -117,6 +116,7 @@
       "30d": "Últimos 30 días"
     },
     "clear": "Limpiar filtros",
+    "clearShort": "Limpiar",
     "scopedTarget": "Mostrando el historial de cambios de {{target}}",
     "showAllItems": "Mostrar todos los elementos"
   },
@@ -138,12 +138,13 @@
   },
   "detail": {
     "failed": "No se pudieron cargar los detalles del cambio",
-    "actor": "Por {{actor}}",
-    "project": "Proyecto: {{project}}",
+    "actor": "Origen",
+    "id": "ID",
+    "project": "Proyecto",
     "liveVersion": "En uso: {{version}}",
     "task": "Tarea",
     "affectedProjects": "Proyectos afectados: {{projects}}",
-    "gitNote": "El historial y la reversión de archivos se gestionan en Git; la restauración de la aplicación no modifica commits de Git.",
+    "affected": "Proyectos afectados",
     "relatedTitle_one": "{{count}} cambio relacionado en la misma tarea",
     "relatedTitle_many": "{{count}} cambios relacionados en la misma tarea",
     "relatedTitle_other": "{{count}} cambios relacionados en la misma tarea",
@@ -160,7 +161,7 @@
       "builtin_enable": "Se activó una automatización integrada",
       "auto_apply_edit": "Se aplicó automáticamente sin revisión"
     },
-    "reasonEmpty": "Sin motivo del cambio registrado",
+    "reasonEmpty": "Sin registrar",
     "reasonRestricted": "Motivo del cambio oculto por restricciones de acceso",
     "sameOperationTitle": "Cambiado en la misma operación",
     "appliesTo": "Se aplica a",
@@ -171,11 +172,11 @@
     "openAutomation": "Abrir automatización",
     "openProjectPolicy": "Abrir configuración del proyecto",
     "openDeliverable": "Abrir entregable",
-    "openGeneralSettings": "Abrir configuración general"
+    "openGeneralSettings": "Abrir configuración general",
+    "openOnGitHub": "Abrir en GitHub",
+    "openOnHost": "Abrir en {{host}}"
   },
   "diff": {
-    "before": "Antes",
-    "after": "Después",
     "empty": "(ninguno)",
     "noFieldChanges": "No hay diferencias de campos registradas para esta entrada.",
     "codeLines_one": "{{count}} línea",
