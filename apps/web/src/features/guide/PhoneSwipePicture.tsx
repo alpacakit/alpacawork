@@ -1,13 +1,11 @@
 import { useTranslation } from "react-i18next";
-import { Icon } from "@/components/ui/icon";
-import { cn } from "@/lib/utils";
-import { stampInk } from "@/features/reader/stamp";
+import { Stamp } from "@/features/reader/stamp";
 
 /**
  * Answering on a phone, drawn small in a guide balloon's colours and played over and over: a finger picks a choice on
- * the question's card, swipes the card to the right, the send's own stamp is pressed on over the screen, the card goes,
- * and the next card comes. Words are skimmed; this shows at a glance what the phone is for. The stamp's words and ink are the
- * phone's own (the reader's swipe). The balloon's words say the same, so the picture is hidden from a screen reader.
+ * the question's card, swipes the card to the right, the send's own stamp shows and its glyph lands, the card goes,
+ * and the next card comes. Words are skimmed; this shows at a glance what the phone is for. The stamp is the
+ * phone's own (the reader's swipe), smaller. The balloon's words say the same, so the picture is hidden from a screen reader.
  * With motion reduced it stands still at the swipe, stamp on (styles/parts.css).
  */
 export function PhoneSwipePicture() {
@@ -22,9 +20,9 @@ export function PhoneSwipePicture() {
         <span data-guide-swipe-choice className="mt-1 h-4 rounded border border-ink/25" />
         <span className="h-4 rounded border border-ink/25" />
       </div>
-      {/* The stamp stands where the screen is, not on the moving card, as the phone's own does. */}
-      <span data-guide-swipe-stamp className={cn("absolute top-9 left-1/2 flex -translate-x-1/2 -rotate-12 items-center gap-0.5 rounded border-2 border-current bg-stamp px-1 py-0.5 text-xs font-extrabold whitespace-nowrap", stampInk.send)}>
-        <Icon name="plane" className="size-[1em] stroke-[2.75]" />{t("swipe.send")}
+      {/* The stamp stays in the middle of the small screen, off the moving card, so its word is never cut. */}
+      <span data-guide-swipe-stamp className="absolute top-9 left-1/2 block -translate-x-1/2">
+        <span className="block scale-[.55]"><Stamp answer="send" words={t("swipe.send")} /></span>
       </span>
       {/* The finger: a round mark where it touches. */}
       <span data-guide-swipe-finger className="absolute top-0 left-0 size-5 rounded-full border-2 border-ink/45 bg-ink/15 outline-2 outline-bg" />

@@ -15,7 +15,7 @@ import { acceptedInReader, projectDepartures, onScreen, useSitting, useReaderTur
 import { filterDocument, answeredQuestions, taskReferencesIn, answersIn, givenIn, saysFor, wordsAfter, type Document } from './editor/document';
 import { readerOutcome, readerResult, readerSubmissionKey, readerTurn, type ReaderSubmission } from '@/features/reader/submission';
 import { outgoing, restoreReaderDraft, returnReaderSubmission, useOutbox, type Fixed } from './editor/outbox';
-import { departureRelease, readerActionsHeld } from '@/features/reader/departure';
+import { departureRelease, readerActionsHeld, type Release } from '@/features/reader/departure';
 import { useViewStore } from '@/state/view-store';
 import { isOtherAnswer, type Question } from '@/domain/questions';
 import { cancelWorkAfterSend } from '@/features/reader/work-after-send';
@@ -51,7 +51,7 @@ type Status = "pending" | "confirmed" | "unconfirmed" | "refused" | "cancelled" 
  * for words and answer references, or the explicit operation's expected record. `admitted` records serve holding the submission.
  */
 type Receipt = SendScope & {
-  readonly release?: number; id: string; card: ReaderCard | null; task: Pick<Task, 'id' | 'title'>; binding: ReaderSubmission; status: Status; admitted: boolean; retry?: () => void;
+  readonly release?: Release; id: string; card: ReaderCard | null; task: Pick<Task, 'id' | 'title'>; binding: ReaderSubmission; status: Status; admitted: boolean; retry?: () => void;
   departure?: Departure; resultKnown?: boolean };
 const allReceipts = () => useReaderSend.getState().receipts;
 const receiptKey = (id: string, scope: SendScope & { task?: Pick<Task, 'id'>; binding?: ReaderSubmission }) => JSON.stringify([scope.root, scope.conversationId, id, scope.task?.id, scope.binding?.turn]);

@@ -99,7 +99,10 @@
   --working: oklch(48% 0.125 245);
   --done: oklch(47% 0.115 158);
   --stopped: oklch(50% 0.11 350);
-  --stamp-stop: oklch(50% 0.13 25);
+  --stamp-done: oklch(50% 0.095 165);
+  --stamp-send: oklch(50% 0.13 258);
+  --stamp-hold: oklch(48% 0.03 260);
+  --stamp-stop: oklch(52% 0.12 28);
   --error: oklch(50.5% 0.19 27);
   --todo: oklch(48.5% 0.025 260);
   /* Sent back: the orange of what waits on you, as the analysis counts fixes; its mark and words tell it apart. Its own
@@ -248,7 +251,10 @@
   --working: oklch(76% 0.09 225);
   --done: oklch(76% 0.1 160);
   --stopped: oklch(76% 0.07 350);
-  --stamp-stop: oklch(74% 0.11 25);
+  --stamp-done: oklch(80% 0.085 165);
+  --stamp-send: oklch(79% 0.09 255);
+  --stamp-hold: oklch(80% 0.03 260);
+  --stamp-stop: oklch(77% 0.085 30);
   --error: oklch(71% 0.16 25);
   --todo: oklch(76% 0.02 260);
   --sent-back: oklch(78% 0.13 70);
@@ -287,7 +293,7 @@
   --control-off: var(--soft);
   --scrim: #000;
   --paper: #fff;
-  /* Opaque raised paper stays within sRGB; the existing theme owns all three stamp colors. */
+  /* Opaque raised paper stays within sRGB; the existing theme owns it. */
   --stamp: var(--raised);
   --rule: color-mix(in oklab, var(--ink) 8%, transparent);
   --day-band: color-mix(in oklab, var(--ink) 14%, transparent);
@@ -356,6 +362,9 @@
   --color-working: var(--working);
   --color-done: var(--done);
   --color-stopped: var(--stopped);
+  --color-stamp-done: var(--stamp-done);
+  --color-stamp-send: var(--stamp-send);
+  --color-stamp-hold: var(--stamp-hold);
   --color-stamp-stop: var(--stamp-stop);
   --color-error: var(--error);
   --color-todo: var(--todo);
@@ -481,9 +490,8 @@
                                             title on a phone
                     xl   20 / 30 · -0.01em  the detail's title on a computer
                                             (the task read leads the bar)
-                    seal 28–40 / 1 · +0.025em  a card's stamp (Send, Hold,
-                         Sent …; narrower with the screen so the
-                         longest fits a phone's card)
+                    seal 16 / 16 · +0.04em  the word in a card's stamp
+                         (Send, Hold, Sent …), one line in its pill
                     display 28–36 / 1.25 · -0.01em  the welcome heading
                          of an empty project (26px on a phone)
                     display-compact 30 / 1.25 · -0.01em  the setup heading
@@ -582,9 +590,9 @@
   --text-xl: 1.25rem;
   --text-xl--line-height: calc(30 / 20);
   --text-xl--letter-spacing: -0.01em;
-  --text-seal: clamp(1.75rem, 9vw, 2.5rem);
+  --text-seal: 1rem;
   --text-seal--line-height: 1;
-  --text-seal--letter-spacing: 0.025em;
+  --text-seal--letter-spacing: 0.04em;
   --text-display: clamp(1.75rem, 2.6vw, 2.25rem);
   --text-display--line-height: calc(5 / 4);
   --text-display--letter-spacing: -0.01em;
