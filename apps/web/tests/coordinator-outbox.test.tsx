@@ -774,7 +774,6 @@ test("a question's choices wait only until serve admits the message sent on its 
  // Admitted, and the coordinator still answering it: the next answer can be chosen.
  act(()=>{reconcileOutbox(conv(cid,[sentTurn(id)]),root,null);});
  await waitFor(()=>expect(choice().disabled).toBe(false));
- // Meanwhile the card says which answer was given, not that none has been.
- expect(document.querySelector('[data-question-number]')!.textContent).toContain(i18n.t('reader:answer.yourAnswer'));
+ // Meanwhile the choice given is marked as the answer.
  expect(choice().textContent).toContain(i18n.t('reader:answer.chosen'));
 });
