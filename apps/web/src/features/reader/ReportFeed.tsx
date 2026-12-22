@@ -1710,8 +1710,9 @@ const RECORD_HEAD = "grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] con
  * went to on the right, as short tags and the arrow. Shared by every History row head (records and WorkRow alike).
  * What it is comes first, right after the time, so rows can be read down by kind. A screen reader hears it as words.
  * The head is one line: where that is too short for the kind and the parties, only the agents' names are ellipsized
- * (PartyTag). Trailing status (`after`, such as WorkRow's WorkingSince) goes to the line below only where it does not
- * fit beside them whole.
+ * (PartyTag). What still does not fit once a name has nothing left to give is cut where the line ends, never laid over
+ * what stands beside it; only its sides are cut, so marks and letters keep their height. Trailing status (`after`, such
+ * as WorkRow's WorkingSince) goes to the line below only where it does not fit beside them whole.
  */
 function RowName({ name, kindWord, pair = false, toward = null, times = 1, urgent = false, taken = false, className = "", after }: {
   name: HistoryRow["name"];
@@ -1737,7 +1738,7 @@ function RowName({ name, kindWord, pair = false, toward = null, times = 1, urgen
   // stand on the line with none.
   return <span data-row-name className={`col-start-2 row-start-1 flex min-w-0 flex-wrap items-baseline gap-x-3.5 gap-y-0.5 py-px narrow:gap-x-2.5 narrow:py-0 text-xs text-soft ${className}`}>
     <span data-row-said className="sr-only">{said}</span>
-    <span className="flex min-w-0 max-w-full items-baseline gap-x-1 whitespace-nowrap narrow:gap-x-0.5">
+    <span className="flex min-w-0 max-w-full items-baseline gap-x-1 overflow-x-clip whitespace-nowrap narrow:gap-x-0.5">
       <span data-row-kind className={`flex-none ${urgent ? "font-semibold text-turn" : ""}`}>{kindWord}</span>
       {times > 1 && <span data-row-times className="flex-none tabular-nums">{t("reportFeed.row.times", { n: times })}</span>}
       {/* Taken as it is, it says so in the verdict's own word and colour, beside what it is: one word, not who pressed it,
@@ -1770,9 +1771,10 @@ function PartyMark({ party }: { party: NameEnd["party"] }) {
  * Run ran (opus(high)) wherever its record or its Task's people say one (you have none). The parent is its one word
  * (there is one), a child or any other Task its ID (a Task has many children, and rows from several stand together), a
  * person their word, and the Coordinator and the open Task their role, as the work details name them. Where the line
- * is too short for all of it, only the agent's name is ellipsized (AgentLabel): who it is and the effort stay whole. In
- * a tight feed, a row with two parties keeps their agent names in its accessible label. Task titles are available on
- * the tag; RowWays links to the task below the record.
+ * is too short for all of it, only the agent's name is ellipsized (AgentLabel): who it is and the effort are not, and
+ * are cut at the line's end only where the name has nothing left to give (RowName). In a tight feed, a row with two
+ * parties keeps their agent names in its accessible label. Task titles are available on the tag; RowWays links to the
+ * task below the record.
  */
 function PartyTag({ end, pair }: { end: NameEnd; /** It is one of the two ends a row names. */ pair?: boolean }) {
   const { reader: t } = useFeedWords();
