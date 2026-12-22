@@ -20,6 +20,7 @@ import { lightRow } from "../scroll-report";
 import { SeatNames, WorkDetailRow, type SeatName, type WorkReading } from "./TurnJob";
 import { SeatGlyph, seatModel, useTurnWords, WorkingTag } from "./turn-words";
 import { TurnFlowTrack, type FlowColumn, type GraphFocus } from "./TurnFlowGraph";
+import { FlowLegendHelp } from "./FlowLegend";
 import { ConversationSummary } from "./TurnConversation";
 
 type Attention = { row: string } | { seat: string };
@@ -194,8 +195,11 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, projection
     {showHead
       ? <div data-lane-head data-flow-head-seats={hasSeatList || undefined} data-seat-active={hasSeatList && activeSeat ? "" : undefined}
         className="lane-head flow-head hang-start -mr-(--card-inset) pr-(--card-inset) border-y border-line text-xs">
-        {seatMarks && <LaneMarks columns={visibleColumns} narrow={narrow} focus={focus} setAttention={setAttention}
-          interactive={hasSeatList && !narrow} selected={seatFilter} projection={projection} onChoose={chooseSeat} />}
+        {seatMarks && <span className={cn("flex flex-none items-center self-start", HEAD_MARK_GAP)}>
+          <LaneMarks columns={visibleColumns} narrow={narrow} focus={focus} setAttention={setAttention}
+            interactive={hasSeatList && !narrow} selected={seatFilter} projection={projection} onChoose={chooseSeat} />
+          <FlowLegendHelp columns={visibleColumns} oldFirst={oldFirst} />
+        </span>}
         {hasSeatList
           // The last press's own padding stands past the line, so its words end on it; clipped at the head's edge.
           ? (activeSeat || orders || showJobsToggle) && <span data-flow-controls

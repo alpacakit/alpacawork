@@ -959,7 +959,22 @@
     "within": " ({{what}})",
     "work": "Detalhes do trabalho",
     "workUnread": "Não foi possível ler os detalhes do trabalho",
-    "you": "você"
+    "you": "você",
+    "legend": {
+      "label": "Sobre os agentes, as linhas e os símbolos",
+      "seats": "Agentes",
+      "lines": "Linhas e símbolos",
+      "working": "Tempo trabalhando",
+      "waiting": "Tempo esperando",
+      "compacted": "Conversa compactada",
+      "anew": "Começou em uma conversa nova",
+      "live": "Ainda trabalhando",
+      "handover": "Entregou um pedido, uma resposta etc.",
+      "report": "Relatou",
+      "question": "Fez uma pergunta",
+      "record": "Deixou um registro ou uma decisão",
+      "failed": "Erro ou parado"
+    }
   },
   "viewer": {
     "collapsePanel": "Recolher painel",

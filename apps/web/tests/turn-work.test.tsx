@@ -187,6 +187,15 @@ test("the band over the work offers only what changes it: no filter that keeps e
   expect(options).toEqual(["", "o", "m", "n"]);
 });
 
+test("the ? beside the lanes' marks opens what they and the lines mean, and a second press closes it", () => {
+  const { container } = render(page(client(), <Flow work={work([job("1", 1)])} records={records} named={null} task={task} taskId="T1" turnKey="t" onFollow={none} />));
+  const help = container.querySelector("[data-flow-legend-open]")!;
+  fireEvent.click(help);
+  expect(document.querySelector("[data-flow-legend]")).not.toBeNull();
+  fireEvent.click(help);
+  expect(document.querySelector("[data-flow-legend]")).toBeNull();
+});
+
 test("newest first, a lane working now runs unbroken from its mark over the work down to Now; oldest first or with no marks it starts at Now", async () => {
   // The list sits at 100 and Now's words take 100..130, so Now is 15 down the drawing.
   const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
@@ -328,7 +337,7 @@ test("a mobile participant can filter the timeline from the single filter menu w
   const { container, getByRole, findByRole } = render(page(client(), <Flow work={value} records={records} named={null}
     task={task} taskId={task.id} turnKey="t" onFollow={none} />));
   // Only the filter button opens the menu; the lane legend is not a second filter trigger.
-  expect(container.querySelectorAll("[data-lane-head] button")).toHaveLength(1);
+  expect(container.querySelectorAll("[data-lane-head] button:not([data-flow-legend-open])")).toHaveLength(1);
   const trigger = getByRole("button", { name: "turns.filter.label" });
   fireEvent.click(trigger);
   const popup = await findByRole("dialog");

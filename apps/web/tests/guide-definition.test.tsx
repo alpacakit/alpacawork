@@ -1,8 +1,12 @@
 import { expect, test } from "vitest";
+import { render } from "@testing-library/react";
+import { i18n, startI18n } from "@alpacawork/i18n";
+import { I18nextProvider } from "react-i18next";
 import type { Task } from "../src/data/types";
 import { advanceGuide, finishedHere, guideScreen, startsGuide, stillReads, type GuideFacts } from "../src/features/guide/guide-definition";
 import { awaiting, coordinatorFacts, doneSince, foundDraft, pushOff } from "../src/features/guide/use-guide";
 import { bringInAt, frontPart, placeBalloon, roomUnder, seenPart } from "../src/features/guide/Guide";
+import { PhoneSwipePicture } from "../src/features/guide/PhoneSwipePicture";
 
 const started = { stage: "started", at: 1, seen: [] } as const;
 const turn = { stage: "turn", seen: [] } as const;
@@ -90,6 +94,18 @@ test("phone notifications wait through unloaded and closed cards until both card
   expect(step("phone-swipe", { ...list, open: "question" }).entry?.id).toBe("phone-swipe");
   expect(step("phone-notify", list).entry?.id).toBe("phone-notify");
   expect(step("phone-notify", { ...list, reading: true }).entry).toBeNull();
+});
+
+test("the swipe's picture says what the swipe does on the open card: Send on a question, Done on a report", () => {
+  if (!i18n.isInitialized) startI18n();
+  const said = (open: "question" | "result") => {
+    const { entry } = step("phone-swipe", { screen: "phone", open });
+    const { container, unmount } = render(<I18nextProvider i18n={i18n}><PhoneSwipePicture answer={entry!.picture!(facts({ open }))} /></I18nextProvider>);
+    const words = container.textContent;
+    unmount();
+    return words;
+  };
+  expect([said("question"), said("result")]).toEqual([i18n.t("reader:swipe.send"), i18n.t("reader:nextQuestion.done")]);
 });
 
 test("the guide starts by itself only for a new person: never stored, on the welcome, with no Task in the whole workspace", () => {

@@ -116,7 +116,7 @@ export function useBottomSheet(options: SheetOptions) {
     if (saved !== null) return toRest(saved, saved * innerHeight);
     latest.current.onWhole(false);
   }, [toWhole, toRest]);
-  return { frame, grip: GRIP, height, motion, toggleWhole };
+  return { frame, grip: GRIP, height, toggleWhole };
 }
 
 /** The same fixed frame can be the content of a modal dialog or hold a non-modal panel. */

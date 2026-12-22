@@ -1138,6 +1138,7 @@
     "versionCount_one": "{{count}} version",
     "versionCount_other": "{{count}} versions",
     "olderVersions_one": "Show {{count}} older version",
-    "olderVersions_other": "Show {{count}} older versions"
+    "olderVersions_other": "Show {{count}} older versions",
+    "lead": "Model changes apply when you save."
   }
 }

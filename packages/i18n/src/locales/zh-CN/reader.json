@@ -852,7 +852,22 @@
     "within": "（{{what}}）",
     "work": "工作详情",
     "workUnread": "无法读取工作详情",
-    "you": "你"
+    "you": "你",
+    "legend": {
+      "label": "担当者、线条和记号的说明",
+      "seats": "担当者",
+      "lines": "线条和记号",
+      "working": "工作的时间",
+      "waiting": "等待的时间",
+      "compacted": "压缩了对话",
+      "anew": "开始了新对话",
+      "live": "仍在工作",
+      "handover": "交出了请求、回答等",
+      "report": "做了报告",
+      "question": "提了问题",
+      "record": "留下了记录或决定",
+      "failed": "错误或停止"
+    }
   },
   "viewer": {
     "collapsePanel": "折叠面板",

@@ -1117,6 +1117,7 @@
     "chooseTarget": "チェックかカテゴリを選ぶ",
     "excludedCount_other": "使わない AI {{count}} 件",
     "versionCount_other": "{{count}} 件",
-    "olderVersions_other": "以前の {{count}} 件を表示"
+    "olderVersions_other": "以前の {{count}} 件を表示",
+    "lead": "モデルの変更は、保存すると反映されます。"
   }
 }

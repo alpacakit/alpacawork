@@ -309,12 +309,14 @@
   50%, 100% { opacity: 1; scale: 1; }
 }
 @keyframes guide-swipe-finger {
-  0%, 4% { translate: 36px 70px; opacity: 0; scale: 1; }
-  10% { translate: 36px 58px; opacity: 1; scale: 1; }
-  14% { scale: 0.8; }
-  18%, 30% { translate: 36px 58px; scale: 1; opacity: 1; }
+  0%, 4% { translate: 36px 70px; opacity: 0; }
+  10%, 30% { translate: 36px 58px; opacity: 1; }
   56% { translate: 74px 64px; opacity: 1; }
   62%, 100% { translate: 80px 64px; opacity: 0; }
+}
+@keyframes guide-swipe-tap {
+  0%, 10%, 18%, 100% { scale: 1; }
+  14% { scale: 0.8; }
 }
 @keyframes roles-flow-1 { 0%, 2% { opacity: 0; } 4%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
 @keyframes roles-flow-2 { 0%, 14% { opacity: 0; } 16%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }

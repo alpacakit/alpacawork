@@ -292,15 +292,17 @@
   [data-armed] > [data-swipe-mark] [data-stamp-glyph] { opacity: 1; scale: 1; }
   @media (prefers-reduced-motion: reduce) { [data-swipe-mark] [data-stamp-glyph] { scale: 1; } }
 
-  /* The getting-started guide's picture of answering on a phone (PhoneSwipePicture), one loop: the finger touches a
-     choice and it is picked, the finger drags the card right, the send's stamp shows and its glyph lands, the card goes, and the next
-     comes. Each part plays the same loop, so they keep in step. With motion reduced, all stand still at the swipe. */
+  /* The getting-started guide's picture of answering on a phone (PhoneSwipePicture), one loop: the finger touches the
+     card (on a question's, it taps a choice and that is picked), drags it right, the swipe's stamp shows and its glyph
+     lands, the card goes, and the next comes. Each part plays the same loop, so they keep in step. With motion reduced,
+     all stand still at the swipe. */
   [data-guide-phone-swipe] { --guide-swipe: 5s; }
   [data-guide-swipe-card] { animation: guide-swipe-card var(--guide-swipe) var(--ease-in-out) infinite; transform-origin: 50% 120%; }
   [data-guide-swipe-choice]::before { content: ""; position: absolute; inset: 0; background-color: color-mix(in oklab, var(--ink) 55%, transparent); opacity: 0; animation: guide-swipe-choice var(--guide-swipe) linear infinite; }
   [data-guide-swipe-stamp] { animation: guide-swipe-stamp var(--guide-swipe) var(--ease-out) infinite; }
   [data-guide-swipe-stamp] [data-stamp-glyph] { animation: guide-swipe-glyph var(--guide-swipe) var(--ease-stamp) infinite; }
   [data-guide-swipe-finger] { animation: guide-swipe-finger var(--guide-swipe) var(--ease-in-out) infinite; }
+  [data-guide-phone-swipe="send"] [data-guide-swipe-finger] { animation-name: guide-swipe-finger, guide-swipe-tap; }
   /* The way what is sent goes in the picture of who does what (RolesPicture, lit "sent"), one loop: a box's lit copy
      comes on at its step; a dot track ([data-roles-flow-dot], sized to the line's length so percentage translate moves it
      on the compositor) runs its dot (::before) along each line in turn and the line stays lit behind it (::after, the

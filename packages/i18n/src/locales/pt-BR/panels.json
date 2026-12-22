@@ -1159,6 +1159,7 @@
     "versionCount_many": "{{count}} versões",
     "olderVersions_one": "Mostrar {{count}} versão anterior",
     "olderVersions_other": "Mostrar {{count}} versões anteriores",
-    "olderVersions_many": "Mostrar {{count}} versões anteriores"
+    "olderVersions_many": "Mostrar {{count}} versões anteriores",
+    "lead": "Ao salvar, as alterações de modelos são aplicadas."
   }
 }
