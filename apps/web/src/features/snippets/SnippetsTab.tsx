@@ -24,7 +24,7 @@ import { useHoldReload } from '@/features/update/reload-holds';
 import { useSettingsDraft, useSettingsLeave } from '@/features/panels/settings-leave';
 import { notify } from '@/lib/notify';
 import { cn } from '@/lib/utils';
-import { NewMark, SNIPPET_COLUMNS, SnippetFace, useSnippetExample } from './SnippetFace';
+import { SNIPPET_COLUMNS, SnippetFace, useSnippetExample } from './SnippetFace';
 
 type Words = { key: string; text: string; category: string };
 /** `before` is the snippet as it was read (null: a new one), `opened` what its page began with. */
@@ -96,10 +96,9 @@ function Section({ title, note, children }: { title: string | null; note?: strin
 function Rows({ list, open, shown }: { list: Snippet[]; open: (snippet: Snippet) => void; shown: (id: string) => void }) {
   return <ul className={cn("m-0 grid list-none gap-x-3 border-b border-line p-0", SNIPPET_COLUMNS)}>{list.map(each => <li key={each.id} className={cn(SETTING_ROW, 'col-span-full grid grid-cols-subgrid py-0 narrow:py-0')}>
     <button type="button" data-snippet={each.id} onClick={() => open(each)}
-      className="relative -mx-2 col-span-full grid min-h-13 w-[calc(100%+1rem)] cursor-pointer grid-cols-subgrid items-center rounded-sm px-2 text-start text-base text-ink hover:bg-hover focus:bg-hover focus-visible:outline-2 focus-visible:outline-muted narrow:min-h-14">
-      <NewMark snippet={each} className="-left-1" shown={shown} />
-      <SnippetFace snippet={each} />
-      <span className="flex items-center gap-2">{each.auto && <AiAddedMark />}<Icon name="right" aria-hidden className="size-4 flex-none text-soft" /></span>
+      className="-mx-2 col-span-full grid min-h-13 w-[calc(100%+1rem)] cursor-pointer grid-cols-subgrid items-center rounded-sm px-2 text-start text-base text-ink hover:bg-hover focus:bg-hover focus-visible:outline-2 focus-visible:outline-muted narrow:min-h-14">
+      <SnippetFace snippet={each} shown={shown} />
+      <span className="flex items-center justify-end gap-2">{each.auto && <AiAddedMark />}<Icon name="right" aria-hidden className="size-4 flex-none text-soft" /></span>
     </button>
   </li>)}</ul>;
 }
