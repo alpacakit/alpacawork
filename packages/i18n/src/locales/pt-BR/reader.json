@@ -98,9 +98,7 @@
     "thumbnails": "Miniaturas"
   },
   "answer": {
-    "chooseDraft": "A escolha fica como rascunho",
     "chosen": "Escolhida",
-    "draftNeedsAi": "Rascunho (configure a IA para enviar)",
     "other": "Outra",
     "question": "Pergunta {{n}}/{{total}}",
     "stop": "Parar",
