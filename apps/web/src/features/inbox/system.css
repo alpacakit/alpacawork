@@ -23,7 +23,7 @@ html[data-inbox-page] {
   --inbox-inbox: color-mix(in oklab, var(--inbox-sheet) 56%, var(--inbox-ground));
   --inbox-raised: oklch(99.8% 0.001 262);
   --inbox-fill: oklch(96.2% 0.010 262);        /* a box inside a sheet: work detail band, question box, table head */
-  --inbox-fill-you: oklch(95.5% 0.022 225);    /* your own request in History */
+  --inbox-fill-you: oklch(96.8% 0.014 255);    /* your own request in History */
 
   /* Text: three steps. --inbox-ink-3 is the lightest text allowed (≥ 4.5:1 on ground, sheet and hover). */
   --inbox-ink: oklch(21% 0.012 262);
@@ -139,7 +139,7 @@ html[data-theme="dark"][data-inbox-page] {
   --inbox-sheet: oklch(19.5% 0.012 262);
   --inbox-raised: oklch(23.5% 0.013 262);
   --inbox-fill: oklch(24% 0.014 262);
-  --inbox-fill-you: oklch(26% 0.030 235);
+  --inbox-fill-you: oklch(25.5% 0.02 255);
   --inbox-tint: oklch(31% 0.055 258);
   --inbox-tint-strong: oklch(36% 0.070 258);
   --inbox-ink: oklch(94% 0.006 262);

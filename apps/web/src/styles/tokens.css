@@ -112,14 +112,16 @@
   --auto: oklch(44% 0.095 195);
   --option-param: oklch(48% 0.19 265);
   --warn: var(--error);
-  /* Who a History row was between (ReportFeed's PartyTag): you and the Coordinator by hues no state colour takes; a member
-     and Tasks in grey, told apart by their mark. */
-  --party-you: oklch(47% 0.085 200);
-  --party-coordinator: oklch(50% 0.17 320);
+  /* Who a History row was between (ReportFeed's PartyTag): you in slate and the Coordinator in a greyed violet, both of the
+     History cards' cool family and too faint in chroma to read as a state; a member and Tasks in grey. Their marks' shapes
+     tell all of them apart. */
+  --party-you: oklch(48% 0.05 255);
+  --party-coordinator: oklch(50% 0.065 300);
   /* The ground of your own rows in History, so going back through it finds where you spoke; pointed at, a step deeper.
      Soft words keep 4.5:1 on both. */
-  --you-ground: oklch(95.5% 0.022 225);
-  --you-hover: oklch(93% 0.03 225);
+  --you-ground: oklch(96.8% 0.014 255);
+  --you-hover: oklch(94.8% 0.02 255);
+  --you-line: oklch(88% 0.022 255);
   /* Waiting ground shared by non-history attention bands and active automation run pills. */
   --question-wait: oklch(94.4% 0.05 68);
   /* Cool slate two-tier card frames for History turn outcomes (waiting reviews/questions vs past results/answered
@@ -250,11 +252,12 @@
   --auto: oklch(76% 0.095 192);
   --option-param: oklch(78% 0.12 265);
   --warn: var(--error);
-  --party-you: oklch(80% 0.08 195);
-  --party-coordinator: oklch(78% 0.11 320);
-  /* About as light as the work's box and told from it by its hue alone: a lighter ground outweighed every record. */
-  --you-ground: oklch(28.5% 0.022 202);
-  --you-hover: oklch(31% 0.03 202);
+  --party-you: oklch(80% 0.045 255);
+  --party-coordinator: oklch(77% 0.05 300);
+  /* About as light as the work's box and told from it by its frame: a lighter ground outweighed every record. */
+  --you-ground: oklch(25.5% 0.02 255);
+  --you-hover: oklch(28% 0.024 255);
+  --you-line: oklch(36% 0.026 255);
   --question-wait: oklch(31.5% 0.046 66);
   --history-turn-ground: oklch(26.2% 0.009 260);
   --history-turn-hover: oklch(28.5% 0.011 260);
@@ -328,6 +331,7 @@
   --color-hover: var(--hover);
   --color-you-ground: var(--you-ground);
   --color-you-hover: var(--you-hover);
+  --color-you-line: var(--you-line);
   --color-party-you: var(--party-you);
   --color-question-wait: var(--question-wait);
   --color-history-turn-ground: var(--history-turn-ground);
