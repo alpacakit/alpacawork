@@ -108,7 +108,7 @@ export function prepareAutomationVersion(root: string, input: AutomationBundle, 
 
 export type PreparedAutomationVersion = ReturnType<typeof prepareAutomationVersion>;
 export type RunnableAutomationVersion = Pick<PreparedAutomationVersion, 'digest' | 'config' | 'files'>;
-type SavedVersion = PreparedAutomationVersion & { savedAt: string; savedBy: BundleReviewer };
+export type SavedVersion = PreparedAutomationVersion & { savedAt: string; savedBy: BundleReviewer };
 
 function decodeAutomation(row: Row): BundleAutomation {
   const id = String(row.external_id), revision = Number(row.revision);
@@ -346,11 +346,18 @@ export function bundleMissingDestinations(db: DatabaseSync, root: string, projec
   return bundleDestinationReadiness(db, root, project, names).missingDestinations;
 }
 
-function bundleWhen(config: AutomationConfig, filter: string | null) {
+export function bundleWhen(config: AutomationConfig, filter: string | null) {
   return { event: config.on.event, where: config.on.where ?? null, textKey: automationEvents[config.on.event].textKey, filter };
 }
 
 const DEFAULT_TIMEOUT_MINUTES = 10;
+
+/** The limits a saved version runs under, with the defaults of the ones its config leaves out. */
+export function bundleLimits({ limits, timezone }: SavedVersion['config']): AutomationVersion['facts']['limits'] {
+  return { perDay: limits.perDay, cooldownMinutes: limits.cooldownMinutes ?? 0, waitForPrevious: limits.waitForPrevious ?? true,
+    until: limits.until ?? null, timeoutMinutes: limits.timeoutMinutes ?? DEFAULT_TIMEOUT_MINUTES,
+    aiCallsPerDay: limits.aiCallsPerDay ?? 20, tasksPerRun: limits.tasksPerRun ?? 0, timezone };
+}
 
 export function bundleVersionSummaries(db: DatabaseSync, uuid: string) {
   const rows = db.prepare(`SELECT digest,saved_at,saved_by,json_extract(config,'$.limits.timeoutMinutes') AS timeout_minutes
@@ -418,7 +425,7 @@ export function resolveAutomationEditApproval(
 
 export type BundleAccess = { coordinator: boolean; destinations: readonly string[] };
 
-function configAccess(config: Pick<AutomationConfig, 'uses'>): BundleAccess {
+export function configAccess(config: Pick<AutomationConfig, 'uses'>): BundleAccess {
   return { coordinator: Boolean(config.uses?.coordinator), destinations: config.uses?.destinations ?? [] };
 }
 
@@ -575,9 +582,7 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
     sourceRequest: includeSource ? versionSourceRequest(db, automation.uuid, digest) : null,
     facts: {
       when: bundleWhen(config, saved.docs.condition?.summary ?? null),
-      limits: { perDay: config.limits.perDay, cooldownMinutes: config.limits.cooldownMinutes ?? 0, waitForPrevious: config.limits.waitForPrevious ?? true,
-        until: config.limits.until ?? null, timeoutMinutes: config.limits.timeoutMinutes ?? DEFAULT_TIMEOUT_MINUTES,
-        aiCallsPerDay: config.limits.aiCallsPerDay ?? 20, tasksPerRun: config.limits.tasksPerRun ?? 0, timezone: config.timezone },
+      limits: bundleLimits(config),
       ai: aiFacts,
       outside,
       directNetwork: effects.some(effect => effect.kind === 'network'),
