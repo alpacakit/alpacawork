@@ -560,30 +560,15 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-day-line] + ul[data-inbox-rows] {
   margin-block-start: var(--inbox-sp-0);
 }
-ul[data-inbox-rows] + :is([data-inbox-day-line], [data-inbox-earlier]) {
+ul[data-inbox-rows] + [data-inbox-day-line] {
   margin-block-start: var(--inbox-sp-6);
-}
-[data-inbox-earlier-body] {
-  padding-block-start: var(--inbox-sp-3);
 }
 [data-inbox-day-line] [data-disclosure-name] {
   font-weight: var(--inbox-fw-medium);
-}
-[data-inbox-day-line] h3 [data-disclosure-name] {
   color: var(--inbox-ink-2);
 }
 [data-inbox-day-date] {
   font-feature-settings: "halt";
-}
-[data-inbox-day-line][data-day-fold] {
-  margin-inline: 0;
-  padding-block: 0;
-  border-bottom: 0;
-}
-[data-inbox-day-line] [data-disclosure-button] {
-  min-height: var(--inbox-ctrl-sm-h);
-  padding-inline: var(--inbox-row-pad);
-  color: var(--inbox-ink-2);
 }
 
 /* Other mode: single-rail typographic collapsible sections using SectionHead's quiet variant. */
@@ -730,9 +715,6 @@ ul[data-inbox-rows] + :is([data-inbox-day-line], [data-inbox-earlier]) {
 [data-inbox="sheet"] [data-inbox-doing-head],
 [data-inbox="sheet"] [data-inbox-doing-card] [data-inbox-doing-toggle] {
   min-height: calc(var(--inbox-bar-h) - 2 * var(--inbox-hair));
-}
-[data-inbox="sheet"] [data-inbox-day-line] [data-disclosure-button] {
-  min-height: var(--inbox-bar-h);
 }
 /* A finger reaches a section's name from the gap above it, so the name can stay on its rule. */
 [data-inbox="sheet"] [data-inbox-other-sections] [data-section-variant="quiet"] [data-disclosure-button]::after {

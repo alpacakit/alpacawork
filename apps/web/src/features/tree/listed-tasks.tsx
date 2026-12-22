@@ -6,7 +6,7 @@ import { turnKind } from "@/features/guide/guide-definition";
 import { countPageOpened } from "@/features/telemetry/count";
 import { useToday } from "@/state/clock";
 import { storedReaderTask, useCurrentReader, useViewStore } from "@/state/view-store";
-import { isEarlier, sectionDays, useSections } from "./section-fold";
+import { sectionDays, useSections } from "./section-fold";
 import { isDatedRead, subscribeReads } from '@/data/read-model';
 import type { ReadAssessment } from '@/data/read-model';
 import { rowTask } from '@/data/map';
@@ -36,7 +36,7 @@ export function useWaitingCount() {
 }
 
 /** Only a change of fold target concerns the list. Rows subscribe to their own selection. */
-function useSelectedSection(rows: readonly HomeRow[], index: TaskIndex, root: string, today: number) {
+function useSelectedSection(rows: readonly HomeRow[], index: TaskIndex, root: string) {
   const client = useQueryClient();
   return useSyncExternalStore(useCallback((notify: () => void) => {
     const view = useViewStore.subscribe(notify);
@@ -48,8 +48,8 @@ function useSelectedSection(rows: readonly HomeRow[], index: TaskIndex, root: st
     const row = rows.find(row => row.taskId === id);
     const task = readerTask(client, root, id) ?? index.byId.get(id);
     const section = homeTaskSection(row?.section, task?.state);
-    if (section === "review") return task && row && isEarlier(waitingAt({ task, row }), today) ? "review/earlier" : undefined;
-    return section;
+    // The waiting rows never fold.
+    return section === "review" ? undefined : section;
   });
 }
 
@@ -61,7 +61,7 @@ export function useListedTasks(mode: "inbox" | "other") {
   const root = useWorkspaceInfo(info => info.root);
   const project = useViewStore(state => state.project);
   const today = new Date(useToday()).setHours(23, 59, 59, 999);
-  const target = useSelectedSection(home.rows, index, root, today);
+  const target = useSelectedSection(home.rows, index, root);
   const { openSections, toggleSection } = useSections(target);
   const doneOpen = mode === "other" && openSections.done;
   const finishedOptions = resources.finished(root, null, project);
