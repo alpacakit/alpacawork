@@ -121,8 +121,8 @@ export function OverviewWidgetFace({ primary }: { primary: boolean }) {
 
 /**
  * A row of the list as it stands: the state mark, then on a computer the ID and the title on one line, on a phone the
- * ID, the latest word and the time over the title. The unread dot is left out (most rows have none). On a phone the two
- * lines stand where the row's two lines of text will, which leaves about as much room under the title as over the ID.
+ * ID, the latest word and the time over the title. On a phone the two lines stand where the row's two lines of text will,
+ * which leaves about as much room under the title as over the ID.
  */
 function ListRow({ row }: { row: number }) {
   return <div data-skeleton-row className="flex h-7.75 items-center gap-1.5 border-b border-rule pr-2 pl-5.5 narrow:h-12 narrow:items-start narrow:gap-2 narrow:pt-1 narrow:pr-3">

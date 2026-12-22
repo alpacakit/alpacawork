@@ -23,21 +23,6 @@ test('the count follows the Runs that really run, live, and only on Working rows
   await expect(page.locator(`[data-row="${scene.asked}"]`)).toHaveCount(1);
   await expect(mark(page, scene.asked)).toHaveCount(0);
 
-  // The unread dot stands clear of the title, by the same gap in the Working card as in the rows waiting for you.
-  const dotGap = (id: string) => page.locator(`[data-row="${id}"] [data-row-label]`).evaluate(label => {
-    const dot = document.createElement('i');
-    dot.dataset.unread = '';
-    label.append(dot);
-    const { left, right } = dot.getBoundingClientRect();
-    const gap = { before: left - label.getBoundingClientRect().left, after: label.querySelector('[data-inbox-row-title]')!.getBoundingClientRect().left - right };
-    dot.remove();
-    return gap;
-  });
-  const [working, waiting] = [await dotGap(scene.busy), await dotGap(scene.asked)];
-  expect(working.after).toBeGreaterThanOrEqual(5);
-  expect(working.before).toBeGreaterThan(0);
-  expect(waiting.after).toBeCloseTo(working.after, 1);
-
   await scene.end(scene.grandchildRun);
   await expect(mark(page, scene.busy)).toHaveAttribute('data-row-running-runs', '4', { timeout: 15_000 });
   await scene.end(scene.finishingRun);
