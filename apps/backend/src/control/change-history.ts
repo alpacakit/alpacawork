@@ -8,7 +8,7 @@ import {
   type ModelRuleKey, type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryValue,
 } from '@alpacawork/contract';
 import {
-  bundleLimits, bundleVersion, bundleVersionSummaries, bundleWhen, readBundleAutomation, restoreBundleAutomation,
+  bundleLimits, bundleVersionSummaries, bundleWhen, readBundleAutomation, restoreBundleAutomation, type SavedVersion,
 } from '../automations/bundle-store.js';
 import { appendRestoredChecks, checkRestoreCatalog } from './check-catalog.js';
 import { checkFieldsAt, checkOwner, checkSnapshotsAt, registeredCheck, type CheckFields, type CheckSnapshot, type Scope } from './check-catalog-state.js';
@@ -116,18 +116,24 @@ function automationVersionChange(label: 'savedVersion' | 'liveVersion',
   };
 }
 
-/** What a saved version's code declares, one value per history field. Structured values are JSON that the screen words. */
+/**
+ * What a saved version's code declares, one value per history field. Structured values are JSON that the screen words.
+ * It reads only these, since a version saved under an earlier contract can lack what running one needs.
+ */
 function automationVersionValues(db: DatabaseSync, uuid: string, digest: string) {
-  const { config, docs, files } = bundleVersion(db, uuid, digest), { uses } = config;
+  const row = db.prepare(`SELECT v.config,v.docs ->> '$.condition.summary' AS condition,b.files FROM automation_versions v
+    JOIN automation_bundles b USING(digest) WHERE v.automation_id=? AND v.digest=?`).get(uuid, digest);
+  if (!row) throw new Error(`Automation version is missing: ${digest}`);
+  const config = JSON.parse(String(row.config)) as SavedVersion['config'], { uses } = config;
   const ai = Object.values(uses?.ai ?? {}), destinations = uses?.destinations ?? [];
   return {
     trigger: JSON.stringify({ when: bundleWhen(config, null), timezone: config.timezone }),
-    condition: docs.condition?.summary ?? null,
+    condition: row.condition === null ? null : String(row.condition),
     limits: JSON.stringify(bundleLimits(config)),
     ai: ai.length ? JSON.stringify(ai) : null,
     destinations: destinations.length ? destinations.join('\n') : null,
     coordinator: uses?.coordinator ? 'true' : null,
-    code: JSON.stringify(files),
+    code: String(row.files),
   } satisfies Partial<Record<HistoryValue['label'], string | null>>;
 }
 

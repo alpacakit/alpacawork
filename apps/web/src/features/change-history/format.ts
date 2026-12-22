@@ -110,19 +110,20 @@ const aiListSchema = z.array(factsSchema.shape.ai.element.pick({ agent: true, mo
 /** Words the settings an automation's code declares as the Automations screen does, one per line. */
 function automationValue(label: "trigger" | "limits" | "ai" | "coordinator", raw: string, language: string): string {
   const t = i18n.getFixedT(language, "automations");
+  if (label === "coordinator") return t("band.coordinatorNote");
   const value: unknown = JSON.parse(raw);
-  switch (label) {
-    case "trigger": {
-      const { when, timezone } = triggerSchema.parse(value);
-      return [whenText(t, when, timezone), ...whenNotes(t, when)].join("\n");
-    }
-    case "limits":
-      return limitItems(t, { limits: factsSchema.shape.limits.parse(value) }).map((item) => `${item.label}: ${item.value}`).join("\n");
-    case "ai":
-      return aiListSchema.parse(value).map(aiName).join("\n");
-    case "coordinator":
-      return t("band.coordinatorNote");
+  if (label === "trigger") {
+    const trigger = triggerSchema.safeParse(value);
+    return trigger.success
+      ? [whenText(t, trigger.data.when, trigger.data.timezone), ...whenNotes(t, trigger.data.when)].join("\n") : raw;
   }
+  if (label === "limits") {
+    const limits = factsSchema.shape.limits.safeParse(value);
+    return limits.success
+      ? limitItems(t, { limits: limits.data }).map((item) => `${item.label}: ${item.value}`).join("\n") : raw;
+  }
+  const ai = aiListSchema.safeParse(value);
+  return ai.success ? ai.data.map(aiName).join("\n") : raw;
 }
 
 function modelSettingsValue(

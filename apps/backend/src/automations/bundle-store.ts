@@ -108,7 +108,7 @@ export function prepareAutomationVersion(root: string, input: AutomationBundle, 
 
 export type PreparedAutomationVersion = ReturnType<typeof prepareAutomationVersion>;
 export type RunnableAutomationVersion = Pick<PreparedAutomationVersion, 'digest' | 'config' | 'files'>;
-type SavedVersion = PreparedAutomationVersion & { savedAt: string; savedBy: BundleReviewer };
+export type SavedVersion = PreparedAutomationVersion & { savedAt: string; savedBy: BundleReviewer };
 
 function decodeAutomation(row: Row): BundleAutomation {
   const id = String(row.external_id), revision = Number(row.revision);
