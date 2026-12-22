@@ -15,10 +15,10 @@ export function SettingSection({ id, title, note, action, sub = false, spaced = 
   id: string; title: string; note?: ReactNode; action?: ReactNode; sub?: boolean; spaced?: boolean; children: ReactNode;
 }) {
   return <section aria-labelledby={id} className="mb-8 last:mb-0">
-    {/* The press stands at the end of the title's own line; the note runs under both, full width. */}
+    {/* The press stands at the end of the title's own line, the title wrapping beside it; the note runs under both. */}
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-      <h2 id={id} tabIndex={-1} className={cn("m-0 min-w-0 outline-none", sub ? "text-sm font-semibold" : SETTING_HEADING)}>{title}</h2>
-      {action && <div className="ms-auto">{action}</div>}
+      <h2 id={id} tabIndex={-1} className={cn("m-0 min-w-0 flex-1 outline-none [word-break:auto-phrase]", sub ? "text-sm font-semibold" : SETTING_HEADING)}>{title}</h2>
+      {action && <div className="flex-none">{action}</div>}
       {note && <FieldHint className="mt-0 basis-full">{note}</FieldHint>}
     </div>
     {spaced ? <div className="mt-3 flex flex-col gap-4">{children}</div> : <SettingList className="mt-2">{children}</SettingList>}

@@ -77,7 +77,7 @@ function SnippetList({ list }: { list: Snippet[] }) {
     <div className="field-action-row mb-6 flex items-center gap-2">
       {list.length > 0 && <div className="relative min-w-0 flex-1">
         <Icon name="search" aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-soft" />
-        <Input aria-label={t('settings.snippets.search')} placeholder={t('settings.snippets.search')} className="truncate pl-8" value={query} onChange={event => useDraft.setState({ query: event.target.value })} />
+        <Input aria-label={t('settings.snippets.search')} placeholder={t('settings.snippets.searchPlaceholder')} className="pl-8" value={query} onChange={event => useDraft.setState({ query: event.target.value })} />
       </div>}
       <Button type="button" variant="outline" data-add-snippet className="ms-auto flex-none gap-1.5 narrow:min-h-control-lg" onClick={() => openPage(null)}>
         <Icon name="plus" className="size-3.5" />{t('settings.snippets.add')}</Button>
