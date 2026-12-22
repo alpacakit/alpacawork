@@ -6,7 +6,7 @@ import { pickVisibleCandidates } from "./visible-rows";
  * The motion rules for what script moves: the same steps and curves styles.css names, read from it, so a Web
  * Animation and a class are timed alike and reduced motion changes both in one place.
  */
-type Step = "fast" | "base" | "slow" | "unfold" | "tint" | "read" | "stamp" | "stamp-rest" | "fling" | "beat" | "arrival-flight" | "arrival-wait" | "arrival-start";
+type Step = "fast" | "base" | "slow" | "unfold" | "tint" | "flash" | "travel" | "read" | "stamp" | "stamp-rest" | "fling" | "beat" | "notice";
 type Curve = "out" | "in" | "in-out" | "pop" | "stamp" | "fling" | "move" | "unfold";
 
 /**
@@ -205,23 +205,21 @@ const shrinkRadii = (radii: FourRadii, by: number): FourRadii => [
 ];
 
 /** Single primitive for bottom-edge `clip-path: inset(...)` glides (0 per-frame layout, optional rounded corners). */
-export function clipBottom(
+function clipBottom(
   element: HTMLElement,
   fromInset: number,
   toInset: number,
   timing: KeyframeAnimationOptions,
-  options: { radius?: string; startTime?: CSSNumberish | null } = {},
+  options: { radius?: string } = {},
 ): Animation {
   const round = options.radius ? ` round ${options.radius}` : "";
-  const animation = element.animate(
+  return element.animate(
     [
       { clipPath: `inset(0px 0px ${fromInset}px 0px${round})` },
       { clipPath: `inset(0px 0px ${toInset}px 0px${round})` },
     ],
     timing,
   );
-  if (options.startTime !== undefined && options.startTime !== null) syncStartTimes([animation], options.startTime);
-  return animation;
 }
 
 const FLOW_VIEW_MARGIN = 200;
@@ -314,6 +312,9 @@ export function firstFlowInView(element: HTMLElement, view: { top: number; botto
   return null;
 }
 
+/** The flow's glides (`glideFlowAround`), each with where it draws what it carries against where that is laid out. */
+const flowGlides = new WeakMap<Animation, { from: number; to: number }>();
+
 /**
  * Single owner for gliding surrounding flow around a height-changing element (`element`) without per-frame layout.
  * `shift` is where the flow after `element` is drawn, against where it is laid out, at the start and at the end:
@@ -404,6 +405,7 @@ export function glideFlowAround(
   for (const sibling of siblings) {
     if (typeof sibling.animate !== "function") continue;
     const animation = flipTranslateY(sibling, fromY, siblingTiming, { to: toY, moved: moved?.get(sibling) });
+    flowGlides.set(animation, { from: fromY, to: toY });
     animations.push(animation);
     siblingGlides.push({ element: sibling, animation, fromY, toY });
   }
@@ -1074,7 +1076,7 @@ export function glideFramedBox(
 }
 
 /** What was read where a placeholder stood (or a wait too short to show one): it comes in over --motion-base where it lands, moving nothing. */
-export function fadeIn(element: Element | null) {
+function fadeIn(element: Element | null) {
   if (canAnimate(element)) element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: duration(reducedMotion() ? "fast" : "base"), easing: easing("out") });
 }
 /** A box whose wait ends: what it then holds fades in (its own ground stays). One drawn with what it waits for already held just stands. */
@@ -1148,6 +1150,50 @@ export function tint(element: Element | null, tone: keyof typeof TINT, ring = fa
     { duration: total, easing: "linear" });
   tints.set(element, animation);
   void animation.finished.then(() => tints.delete(element), () => {});
+}
+
+const flashes = new WeakMap<Element, Animation>();
+/**
+ * "This reached here": a frame in `colour` comes up round a positioned `element` and goes; only its opacity moves, so it
+ * lays nothing out. `held`, it is an agent's: lit fully and held, over --motion-tint; else it passes over
+ * --motion-flash. Lit again before it has gone, it starts again.
+ */
+export function flash(element: HTMLElement, colour: string, held: boolean): void {
+  if (!canAnimate(element)) return;
+  flashes.get(element)?.cancel();
+  const frame = element.appendChild(document.createElement("i"));
+  frame.dataset.signalRing = held ? "held" : "";
+  frame.setAttribute("aria-hidden", "true");
+  frame.style.color = colour;
+  const animation = frame.animate(held ? [{ opacity: 0 }, { opacity: 1, offset: 0.08 }, { opacity: 1, offset: 0.45 }, { opacity: 0 }]
+    : [{ opacity: 0 }, { opacity: 0.75, offset: 0.15 }, { opacity: 0 }], { duration: duration(held ? "tint" : "flash"), easing: easing("out") });
+  flashes.set(element, animation);
+  const out = () => frame.remove();
+  void animation.finished.then(out, out);
+}
+
+/**
+ * "Words are on their way": a dot of light in `colour` runs a line at `x`, head first, from the height `from` on the
+ * screen to the height `to`, over --motion-travel, ease-move; only transform and opacity move. `landed` follows its
+ * arrival. The function returned takes it away before.
+ */
+export function beam(x: number, from: number, to: number, colour: string, landed: () => void): () => void {
+  const rail = document.createElement("i"), light = rail.appendChild(document.createElement("i"));
+  if (!canAnimate(rail)) { landed(); return () => {}; }
+  rail.dataset.signalRail = "";
+  rail.setAttribute("aria-hidden", "true");
+  const height = Math.abs(to - from);
+  // The light is drawn running up: the line turned over, it runs down.
+  Object.assign(rail.style, { left: `${x}px`, top: `${Math.min(from, to)}px`, height: `${height}px`, color: colour, scale: to > from ? "1 -1" : "" });
+  document.body.append(rail);
+  const timing = { duration: duration("travel"), easing: easing("move") };
+  const line = rail.animate([{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 1, offset: 0.88 }, { opacity: 0 }], { ...timing, fill: "both" });
+  // Shares of a short line, so it too is mostly run between the two.
+  const setOff = Math.min(30, height / 5), slowFrom = Math.min(14, height / 10);
+  const way = light.animate([{ transform: `translateY(${height}px) scaleY(.3)` }, { transform: `translateY(${height - setOff}px)`, offset: 0.12 },
+    { transform: `translateY(${slowFrom}px)`, offset: 0.9 }, { transform: "scaleY(.25)" }], timing);
+  void way.finished.then(() => { rail.remove(); landed(); }, () => {});
+  return () => { line.cancel(); way.cancel(); rail.remove(); };
 }
 
 /**
@@ -1675,17 +1721,28 @@ const move = (moves: Moves, item: HTMLElement, { by: from, on }: Start, timing: 
   void animation.finished.then(() => { for (const [key, each] of moves) if (each === under) moves.delete(key); }, () => {});
 };
 /**
- * How much longer the surface a list stands in is moving (the reader coming in or turning to another task, a sheet
- * rising): a change in the list waits for it, so the one is seen after the other and never both at once.
+ * How a change in a list goes with the motion of what the list stands in. A surface still moving (the reader coming in or
+ * turning to another task, a sheet rising) is waited for (`wait`), so the one is seen after the other and never both at
+ * once. A flow glide starting with the change to carry the list (a section above unfolding as a row leaves the list for
+ * it) is the other half of that change, so the list goes with it (`carried`), on its clock and curve: what the two move
+ * against each other stands still. Such a glide is found only if it is already made: a section above the list starts its
+ * fold in a layout effect that runs before the list's.
  */
-const surfaceMoving = (root: HTMLElement) => {
-  let left = 0;
-  for (let at = root.parentElement; at; at = at.parentElement) for (const animation of at.getAnimations?.() ?? []) {
+const surroundingMotion = (root: HTMLElement) => {
+  let wait = 0;
+  let carried: { from: number; to: number; timing: KeyframeAnimationOptions } | null = null;
+  for (let at: HTMLElement | null = root; at; at = at.parentElement) for (const animation of at.getAnimations?.() ?? []) {
+    const flow = flowGlides.get(animation);
+    if (flow && animation.startTime === null) {
+      const { duration, easing } = animation.effect!.getTiming();
+      carried ??= { ...flow, timing: { duration: duration as number, easing } };
+      continue;
+    }
     const { endTime, localTime } = animation.effect?.getComputedTiming() ?? {};
-    if (animation.playState === "running" && Number.isFinite(Number(endTime)))
-      left = Math.max(left, Number(endTime) - Number(localTime ?? 0));
+    if (at !== root && animation.playState === "running" && Number.isFinite(Number(endTime)))
+      wait = Math.max(wait, Number(endTime) - Number(localTime ?? 0));
   }
-  return left;
+  return { wait, carried: wait ? null : carried };
 };
 /**
  * What a change set going inside the items it moves (a report folding as a newer one opens above it) ends at once: the
@@ -2003,15 +2060,21 @@ function fadeOut(root: HTMLElement, gone: Map<HTMLElement, Spot>, base: number, 
       height: `${spot.height}px`, margin: "0", pointerEvents: "none", transform: "none" });
     root.append(item);
   }
+  standAt(gone, base);
+  for (const item of gone.keys()) {
+    // Gone in the first half of the move, so its words and those coming into its place are seldom drawn over each other.
+    item.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: Number(timing.duration) / 2, fill: "forwards" })
+      .finished.then(() => item.remove(), () => item.remove());
+  }
+}
+/** Puts each picture on the screen where its spot is, whatever box around it `fixed` is measured from by now. */
+function standAt(gone: ReadonlyMap<HTMLElement, Spot>, base: number) {
   // Read all positions together before adjusting any of the pictures.
   const pictures = Array.from(gone, ([item, spot]) => ({ item, spot, at: item.getBoundingClientRect() }));
   for (const { item, spot, at } of pictures) {
     const dx = spot.left - at.left, dy = spot.top + base - at.top;
-    if (Math.abs(dx) >= 0.5) item.style.left = `${dx}px`;
-    if (Math.abs(dy) >= 0.5) item.style.top = `${dy}px`;
-    // Gone in the first half of the move, so its words and those coming into its place are seldom drawn over each other.
-    item.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: Number(timing.duration) / 2, fill: "forwards" })
-      .finished.then(() => item.remove(), () => item.remove());
+    if (Math.abs(dx) >= 0.5) item.style.left = `${Number.parseFloat(item.style.left) + dx}px`;
+    if (Math.abs(dy) >= 0.5) item.style.top = `${Number.parseFloat(item.style.top) + dy}px`;
   }
 }
 /** A picture of an item that stays in the list, to be drawn where it was: a copy, without the ids the item keeps. */
@@ -2074,7 +2137,8 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  * once, only what is in sight moves. An item moved a screen or more from where it was seen (pushed out of sight by many
  * arriving above it) is not seen crossing the screen: a picture of it fades where it stood, as one gone does, while what
  * arrives fades in, so the old rows go on being drawn as the new ones come in. While the surface the list stands in is
- * still moving, the change waits for it to end.
+ * still moving, the change waits for it to end; a flow glide carrying the list as the change is drawn is gone along with
+ * instead (`surroundingMotion`).
  * A list read in a column that keeps one of its items where it stands on the screen as the list changes (a reader read
  * below its top) names that item (`holds`) and how far the column has still to move to keep it there: the column moves
  * the list by as much as that item moves in it, so every item moves from where it was seen, around that one, and what
@@ -2609,12 +2673,13 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       was = seenFrom(now);
       ({ arriving, glides, grows, leaving } = plan());
     }
-    const wait = surfaceMoving(root);
+    const { wait, carried } = surroundingMotion(root);
     // Read the shared tokens before starting any moves: reading style between row writes flushes it for each row.
     const rise = distance("shift");
     // Moving, an item starts from rest and settles long, so no frame jumps; appearing and going, it fades on ease-out.
-    const timing: KeyframeAnimationOptions = { duration: duration("base"), delay: wait, easing: easing("move"), fill: "backwards" };
-    const fade: KeyframeAnimationOptions = { ...timing, easing: easing("out") };
+    const step: KeyframeAnimationOptions = { duration: duration("base"), delay: wait, fill: "backwards" };
+    const timing: KeyframeAnimationOptions = { ...step, easing: easing("move"), ...carried?.timing };
+    const fade: KeyframeAnimationOptions = { ...step, easing: easing("out") };
     for (const [item, by, on] of glides) move(moves, item, { by, on }, timing);
     const shift = arrivalStarts(items, arriving, new Map(glides.map(([item, by, on]) => [item, { by, on }])), rise);
     // A new part shows only where the item under it has gone by: the first item below it that was there before (what
@@ -2660,13 +2725,14 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       for (const [item, spot] of leaving) gone.set(pictureOf(item), spot);
       if (gone.size) {
         fadeOut(root, gone, screen, fade);
+        // A flow carrying the list carries the pictures too: they move back by as much, to go from where they stood.
+        if (carried) for (const picture of gone.keys()) picture.animate(
+          [{ transform: "none" }, { transform: `translateY(${carried.from - carried.to}px)` }], { ...carried.timing, fill: "forwards" });
         // Putting them back in the list is no change to plan for.
         watcher.current?.takeRecords();
-        // Drawn fixed on the screen where the list will be, it follows the list if the column moved it by another amount.
-        if (screen !== base) queueMicrotask(() => {
-          const moved = root.getBoundingClientRect().top - screen;
-          if (Math.abs(moved) >= 0.5) for (const item of gone.keys()) item.style.top = `${Number.parseFloat(item.style.top) + moved}px`;
-        });
+        // The boxes around the list start their own moves after it, in the same commit: they may move the list, and a
+        // box that moves is what `fixed` is measured from.
+        queueMicrotask(() => standAt(gone, root.getBoundingClientRect().top));
       }
     }
     // Arriving is two facts: it appears, which runs to its end whatever comes next, and it comes into its place, a move

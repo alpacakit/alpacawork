@@ -5,9 +5,8 @@ import { i18n,startI18n } from "@alpacawork/i18n";
 import { resolveAgentSetting } from "@alpacawork/contract/agent-settings";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
-import { CreatedTasks } from "../src/features/coordinator/CreatedTasks";
+import { messageTasks, withHandedOver } from "../src/domain/handed-over";
 import { LastWordsPill } from "../src/features/coordinator/LastWords";
-import type { CoordinatorTurn } from "../src/data/coordinator";
 import { ShownConversationProvider } from "../src/features/coordinator/shown";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { LeftColumn } from "../src/features/inbox/LeftColumn";
@@ -16,6 +15,7 @@ import { useDialogStore } from "../src/state/dialog-store";
 import { useViewStore } from "../src/state/view-store";
 import { TestWorkspace,at,dto,homeFixture,logEntry,narrowScreen,project,run,screenData,taskFixture,tree,userBall } from "./fixtures";
 import { problemResponse } from "./problem";
+import { SERVED, setConversationState } from "./conversation-fixture";
 
 /**
  * The home list is the server's (index-feed's homeRows): its sections, its rows in their order, each row's summary, the
@@ -30,6 +30,15 @@ const rowsIn = (container: HTMLElement, section: string) =>
 /** Whether a row says `word` for its state, including the icon’s accessible name. */
 const saysState = (row: Element, word: string) => !!row.textContent?.includes(word) || [...row.querySelectorAll("[aria-label]")].some(each => each.getAttribute("aria-label") === word);
 const heading = (container: HTMLElement, section: string) => container.querySelector(`[data-section="${section}"]`)?.textContent?.trim();
+/** The conversation with at most one message, sent at `at` and at work or ended. */
+const converse = (at?: string, status: "running" | "succeeded" = "running", ask = "Please") => setConversationState({ root: "/fixture", conversation: { ...SERVED, id: "chat", busy: false, nextLaunch: { agent: "claude", values: {} },
+  turns: at ? [{ id: "m1", at, ask, attachments: [], status, waiting: false, seen: true, answer: null, answeredAt: null, error: null,
+    result: null }] : [] } });
+/** jsdom draws nothing, so nothing is in sight: a sent message's dot waits and gives up. */
+const nothingInSight = () => {
+  document.elementFromPoint = () => null;
+  onTestFinished(() => { delete (document as Partial<Document>).elementFromPoint; setConversationState({ conversation: null }); });
+};
 
 test("each row is in the section the server lists it in, in its order, with the server's counts; a Task it does not list has no row", () => {
   // T1 works but waits on the user (its automatic requests stopped at their limit); T2 waits for a review that is not
@@ -64,16 +73,20 @@ test("a row's summary is the server's: its children finished of all", () => {
 test("the folded heading announces only a new screen coordinator task and follows it into work", () => {
   vi.useFakeTimers();
   const style = document.documentElement.style;
-  style.setProperty("--motion-arrival-wait", "5000ms");
-  style.setProperty("--motion-arrival-start", "3000ms");
+  style.setProperty("--motion-notice", "5000ms");
   style.setProperty("--motion-base", "200ms");
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return new DOMRect(0, this.matches("[data-coordinator-pill] *") ? 500 : 100, 300, 20);
+  });
   onTestFinished(() => {
     vi.useRealTimers();
-    for (const key of ["arrival-wait", "arrival-start", "base"]) style.removeProperty(`--motion-${key}`);
+    for (const key of ["notice", "base"]) style.removeProperty(`--motion-${key}`);
   });
   const at = new Date().toISOString();
-  const chat = logEntry({ at, actor: { kind: "main", provider: "screen", conversationId: "chat", message: "request" } });
-  const tasks = [dto({ id: "T1", title: "Existing", log: [chat] })];
+  const chat = logEntry({ at, actor: { kind: "main", provider: "screen", conversationId: "chat", message: "m1" } });
+  nothingInSight();
+  converse();
+  const tasks = [dto({ id: "T1", title: "Existing" })];
   const list = (running = false) => {
     const data = screenData(tree({ tasks: [...tasks], home: homeFixture(tasks.map(task => ({ taskId: task.id, section: "doing" }))),
       ...(running && { runs: [run("R1", { taskId: "T3", state: "running", endedAt: null })], runningRuns: { T3: 1 } }) }));
@@ -88,6 +101,7 @@ test("the folded heading announces only a new screen coordinator task and follow
   rerender(list());
   expect(heading(container, "doing")).not.toContain("Manual");
   const title = "Fix overlapping tax and invoice details";
+  act(() => converse(at));
   tasks.push(dto({ id: "T3", title, log: [chat] }));
   rerender(list());
   const pill = () => container.querySelector("[data-coordinator-pill]")!;
@@ -96,19 +110,75 @@ test("the folded heading announces only a new screen coordinator task and follow
   expect(subject.classList.contains("truncate")).toBe(true);
   expect(pill().textContent).toContain(i18n.t("tree:home.created", { title }));
   expect(pill().textContent).toContain("T3");
-  expect(heading(container, "doing")).toContain(i18n.t("tree:status.queued"));
-  act(() => vi.advanceTimersByTime(5100));
-  rerender(list(true));
-  act(() => vi.advanceTimersByTime(2500));
+  expect(heading(container, "doing")).toContain(i18n.t("tree:status.requesting"));
+  // The conversation's notice passes; the heading keeps the title until the work has started.
+  act(() => vi.advanceTimersByTime(5300));
+  expect(pill().textContent).not.toContain(title);
   expect(heading(container, "doing")).toContain(title);
-  expect(pill().textContent).toContain(i18n.t("tree:home.started"));
-  act(() => vi.advanceTimersByTime(700));
+  rerender(list(true));
+  expect(heading(container, "doing")).toContain(title);
+  expect(pill().textContent).toContain(i18n.t("tree:home.started", { title }));
+  act(() => vi.advanceTimersByTime(5300));
   expect(heading(container, "doing")).not.toContain(title);
-  expect(pill().textContent).not.toContain(i18n.t("tree:home.started"));
+  expect(pill().textContent).not.toContain(title);
 });
 
-test("a new chat task reports the same queue or warning in the heading and its row", () => {
-  const chat = logEntry({ at: new Date().toISOString(), actor: { kind: "main", provider: "screen", conversationId: "chat", message: "request" } });
+test("a start is told once the task stands in progress, not while its row is still where it is leaving from", () => {
+  nothingInSight();
+  converse();
+  const list = (section: "todo" | "doing", running = false) => <TestWorkspace data={screenData(tree({ tasks: [dto({ id: "T1", title: "Margins" })],
+    home: homeFixture([{ taskId: "T1", section }]), ...(running && { runs: [run("R1", { taskId: "T1", state: "running", endedAt: null })], runningRuns: { T1: 1 } }) }))}>
+    <HomeTaskList mode="inbox" widthTier="wide" />
+    <ShownConversationProvider><LastWordsPill style={{}} /></ShownConversationProvider>
+  </TestWorkspace>;
+  const { container, rerender } = render(list("todo"));
+  const pill = () => container.querySelector("[data-coordinator-pill]")?.textContent;
+  act(() => converse(new Date().toISOString(), "running", "Start T1"));
+  rerender(list("todo", true));
+  expect(pill()).not.toContain(i18n.t("tree:home.started", { title: "Margins" }));
+  rerender(list("doing", true));
+  expect(pill()).toContain(i18n.t("tree:home.started", { title: "Margins" }));
+});
+
+test("a task whose agent was at work is lit once as it comes to wait; one already waiting, or back without starting, is not", () => {
+  vi.useFakeTimers();
+  onTestFinished(() => { vi.useRealTimers(); });
+  nothingInSight();
+  // Each task's row has a height of its own, in either section, so its words arrive with no way to run.
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    return new DOMRect(0, 100 * Number(this.getAttribute("data-row")?.slice(1) ?? 0), 300, 20);
+  });
+  const animate = Element.prototype.animate;
+  onTestFinished(() => { Element.prototype.animate = animate; });
+  Element.prototype.animate = vi.fn(() => ({ cancel() {}, finished: new Promise(() => {}) })) as unknown as Element["animate"];
+  const tasks = [dto({ id: "T1" }), dto({ id: "T2" }), dto({ id: "T3" })];
+  const list = (sections: ("doing" | "review")[], running: boolean) => <TestWorkspace data={screenData(tree({ tasks: [...tasks],
+    home: homeFixture(tasks.map((task, i) => ({ taskId: task.id, section: sections[i]! }))),
+    ...(running && { runs: [run("R2", { taskId: "T2", state: "running", endedAt: null })], runningRuns: { T2: 1 } }) }))}>
+    <HomeTaskList mode="inbox" widthTier="wide" />
+  </TestWorkspace>;
+  const { container, rerender } = render(list(["review", "doing", "doing"], true));
+  document.elementFromPoint = (_, y) => container.querySelector(`[data-inbox-view] [data-row="T${Math.floor(y / 100)}"]`);
+  /** The rows lit since the last look. */
+  const lit = () => [...container.querySelectorAll("[data-signal-ring]")].map(ring => {
+    const row = ring.parentElement?.dataset.row;
+    ring.remove();
+    return row;
+  });
+  const arrive = () => act(() => { vi.advanceTimersByTime(100); });
+  rerender(list(["review", "review", "review"], false));
+  arrive();
+  expect(lit()).toEqual(["T2"]);
+  rerender(list(["review", "review", "review"], false));
+  arrive();
+  expect(lit()).toEqual([]);
+});
+
+test("a new chat task is asked for while its message is at work, then says the same queue or warning in the heading and its row", () => {
+  const sent = new Date().toISOString();
+  const chat = logEntry({ at: sent, actor: { kind: "main", provider: "screen", conversationId: "chat", message: "m1" } });
+  nothingInSight();
+  converse();
   const list = (status?: "queued" | "unclear" | null) => {
     const tasks = [dto({ id: "T1", state: "doing" })];
     if (status !== undefined) tasks.push(dto({ id: "T2", state: "doing", log: [chat] }));
@@ -117,9 +187,14 @@ test("a new chat task reports the same queue or warning in the heading and its r
     return <TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>;
   };
   const { container, rerender } = render(list());
+  const said = () => container.querySelector('[data-row="T2"] [data-row-status]')?.textContent;
+  act(() => converse(sent));
+  rerender(list("queued"));
+  expect(said()).toBe(i18n.t("tree:status.requesting"));
+  act(() => converse(sent, "succeeded"));
   for (const status of ["queued", null, "unclear"] as const) {
     rerender(list(status));
-    const word = container.querySelector('[data-row="T2"] [data-row-status]')?.textContent;
+    const word = said();
     expect(word).toBe(i18n.t(status === "unclear" ? "tree:status.unclear" : "tree:status.queued"));
     const toggle = container.querySelector("[data-inbox-doing-toggle]")!;
     expect(heading(container, "doing")).not.toContain(word);
@@ -129,61 +204,22 @@ test("a new chat task reports the same queue or warning in the heading and its r
   }
 });
 
-test.each([false, true])("the conversation delivers once when the row becomes readable (reduced motion: %s)", async reduced => {
-  const media = window.matchMedia;
-  vi.spyOn(window, "matchMedia").mockImplementation(query => query.includes("prefers-reduced-motion")
-    ? { ...media(query), matches: reduced } : media(query));
-  const chat = logEntry({ at: new Date().toISOString(), actor: { kind: "main", provider: "screen", conversationId: "chat", message: "request" } });
-  const list = (phase?: "waiting" | "running") => {
-    const tasks = [dto({ id: "T1" })];
-    // Another row of the same message stands first in the conversation: the light starts from the new Task's own.
-    if (phase) tasks.unshift(dto({ id: "T2", title: "New work", log: [chat] }),
-      dto({ id: "T3", log: [logEntry({ at: new Date(Date.parse(chat.at) - 1000).toISOString(), actor: chat.actor })] }));
-    const data = screenData(tree({ tasks, home: homeFixture(tasks.map(task => ({ taskId: task.id, section: "doing" }))),
-      ...(phase === "running" && { runs: [run("R1", { taskId: "T2", state: "running", endedAt: null })], runningRuns: { T2: 1 } }) }));
-    if (phase === "running") data.tasks.find(task => task.id === "T2")!.rowFacts.status = { kind: "running", since: Date.now() };
-    return <TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" />
-      <div data-coordinator-panel><CreatedTasks turn={{ id: "request" } as CoordinatorTurn} joined={[]} /></div>
-    </TestWorkspace>;
-  };
-  let sheetTop = 80;
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    if (this.matches('[data-created-task="T2"]')) return new DOMRect(20, 500, 250, 20);
-    if (this.matches("[data-created-task]")) return new DOMRect(20, 300, 250, 20);
-    if (this.matches("[data-coordinator-panel]")) return new DOMRect(10, sheetTop, 300, 550);
-    if (this.matches('[data-motion-key="T2"]')) return new DOMRect(10, 100, 300, 50);
-    return new DOMRect(0, 0, 320, 600);
-  });
-  const { container, rerender } = render(list());
-  const rail = () => document.querySelector<HTMLElement>("[data-arrival-rail]");
-  const voice = () => container.querySelector("[data-coordinator-panel]")!.textContent;
-  rerender(list("waiting"));
-  expect(voice()).toContain("New work");
-  expect(heading(container, "doing")).not.toContain("New work");
-  rerender(list("running"));
-  expect(voice()).toContain(i18n.t("ui:state.doing"));
-  expect(rail()).toBeNull();
-  expect(container.querySelector("[data-arrival-glow]")).toBeNull();
-  sheetTop = 110;
-  fireEvent.resize(window);
-  const label = container.querySelector('[data-row="T2"] [data-row-label]')!;
-  expect(getComputedStyle(label).visibility).toBe("visible");
-  expect(label.textContent).toContain("New work");
-  expect(container.querySelector("[data-arrival-glow]")).toBeNull();
-  expect(rail()).toBeNull();
-  sheetTop = 140;
-  fireEvent.resize(window);
-  if (reduced) {
-    expect(rail()).toBeNull();
-  } else {
-    expect(getComputedStyle(label).visibility).toBe("visible");
-    expect(rail()?.style.top).toBe("125px");
-    expect(rail()?.style.height).toBe("385px");
-    await act(async () => {});
-  }
-  expect(container.querySelector('[data-row="T2"] [data-arrival-glow]')).toBeTruthy();
-  fireEvent.resize(window);
-  expect(rail()).toBeNull();
+test("what a message hands over stands first in progress until the coordinator ends, and leaves again if it has moved on", () => {
+  const later = new Date(Date.parse(at) + 1).toISOString();
+  const chat = logEntry({ at: later, actor: { kind: "main", provider: "screen", conversationId: "chat", message: "m1" } });
+  const asked = (id: string, since: string) => dto({ id, state: "waiting", log: [logEntry({ at: since, fromState: "doing", toState: "waiting" })] });
+  const tasks = [dto({ id: "T1", state: "doing" }), asked("T2", at), asked("T3", later), asked("T4", at), dto({ id: "T5" }), dto({ id: "T6", log: [chat] })];
+  const sections = ["doing", "review", "review", "review", "todo", "todo"] as const;
+  const data = screenData(tree({ tasks, home: homeFixture(tasks.map((task, i) => ({ taskId: task.id, section: sections[i]! }))) }));
+  const home = { rows: data.info.home, counts: data.info.counts.home.root! };
+  const byId = new Map(data.tasks.map(task => [task.id, task]));
+  // The message answers T2 and T3, and T3 has asked something new since; T6 was created for it.
+  const message = { id: "m1", at, ...messageTasks({ ask: "", answers: [{ task: "T2" }, { task: "T3" }] }) };
+  const handed = withHandedOver(home, byId, [message]);
+  expect(handed.rows.map(row => [row.taskId, row.section])).toEqual(
+    [["T2", "doing"], ["T6", "doing"], ["T1", "doing"], ["T3", "review"], ["T4", "review"], ["T5", "todo"]]);
+  expect(handed.counts).toMatchObject({ doing: 3, review: 2, todo: 1 });
+  expect(withHandedOver(home, byId, [])).toBe(home);
 });
 
 test("the In progress heading counts agents by logo both when open and when folded", () => {

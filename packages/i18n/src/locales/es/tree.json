@@ -67,7 +67,7 @@
     "rest_one": "{{count}} más",
     "rest_other": "{{count}} más",
     "running": "En curso",
-    "started": "El agente empezó a trabajar",
+    "started": "Empezó el trabajo en «{{title}}»",
     "todo": "Sin iniciar",
     "turn": "Por revisar",
     "turnNone": "No hay tareas por revisar",
@@ -147,7 +147,8 @@
         "short": "?"
       }
     },
-    "running": "En ejecución",
+    "requesting": "Solicitando",
+    "running": "En curso",
     "runningRuns_one": "{{count}} agente en ejecución (incluidas las tareas inferiores)",
     "runningRuns_many": "{{count}} agentes en ejecución (incluidas las tareas inferiores)",
     "runningRuns_other": "{{count}} agentes en ejecución (incluidas las tareas inferiores)",

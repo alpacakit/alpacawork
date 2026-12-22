@@ -1,4 +1,4 @@
-import type { HistoryEntry } from "@alpacawork/contract";
+import type { HistoryEntry, HistoryValue } from "@alpacawork/contract";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { beforeAll, describe, expect, test } from "vitest";
 import { ApiError } from "../src/data/client";
@@ -209,34 +209,8 @@ describe("change history formatting, Git labels, code diffs, and restore effects
       .toBe("1. codex · review · high · tier=a\nほかの AI は使わない");
   });
 
-  test("formats limits JSON, version numbers, Git refs, and Git tab titles", () => {
+  test("formats version numbers, Git refs, and Git tab titles", () => {
     const t = i18n.getFixedT("en", "changes");
-    expect(
-      resolveDiffValue(
-        {
-          label: "limits",
-          before: null,
-          after: JSON.stringify({
-            perDay: 2,
-            aiCallsPerDay: 5,
-            tasksPerRun: 0,
-            timeoutMinutes: 90,
-            waitForPrevious: true,
-            cooldownMinutes: 15,
-            until: "2026-12-31",
-            timezone: "Asia/Tokyo",
-          }),
-        },
-        "after",
-        t,
-        "en",
-      ),
-    ).toBe(
-      "Runs: Up to 2 a day, AI calls: Up to 5 a day, Task creation: None (0), Time limit per run: 1 h 30 min, Previous task: Wait until it finishes, Minimum interval: 15 minutes apart, Active until: Until 2026-12-31, Time zone: Asia/Tokyo",
-    );
-    expect(resolveDiffValue({ label: "limits", before: null, after: "null" }, "after", t, "en")).toBeNull();
-    expect(resolveDiffValue({ label: "limits", before: null, after: "{}" }, "after", t, "en")).toBeNull();
-
     expect(formatVersionNumber("2", t)).toBe("Version 2");
     expect(resolveDiffValue({ label: "savedVersion", before: "2", after: "1" }, "before", t, "en")).toBe("Version 2");
     expect(resolveDiffValue({ label: "liveVersion", before: "1", after: null }, "before", t, "en")).toBe("Version 1");
@@ -276,15 +250,42 @@ describe("change history formatting, Git labels, code diffs, and restore effects
 
   });
 
+  test("words the settings an automation's code declares as the Automations screen does, one per line", () => {
+    const t = i18n.getFixedT("en", "changes");
+    const word = (label: HistoryValue["label"], value: unknown) =>
+      resolveDiffValue({ label, before: null, after: JSON.stringify(value) }, "after", t, "en");
+    expect(word("trigger", {
+      when: { event: "task.message", where: { by: "human", type: "answer", contains: "ship it" }, textKey: "trigger.message", filter: null },
+      timezone: "UTC",
+    })).toBe("When answer arrives from You or Coordinator\nContaining “ship it”");
+    expect(word("trigger", { when: { event: "signal", where: null, textKey: "trigger.signal", filter: null }, timezone: "UTC" }))
+      .toBe("When triggered externally");
+    expect(word("limits", {
+      perDay: 2, aiCallsPerDay: 5, tasksPerRun: 0, timeoutMinutes: 90, waitForPrevious: true, cooldownMinutes: 15,
+      until: "2026-12-31", timezone: "Asia/Tokyo",
+    })).toBe([
+      "Runs: Up to 2 a day", "AI calls: Up to 5 a day", "Task creation: None (0)", "Time limit per run: 1 h 30 min",
+      "Previous task: Wait until it finishes", "Minimum interval: 15 minutes apart", "Active until: Until 2026-12-31",
+      "Time zone: Asia/Tokyo",
+    ].join("\n"));
+    expect(word("ai", [{ agent: "claude", model: "haiku", effort: "low" }, { agent: "codex", model: "review", effort: null }]))
+      .toBe("claude · haiku · low\ncodex · review");
+  });
+
   test("builds multi-file unified patches while preserving newlines and classifies restore effects", () => {
-    const before = "// main.ts\nconst hour = 10;\nexport const ok = true;\n// helper.ts\nexport const x = 1;";
-    const after = "// main.ts\nconst hour = 9;\nexport const ok = true;\n// helper.ts\nexport const x = 1;";
-    const diff = buildCodeDiff(before, after);
+    // A comment that reads like a file name stays a line of its file.
+    const files = (hour: number) => JSON.stringify([
+      { path: "main.ts", source: `// notes.ts\nconst hour = ${hour};\nexport const ok = true;\n` },
+      { path: "helper.ts", source: "export const x = 1;" },
+    ]);
+    const diff = buildCodeDiff(files(10), files(9));
     expect(diff.added).toBe(1);
     expect(diff.removed).toBe(1);
     expect(diff.patch).toContain("diff --git a/main.ts b/main.ts");
     expect(diff.patch).toContain("-const hour = 10;");
     expect(diff.patch).toContain("+const hour = 9;");
+    expect(diff.patch).toContain(" // notes.ts");
+    expect(diff.patch).not.toContain("b/notes.ts");
     expect(diff.patch).not.toContain("helper.ts");
 
     expect(

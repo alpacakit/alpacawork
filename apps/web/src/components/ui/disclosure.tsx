@@ -64,8 +64,9 @@ export function DisclosureBody({ open, least, swap, release, scrollBack, classNa
     const sizes = typeof ResizeObserver !== "undefined" ? new ResizeObserver(record) : null;
     sizes?.observe(box);
     // Compositor folds lay out `box` at its final height on open start, so ResizeObserver does not fire again when the
-    // fold finishes; record the settled height once the fold completes so a subsequent `swap` starts from it.
-    const stopSettled = onFoldSettled(box, settled => { if (settled === box) record(); });
+    // fold finishes; record the settled height once the fold completes, its own or one it holds, so a subsequent `swap`
+    // starts from it.
+    const stopSettled = onFoldSettled(box, record);
     return () => { sizes?.disconnect(); stopSettled(); drawn.current = null; };
   }, [swaps, open]);
   useLayoutEffect(() => {

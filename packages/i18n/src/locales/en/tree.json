@@ -64,7 +64,7 @@
     "rest_one": "{{count}} more",
     "rest_other": "{{count}} more",
     "running": "In progress",
-    "started": "The agent started work",
+    "started": "Work on “{{title}}” started",
     "todo": "Not started",
     "turn": "Awaiting review",
     "turnNone": "No tasks awaiting review",
@@ -138,7 +138,8 @@
         "short": "?"
       }
     },
-    "running": "Running",
+    "requesting": "Requesting",
+    "running": "In progress",
     "runningRuns_one": "{{count}} agent running (including tasks below)",
     "runningRuns_other": "{{count}} agents running (including tasks below)",
     "tip": {
