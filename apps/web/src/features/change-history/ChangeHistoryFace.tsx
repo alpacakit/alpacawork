@@ -293,7 +293,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
           {/* One line on a computer, and the search and "Clear" share a box: "Clear" comes and goes by narrowing the
               search alone, so the selects and the list stay where they are. */}
           <div className="flex items-center gap-2 narrow:flex-wrap">
-            <div className="flex min-w-32 flex-1 gap-2 narrow:basis-full">
+            <div className="flex min-w-52 flex-1 gap-2 narrow:basis-full">
               <label className={cn(toolbarField, "flex min-w-0 flex-1 items-center gap-2 px-2 text-muted narrow:h-10")}>
                 <Icon name="search" className="size-4 flex-none" />
                 <input
