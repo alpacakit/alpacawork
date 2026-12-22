@@ -39,7 +39,7 @@ function InboxListRow({ row }: { row: number }) {
         <Bar className="ms-auto h-3 w-10 flex-none" />
       </div>
       <div className="mt-(--inbox-sp-0) flex h-4 items-center gap-(--inbox-sp-3) text-xs">
-        <div className="w-(--inbox-col-status) flex-none"><Bar className="h-3 w-12" /></div>
+        <Bar className="h-3 w-6 flex-none" />
         <div className="w-(--inbox-col-id) flex-none"><Bar className="h-3 w-8" /></div>
         <Bar className="h-3 w-16 flex-none" />
       </div>
@@ -62,12 +62,10 @@ function InboxListFace() {
                 <Bar className="h-3.5 w-14" />
                 <Bar className="h-3 w-4" />
               </div>
-              <div className="flex items-center gap-(--inbox-sp-3)">
+              <div className="flex items-center gap-(--inbox-sp-2)">
                 <Bar className="h-3 w-8" />
-                <div className="flex items-center gap-(--inbox-sp-2)">
-                  <Bar className="h-3 w-12" />
-                  <Bar className="h-3 w-(--inbox-col-bars)" />
-                </div>
+                <Bar className="h-3 w-(--inbox-col-rate)" />
+                <Bar className="h-3 w-(--inbox-col-bars)" />
               </div>
             </div>
           </div>

@@ -45,6 +45,7 @@
     "conversationChanged": "La conversación cambió",
     "coordinatorAiChanged": "No se envió: la IA coordinadora cambió. Revisa las skills y vuelve a enviar.",
     "copyAnswer": "Copiar respuesta",
+    "created": "Creada",
     "deliveryRefused": "El agente no pudo recibir el mensaje. Sigue en cola.",
     "done": "Completar tarea",
     "draft": "Borrador",

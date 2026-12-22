@@ -314,19 +314,19 @@ html[data-page-inbox-chat-held] [data-inbox] {
    - Outer box rail (0px): project trigger, In progress card, active Seg pill, row pill, coordinator pill, composer box
    - Single inner text rail (--inbox-row-pad = 12px): project title, In progress label, Seg label, day/section headings,
      every task title & line-2 status word, and coordinator trigger
-   - Micro-grid column tracks: aligned status word, task ID, and right-hand live telemetry (agents, rate, waveform bars) */
+   - Line 2 sits one gap (--inbox-sp-3) apart, its agents and their speed one step closer (--inbox-sp-2); the task ID
+     and the right-hand speed (rate, waveform bars) keep a slot */
 [data-inbox-task-list] [data-inbox-list-scroll] { overflow-anchor: none; }
 :is([data-inbox-task-list], [data-inbox-list-skeleton]) {
   --inbox-list-scroll-room: var(--inbox-list-frame-pad);
   --inbox-row-pad: var(--inbox-sp-3);
   --inbox-row-py: var(--inbox-sp-2);
   --inbox-shelf-line: color-mix(in oklab, var(--inbox-line) 75%, transparent);
-  /* In em of the words they hold: the common status words (レビュー, Question) and a five-character number (T1601). */
-  --inbox-col-status: 4.5em;
+  /* Slots as wide as the words they hold: a five-character ID (T1601), and a rate of three digits or 1.2k, alone or with
+     its short unit. On a wide list the folded and the open heading share the rate's slot, so the agents before it stay put. */
   --inbox-col-id: 3em;
-  --inbox-col-agents: 2.75rem;
-  --inbox-col-rate: 3.75rem;
-  --inbox-col-rate-compact: 2.75rem;
+  --inbox-col-rate: 1.625rem;
+  --inbox-col-rate-compact: 2rem;
   --inbox-col-bars: 48px;
   margin-inline-end: calc(-1 * var(--inbox-list-frame-pad));
 }
@@ -386,7 +386,10 @@ html[data-page-inbox-chat-held] [data-inbox] {
 
 /* In progress: hairline-framed live telemetry drawer with constant opaque fill so `data-fold-surface` glides cleanly without flashing. */
 [data-inbox-doing-card] {
+  --inbox-doing-head-h: calc(var(--inbox-subbar-h) - 2 * var(--inbox-hair));
+  --inbox-doing-inner-r: calc(var(--inbox-r-md) - var(--inbox-hair));
   position: relative;
+  isolation: isolate;
   border: var(--inbox-hair) solid var(--inbox-line);
   border-radius: var(--inbox-r-md);
   background: color-mix(in oklab, var(--inbox-fill) 65%, var(--inbox-here));
@@ -450,26 +453,46 @@ html[data-page-inbox-chat-held] [data-inbox] {
 @keyframes arrival-out { to { opacity: 0; } }
 
 [data-inbox-doing-head] {
-  min-height: calc(var(--inbox-subbar-h) - 2 * var(--inbox-hair));
-  border-radius: calc(var(--inbox-r-md) - var(--inbox-hair));
+  min-height: var(--inbox-doing-head-h);
+  border-radius: var(--inbox-doing-inner-r);
+}
+/* The head's ground and the rule under it are drawn on the card's lining, not on the head and the body: the lining
+   has the frame's inside shape and moves with the frame's edge, so both follow its corners throughout a fold. */
+[data-inbox-doing-card] > [data-surface-lining] {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: 0 0 var(--inbox-doing-inner-r) var(--inbox-doing-inner-r);
+  pointer-events: none;
+}
+[data-inbox-doing-card] > [data-surface-lining] > div {
+  position: relative;
+  height: var(--inbox-doing-head-h);
+  border-radius: var(--inbox-doing-inner-r) var(--inbox-doing-inner-r) 0 0;
   transition: background-color var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-inbox-doing-card][data-open] [data-inbox-doing-head] {
-  border-radius: calc(var(--inbox-r-md) - var(--inbox-hair)) calc(var(--inbox-r-md) - var(--inbox-hair)) 0 0;
+/* The rule is its own box under the ground: as a border of it, the ground's rounded corners would be smoothed differently. */
+[data-inbox-doing-card] > [data-surface-lining] > div::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: var(--inbox-hair);
+  background: var(--inbox-line);
 }
 /* Paint hover and press on the full header row while the interactive speed help stays outside the toggle button. */
 @media (hover: hover) {
-  [data-inbox-task-list] [data-inbox-doing-head]:has([data-inbox-doing-toggle]:hover) {
-    background: var(--inbox-hover);
+  [data-inbox-task-list] [data-inbox-doing-card]:has([data-inbox-doing-toggle]:hover) > [data-surface-lining] > div {
+    background-color: var(--inbox-hover);
   }
 }
-[data-inbox-task-list] [data-inbox-doing-head]:has([data-inbox-doing-toggle]:active) {
-  background: var(--inbox-press);
+[data-inbox-task-list] [data-inbox-doing-card]:has([data-inbox-doing-toggle]:active) > [data-surface-lining] > div {
+  background-color: var(--inbox-press);
 }
 [data-inbox-doing-card] [data-inbox-doing-toggle] {
   /* The tray keeps its old height while folding. The glow belongs to the toggle alone. */
   position: relative;
-  min-height: calc(var(--inbox-subbar-h) - 2 * var(--inbox-hair));
+  min-height: var(--inbox-doing-head-h);
   padding-inline: calc(var(--inbox-row-pad) - var(--inbox-hair));
   border-radius: inherit;
   color: var(--inbox-ink-2);
@@ -489,17 +512,12 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-doing-speed]:empty {
   display: none;
 }
-/* Concentric tray inset: hair (1px) border + (sp-1 - hair) (3px) body padding + sp-2 (8px) row padding = sp-3 (12px) exact single-rail alignment. */
+/* Concentric tray inset: hair (1px) border + (sp-1 - hair) (3px) body padding + sp-2 (8px) row padding = sp-3 (12px) exact single-rail alignment.
+   The top also leaves room for the rule the card's lining draws there. */
 [data-inbox-doing-body] {
   --inbox-row-pad: var(--inbox-sp-2);
-  border-top: var(--inbox-hair) solid var(--inbox-line);
   padding: calc(var(--inbox-sp-1) - var(--inbox-hair));
-}
-[data-inbox-task-list]:not([data-width-tier="wide"]) [data-inbox-doing-body] {
-  --inbox-col-agents: 2rem;
-}
-[data-inbox-doing-meta] [data-row-running-runs] {
-  min-inline-size: var(--inbox-col-agents);
+  padding-block-start: var(--inbox-sp-1);
 }
 [data-inbox] [data-inbox-doing-body] li[data-row] {
   border-radius: var(--inbox-r-sm);
@@ -644,10 +662,7 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
 [data-inbox-row-meta] button::before {
   inset-block: calc(-1 * var(--inbox-hair)) calc(-1 * var(--inbox-row-py));
 }
-/* Line-2 metadata micro-grid: review status words and task IDs share quiet minimum tracks so columns align vertically. */
-[data-inbox-section="review"] [data-inbox-status-word] {
-  min-inline-size: var(--inbox-col-status);
-}
+/* Task IDs keep a minimum width, so the project names after them line up. */
 [data-inbox] [data-inbox-task-list] [data-inbox-row-id] {
   min-inline-size: var(--inbox-col-id);
   color: inherit;
@@ -712,9 +727,8 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
   --seg-height: var(--inbox-subbar-h);
   padding-inline: var(--inbox-row-pad);
 }
-[data-inbox="sheet"] [data-inbox-doing-head],
-[data-inbox="sheet"] [data-inbox-doing-card] [data-inbox-doing-toggle] {
-  min-height: calc(var(--inbox-bar-h) - 2 * var(--inbox-hair));
+[data-inbox="sheet"] [data-inbox-doing-card] {
+  --inbox-doing-head-h: calc(var(--inbox-bar-h) - 2 * var(--inbox-hair));
 }
 /* A finger reaches a section's name from the gap above it, so the name can stay on its rule. */
 [data-inbox="sheet"] [data-inbox-other-sections] [data-section-variant="quiet"] [data-disclosure-button]::after {

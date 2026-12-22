@@ -17,7 +17,7 @@ const HISTORY_KEY = "alpacaworkNavigation";
 /** `rows`: on a Task's reports, the History rows the person opened or closed there, so the pixel lands on the same layout. */
 export type ReaderPosition = { task: string; pane: ReaderPane; path: string | null; scroll: number; referenceId?: string; occurrence?: number;
   rows?: Record<string, boolean>;
-  /** The saved pixel was at the end of the scroll range held for the report being read. */
+  /** The saved pixel stood in room lent under the end for the report being read: put back, it stands at the end. */
   heldRange?: true;
   /** The inner scroll of the report containing the followed reference. */
   referenceScroll?: number };

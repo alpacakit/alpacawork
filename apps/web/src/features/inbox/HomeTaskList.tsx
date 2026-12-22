@@ -221,7 +221,7 @@ function DoingSection({
         <div
           data-section="doing"
           data-inbox-doing-head
-          className={cn("flex items-center", open && "gap-(--inbox-sp-1)")}
+          className="flex items-center"
         >
           <DisclosureButton
             data-inbox-doing-toggle
@@ -238,7 +238,7 @@ function DoingSection({
               <ArrivalGlow arrival={arrival} />
             </>}
             {workingTops.length > 0 && (
-              <span className="ms-auto flex min-w-0 flex-none items-baseline gap-(--inbox-sp-3)">
+              <span className="ms-auto flex min-w-0 flex-none items-baseline gap-(--inbox-sp-2)">
                 <HeadingAgents tops={workingTops} />
                 {!open && <HeadingTokenSpeed tops={workingTops} compact={compactSpeed} folded />}
               </span>
@@ -256,6 +256,7 @@ function DoingSection({
             <AnimatedRows rows={rows} arrival={open ? arrival : null} section="doing" dated={false} compactSpeed={compactSpeed} />
           </div>
         </DisclosureBody>
+        <div data-surface-lining aria-hidden="true"><div /></div>
       </div>
     </section>
   );
@@ -426,7 +427,8 @@ function DayLine({ day, count }: { day: Day<Listed>; count?: number }) {
  * - Zero leading status icon and zero section indentation: title and line-2 metadata align flush with headings.
  * - An unread row's title is bold in the full ink until it is read, so nothing is added to the row; pending arc sits beside the time.
  * - Line 1: readable full-width task title + right-aligned time.
- * - Line 2: aligned micro-grid tracks for status word, quiet ID, project swatch + name, and right-aligned live telemetry.
+ * - Line 2: what the task is at the start (status word, ID, project, expected report time), one even gap apart, and
+ *   which agents run and how fast at the end. Items take the width of their own words; only the ID and the speed keep a slot.
  */
 const InboxTaskRow = memo(function InboxTaskRow({
   task: rawTask,
@@ -517,6 +519,7 @@ const InboxTaskRow = memo(function InboxTaskRow({
             {parentInView && `${task.parent} › `}<TaskId data-row-own-id id={task.id} />
           </span>
           <RowProjectTile project={task.projectId} />
+          {section === "doing" && <ReportTime task={task} />}
           {section === "awaited" && <AwaitedNote task={task} />}
           {progress && (
             <span data-row-progress className="flex-none tabular-nums">
@@ -527,15 +530,8 @@ const InboxTaskRow = memo(function InboxTaskRow({
           <StatusNotes task={task} />
           <MadeByMark task={task} />
           {section === "doing" && (
-            <span
-              data-inbox-doing-meta
-              className={cn(
-                "relative z-1 ms-auto flex flex-none items-baseline",
-                compactSpeed ? "gap-x-(--inbox-sp-2)" : "gap-x-(--inbox-sp-3)",
-              )}
-            >
-              <ReportTime task={task} />
-              {!arrival && <RunningRuns task={task} className="justify-end" />}
+            <span data-inbox-doing-meta className="relative z-1 ms-auto flex flex-none items-baseline gap-x-(--inbox-sp-2)">
+              {!arrival && <RunningRuns task={task} />}
               <RowTokenSpeed task={task} inline={compactSpeed} />
             </span>
           )}
