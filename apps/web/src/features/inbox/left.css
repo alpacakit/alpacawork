@@ -627,15 +627,9 @@ ul[data-inbox-rows] + :is([data-inbox-day-line], [data-inbox-earlier]) {
   padding-inline: var(--inbox-row-pad);
   border-radius: inherit;
 }
-/* Weight alone tells unread from read: a read row that still waits for you keeps the full ink, which only finished and
-   held rows give up. The open row is bold too, on its own tint. */
-[data-inbox-task-list] [data-inbox-row-title] {
-  font-size: var(--inbox-fs-body);
-  line-height: var(--inbox-lh-body);
-  font-weight: var(--inbox-fw-regular);
-  color: var(--inbox-ink);
-}
-[data-inbox-task-list] [data-inbox-row-title][data-quiet-title] {
+/* Weight and ink together tell unread from read: a read title keeps its regular weight and takes the second ink, whatever
+   the Task's state, a step above its meta line. An unread title is bold in the full ink, as is the open row's on its own tint. */
+[data-inbox-task-list] [data-inbox-row-title]:not([data-unread]) {
   color: var(--inbox-ink-2);
 }
 [data-inbox-task-list] :is([data-picked] [data-inbox-row-title], [data-inbox-row-title][data-unread]) {
