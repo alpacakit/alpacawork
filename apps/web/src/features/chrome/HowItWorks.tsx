@@ -7,7 +7,7 @@ import { RolesPicture } from "@/features/guide/RolesPicture";
 import { deviceValue } from "@/lib/device-storage";
 
 /**
- * Whether the bar offers How it works, kept on this browser: shown until the person hides it from its own card, and
+ * Whether the project menu offers How it works, kept on this browser: shown until the person hides it from its own card, and
  * shown again from settings (General).
  */
 export const howItWorksShown = deviceValue<boolean>("alpacawork.howItWorks", {
@@ -19,7 +19,7 @@ export const useHowItWorksShown = () => useSyncExternalStore(howItWorksShown.sub
 
 /**
  * The card: who does what (RolesPicture) and a line on each role, then how a child Task reports, and the way to take the
- * button off the bar. It stands by what opened it (`anchorRef`: the menu button).
+ * row off the menu. It stands by what opened it (`anchorRef`: the menu's trigger).
  */
 export function HowItWorksPopup({ anchorRef, align = "end", onClose }: {
   anchorRef: React.RefObject<HTMLElement | null>; align?: "start" | "end"; onClose: () => void;

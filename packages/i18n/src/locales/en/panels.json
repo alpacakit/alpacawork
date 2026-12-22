@@ -395,8 +395,6 @@
     "summary": "Summary",
     "summaryEmpty": "Left empty, the coordinator writes it with the next request",
     "summaryHint": "One sentence on what this project is for. The coordinator reads it to choose where a request goes, and agents read it when they work here.",
-    "target": "Project",
-    "targetHeld": "Save or discard the changes to choose another project.",
     "title": "New project"
   },
   "push": {
@@ -561,8 +559,8 @@
       "guide": "Tutorial",
       "guideHelp": "Shows the first-use tutorial again, from the beginning.",
       "guideShow": "Show again",
-      "howItWorks": "Roles button",
-      "howItWorksHelp": "Shows the “Roles” button at the top of the screen. Applies to this browser only.",
+      "howItWorks": "Roles",
+      "howItWorksHelp": "Shows “Roles” in the menu that opens from the project name. Applies to this browser only.",
       "issue": {
         "conflict": "Changed in another view. Check the latest value.",
         "error": "Could not save. Try again.",

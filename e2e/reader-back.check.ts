@@ -187,25 +187,6 @@ for (const phone of [false, true]) test.describe(phone ? "phone history" : "desk
       expect(await length(page)).toBe(beforeSplit);
       expect(await back(page).boundingBox()).toEqual(position);
 
-      const rail = page.locator("[data-inbox-rail-body]");
-      const pin = rail.locator("[data-inbox-rail-pin]");
-      const historyReceivesPresses = () => page.locator("[data-history-buttons]").evaluate(group =>
-        [...group.querySelectorAll("button")].every(button => {
-          const { x, y, width, height } = button.getBoundingClientRect();
-          return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
-        }),
-      );
-      await page.mouse.move(2, 40);
-      await expect.poll(async () => (await rail.boundingBox())?.x).toBe(0);
-      await expect.poll(historyReceivesPresses).toBe(true);
-      expect(await back(page).boundingBox()).toEqual(position);
-      await pin.click();
-      await expect(pin).toHaveAttribute("aria-pressed", "true");
-      await expect.poll(historyReceivesPresses).toBe(true);
-      await pin.click();
-      await expect(pin).toHaveAttribute("aria-pressed", "false");
-      await expect.poll(() => back(page).boundingBox()).toEqual(position);
-
       const splitItem = await screen(page);
       const close = page.locator('[data-desk-tab^="deliverable:"] [data-inbox-tab-close]');
       await close.click();

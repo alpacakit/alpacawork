@@ -56,7 +56,7 @@ If it stopped starting after you updated Node.js, run `alpacawork setup` and pre
 
 ## AI agents can't be used
 
-Their state appears under "Settings for each agent" in "Settings (the gear) → AI".
+Their state appears under "Settings for each agent" in "Settings → AI".
 
 - "Sign-in required": Run the sign-in command in a terminal.
 

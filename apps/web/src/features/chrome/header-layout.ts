@@ -23,7 +23,7 @@ export const HEADER_STOPPED_FORMS = ["full", "compact", "short", "brief"] as con
 export type HeaderStoppedForm = typeof HEADER_STOPPED_FORMS[number];
 
 /**
- * Progressive desktop layout modes from widest to narrowest (search is low-priority and lives in the left rail / ⌘K):
+ * Progressive desktop layout modes from widest to narrowest (search is low-priority and lives in the project menu / ⌘K):
  * - `full`: Analysis, Automations, Change history, and Inbox all inline (no `⋯` button); `< >` inline when history exists
  * - `fold-views`: Analysis, Automations, and Change history fold into `⋯`; `⋯`, Inbox, and `< >` stay inline
  * - `fold-all`: `< >` also folds into `⋯`; only primary status (`Offline`, `Limits`), `⋯`, and `Inbox` stay inline
@@ -71,7 +71,7 @@ export interface HeaderLayout {
   limitsRingCount: 0 | 1 | 2;
   /** Whether the desktop `⌘ K` hint fits inside the expanded `<SearchField>` without cramping input or hiding actions. */
   showSearchShortcut: boolean;
-  /** Tightens search field chrome when the expanded rail leaves very narrow room beside inbox and primary ring. */
+  /** Tightens search field chrome when a very narrow list leaves little room beside inbox and primary ring. */
   compactSearch: boolean;
   showSecondaryViewsInline: boolean;
   showInboxInline: boolean;
@@ -98,15 +98,12 @@ export interface HeaderSpec {
   stoppedTextEndPad: number;
   projectPad: number;
   projectGap: number;
-  projectChevronSize: number;
   projectMenuSize: number;
   projectMenuSep: number;
   projectTileSize: ProjectTileSize;
   projectTileMarkOnlySize: ProjectTileSize;
   /** Minimum heading room required to keep `full` (all primary views inline) looking balanced. */
   fullModeHeadingFloor: number;
-  /** Minimum gap cushion beyond the project mark to keep `< >` inline in `fold-views`. */
-  inlineHistoryCushion: number;
   /** Preferred text room protected before spending surplus space on stopped reset text. */
   stoppedProtectText: number;
 }
@@ -128,13 +125,11 @@ export const HEADER_SPECS: Readonly<Record<HeaderSurface, HeaderSpec>> = {
     stoppedTextEndPad: 10,
     projectPad: 4,
     projectGap: 4,
-    projectChevronSize: 14,
-    projectMenuSize: 0,
-    projectMenuSep: 0,
+    projectMenuSize: 18,
+    projectMenuSep: 6,
     projectTileSize: 20,
     projectTileMarkOnlySize: 24,
     fullModeHeadingFloor: 112,
-    inlineHistoryCushion: 8,
     stoppedProtectText: PROJECT_LABEL_TRUNCATE_MIN,
   },
   phone: {
@@ -153,18 +148,18 @@ export const HEADER_SPECS: Readonly<Record<HeaderSurface, HeaderSpec>> = {
     stoppedTextEndPad: 4,
     projectPad: 6,
     projectGap: 4,
-    projectChevronSize: 0,
     projectMenuSize: 18,
     projectMenuSep: 6,
     projectTileSize: 20,
     projectTileMarkOnlySize: 24,
     fullModeHeadingFloor: 0,
-    inlineHistoryCushion: 0,
     stoppedProtectText: PROJECT_LABEL_TRUNCATE_MIN,
   },
 };
 
 const SECONDARY_VIEW_COUNT = 3;
+/** How much of a long name without an alias must show before `< >` may stand beside it. */
+const CUT_NAME_ROOM = 200;
 
 /** Shared horizontal geometry for `<SearchField>` inside the search header; layout math and CSS both read these constants. */
 export const SEARCH_FIELD_SPEC = {
@@ -213,21 +208,14 @@ function statusWidth(offline: boolean, limits: HeaderLimitsMetric, spec: HeaderS
   return statusClusterWidth(offline, fullLimitsRingCount(limits), spec);
 }
 
-function projectMarkOnlyWidth(surface: HeaderSurface): number {
-  const spec = HEADER_SPECS[surface];
-  if (surface === "phone") {
-    return spec.projectMenuSize + spec.projectMenuSep + spec.projectGap + spec.projectTileMarkOnlySize + spec.projectPad;
-  }
-  return spec.projectTileMarkOnlySize + spec.projectGap + spec.projectChevronSize + spec.projectPad;
+function projectMarkOnlyWidth(spec: HeaderSpec): number {
+  return spec.projectMenuSize + spec.projectMenuSep + spec.projectGap + spec.projectTileMarkOnlySize + spec.projectPad;
 }
 
-function projectLabelOverhead(surface: HeaderSurface, kind: ProjectHeaderKind): number {
-  const spec = HEADER_SPECS[surface];
-  if (surface === "phone") {
-    if (kind === "all") return spec.projectMenuSize + spec.projectMenuSep + spec.projectGap + spec.projectPad;
-    return spec.projectMenuSize + spec.projectMenuSep + spec.projectGap * 2 + spec.projectTileSize + spec.projectPad;
-  }
-  return spec.projectTileSize + spec.projectGap * 2 + spec.projectChevronSize + spec.projectPad;
+/** What stands before the name: the menu icon, then the project's tile (every project's name has none). */
+function projectLabelOverhead(kind: ProjectHeaderKind, spec: HeaderSpec): number {
+  const tile = kind === "all" ? 0 : spec.projectGap + spec.projectTileSize;
+  return spec.projectMenuSize + spec.projectMenuSep + spec.projectGap + tile + spec.projectPad;
 }
 
 function trailingWidth(mode: HeaderMode, surface: HeaderSurface, spec: HeaderSpec): number {
@@ -262,12 +250,13 @@ function actionsTotalWidth(
 
 function chooseDesktopMode(input: HeaderLayoutInput, spec: HeaderSpec): HeaderMode {
   const { width, hasHistory, offline, limits, project } = input;
-  const overhead = projectLabelOverhead("desktop", project.kind);
+  const overhead = projectLabelOverhead(project.kind, spec);
   // Never keep secondary views inline at the cost of collapsing a readable project name down to mark-only:
-  // require enough heading room for either the configured short/full label or the single-project truncation floor.
+  // require enough heading room for the configured short/full label, the single-project truncation floor, or the
+  // whole of "All projects", which is never cut.
   const minTextRoom = project.shortWidth !== undefined
     ? Math.min(project.fullWidth, project.shortWidth)
-    : Math.min(project.fullWidth, PROJECT_LABEL_TRUNCATE_MIN);
+    : project.kind === "all" ? project.fullWidth : Math.min(project.fullWidth, PROJECT_LABEL_TRUNCATE_MIN);
   const fullHeadingNeed = Math.max(spec.fullModeHeadingFloor, overhead + minTextRoom);
 
   const fullRemaining = width - actionsTotalWidth("full", "desktop", hasHistory, offline, limits, spec);
@@ -277,12 +266,21 @@ function chooseDesktopMode(input: HeaderLayoutInput, spec: HeaderSpec): HeaderMo
 
   if (!hasHistory) return "fold-views";
 
+  // Once the views are folded, `< >` stands inline only beside a name that reads well: the alias, or the name whole
+  // (a long one, `CUT_NAME_ROOM` of it).
+  const nameNeed = project.shortWidth !== undefined || project.kind === "all" ? minTextRoom
+    : Math.min(project.fullWidth, CUT_NAME_ROOM);
   const foldViewsRemaining = width - actionsTotalWidth("fold-views", "desktop", true, offline, limits, spec);
-  if (foldViewsRemaining >= projectMarkOnlyWidth("desktop") + spec.inlineHistoryCushion) {
-    return "fold-views";
-  }
+  return foldViewsRemaining >= overhead + nameNeed ? "fold-views" : "fold-all";
+}
 
-  return "fold-all";
+function projectDisplayIn(textRoom: number, project: HeaderProjectMetric) {
+  return resolveProjectHeaderDisplay(
+    textRoom,
+    { label: project.fullLabel, width: project.fullWidth },
+    project.shortLabel && project.shortWidth !== undefined ? { label: project.shortLabel, width: project.shortWidth } : undefined,
+    project.kind,
+  );
 }
 
 function chooseStoppedForm(
@@ -293,11 +291,11 @@ function chooseStoppedForm(
   // Phone always collapses stopped limits to the ring-only indicator; full reset details live in the limits sheet.
   if (input.surface === "phone" || input.limits.kind !== "stopped") return { form: null, width: 0 };
   if (!Number.isFinite(headingRoom)) return { form: "full", width: 0 };
-  const overhead = projectLabelOverhead(input.surface, input.project.kind);
+  const overhead = projectLabelOverhead(input.project.kind, spec);
   const fullNeed = overhead + input.project.fullWidth;
   const shortNeed = input.project.shortWidth !== undefined ? overhead + input.project.shortWidth : Infinity;
   const protectedHeading = Math.max(
-    projectMarkOnlyWidth(input.surface),
+    projectMarkOnlyWidth(spec),
     Math.min(fullNeed, shortNeed, overhead + spec.stoppedProtectText),
   );
   const stoppedTextChrome = spec.stoppedTextGap + (spec.stoppedTextEndPad - spec.limitsPad);
@@ -461,7 +459,7 @@ export function resolveHeaderLayout(input: HeaderLayoutInput): HeaderLayout {
   let showOfflineInline = input.offline;
   if (isDesktop && mode !== "full") {
     const historyReserve = showHistoryInline ? historyWidth(spec) + spec.actionsGap : 0;
-    const fixed = projectMarkOnlyWidth("desktop") + spec.sectionGap + historyReserve + trailingWidth(mode, "desktop", spec);
+    const fixed = projectMarkOnlyWidth(spec) + spec.sectionGap + historyReserve + trailingWidth(mode, "desktop", spec);
     const fitted = fitStatusCluster(Math.max(0, input.width - fixed), input.offline, fullRings, spec);
     limitsRingCount = fitted.limitsRingCount;
     showOfflineInline = fitted.showOfflineInline;
@@ -477,16 +475,9 @@ export function resolveHeaderLayout(input: HeaderLayoutInput): HeaderLayout {
   const headingRoomBeforeStopped = Math.max(0, input.width - baseRight);
   const stopped = chooseStoppedForm(headingRoomBeforeStopped, input, spec);
   const headingRoom = Math.max(0, headingRoomBeforeStopped - stopped.width);
-  const textRoom = Math.max(0, headingRoom - projectLabelOverhead(input.surface, input.project.kind));
+  const textRoom = Math.max(0, headingRoom - projectLabelOverhead(input.project.kind, spec));
 
-  const projectDisplay = resolveProjectHeaderDisplay(
-    textRoom,
-    { label: input.project.fullLabel, width: input.project.fullWidth },
-    input.project.shortLabel && input.project.shortWidth !== undefined
-      ? { label: input.project.shortLabel, width: input.project.shortWidth }
-      : undefined,
-    input.project.kind,
-  );
+  const projectDisplay = projectDisplayIn(textRoom, input.project);
 
   return {
     mode,
@@ -547,10 +538,9 @@ function buildHeaderVars(surface: HeaderSurface, compactSearch: boolean): CSSPro
     "--inbox-limits-stopped-end-pad": `${spec.stoppedTextEndPad}px`,
     "--inbox-project-pad": `${spec.projectPad}px`,
     "--project-gap": `${spec.projectGap}px`,
-    "--project-chevron-size": `${spec.projectChevronSize}px`,
     "--project-menu-size": `${spec.projectMenuSize}px`,
     "--project-menu-sep": `${spec.projectMenuSep}px`,
-    "--project-mark-only-min": `${projectMarkOnlyWidth(surface)}px`,
+    "--project-mark-only-min": `${projectMarkOnlyWidth(spec)}px`,
     "--inbox-search-border": `${SEARCH_FIELD_SPEC.borderWidth}px`,
     "--inbox-search-pad": `${metrics.searchPad}px`,
     "--inbox-search-gap": `${metrics.searchGap}px`,

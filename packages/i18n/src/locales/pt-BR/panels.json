@@ -403,8 +403,6 @@
     "summary": "Resumo",
     "summaryEmpty": "Se ficar vazio, o coordenador o escreve no próximo pedido",
     "summaryHint": "Uma frase sobre o que este projeto trata. O coordenador a lê para escolher onde um pedido entra, e os agentes ao trabalhar aqui.",
-    "target": "Projeto",
-    "targetHeld": "Salve ou descarte as alterações para escolher outro projeto.",
     "title": "Novo projeto"
   },
   "push": {
@@ -569,8 +567,8 @@
       "guide": "Tutorial",
       "guideHelp": "Mostra novamente o tutorial de primeiro uso desde o início.",
       "guideShow": "Mostrar novamente",
-      "howItWorks": "Botão de papéis",
-      "howItWorksHelp": "Mostra no topo da tela o botão “Papéis”. Vale apenas para este navegador.",
+      "howItWorks": "Papéis",
+      "howItWorksHelp": "Mostra “Papéis” no menu que abre pelo nome do projeto. Vale apenas para este navegador.",
       "issue": {
         "conflict": "Alterado em outra tela. Verifique o valor mais recente.",
         "error": "Não foi possível salvar. Tente novamente.",

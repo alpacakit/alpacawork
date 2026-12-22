@@ -854,9 +854,8 @@ test("automations face keeps automation search in the filter row while the left 
     expect(useViewStore.getState().query).toBe("Morning");
     expect(view.container.querySelector("[data-inbox-search]")).toBeNull();
 
-    const openTaskSearch = view.container.querySelector<HTMLButtonElement>('[data-inbox-rail-foot] [data-search-toggle]');
-    expect(openTaskSearch).toBeTruthy();
-    fireEvent.click(openTaskSearch!);
+    fireEvent.click(view.container.querySelector("[data-project-trigger]")!);
+    fireEvent.click(document.querySelector("[data-bar-menu-search]")!);
     const taskSearch = view.container.querySelector<HTMLInputElement>('[data-inbox-search] [data-search-input][data-search-scope="tasks"]');
     expect(taskSearch).toBeTruthy();
     expect(taskSearch!.value).toBe("");

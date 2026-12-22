@@ -16,13 +16,10 @@ test("a single project picks formal name, then alias, then truncates only while 
   expect(resolveProjectHeaderDisplay(70, { label: "Mobile", width: 56 }, undefined, "single")).toEqual({ stage: 1, label: "Mobile" });
 });
 
-test("all projects keeps its full, short, and mark stages without cutting a label", () => {
+test("all projects stands whole or as its mark, never cut or renamed", () => {
   const english = { label: "All projects", width: 89 };
   const japanese = { label: "すべてのプロジェクト", width: 160 };
-  const compact = { label: "全プロジェクト", width: 98 };
 
-  expect(resolveProjectHeaderDisplay(100, english, english, "all")).toEqual({ stage: 1, label: english.label });
-  expect(resolveProjectHeaderDisplay(100, japanese, compact, "all")).toEqual({ stage: 2, label: compact.label });
-  expect(resolveProjectHeaderDisplay(90, japanese, compact, "all")).toEqual({ stage: 3, label: null });
-  expect(resolveProjectHeaderDisplay(88, english, english, "all")).toEqual({ stage: 3, label: null });
+  expect(resolveProjectHeaderDisplay(100, english, undefined, "all")).toEqual({ stage: 1, label: english.label });
+  expect(resolveProjectHeaderDisplay(159, japanese, undefined, "all")).toEqual({ stage: 3, label: null });
 });

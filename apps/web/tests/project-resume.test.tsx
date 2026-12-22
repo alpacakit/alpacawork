@@ -72,7 +72,7 @@ test('a foreign saved project cannot enter an options-only launch', () => {
 
 test.each(['/', '/?agent=1'])('a stale listed project refused by the server cannot restore at %s', async launch => {
   seed('project=P200'); history.replaceState(null, '', launch);
-  vi.mocked(fetch).mockResolvedValue(refusal(404)); mount();
+  vi.mocked(fetch).mockImplementation(async () => refusal(404)); mount();
   await waitFor(() => expect(saved().search).toBe(''));
   expect(selected()).toBeNull();
 });

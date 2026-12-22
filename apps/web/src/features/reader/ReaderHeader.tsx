@@ -200,9 +200,9 @@ export function ListPager({ id, labels, navigation }: { id: string; labels?: { p
   const { at, previous, next } = listNeighbours(list.ids, id);
   return <span data-list-pager data-gathered-pager={list.total !== undefined && at >= 0 ? "" : undefined} className={`flex flex-none items-center text-xs tabular-nums text-muted ${HEAD_MARK_GAP}`}>
     {list.total !== undefined && at >= 0 && <span data-list-position className="px-1 @max-[600px]/reader:hidden">{t("gathered.position", { current: at + 1, total: list.total })}</span>}
-    <FrameButton data-list-previous icon={labels ? "left" : "up"} label={labels?.previous ?? t("readerHeader.previous")} disabled={!previous}
+    <FrameButton data-list-previous data-opens-task={previous} icon={labels ? "left" : "up"} label={labels?.previous ?? t("readerHeader.previous")} disabled={!previous}
       onPress={() => { if (previous) list.open(previous); }} />
-    <FrameButton data-list-next icon={labels ? "right" : "down"} label={labels?.next ?? t("readerHeader.next")} disabled={at < 0 || !next && !list.loadNext}
+    <FrameButton data-list-next data-opens-task={next} icon={labels ? "right" : "down"} label={labels?.next ?? t("readerHeader.next")} disabled={at < 0 || !next && !list.loadNext}
       onPress={() => {
         if (next) list.open(next);
         else if (at >= 0 && list.loadNext) {

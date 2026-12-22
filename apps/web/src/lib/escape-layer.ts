@@ -14,9 +14,6 @@ export const ESCAPE_LAYER = {
   input: 90,
   popup: 80,
   dialog: 80,
-  // The project rail stands over faces and the coordinator but under moments above it: a press inside the rail closes
-  // the rail before the task detail, settings face or conversation behind it.
-  rail: 75,
   face: 70,
   // Under task cards and dialogs, as it is drawn (--layer-coordinator).
   coordinator: 65,

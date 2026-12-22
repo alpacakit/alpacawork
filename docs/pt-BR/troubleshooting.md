@@ -56,7 +56,7 @@ Se o alpacawork não inicia depois de você atualizar o Node.js, execute `alpaca
 
 ## Os agentes de IA não funcionam
 
-O estado aparece em “Configurações de cada agente”, em “Configurações (engrenagem) → IA”.
+O estado aparece em “Configurações de cada agente”, em “Configurações → IA”.
 
 - “Login necessário”: execute o comando de login no terminal.
 

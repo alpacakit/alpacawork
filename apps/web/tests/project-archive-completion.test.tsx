@@ -25,7 +25,7 @@ const field = () => document.getElementById('project-policy') as HTMLTextAreaEle
 const notificationCheck = () => document.querySelector<HTMLElement>('[data-toast] button[data-toast-pin="action"]')
   ?? [...document.querySelectorAll<HTMLElement>('[data-toast] button')].find(button => button.textContent === 'Check');
 
-async function fixture(initial: string | null = first.id, bare = false) {
+async function fixture(initial: string = first.id, bare = false) {
   let source = tree({ tasks: [first, second] });
   const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
     if (String(url).includes('/api/task/view')) return answer(viewsOf(source).find(view => String(url).includes(view.task.id)));
@@ -51,7 +51,7 @@ function admit(send: () => Promise<unknown> = async () => undefined) {
 async function unknown() {
   await act(async () => { await admit(async () => { throw new ApiError('Lost response', 'unavailable', 'check'); }).catch(() => {}); });
 }
-async function openAgain(id: string | null = first.id) {
+async function openAgain(id: string = first.id) {
   act(() => useDialogStore.getState().openProject(id));
   await waitFor(() => expect(field()?.value).toBe(id === second.id ? second.values?.project_policy : first.values?.project_policy));
 }
@@ -175,26 +175,6 @@ test('same mount openProject replacement ends A’s draft and does not adopt its
   typeDraft();
   await act(async () => { settle(); await pending; });
   keptDraft();
-});
-
-test('manual target change cuts A’s operation association and preserves the other project’s new draft', async () => {
-  await fixture(null);
-  let settle!: () => void;
-  let pending!: Promise<unknown>;
-  act(() => { pending = admit(() => new Promise<void>(resolve => { settle = resolve; })); });
-  fireEvent.change(document.getElementById('project-settings-target')!, { target: { value: second.id } });
-  await waitFor(() => expect(field()?.value).toBe(second.values?.project_policy));
-  typeDraft();
-  await act(async () => { settle(); await pending; });
-  keptDraft();
-});
-
-test('a removed implicit initial target never becomes projects[0] of another form', async () => {
-  const f = await fixture(null);
-  await f.removeFirst();
-  expect(field()).toBeNull();
-  expect(document.querySelector('[data-project-settings]')).toBeNull();
-  expect(useDialogStore.getState().dialog?.kind).toBe('project');
 });
 
 test('reload retains recovery identity but gives no closing authority over a newly opened draft', async () => {

@@ -37,9 +37,9 @@ import { useProjectSave, type Project } from "./use-project-save";
  * The fields, in the order they are read: name, summary, colour, the project it is in (shown, not changed here), code location,
  * its values, the fields its Tasks use, and Archive project. The save row stays below the scrolling content.
  */
-export function ProjectSettings({ project, projects, actions, onUnsaved, onArchived }: {
+export function ProjectSettings({ project, projects, actions, onArchived }: {
   project: Project; projects: WorkspaceInfo["projects"]; actions: HTMLDivElement | null;
-  onUnsaved: (unsaved: boolean) => void; onArchived: () => void;
+  onArchived: () => void;
 }) {
   const { t } = useTranslation("panels");
   const { t: automationsT } = useTranslation("automations");
@@ -59,8 +59,6 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
   const policyChanged = base !== null && projectPolicyChanged(base.draft, draft);
   const approvalChanged = base !== null && (draft.editApproval ?? "inherit") !== base.draft.editApproval;
   const showReason = policyChanged || approvalChanged;
-  useEffect(() => onUnsaved(dirty || saving), [dirty, saving, onUnsaved]);
-  useEffect(() => () => onUnsaved(false), [onUnsaved]);
   // The draft waits for all reads: any failing is said with a retry, never left as the skeleton.
   const failed = base === null ? [query, tasksSchema, approvalQuery].filter((read) => read.isError) : [];
   if (failed.length) return <ReadFailure what={t("settings.global.readError")} error={failed[0]!.error}

@@ -24,9 +24,8 @@ test("the tutorial keeps keyboard focus when the exit confirmation is cancelled 
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime);
   const showAgain = async (tab: Page) => {
-    await tab.locator('[data-inbox-rail]').hover();
-    await tab.locator('[data-guide-part=settings]').click();
-    await tab.getByRole('button', { name: 'All settings…' }).click();
+    await tab.locator('[data-project-trigger]').click();
+    await tab.locator('[data-bar-menu-settings]').click();
     await tab.getByRole("tab", { name: "General", exact: true }).click();
     await tab.locator('button[aria-describedby="setting-guide-label"]').click();
   };
