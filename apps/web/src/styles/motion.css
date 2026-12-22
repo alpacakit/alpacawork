@@ -11,17 +11,18 @@
            --motion-flash 900ms a sent message reaching its task: the frame round it lights and goes
            --motion-travel 700ms a sent message on its way from the conversation to its task
            --motion-beat 3400ms a sign of work at work: it moves for one beat, then stands as long (lib/work-beat.ts)
-   Hold    --motion-read 500ms  words that say what was just done, held still after they land so they are read before
-           what carries them moves on: the answered card's stamp (500ms, so with the firm press and the fling that
-           moves at once the stamp is still seen held). Not motion, so reduced motion keeps it.
+   Hold    --motion-read 500ms  words that say what was just done, held still so they are read before what carries them
+           moves on. Not motion, so reduced motion keeps it.
            --motion-notice 5000ms a line that says what has just happened, then gives its place back (state/chat-arrival.ts)
-   Stamp    the answered card, one rhythm for every way of answering: the stamp is pressed on over
-           --motion-stamp 160ms ease-stamp (a firm press that gives only a little), held still for --motion-read, then
-           the card is flung off over --motion-fling 280ms ease-fling: it moves from its first frame and gains only a
-           little speed, so the hold ends on the push and not on a creep, and it is seen crossing rather than vanishing;
-           it fades over the second half of the way. The next card comes forward over the same --motion-fling, ease-out.
-           A card a finger let go is already moving: it is flung at once, its stamp pressed on as it goes, starting at
-           the finger's speed (the fling then takes from --motion-fast/2 to --motion-base), and the next card comes forward as long.
+   Stamp    the answered card, one rhythm for every way of answering and one part moving at a time, so the eye always
+           knows where to look: the stamp appears whole, with its words, over fast; its ring closes over --motion-stamp
+           280ms ease-in-out; its glyph lands over base ease-stamp, the one thing that bounces; everything rests for
+           --motion-stamp-rest 160ms; then the card takes the stamp off the screen over --motion-fling 300ms
+           ease-fling, gaining speed. The words are readable from fast on, longer than --motion-read. The next card lies
+           under it and does not move. The card fades on its way only where it passes over other panes. Reduced motion:
+           the stamp fades in whole, is held for --motion-read, and the card fades.
+           Under a finger the ring closes with the way to the line and the glyph lands on it. Let go, the card goes on
+           evenly at the finger's speed (from --motion-fast to --motion-base) while what is left of the stamp plays, whole by half the way.
    Swipe    a card follows the finger as it is. Let go without answering, it springs back from where it is at the
            finger's speed, as a spring of 30 rad/s damped 0.8 (lib/motion.ts settle): it eases in and out, goes a
            px or two past its place and settles in about 0.25s; a finger that catches it on the way carries it from there.
@@ -88,14 +89,15 @@
   --motion-flash: 900ms;
   --motion-travel: 700ms;
   --motion-read: 500ms;
-  --motion-stamp: 160ms;
-  --motion-fling: 280ms;
+  --motion-stamp: 280ms;
+  --motion-stamp-rest: 160ms;
+  --motion-fling: 300ms;
   --motion-beat: 3400ms;
   --motion-notice: 5000ms;
-  /* The stamp's curves live here, not in @theme: only script reads them (departure.ts), and Tailwind leaves
+  /* The stamp's curves live here, not in @theme: only script and parts.css read them, and Tailwind leaves
      out a theme curve no class names. */
-  --ease-stamp: cubic-bezier(0.3, 1.35, 0.5, 1);
-  --ease-fling: cubic-bezier(0.3, 0.3, 0.8, 0.6);
+  --ease-stamp: cubic-bezier(0.3, 2.1, 0.5, 1);
+  --ease-fling: cubic-bezier(0.4, 0, 0.7, 0.4);
   --ease-move: cubic-bezier(0.3, 0, 0, 1);
   /* A disclosure's height (components/ui/disclosure.tsx): also only script reads it. */
   --ease-unfold: cubic-bezier(0.25, 0.35, 0.5, 1);

@@ -6,7 +6,7 @@ import { pickVisibleCandidates } from "./visible-rows";
  * The motion rules for what script moves: the same steps and curves styles.css names, read from it, so a Web
  * Animation and a class are timed alike and reduced motion changes both in one place.
  */
-type Step = "fast" | "base" | "slow" | "unfold" | "tint" | "flash" | "travel" | "read" | "stamp" | "fling" | "beat" | "notice";
+type Step = "fast" | "base" | "slow" | "unfold" | "tint" | "flash" | "travel" | "read" | "stamp" | "stamp-rest" | "fling" | "beat" | "notice";
 type Curve = "out" | "in" | "in-out" | "pop" | "stamp" | "fling" | "move" | "unfold";
 
 /**
