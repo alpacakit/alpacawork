@@ -134,22 +134,23 @@
   --history-turn-wait: oklch(96.6% 0.018 255);
   --history-turn-wait-hover: oklch(94.6% 0.024 255);
   --history-turn-wait-line: oklch(70% 0.045 255);
-  --history-tray-ground: oklch(52% 0.08 240 / 7%);
-  /* The slip a coordinator's row carries, and any other box laid straight on History's page. */
-  --history-well: oklch(96% 0.013 255);
+  --history-tray-ground: oklch(50% 0.08 255 / 7%);
+  /* History's --well: the slip a coordinator's row carries, a box inside a card. See-through, so it stands a step past
+     the page and every card alike. */
+  --history-well: oklch(55% 0.12 255 / 9%);
   --turn-tag-line: color-mix(in oklab, var(--ink) 16%, transparent);
   --turn-tag-fill: color-mix(in oklab, var(--ink) 4%, transparent);
   /* Horizontal inset shared by timeline rows, framed records, and sticky day dividers. */
   --history-inset: 1rem;
   /* How much ink a History row's words take at rest. */
   --row-words-share: 85%;
-  /* Grounds that differ by theme. On the light ground, what sits inside a white panel (a box of work, a quoted
-     question, a closed run) takes the page's own cool ground rather than a grey a step darker, and the row picked or
+  /* Grounds that differ by theme. On the light ground, what sits inside a white panel (a quoted question, a
+     closed run) takes the page's own cool ground rather than a grey a step darker, and the row picked or
      pointed at on the page takes a thin wash of the ground's own blue: both stay clean where a grey laid over blue reads
      as dirt. A box of work takes the slate of History's grounds, --work-line round the card of work going on. */
   --well: var(--bg);
-  --work-box: oklch(97.6% 0.01 255);
-  --work-frame: oklch(96% 0.013 255);
+  --work-box: oklch(96.7% 0.015 255);
+  --work-frame: oklch(95.8% 0.016 255);
   --work-line: oklch(84% 0.03 255);
   /* A History row a press opens, pointed at or lit: half its box of work's ground, laid see-through, so the grounds set
      in it (its box of work, a slip) stay a step past it in either theme without changing their own. */
@@ -271,7 +272,7 @@
   --history-turn-wait-hover: oklch(30.4% 0.022 255);
   --history-turn-wait-line: oklch(50% 0.042 255);
   --history-tray-ground: oklch(10% 0.02 255 / 18%);
-  --history-well: oklch(26% 0.016 255);
+  --history-well: oklch(75% 0.05 255 / 11%);
   --turn-tag-line: color-mix(in oklab, var(--ink) 18%, transparent);
   --turn-tag-fill: color-mix(in oklab, var(--ink) 5%, transparent);
   --row-words-share: 70%;
