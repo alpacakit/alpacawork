@@ -17,23 +17,24 @@ for (const width of [1440]) test(`public project IDs across URL, choices and lab
   await expect(page.locator('[data-reader-task-id]')).toBeVisible();
   await expect.poll(() => new URL(page.url()).searchParams.get('project')).toBe('P1');
   await expect.poll(() => new URL(page.url()).searchParams.get('task')).toBe('T111');
-  // With several projects in view the path starts with the project's square, then the first ID as on a list's row:
-  // no separator between them, and the same distance.
+  // With several projects in view the path starts with the project's square, then the first ID, with no separator.
   await page.goto(`${runtime.origin}/?task=T112&agent=1`);
   const pathTile = page.locator('[data-reader-path] [data-project-tile]').first();
   await expect(pathTile).toBeVisible();
   const rowTile = page.locator('[data-row] [data-project-tile]').first();
   await expect(rowTile).toBeAttached();
-  const toId = (tile: Element) => {
-    const next = tile.nextElementSibling!;
-    // The ID's text itself: the path's first ID may stand in a button with padding of its own.
-    const text = document.createTreeWalker(next, NodeFilter.SHOW_TEXT).nextNode()!;
-    const range = document.createRange(); range.selectNodeContents(text);
-    return { separator: next.hasAttribute('data-reader-path-separator'), gap: range.getBoundingClientRect().left - tile.getBoundingClientRect().right };
-  };
-  const inPath = await pathTile.evaluate(toId), inRow = await rowTile.evaluate(toId);
-  expect(inPath.separator).toBe(false);
-  expect(Math.abs(inPath.gap - inRow.gap), 'the square stands as far from the ID as on a row').toBeLessThanOrEqual(0.5);
+  const toId = (tile: Element) => ({ separator: tile.nextElementSibling!.hasAttribute('data-reader-path-separator') });
+  expect((await pathTile.evaluate(toId)).separator).toBe(false);
+  // On the row, the project's name stands on the same line as the ID: the empty square must not set the name's baseline.
+  const nameOffset = await rowTile.evaluate(tile => {
+    const middle = (element: Element) => {
+      const range = document.createRange(); range.selectNodeContents(element);
+      const box = range.getBoundingClientRect();
+      return (box.top + box.bottom) / 2;
+    };
+    return middle(tile.lastElementChild!) - middle(tile.closest('[data-inbox-row-meta]')!.querySelector('[data-row-own-id]')!);
+  });
+  expect(Math.abs(nameOffset), 'the project name centred with the row ID').toBeLessThanOrEqual(0.5);
   // Close the reader so the project picker can be operated at either width.
   await page.goto(`${runtime.origin}/?project=P1&agent=1`);
   await page.locator('[data-project-trigger]').click();

@@ -18,7 +18,7 @@ export function SentArc({ task }: {
   if (!marked) return null;
   return (
     <span data-sent-mark aria-hidden="true" className={cn(
-      "pointer-events-none block size-2.5 flex-none rounded-full border-[1.5px]",
+      "pointer-events-none block size-2.5 flex-none self-center rounded-full border-[1.5px]",
       offline ? "border-muted/25 border-t-muted" : "animate-spin border-working/25 border-t-working",
     )} />
   );

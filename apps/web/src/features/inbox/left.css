@@ -493,21 +493,24 @@ html[data-page-inbox-chat-held] [data-inbox] {
    - Micro-grid column tracks: aligned status word, task ID, and right-hand live telemetry (agents, rate, waveform bars) */
 [data-inbox-task-list] [data-inbox-list-scroll] { overflow-anchor: none; }
 :is([data-inbox-task-list], [data-inbox-list-skeleton]) {
-  --inbox-list-scroll-room: var(--inbox-sp-3);
+  --inbox-list-scroll-room: var(--inbox-list-frame-pad);
   --inbox-row-pad: var(--inbox-sp-3);
   --inbox-row-py: var(--inbox-sp-2);
   --inbox-row-title-lh: var(--inbox-lh-body);
   --inbox-shelf-line: color-mix(in oklab, var(--inbox-line) 75%, transparent);
-  --inbox-col-status: 5.25rem;
-  --inbox-col-id: 2.75rem;
+  /* In em of the words they hold: the common status words (レビュー, Question) and a five-character number (T1601). */
+  --inbox-col-status: 4.5em;
+  --inbox-col-id: 3em;
   --inbox-col-agents: 2.75rem;
   --inbox-col-rate: 3.75rem;
   --inbox-col-rate-compact: 2.75rem;
   --inbox-col-bars: 48px;
   margin-inline-end: calc(-1 * var(--inbox-list-frame-pad));
 }
+/* The list keeps the frame's side room on its end too: the scrollbar's gutter (`--scroll-gutter`, measured by the scroller)
+   comes out of that room, so the rows' end matches the header's with or without a bar. */
 :is([data-inbox-task-list], [data-inbox-list-skeleton]) [data-inbox-list-scroll] {
-  padding-inline-end: var(--inbox-list-scroll-room);
+  padding-inline-end: max(0px, calc(var(--inbox-list-scroll-room) - var(--scroll-gutter, 0px)));
   padding-block-start: var(--inbox-sp-2);
   scrollbar-width: thin;
   scrollbar-gutter: stable;
@@ -516,7 +519,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
   --pane-fade-ground: var(--inbox-here);
 }
 [data-inbox-task-list] [data-scroll-fade] {
-  --pane-fade-end: var(--inbox-list-scroll-room);
+  --pane-fade-end: var(--inbox-sp-3);
 }
 [data-inbox-pane] [data-scroll-fade] {
   --pane-fade-end: var(--inbox-sp-3);
@@ -656,7 +659,6 @@ html[data-page-inbox-chat-held] [data-inbox] {
   padding: calc(var(--inbox-sp-1) - var(--inbox-hair));
 }
 [data-inbox-task-list]:not([data-width-tier="wide"]) [data-inbox-doing-body] {
-  --inbox-col-id: 2.25rem;
   --inbox-col-agents: 2rem;
 }
 [data-inbox-doing-meta] [data-row-running-runs] {
@@ -719,7 +721,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
   font: inherit;
 }
 [data-inbox-day-line] + ul[data-inbox-rows] {
-  margin-block-start: var(--inbox-sp-1);
+  margin-block-start: var(--inbox-sp-0);
 }
 ul[data-inbox-rows] + :is([data-inbox-day-line], [data-inbox-earlier]) {
   margin-block-start: var(--inbox-sp-6);
@@ -751,10 +753,10 @@ ul[data-inbox-rows] + :is([data-inbox-day-line], [data-inbox-earlier]) {
 [data-inbox-other-sections] > [data-inbox-section] + [data-inbox-section] {
   margin-block-start: var(--inbox-sp-6);
 }
+/* A section's name sits on its rule as a day's name does (one --inbox-sp-1 under the line box); the press area keeps
+   the same room above, centred for the hover fill. */
 [data-inbox-other-sections] [data-section-variant="quiet"] [data-section-bar] {
-  min-height: var(--inbox-ctrl-sm-h);
   padding-inline-end: var(--inbox-row-pad);
-  padding-block-end: var(--inbox-sp-0);
 }
 [data-inbox-other-sections] [data-section-variant="quiet"] h2 {
   font-size: var(--inbox-fs-meta);
@@ -763,7 +765,8 @@ ul[data-inbox-rows] + :is([data-inbox-day-line], [data-inbox-earlier]) {
   color: var(--inbox-ink-2);
 }
 [data-inbox-other-sections] [data-section-variant="quiet"] [data-disclosure-button] {
-  min-height: var(--inbox-ctrl-sm-h);
+  position: relative;
+  padding-block: var(--inbox-sp-1);
   padding-inline: var(--inbox-row-pad);
 }
 [data-inbox-other-sections] [data-section-variant="quiet"] [data-section-rule] {
@@ -771,7 +774,7 @@ ul[data-inbox-rows] + :is([data-inbox-day-line], [data-inbox-earlier]) {
   border-bottom: var(--inbox-hair) solid var(--inbox-shelf-line);
 }
 [data-inbox-other-sections] [data-inbox-section-body] {
-  padding-block-start: var(--inbox-sp-1);
+  padding-block-start: var(--inbox-sp-0);
 }
 [data-inbox-shelved-list] {
   margin-block-start: var(--inbox-sp-6);
@@ -798,7 +801,7 @@ ul[data-inbox-rows] + :is([data-inbox-day-line], [data-inbox-earlier]) {
 }
 [data-inbox-task-list] li[data-row] > [data-row-label] > [data-unread] {
   position: absolute;
-  inset-inline-start: calc((var(--inbox-row-pad) - var(--inbox-dot)) / 2);
+  inset-inline-start: var(--inbox-sp-0);
   inset-block-start: calc(var(--inbox-row-py) + (var(--inbox-row-title-lh) - var(--inbox-dot)) / 2);
   display: block;
   width: var(--inbox-dot);
@@ -908,15 +911,18 @@ ul[data-inbox-rows] + :is([data-inbox-day-line], [data-inbox-earlier]) {
 [data-inbox="sheet"] [data-inbox-doing-card] [data-inbox-doing-toggle] {
   min-height: calc(var(--inbox-bar-h) - 2 * var(--inbox-hair));
 }
-[data-inbox="sheet"] :is([data-section-variant="quiet"], [data-inbox-day-line]) [data-disclosure-button] {
+[data-inbox="sheet"] [data-inbox-day-line] [data-disclosure-button] {
   min-height: var(--inbox-bar-h);
+}
+/* A finger reaches a section's name from the gap above it, so the name can stay on its rule. */
+[data-inbox="sheet"] [data-inbox-other-sections] [data-section-variant="quiet"] [data-disclosure-button]::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--inbox-sp-3)) 0 0;
 }
 [data-inbox="sheet"] [data-inbox-task-list] [data-inbox-row-title] {
   font-size: var(--inbox-fs-read);
   line-height: var(--inbox-lh-read);
-}
-[data-inbox="sheet"] [data-inbox-row-meta] {
-  margin-block-start: var(--inbox-sp-1);
 }
 
 /* The bar above the input and the composer. Keyed on the document root so the same rules apply in an owned PiP window. */

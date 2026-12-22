@@ -11,6 +11,7 @@ import { useCloseOnPhoneBack } from "@/lib/close-on-back";
 import { notify } from "@/lib/notify";
 import { useSurfaceDocument } from "@/lib/surface";
 import { ScrollEdgeBox } from "@/lib/scroll-edge";
+import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { useComposedRefs } from "radix-ui/internal";
 import { keepFocusInSurface, ModalSurface, SurfaceScrim, useIsolatedSurface } from "./surface-scrim";
 
@@ -331,7 +332,7 @@ function DialogHeading({ title, description, action, back }: {
  */
 function DialogBody({ className, ref, ...props }: React.ComponentProps<"div">) {
   const measure = React.useCallback((body: HTMLDivElement | null) => {
-    if (body) body.style.setProperty("--scroll-gutter", `${body.offsetWidth - body.clientWidth}px`);
+    measureScrollGutter(body);
     if (typeof ref === "function") ref(body);
     else if (ref) ref.current = body;
   }, [ref]);
