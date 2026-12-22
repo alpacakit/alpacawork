@@ -577,7 +577,7 @@ test("project automation edit approval inherits by default and requires a reason
   const control = () => document.querySelector<HTMLElement>("[data-project-automation-approval]")!;
   const select = () => control().querySelector<HTMLSelectElement>("select")!;
   expect(control().getAttribute("data-project-automation-approval")).toBe("inherit");
-  expect(select().selectedOptions[0]?.textContent).toBe("Same as global (Review first)");
+  expect(select().selectedOptions[0]?.textContent).toBe("Use global (Review first)");
   expect(reasonField()).toBeNull();
   fireEvent.change(select(), { target: { value: "auto" } });
   expect(control().getAttribute("data-project-automation-approval")).toBe("auto");

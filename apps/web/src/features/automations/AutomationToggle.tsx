@@ -161,7 +161,7 @@ export function AutomationToggle({ automation, variant, onNeedSetup }: {
         !disabled && (on ? "text-ink" : "text-muted"),
       )}
     >
-      {t(on ? "group.on" : "mark.off")}
+      {t(on ? "mark.on" : "mark.off")}
     </label>
     {dialog}
   </div>;

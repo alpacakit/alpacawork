@@ -15,7 +15,8 @@
     "hookDetails": "Receiving URL and instructions",
     "madeTasks_one": "Created tasks ({{count}})",
     "madeTasks_other": "Created tasks ({{count}})",
-    "ai": "AI"
+    "ai": "AI",
+    "stats": "Runs so far"
   },
   "actions": {
     "disable": "Turn off"
@@ -23,8 +24,8 @@
   "approval": {
     "alwaysSkip": "Skip review for future versions of this automation",
     "auto": "No review",
-    "followGlobal": "Same as global ({{value}})",
-    "followProject": "Same as “{{project}}” ({{value}})",
+    "followGlobal": "Use global ({{value}})",
+    "followProject": "“{{project}}” ({{value}})",
     "globalHint": "When AI edits an automation, the previous version keeps running until you review the new version. Even when off, edits that add permissions or destinations still need review.",
     "globalLabel": "Review new versions of automations before switching",
     "inherit": "Same as parent setting",
@@ -64,12 +65,12 @@
     "diff": "View changes",
     "direct": "Direct operations",
     "directNote": "Operations the program performs directly cannot be stopped.",
-    "discard": "Discard new version",
+    "discard": "Discard",
     "instruction": "Instruction: {{text}}",
     "intentNothing": "No tasks created or external sends",
     "madeByAsk": "Request: “{{words}}”",
     "readRuns": "View history",
-    "switchVersion": "Switch to the new version",
+    "switchVersion": "Use new version",
     "tried": "Trial result",
     "turnOn": "Turn on",
     "updateProgram": "Ask the coordinator to update it, then turn on the new version."
@@ -95,12 +96,12 @@
     "scope": "Active scheduled automations: {{active}}"
   },
   "code": {
+    "compare": "Compare",
     "compareLive": "Compare with running version",
     "entry": "main",
     "failed": "Could not load the files",
     "noDiff": "No code changes",
     "running": "Running",
-    "timeLimit": "Time limit {{duration}}",
     "versionNumber": "Version {{number}}",
     "versions": "Switch version",
     "versionsFailed": "Could not load versions"
@@ -243,7 +244,8 @@
   "mark": {
     "awaiting": "New version",
     "draft": "Draft",
-    "off": "Off"
+    "off": "Off",
+    "on": "On"
   },
   "next": {
     "other": "{{date}} {{time}}",
@@ -296,7 +298,8 @@
   },
   "pane": {
     "about": "Overview",
-    "code": "Code"
+    "code": "Code",
+    "log": "History"
   },
   "reason": {
     "consecutive_failures": "Failed 3 times in a row.",
@@ -403,17 +406,20 @@
   },
   "schedule": {
     "custom": "At set times ({{cron}})",
+    "date": "{{date, datetime(month: long; day: numeric; timeZone: UTC)}}",
     "daily": "Every day {{times}}",
     "everyHours_one": "Every hour at :{{minute}}",
     "everyHours_other": "Every {{count}} hours at :{{minute}}",
     "everyMinutes_one": "Every minute",
     "everyMinutes_other": "Every {{count}} minutes",
     "hourly": "Every hour at :{{minute}}",
-    "monthly": "Monthly on day {{day}} {{times}}",
+    "monthly_one": "Monthly on day {{day}}, {{times}}",
+    "monthly_other": "Monthly on days {{day}}, {{times}}",
     "partsJoin": ", ",
     "weekdays": "Weekdays {{times}}",
     "weekends": "Weekends {{times}}",
     "weekly": "Every {{days}} {{times}}",
+    "yearly": "Every year on {{dates}}, {{times}}",
     "zone": "{{text}} ({{zone}})"
   },
   "signal": {
@@ -516,7 +522,6 @@
     "previewFailed": "Could not check planned actions.",
     "scheduleNow": "This trial runs once now, ahead of the scheduled time.",
     "startFailed": "Could not start the trial.",
-    "title": "Try “{{name}}”",
     "which": "Event to test",
     "willAsk": "create tasks and assign to AI · {{number}}",
     "willComment": "add a note to a task",
@@ -556,7 +561,7 @@
     "savedBy": "Saved by alpacawork",
     "badge": "Built-in",
     "about": "This automation comes with alpacawork.",
-    "notice": "Added the built-in automation “Propose rules from repeated instructions”. It counts recurring rules in instructions and proposes adding any that reach 3 occurrences to the project policy or checklist.",
+    "notice": "Added the built-in automation “Propose rules from repeated instructions”.",
     "dismiss": "Dismiss",
     "changed": "Updates keep your changes. To go back, restore a version saved by alpacawork.",
     "configureAi": "Enable an agent in AI settings, then turn on this automation.",
@@ -651,7 +656,8 @@
     "calls": "Calls",
     "duration": "Total time",
     "tokens": "Total tokens",
-    "underSecond": "<1s"
+    "underSecond": "<1s",
+    "none": "Not run yet"
   },
   "runTab": {
     "inTask": "Run on {{task}}",

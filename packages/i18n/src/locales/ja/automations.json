@@ -13,7 +13,8 @@
     "cliDetails": "CLI の呼び出し方法",
     "hookDetails": "受信 URL と呼び出し方法",
     "madeTasks_other": "作成したタスク（{{count}}件）",
-    "ai": "AI"
+    "ai": "AI",
+    "stats": "これまでの実行"
   },
   "actions": {
     "disable": "無効にする"
@@ -21,8 +22,8 @@
   "approval": {
     "alwaysSkip": "この自動化は、次から確認せずに切り替える",
     "auto": "確認しない",
-    "followGlobal": "全体の設定のまま（{{value}}）",
-    "followProject": "「{{project}}」のまま（{{value}}）",
+    "followGlobal": "全体と同じ（{{value}}）",
+    "followProject": "「{{project}}」と同じ（{{value}}）",
     "globalHint": "AI が自動化を直したとき、あなたが確認するまで前の版のまま動かします。オフでも、使える権限や送信先が増える直しは確認します。",
     "globalLabel": "自動化の新しい版を確認してから切り替える",
     "inherit": "上の設定のまま",
@@ -62,7 +63,7 @@
     "diff": "差分を表示",
     "direct": "直接実行される操作",
     "directNote": "プログラムが直接実行する操作は停止できません。",
-    "discard": "新しい版を破棄",
+    "discard": "破棄",
     "instruction": "依頼内容：{{text}}",
     "intentNothing": "タスク作成や外部送信などの操作はありません",
     "madeByAsk": "依頼内容：「{{words}}」",
@@ -92,12 +93,12 @@
     "scope": "有効な定期実行 {{active}}件を表示"
   },
   "code": {
+    "compare": "比較",
     "compareLive": "稼働中の版と比較",
     "entry": "メイン",
     "failed": "ファイルを読み込めませんでした",
     "noDiff": "コードに変更はありません",
     "running": "稼働中",
-    "timeLimit": "時間上限 {{duration}}",
     "versionNumber": "第{{number}}版",
     "versions": "版の切り替え",
     "versionsFailed": "版の一覧を読み込めませんでした"
@@ -191,7 +192,7 @@
   },
   "join": " · ",
   "limits": {
-    "cooldown": "{{span}} 間隔",
+    "cooldown": "{{span}}間隔",
     "label": {
       "aiCallsPerDay": "AI 呼び出し",
       "cooldown": "実行間隔",
@@ -232,7 +233,8 @@
   "mark": {
     "awaiting": "新しい版",
     "draft": "下書き",
-    "off": "無効"
+    "off": "無効",
+    "on": "有効"
   },
   "next": {
     "other": "{{date}} {{time}}",
@@ -285,7 +287,8 @@
   },
   "pane": {
     "about": "概要",
-    "code": "コード"
+    "code": "コード",
+    "log": "実行履歴"
   },
   "reason": {
     "consecutive_failures": "3 回連続で失敗しました。",
@@ -382,15 +385,17 @@
   },
   "schedule": {
     "custom": "カスタム設定（{{cron}}）",
+    "date": "{{date, datetime(month: long; day: numeric; timeZone: UTC)}}",
     "daily": "毎日 {{times}}",
     "everyHours_other": "{{count}}時間ごと（{{minute}}分）",
     "everyMinutes_other": "{{count}}分ごと",
     "hourly": "毎時 {{minute}}分",
-    "monthly": "毎月 {{day}}日 {{times}}",
+    "monthly_other": "毎月{{day}}日 {{times}}",
     "partsJoin": "・",
     "weekdays": "平日 {{times}}",
     "weekends": "土日 {{times}}",
-    "weekly": "毎週 {{days}} {{times}}",
+    "weekly": "毎週{{days}}曜 {{times}}",
+    "yearly": "毎年{{dates}} {{times}}",
     "zone": "{{text}}（{{zone}}）"
   },
   "signal": {
@@ -493,7 +498,6 @@
     "previewFailed": "実行内容を確認できませんでした。",
     "scheduleNow": "予定時刻を待たずに今すぐ1回テスト実行します。",
     "startFailed": "実行を開始できませんでした。",
-    "title": "「{{name}}」をテスト実行",
     "which": "テスト対象のイベント",
     "willAsk": "タスク作成・AI 依頼（{{number}}件）",
     "willComment": "タスクへ記録を追加",
@@ -533,7 +537,7 @@
     "savedBy": "alpacawork が保存",
     "badge": "内蔵",
     "about": "alpacawork に内蔵されている自動化です。",
-    "notice": "内蔵の自動化「繰り返される指示からルールを提案」を追加しました。繰り返し現れるルールを数え、3 回に達するとプロジェクト方針やチェックリストへの追加を提案します。",
+    "notice": "内蔵の自動化「繰り返される指示からルールを提案」を追加しました。",
     "dismiss": "閉じる",
     "changed": "コードを変更したため、alpacawork を更新してもこの自動化は上書きされません。初期状態に戻すには、版の一覧から alpacawork が保存した版を選択してください。",
     "configureAi": "AI の設定でエージェントを有効にしてから、この自動化を有効にしてください。",
@@ -623,7 +627,8 @@
     "calls": "呼び出し回数",
     "duration": "総実行時間",
     "tokens": "総トークン数",
-    "underSecond": "1秒未満"
+    "underSecond": "1秒未満",
+    "none": "まだ実行されていません"
   },
   "runTab": {
     "inTask": "{{task}} での実行",

@@ -80,40 +80,38 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
   const candidateLoading = candidates.isPending && candidates.isFetching;
   const waiting = !!choice && read.isFetching;
   const input = checked?.value ? toEvent(checked.value) : null;
+  const shared = sharedFields(candidates.data?.candidates ?? []);
 
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent data-automation-try-dialog className="max-h-[min(39rem,calc(var(--screen-height)-56px))] narrow:top-auto narrow:mb-0 narrow:max-h-[min(42rem,calc(var(--screen-height)-12px))] narrow:w-full narrow:max-w-none narrow:animate-sheet narrow:rounded-b-none">
-      <DialogHeading title={t("try.title", { name: automation.name })}
-        description={automation.awaitingEnable ? t("try.newVersion") : undefined} />
-      <DialogBody className="mb-0 pb-4">
+      <DialogHeading title={t("try.open")} description={automation.name} />
+      <DialogBody className="mb-0 flex flex-col gap-4 pb-4">
+        {automation.awaitingEnable && <p className="m-0 text-sm text-muted">{t("try.newVersion")}</p>}
         {scheduled ? <p className="m-0 text-sm">{t("try.scheduleNow")}</p> : <>
           <fieldset className="m-0 min-w-0 border-0 p-0">
-            <legend className="mb-1 text-sm font-semibold">{t("try.which")}</legend>
+            <legend className="mb-1 p-0 text-sm font-semibold">{t("try.which")}</legend>
             <p className="m-0 mb-2 text-sm text-muted">{whenText(t, facts.when, facts.limits.timezone)}</p>
             {candidateLoading ? <PendingRegion pending shape="rows" />
               : candidates.error ? <p role="status" className="m-0 py-1 text-sm text-error">{t("try.previewFailed")}</p>
               : !candidates.data?.candidates.length ? <p className="m-0 py-1 text-sm text-muted">{t("try.noEvent")}</p> : null}
-            {candidates.data?.candidates.map(candidate => <TrialEvent key={candidate.ref} candidate={candidate} automation={automation} session={session.id}
+            {candidates.data?.candidates.map(candidate => <TrialEvent key={candidate.ref} candidate={candidate} shared={shared} automation={automation} session={session.id}
               radio={id} selected={written === null && event === candidate.ref} onSelect={() => { setWritten(null); setEdited(null); setEvent(candidate.ref); }} />)}
           </fieldset>
-          <Button variant="ref" data-automation-try-write className="my-1 text-sm" aria-expanded={written !== null} onClick={() => {
-            setEdited(null);
-            if (written === null) { setEvent(null); setWritten(eventTemplate(facts.when, candidates.data?.example)); }
-            else setWritten(null);
-          }}>{t("try.write")}</Button>
-          {written !== null && <textarea data-automation-try-json aria-label={t("try.writeLabel")} value={written}
-            aria-invalid={checked?.value === null} onChange={change => setWritten(change.target.value)} rows={6}
-            className="w-full rounded-md border border-line bg-bg p-2 font-mono text-xs" />}
+          <div>
+            <Button variant="ref" data-automation-try-write className="text-sm narrow:min-h-9" aria-expanded={written !== null} onClick={() => {
+              setEdited(null);
+              if (written === null) { setEvent(null); setWritten(eventTemplate(facts.when, candidates.data?.example)); }
+              else setWritten(null);
+            }}>{t("try.write")}</Button>
+            {/* Focus brings the field into view under a long list of events. */}
+            {written !== null && <textarea autoFocus data-automation-try-json aria-label={t("try.writeLabel")} value={written}
+              aria-invalid={checked?.value === null} onChange={change => setWritten(change.target.value)} rows={6}
+              className="mt-2 block w-full rounded-md border border-line bg-bg p-2 font-mono text-xs" />}
+          </div>
         </>}
-        {agentRow && !directEffects && <p className="m-0 mt-1 text-xs text-muted">{cost == null ? t("try.previewAi") : t("try.previewCost", { usd: usd(cost) })}</p>}
-        {checked?.value === null && <p data-automation-try-input-error role="status" className="m-0 mt-1 text-sm text-error">{t("try.badData")}</p>}
-        {(read.error || expired && !waiting) && <p role="status" className="m-0 mt-1 text-sm text-error">
-          {t(expired ? "try.startFailed" : written !== null ? "try.badEvent" : "try.previewFailed")}{" "}
-          <Button variant="ref" data-automation-try-retry className="text-sm" disabled={read.isFetching || writeDisabled}
-            onClick={() => void read.refetch()}>{t("translation:retry")}</Button>
-        </p>}
+        {agentRow && !directEffects && <p className="m-0 text-xs text-muted">{cost == null ? t("try.previewAi") : t("try.previewCost", { usd: usd(cost) })}</p>}
         {waiting && <PendingRegion pending shape="rows" />}
-        {shown && <SummaryGrid stackOnNarrow data-automation-try-result className="my-0 mt-3 border-t border-rule pt-3 text-sm">
+        {shown && <SummaryGrid stackOnNarrow data-automation-try-result className="my-0 border-t border-rule pt-4 text-sm">
           {!!input?.fields?.length && <Fact name={t("runs.arrived")}><Fields fields={input.fields} kind={input.kind} /></Fact>}
           <Fact name={t("try.passes")}>{shown.condition
             ? t(declined ? "runs.rejected" : "try.pass", { reason: shown.condition.reason })
@@ -130,6 +128,12 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
       </DialogBody>
       <div className="flex-none px-(--pane-side) pb-5 narrow:pb-4">
         <div aria-live="polite" className="min-h-6 pb-1 text-sm text-muted">
+          {checked?.value === null && <p data-automation-try-input-error className="m-0 text-error">{t("try.badData")}</p>}
+          {(read.error || expired && !waiting) && <p className="m-0 text-error">
+            {t(expired ? "try.startFailed" : written !== null ? "try.badEvent" : "try.previewFailed")}{" "}
+            <Button variant="ref" data-automation-try-retry className="text-sm" disabled={read.isFetching || writeDisabled}
+              onClick={() => void read.refetch()}>{t("translation:retry")}</Button>
+          </p>}
           {missing ? <p data-automation-try-blocked="destination" className="m-0">{t("try.missing")}{" "}
             <Button variant="ref" className="text-sm" data-automation-try-settings onClick={onSettings}>{t("try.configure")}</Button></p>
             : declined ? <p data-automation-try-blocked="condition" className="m-0">{t("try.declined")}</p>
@@ -156,8 +160,20 @@ function previewFailure(t: ReturnType<typeof useTranslation<"automations">>["t"]
   return reasonText(t, { reasonKind: error?.code ?? null, reasonText: null, error }) ?? t("try.previewFailed");
 }
 
-function TrialEvent({ candidate, automation, session, radio, selected, onSelect }: {
-  candidate: AutomationTrialCandidate; automation: Automation; session: string;
+/** The fields every candidate has alike: they tell none of them apart. */
+function sharedFields(candidates: AutomationTrialCandidate[]): ReadonlySet<string> {
+  const [first, ...others] = candidates;
+  if (!first || !others.length) return new Set();
+  const sets = others.map(candidate => new Set(candidate.fields.map(fieldKey)));
+  return new Set(first.fields.map(fieldKey).filter(key => sets.every(set => set.has(key))));
+}
+
+function fieldKey(field: AutomationTrialCandidate["fields"][number]) {
+  return JSON.stringify(field);
+}
+
+function TrialEvent({ candidate, shared, automation, session, radio, selected, onSelect }: {
+  candidate: AutomationTrialCandidate; shared: ReadonlySet<string>; automation: Automation; session: string;
   radio: string; selected: boolean; onSelect: () => void;
 }) {
   const { t, i18n } = useTranslation("automations");
@@ -171,7 +187,7 @@ function TrialEvent({ candidate, automation, session, radio, selected, onSelect 
   const named = fields.find(([key, value]) => `${key}: ${value}` === heading);
   const title = named ? fieldsText(t, candidate.kind, [named]) : heading;
   const details = fields.filter(field => {
-    if (field === named) return false;
+    if (field === named || !expanded && shared.has(fieldKey(field))) return false;
     const [key, value] = field;
     if (candidate.kind === "signal") {
       return value !== heading || !automationSignalTitleKeys.some(titleKey => titleKey === key);
@@ -185,10 +201,10 @@ function TrialEvent({ candidate, automation, session, radio, selected, onSelect 
     return () => { stopTitle?.(); stopDetails?.(); };
   }, [expanded, title, details.length]);
   const time = formatLogTime(candidate.at, i18n.language);
-  return <div className="rounded-md focus-within:bg-row-hover">
+  return <div className="-mx-2 rounded-lg focus-within:bg-row-hover">
     <label data-automation-try-event={candidate.ref}
-      className="flex cursor-pointer items-start gap-2.5 rounded-md px-2.5 py-1.5 hover:bg-row-hover has-checked:bg-hover narrow:min-h-11">
-      <input type="radio" name={radio} className="mt-1 accent-ink" checked={selected} onChange={onSelect} />
+      className="flex cursor-pointer items-start gap-2 rounded-lg px-2 py-2 hover:bg-row-hover has-checked:bg-hover narrow:min-h-11">
+      <input type="radio" name={radio} className="m-0 mt-0.5 size-4 flex-none accent-ink" checked={selected} onChange={onSelect} />
       <span className="min-w-0 flex-1 text-sm">
         <span className="flex items-baseline justify-between gap-2">
           {title && <span ref={titleBox} dir="auto" className={cn("min-w-0 wrap-anywhere", !expanded && "line-clamp-2")}>{title}</span>}
