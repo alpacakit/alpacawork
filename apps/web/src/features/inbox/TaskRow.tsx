@@ -182,7 +182,8 @@ function FoundTitle({ title, needle }: { title: string; needle: string }) {
     <span aria-hidden="true" data-found-title className="flex min-w-0 items-baseline overflow-hidden">
       <span className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{title.slice(0, at)}</span>
       {/* Never shrinks (a fraction of a pixel less would put "…" in the words); cut only when wider than the line. */}
-      <mark className={cn(MARK, "max-w-full shrink-0 overflow-hidden text-ellipsis whitespace-pre")}>{title.slice(at, end)}</mark>
+      {/* The mark stays inline in its box: as a flex item its ground would be as tall as the line. */}
+      <span className="max-w-full shrink-0 overflow-hidden text-ellipsis whitespace-pre"><mark className={MARK}>{title.slice(at, end)}</mark></span>
       {/* Gives way first, keeping room for a character and the "…"; a very short end is left whole. */}
       {rest && <span className={cn("overflow-hidden text-ellipsis whitespace-pre", rest.length > 2 ? "min-w-[2em] shrink-[1000000]" : "shrink-0")}>
         <Marked text={rest} needle={needle} />
