@@ -150,7 +150,7 @@ function AllAnswered({ taskId, answers }: { taskId: string; answers: Departure[]
   for (const answer of answers) totals[answer.answer]++;
   const counts = (Object.keys(said) as Answer[]).map(kind => [kind, totals[kind]] as const).filter(([, n]) => n > 0);
   return (
-    <div data-empty-deck className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-6 bg-lit px-6 pb-[10%] text-center">
+    <div data-empty-deck className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-6 bg-surface px-6 pb-[10%] text-center">
       <svg ref={ring} data-answered-ring={pieces} viewBox="0 0 120 120" className="size-28 flex-none" aria-hidden="true">
         <circle cx="60" cy="60" r={RING.r} fill="none" stroke="var(--line)" strokeWidth={RING.width} />
         <g transform="rotate(-90 60 60)">

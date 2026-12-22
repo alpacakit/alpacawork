@@ -125,7 +125,7 @@ export function fingerMark() {
   const mark = document.createElement("div");
   mark.setAttribute("aria-hidden", "true");
   mark.setAttribute("data-show-how-finger", "");
-  mark.className = "pointer-events-none fixed z-(--layer-guide) -mt-5 -ml-5 size-10 rounded-full border-2 border-bg/90 bg-ink/25 shadow-float";
+  mark.className = "pointer-events-none fixed z-(--layer-guide) -mt-5 -ml-5 size-10 rounded-full border-2 border-raised/90 bg-ink/25 shadow-float";
   document.body.append(mark);
   return {
     at: (x: number, y: number) => {

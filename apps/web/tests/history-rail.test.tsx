@@ -150,7 +150,7 @@ test("no line stands between turns; how long a turn took and its tokens stand un
   expect(work.textContent).toBe(summary);
   expect(work.querySelector("[data-turn-figures]")).not.toBeNull();
   expect(work.closest("[data-turn-work]")?.querySelector("[data-turn-seat-columns]")?.textContent).toContain("Worked");
-  expect(work.closest("[data-turn-work]")?.querySelector(".bg-work-frame")).toBeNull();
+  expect(work.closest("[data-turn-work]")?.querySelector(".bg-well")).toBeNull();
   // What was passed on has no row of its own: the reply tells it.
   expect(row("R1")).toBeNull();
 });
@@ -277,23 +277,23 @@ test("every row's line runs the whole row in its party's colour, and only the ra
   // Coordinator's line is its own colour, as every other party's is.
   const instruction = reply("D0"), line = instruction.querySelector<HTMLElement>(":scope > [data-rail-line]")!;
   expect(line.className).toContain("bg-(--rail-ink)");
-  expect(instruction.className).toContain("[--rail-ink:color-mix(in_srgb,var(--tint)_55%,var(--lit))]");
-  expect(instruction.className).toContain("[--tint:var(--party-coordinator)]");
+  expect(instruction.className).toContain("[--rail-ink:color-mix(in_srgb,var(--party)_55%,var(--surface))]");
+  expect(instruction.className).toContain("[--party:var(--party-coordinator)]");
   for (const each of [instruction, row("D0")]) expect(each.className).not.toContain("[--line-tint:");
   // The mark stands on the line: no disc of the ground is cut out round it.
   const mark = instruction.querySelector<HTMLElement>("[data-rail-time] [data-timeline-mark]")!;
-  expect(mark.getAttribute("class")).toContain("bg-transparent ring-0");
-  expect(mark.getAttribute("class")).not.toMatch(/bg-lit|ring-2/);
-  // Every row keeps the same 4px after it, and a turn no room outside its rows, so the rail's line runs on from one turn
+  expect(mark.getAttribute("class")).toContain("bg-transparent");
+  expect(mark.getAttribute("class")).not.toContain("bg-surface");
+  // Every row keeps the same room after it, and a turn no room outside its rows, so the rail's line runs on from one turn
   // to the next. Where a turn ends, its foot keeps more room after it, inside its row, unless it is your words: their
   // ground shows where the turn begins and stands as far from the next turn's row as from the row above it.
-  for (const each of document.querySelectorAll<HTMLElement>("[data-turn] li.history-row")) expect(each.className).toMatch(/(^| )pb-1( |$)/);
+  for (const each of document.querySelectorAll<HTMLElement>("[data-turn] li.history-row")) expect(each.className).toMatch(/(^| )pb-2( |$)/);
   expect(document.querySelector("[data-turn] li.mt-3")).toBeNull();
   for (const key of ["D0", "D1"]) expect(turn(key).className).not.toMatch(/(^| )(pt|mt|pb|mb)-/);
-  const end = /\[&(>ol>li:last-child:not\(:has\(>article>\[data-yours\]\)\))\]:pb-4/.exec(turn("D1").className);
+  const end = /\[&(>ol>li:last-child:not\(:has\(>article>\[data-yours\]\)\))\]:pb-5/.exec(turn("D1").className);
   expect(end).not.toBeNull();
   expect(turn("D0").className).not.toContain(end![0]);
-  expect(reply("D0").querySelector("[data-record-head]")?.className).toMatch(/\bp[by]-2\.5\b/);
+  expect(reply("D0").querySelector("[data-record-head]")?.className).toMatch(/(^| )py-2( |$)/);
   // What stands on a ground keeps the room outside it that words keep inside a row: your words' ground, so a ground's
   // edge stands as far from the next row as words do.
   const yours = document.querySelector<HTMLElement>("[data-turn] [data-record][data-yours]")!;

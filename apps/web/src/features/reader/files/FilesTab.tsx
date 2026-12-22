@@ -6,8 +6,8 @@ import { openInboxDeliverable, openReaderFile } from "../../inbox/state";
 import { closeDeskTab, useVisibleTaskTab } from "../../inbox/desk-tabs";
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, HEAD_MARK } from "@/components/ui/button";
-import { DisclosureChevron } from "@/components/ui/disclosure";
+import { Button } from "@/components/ui/button";
+import { OtherFiles } from "./OtherFiles";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
@@ -71,22 +71,82 @@ function Sheet({ task, folder, onOpen }: { task: FilesTask; folder: string; onOp
       : [set.label, versionOf(item, set, t)].filter(Boolean).join(" ")))).filter(item => item !== null);
   }, [sets, t, task.id]);
   const relative = (name: string) => name.startsWith(activeFolder) ? name.slice(activeFolder.length) : name;
+  const others = <div className="flex min-w-0 flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-1">
+      {/* The chips fold within their own box, so the copy stays at the end of the first line. */}
+      <div role="toolbar" aria-label={t("files.path")} className="flex items-start gap-2">
+        <div data-files-folders="" className="flex min-w-0 flex-1 items-start">
+          <Seg label={t("files.path")} items={folders} value={chip} onChange={onOpen} onAgain={() => onOpen(chip)} />
+        </div>
+        <Button variant="quiet" size="icon" aria-label={t("files.copyLink")} title={t("files.copyLink")} onClick={() => copyLink(task.id, activeFolder)}>
+          <Icon name="copy" className="size-3.5" />
+        </Button>
+      </div>
+      {activeFolder !== chip && <p className="m-0 text-sm text-muted">{t("files.inFolder", { folder: activeFolder })}</p>}
+      </div>
+      {!inView.length && <Message tone="empty" icon="folder" title={t("files.empty")} />}
+      {documents.length > 0 && <div className="flex flex-col gap-1">
+        <h4 className="m-0 text-sm font-normal text-muted">{t("files.documents")}</h4>
+        <ul className="m-0 flex list-none flex-col border-t border-line p-0">
+          {documents.slice(0, shown).map(file => <li key={file.name} className="border-b border-line">
+            <DocumentRow taskId={task.id} file={file} name={<><span className="text-muted">{folderOf(relative(file.name))}</span>{baseName(file.name)}</>} />
+          </li>)}
+        </ul>
+        {documents.length > shown && <Button variant="quiet" className="self-start" onClick={() => setShown(count => count + 100)}>
+          {t("ruleTab.more", { shown, total: documents.length })}
+        </Button>}
+      </div>}
+      {sets.length > 0 && <div className="flex flex-col gap-2">
+        <h4 className="m-0 text-sm font-normal text-muted">{t(HEADINGS[[...new Set(sets.flatMap(set => set.items.map(item => mediaKind(item.file.name))))].join()] ?? "files.media")}</h4>
+        <div className="flex flex-col gap-4">
+        {sets.map(set => {
+          // A set is named by its name and folder; loose media by their folder, or as the others in the Task folder.
+          const where = relative(set.folder);
+          const name = !set.single ? set.label : where ? t("files.otherIn", { folder: where.slice(0, -1) }) : t("files.otherMedia");
+          return <div key={set.key} className="flex flex-col gap-2">
+            {/* A heading is needed only beside another set. */}
+            {!(set.single && sets.length === 1) && <div className="flex min-w-0 items-baseline gap-2">
+              <span className="min-w-0 truncate text-md font-medium">{name}</span>
+              {!set.single && where && where !== `${set.label}/` && <span className="truncate text-sm text-muted">{where}</span>}
+            </div>}
+            {/* Every picture shows its own time under its name, as the rows do, in cells of one size, so none hides off the edge. */}
+            <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-x-2 gap-y-3 p-0">
+              {set.items.map(item => <li key={item.file.name} className="min-w-0">
+                <button type="button" className="group flex w-full min-w-0 flex-col gap-1 rounded-control p-0 text-left" onClick={event => {
+                  const path = item.file.name;
+                  if (fileOpeningInReader(task.id, path).view) openReaderFile(task.id, path, "files");
+                  else openImage(event.currentTarget, path);
+                }}
+                  aria-label={baseName(item.file.name)}>
+                  <span className="block aspect-[4/3] w-full overflow-hidden rounded-control border border-line bg-surface group-hover:border-lit-line">
+                    <Thumb task={task} file={item.file} className="size-full" />
+                  </span>
+                  <span className="w-full truncate text-xs">{set.single ? baseName(item.file.name) : versionOf(item, set, t)}</span>
+                  <span className="text-xs text-muted"><FileMeta file={item.file} /></span>
+                </button>
+              </li>)}
+            </ul>
+          </div>;
+        })}
+        </div>
+      </div>}
+  </div>;
   return <section aria-label={task.title} className="flex flex-col gap-5 pt-2">
     {!!deliverables.data?.length && <div>
-      <h4 className="m-0 flex items-baseline gap-(--inbox-sp-2) border-b border-line pb-(--inbox-sp-2) text-sm font-semibold text-ink">{t("deliverable.list")}
+      <h4 className="m-0 flex items-baseline gap-2 border-b border-line pb-2 text-sm font-semibold text-ink">{t("deliverable.list")}
         <span className="text-xs font-normal tabular-nums text-muted">{deliverables.data.length}</span></h4>
       <ul className="m-0 list-none p-0">{deliverables.data.map(item => {
         const ng = item.verdict_summary?.ng ?? 0;
         const hasThumb = item.latest !== null && !!item.thumbnail;
         return <li key={item.id} className="border-b border-line">
-          <button type="button" className="group grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-(--inbox-sp-3) py-(--inbox-sp-3) text-left transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out) hover:bg-hover"
+          <button type="button" className="group grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-control py-3 text-left transition-colors duration-(--motion-fast) ease-out hover:bg-hover"
             onClick={() => openInboxDeliverable(task.id, item.id)}>
-            <span className="grid aspect-[4/3] w-[4.5rem] flex-none place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-line bg-(--inbox-fill) text-xs font-semibold text-muted">
+            <span className="grid aspect-[4/3] w-[4.5rem] flex-none place-items-center overflow-hidden rounded-control border border-line bg-well text-xs font-semibold text-muted">
               {hasThumb ? <img className="size-full object-cover" alt="" loading="lazy"
                 src={deliverablePartPath(item.id, item.latest!, item.thumbnail!)} />
                 : <span className="font-mono">{deliverableTypeBadge(item.primary_path)}</span>}
             </span>
-            <span className="min-w-0"><span className="mb-1 flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-0.5 text-xs tabular-nums text-muted">
+            <span className="min-w-0"><span className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums text-muted">
               <WrittenAt at={item.updated_at} />
               <span>{item.latest ? t("deliverable.version", { n: item.latest }) : t("deliverable.noVersion")}</span>
               {ng > 0 && <span className="inline-flex items-center gap-1 font-medium text-(--sent-back)">
@@ -103,67 +163,9 @@ function Sheet({ task, folder, onOpen }: { task: FilesTask; folder: string; onOp
     </div>}
     {deliverables.error && <ReadFailure error={deliverables.error} retry={() => deliverables.refetch()} />}
     <UrlImageSlider images={slides} />
-    {hasDeliverables && <Button type="button" variant="ghost" size="touch" data-files-disclosure aria-expanded={filesOpen} onClick={() => setFilesPreference(!filesOpen)}
-      className="w-full justify-start gap-(--inbox-sp-2) rounded-none border-b border-line px-0 font-medium">
-      <Icon name="folder" />{t("files.otherFiles")} <span className="tabular-nums text-muted">{task.files.length}</span>
-      <span className="ml-auto flex items-center"><DisclosureChevron open={filesOpen} /></span>
-    </Button>}
-    {filesOpen && <div className="flex min-w-0 flex-col gap-4">
-    {/* The chips fold within their own box, so the copy stays at the end of the first line. */}
-    <div role="toolbar" aria-label={t("files.path")} className="flex items-start gap-1.5">
-      <div data-files-folders="" className="flex min-w-0 flex-1 items-start">
-        <Seg label={t("files.path")} items={folders} value={chip} onChange={onOpen} onAgain={() => onOpen(chip)} size="sm" />
-      </div>
-      <Button variant="ghost" size="icon" aria-label={t("files.copyLink")} title={t("files.copyLink")} className={cn(HEAD_MARK, "flex-none")} onClick={() => copyLink(task.id, activeFolder)}>
-        <Icon name="copy" className="size-3.5" />
-      </Button>
-    </div>
-    {activeFolder !== chip && <p className="-mt-3 m-0 text-sm text-muted">{t("files.inFolder", { folder: activeFolder })}</p>}
-    {!inView.length && <Message tone="empty" icon="folder" title={t("files.empty")} />}
-    {documents.length > 0 && <div>
-      <h4 className="m-0 mb-1 text-sm font-normal text-muted">{t("files.documents")}</h4>
-      <ul className="m-0 flex list-none flex-col border-t border-rule p-0">
-        {documents.slice(0, shown).map(file => <li key={file.name} className="border-b border-rule">
-          <DocumentRow taskId={task.id} file={file} name={<><span className="text-muted">{folderOf(relative(file.name))}</span>{baseName(file.name)}</>} />
-        </li>)}
-      </ul>
-      {documents.length > shown && <Button variant="quiet" className="mt-1" onClick={() => setShown(count => count + 100)}>
-        {t("ruleTab.more", { shown, total: documents.length })}
-      </Button>}
-    </div>}
-    {sets.length > 0 && <div className="flex flex-col gap-4">
-      <h4 className="m-0 -mb-2 text-sm font-normal text-muted">{t(HEADINGS[[...new Set(sets.flatMap(set => set.items.map(item => mediaKind(item.file.name))))].join()] ?? "files.media")}</h4>
-      {sets.map(set => {
-        // A set is named by its name and folder; loose media by their folder, or as the others in the Task folder.
-        const where = relative(set.folder);
-        const name = !set.single ? set.label : where ? t("files.otherIn", { folder: where.slice(0, -1) }) : t("files.otherMedia");
-        return <div key={set.key} className="flex flex-col gap-1.5">
-          {/* A heading is needed only beside another set. */}
-          {!(set.single && sets.length === 1) && <div className="flex min-w-0 items-baseline gap-2">
-            <span className="min-w-0 truncate text-md font-medium">{name}</span>
-            {!set.single && where && where !== `${set.label}/` && <span className="truncate text-sm text-muted">{where}</span>}
-          </div>}
-          {/* Every picture shows its own time under its name, as the rows do, in cells of one size, so none hides off the edge. */}
-          <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-x-2 gap-y-3 p-0">
-            {set.items.map(item => <li key={item.file.name} className="min-w-0">
-              <button type="button" className="group flex w-full min-w-0 flex-col gap-0.5 rounded-md p-0 text-left" onClick={event => {
-                const path = item.file.name;
-                if (fileOpeningInReader(task.id, path).view) openReaderFile(task.id, path, "files");
-                else openImage(event.currentTarget, path);
-              }}
-                aria-label={baseName(item.file.name)}>
-                <span className="mb-0.5 block aspect-[4/3] w-full overflow-hidden rounded-md border border-line bg-bg group-hover:border-lit-line">
-                  <Thumb task={task} file={item.file} className="size-full" />
-                </span>
-                <span className="w-full truncate text-xs">{set.single ? baseName(item.file.name) : versionOf(item, set, t)}</span>
-                <span className="text-xs text-muted"><FileMeta file={item.file} /></span>
-              </button>
-            </li>)}
-          </ul>
-        </div>;
-      })}
-    </div>}
-    </div>}
+    {hasDeliverables
+      ? <OtherFiles count={task.files.length} open={filesOpen} onOpenChange={setFilesPreference} bodyClassName="pt-2">{others}</OtherFiles>
+      : others}
   </section>;
 }
 
@@ -180,7 +182,7 @@ const versionOf = (item: MediaSet["items"][number], set: MediaSet, t: (key: stri
 /**
  * A document's row; it opens the document in the viewer. A report diff's leads with its commits' title, by which it is
  * told from the others (its file is named by a hash), or how much it changes where its file names no commit; its file's
- * name under it. The row of the document read now is lit, and pressed again closes it, as a report's diff row does.
+ * name under it. The row of the document read now stands on the tint, and pressed again closes it, as a report's diff row does.
  */
 function DocumentRow({ taskId, file, name }: { taskId: string; file: TaskFile; name: ReactNode }) {
   const naming = useDiffNaming(taskId, file);
@@ -192,8 +194,8 @@ function DocumentRow({ taskId, file, name }: { taskId: string; file: TaskFile; n
     else if (shown) closeView();
     else openReaderFile(taskId, file.name, "files");
   };
-  return <Button variant="ghost" size="touch" aria-current={shown || undefined} data-file-row={file.name}
-    className={cn("flex w-full min-w-0 items-center justify-start gap-2.5 rounded-none px-1 text-left text-base active:bg-press", shown && "bg-hover")}
+  return <Button variant="quiet" size="touch" aria-current={shown || undefined} data-file-row={file.name}
+    className={cn("flex w-full min-w-0 items-center justify-start gap-2 px-1 text-left text-base text-ink active:bg-press", shown && "bg-tint hover:bg-tint")}
     onClick={toggle}>
     <Icon name="file" className="size-4 text-muted" />
     {heading ? <TwoLines heading={heading} name={name} /> : <span className="min-w-0 flex-1 truncate">{name}</span>}

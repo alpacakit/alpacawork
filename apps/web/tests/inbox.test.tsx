@@ -273,19 +273,19 @@ test("a column border that cannot move keeps no width; one that moves keeps the 
   // The grid's part (jsdom lays nothing out): the list is drawn at the width asked for, up to what the middle leaves.
   let most = 276;
   container.querySelector<HTMLElement>("[data-list]")!.getBoundingClientRect = () => {
-    const asked = parseFloat(main.style.getPropertyValue("--inbox-left-w"));
+    const asked = parseFloat(main.style.getPropertyValue("--layout-left-w"));
     return new DOMRect(0, 0, Math.min(most, Number.isNaN(asked) ? 276 : asked), 0);
   };
   const kept = () => JSON.parse(localStorage.getItem("alpacawork.inbox.leftWidth") ?? "null");
 
   fireEvent.keyDown(edge, { key: "ArrowRight" });
   expect(kept()).toBeNull();
-  expect(main.style.getPropertyValue("--inbox-left-w")).toBe("");
+  expect(main.style.getPropertyValue("--layout-left-w")).toBe("");
 
   most = 285;
   fireEvent.keyDown(edge, { key: "ArrowRight" });
   expect(kept()).toBe(285);
-  expect(main.style.getPropertyValue("--inbox-left-w")).toBe("285px");
+  expect(main.style.getPropertyValue("--layout-left-w")).toBe("285px");
 });
 
 test("restoring a maximized conversation skips heights that would still fill the shorter window", () => {
@@ -300,7 +300,7 @@ test("double-clicking the conversation height edge returns it to the first heigh
   startI18n();
   const column = createRef<HTMLDivElement>(), stage = createRef<HTMLDivElement>();
   const key = "alpacawork.inbox.chatHeight";
-  const variable = "--inbox-chat-h";
+  const variable = "--layout-chat-h";
   let panelEl: HTMLDivElement | null = null;
   function ConversationColumn() {
     const style = useChatHeightStyle();

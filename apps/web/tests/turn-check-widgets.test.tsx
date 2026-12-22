@@ -61,7 +61,7 @@ test("the overview index shows the latest turn and can jump to an earlier turn a
   expect(container.querySelector("[data-turn-check-row]")).toBeNull();
   expect(container.querySelector('[data-turn-index-row="T2"] [data-icon="right"]')).not.toBeNull();
   expect(container.querySelector('[data-turn-index-row="T1"]')).toBeNull();
-  const older = getByRole("button", { name: "turns.checklist.turnView.olderTurns 1" });
+  const older = getByRole("button", { name: /turnView\.olderTurns\s*1$/ });
   expect(older.getAttribute("aria-expanded")).toBe("false");
   fireEvent.click(older);
   fireEvent.click(container.querySelector('[data-turn-index-row="T1"]')!);
@@ -81,20 +81,20 @@ test("loading more turns keeps the fold open until switching tasks", () => {
       initialVisibleTurns={1} hasOlderTurns={hasOlderTurns} onLoadOlder={load} onSelectItem={() => {}} />,
   );
   const { container, getByRole, rerender } = render(view("A", [newest, older], true));
-  fireEvent.click(getByRole("button", { name: "turns.checklist.turnView.olderTurnsMore 1" }));
+  fireEvent.click(getByRole("button", { name: /turnView\.olderTurns\s*1\+$/ }));
   expect(load).not.toHaveBeenCalled();
-  expect(getByRole("button", { name: "turns.checklist.turnView.olderTurnsMore 1" }).getAttribute("aria-expanded")).toBe("true");
+  expect(getByRole("button", { name: /turnView\.olderTurns\s*1\+$/ }).getAttribute("aria-expanded")).toBe("true");
   expect(container.querySelector('[data-turn-index-row="T1"]')).not.toBeNull();
   fireEvent.click(getByRole("button", { name: "turns.checklist.turnView.loadOlder" }));
   expect(load).toHaveBeenCalledTimes(1);
   rerender(view("A", [newest, older], false));
-  expect(getByRole("button", { name: "turns.checklist.turnView.olderTurns 1" }).getAttribute("aria-expanded")).toBe("true");
+  expect(getByRole("button", { name: /turnView\.olderTurns\s*1$/ }).getAttribute("aria-expanded")).toBe("true");
   rerender(view("B", [newest, older], false));
-  expect(getByRole("button", { name: "turns.checklist.turnView.olderTurns 1" }).getAttribute("aria-expanded")).toBe("false");
+  expect(getByRole("button", { name: /turnView\.olderTurns\s*1$/ }).getAttribute("aria-expanded")).toBe("false");
   expect(container.querySelector('[data-turn-index-row="T1"]')).toBeNull();
   rerender(view("C", [newest], false));
   expect(container.querySelector("[data-turn-older-toggle]")).toBeNull();
-  expect(getByRole("button", { name: "turns.checklist.turnView.earlier 1" }).getAttribute("aria-expanded")).toBe("false");
+  expect(getByRole("button", { name: /turnView\.earlier\s*1$/ }).getAttribute("aria-expanded")).toBe("false");
 });
 
 test("the turn list shows the History tag, title, start time, progress and current location", () => {
@@ -145,7 +145,7 @@ test("the overview accordion keeps turns folded initially, calls onJumpTurn when
   fireEvent.click(t2Toggle);
   expect(t2Toggle.getAttribute("aria-expanded")).toBe("false");
   expect(jumped).toEqual(["T2"]);
-  fireEvent.click(getByRole("button", { name: "turns.checklist.turnView.olderTurns 1" }));
+  fireEvent.click(getByRole("button", { name: /turnView\.olderTurns\s*1$/ }));
   const t1Toggle = container.querySelector<HTMLButtonElement>('[data-turn-accordion-toggle="T1"]')!;
   expect(t1Toggle.getAttribute("aria-expanded")).toBe("false");
   fireEvent.click(t1Toggle);
@@ -154,7 +154,7 @@ test("the overview accordion keeps turns folded initially, calls onJumpTurn when
   container.querySelector<HTMLButtonElement>('[data-turn-check-row="C1"]')!.click();
   expect(selected).toEqual(["C1"]);
   // C3 was passed before the loaded turns, never touched by them; C4 was set aside.
-  expect(container.querySelector("[data-turn-check-earlier]")?.textContent).toContain("turns.checklist.turnView.earlier 1");
+  expect(container.querySelector("[data-turn-check-earlier]")?.textContent).toMatch(/turnView\.earlier\s*1/);
   fireEvent.click(container.querySelector<HTMLButtonElement>("[data-turn-check-earlier] button")!);
   await waitFor(() => expect(container.querySelector('[data-turn-check-row="C3"]')).not.toBeNull());
   expect(container.querySelector('[data-turn-check-row="C4"]')).toBeNull();

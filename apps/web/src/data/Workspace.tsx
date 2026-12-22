@@ -150,7 +150,7 @@ export function Workspace({ children }: { children: ReactNode }) {
   </main>;
   return <>
     <WorkspaceProvider data={retained ?? data}>{children}</WorkspaceProvider>
-    {retained && (held || !failed || stop === "unreachable" ? <HeldUpdateOverlay /> : <aside className="fixed inset-x-4 bottom-4 z-40 mx-auto max-w-md rounded-lg border border-line bg-bg p-4 shadow-float">{stopMessage}</aside>)}
+    {retained && (held || !failed || stop === "unreachable" ? <HeldUpdateOverlay /> : <aside className="fixed inset-x-4 bottom-4 z-40 mx-auto max-w-md rounded-box border border-line bg-surface p-4 shadow-float">{stopMessage}</aside>)}
   </>;
 }
 

@@ -6,6 +6,7 @@ import { TaskId } from "@/components/ui/task-id";
 import { TabMarker } from "@/components/ui/tabs";
 import { useDeviceValue } from "@/lib/device-storage";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
+import { cn } from "@/lib/utils";
 import { OpenItemTabs, SHOWN_ITEM_TAB, useInboxTabEscape, usePresentedTab, useTabPresentation } from "./TaskTabs";
 import { DeskColumn } from "./DeskColumn";
 import { useDeskTabControls } from "./DeskTabControls";
@@ -15,7 +16,9 @@ import { activateDeskTab, closeDeskTab, deskModel, restoreDeskMaximize, toggleDe
 import { isFixedKind, type Slot } from "./tab-kinds";
 import { usePageFlag } from "./inbox-page";
 import { inboxTip } from "./ui/tooltip";
+import { ColumnSlot } from "./column";
 import type { RightPlacement } from "./column-width";
+import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 
 export const deskColumnClass = "relative flex min-h-0 min-w-0 flex-1 flex-col";
 
@@ -139,40 +142,42 @@ export function DeskWorkspace({
   } || null;
 
   return <>
-    {(!desk || center || !rightVisible || !right) && <div data-inbox-col className={deskColumnClass}>
+    {(!desk || center || !rightVisible || !right) && <ColumnSlot className={deskColumnClass}>
       {mainSlots.length
         ? <DeskColumn column={mainColumn} slots={mainSlots} ratio={layout.split[mainColumn]} paint={paintSlot} />
-        : <section data-inbox-center-pane data-empty={empty || undefined} className={deskColumnClass}>{fallback}</section>}
-    </div>}
+        : <section data-inbox-center-pane data-empty={empty || undefined} className={cn(deskColumnClass, "pane-read")}>{fallback}</section>}
+    </ColumnSlot>}
     {side && (dock ? dock(side) : <RightDock desk={side} placement={placement} />)}
     {controls.popup}
   </>;
 }
 
-function useCompactDeskTabs(ref: RefObject<HTMLDivElement | null>) {
+export function useCompactDeskTabs(ref: RefObject<HTMLDivElement | null>) {
   useLayoutEffect(() => {
     const bar = ref.current;
     if (!bar) return;
     const sizedPart = ":is([data-desk-tab], [data-desk-tab-actions])";
-    let available = 0;
     const fit = () => {
-      if (!available) return;
+      // A row not laid out has nothing to fit.
+      const width = bar.getBoundingClientRect().width;
+      if (!width) return;
       // Measure the expanded tabs at their natural widths, including fixed tabs and the selected tab's close button.
       bar.removeAttribute("data-desk-compact");
       bar.setAttribute("data-desk-measuring", "");
       const children = Array.from(bar.querySelectorAll<HTMLElement>(`:scope > ${sizedPart}`));
-      const gap = parseFloat(getComputedStyle(bar).columnGap) || 0;
+      // The room is read from the expanded row too: compaction changes the row's own padding, so the room of a compact row
+      // would give another answer and the row would flip between the two.
+      const style = getComputedStyle(bar);
+      const available = width - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+      const gap = parseFloat(style.columnGap) || 0;
       const preferred = children.reduce(
-        (width, tab) => width + tab.getBoundingClientRect().width,
+        (total, tab) => total + tab.getBoundingClientRect().width,
         Math.max(0, children.length - 1) * gap,
       );
       bar.removeAttribute("data-desk-measuring");
       bar.toggleAttribute("data-desk-compact", preferred > available);
     };
-    const resize = new ResizeObserver(([box]) => {
-      available = box?.contentRect.width ?? 0;
-      fit();
-    });
+    const resize = new ResizeObserver(fit);
     resize.observe(bar);
     // Fit DOM changes before the next animation frame can measure the landing or place the marker.
     // The resize observer supplies the row width, including when the row first appears.
@@ -211,17 +216,18 @@ const DeskSlot = memo(function DeskSlot({
   useCompactDeskTabs(bar);
   const label = t(columnOf(at) === "right" ? "inbox.tabs.rightLabel" : "inbox.tabs.label");
   const maxLabel = t(maximized ? "inbox.tabs.restore" : "inbox.tabs.maximize");
-  return <section data-desk-slot={at} data-inbox-center-pane className={`${deskColumnClass} overflow-hidden`} aria-label={label}>
+  // The slot names the pane everything opened in it lays out on: the right column's, or the one read in.
+  return <section data-desk-slot={at} data-inbox-center-pane className={cn(deskColumnClass, "overflow-hidden", columnOf(at) === "right" ? "pane-side" : "pane-read")} aria-label={label}>
     <div ref={bar} data-inbox-tabbar role="tablist" aria-label={label} className="relative flex flex-none select-none" {...tabBar}>
-      <TabMarker scope={desk} current={SHOWN_ITEM_TAB} />
+      <TabMarker place scope={desk} current={SHOWN_ITEM_TAB} />
       <OpenItemTabs task={desk} {...words} entries={stableEntries} selected={active.id}
         historyHasNew={historyHasNew} activate={activate} close={close} />
-      <div data-desk-tab-actions className="ms-auto flex flex-none items-center gap-(--inbox-sp-1)">
+      <div data-desk-tab-actions className={cn("ms-auto flex flex-none items-center [[data-desk-compact]>&>button]:w-(--layout-ctrl-sm-h)", HEAD_MARK_GAP)}>
         {badge}
-        <button type="button" data-inbox-icon-button data-desk-maximize aria-label={maxLabel} aria-pressed={maximized}
-          onClick={() => toggleDeskMaximize(at)} className="grid flex-none cursor-pointer place-items-center" {...inboxTip(maxLabel)}>
-          <Icon name={maximized ? "minimize" : "maximize"} className="size-(--inbox-sp-4)" />
-        </button>
+        <Button type="button" variant="quiet" size="icon" data-desk-maximize aria-label={maxLabel} aria-pressed={maximized}
+          onClick={() => toggleDeskMaximize(at)} {...inboxTip(maxLabel)}>
+          <Icon name={maximized ? "minimize" : "maximize"} className="size-4" />
+        </Button>
         {pin}
       </div>
       {reading}
@@ -243,9 +249,9 @@ function DeskStripTab({ task, entry, describe, open, expanded }: {
   open: (event: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
   const { name, accessibleName, icon, tip } = usePresentedTab(entry.ref, describe);
-  return <button type="button" data-inbox-icon-button data-inbox-right-icon-button data-desk-strip-tab={entry.id}
+  return <Button type="button" variant="quiet" size="icon" data-desk-strip-tab={entry.id}
     aria-label={accessibleName ?? name} aria-controls="inbox-right-panel" aria-expanded={expanded} tabIndex={expanded ? -1 : undefined}
     {...inboxTip(tip, "left")} onClick={event => { activateDeskTab(task, entry); open(event); }}>
-    <Icon name={icon} data-inbox-right-strip-icon />
-  </button>;
+    <Icon name={icon} />
+  </Button>;
 }

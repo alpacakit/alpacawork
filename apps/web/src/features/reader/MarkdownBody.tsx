@@ -131,7 +131,7 @@ export { parseMarkdown } from "@/domain/markdown";
 const BULLETS = ["list-disc", "list-[circle]", "list-[square]"];
 const FLOW = {
   page: {
-    root: "text-base",
+    root: "",
     heading: (level: number) => level < 4 ? `${PROSE_MEASURE} text-md font-semibold` : `${PROSE_MEASURE} text-base font-semibold`,
     headingSpace: "mt-type-section",
     afterHeading: "mt-type-close",
@@ -142,7 +142,7 @@ const FLOW = {
     code: "",
     codeFrame: "",
     caption: "mt-type-close text-xs text-muted",
-    figure: "w-fit max-w-full rounded-sm border border-line bg-bg p-2",
+    figure: "w-fit max-w-full rounded-box border border-line bg-well p-2",
     inlineFigure: "my-2 flex w-fit max-w-full flex-col",
     frameInText: "mt-type-block",
     frameAfter: "mb-type-section",
@@ -165,13 +165,13 @@ const FLOW = {
     codeFrame: "p-2",
     caption: "mt-type-close text-xs text-muted",
     figure: "",
-    inlineFigure: "my-1.5 flex w-fit max-w-full flex-col",
+    inlineFigure: "my-2 flex w-fit max-w-full flex-col",
     frameInText: "mt-type-block",
     frameAfter: "mb-type-section",
     imageFrame: "w-full max-w-[var(--note-image-max,13rem)]",
-    image: "block size-full rounded-sm border border-line object-contain",
+    image: "block size-full rounded-control border border-line object-contain",
     diagram: "block h-auto max-h-80 max-w-full object-contain object-left",
-    video: "max-h-40 max-w-full rounded-sm border border-line",
+    video: "max-h-40 max-w-full rounded-control border border-line",
     audio: "min-w-56",
   },
 };
@@ -315,7 +315,8 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
             return <Heading key={i} data-anchor={anchors.get(i)} className={cn(space, flow.heading(block.level))}>{inline(block.text)}</Heading>;
           }
           case "p":
-            if (/^!\[([^\]]*)\]\(([^)]+)\)$/.test(block.text.text)) return <Fragment key={i}>{inline(block.text, space, undefined, i === shown.length - 1)}</Fragment>;
+            // The block holds the space, so the words shown for an image that cannot be drawn keep it too.
+            if (/^!\[([^\]]*)\]\(([^)]+)\)$/.test(block.text.text)) return <div key={i} className={space}>{inline(block.text, "", undefined, i === shown.length - 1)}</div>;
             return (
               <p key={i} className={cn(space, flow.prose)}>
                 {inline(block.text, undefined, undefined, i === shown.length - 1)}
@@ -338,7 +339,7 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
                   {block.rows.map((row, j) => (
                     <tr key={j}>
                       {row.map((cell, k) => (
-                        <td key={k} data-fit={cellWords(cell.text)} className={cn("border border-line px-2 py-1 text-left align-top font-normal", CELL_FLOOR)}>
+                        <td key={k} data-fit={cellWords(cell.text)} className={cn("text-left align-top", CELL_FLOOR)}>
                           {inline(cell)}
                         </td>
                       ))}
@@ -419,7 +420,7 @@ function MarkdownMedia({ file, alt, inline = false, variant, space, mediaId, gal
           onExpand={mediaId ? from => gallery?.open(from, mediaId) : undefined}
           triggerProps={triggerProps}
         />
-    : <button ref={trigger} type="button" className="block aspect-[4/3] w-full cursor-zoom-in focus-visible:outline-2 focus-visible:outline-muted" {...triggerProps} onClick={open}>
+    : <button ref={trigger} type="button" className="block aspect-[4/3] w-full cursor-zoom-in" {...triggerProps} onClick={open}>
         <ViewportImage src={src} alt={alt} onError={() => setBroken(true)} className={flow.image} />
       </button>;
   const frame = cn(flow.figure, kind === "image" && flow.imageFrame);
@@ -480,7 +481,7 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
     // The place flows with the sentence: the path folds at any letter but keeps its copy beside its last one, and
     // on a phone the copy's 44px press reaches past its 20px mark instead of making its line taller.
     if (target.kind === "outside") {
-      const copy = <CapCentred className="ms-0.5"><Button variant="quiet" size="icon" className="relative min-h-5 w-5 narrow:min-h-5 narrow:w-5 narrow:after:absolute narrow:after:-inset-3 narrow:after:content-['']" aria-label={`${t("files.copyPath")}: ${target.path}`} title={target.path}
+      const copy = <CapCentred className="ms-0.5"><Button variant="quiet" size="icon" className="size-5 min-h-5" aria-label={`${t("files.copyPath")}: ${target.path}`} title={target.path}
         onClick={() => void writeClip(textClip(target.path), { view })}><Icon name="copy" className="size-3" /></Button></CapCentred>;
       // A file in the task's code places opens in the viewer; any other place is its path to copy.
       const opens = !!task && !target.path.endsWith("/") && codeRoots.some(top => target.path.startsWith(top.endsWith("/") ? top : `${top}/`));
@@ -682,8 +683,8 @@ const HTML_LOOK: Record<string, string> = {
   blockquote: `mt-type-block first:mt-0 ${QUOTE}`, details: "mt-type-block first:mt-0", summary: "cursor-pointer",
   pre: "mt-type-block overflow-x-auto font-[monospace] text-sm whitespace-pre first:mt-0",
   code: "font-[monospace] text-sm", tt: "font-[monospace] text-sm", samp: "font-[monospace] text-sm",
-  kbd: "rounded-sm border border-line px-1 font-[monospace] text-sm", u: "underline", hr: "my-3 border-line",
-  table: "w-auto border-collapse text-sm", th: "border border-line px-2 py-1 font-semibold", td: "border border-line px-2 py-1",
+  kbd: "rounded-control border border-line px-1 font-[monospace] text-sm", u: "underline", hr: "my-3 border-line",
+  table: "w-auto border-collapse text-sm",
   dt: "font-semibold", dd: "pl-5",
 };
 

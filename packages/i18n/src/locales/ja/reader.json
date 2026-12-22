@@ -11,7 +11,7 @@
   },
   "deliverable": {
     "afterReport": "報告後に追加",
-    "beforeTurns": "それ以前の成果物 ({{n}})",
+    "beforeTurns": "それ以前の成果物",
     "history": "版の履歴",
     "older": "さらに前の版を表示",
     "import": "移行で取り込んだ版",
@@ -601,10 +601,9 @@
         "checksLabel_other": "チェック {{count}} 件",
         "currentTurn": "作業中",
         "noReport": "報告なし",
-        "olderTurns": "以前のターン ({{n}})",
-        "olderTurnsMore": "以前のターン ({{n}}+)",
+        "olderTurns": "以前のターン",
         "loadOlder": "さらに古いターンを読み込む",
-        "earlier": "それ以前の確定項目 ({{n}})",
+        "earlier": "それ以前の確定項目",
         "openCheck": "{{id}} の詳細を開く"
       },
       "taskOnly": "専用",

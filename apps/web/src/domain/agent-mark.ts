@@ -12,7 +12,8 @@ export function agentKind(name: string, adapter: string | undefined): BuiltinAda
 
 /** Each kind's theme colour, lit round a task when one of its agents takes it up. */
 const KIND_COLORS: Record<BuiltinAdapterId, string> = {
-  claude: "#D97757", codex: "#19B394", agy: "#8E7BF0", grok: "#A9B0BA", copilot: "#C06BD6", pi: "#F1BE58", opencode: "#E86A92",
+  claude: "var(--agent-claude)", codex: "var(--agent-codex)", agy: "var(--agent-agy)", grok: "var(--agent-grok)",
+  copilot: "var(--agent-copilot)", pi: "var(--agent-pi)", opencode: "var(--agent-opencode)",
 };
 
 /** An agent's theme colour: its kind's, or else the one its name takes. */

@@ -8,8 +8,8 @@ import { badgeClass, labelPlaceClass, taskTitleClass } from './label-style';
 const faceClass = {
   task: 'bg-hover text-muted',
   reply: 'bg-hover text-muted',
-  answer: 'gap-0.5 rounded-full border border-turn bg-lit pr-0.5 pl-2 text-ink',
-  skill: 'border border-lit-line bg-lit pl-0.5 font-medium text-ink',
+  answer: 'gap-0.5 rounded-full border border-turn bg-surface pr-0.5 pl-2 text-ink',
+  skill: 'border border-lit-line bg-surface pl-0.5 font-medium text-ink',
   // A project is no task: its square and name on a pale ground of its colour, edged in it (--mark, projectFace).
   project: 'pl-0.5 text-ink [background:color-mix(in_srgb,var(--mark)_20%,transparent)] ring-1 ring-inset ring-[color-mix(in_srgb,var(--mark)_70%,transparent)]',
 };

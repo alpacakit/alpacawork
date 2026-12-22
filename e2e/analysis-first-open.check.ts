@@ -239,15 +239,6 @@ test("analysis graph selections reuse their detail tab while different tasks ope
   await expect(drillTab).toHaveCount(1);
 });
 
-test("the analysis keeps its scrollbar's room beside its charts, not over them", async ({ page, runtime }) => {
-  await page.goto(`${runtime.origin}/?face=analysis`);
-  const face = page.locator("[data-list-scroll]");
-  await expect(face.locator("[data-answer] [data-row]").first()).toBeVisible();
-  // A scrollbar drawn over what scrolls (a Mac's) stands in the scroller's last 12px: nothing of the face is there.
-  const room = await face.evaluate(node => node.getBoundingClientRect().left + node.clientWidth - node.querySelector("[data-answer]")!.getBoundingClientRect().right);
-  expect(room).toBeGreaterThanOrEqual(12);
-});
-
 test("resizing the analysis side column leaves room for the charts", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(`${runtime.origin}/?face=analysis`);

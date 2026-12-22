@@ -161,6 +161,9 @@ test("Back comes back to where a reference was read: the source scroll, and the 
   expect(content().scrollTop).toBe(137);
   expect(marked(content().querySelector('[data-task-reference="T2"]'))).toBe(true);
   expect(frame).toHaveBeenCalled();
+  // And stays: the row the reference was read in is not jumped to once the timers have run.
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)); });
+  expect(content().scrollTop).toBe(137);
 });
 
 test("Back reopens a repeat folded in its row before restoring its reference", async () => {

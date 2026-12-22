@@ -41,7 +41,7 @@ function CreatedTask({ task: held }: { task: Task }) {
     : look.tone === "todo" ? [t("coordinatorCard.created"), TONE.quiet] : [look.word, TONE[look.tone]];
   return <button type="button" data-created-task={task.id} title={t("coordinatorCard.handoff.openTaskNamed", { task: task.id })}
     onClick={() => followTask(task.id)}
-    className="group/created flex min-h-7 w-full min-w-0 animate-rise cursor-pointer items-center gap-1.5 rounded-sm text-start text-xs outline-none focus-visible:outline-2 focus-visible:outline-ring narrow:min-h-10">
+    className="group/created flex min-h-7 w-full min-w-0 animate-rise cursor-pointer items-center gap-1.5 rounded-control text-start text-xs narrow:min-h-11">
     <Icon name="plane" className="size-3.5 flex-none text-muted group-hover/created:text-ink" />
     <bdi className="min-w-0 cap-truncate text-ink">{task.title}</bdi>
     <span className="flex-none cap-box text-muted group-hover/created:text-ink">{task.id}</span>

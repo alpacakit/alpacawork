@@ -2,6 +2,7 @@ import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffec
 import { useQuery } from "@tanstack/react-query";
 import { taskStatement } from "@alpacawork/contract/coordinator";
 import type { TurnJob, TurnSeat, TurnVerdict } from "@alpacawork/contract";
+import { Button } from "@/components/ui/button";
 import { DisclosureBody, DisclosureChevron, onArrival } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -16,6 +17,7 @@ import { agentLabel, agentModelName, modelLabel } from "@/domain/agent-label";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { reducedMotion } from "@/lib/motion";
+import { cn } from "@/lib/utils";
 import { watchCut } from "@/lib/words-cut";
 import { useHandOver } from "../hand-over";
 import type { WorkNote, WorkRow } from "@/domain/work-rows";
@@ -115,7 +117,7 @@ function JobRow({ row, sender, receiver, home, reading, open, onOpenChange, emph
     {assignee && <><dt>{t("turns.flow.assignee")}</dt><dd>
       {assignee.role === "child" && assignee.task
         ? <button type="button" data-open-task={assignee.task} data-task-reference={assignee.task}
-            className="flow-detail-link inline-flex items-center gap-1"
+            className="inline-link focus-inset inline-flex items-center gap-1 rounded-control text-start"
             onClick={event => followReference(event.currentTarget, assignee.task!, () => reading.onFollow(assignee.task!))}>
             <SeatMark role={assignee.role} />{name(assignee)}
           </button>
@@ -125,7 +127,7 @@ function JobRow({ row, sender, receiver, home, reading, open, onOpenChange, emph
     {events.length > 0 && <><dt>{t("turns.flow.conversation")}</dt><dd><ConversationEvents events={events} /></dd></>}
     {request?.answers && <><dt>{t("reportFeed.row.kind.answer")}</dt><dd>{t("turns.requestAnswer", { title: request.answers.title })}</dd></>}
     {request?.again?.at && <><dt>{t("turns.flow.previous")}</dt><dd>
-      {previous && canJump ? <button type="button" className="flow-detail-link" onClick={() => jump(previous.id, "report")}>{t("turns.flow.previousReport", { at: clock(request.again!.at!) })}</button>
+      {previous && canJump ? <button type="button" className="inline-link focus-inset rounded-control text-start" onClick={() => jump(previous.id, "report")}>{t("turns.flow.previousReport", { at: clock(request.again!.at!) })}</button>
         : t("turns.flow.previousReport", { at: clock(request.again.at) })}</dd></>}
     {verdict && <><dt>{t("turns.flow.decision")}</dt><dd>{t(`turns.took.${verdict.code}`)}{judgeName && <> · {judgeName}</>}{verdict.at && <> · {clock(verdict.at)}</>}
       {detail.reason && <span className="basis-full text-soft">{detail.reason}</span>}<VerdictCompletion verdict={verdict} /></dd></>}
@@ -231,13 +233,13 @@ function DetailRow({ rowKey, at, kind, sender, senderName, from, receiver, recei
   // room from its edge.
   const opens = canOpen && !shown;
   return <li data-flow-row={rowKey} data-flow-emphasized={emphasized || undefined} data-opens={opens || undefined} data-row-open={shown ? "" : undefined} onClick={opens ? event => { if (!(event.target as Element).closest("button, a")) setOpen(true); } : undefined}
-    className="turn-row relative -mr-1.5 min-w-0 pr-1.5 rounded-sm pl-(--turn-words) data-opens:cursor-pointer data-opens:hover:bg-(--card-hover)"
+    className="turn-row relative -mr-1.5 min-w-0 pr-1.5 rounded-control pl-(--turn-words) data-opens:cursor-pointer data-opens:hover:bg-(--hover)"
     data-turn-job={addressed?.job} data-turn-piece={addressed?.piece} data-turn-run={addressed?.run}
     data-turn-record={addressed?.record} data-report-key={addressed?.record} data-verdict={verdict}>
-    <div className="min-w-0 pt-2.5 pb-2">
+    <div className="min-w-0 py-2 narrow:py-3">
       {canOpen
         ? <button ref={button} type="button" data-turn-open={addressed?.open} aria-expanded={shown} onClick={() => toggleOpen(!shown)}
-          className={`${trigger} rounded-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink`}>{lead}
+          className={`${trigger} rounded-control`}>{lead}
           <span className="flex h-5 shrink-0 items-center"><DisclosureChevron open={shown} /></span></button>
         : <div className={trigger}>{lead}</div>}
       {outcome && <div className="mt-0.5 min-w-0 text-xs text-soft">{outcome}</div>}
@@ -249,6 +251,9 @@ function DetailRow({ rowKey, at, kind, sender, senderName, from, receiver, recei
     </DisclosureBody>}
   </li>;
 }
+
+/** The ground a report or request body is read on, under its row. */
+const DETAIL_BOX = "mb-2 rounded-control bg-surface text-sm";
 
 /** Shared scrollable report/request body frame used across both the working card and History turn details. */
 export function DetailBody({ header, readingAnchor, readingSurface = "history", restoreKey, children }: {
@@ -275,8 +280,8 @@ export function DetailBody({ header, readingAnchor, readingSurface = "history", 
   // Keep optional row metadata (`header`) outside the scrollable reading anchor so the report body starts at the same
   // offset across the live flow (`live-flow`) and History (`history`) during handoff.
   if (header) {
-    if (!hasBody) return <div ref={box} data-turn-detail data-turn-whole className="mb-2 rounded-md bg-lit px-3 py-2 text-sm">{header}</div>;
-    return <div data-turn-detail className="mb-2 rounded-md bg-lit text-sm">
+    if (!hasBody) return <div ref={box} data-turn-detail data-turn-whole className={cn(DETAIL_BOX, "px-3 py-2")}>{header}</div>;
+    return <div data-turn-detail className={DETAIL_BOX}>
       <div data-turn-detail-meta className="px-3 pt-2">{header}</div>
       <div ref={box} data-turn-whole onScroll={readingAnchor ? handleScroll : undefined}
         className="max-h-[70vh] overflow-y-auto px-3 py-2 narrow:max-h-none">
@@ -285,7 +290,7 @@ export function DetailBody({ header, readingAnchor, readingSurface = "history", 
     </div>;
   }
   return <div ref={box} data-turn-whole onScroll={readingAnchor ? handleScroll : undefined}
-    className="mb-2 max-h-[70vh] overflow-y-auto rounded-md bg-lit px-3 py-2 text-sm narrow:max-h-none">
+    className={cn(DETAIL_BOX, "max-h-[70vh] overflow-y-auto px-3 py-2 narrow:max-h-none")}>
     {body}
   </div>;
 }
@@ -315,7 +320,7 @@ function Whole({ job, part, home, reading, readingAnchor, close, say, header }: 
     {waiting && !previewFallback ? <RegionSkeleton shape="text" />
       : shownText === null ? <ReadFailure error={read.error} what={t("turns.unread")} retry={() => read.refetch()} />
       : <ReportBody text={shownText} sourceTaskId={home} parentTask={reading.task} onFollow={reading.onFollow} variant="note" />}
-    {(shownText?.length ?? 0) > 600 && <button type="button" onClick={event => {
+    {(shownText?.length ?? 0) > 600 && <Button variant="quiet" size="small" onClick={event => {
       const row = event.currentTarget.closest("li"), body = event.currentTarget.closest("[data-disclosure-body]");
       close();
       onArrival(body, () => {
@@ -323,7 +328,7 @@ function Whole({ job, part, home, reading, readingAnchor, close, say, header }: 
         if (area) noteExplicitScroll(area);
         row?.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
       });
-    }} className="mt-2 min-h-8 rounded-sm px-1 text-xs text-soft hover:bg-(--card-hover) hover:text-ink narrow:min-h-11">{t("turns.close")}</button>}
+    }} className="mt-2 narrow:min-h-11">{t("turns.close")}</Button>}
   </DetailBody>;
 }
 

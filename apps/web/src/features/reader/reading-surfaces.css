@@ -1,0 +1,65 @@
+@reference "../../styles.css";
+
+/* Files, deliverables and checks as they are read, and the history rows of their stages. */
+
+@layer components {
+  [data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-rail-row] {
+    border-radius: var(--radius-control);
+    background: transparent;
+    transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
+  }
+  @media (hover: hover) {
+    [data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-rail-row]:not([aria-pressed="true"]):hover {
+      background: var(--hover);
+    }
+  }
+  [data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-rail-row]:not([aria-pressed="true"]):active {
+    background: var(--press);
+    transition-property: none;
+  }
+  [data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-rail-row][aria-pressed="true"] {
+    background: var(--tint);
+    color: var(--ink);
+  }
+}
+
+/* File, deliverable and check reading surfaces */
+@layer components {
+  /* A written page is base size; in a file, a deliverable or a check it is read size. */
+  [data-markdown-body]:not([data-report-variant]) {
+    @apply text-base;
+  }
+  [data-inbox] :is([data-inbox-file-scroll], [data-widget-page], [data-deliverable-stage], [data-check-stage]) :is([data-markdown-body], [data-annotated-document]) {
+    @apply text-read;
+  }
+
+  /* Every file format starts its words on the same line: the pane's. Lines of text keep that room themselves
+   * (LineRows), so their frame reaches the edge. */
+  [data-inbox] :is([data-inbox-center-pane], [data-phone-panel]) [data-inbox-file-scroll] > div {
+    padding-block: --spacing(4);
+    @apply px-pane;
+  }
+  [data-inbox] :is([data-inbox-center-pane], [data-phone-panel]) [data-inbox-file-scroll] > [data-line-rows] {
+    padding-inline: 0;
+  }
+
+  /* Tables in a written page; a file, a deliverable or a check gives the cells more room and marks the head row. */
+  [data-markdown-body] :is(td, th) {
+    border: 1px solid var(--line);
+    padding: --spacing(1) --spacing(2);
+  }
+  [data-markdown-body] td {
+    @apply font-normal;
+  }
+  [data-markdown-body] th {
+    @apply font-semibold;
+  }
+  [data-inbox] :is([data-inbox-file-scroll], [data-deliverable-stage], [data-check-stage]) [data-markdown-body] :is(td, th) {
+    padding-inline: --spacing(3);
+  }
+  [data-inbox] :is([data-inbox-file-scroll], [data-deliverable-stage], [data-check-stage]) [data-markdown-body] thead :is(td, th),
+  [data-inbox] :is([data-inbox-file-scroll], [data-deliverable-stage], [data-check-stage]) [data-markdown-body] tbody:first-child tr:first-child :is(td, th) {
+    background: var(--well);
+    @apply font-medium;
+  }
+}

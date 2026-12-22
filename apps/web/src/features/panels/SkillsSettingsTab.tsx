@@ -19,7 +19,7 @@ import { FailureLine } from "@/features/setup/parts";
 import { problemText } from "@/features/forms/problem-text";
 
 const BULK_MARK: Record<SkillBulkView["kind"], { icon: IconName; className: string }> = {
-  available: { icon: "arrowDown", className: "bg-[color:color-mix(in_oklab,var(--new)_14%,transparent)] text-new" },
+  available: { icon: "arrowDown", className: "bg-[color:color-mix(in_oklab,var(--changed)_14%,transparent)] text-changed" },
   busy: { icon: "pending", className: "bg-[color:color-mix(in_oklab,var(--working)_14%,transparent)] text-working" },
   failed: { icon: "warn", className: "bg-[color:color-mix(in_oklab,var(--warn)_14%,transparent)] text-warn" },
   current: { icon: "check", className: "bg-[color:color-mix(in_oklab,var(--done)_14%,transparent)] text-done" },
@@ -149,14 +149,14 @@ function SkillsBulkBar({ bulk, onRun, onJump }: {
         : bulk.doneCount > 0
           ? t("settings.skills.bulk.partialFailed", { done: bulk.doneCount, failed: bulk.failedCount })
           : t("settings.skills.bulk.allFailed", { count: bulk.failedCount });
-  const icon = <Icon name={mark.icon} className={cn("size-3.5", spinning && "animate-spin [animation-duration:1.4s]")} strokeWidth={2.5} />;
+  const icon = <Icon name={mark.icon} className={cn("size-3.5", spinning && "animate-spin-slow")} strokeWidth={2.5} />;
 
   // With one update the row below has the press; the bar only says there is one.
   const all = bulk.kind === "available" && bulk.count > 1;
   return <section data-skills-bulk={bulk.kind} role="status" aria-live="polite"
     className={cn("relative grid content-center grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 py-2 narrow:grid-cols-1", SETTING_ROW_SIZE,
       // A failed update takes the warning ground, set in from the list's frame as a pressed row's is.
-      bulk.kind === "failed" ? "mx-1 my-1 rounded-sm bg-strain px-2" : "row-inset")}>
+      bulk.kind === "failed" ? "my-1 rounded-control bg-strain px-2" : "row-inset")}>
     <h3 className={cn("m-0 min-w-0 text-base font-normal tabular-nums [word-break:auto-phrase]", bulk.kind === "failed" ? "col-span-full text-warn" : "text-ink")}>
       <TextMark className="me-2"><span className={cn("grid size-6 place-items-center rounded-full", mark.className)}>{icon}</span></TextMark>
       {title}
@@ -189,7 +189,7 @@ function SkillsBulkBar({ bulk, onRun, onJump }: {
       </div>
     </>}
     {bulk.kind === "busy" && <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 text-working bg-progress-track">
-      <div className="h-full origin-left bg-working transition-transform duration-300 ease-out"
+      <div className="h-full origin-left bg-working transition-transform duration-(--motion-slow) ease-out"
         style={{ transform: `scaleX(${bulk.progress})` }} />
     </div>}
   </section>;
@@ -212,7 +212,7 @@ function RowControl({ action, onPress }: { action: SkillRowAction; onPress: () =
   }
   if (action.kind === "installing") {
     return <span data-skill-working className="inline-flex shrink-0 items-baseline gap-1.5 text-sm font-medium whitespace-nowrap text-working">
-      <TextMark><Icon name="pending" className="size-4 animate-spin [animation-duration:1.4s]" /></TextMark>
+      <TextMark><Icon name="pending" className="size-4 animate-spin-slow" /></TextMark>
       {action.mode === "update" ? t("settings.skills.updating") : t("settings.skills.installing")}
     </span>;
   }

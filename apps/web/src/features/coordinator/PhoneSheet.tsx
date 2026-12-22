@@ -3,7 +3,8 @@ import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, us
 import { deviceValue, jsonCodec, useDeviceValue, type DeviceValue } from "@/lib/device-storage";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
-import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import { Popover, PopoverAnchor } from "@/components/ui/popover";
+import { TipBox } from "@/components/ui/tip";
 import { duration, easing, glideTop, reducedMotion } from "@/lib/motion";
 import { listenSheetPress, pullsFrom } from "@/lib/sheet-press";
 
@@ -325,16 +326,16 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
         if (!sign) return;
         event.preventDefault(); saveHeight(within(own.current!.offsetHeight + sign * STEP));
       }}
-      className="group/grip absolute top-0 left-1/2 z-20 grid h-(--pane-head,1.25rem) w-40 -translate-x-1/2 cursor-ns-resize touch-none place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ink">
+      className="group/grip focus-inset absolute top-0 left-1/2 z-20 grid h-(--pane-head,1.25rem) w-40 -translate-x-1/2 cursor-ns-resize touch-none place-items-center rounded-full">
       <i aria-hidden="true" className="h-1 w-9 rounded-full bg-lit-line group-hover/grip:bg-muted group-focus-visible/grip:bg-muted" />
     </div>
     {children}
-    {/* The tip's look is the app's (PopoverContent, as the list's time tip); it takes no focus from what has it. */}
+    {/* A tip that comes up of itself over the grip; it takes no focus from what has it. */}
     <Popover open={hint !== null} onOpenChange={open => { if (!open) setHint(null); }}>
       <PopoverAnchor asChild><span aria-hidden="true" className="pointer-events-none absolute size-0" style={hint ? { left: hint.x, top: hint.y } : undefined} /></PopoverAnchor>
-      <PopoverContent data-sheet-hint role="status" side="top" align="center" sideOffset={26} collisionPadding={16}
+      <TipBox data-sheet-hint role="status" side="top" align="center" sideOffset={26} collisionPadding={16}
         onOpenAutoFocus={event => event.preventDefault()} onCloseAutoFocus={event => event.preventDefault()}
-        className="pointer-events-none w-auto max-w-72 px-3 py-2 text-sm whitespace-pre-line">{t("coordinatorCard.sheetHint")}</PopoverContent>
+        className="pointer-events-none whitespace-pre-line">{t("coordinatorCard.sheetHint")}</TipBox>
     </Popover>
   </div>;
 });

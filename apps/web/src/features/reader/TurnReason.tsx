@@ -95,6 +95,6 @@ function TurnActions({ actions, task }: { actions: readonly TurnAction[]; task: 
   };
   const disabled = (action: TurnAction) => action === "stop" ? !report.ready
     : action === "switch" ? !ready || draftLocked || hasOp : !ready;
-  return <span className="mt-2 flex flex-wrap gap-2">{actions.map((action) => <Button key={action} variant="outline" data-turn-action={action} className="min-h-6 px-2 text-xs"
+  return <span className="mt-2 flex flex-wrap gap-2">{actions.map((action) => <Button key={action} variant="outline" size="small" data-turn-action={action}
     disabled={disabled(action)} onClick={() => press(action)}>{action === "switch" && <Icon name="edit" className="size-3.5" />}{words[action]}</Button>)}</span>;
 }

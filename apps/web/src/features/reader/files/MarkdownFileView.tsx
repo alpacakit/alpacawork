@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Message } from "@/components/ui/message";
 import { useTranslation } from "react-i18next";
-import { Caret, DisclosureSummary } from "@/components/ui/caret";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Pre } from "@/components/ui/pre";
 import { frontMatter } from "@/domain/front-matter";
 import { MarkdownBody, type MarkdownTask } from "../MarkdownBody";
@@ -30,10 +30,9 @@ export function MarkdownFileView({ text, task, sourceFile, onFollow }: MarkdownF
           <td className="border border-line px-2 py-1 text-left align-top whitespace-pre-wrap [overflow-wrap:anywhere]">{row.value}</td>
         </tr>)}</tbody>
       </table>}
-      <details key={text} className="group mt-type-close text-sm text-muted">
-        <DisclosureSummary className="gap-1"><Caret className="group-open:rotate-90" />{t("frontMatter.source")}</DisclosureSummary>
+      <Disclosure key={text} className="mt-type-close text-sm text-muted" summary={t("frontMatter.source")}>
         <Pre className="mt-type-close text-ink">{result.raw}</Pre>
-      </details>
+      </Disclosure>
     </div>}
     {result.kind === "fallback" && <div data-front-matter-fallback className="mb-type-block">
       <Message size="line" tone="caution" className="mb-type-close" title={issueText[result.issue]} />

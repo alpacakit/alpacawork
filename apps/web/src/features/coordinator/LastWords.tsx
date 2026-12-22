@@ -24,9 +24,7 @@ import { useShownConversation, type SentTurn, type Shown } from "./shown";
 import { firstSentence } from "./foot";
 import { coordinatorErrorReason, useWorkingWords, WorkSeconds } from "./parts";
 import { UnreadMark } from "./unread-mark";
-
-/** Shared pill frame for the folded coordinator status button and its phone loading skeleton. */
-export const COORDINATOR_PILL_FRAME = "flex h-9 max-w-full items-center gap-2 rounded-full border border-lit-line bg-raised pr-3.5 pl-3 text-sm shadow-float";
+import { COORDINATOR_PILL_FRAME } from "@/components/ui/coordinator-frame";
 
 /**
  * What the conversation says last while it is folded: what the open conversation says under its latest message at work
@@ -103,8 +101,14 @@ function TitledLine({ line, title, id }: { line: "created" | "started"; title: s
   </>;
 }
 
-/** A finger's press just under the pill still lands, as on the tools beside it. */
-const TOUCH_BELOW = "relative pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:top-0 pointer-coarse:before:-bottom-2 pointer-coarse:before:content-['']";
+/**
+ * The pill is a row's tool of the folded row: its height and corner, quiet on a computer and framed on a phone. Its
+ * ground and hairline are the shared frame's (COORDINATOR_PILL_FRAME); the loading skeleton draws the same one.
+ */
+const PILL = "h-(--control)";
+const PILL_QUIET = "border-0 bg-transparent text-muted narrow:border narrow:bg-raised narrow:text-ink narrow:hover:bg-hover";
+/** Each of the two actions of the split pill (the grace before a message goes). */
+const PILL_PART = "flex h-full items-center rounded-control hover:bg-hover hover:text-ink touch-target-y";
 /**
  * The one way into the folded conversation: always over the input's left end while the conversation is folded,
  * the input up or down to its one line (`style` places it), saying what the conversation says last with its mark: a
@@ -126,17 +130,17 @@ export function LastWordsPill({ style }: { style: CSSProperties }) {
   // as at any other time. Short of room, its words give way and the word that takes it back stays whole; nothing that
   // only waits stands beside it (useSoon).
   if (soon) return <div data-coordinator-pill data-coordinator-pill-split="" data-coordinator-pill-state="waiting" style={style}
-    className={cn(ROW_GIVES_WAY, "pointer-events-auto relative flex h-9 max-w-full items-center rounded-full border border-lit-line bg-raised text-sm shadow-float")}>
+    className={cn(ROW_GIVES_WAY, "pointer-events-auto relative flex h-(--control) max-w-full items-center gap-1 whitespace-nowrap rounded-control text-sm narrow:gap-0 narrow:border narrow:border-lit-line narrow:bg-raised")}>
     <button type="button" data-coordinator-expand title={t('coordinatorCard.expand')} onClick={() => useConversation.getState().setExpanded(true)}
-      className={cn(TOUCH_BELOW, "flex h-full min-w-0 items-center gap-2 rounded-l-full px-3 text-muted hover:bg-hover")}>
+      className={cn(PILL_PART, "min-w-0 gap-2 ps-3 pe-2 text-muted")}>
       <SoonRing until={soon.due} /><span role="status" className="min-w-0 cap-truncate">{t('coordinatorCard.soon')}</span></button>
-    <CancelUnsent turn={soon} className={cn(LINE_ACTION, TOUCH_BELOW, 'ml-0 flex h-full flex-none items-center rounded-r-full pl-2.5 pr-3.5 hover:bg-hover')}><span className="cap-box">{i18n.t('undo.toast.undo')}</span></CancelUnsent>
+    <CancelUnsent turn={soon} className={cn(LINE_ACTION, PILL_PART, 'ml-0 flex-none px-2 narrow:pe-3')}><span className="cap-box">{i18n.t('undo.toast.undo')}</span></CancelUnsent>
   </div>;
   const state = arrival && task ? "arrival" : running ? "running" : waiting ? "waiting" : unread ? "unread" : said ? "read" : "none";
   return <button type="button" data-coordinator-pill data-coordinator-expand data-coordinator-pill-state={state}
     // Its name is what it says (the work, the answer and its dot's "new answer"); what a press does is its title.
     onClick={() => useConversation.getState().setExpanded(true)} title={t("coordinatorCard.expand")}
-    style={style} className={cn(ROW_GIVES_WAY, "pointer-events-auto relative hover:bg-hover", COORDINATOR_PILL_FRAME, TOUCH_BELOW)}>
+    style={style} className={cn(ROW_GIVES_WAY, "pointer-events-auto hover:bg-hover hover:text-ink touch-target-y", COORDINATOR_PILL_FRAME, PILL, PILL_QUIET)}>
     {arrival && task ? <ArrivalVoice arrival={arrival} task={task} /> : <>
       {running ? <i aria-hidden="true" className="size-2 flex-none rounded-full bg-working motion-safe:animate-pulse" />
         : waiting ? <i aria-hidden="true" className="size-2 flex-none rounded-full border border-muted" />

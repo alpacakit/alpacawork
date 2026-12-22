@@ -11,17 +11,14 @@ import { formatLogTime } from "@/domain/time";
 import type { automationAttention } from "./attention";
 import type { Automation } from "./shape";
 
-/** Stretched row button overlay with inset focus ring, shared across automation list and home attention rows. */
-export const ROW_COVER = "after:absolute after:inset-0 after:content-[''] focus-visible:outline-none! focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring";
+/** A row's button stretched over the whole row, shared across the automation list, its runs and the home rows. */
+export const ROW_COVER = "focus-cover";
 
 /**
  * A row of the automations screen (the table, all runs, one automation's history): its ground is a rounded box hanging
  * past the text rail, and only a rule stands between rows. A picked (`aria-current`) row has no rule against its ground.
  */
-export const LIST_ROW = "relative -mx-2 rounded-lg px-2 before:absolute before:inset-x-2 before:top-0 before:h-px before:bg-rule before:content-[''] first:before:hidden aria-[current=true]:before:hidden [[aria-current=true]+&]:before:hidden";
-
-/** Expands a phone tap target around an inline `ref` button without inflating its visual line height. */
-export const REF_TOUCH = "relative narrow:after:absolute narrow:after:-inset-x-2 narrow:after:-inset-y-3 narrow:after:content-['']";
+export const LIST_ROW = "hang relative rounded-control before:absolute before:inset-x-(--hang) before:top-0 before:h-px before:bg-line before:content-[''] first:before:hidden aria-[current=true]:before:hidden [[aria-current=true]+&]:before:hidden";
 
 /** Shows the owning project's tile (matching task rows) or a globe icon for a global automation. */
 export function AutomationScopeTile({ project }: { project: string | null }) {
@@ -58,7 +55,7 @@ export function BuiltinMark() {
   const { t } = useTranslation("automations");
   return <Tip hover body={t("builtin.about")}>
     <button type="button" data-automation-mark="builtin"
-      className="relative z-1 flex-none cursor-pointer rounded-full before:absolute before:-inset-y-2 before:inset-x-0 before:content-[''] hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring">
+      className="touch-target relative z-1 flex-none cursor-pointer rounded-full hover:bg-hover [--touch-room-y:--spacing(3)]">
       <Tag>{t("builtin.badge")}</Tag>
     </button>
   </Tip>;

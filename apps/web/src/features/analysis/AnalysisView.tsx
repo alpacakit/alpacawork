@@ -7,6 +7,7 @@ import { Seg } from "@/components/ui/tabs";
 import type { ReaderMode } from "@/features/reader/Reader";
 import { ListScroll } from "@/features/shell/ListScroll";
 import { later as scheduleLater } from "@/lib/later";
+import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
 import type { AnalysisDetailProps } from "./DetailFigures";
 import { AnalysisLayers, loadAnalysisLayers } from "./AnalysisLayers";
@@ -60,14 +61,16 @@ function AnalysisBody({ place, mode }: Props) {
     if (state.analysis) state.showAnalysis({ span: state.analysis.span, list: null, card: null, check });
   }, []);
   return <>
-    <ListScroll ref={setRoot} overlaid className="-mx-3 overflow-x-hidden overflow-y-auto px-3">
-      <div className="@container/analysis pb-12">
-        <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 pt-1 pb-7 @max-[36rem]/analysis:justify-between">
+    {/* The scroll frame takes back the 8px round the face and keeps the words' line itself: a phone's detail stands on
+        16px, and on a computer the column it stands in already set the line. */}
+    <ListScroll ref={setRoot} overlaid className={cn("overflow-x-hidden overflow-y-auto", mode === "sheet" ? "pane-side -mx-(--list-line) scroll-gutter" : "pane-read -mx-(--scroll-side) scroll-gutter [--scroll-room:var(--hang)]")}>
+      <div className="@container/analysis flex flex-col gap-6 pb-8">
+        <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 pt-1 @max-[36rem]/analysis:justify-between">
           <Seg label={t("period.label")} value={preset} onChange={period => showSpan({ period: period as Period })}
             items={PERIODS.map(each => [each, t(`period.${each}`)] as const)} />
           <div className="flex items-center gap-0.5 whitespace-nowrap @max-[36rem]/analysis:order-last @max-[36rem]/analysis:w-full">
             <StepButton direction="left" next={earlier} step={showSpan} />
-            <b className="min-w-[13em] px-1.5 text-center font-semibold @max-[36rem]/analysis:min-w-0 @max-[36rem]/analysis:flex-1">
+            <b className="min-w-[13em] px-2 text-center font-semibold @max-[36rem]/analysis:min-w-0 @max-[36rem]/analysis:flex-1">
               {days ? `${spanLabel(days.from, days.to)}${length > 1 && !preset ? `${t("sep")}${t("period.days", { count: length })}` : ""}` : " "}
             </b>
             <StepButton direction="right" next={later} step={showSpan} />
@@ -96,10 +99,9 @@ function AnalysisBody({ place, mode }: Props) {
 function StepButton({ direction, next, step }: { direction: "left" | "right"; next: Span | null; step: (span: Span) => void }) {
   const { t } = useTranslation("analysis");
   const name = t(direction === "left" ? "period.earlier" : "period.later");
-  return <button type="button" aria-label={name} title={name} disabled={next === null} onClick={() => { if (next) step(next); }}
-    className="grid size-7 flex-none place-items-center rounded-md text-muted hover:bg-hover hover:text-ink disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent">
+  return <Button type="button" variant="quiet" size="icon" aria-label={name} title={name} disabled={next === null} onClick={() => { if (next) step(next); }}>
     <Icon name={direction} className="size-3.5" />
-  </button>;
+  </Button>;
 }
 
 function OverviewSkeleton({ core = false }: { core?: boolean }) {
@@ -120,12 +122,12 @@ const LowerLayers = memo(function LowerLayers({ details, root, open, openCheck }
   const processSet = useReadSet("process", [process.process, process.activity]);
   const opsSet = useReadSet("operations", [ops.operations, ops.waiting, ops.dimensions]);
   return <>
-    <section ref={rework.ref} className="mt-7" data-analysis-section="rework">
+    <section ref={rework.ref} data-analysis-section="rework">
       <ReadPart set={reworkSet} skeleton={<OverviewSkeleton />}>
         {([view]) => <ReworkLayer view={view as ReworkTasksView} open={open} />}
       </ReadPart>
     </section>
-    <section ref={process.ref} className="mt-7" data-analysis-section="process">
+    <section ref={process.ref} data-analysis-section="process">
       <ReadPart set={processSet} skeleton={<OverviewSkeleton />}>
         {([data, activity]) => {
           const pages = (data as { pages: ProcessTasksView[] }).pages;
@@ -135,7 +137,7 @@ const LowerLayers = memo(function LowerLayers({ details, root, open, openCheck }
         }}
       </ReadPart>
     </section>
-    <section ref={ops.ref} className="mt-7" data-analysis-section="operations">
+    <section ref={ops.ref} data-analysis-section="operations">
       <ReadPart set={opsSet} skeleton={<OverviewSkeleton />}>
         {([operations, waiting, data]) => {
           const pages = (data as { pages: UsageDimensionsView[] }).pages;

@@ -1,3 +1,4 @@
+import { useComposedRefs } from "radix-ui/internal";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -7,6 +8,7 @@ import { PhoneSheet } from "@/features/coordinator/PhoneSheet";
 import { useScreenHeight } from "@/components/ui/bottom-sheet";
 import { defineLazyModule, LazyFailureView, useLazyModule } from "@/lib/lazy-surface";
 import { giveFocusBack, openerChain } from "@/lib/focus-return";
+import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 import { closeAnalysisLayer } from "@/state/history-step";
 import { storedReaderAddress, useViewStore } from "@/state/view-store";
@@ -40,8 +42,8 @@ export function AnalysisLayerPane({ place, project }: { place: AnalysisPlace; pr
   const kind = layerOf(place);
   const placeKey = JSON.stringify(analysisValues(place));
   useLayoutEffect(() => { if (root) root.scrollTop = 0; }, [root, placeKey]);
-  return <div ref={setRoot} data-analysis-layer={kind}
-    className={cn("min-h-0 flex-1 overflow-auto px-5 pt-4", kind === "card" && "[scrollbar-gutter:stable]")}>
+  return <div ref={useComposedRefs<HTMLDivElement>(setRoot, measureScrollGutter)} data-analysis-layer={kind}
+    className="pane-side min-h-0 flex-1 overflow-auto pt-4 scroll-gutter">
     <PointerTip root={root} />
     <LayerBody place={place} project={project} days={null} content={content} />
   </div>;
@@ -74,6 +76,7 @@ export function AnalysisLayers({ place, project, days }: {
       if (!surfaces.includes(key)) positions.current.delete(key);
     }
   }, [surfaces]);
+  const layerRef = useComposedRefs(setLayerScroll, measureScrollGutter);
   const open = depth > 0;
   const closeAt = depth - 1;
   const closeTopLayer = useCallback(() => closeAnalysisLayer(closeAt), [closeAt]);
@@ -103,15 +106,12 @@ export function AnalysisLayers({ place, project, days }: {
   const label = place.card ? t("card.make") : place.drill ? t(`overview.source.${place.drill.source}`)
     : place.check ? t("overview.checkDetail") : place.list ? listTitle(place.list) : "";
   const contents = <>
-      <div className="flex min-h-12 items-center gap-2 pt-4.5 pe-2 pb-1.5 ps-4">
-        <span className="me-auto" />
-        <Button variant="ghost" size="icon" aria-label={t("list.close")} title={t("list.close")} data-layer-focus
+      <div className="flex min-h-12 items-center justify-end pt-4 pe-2 pb-2">
+        <Button variant="quiet" size="icon" aria-label={t("list.close")} title={t("list.close")} data-layer-focus
           onClick={closeTopLayer}><Icon name="close" /></Button>
       </div>
-      {/* The card keeps the scrollbar's room from the start, so the picture standing in place while its controls load
-          keeps its width when they arrive taller than the window and bring the bar. */}
-      <div key={top} ref={setLayerScroll} data-analysis-layer={top}
-        className={cn("min-h-0 flex-1 overflow-auto px-6 narrow:px-4", cardOpen && "[scrollbar-gutter:stable]")}>
+      <div key={top} ref={layerRef} data-analysis-layer={top}
+        className="min-h-0 flex-1 overflow-auto scroll-gutter">
         <AnalysisReadVisibility value={!reading}>
           <LayerBody place={place} project={project} days={days} content={content} />
         </AnalysisReadVisibility>
@@ -123,12 +123,12 @@ export function AnalysisLayers({ place, project, days }: {
     {cardOpen
       ? <PhoneSheet ref={setSurface} role="dialog" aria-label={label} label={t("card.resize")}
           below={0} room={room} expanded onLetGo={closeLayers} store={null} first={0.82}
-          className="z-(--layer-reader) animate-sheet rounded-t-pane border-t-hairline border-lit-line bg-lit shadow-float">
+          className="pane-sheet z-(--layer-reader) animate-sheet rounded-t-surface border-t-hairline border-lit-line bg-surface shadow-float">
           {contents}
         </PhoneSheet>
       : <aside ref={setSurface} role="dialog" aria-label={label}
-          className={cn("fixed inset-x-0 bottom-0 z-(--layer-reader) flex animate-sheet flex-col border-hairline border-lit-line bg-lit shadow-float",
-              top === "list" ? "top-[18%] rounded-t-pane before:absolute before:top-1.5 before:left-1/2 before:-ms-4.5 before:h-1 before:w-9 before:rounded-xs before:bg-lit-line" : "top-[var(--bar-h,0px)]")}>
+          className={cn("pane-sheet fixed inset-x-0 bottom-0 z-(--layer-reader) flex animate-sheet flex-col border-hairline border-lit-line bg-surface shadow-float",
+              top === "list" ? "top-[18%] rounded-t-surface before:absolute before:top-1.5 before:left-1/2 before:-translate-x-1/2 before:h-1 before:w-9 before:rounded-mark before:bg-lit-line" : "top-[var(--bar-h,0px)]")}>
           {contents}
         </aside>}
   </div>;

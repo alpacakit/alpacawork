@@ -4,9 +4,10 @@ import { createPortal } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { Button, HEAD_MARK } from "@/components/ui/button";
+import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
+import { ViewToggle } from "@/components/ui/view-toggle";
 import { CopyButton, CopyMark, useCopy } from "@/components/ui/copy-button";
-import { Icon, type IconName } from "@/components/ui/icon";
+import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -16,6 +17,8 @@ import { FILE_READ_BYTES, resources } from "@/data/resources";
 import { showable } from "@/domain/task-files";
 import { viewerAddress, viewerCopy, viewerTarget, type FileViewerTarget } from "@/domain/viewer-target";
 import { CheckCatalog } from "@/features/checks/CheckCatalog";
+import { useComposedRefs } from "radix-ui/internal";
+import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { textClip } from "@/lib/clipboard";
 import { listenSheetGrip } from "@/lib/sheet-press";
 import { sheetDepartureTiming, sheetHand, sheetMotion } from "@/lib/sheet-motion";
@@ -27,7 +30,9 @@ import { cn } from "@/lib/utils";
 import { isNarrow, useViewStore } from "@/state/view-store";
 import { openReaderFile } from "../../inbox/state";
 import { diffDocument, useDiffNaming, OFFSCREEN_DIFF_BODY, type DiffNaming } from "../diff/DiffPages";
-import { DIFF_FILE_HEAD, DiffFileHeading } from "../diff/DiffParts";
+import { DiffFileHeading } from "../diff/DiffParts";
+import { DisclosureBody } from "@/components/ui/disclosure";
+import { DisclosureLabel } from "@/features/tree/SectionHead";
 import { CommitList, CommitsToggle, DiffTitle } from "../diff/commits";
 import { drawnBytes, drawnFromText, fileDocument, fileReading, NotText, preloadFileSurface, type DrawnFile } from "./FilePages";
 import { originalUrl, savedFileLink, taskCodeUrl, taskFileLink, taskFileUrl } from "@/data/task-file-url";
@@ -38,6 +43,7 @@ import { readsSideBySide, viewerLayout } from "./viewer-layout";
 import { chooseLook, useLookChoice } from "./viewer-look";
 import { ViewerDesktopClose, ViewerPanel } from "./ViewerPanel";
 import { ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "./reading";
+import { DIFF_FILE_HEAD } from "@/components/ui/diff-look";
 
 /**
  * What the viewer shows of what it read, a diff and a file alike: its pages (a diff's files; a file is one), read open
@@ -336,7 +342,7 @@ export function DockedViewerSheet({ children, onDismiss, labelledBy }: {
     <div data-inbox="sheet" data-viewer-dock data-open={active || undefined} style={{ top: headerHeight || undefined }}>
       <div ref={frame} data-viewer-dock-frame>
         <section ref={sheet} data-viewer-dock-sheet data-open={active || undefined} inert={!active}
-          className="shadow-float" role="dialog" aria-labelledby={labelledBy}>
+          className="surface-sheet shadow-float" role="dialog" aria-labelledby={labelledBy}>
           {children ?? retained}
         </section>
       </div>
@@ -354,16 +360,17 @@ function FileViewer({ target, reading, desktop, address }: {
 }) {
   const { doc, failure, range, takes } = useViewerRead(target, reading);
   const attach = useViewerScroll(useViewerReading());
+  const measured = useComposedRefs<HTMLDivElement>(attach, measureScrollGutter);
   if (doc?.kind === "pages") return <Pages doc={doc} range={range} takes={takes} desktop={desktop} address={desktop ? address : null} copy={viewerCopy(target)} />;
   // A diff being read is named by its counts once read: until then its head keeps its height with no title, rather
   // than its file's name for a moment (a diff file's name says nothing to its reader).
   const pendingDiff = target.reads === "diff" && !doc && !failure;
-  return <div data-viewer-pages="" className="flex h-full min-h-0 flex-col">
+  return <div data-viewer-pages="" className="pane-sheet flex h-full min-h-0 flex-col">
     <ViewerHead desktop={desktop} takes={takes} title={pendingDiff ? <span aria-hidden="true" className="invisible">0</span> : <FileTitle path={target.path} />}
       // A computer's head keeps the row its diff's reading and looks will stand on, so its rule does not move as they come.
-      nav={pendingDiff && desktop ? <span aria-hidden="true" className="h-6" /> : undefined}
+      nav={pendingDiff && desktop ? <span aria-hidden="true" className="h-7" /> : undefined}
       below={<HeadLine path={pendingDiff ? null : target.path} copy={viewerCopy(target)} range={range} desktop={desktop} />} />
-    <div ref={attach} data-sheet-scroll data-viewer-scroll="" className="min-h-0 flex-1 overflow-auto p-4 narrow:p-3">{doc?.content ?? failure ?? <RegionSkeleton shape="text" />}</div>
+    <div ref={measured} data-sheet-scroll data-viewer-scroll="" className="min-h-0 flex-1 overflow-auto py-4 scroll-gutter narrow:py-3">{doc?.content ?? failure ?? <RegionSkeleton shape="text" />}</div>
   </div>;
 }
 
@@ -373,18 +380,15 @@ const CODE_REFUSAL: Record<string, (t: TFunction<"reader">) => string> = {
   code_file_missing: t => t("viewer.missing"), code_file_shared: t => t("viewer.shared"), file_exceeds_mib: t => t("viewer.tooLarge"),
 };
 
-/** An entry of a computer's head's third row: the reader's tab entries' face (24px, a mark and words, muted). */
-const HEAD_ENTRY = "flex h-6 min-h-0 flex-none items-center gap-1 rounded-sm px-2 text-sm whitespace-nowrap tabular-nums text-muted";
-
 /** The desk viewer owns its heading. Inside the phone panel, this row holds document tools and source details. */
 function ViewerHead({ title, actions, below, nav, takes, desktop, named, under }: { title: ReactNode; actions?: ReactNode; below?: ReactNode; nav?: ReactNode;
   takes?: Takes; desktop: boolean; named?: boolean; under?: ReactNode }) {
   const taken = takes && (takes.text !== null || takes.save) && <HeadTakes takes={takes} words={desktop} />;
   if (desktop) {
-    const tools = (nav || actions || taken) && <div data-viewer-tools="" className="-ms-2 flex min-h-9 items-center gap-1 py-1.5">
+    const tools = (nav || actions || taken) && <div data-viewer-tools="" className="-ms-2 flex min-h-9 items-center gap-1 py-1">
       {nav}<span className="flex min-w-0 flex-1 items-center justify-end gap-2">{taken}{actions}</span></div>;
     // A diff named by its commits leads with that name beside its ×, then how much it changes (`below`), then its tools.
-    if (named) return <div data-viewer-head="" className="sticky top-0 z-1 flex-none border-b border-rule bg-lit px-4 pt-head-room pb-1">
+    if (named) return <div data-viewer-head="" data-fold-surface="" className="sticky top-0 z-1 flex-none border-b border-line bg-surface px-pane pt-head-room pb-1">
       <div className="flex min-h-head min-w-0 items-start gap-1">
         <h2 className="m-0 min-w-0 flex-1 pt-1 text-ink">{title}</h2>
         <ViewerDesktopClose />
@@ -393,131 +397,56 @@ function ViewerHead({ title, actions, below, nav, takes, desktop, named, under }
       {tools}
       {under}
     </div>;
-    return <div data-viewer-head="" className="sticky top-0 z-1 flex-none border-b border-rule bg-lit px-4 pt-head-room pb-1">
+    return <div data-viewer-head="" data-fold-surface="" className="sticky top-0 z-1 flex-none border-b border-line bg-surface px-pane pt-head-room pb-1">
       <div className="flex min-h-head min-w-0 items-center gap-1 text-xs text-muted">
         <div data-viewer-source="" className="flex min-w-0 flex-1 items-center gap-1">{below}</div>
         <ViewerDesktopClose />
       </div>
-      <h2 className="m-0 mt-[7px] mb-1 flex min-w-0 items-baseline gap-x-2 text-xl text-ink [overflow-wrap:anywhere]">{title}</h2>
+      <h2 className="m-0 mt-2 mb-1 flex min-w-0 items-baseline gap-x-2 text-xl text-ink [overflow-wrap:anywhere]">{title}</h2>
       {tools}
       {under}
     </div>;
   }
-  return <div data-viewer-head="" className="flex flex-none flex-col gap-1 border-b border-rule bg-lit px-3 py-1">
+  return <div data-viewer-head="" data-fold-surface="" className="flex flex-none flex-col gap-1 border-b border-line bg-surface px-pane py-1">
     {named && <div className="min-w-0">{title}</div>}
-    <div className="flex min-w-0 flex-wrap items-center gap-1">{below}{taken}{actions}</div>
-    {under}
+    {/* What opens under the row hangs from it, so closed it takes no gap of its own. */}
+    <div>
+      <div className={`flex min-w-0 flex-wrap items-center ${HEAD_MARK_GAP}`}>{below}{taken}{actions}</div>
+      {under}
+    </div>
   </div>;
 }
 
-/**
- * Two ways to read the same thing as two marks side by side in one hairline frame, the one read now filled and inked (a
- * fill lighter than the head in the dark as in the light), as code screens show side by side and one over the other.
- * Each mark's name is its press's name and its hint.
- */
-function IconChoice({ label, options, chosen, onChoose, name }: { label: string; name: string; chosen: number;
-  options: readonly { icon: IconName; words: string }[]; onChoose: (at: number) => void }) {
-  // On a phone it is 32px tall and each mark 40px wide, its press 40px tall, under a finger.
-  return <div role="group" aria-label={label} data-viewer-choice={name} className="flex h-6 shrink-0 items-center gap-px rounded-sm border-hairline border-lit-line p-px narrow:h-8">
-    {options.map(({ icon, words }, at) => <button key={at} type="button" aria-pressed={chosen === at} aria-label={words} title={`${label}: ${words}`}
-      onClick={() => onChoose(at)}
-      // Its press reaches 4px past the frame above and below (28px tall), its face staying the frame's.
-      className="relative flex h-full w-7 cursor-pointer items-center justify-center rounded-[3px] text-muted after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] hover:text-ink aria-pressed:bg-hover aria-pressed:text-ink narrow:w-10">
-      <Icon name={icon} className="size-4" /></button>)}
-  </div>;
-}
-
-/**
- * Shared rendered/source view toggle used by CenterFileViewer and DeliverableStage so both surfaces
- * keep one label group, icon pair, and pressed state contract.
- */
-export function SourceViewToggle({
-  showSource,
-  onChange,
-  variant = "inbox",
-  dataTestAttr,
-}: {
+/** Rendered or source: one label group, icon pair and pressed state wherever a document is read. */
+export function SourceViewToggle({ showSource, onChange, dataTestAttr }: {
   showSource: boolean;
   onChange: (source: boolean) => void;
-  variant?: "inbox" | "stage";
   dataTestAttr?: string;
 }) {
   const { t } = useTranslation("reader");
-  const isStage = variant === "stage";
-  return (
-    <div
-      role="group"
-      aria-label={t("viewer.sourceGroup")}
-      data-view-toggle-group=""
-      {...(dataTestAttr ? { [dataTestAttr]: "" } : undefined)}
-      className="flex shrink-0 items-center gap-(--inbox-gap-seg) rounded-(--inbox-r-sm) bg-(--inbox-fill) p-0.5"
-    >
-      {([
-        { source: false, icon: "preview", label: t("viewer.rendered") },
-        { source: true, icon: "code", label: t("viewer.source") },
-      ] as const).map(({ source, icon, label }) => (
-        <button
-          key={icon}
-          type="button"
-          data-inbox-icon-button={!isStage ? "" : undefined}
-          data-stage-toggle={isStage ? "" : undefined}
-          aria-label={label}
-          aria-pressed={showSource === source}
-          title={label}
-          onClick={() => onChange(source)}
-          className="inline-flex shrink-0 cursor-pointer items-center justify-center"
-        >
-          <Icon name={icon} className={isStage ? "size-3.5" : "size-(--inbox-list-icon)"} />
-        </button>
-      ))}
-    </div>
-  );
+  return <ViewToggle label={t("viewer.sourceGroup")} value={showSource ? "source" : "rendered"}
+    onChange={next => onChange(next === "source")} {...(dataTestAttr ? { [dataTestAttr]: "" } : undefined)}
+    items={[
+      { key: "rendered", icon: "preview", label: t("viewer.rendered") },
+      { key: "source", icon: "code", label: t("viewer.source") },
+    ]} />;
 }
 
 /**
- * Shared side-by-side / single-column diff layout toggle matching SourceViewToggle's surface grammar.
+ * Shared side-by-side / single-column diff layout toggle, in SourceViewToggle's form.
  */
-export function DiffLayoutToggle({
-  split,
-  onChange,
-  variant = "inbox",
-  dataTestAttr,
-}: {
+export function DiffLayoutToggle({ split, onChange, dataTestAttr }: {
   split: boolean;
   onChange: (split: boolean) => void;
-  variant?: "inbox" | "stage";
   dataTestAttr?: string;
 }) {
   const { t } = useTranslation("reader");
-  const isStage = variant === "stage";
-  return (
-    <div
-      role="group"
-      aria-label={t("viewer.splitGroup")}
-      data-view-toggle-group=""
-      {...(dataTestAttr ? { [dataTestAttr]: "" } : undefined)}
-      className="flex shrink-0 items-center gap-(--inbox-gap-seg) rounded-(--inbox-r-sm) bg-(--inbox-fill) p-0.5"
-    >
-      {([
-        { split: true, icon: "columns", label: t("viewer.split") },
-        { split: false, icon: "rows", label: t("viewer.unified") },
-      ] as const).map(({ split: option, icon, label }) => (
-        <button
-          key={icon}
-          type="button"
-          data-inbox-icon-button={!isStage ? "" : undefined}
-          data-stage-toggle={isStage ? "" : undefined}
-          aria-label={label}
-          aria-pressed={split === option}
-          title={label}
-          onClick={() => onChange(option)}
-          className="inline-flex shrink-0 cursor-pointer items-center justify-center"
-        >
-          <Icon name={icon} className={isStage ? "size-3.5" : "size-(--inbox-list-icon)"} />
-        </button>
-      ))}
-    </div>
-  );
+  return <ViewToggle label={t("viewer.splitGroup")} value={split ? "split" : "unified"}
+    onChange={next => onChange(next === "split")} {...(dataTestAttr ? { [dataTestAttr]: "" } : undefined)}
+    items={[
+      { key: "split", icon: "columns", label: t("viewer.split") },
+      { key: "unified", icon: "rows", label: t("viewer.unified") },
+    ]} />;
 }
 
 /** A file's name as a title: its name, folded where it is longer than the line. */
@@ -537,7 +466,7 @@ function HeadLine({ path, copy, range, desktop }: { path: string | null; copy: s
     {/* Its copy right after it, so it reads as the path's (as a Task's ID and its copy do): a long path is cut at its start, the copy kept. */}
     {path !== null && <span className="flex min-w-0 items-center gap-1">
       <span data-viewer-path="" dir="rtl" className="min-w-0 truncate text-left font-mono text-xs text-muted"><bdi>{path}</bdi></span>
-      <PathCopy path={copy ?? path} className={desktop ? HEAD_MARK : undefined} />
+      <PathCopy path={copy ?? path} />
     </span>}
     {range && desktop && <><span className="flex-1" /><CommandCopy command={range.command} /></>}
   </>;
@@ -546,13 +475,8 @@ function HeadLine({ path, copy, range, desktop }: { path: string | null; copy: s
 /** The git command that shows a report diff again by the commits it compared, to copy (a computer's). */
 function CommandCopy({ command }: { command: string }) {
   const { t } = useTranslation("reader");
-  return <CopyButton clip={() => textClip(command)} label={t("viewer.copyCommand")} className={HEAD_MARK} />;
+  return <CopyButton clip={() => textClip(command)} label={t("viewer.copyCommand")} />;
 }
-
-/** A computer's head entry pressed in place: HEAD_ENTRY's face, shaded under a pointer, its press 4px past it above and below. */
-const HEAD_PRESS = `${HEAD_ENTRY} relative cursor-pointer no-underline hover:bg-hover hover:text-ink active:bg-press after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']`;
-/** A phone's head mark: 44px under a finger, as its × is. */
-const PHONE_MARK = "text-muted no-underline hover:text-ink active:bg-press";
 
 /**
  * The file itself, from the head (Takes): its text copied as read, and its original saved. A computer's say their
@@ -564,17 +488,17 @@ export function HeadTakes({ takes: { text, save }, words }: { takes: Takes; word
   const [copied, copy] = useCopy(() => textClip(text ?? ""));
   // Named for what it gives, the words it shows among them (a phone shows none).
   const copyName = copied ? tu("copied") : t("viewer.copyText"), saveName = t("viewer.downloadFile");
+  // As marks they stand edge to edge, so a finger's reach is shared out: the download's is 44px, taken from the copy
+  // before it, which reaches 14px into the free room on its other side instead.
+  const look = words ? { size: "small" as const, copy: "touch-target-y", save: "touch-target-y" }
+    : { size: "icon" as const, copy: "pointer-coarse:[--touch-inset-start:--spacing(-3.5)]",
+      save: "relative z-1 [--touch-inset-start:min(0px,calc(100%_-_var(--touch-size)))] [--touch-inset-end:0px]" };
   return <>
-    {text !== null && (words
-      ? <button type="button" data-viewer-copy-text="" data-copy={copied ? "done" : ""} aria-label={copyName} title={copyName} onClick={copy} className={HEAD_PRESS}>
-        <CopyMark copied={copied} /><span data-viewer-take-word>{t("viewer.copy")}</span></button>
-      : <Button variant="ghost" size="bar" data-viewer-copy-text="" data-copy={copied ? "done" : ""} aria-label={copyName} title={copyName}
-        onClick={copy} className={PHONE_MARK}><CopyMark copied={copied} /></Button>)}
-    {save && (words
-      ? <a href={save.href} download={save.name} data-viewer-download="" aria-label={saveName} title={saveName} className={HEAD_PRESS}>
-        <Icon name="download" className="size-3.5" /><span data-viewer-take-word>{t("viewer.download")}</span></a>
-      : <Button asChild variant="ghost" size="bar" className={PHONE_MARK}>
-        <a href={save.href} download={save.name} data-viewer-download="" aria-label={saveName} title={saveName}><Icon name="download" className="size-3.5" /></a></Button>)}
+    {text !== null && <Button variant="quiet" size={look.size} data-viewer-copy-text="" data-copy={copied ? "done" : ""} aria-label={copyName} title={copyName}
+      onClick={copy} className={look.copy}><CopyMark copied={copied} />{words && <span data-viewer-take-word>{t("viewer.copy")}</span>}</Button>}
+    {save && <Button asChild variant="quiet" size={look.size} className={cn("no-underline", look.save)}>
+      <a href={save.href} download={save.name} data-viewer-download="" aria-label={saveName} title={saveName}>
+        <Icon name="download" className="size-3.5" />{words && <span data-viewer-take-word>{t("viewer.download")}</span>}</a></Button>}
   </>;
 }
 
@@ -692,13 +616,9 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
   // How it is read, on a computer: each choice in sight as two marks, the one read now pressed, kept once chosen.
   // A document is read drawn or by its lines on a phone too, the choice at the end of the head's second line; side by
   // side is a computer's only, a phone's frame being too narrow for two columns.
-  const source = doc.looks.source && <IconChoice name="source" label={t("viewer.sourceGroup")}
-    options={[{ icon: "preview", words: t("viewer.rendered") }, { icon: "code", words: t("viewer.source") }]}
-    chosen={look.source ? 1 : 0} onChoose={at => chooseLook({ source: at === 1 })} />;
+  const source = doc.looks.source && <SourceViewToggle showSource={look.source} onChange={source => chooseLook({ source })} />;
   const looks = desktop && <>
-    {doc.looks.split && <IconChoice name="split" label={t("viewer.splitGroup")}
-      options={[{ icon: "columns", words: t("viewer.split") }, { icon: "rows", words: t("viewer.unified") }]}
-      chosen={look.split ? 0 : 1} onChoose={at => chooseLook({ split: at === 0 })} />}
+    {doc.looks.split && <DiffLayoutToggle split={look.split} onChange={split => chooseLook({ split })} />}
     {source}
   </>;
   const phoneLooks = !desktop && source && <span className="ms-auto">{source}</span>;
@@ -707,30 +627,32 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
       : <div>{ordered.map(page => {
         const shown = open.has(page.key);
         const read = viewed.has(page.key);
-        return <section key={page.key} data-page={page.path} data-page-key={page.key} data-page-viewed={read || undefined} className="border-b border-rule">
+        return <section key={page.key} data-page={page.path} data-page-key={page.key} data-page-viewed={read || undefined} className="border-b border-line">
           {/* Its heading, one line, stays at the top while it is read; pressed, it opens or closes the page. Its rule
               under it parts it from its open body; closed, the page's own rule is the one line between headings.
               A pointer over any of it shades the whole heading, and its press shades the whole heading too (as the report's
               diff summary's rows do): it is one row, its press opening or closing the page. */}
-          <div data-page-head="" className={cn(DIFF_FILE_HEAD, "sticky top-0 z-1 flex items-center gap-1 pe-2 hover:bg-hover has-[[data-page-toggle]:active]:bg-press narrow:pe-1", !shown && "border-b-0")}>
-            <button type="button" data-page-toggle="" aria-expanded={shown} onClick={event => toggle(page, event.currentTarget.closest("section")!)}
-              className={cn("flex min-h-11 min-w-0 flex-1 items-center gap-2 ps-4 pe-2 text-left text-sm narrow:ps-3", read && "text-muted")}>
-              <Icon name={shown ? "down" : "right"} className="size-4 shrink-0 text-muted" />
-              <DiffFileHeading layout="inline" name={page.name(true)} place={page.place} stats={page.stats} />
-            </button>
-            {/* Open, its path's copy and, on a computer, its Viewed mark last: a page is marked read as it is read, so
-                a closed one holds no mark to press, only a quiet tick in the same place once it was read. No frames,
-                so a long list of headings reads as names, not as rows of buttons. */}
-            {shown && <PathCopy path={page.path} />}
-            {desktop && shown && <label data-page-viewed-mark="" className="flex min-h-7 cursor-pointer items-center gap-1.5 rounded-sm px-1.5 text-xs text-muted hover:text-ink has-checked:text-done">
-              {/* The app's own box, not the browser's: a hairline square, filled in Done's green with a tick once read. */}
-              <span className="relative grid size-4 place-items-center">
-                <input type="checkbox" checked={read} className="peer size-4 cursor-pointer appearance-none rounded-[4px] border border-muted/60 bg-lit hover:border-ink checked:border-done checked:bg-done focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink"
-                  onChange={event => markViewed(page, event.currentTarget.closest("section")!, event.currentTarget.checked)} />
-                <Icon name="check" className="pointer-events-none absolute size-3 text-lit opacity-0 peer-checked:opacity-100" />
-              </span>
-              {t("viewer.viewed")}</label>}
-            {desktop && !shown && read && <Icon name="check" data-page-read="" aria-label={t("viewer.viewed")} className="me-1.5 size-4 shrink-0 text-done" />}
+          {/* It stays at the top of its page while that is read: the well is see-through, so it stands on the surface. */}
+          <div className="sticky top-0 z-1 bg-surface">
+            <div data-page-head="" className={cn(DIFF_FILE_HEAD, "flex items-center gap-1 pe-2 hover:bg-hover has-[[data-page-toggle]:active]:bg-press narrow:pe-1", !shown && "border-b-0")}>
+              <button type="button" data-page-toggle="" aria-expanded={shown} onClick={event => toggle(page, event.currentTarget.closest("section")!)}
+                className={cn("focus-inset flex min-h-11 min-w-0 flex-1 items-center gap-2 ps-pane pe-2 text-left text-sm", read && "text-muted")}>
+                <DiffFileHeading layout="inline" name={<DisclosureLabel name={page.name(true)} open={shown} truncate />} place={page.place} stats={page.stats} />
+              </button>
+              {/* Open, its path's copy and, on a computer, its Viewed mark last: a page is marked read as it is read, so
+                  a closed one holds no mark to press, only a quiet tick in the same place once it was read. No frames,
+                  so a long list of headings reads as names, not as rows of buttons. */}
+              {shown && <PathCopy path={page.path} />}
+              {desktop && shown && <label data-page-viewed-mark="" className="touch-target-y flex min-h-7 cursor-pointer items-center gap-1.5 rounded-control px-2 text-xs text-muted hover:text-ink has-checked:text-done">
+                {/* The app's own box, not the browser's: a hairline square, filled in Done's green with a tick once read. */}
+                <span className="relative grid size-4 place-items-center">
+                  <input type="checkbox" name="viewed" checked={read} className="peer size-4 cursor-pointer appearance-none rounded-mark border border-muted/60 bg-surface hover:border-ink checked:border-done checked:bg-done"
+                    onChange={event => markViewed(page, event.currentTarget.closest("section")!, event.currentTarget.checked)} />
+                  <Icon name="check" className="pointer-events-none absolute size-3 text-surface opacity-0 peer-checked:opacity-100" />
+                </span>
+                {t("viewer.viewed")}</label>}
+              {desktop && !shown && read && <Icon name="check" data-page-read="" aria-label={t("viewer.viewed")} className="me-2 size-4 shrink-0 text-done" />}
+            </div>
           </div>
           {/* An open page off the screen is laid out only when it comes near (content-visibility): a large diff open whole stays light. */}
           {/* Code starts at once under its heading, its first band against the heading's rule; words keep their room. */}
@@ -738,24 +660,26 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
         </section>;
       })}</div>}
   </div>;
-  const viewedCount = desktop && layout.heads && <span data-viewer-viewed-count="" className={cn(HEAD_ENTRY, viewed.size === pages.length && "text-done")}>
+  const viewedCount = desktop && layout.heads && <span data-viewer-viewed-count=""
+    className={cn("flex h-7 flex-none items-center gap-1.5 px-2 text-sm whitespace-nowrap tabular-nums text-muted", viewed.size === pages.length && "text-done")}>
     {/* The tick says the checking is done, so it comes, green, only with the last file. */}
     {viewed.size === pages.length && <Icon name="check" className="size-3.5" />}{t("viewer.viewedCount", { read: viewed.size, total: pages.length })}</span>;
   // A diff named by its commits leads with their title; under it how much it changes (or its one file) and its commits,
   // folded until pressed. Its versions are only copied.
-  if (range?.title) return <div data-viewer-pages="" className="relative flex h-full min-h-0 flex-col">
+  if (range?.title) return <div data-viewer-pages="" className="pane-sheet relative flex h-full min-h-0 flex-col">
     <ViewerHead desktop={desktop} takes={takes} named
       title={<DiffTitle title={range.title} className={cn("line-clamp-2", desktop ? "text-lg font-semibold" : "text-base")} />}
       nav={viewedCount} actions={looks}
       below={<>
         <span className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-x-2", !desktop && "text-sm text-muted")}>
-          {only ? <>{only.name(false)}{only.stats}<PathCopy path={only.path} className={desktop ? HEAD_MARK : "-me-2"} /></> : doc.counts}
-          <CommitsToggle commits={range.commits} open={commitsOpen} onToggle={toggleCommits} className={desktop ? undefined : "-ms-1.5"} /></span>
+          {only ? <>{only.name(false)}{only.stats}<PathCopy path={only.path} className={desktop ? undefined : "-me-2"} /></> : doc.counts}
+          <CommitsToggle commits={range.commits} open={commitsOpen} onToggle={toggleCommits} className={desktop ? undefined : "-ms-1"} /></span>
         {desktop && <CommandCopy command={range.command} />}{phoneLooks}</>}
-      under={commitsOpen && range.commits && <CommitList commits={range.commits} />} />
+      under={range.commits && <DisclosureBody open={commitsOpen} release>
+        <div className={desktop ? undefined : "pt-1"}><CommitList commits={range.commits} /></div></DisclosureBody>} />
     {list}
   </div>;
-  return <div data-viewer-pages="" className="relative flex h-full min-h-0 flex-col">
+  return <div data-viewer-pages="" className="pane-sheet relative flex h-full min-h-0 flex-col">
     <ViewerHead desktop={desktop} takes={takes} title={only ? <>{only.name(false)}{only.stats}</> : doc.counts}
       // A computer: how far the reading has come, on the row of the reader's tabs beside it, as quiet as their words.
       nav={viewedCount}
@@ -765,10 +689,10 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
   </div>;
 }
 
-/** A page's path to copy, as the one quiet mark a heading holds: 44px under a finger. */
+/** A page's path to copy, as the one quiet mark a heading holds. */
 function PathCopy({ path, className }: { path: string; className?: string }) {
   const { t } = useTranslation("reader");
-  return <CopyButton clip={() => textClip(path)} label={t("files.copyPath")} className={cn("shrink-0 narrow:size-11", className)} />;
+  return <CopyButton clip={() => textClip(path)} label={t("files.copyPath")} className={cn("shrink-0", className)} />;
 }
 
 /** The pages marked read in one document, kept on the device: one stored value per document address. */

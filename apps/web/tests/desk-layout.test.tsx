@@ -1,9 +1,11 @@
 import { act, cleanup, render } from "@testing-library/react";
+import { useRef } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { closeTab, defaultAnalysisLayout, defaultLayout, emptyTabs, moveTab, openTab, placeFor, planSplit, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
 import { analysisDeskLayout, deskLayout } from "@/features/inbox/desk-preferences";
 import { activateDeskTab, closeDeskTab, deskModel, moveDeskTab, resetDeskLayout, showDesk, toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
 import { ANALYSIS_DESK } from "@/features/inbox/analysis-desk-address";
+import { useCompactDeskTabs } from "@/features/inbox/DeskWorkspace";
 import { useTabPresentation } from "@/features/inbox/TaskTabs";
 import { analysisHome, normalizeDrill } from "@/features/analysis/place";
 import { openDeliverableFromCheck, openInboxCheck, openInboxDeliverable, openInboxDeliverableDiff, openInboxOverview, openReaderFile } from "@/features/inbox/state";
@@ -714,4 +716,39 @@ test("separate checklist tabs of the same task have distinct visible and accessi
   expect(loaded2.name).toBe("C2 · Second check passes");
   expect(loaded1.accessibleName).toBe("T1 · C1 · First check passes");
   expect(loaded2.accessibleName).toBe("T1 · C2 · Second check passes");
+});
+
+test("a tab row whose padding shrinks with compaction keeps one form for one width", () => {
+  // The row is 310 wide and its tab needs 290: it does not fit inside the expanded padding, but would inside the compact one.
+  const padding = (element: Element) => element.hasAttribute("data-desk-compact") ? 4 : 16;
+  let report = () => {};
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: ResizeObserverCallback) {
+      report = () => {
+        const bar = document.querySelector("[data-bar]")!;
+        callback([{ target: bar, contentRect: { width: 310 - 2 * padding(bar) } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+      };
+    }
+    observe() {}
+    disconnect() {}
+  });
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return { width: this.hasAttribute("data-bar") ? 310 : 290 } as DOMRect;
+  });
+  vi.spyOn(window, "getComputedStyle").mockImplementation((element) => (
+    { paddingLeft: `${padding(element)}px`, paddingRight: `${padding(element)}px`, columnGap: "0px" } as CSSStyleDeclaration
+  ));
+  function Row() {
+    const bar = useRef<HTMLDivElement>(null);
+    useCompactDeskTabs(bar);
+    return <div ref={bar} data-bar><span data-desk-tab /></div>;
+  }
+  render(<Row />);
+  const bar = document.querySelector("[data-bar]")!;
+
+  // Compacting changes the content box, which the observer reports again.
+  report();
+  expect(bar.hasAttribute("data-desk-compact")).toBe(true);
+  report();
+  expect(bar.hasAttribute("data-desk-compact")).toBe(true);
 });

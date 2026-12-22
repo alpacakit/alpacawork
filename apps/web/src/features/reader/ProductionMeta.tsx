@@ -22,7 +22,7 @@ export function ProductionMeta({
     <div
       data-production-meta=""
       className={cn(
-        "rounded-(--inbox-r-md) border border-line bg-(--inbox-fill) px-(--inbox-sp-3) py-(--inbox-sp-2) text-sm text-soft",
+        "rounded-box border border-line bg-well px-3 py-2 text-sm text-soft",
         className,
       )}
     >

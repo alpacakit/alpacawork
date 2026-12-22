@@ -76,7 +76,7 @@
   },
   "shelved": {
     "archived": "已归档",
-    "count_other": "已归档或删除：{{count}}",
+    "name": "已归档或删除",
     "deleted": "已删除",
     "restore": "恢复"
   },

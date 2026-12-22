@@ -34,7 +34,7 @@ export function InfoCard({ name, children }: { name: string; children: ReactNode
       onClick={event => { if (!narrow && event.currentTarget.matches(":focus-visible")) event.preventDefault(); }}
       aria-label={t("overview.infoLabel", { name })}
     >
-      <Button variant="ghost" size="icon" className="shrink-0 text-muted hover:text-ink narrow:min-h-10 narrow:w-10">
+      <Button variant="quiet" size="icon" className="shrink-0">
         <Icon name="info" className="size-4" />
       </Button>
     </PopoverTrigger>
@@ -43,8 +43,8 @@ export function InfoCard({ name, children }: { name: string; children: ReactNode
       onCloseAutoFocus={event => { if (!narrow) event.preventDefault(); }}>
       <div className="flex items-start justify-between gap-3">
         <div className="font-semibold">{name}</div>
-        <Button type="button" variant="ghost" size="icon" aria-label={t("overview.closeInfo")}
-          className="-me-1 -mt-1 size-7" onClick={() => setShown(false)}><Icon name="close" className="size-3" /></Button>
+        <Button type="button" variant="quiet" size="icon" aria-label={t("overview.closeInfo")}
+          className="-me-1 -mt-1" onClick={() => setShown(false)}><Icon name="close" className="size-3" /></Button>
       </div>
       <div className="mt-1 space-y-2 text-sm text-soft">{children}</div>
     </PopoverContent>

@@ -70,22 +70,38 @@
     display: none !important;
   }
 
-  /* Focus rings: always on fields (1px, their edge darkens too); on buttons,
-     summaries and links only while the keyboard is in use (input-mode.ts
-     writes data-input), 2px so it is found at a glance. */
-  input:focus-visible,
-  textarea:focus-visible,
-  select:focus-visible {
-    outline: 1px solid var(--muted);
-    outline-offset: 2px;
+  /* Forced colours drop the grounds and tints that say which tab, choice or row is chosen, so what is marked chosen for
+     a screen reader takes a line in the system's highlight colour: once, round the whole tab or row where the mark is
+     also inside it. The task's number in the reader's head is only where you are. */
+  @media (forced-colors: active) {
+    :where([aria-current="true"], [aria-current="page"]:not([data-reader-task-id]), [aria-selected="true"],
+      [aria-pressed="true"], [data-active], [data-picked]):not(:where([data-active], [data-picked]) *) {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
   }
-  :root[data-input="keyboard"] button:focus-visible,
-  :root[data-input="keyboard"] summary:focus-visible,
-  :root[data-input="keyboard"] a:focus-visible {
-    outline: 2px solid var(--muted);
-    outline-offset: 2px;
+
+  /* The focus ring, the one place that says its colour, width and room: instant, never animated; always on fields
+     (1px), on presses only while the keyboard is in use (input-mode.ts writes data-input), 2px so it is found at a
+     glance. A part says nothing of its own: where the ring would be cut (a row at an edge, inside a box that clips),
+     it takes `focus-inset` (parts.css), which draws it inside. A press stretched over the band it stands in
+     (`data-ring-parent`) hands its ring to that band (`data-ring-band`). The :has() names its subject: with none, every
+     insertion restyles the whole page. */
+  :is(input, textarea, select):focus-visible,
+  :root[data-input="keyboard"] :is(button, summary, a, [role="button"], [role="tab"], [role="radio"], [tabindex="0"], [data-line-id][tabindex]):not([data-ring-parent]):focus-visible,
+  :root[data-input="keyboard"] [data-ring-band]:has(> [data-ring-parent]:focus-visible) {
+    outline: var(--focus-ring-width) solid var(--focus-ring);
+    outline-offset: var(--focus-offset, var(--focus-ring-width));
+    /* A scroller brings the focused one in with room for its ring, so the ring is not cut at the scroller's edge. */
+    scroll-margin-block: calc(2 * var(--focus-ring-width));
   }
-  html:not([data-input="keyboard"]) button:focus-visible {
-    outline: none;
+  :root[data-input="keyboard"] [data-ring-parent]:focus-visible { outline: none; }
+  :is(input, textarea, select):focus-visible {
+    outline-width: 1px;
+    outline-offset: var(--focus-offset, 2px);
+  }
+  /* Important, so that no part's own utility draws a ring for a pointer. */
+  html:not([data-input="keyboard"]) :is(button, summary, a, [role="button"], [role="tab"], [role="radio"], [tabindex="0"], [data-line-id][tabindex]):focus-visible {
+    outline: none !important;
   }
 }

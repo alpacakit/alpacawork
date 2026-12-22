@@ -25,7 +25,8 @@ export function VersionChips({
         event.stopPropagation();
         openVersion(ref);
       }}
-      className="min-h-7 gap-(--inbox-sp-1) rounded-(--inbox-r-sm) border-line bg-lit px-(--inbox-sp-2) py-0.5 text-xs font-normal text-ink hover:border-lit-line hover:bg-hover narrow:min-h-11"
+      size="note"
+      className="gap-1 font-normal narrow:min-h-11"
     >
       <Icon name="file" className="size-3 text-muted" />
       <span className="font-mono font-medium">{ref.version}</span>
@@ -34,15 +35,15 @@ export function VersionChips({
   );
 
   return (
-    <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
       {subjects.length > 0 && (
-        <span className="inline-flex flex-wrap items-center gap-(--inbox-sp-1)">
+        <span className="inline-flex flex-wrap items-center gap-1">
           <span className="text-xs text-soft">{t("deliverable.inspectedVersion")}</span>
           {subjects.map(renderChip)}
         </span>
       )}
       {evidences.length > 0 && (
-        <span className="inline-flex flex-wrap items-center gap-(--inbox-sp-1)">
+        <span className="inline-flex flex-wrap items-center gap-1">
           <span className="text-xs text-soft">{t("deliverable.evidence")}</span>
           {evidences.map(renderChip)}
         </span>

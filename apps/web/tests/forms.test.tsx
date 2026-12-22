@@ -149,8 +149,8 @@ test("on a phone the task's Done at the foot is labelled, while it awaits your r
 
 test("on a computer the actions stand in the conversation's row with their words, as on a phone", () => {
   // Words stand only where the row has room for them (useRowWords measures it; jsdom has no widths): give it room.
-  useTaskActionSlot.setState({ labels: true });
-  onTestFinished(() => useTaskActionSlot.setState({ labels: false }));
+  useTaskActionSlot.setState({ words: "all" });
+  onTestFinished(() => useTaskActionSlot.setState({ words: "kept" }));
   const data = sendbackData();
   const view = render(<TestWorkspace data={data}><TaskActionSlot /><TaskActions task={child(data)} phone={false} /></TestWorkspace>);
   // The words a button shows: the pin keeps its other word laid out but hidden, so its width never changes.

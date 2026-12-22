@@ -49,7 +49,7 @@ export function AgentChoiceFields({ choice, disabled = false }: {
       <span>{t("responsibleForm.type")}</span>
       <NativeSelect value={choice.profile} disabled={disabled || !choice.profiles.length} aria-invalid={!!choice.issues?.profile}
         aria-label={t("responsibleForm.type")}
-        onChange={event => choice.chooseProfile(event.target.value)} className="text-sm">
+        onChange={event => choice.chooseProfile(event.target.value)}>
         {choice.profiles.map(item => <option key={item.key} value={item.key}>{item.key}</option>)}
       </NativeSelect>
       {choice.issues?.profile && <FieldError className="mt-0">{choice.issues.profile}</FieldError>}
@@ -61,7 +61,7 @@ export function AgentChoiceFields({ choice, disabled = false }: {
       <span>{text.row(key)}</span>
       <NativeSelect value={!Object.hasOwn(choice.selected, key) ? UNSETTLED : choice.selected[key] ?? UNSPECIFIED} disabled={disabled}
         aria-invalid={!Object.hasOwn(choice.selected, key) || undefined} title={text(choice.selected[key] ?? null)}
-        onChange={event => choice.setSelected({ [key]: event.target.value === UNSPECIFIED ? null : event.target.value })} className="text-sm">
+        onChange={event => choice.setSelected({ [key]: event.target.value === UNSPECIFIED ? null : event.target.value })}>
         {!Object.hasOwn(choice.selected, key) && <option value={UNSETTLED} disabled>—</option>}
         {candidates.map(value => <option key={value ?? UNSPECIFIED} value={value ?? UNSPECIFIED} title={text(value)} aria-label={text(value)}>
           {key === "model" && value !== null ? modelLabel(value, models).short : text(value)}</option>)}

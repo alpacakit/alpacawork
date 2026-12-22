@@ -8,9 +8,9 @@ export function DeliverableTabLink({ id, title, detail, file, className, onOpen 
 }) {
   const { t } = useTranslation("reader");
   return <button type="button" data-deliverable-shown={id} onClick={onOpen}
-    className={cn("@container/deliverable-shown flex w-full min-w-0 cursor-pointer items-center gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-line bg-lit px-(--inbox-sp-3) py-(--inbox-sp-2) text-left hover:bg-hover", className)}>
-    <Icon name={file ? iconForFile(file) : "file"} className="size-(--inbox-list-icon) flex-none text-muted" />
-    <span className="flex min-w-0 flex-1 items-center gap-(--inbox-sp-2)">
+    className={cn("@container/deliverable-shown flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-box border border-line bg-surface px-3 py-2 text-left hover:bg-hover", className)}>
+    <Icon name={file ? iconForFile(file) : "file"} className="text-muted" />
+    <span className="flex min-w-0 flex-1 items-center gap-2">
       <span className="min-w-0 cap-truncate text-sm font-medium text-ink">{title}</span>
       {detail && <span data-deliverable-shown-detail="" className={cn("min-w-0 cap-truncate text-xs text-muted @max-[30rem]/deliverable-shown:hidden", file && "font-mono")}>{detail}</span>}
     </span>

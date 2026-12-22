@@ -7,13 +7,15 @@ import { Label } from "./label";
  * A form field: a label over a control, with an optional hint below.
  * The control is the child (Input, Textarea, NativeSelect); give it the same
  * `id` as `htmlFor`; the hint's id is `<htmlFor>-hint`. Errors use `FieldError`.
- * An `optional` field says so after its label.
+ * `group`: the control is several parts under one name (a group with `aria-labelledby`), so nothing is labelled by `for`.
+ * An `optional` field says so after its label. It has no outer margin: the form that holds fields spaces them.
  */
 function Field({
   label,
   htmlFor,
   hint,
   optional = false,
+  group = false,
   className,
   children,
 }: {
@@ -21,15 +23,19 @@ function Field({
   htmlFor: string;
   hint?: React.ReactNode;
   optional?: boolean;
+  group?: boolean;
   className?: string;
   children: React.ReactNode;
 }) {
   const { t } = useTranslation("ui");
+  const words = <>
+    {label}
+    {optional && <span className="ml-1.5 font-normal text-soft">{t("field.optional")}</span>}
+  </>;
   return (
-    <div data-slot="field" className={cn("my-4 flex flex-col gap-1.5", className)}>
-      <Label id={`${htmlFor}-label`} htmlFor={htmlFor}>
-        {label}
-        {optional && <span className="ml-1.5 font-normal text-soft">{t("field.optional")}</span>}
+    <div data-slot="field" className={cn("flex flex-col gap-1.5", className)}>
+      <Label id={`${htmlFor}-label`} {...(group ? { asChild: true } : { htmlFor })}>
+        {group ? <span>{words}</span> : words}
       </Label>
       {children}
       {hint ? <FieldHint id={`${htmlFor}-hint`}>{hint}</FieldHint> : null}
@@ -50,7 +56,7 @@ function FieldSet({
   children: React.ReactNode;
 }) {
   return (
-    <fieldset data-slot="fieldset" className={cn("my-4 flex flex-col gap-1.5 border-0 p-0", className)}>
+    <fieldset data-slot="fieldset" className={cn("m-0 flex flex-col gap-1.5 border-0 p-0", className)}>
       <Label asChild><legend className="mb-1.5 p-0">{legend}</legend></Label>
       {children}
       {hint ? <FieldHint>{hint}</FieldHint> : null}

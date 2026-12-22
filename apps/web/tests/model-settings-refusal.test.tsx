@@ -174,6 +174,7 @@ test('retyping the year of an expiry keeps the date and time beside it', async (
   await act(async () => { await activateLocale('en'); });
   await openModelsTab();
   fireEvent.click(screen.getByRole('button', { name: 'Edit “Default”' }));
+  fireEvent.click(screen.getByRole('button', { name: /^More settings/ }));
   fireEvent.change(screen.getByRole('combobox', { name: 'Duration' }), { target: { value: 'temporary' } });
   const until = screen.getByLabelText<HTMLInputElement>('Ends');
   for (const year of ['2027', '0002', '0020', '0202', '2028']) {

@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { activateLocale } from "@alpacawork/i18n";
 import { isUiLocale, uiLocaleOrDefault } from "@alpacawork/core/ui-language";
 import { uiLanguageOptions } from "@alpacawork/contract";
-import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { NativeSelect } from "@/components/ui/native-select";
 import { ThemeOptions } from "@/components/settings/ThemeOptions";
@@ -13,7 +12,7 @@ import { useWriteDisabled } from "@/data/queries";
 import { resources } from "@/data/resources";
 import { usePersonalSettings, visibleSettingValue } from "@/data/personal-settings";
 import { intentKey, useWriteIntent, useWriteIntentStore } from "@/data/write-intent";
-import { StepButtons } from "./parts";
+import { StepAction, StepButtons } from "./parts";
 
 /**
  * Step 1: the screen's language, picked from a list, and its theme, each shown with a picture. A choice applies at once and is saved to the
@@ -26,7 +25,7 @@ export function DisplayStep({ onNext }: { onNext: () => void }) {
     <LanguageChoice />
     <ThemeChoice />
     <StepButtons>
-      <Button data-setup-next className="min-h-11 px-6 narrow:w-full" onClick={onNext}>{t("next")}</Button>
+      <StepAction data-setup-next onClick={onNext}>{t("next")}</StepAction>
     </StepButtons>
   </div>;
 }
@@ -82,7 +81,7 @@ function ThemeChoice() {
   const { t } = useTranslation("setup");
   const id = useId();
   const { value, locked, choose } = usePersonalChoice("theme");
-  return <div data-setup-choices="setup-theme" className="mt-7 min-w-0">
+  return <div data-setup-choices="setup-theme" className="mt-6 min-w-0">
     <p id={id} className="m-0 font-semibold">{t("theme")}</p>
     <ThemeOptions labelledBy={id} value={value} disabled={locked} onPick={next => void choose(next)} className="mt-3" />
   </div>;

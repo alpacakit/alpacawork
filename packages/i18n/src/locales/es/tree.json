@@ -84,9 +84,7 @@
   },
   "shelved": {
     "archived": "Archivada",
-    "count_one": "Archivadas o eliminadas: {{count}}",
-    "count_many": "Archivadas o eliminadas: {{count}}",
-    "count_other": "Archivadas o eliminadas: {{count}}",
+    "name": "Archivadas o eliminadas",
     "deleted": "Eliminada",
     "restore": "Restaurar"
   },

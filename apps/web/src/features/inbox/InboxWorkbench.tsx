@@ -12,6 +12,7 @@ import { useDeskPlacement } from "./desk-tabs";
 import { useInboxPage, usePageFlag } from "./inbox-page";
 import { LeftColumn } from "./LeftColumn";
 import { RightPanelSkeleton } from "./RightPanel";
+import { ColumnSlot } from "./column";
 import { useColumnWidths } from "./column-width";
 import { DialogHost } from "@/features/shell/DialogHost";
 import { useSettingsFaceKind } from "@/features/panels/settings-face";
@@ -39,7 +40,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
     <div
       data-page
       data-inbox="columns"
-      className="flex h-dvh overflow-hidden"
+      className="surface-page flex h-dvh overflow-hidden"
     >
       {progress}
 
@@ -66,20 +67,16 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
             </>
           ) : (
             <>
-              <div data-inbox-col className="flex min-h-0 min-w-0 flex-col">
+              <ColumnSlot>
                 <RegionSkeleton
                   shape={urlOpensDetail ? "reader" : "readerEmpty"}
                   className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
                 />
-              </div>
+              </ColumnSlot>
               {urlOpensTask && (
-                <div
-                  data-inbox-col
-                  data-inbox-side={sideMode}
-                  className="flex min-h-0 min-w-0 flex-col"
-                >
+                <ColumnSlot data-inbox-side={sideMode}>
                   <RightPanelSkeleton placement={placement} />
-                </div>
+                </ColumnSlot>
               )}
             </>
           )}

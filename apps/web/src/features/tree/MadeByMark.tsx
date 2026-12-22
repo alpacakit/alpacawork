@@ -24,7 +24,7 @@ export function MadeByMark({ task, className }: { task: Pick<Task, "madeBy">; cl
       className={cn(
         "relative z-1 items-baseline gap-0.5 pl-1 pr-1.5 font-medium",
         trial
-          ? "border-trial-badge-line bg-trial-badge text-new"
+          ? "border-trial-badge-line bg-trial-badge text-accent"
           : "border-auto-badge-line bg-auto-badge text-auto",
         className,
       )}

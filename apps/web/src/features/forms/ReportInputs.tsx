@@ -17,6 +17,7 @@ import type { Task, TaskState } from "@/data/types";
 import { FieldError } from "@/components/ui/field";
 import { REPORT_STATE, type StateChoice } from "@/domain/tasks";
 import { closeInput, openInput, useOpenInput } from "@/state/open-input";
+import { cn } from "@/lib/utils";
 import { useTaskReportTarget, captureReportOpening, useReportOpeningDisabled } from "@/features/reader/use-task-report";
 import { retainedInput, useCheckShownHere, useWriteIntentStore } from "@/data/write-intent";
 import { taskReportTarget, sameTaskReportTarget } from "@/data/task-report";
@@ -50,12 +51,12 @@ function StateChoices({ task, choices, value, onChange, disabled }: {
     event.currentTarget.querySelector<HTMLElement>(`[data-state-choice="${next}"]`)?.focus();
   };
   return (
-    <div role="radiogroup" aria-label={t("reportForm.statePick")} onKeyDown={move} className="-mx-2 flex flex-col">
+    <div role="radiogroup" aria-label={t("reportForm.statePick")} onKeyDown={move} className="pane-menu flex flex-col">
       {choices.map((choice) => {
         const checked = choice === value, state = leadsTo(task, choice);
         return (
           <button key={choice} type="button" role="radio" aria-checked={checked} data-state-choice={choice}
-            tabIndex={checked ? 0 : -1} disabled={disabled} onClick={() => onChange(choice)} className={menuRow(checked)}>
+            tabIndex={checked ? 0 : -1} disabled={disabled} onClick={() => onChange(choice)} className={cn(menuRow(checked), "hang")}>
             <MenuTick checked={checked} />
             <StateIcon state={state} className="size-3.5 flex-none" />
             <StateWord state={state} unhold={choice === "unhold"} />
@@ -95,17 +96,19 @@ function ReportFields({ task, id, answerCard }: { task: Task; id: string; answer
       pending={form.formState.isSubmitting} disabled={!ready || !choices.length}
       note={report.unproven ? t('writeFailure.unproven') : report.status === 'unconfirmed' ? <Button type="button" variant="outline" onClick={() => { const saved = afterSave(closeInput); void report.check().then(saved, () => {}); }}>{t('reader:recovery.check')}</Button> : undefined}
       onSubmit={() => void form.save()} onCancel={closeInput}>
+      <div className="flex flex-col gap-2">
       <Controller control={form.control} name="choice" render={({ field, fieldState }) => <>
         <StateChoices task={task} choices={choices} value={field.value} onChange={choice => {
           setOpening(captureReportOpening(client, current)); form.clearErrors("choice");
           field.onChange(choice);
         }} disabled={!ready} />
-        {fieldState.error?.message && <FieldError className="mt-1">{fieldState.error.message}</FieldError>}
+        {fieldState.error?.message && <FieldError>{fieldState.error.message}</FieldError>}
       </>} />
       <FormField form={form} name="description" label={t("reportForm.memo")} id={`${id}-description`}
-        className="-mx-3 mt-2 mb-0 border-t border-line px-3 pt-3 in-data-[slot=sheet]:-mx-4 in-data-[slot=sheet]:px-4 [&>label]:text-xs [&>label]:font-semibold [&>label]:text-muted">
+        className="border-t border-line pt-3">
         {field => <Textarea {...field} placeholder={t("reportForm.memoHint")} className="min-h-16" />}
       </FormField>
+      </div>
     </InlineForm>
   );
 }
@@ -127,7 +130,7 @@ export function StateControl({ task, anchorRef }: { task: Task; anchorRef?: RefO
   return (
     <Popup open={open} onOpenChange={(next) => !next && closeInput()} label={t("reportForm.heading", { id: task.id })} align="end"
       heading={<Trans defaults={t("reportForm.heading", { id: "<id/>" })} components={{ id: <TaskId id={task.id} className="font-medium tabular-nums text-muted" /> }} />} anchorRef={at}
-      className="w-88 origin-(--radix-popover-content-transform-origin) animate-grow data-[side=top]:animate-grow"
+      className="w-80 origin-(--radix-popover-content-transform-origin) animate-grow data-[side=top]:animate-grow"
       anchor={<button ref={own} type="button" data-state-anchor data-input-opener aria-expanded={open} disabled={writeDisabled}
         onClick={(event) => { event.stopPropagation(); openInput({ form: "report", taskId: task.id, answerCard: card }); }}>
         <Icon name="state" className="size-4 text-muted" />{t("reportForm.statePick")}<Icon name="down" className="size-3 text-muted" />

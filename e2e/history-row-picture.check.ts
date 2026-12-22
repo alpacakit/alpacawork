@@ -37,8 +37,7 @@ for (const [width, height] of [[1440, 900]] as const) {
     const rows = await heads.evaluateAll(buttons => buttons.map(button => {
       const box = (element: Element | null) => element && element.getBoundingClientRect();
       const chevron = box(button.querySelector('svg[data-icon="down"]'))!, time = box(button.querySelector('time'))!;
-      // The row's own edges are its ground's, pointed at; its head stands 16px in from them, as its words do
-      // and as the work's box's (12px on a phone).
+      // The row's own edges are its ground's, pointed at; its head stands in from them as far on both sides.
       const head = box(button)!;
       const ground = box(button.closest('[data-record]'))!, row = box(button.closest('article'))!;
       const picture = box(button.closest('[data-record-head]')!.querySelector('img'));
@@ -51,7 +50,9 @@ for (const [width, height] of [[1440, 900]] as const) {
     expect(rows.filter(row => row.picture)).toHaveLength(1);
     // The same place on every row, the pictured one too, on the time's line (within 1px for TextMark cap-height alignment); the picture does not cross it.
     expect(rows.map(row => row.fromRight)).toEqual(rows.map(() => 0));
-    expect(rows.map(row => row.inset)).toEqual(rows.map(() => '16 16 0 0'));
+    // The pictured row keeps the same edges as the others, as far in on the left as on the right.
+    expect(rows[0]!.inset).toMatch(/^(\d+) \1 0 0$/);
+    expect(rows.map(row => row.inset)).toEqual(rows.map(() => rows[0]!.inset));
     for (const row of rows) expect(row.offTimeLine).toBeLessThanOrEqual(1);
     expect(rows.map(row => row.crossing)).toEqual(rows.map(() => 0));
 

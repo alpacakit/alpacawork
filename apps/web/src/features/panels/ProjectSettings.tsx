@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { FormProvider, useFormContext, useFormState, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -9,10 +8,10 @@ import { SettingSection } from "@/components/settings/SettingSection";
 import { SettingsActions } from "@/components/settings/SettingsActions";
 import { ChangeReasonField } from "@/components/settings/ChangeReasonField";
 import { Button } from "@/components/ui/button";
-import { DisclosureSummary } from "@/components/ui/caret";
-import { DisclosureChevron } from "@/components/ui/disclosure";
+import { Disclosure } from "@/components/ui/disclosure";
 import { FieldHint } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
+import { cn } from "@/lib/utils";
 import { openItemChangeHistory } from "@/features/change-history/open";
 import { Input } from "@/components/ui/input";
 import { Message } from "@/components/ui/message";
@@ -85,11 +84,11 @@ export function ProjectSettings({ project, projects, actions, onArchived }: {
         <ProjectNameRow />
         <ProjectAliasRow />
         <ProjectSummaryRow />
-        <SettingRow id="project-color" label={t("project.color")} layout="stack">
+        <SettingRow id="project-color" group label={t("project.color")} layout="stack">
           <ProjectColorField id="project-color" labelledBy="project-color-label" name={draft.title ?? project.title} value={draft.color}
             onChange={(color) => form.setValue("color", color, { shouldDirty: true })} />
         </SettingRow>
-        <SettingRow id="project-parent-shown" label={t("project.parent")} layout="field">
+        <SettingRow id="project-parent-shown" group label={t("project.parent")} layout="field">
           <span id="project-parent-shown" className="block text-muted [overflow-wrap:anywhere] [word-break:auto-phrase] @min-[32rem]/setting-list:text-end">
             {parent ? t("project.named", { title: parent.title, id: parent.id }) : t("forms:moveForm.top")}</span>
         </SettingRow>
@@ -185,19 +184,21 @@ export function ProjectLocationRow({ project, projects, rootHint, preview, stack
 }
 
 /** One free text: what to write is the person's own; the example only suggests what helps (how to work, what not to do). */
-export function ProjectPolicySection({ project, projects, note, unread }: { project: Project; projects: WorkspaceInfo["projects"]; unread?: string;
+export function ProjectPolicySection({ project, projects, note, unread, short = false }: { project: Project; projects: WorkspaceInfo["projects"]; unread?: string;
   /** Where it is read before the project has any inside it (setup), a note that names only this project's agents. */
-  note?: string }) {
+  note?: string;
+  /** Setup's panel, which is short: the box starts lower. */
+  short?: boolean }) {
   const { t } = useTranslation("panels");
   const { control, register } = useFormContext<ProjectDraft>();
   const policy = useWatch({ control, name: "policy" }) ?? "";
   return <SettingSection id="project-policy-heading" title={t("project.policy")} note={note ?? t("project.policyNote")} spaced>
     {/* Shown, not behind a hover, so a phone gets it too; the detail is an element so it starts its own line under the title. */}
-    <Message data-policy-vs-agents-md tone="info" size="band" className="rounded-lg" title={t("project.policyVsAgentsMd.title")}
+    <Message data-policy-vs-agents-md tone="info" size="band" className="rounded-box" title={t("project.policyVsAgentsMd.title")}
       description={<>{t("project.policyVsAgentsMd.detail")}</>} />
     <Textarea key={unread === undefined ? "draft" : "unread"} id="project-policy" dir="auto" aria-labelledby="project-policy-heading"
       aria-describedby={unread === undefined ? "project-policy-count" : undefined}
-      placeholder={unread ?? t("project.policyExample")} className="min-h-56 whitespace-pre-wrap"
+      placeholder={unread ?? t("project.policyExample")} className={cn("whitespace-pre-wrap", short ? "min-h-40" : "min-h-56")}
       {...(unread === undefined ? register("policy") : { value: "", readOnly: true })} />
     <div className="mt-0 flex items-center justify-between gap-2">
       {unread === undefined && (
@@ -235,14 +236,12 @@ export function locationAbove(projects: WorkspaceInfo["projects"], parent: strin
 /** What the projects above this one pass on to its agents (each one's context, as the policy chain carries it), folded. */
 function InheritedLines({ project, projects }: { project: Project; projects: WorkspaceInfo["projects"] }) {
   const { t } = useTranslation("panels");
-  const [open, setOpen] = useState(false);
   const above = ancestorsOf(projects, project).reverse();
   // A project at the top is passed nothing.
   if (!above.length) return null;
-  return <details className="mt-2 text-sm" open={open} onToggle={(event) => setOpen(event.currentTarget.open)} data-project-inherited>
-    <DisclosureSummary className="justify-between gap-4 text-muted narrow:min-h-11">{t("project.inherited")}<DisclosureChevron open={open} /></DisclosureSummary>
-    {open && above.map((each) => <AncestorContext key={each.id} project={each} />)}
-  </details>;
+  return <Disclosure className="mt-2 text-sm" data-project-inherited swap="" rowClassName="touch-target-y text-muted" summary={t("project.inherited")}>
+    {above.map((each) => <AncestorContext key={each.id} project={each} />)}
+  </Disclosure>;
 }
 
 /** What one project above passes on, as its agents are given it: its summary on one line, then its policy. */

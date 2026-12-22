@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import type { TaskChecklistView } from "@alpacawork/contract";
 import type { Task } from "@/data/types";
@@ -190,14 +191,15 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
     <DockedViewerSheet labelledBy={`${id}-title`} onDismiss={onDismiss}>
       {activeTab ? (
         <>
-          <header ref={headerRef} data-viewer-dock-grip data-task-sheet-grab data-sheet-handle>
+          <header ref={headerRef} className="pane-side" data-viewer-dock-grip data-task-sheet-grab data-sheet-handle>
             <div data-viewer-dock-pill aria-hidden="true"><span /></div>
             <div data-viewer-dock-head>
               {renderTitle(`${id}-title`, activeTab)}
               <Button
-                variant="ghost"
+                variant="quiet"
                 size={dismissLabel ? "default" : "icon"}
-                data-phone-panel-close={dismissLabel ? "labeled" : ""}
+                data-phone-panel-close
+                className={cn("-me-2 flex-none", dismissLabel && "touch-target")}
                 aria-label={dismissLabel ?? t("reader:viewer.collapsePanel")}
                 title={dismissLabel ? undefined : t("reader:viewer.collapsePanel")}
                 onClick={onDismiss}
@@ -211,6 +213,7 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
           <div
             ref={panelRef}
             data-phone-panel={activeTab.kind}
+            className="pane-side"
             id={`${id}-content`}
             role="tabpanel"
             aria-labelledby={selected >= 0 ? tabDomId(selected) : undefined}
@@ -273,6 +276,7 @@ export function PhoneItemPanels({ data, tab, checklist }: {
       onClose={(item) => closePhoneTab(task, item.id)}
       renderTab={(item, { active, tabProps, onPick, onClose }) => (
         <PresentedItemTab
+          inStrip
           key={item.id}
           refOfTab={item}
           describe={describe}
@@ -305,7 +309,7 @@ export function PhoneItemPanels({ data, tab, checklist }: {
 function HiddenTabsButton({ edge, count, onReveal }: { edge: TabEdge; count: number; onReveal: (edge: TabEdge) => void }) {
   const { t, i18n } = useTranslation("ui");
   if (!count) return null;
-  return <button type="button" data-phone-hidden-tabs={edge} aria-label={t("inbox.tabs.showHidden", { count })}
+  return <button type="button" data-phone-hidden-tabs={edge} className="focus-inset" aria-label={t("inbox.tabs.showHidden", { count })}
     onClick={() => onReveal(edge)}>
     <span aria-hidden="true">+{new Intl.NumberFormat(i18n.language).format(count)}</span>
   </button>;
@@ -341,6 +345,7 @@ function ReopenTabsPill({
       type="button"
       data-phone-tabs-reopen
       data-coordinator-pill
+      className="focus-inset touch-target-y whitespace-nowrap [--frame-line:1px]"
       aria-label={label}
       title={label}
       onClick={onOpen}

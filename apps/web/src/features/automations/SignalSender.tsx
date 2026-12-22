@@ -19,15 +19,15 @@ import { hookCall, signalCommand } from "./words";
  * to it. Which of the two follows the stored fact that it has a receiving point; one without offers to make one.
  */
 export function Sender({ automation }: { automation: Automation }) {
-  return <div data-automation-sender className="flex flex-col gap-1.5 text-sm">
+  return <div data-automation-sender className="flex flex-col gap-2 text-sm">
     {automation.hook.exists ? <HookWay automation={automation} /> : <CliWay automation={automation} />}
   </div>;
 }
 
 /** A line to copy, as a command is shown on this screen. */
 function CopyLine({ text, label, data }: { text: string; label: string; data: string }) {
-  return <div className="flex items-start gap-1.5">
-    <code {...{ [data]: "" }} className="min-w-0 flex-1 rounded-md bg-hover px-2.5 py-1.5 text-xs [overflow-wrap:anywhere]">{text}</code>
+  return <div className="flex items-start gap-2">
+    <code {...{ [data]: "" }} className="min-w-0 flex-1 rounded-control bg-hover px-3 py-2 text-xs [overflow-wrap:anywhere]">{text}</code>
     <CopyButton clip={() => textClip(text)} label={label} />
   </div>;
 }
@@ -64,8 +64,8 @@ function HookWay({ automation }: { automation: Automation }) {
   return <>
     <p className="m-0 mt-1 text-muted">{t("hook.url")}</p>
     {url.error ? <ReadFailure what={t("hook.urlFailed")} error={url.error} retry={() => url.refetch()} />
-      : <div className="flex items-center gap-1.5">
-        <code data-automation-hook-url className="min-w-0 flex-1 rounded-md bg-hover px-2.5 py-1.5 text-xs [overflow-wrap:anywhere]">
+      : <div className="flex items-center gap-2">
+        <code data-automation-hook-url className="min-w-0 flex-1 rounded-control bg-hover px-3 py-2 text-xs [overflow-wrap:anywhere]">
           {!url.data ? "…" : shown ? url.data : hidden}</code>
         <Button variant="outline" data-automation-hook-show disabled={!url.data} aria-pressed={shown} className="flex-none" onClick={() => setShown(!shown)}>{t(shown ? "hook.hide" : "hook.show")}</Button>
         {url.data && <CopyButton clip={() => textClip(url.data!)} label={t("hook.copy")} />}

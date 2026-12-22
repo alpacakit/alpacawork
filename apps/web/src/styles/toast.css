@@ -46,5 +46,4 @@
 [data-toast-time] { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
 [data-toast-time]::before { content: ""; position: absolute; inset-inline: 0; bottom: -2px; height: 4px; background: var(--muted);
   transform-origin: left; scale: var(--time-left) 1; }
-[data-toast-time][data-running]::before { animation: toast-time var(--time-left-ms) linear forwards; }
-@keyframes toast-time { to { scale: 0 1; } }
+[data-toast-time][data-running]::before { animation: motion-run-out var(--time-left-ms) linear forwards; }

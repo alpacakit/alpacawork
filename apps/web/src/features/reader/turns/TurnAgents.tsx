@@ -9,6 +9,7 @@ import { flowRowSelected, flowRowTarget, type FlowProjection } from "@/domain/fl
 import { useNow } from "@/state/clock";
 import { Rising } from "@/components/ui/rising";
 import { useRowsMove } from "@/lib/motion";
+import { cn } from "@/lib/utils";
 import { isRunMoving } from "@alpacawork/contract/run";
 import type { PeopleIndex } from "@/domain/people";
 import { keepPressedRow } from "../reading-position";
@@ -32,8 +33,11 @@ function liveStarts(work: TurnWork, people: PeopleIndex | null): ReadonlyMap<str
 }
 
 const FIGURES = "grid flex-none grid-cols-[4.25rem_3.5rem] text-right tabular-nums text-soft";
-const SEAT_LINE = "flex items-center gap-2 px-[var(--card-px,var(--history-inset))]";
-const SEAT_ROW = `${SEAT_LINE} min-h-9 border-t border-rule py-1.5 narrow:min-h-11`;
+const SEAT_LINE = "flex items-center gap-2 px-card";
+const SEAT_ROW = `${SEAT_LINE} min-h-9 border-t border-line py-1.5 narrow:min-h-11`;
+/** A row as the participant filter: the picked one stands on the tint, and the others step back. */
+const SEAT_PRESS = "group/seat focus-inset w-full cursor-pointer text-left transition-[background-color,opacity] duration-(--motion-base) ease-out hover:bg-(--hover) active:bg-press aria-pressed:bg-tint group-data-seat-filter/seats:aria-[pressed=false]:opacity-48 group-data-seat-filter/seats:aria-[pressed=false]:hover:opacity-100 group-data-seat-filter/seats:aria-[pressed=false]:focus-visible:opacity-100";
+const FILTER_HINT = "opacity-0 transition-opacity duration-(--motion-base) ease-out group-hover/seat:opacity-72 group-focus-visible/seat:opacity-72";
 type Counts = Record<"back" | "failed" | "dropped" | "adopted", number>;
 type Row = { seat: TurnSeat; outcome: SeatOutcome | null; counts: Counts | null };
 /** The rows of a turn's list, each with what became of its own reports: one that another was asked to put right counts there. */
@@ -66,7 +70,7 @@ const TurnSeats = memo(function TurnSeats({ rows, starts, total, seatFilter, onS
   useRowsMove(list, rowKeys(rows));
   if (!rows.length) return null;
   return <ul ref={list} data-turn-seats data-seat-filter={interactive && seatFilter !== null ? "" : undefined}
-    className="turn-seats m-0 flex list-none flex-col p-0">
+    className="group/seats m-0 flex list-none flex-col p-0">
     <li data-turn-seat-columns aria-hidden="true" className={`${SEAT_LINE} justify-end py-1`}>
       <span className={FIGURES}><span>{t("turns.columns.time")}</span><span>{t("turns.columns.tokens")}</span></span>
       <span className={TURN_END_WIDTH} />
@@ -76,25 +80,25 @@ const TurnSeats = memo(function TurnSeats({ rows, starts, total, seatFilter, onS
     const target = flowRowTarget(projection, seat.key);
     const seatName = seat.agents > 1 ? `${role(seat)}${t("turns.people", { count: seat.agents })}` : role(seat);
     const content = <>
-      {/* Where the model or how its reports were taken do not fit beside the name, they go whole to the line under it,
-          cut only past that line's width. The counts are said in words: no column names them. The mark stands on the
-          name's line, however many lines the rest takes. */}
+      {/* Where the model or how its reports were taken do not fit beside the name, they go whole to the line under it.
+          A model longer than that line wraps: this is where its name is read in full. The counts are said in words: no
+          column names them. The mark stands on the name's line, however many lines the rest takes. */}
       <span className="flex min-w-0 flex-1 items-start gap-1.5"><span className="flex h-lh w-3.5 flex-none items-center justify-center"><SeatGlyph role={seat.role} /></span>
         <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5"><span className="min-w-0 max-w-full truncate font-semibold text-ink">{role(seat)}</span>
           {/* A model boxed to its capitals is shorter than a line: wrapped alone, a zero-width letter keeps the line's height. */}
-          <span data-filled={!!model || seat.agents > 1 || undefined} className="flex min-w-0 max-w-full items-baseline whitespace-nowrap text-soft data-filled:before:content-['\200b']">{model && <AgentLabel data-turn-seat-model label={model} agent={seat.agent ?? undefined} mark={!!seat.agent} />}{seat.agents > 1 && t("turns.people", { count: seat.agents })}</span>
-          {counts && <span data-turn-seat-tally className="flex flex-none items-center gap-x-2.5 self-center tabular-nums"><Tallies counts={counts} said /></span>}</span></span>
+          <span data-filled={!!model || seat.agents > 1 || undefined} className="flex min-w-0 max-w-full items-baseline text-soft data-filled:before:content-['\200b']">{model && <AgentLabel data-turn-seat-model wrap label={model} agent={seat.agent ?? undefined} mark={!!seat.agent} />}{seat.agents > 1 && <span className="flex-none whitespace-nowrap">{t("turns.people", { count: seat.agents })}</span>}</span>
+          {counts && <span data-turn-seat-tally className="flex flex-none items-center gap-x-2 self-center tabular-nums"><Tallies counts={counts} said /></span>}</span></span>
       <span className={FIGURES}><span><SeatTime ms={seat.ms} since={starts.get(seat.key)} /></span><span>{seat.tokens === null ? "–" : <Rising value={seat.tokens} say={tokenText} />}</span></span>
       {/* The space after the figures is shared with the column labels. Under a timeline, it carries the
           close mark when picked and a quiet filter hint on hover when not, without changing the row's width. */}
-      <span aria-hidden className={`flow-seat-action flex items-center justify-center ${TURN_END_WIDTH}`}>
-        {interactive && <Icon name={picked ? "close" : "filter"} className={`size-3.5 ${picked ? "" : "flow-seat-filter-hint"}`} />}
+      <span aria-hidden className={`flex items-center justify-center text-soft group-aria-pressed/seat:text-ink ${TURN_END_WIDTH}`}>
+        {interactive && <Icon name={picked ? "close" : "filter"} className={cn("size-3.5", !picked && FILTER_HINT)} />}
       </span></>;
     if (!interactive) return <li key={seat.key} data-moving-row={seat.key} data-turn-seat={seat.key} className={SEAT_ROW}>{content}</li>;
     return <li key={seat.key} data-moving-row={seat.key} data-turn-seat={seat.key}>
       <button type="button" aria-pressed={picked}
         title={t(picked ? "turns.filter.clearParticipant" : "turns.filter.byParticipant", { name: seatName })}
-        className={`${SEAT_ROW} flow-seat-row`}
+        className={`${SEAT_ROW} ${SEAT_PRESS}`}
         onClick={() => onSeatFilterChange(picked ? null : target)}>{content}</button></li>;
   })}
     {rows.length > 1 && total !== null && <li data-turn-seats-total className={SEAT_ROW}><span className="min-w-0 flex-1 text-soft">{t("turns.stats.total")}</span>
@@ -147,7 +151,7 @@ export function OutcomeLines({ outcome, seat }: { outcome: SeatOutcome; seat: Tu
   return <span data-turn-outcome className="flex min-w-0 flex-col gap-0.5 text-row-words">
     {back && <><span className="min-w-0 [word-break:auto-phrase]">{mark("reply", "var(--sent-back)")}<span className="tabular-nums"><Said k={`turns.list.back.${by}`} values={{ who, count: back.times }} tone={SENT_BACK_INK} /></span>
       {back.jobs > 1 && <span className="whitespace-nowrap text-soft">{t("turns.list.jobs", { count: back.jobs })}</span>}{why(back)}</span>
-      <span className="flex min-w-0 flex-wrap items-center gap-x-2.5"><span className="text-soft">{t("turns.after.label")}</span>{back.ends.map(each => <span key={each.end} className="inline-flex items-center gap-1 whitespace-nowrap tabular-nums">
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2"><span className="text-soft">{t("turns.after.label")}</span>{back.ends.map(each => <span key={each.end} className="inline-flex items-center gap-1 whitespace-nowrap tabular-nums">
         {back.jobs === 1 && each.at && (each.end !== "working") && <span className="text-soft">{each.end === "reported" ? t("turns.after.report", { at: clock(each.at) }) : clock(each.at)}</span>}
         {back.jobs > 1 && each.end === "reported" && <span className="text-soft">{t("turns.after.reported")}</span>}
         <EndWord end={each.end} chained />{back.jobs > 1 && <span className="text-soft">{t("turns.list.count", { count: each.count })}</span>}</span>)}</span></>}

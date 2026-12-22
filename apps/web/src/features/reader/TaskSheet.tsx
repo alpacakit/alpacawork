@@ -98,7 +98,7 @@ export function StandingGrip() {
  * window is: what stands raised inside it (its reading header) stays inside it, under what lies over the surface (a
  * still copy of it fading away, the swipe's stamp).
  */
-export const SHEET_SURFACE = "absolute inset-0 isolate flex flex-col overflow-hidden border-t-hairline border-lit-line bg-lit shadow-float [[data-whole]:not([data-sheet-held])>&]:border-transparent [[data-whole]:not([data-sheet-held])>&]:shadow-none";
+export const SHEET_SURFACE = "absolute inset-0 isolate flex flex-col overflow-hidden border-t-hairline border-lit-line surface-sheet shadow-float [[data-whole]:not([data-sheet-held])>&]:border-transparent [[data-whole]:not([data-sheet-held])>&]:shadow-none";
 
 /**
  * While the sheet is up, a press on nothing behind it (on the page, not inside the sheet, not a row, a link, a button

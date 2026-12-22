@@ -5,8 +5,7 @@ import { cn } from '@/lib/utils';
 import { SETTING_ROW_SIZE } from './SettingRow';
 
 /** Where the chevron stands, at the row's right end; a row that cannot open keeps the place, so switches line up. */
-// The row lights as a whole under the pointer, so the chevron lays no ground of its own over it.
-const END = 'press-end flex-none hover:!bg-transparent [--edge-icon:--spacing(3)]';
+const END = 'press-end flex-none [--edge-icon:--spacing(3)] [--edge-press:var(--control)]';
 
 /**
  * A row that opens what it holds under it: its name, then at the right end what it holds in short (`summary`, while
@@ -30,9 +29,11 @@ export function SettingOpenRow({ children, summary, control, note, toggle }: {
     <div className="flex items-center gap-2">
       {!toggle?.open && summary ? <span className="text-end text-sm text-muted">{summary}</span> : null}
       {control}
-      {toggle ? <Button type="button" variant="quiet" size="icon" className={cn(END, '[&>svg]:m-0')} aria-expanded={toggle.open}
+      {/* The row lights as a whole under the pointer, so the chevron lays no ground of its own over it. The press hangs
+          past the row's end itself, so the chevron's own line-end margin is taken off. */}
+      {toggle ? <Button type="button" variant="quiet" size="icon" className={cn(END, 'hover:bg-transparent *:m-0')} aria-expanded={toggle.open}
         aria-controls={toggle.controls} aria-label={toggle.label} onClick={toggle.onToggle}><DisclosureChevron open={toggle.open} /></Button>
-        : <span aria-hidden="true" className={cn(END, 'w-8')} />}
+        : <span aria-hidden="true" className={cn(END, 'w-(--control)')} />}
     </div>
   </div>;
 }

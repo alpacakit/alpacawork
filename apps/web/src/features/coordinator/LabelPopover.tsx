@@ -200,7 +200,7 @@ export function LabelCard({ anchor, name, header, children, actions, close, card
     return () => { stop(); resize.disconnect(); view.removeEventListener('resize', place); at.removeEventListener('scroll', follow, true); };
   }, [at]);
   return createPortal(<div ref={card} data-badge-card onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave} role="dialog" aria-label={name}
-    className="fixed z-(--layer-popover) w-72 max-w-[calc(100vw-16px)] overflow-visible rounded-md border border-lit-line bg-raised p-3 text-sm text-ink shadow-float"
+    className="fixed z-(--layer-popover) w-80 max-w-[calc(100vw-16px)] overflow-visible rounded-box border border-lit-line surface-raised p-3 text-sm text-ink shadow-float"
     style={{ left: 8, top: 8 }}>
     <div ref={inside} className="flow-root">
       <div data-badge-head className="flex items-center gap-1.5 text-xs text-muted">{header}</div>

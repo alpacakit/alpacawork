@@ -41,7 +41,7 @@ function NewMark({ snippet: { id, unseen }, shown }: { snippet: Snippet; shown: 
     }
     return () => { clearTimeout(held); sight?.disconnect(); };
   }, [id, unseen]);
-  return unseen && <span ref={dot} data-snippet-new className="relative size-1.5 flex-none rounded-full bg-new">
+  return unseen && <span ref={dot} data-snippet-new className="relative size-1.5 flex-none rounded-full bg-accent">
     <span className="sr-only"> {t('input.snippetNew')}</span></span>;
 }
 /**

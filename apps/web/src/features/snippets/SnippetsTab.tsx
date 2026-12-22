@@ -79,7 +79,7 @@ function SnippetList({ list }: { list: Snippet[] }) {
     .filter(group => group.own.length > 0);
   const row = (each: Snippet, open = () => openPage(each)) => <SnippetRow key={each.id} snippet={each} open={open} shown={marks.shown} />;
   return <div ref={root}>
-    <div className="field-action-row mb-6 flex items-center gap-2">
+    <div className="mb-6 flex items-center gap-2">
       {list.length > 0 && <div className="relative min-w-0 flex-1">
         <Icon name="search" aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-soft" />
         <Input aria-label={t('settings.snippets.search')} placeholder={t('settings.snippets.searchPlaceholder')} className="pl-8" value={query} onChange={event => useDraft.setState({ query: event.target.value })} />
@@ -160,11 +160,11 @@ function SnippetPage({ draft, list, actions }: { draft: Draft; list: Snippet[]; 
   }, error => fail(error, false));
   return <form id={formId} ref={form} data-snippet-form onSubmit={event => { event.preventDefault(); if (!busy && !denied && (dirty || !before)) submit(); }}>
     <div className={cn('flex min-w-0 items-center gap-2', before?.auto ? 'mb-1' : 'mb-4')}>
-      <BackButton type="button" data-snippet-back label={tt('dialog.back')} className="-ms-2 !ps-0.5" onClick={() => leave(() => write(null))} />
+      <BackButton type="button" data-snippet-back label={tt('dialog.back')} className="-ms-2 pl-0.5" onClick={() => leave(() => write(null))} />
       <h2 className="m-0 min-w-0 text-base font-semibold">{t(before ? 'settings.snippets.edit' : 'settings.snippets.add')}</h2>
     </div>
     {before?.auto && <AiAddedNote className="mt-0 mb-4 text-sm text-soft" />}
-    <fieldset disabled={busy} className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0 [&>[data-slot=field]]:m-0">
+    <fieldset disabled={busy} className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0">
       <Field label={t('settings.snippets.text')} htmlFor="snippet-text" hint={t('settings.snippets.textHint', { open: '{{', close: '}}' })}>
         <Textarea id="snippet-text" className="min-h-32 [field-sizing:content] max-h-[45dvh]" autoFocus={!before && !now.text} aria-invalid={problem?.at === 'text'} maxLength={SNIPPET_LIMITS.text} value={now.text} onChange={event => change({ text: event.target.value })} />
         {fieldProblem('text')}
@@ -179,8 +179,8 @@ function SnippetPage({ draft, list, actions }: { draft: Draft; list: Snippet[]; 
       </Field>
       <Field label={t('settings.snippets.category')} htmlFor="snippet-category" optional>
         {categories.length > 0 && <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('settings.snippets.category')}>
-          {categories.map(name => <button key={name} type="button" data-phone-control dir="auto" aria-pressed={category === name} onClick={() => change({ category: category === name ? '' : name })}
-            className={cn('max-w-full cursor-pointer rounded-sm border border-line px-2 py-1 text-sm text-muted hover:bg-hover pointer-coarse:min-h-10', category === name && 'border-muted bg-hover text-ink')}><span className="block truncate">{name}</span></button>)}
+          {categories.map(name => <Button key={name} type="button" variant="outline" size="small" dir="auto" aria-pressed={category === name}
+            onClick={() => change({ category: category === name ? '' : name })} className="max-w-full min-w-0"><span className="block truncate">{name}</span></Button>)}
         </div>}
         <Input id="snippet-category" className="max-w-72 narrow:max-w-none" maxLength={SNIPPET_LIMITS.category} placeholder={categories.length ? t('settings.snippets.categoryPlaceholder') : undefined}
           value={now.category} onChange={event => change({ category: event.target.value })} />

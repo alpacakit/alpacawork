@@ -2,7 +2,7 @@ import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { isComposingKey } from "./composing";
 import { cn } from "@/lib/utils";
-import { fieldControl } from "./input";
+import { fieldControl, useControlId } from "./input";
 
 /**
  * A form field's textarea. `variant="editor"` is for text
@@ -24,10 +24,13 @@ const textareaVariants = cva(`${fieldControl} resize-y`, {
 function Textarea({
   className,
   variant,
+  id,
   ...props
 }: React.ComponentProps<"textarea"> & VariantProps<typeof textareaVariants>) {
+  const controlId = useControlId(id);
   return (
     <textarea
+      id={controlId}
       data-slot="textarea"
       className={cn(textareaVariants({ variant }), className)}
       {...props}

@@ -2,11 +2,12 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { deliverablePartPath } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
-import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
+import { DisclosureBody, MoreLine } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { Seg } from "@/components/ui/tabs";
+import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 import { useDeliverableHistory, type HistoryFilter, type HistoryRow } from "./deliverable-data";
 import { useFeedClock } from "./feed-context";
@@ -14,6 +15,7 @@ import { TurnRowHead } from "./turns/TurnRowHead";
 import { TurnWordsScope } from "./turns/task-facts";
 import { versionJournalGroups, type VersionGroupRows } from "./version-journal-groups";
 import { VerdictSquare } from "./VerdictSquare";
+import { ROW_THUMB } from "./deliverable-look";
 
 export type { HistoryFilter };
 
@@ -41,9 +43,9 @@ function VersionRow({
         data-version-row={row.number}
         aria-pressed={selected}
         onClick={() => onSelect(row.number)}
-        className="grid min-h-11 w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-start gap-x-1.5 px-(--inbox-sp-2) py-1.5 text-left text-xs"
+        className="grid min-h-11 w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 px-2 py-2 text-left text-xs"
       >
-        <span className="grid h-8 w-10 place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-line bg-(--inbox-fill) text-muted">
+        <span className={ROW_THUMB}>
           {row.thumbnail ? (
             <img
               alt=""
@@ -61,13 +63,13 @@ function VersionRow({
             {(ngCount > 0 || okCount > 0) && (
               <span data-version-verdicts="" className="flex flex-wrap items-center gap-1.5">
                 {ngCount > 0 && (
-                  <span className="inline-flex items-center gap-(--inbox-sp-0) font-medium text-(--sent-back)">
+                  <span className="inline-flex items-center gap-0.5 font-medium text-(--sent-back)">
                     <VerdictSquare kind="ng" />
                     {ngCount > 1 && <span>{ngCount}</span>}
                   </span>
                 )}
                 {okCount > 0 && (
-                  <span className="inline-flex items-center gap-(--inbox-sp-0) font-medium text-done">
+                  <span className="inline-flex items-center gap-0.5 font-medium text-done">
                     <VerdictSquare kind="ok" />
                     {okCount > 1 && <span>{okCount}</span>}
                   </span>
@@ -75,7 +77,7 @@ function VersionRow({
               </span>
             )}
           </span>
-          {showTime && <time className="tabular-nums text-soft" dateTime={row.created_at}>{clock(row.created_at)}</time>}
+          {showTime && <time className="tabular-nums text-soft in-aria-pressed:text-muted" dateTime={row.created_at}>{clock(row.created_at)}</time>}
           {row.change && <span className="line-clamp-2 break-words text-muted" title={row.change}>{row.change}</span>}
         </span>
       </button>
@@ -96,9 +98,9 @@ function VersionGroup({ id, group, selected, onSelect }: {
   const open = expanded ?? earlier.some(row => row.number === selected);
 
   return (
-    <div data-version-turn={turn ? turn.number ?? "after-report" : undefined} className="border-b border-line p-(--inbox-sp-2) last:border-b-0">
+    <div data-version-turn={turn ? turn.number ?? "after-report" : undefined} className="border-b border-line p-2 last:border-b-0">
       {turn && (
-        <div className="px-(--inbox-sp-2) pb-1">
+        <div className="px-2 pb-1">
           <TurnRowHead
             number={turn.number ?? t("deliverable.afterReport")}
             live={turn.number !== null && turn.live}
@@ -113,19 +115,12 @@ function VersionGroup({ id, group, selected, onSelect }: {
       </ol>
       {earlier.length > 0 && (
         <>
-          <Button
-            type="button"
-            variant="quiet"
-            aria-expanded={open}
-            data-version-intermediate=""
-            onClick={() => setExpanded(!open)}
-            className="w-full justify-between text-xs text-muted narrow:min-h-11"
-          >
-            {t("deliverable.intermediateVersions", { count: earlier.length })}
-            <DisclosureChevron open={open} />
-          </Button>
+          <div className="px-2">
+            <MoreLine data-version-intermediate="" open={open} onClick={() => setExpanded(!open)}
+              label={t("deliverable.intermediateVersions", { count: earlier.length })} />
+          </div>
           <DisclosureBody open={open} release>
-            <ol className="m-0 list-none border-s border-line ps-(--inbox-sp-2)">
+            <ol className="m-0 list-none border-s border-line ps-2">
               {earlier.map(row => <VersionRow key={row.number} id={id} row={row} selected={selected === row.number} showTime onSelect={onSelect} />)}
             </ol>
           </DisclosureBody>
@@ -159,20 +154,22 @@ export function VersionJournal({
 
   return (
     <aside
+      ref={measureScrollGutter}
       aria-label={t("deliverable.history")}
       data-version-journal=""
       className={cn(
-        "flex min-w-0 flex-col bg-lit",
+        "flex min-w-0 flex-col bg-surface",
         layout === "rail"
-          ? "h-full overflow-y-auto border-r border-line"
-          : "border-b border-line pb-(--inbox-sp-2)",
+          ? "h-full overflow-y-auto border-r border-line scroll-gutter-bleed"
+          : "border-b border-line pb-2",
       )}
     >
       <div
         data-version-journal-filter=""
-        className="sticky top-0 z-1 flex items-center border-b border-line bg-lit px-(--inbox-sp-2) py-(--inbox-sp-2)"
+        className="sticky top-0 z-1 flex items-center border-b border-line bg-surface px-2 py-2"
       >
         <Seg
+          track
           label={t("deliverable.history")}
           items={[
             ["all", t("deliverable.allVersions")],
@@ -187,7 +184,7 @@ export function VersionJournal({
         <ReadFailure
           error={history.error}
           retry={() => history.refetch()}
-          className="px-(--inbox-sp-3) py-(--inbox-sp-2)"
+          className="px-3 py-2"
         />
       )}
       {!history.isPending && !history.error && groups.length === 0 && (
@@ -195,7 +192,7 @@ export function VersionJournal({
           tone="empty"
           size="line"
           title={t("deliverable.checksEmpty")}
-          className="px-(--inbox-sp-3) py-(--inbox-sp-4)"
+          className="px-3 py-4"
         />
       )}
 
@@ -214,14 +211,16 @@ export function VersionJournal({
       </div>
 
       {history.hasNextPage && (
-        <Button
-          variant="quiet"
-          className="min-h-11 w-full justify-center rounded-none border-t border-line text-xs"
-          disabled={history.isFetchingNextPage}
-          onClick={() => void history.fetchNextPage()}
-        >
-          {t("deliverable.older")}
-        </Button>
+        <div className="border-t border-line p-1">
+          <Button
+            variant="quiet"
+            className="touch-target-y w-full"
+            disabled={history.isFetchingNextPage}
+            onClick={() => void history.fetchNextPage()}
+          >
+            {t("deliverable.older")}
+          </Button>
+        </div>
       )}
     </aside>
   );

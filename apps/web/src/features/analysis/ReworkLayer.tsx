@@ -12,7 +12,7 @@ export function DecisionFigures({ decisions, by, open }: {
   const { t } = useTranslation("analysis");
   const source = { source: "decisions", decisionBy: by } as const;
   if (!decisions.taken.length) return <p className="text-sm text-muted">{t("overview.empty")}</p>;
-  return <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-x-7 gap-y-3">
+  return <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-x-6 gap-y-3">
     <div>{decisions.taken.map(({ kind, count }) => <Figure key={kind} label={t(`overview.decision.${kind}`)} value={format("plain", count)}
       open={() => open({ ...source, decisionCode: kind })} />)}</div>
     <div>{decisions.causes.map(({ kind, count }) => <Figure key={kind} label={t(`cause.${kind}`)} value={format("plain", count)}
@@ -52,7 +52,7 @@ export const ReworkLayer = memo(function ReworkLayer({ view, open }: { view: Rew
       ]}>
       {costBuckets.filter(facet => sendBacks.frequency[facet].tasks > 0).map(facet => {
         const { tokens, aiMs } = sendBacks.frequency[facet];
-        return <div key={facet} className="mt-2 border-t border-rule pt-2">
+        return <div key={facet} className="mt-2 border-t border-line pt-2">
           <h4 className="text-sm font-medium">{metric(facet)}</h4>
           <Figure label={metric("extraTokens")} value={format("tokens", tokens.total)} />
           <Figure label={metric("perTaskAverage")} value={tokens.perTask === null ? "—" : format("tokens", tokens.perTask)} />

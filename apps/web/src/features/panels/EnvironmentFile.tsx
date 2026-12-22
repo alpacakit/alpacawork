@@ -28,7 +28,7 @@ export function EnvironmentFileProblems({ file }: { file: EnvironmentFile | unde
     duplicate: t("environmentFile.skipped.duplicate") };
   const reasons = file.state === "read" ? file.skipped.map((each) => t("environmentFile.line", { line: each.line, reason: skipped[each.reason] }))
     : [unread[file.state]];
-  return <Message data-environment-file-problems tone="caution" size="band" className="mb-4 rounded-lg"
+  return <Message data-environment-file-problems tone="caution" size="band" className="mb-4 rounded-box"
     title={t(file.state === "read" ? "environmentFile.partly" : "environmentFile.notRead")}
     description={<>
       {reasons.map((reason) => <span key={reason} className="block">{reason}</span>)}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureChevron, InlineDisclosureMark } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { TaskLabel } from "@/components/ui/state-label";
@@ -32,7 +32,7 @@ function RunTask({ task, inline }: { task: Run["tasks"][number]; inline?: boolea
   const look = useMadeTaskLook(task);
   const { anchor, trigger, card } = useTaskCardOn<HTMLButtonElement>(task.id, () => followTask(task.id), { opens: true });
   return <span className={cn("min-w-0 text-xs text-muted", inline ? "ms-1 inline-flex items-center gap-x-1 whitespace-nowrap align-middle" : "mt-0.5 flex items-center gap-x-1.5")}>
-    <Button ref={anchor} variant="ref" data-automation-run-task={task.id} data-task-reference={task.id} className="relative z-1 flex-none text-xs tabular-nums" {...trigger}>{task.id}</Button>
+    <Button ref={anchor} variant="ref" data-automation-run-task={task.id} data-task-reference={task.id} className="relative z-1 flex-none tabular-nums" {...trigger}>{task.id}</Button>
     {!inline && task.title && <span dir="auto" className="min-w-0 truncate text-ink">{task.title}</span>}
     {look && <>
       {!inline && <span aria-hidden="true" className="flex-none text-muted">{t("join").trim()}</span>}
@@ -81,14 +81,14 @@ export function RunRow({ automation, run, facts, autoOpen = false }: { automatio
   }, [autoOpen]);
   const line = runLine(t, run) ?? outcomeWord(t, run);
   return <li data-automation-run={run.number} data-run-state={run.state}
-    className={cn(LIST_ROW, "transition-colors hover:bg-row-pointed")}>
-    <div ref={headRef} className="relative grid grid-cols-[--spacing(4)_minmax(0,1fr)_auto_auto] items-center gap-x-2 py-2 text-sm">
+    className={cn(LIST_ROW, "transition-colors hover:bg-hover")}>
+    <div ref={headRef} className="relative grid grid-cols-[var(--lead)_minmax(0,1fr)_auto_auto] items-center gap-x-2 py-2 text-sm">
       <RunMark run={run} />
       <button type="button" data-automation-run-open aria-expanded={open} onClick={() => setOpen(!open)}
-        className={cn("block min-w-0 text-start", ROW_COVER, "after:rounded-lg")}>
+        className={cn("block min-w-0 text-start", ROW_COVER)}>
         <span dir="auto" className={cn("block", open ? "wrap-anywhere" : "truncate", run.state === "skipped" && "text-muted")}>{line}</span>
       </button>
-      <span className="flex flex-none items-center gap-1.5 text-xs text-muted tabular-nums">
+      <span className="flex flex-none items-center gap-2 text-xs text-muted tabular-nums">
         {run.kind === "trial" && <Tag data-automation-trial>{t("origin.trial")}</Tag>}
         {formatClock(run.at)}
       </span>
@@ -106,7 +106,7 @@ export function RunRow({ automation, run, facts, autoOpen = false }: { automatio
 function StopRun({ automation, run }: { automation: string; run: Run }) {
   const { t } = useTranslation("automations");
   const stop = useRunStop();
-  return <Button variant="outline" data-automation-run-stop disabled={stop.isPending} className="relative z-1 mt-1 h-8 narrow:h-9"
+  return <Button variant="outline" data-automation-run-stop disabled={stop.isPending} className="relative z-1 mt-1"
     onClick={() => stop.mutate({ automation, run })}>{t("runs.stop")}</Button>;
 }
 
@@ -145,9 +145,10 @@ function RunFacts({ run, facts }: { run: RunDetail; facts: Facts }) {
     </Fact>}
     {run.report && <Fact name={t("runs.report")}><p className="m-0 whitespace-pre-wrap">{run.report}</p></Fact>}
     {run.output && (run.output.stdout || run.output.stderr) && <Fact name="">
-      <Button variant="ref" data-automation-run-output aria-expanded={output} onClick={() => setOutput(!output)}>{t(output ? "runs.outputHide" : "runs.output")}</Button>
-      {output && <pre className="m-0 mt-1 max-h-72 overflow-auto rounded-md bg-hover p-2 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
-        {run.output.stdout}{run.output.stderr && <span className="text-error">{run.output.stderr}</span>}</pre>}
+      <Button variant="ref" className="items-baseline" data-automation-run-output aria-expanded={output} onClick={() => setOutput(!output)}>
+        {t("runs.output")}<InlineDisclosureMark open={output} /></Button>
+      <DisclosureBody open={output} release><pre className="m-0 mt-1 max-h-72 overflow-auto rounded-control bg-hover p-2 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
+        {run.output.stdout}{run.output.stderr && <span className="text-error">{run.output.stderr}</span>}</pre></DisclosureBody>
     </Fact>}
   </SummaryGrid>;
 }

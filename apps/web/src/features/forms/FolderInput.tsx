@@ -329,7 +329,7 @@ export function FolderInput({ value, onChange, onBlur, ref, className, placehold
     }
     go(to);
   };
-  const row = "flex min-h-9 w-full items-center gap-2 rounded-xs px-2.5 text-left text-sm hover:bg-hover narrow:min-h-control-lg narrow:text-md";
+  const row = "flex min-h-(--control) w-full items-center gap-2 rounded-control px-2 text-left text-sm hover:bg-hover narrow:min-h-11 narrow:text-md";
 
   // The field, Choose and the list are one control: it is left (onBlur) only when the focus goes outside all of them.
   return <div className={cn("flex flex-col gap-1.5", className)}
@@ -341,7 +341,7 @@ export function FolderInput({ value, onChange, onBlur, ref, className, placehold
     }}>
     {/* The offers lie over what is below, so the dialog keeps its height when they come and go (a press elsewhere
         hides them as it lands, and would otherwise move its target). */}
-    <div className="field-action-row relative flex gap-2">
+    <div className="relative flex gap-2">
       <Input {...props} value={value} dir="ltr" autoComplete="off" spellCheck={false} autoCapitalize="off" autoCorrect="off"
         ref={(node) => { input.current = node; if (typeof ref === "function") ref(node); else if (ref) ref.current = node; }}
         placeholder={placeholder ?? (start.data ? t("folderInput.example", { path: fromHome(inside(start.data.path, "my-work"), start.data.home) }) : undefined)}
@@ -364,10 +364,10 @@ export function FolderInput({ value, onChange, onBlur, ref, className, placehold
       {/* Hidden, not removed, when the field is left: a node removed while the focus is between two elements makes
           the dialog take the focus back to itself (Radix FocusScope), so Tab would not reach the next control. */}
       {offered.length > 0 && <ul id={`${id}-offered`} role="listbox" hidden={!offering} aria-label={t("folderInput.offered")}
-        className="absolute inset-x-0 top-full z-10 m-0 mt-1 max-h-[13.5rem] list-none overflow-auto rounded-sm border border-lit-line bg-raised p-1 shadow-float">
+        className="absolute inset-x-0 top-full z-10 m-0 mt-1 max-h-[13.5rem] list-none overflow-auto rounded-box border border-lit-line surface-raised p-1 shadow-float">
       {offered.map((name, at) => <li key={name} id={`${id}-offered-${at}`} role="option" aria-selected={at === active}
         onMouseDown={(event) => event.preventDefault()} onClick={() => take(name)}
-        className={cn(row, "cursor-pointer", at === active && "bg-hover")}>
+        className={cn(row, "cursor-pointer", at === active && "bg-tint hover:bg-tint")}>
         <Icon name="folder" className="size-3.5 flex-none text-soft" />
         <span className="min-w-0 truncate" title={name}>{name}</span>
       </li>)}
@@ -382,12 +382,12 @@ export function FolderInput({ value, onChange, onBlur, ref, className, placehold
     {walking === false && made !== null && made === value && <p data-folder-made className="m-0 flex items-center gap-1 text-xs text-muted">
       <Icon name="check" className="size-3.5 text-done" />{t("folderInput.made")}</p>}
     {/* Brought into view with room below it, clear of the dialog's own buttons. */}
-    {walking !== false && <div ref={list} data-folder-list className="flex scroll-mb-6 flex-col rounded-sm border border-line bg-lit">
+    {walking !== false && <div ref={list} data-folder-list className="flex scroll-mb-6 flex-col rounded-control border border-line bg-surface">
       {/* One line however deep: where it starts (~ or /) always shows, the steps between give way first, and the
           folder you are in is cut last. The list below never moves. */}
-      <div className="flex flex-none items-center gap-1 border-b border-line px-1.5">
-      <Button type="button" variant="ghost" size="icon" aria-label={t("folderInput.up")} title={t("folderInput.up")} disabled={!shown?.parent}
-        className="flex-none narrow:size-11" onClick={() => back(shown!.parent!)}><Icon name="arrowUp" className="size-3.5" /></Button>
+      <div className="flex flex-none items-center gap-1 border-b border-line px-1.5 [--touch-room-x:2px]">
+      <Button type="button" variant="quiet" size="icon" aria-label={t("folderInput.up")} title={t("folderInput.up")} disabled={!shown?.parent}
+        className="flex-none" onClick={() => back(shown!.parent!)}><Icon name="arrowUp" className="size-3.5" /></Button>
       <nav aria-label={t("folderInput.path")}
         className="flex h-9 min-w-0 flex-1 items-center gap-0.5 overflow-hidden text-sm whitespace-nowrap narrow:h-11 narrow:text-md">
         {shown && crumbs(shown.path, shown.home).map((crumb, at, all) => {
@@ -403,13 +403,13 @@ export function FolderInput({ value, onChange, onBlur, ref, className, placehold
               ? <span aria-current="location" className="flex min-w-0 items-center gap-1 px-1.5 font-semibold">
                 {"home" in crumb && crumb.home && <Icon name="home" className="size-3.5 flex-none" />}<span className="truncate">{crumb.label}</span></span>
               : <button type="button" onClick={() => back(crumb.path)} title={crumb.path}
-                className="flex min-h-8 max-w-full min-w-0 items-center gap-1 rounded-xs px-1.5 text-muted hover:bg-hover hover:text-ink narrow:min-h-control-lg">
+                className="flex min-h-8 max-w-full min-w-0 items-center gap-1 rounded-control px-1.5 text-muted hover:bg-hover hover:text-ink narrow:min-h-control-lg">
                 {"home" in crumb && crumb.home && <Icon name="home" className="size-3.5 flex-none" />}<span className="truncate">{crumb.label}</span></button>}
           </span>;
         })}
       </nav>
-      <Button type="button" variant="ghost" size="icon" data-folder-new aria-label={t("folderInput.make")} title={t("folderInput.make")}
-        disabled={!shown || naming !== null} className="flex-none narrow:size-11" onClick={startNaming}><Icon name="plus" className="size-3.5" /></Button>
+      <Button type="button" variant="quiet" size="icon" data-folder-new aria-label={t("folderInput.make")} title={t("folderInput.make")}
+        disabled={!shown || naming !== null} className="flex-none" onClick={startNaming}><Icon name="plus" className="size-3.5" /></Button>
       </div>
       {/* One height for every folder (cut through a row, so a list that goes on looks it): walking never resizes the
           dialog. What cannot be read and what is left out are said inside it. */}
@@ -420,13 +420,13 @@ export function FolderInput({ value, onChange, onBlur, ref, className, placehold
           ? void walk.refetch().then(result => { if (!result.isError) setReason(null); })
           : go(failedAt)} /></li>}
         {/* A new folder is named at the top of the folders it joins. */}
-        {shown && naming !== null && <li data-folder-naming className="my-0.5 flex flex-col gap-1 rounded-xs border border-line bg-bg p-1.5">
+        {shown && naming !== null && <li data-folder-naming className="my-0.5 flex flex-col gap-1 rounded-control border border-line bg-surface p-1.5">
           <div className="flex items-center gap-1.5">
             <Icon name="folder" className="ml-0.5 size-3.5 flex-none text-soft" />
             <Input ref={nameInput} value={naming} aria-label={t("folderInput.name")} placeholder={t("folderInput.placeholder")} disabled={making}
               dir="auto" autoComplete="off" spellCheck={false} autoCapitalize="off" autoCorrect="off"
               aria-invalid={!!(problem && problem !== "empty") || !!makeFailure}
-              className="min-h-8 h-8 min-w-0 flex-1 narrow:h-control-lg narrow:min-h-control-lg"
+              className="min-w-0 flex-1"
               onChange={(event) => { setNaming(event.target.value); setMakeFailure(null); }}
               onKeyDown={(event) => {
                 if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
@@ -435,15 +435,15 @@ export function FolderInput({ value, onChange, onBlur, ref, className, placehold
                 void make();
               }} />
             <Button type="button" variant="outline" data-folder-make disabled={!!problem || making}
-              className="narrow:min-h-control-lg" onClick={() => void make()}>{making ? t("folderInput.creating") : t("folderInput.create")}</Button>
-            <Button type="button" variant="ghost" size="icon" aria-label={t("folderInput.cancel")} title={t("folderInput.cancel")} disabled={making}
-              className="flex-none narrow:size-11" onClick={stopNaming}><Icon name="close" className="size-3.5" /></Button>
+              className="touch-target-y" onClick={() => void make()}>{making ? t("folderInput.creating") : t("folderInput.create")}</Button>
+            <Button type="button" variant="quiet" size="icon" aria-label={t("folderInput.cancel")} title={t("folderInput.cancel")} disabled={making}
+              className="flex-none" onClick={stopNaming}><Icon name="close" className="size-3.5" /></Button>
           </div>
           {/* Why it cannot be made (where it goes, the path above already says); a name already there offers that folder. */}
           {(makeFailure || problem && problem !== "empty") && <p className="m-0 flex flex-wrap items-center gap-x-2 px-0.5 text-sm text-error">
             {makeFailure ?? nameProblems[problem as keyof typeof nameProblems]}
-            {problem === "taken" && <button type="button" className="text-ink underline underline-offset-2"
-              onClick={() => go(inside(shown.path, naming.trim()))}>{t("folderInput.openExisting")}</button>}
+            {problem === "taken" && <Button type="button" variant="ref"
+              onClick={() => go(inside(shown.path, naming.trim()))}>{t("folderInput.openExisting")}</Button>}
           </p>}
         </li>}
         {/* One stop for Tab: the first folder; the arrows move between them. */}
@@ -459,9 +459,9 @@ export function FolderInput({ value, onChange, onBlur, ref, className, placehold
         {shown?.truncated && <li className="px-2 py-1.5"><Message tone="info" size="line" title={t("folderInput.truncated", { limit: shown.folders.length })} /></li>}
       </ul>
       <div className="flex items-center justify-end gap-2 border-t border-line p-1.5">
-        <Button type="button" variant="ghost" className="narrow:min-h-control-lg" onClick={() => close()}>{t("folderInput.close")}</Button>
+        <Button type="button" variant="quiet" className="touch-target-y" onClick={() => close()}>{t("folderInput.close")}</Button>
         {/* Not the dialog's own primary button: one dark button says where the form ends. */}
-        <Button type="button" variant="outline" data-folder-use className="narrow:min-h-control-lg" disabled={!shown}
+        <Button type="button" variant="outline" data-folder-use className="touch-target-y" disabled={!shown}
           onClick={() => close(fromHome(shown!.path, shown!.home))}>{t("folderInput.use")}</Button>
       </div>
     </div>}

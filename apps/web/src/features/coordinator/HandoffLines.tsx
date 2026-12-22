@@ -19,12 +19,12 @@ import type { Handoff, HandoffSlip } from "./handoff";
  * the Task.
  */
 /** A slip: History's box, its mark inset from the words' edge. Filled when handed; outlined when nothing was handed. */
-const SLIP = "inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-md bg-well px-2.5 text-xs";
+const SLIP = "inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-control bg-well px-2 text-xs";
 const BARE_SLIP = "inline-flex max-w-full items-center gap-1.5 text-xs";
-const OUTLINED = "grid min-h-7 max-w-full grid-cols-[auto_minmax(0,1fr)] content-center items-baseline gap-x-1.5 rounded-md border px-2.5 py-1.5 text-left text-xs";
+const OUTLINED = "grid min-h-7 max-w-full grid-cols-[auto_minmax(0,1fr)] content-center items-baseline gap-x-1.5 rounded-control border px-2 py-1.5 text-left text-xs";
 const MARK = "size-3.5 flex-none";
-/** On a phone a press keeps its face and reaches a finger's height (40px) past it; slips stand apart by those reaches. */
-const REACH = "relative narrow:before:absolute narrow:before:inset-x-0 narrow:before:-inset-y-1.5 narrow:before:content-['']";
+/** A finger's press reaches past a slip's face, as far as halfway to the next slip (--touch-room-y). */
+const REACH = "touch-target-y";
 /** An outlined slip's words: boxed to their capitals, its mark centred on the first line's (TextMark), on one baseline. The
  * words reach as far under their last baseline as the mark stands over their first capitals, so wrapped words sit midway
  * too. */
@@ -72,16 +72,16 @@ function HandedSlip({ slip }: { slip: Extract<HandoffSlip, { handed: true }> }) 
   const [open, setOpen] = useState(false);
   const words = <SlipWords task={slip.task} answer={slip.answer} />;
   return <div data-handoff="handed" className="flex w-full flex-col items-start">
-    <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1.5 narrow:gap-y-3">
+    <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1.5 [--touch-room-y:--spacing(1.5)] narrow:gap-y-3">
       {slip.words
         ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-          className={cn(SLIP, "text-muted", REACH, "group/row hover:text-ink focus-visible:outline-2 focus-visible:outline-ink")}>
+          className={cn(SLIP, "text-muted", REACH, "group/row hover:text-ink")}>
           {words}<DisclosureChevron open={open} /></button>
         : <TaskSlip task={slip.task} answer={slip.answer} />}
       <OpenTask task={slip.task} />
     </div>
     {slip.words && <DisclosureBody open={open} className="w-full">
-      <div className="mt-1 rounded-md bg-well px-3 py-2 text-sm text-ink">
+      <div className="mt-1 rounded-control bg-well px-3 py-2 text-sm text-ink">
         <MarkdownBody text={slip.words} task={null} variant="note" onFollow={followTask} />
       </div>
     </DisclosureBody>}
@@ -97,16 +97,16 @@ function HandedSlip({ slip }: { slip: Extract<HandoffSlip, { handed: true }> }) 
 export function ReplySlip({ task, answer, own, open, onToggle, onOpen, children }: { task: string; answer?: boolean; open: boolean; onToggle: () => void; children?: ReactNode }
   & ({ own: true; onOpen?: undefined } | { own: false; onOpen: () => void })) {
   return <div data-handoff="handed" className="flex w-full flex-col items-start">
-    <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1.5 narrow:gap-y-3">
+    <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1.5 [--touch-room-y:--spacing(1.5)] narrow:gap-y-3">
       {children
         ? <button type="button" aria-expanded={open} onClick={onToggle}
-          className={cn(SLIP, "text-muted", REACH, "hover:text-ink focus-visible:outline-2 focus-visible:outline-ink")}>
+          className={cn(SLIP, "text-muted", REACH, "hover:text-ink")}>
           <SlipWords task={task} answer={answer} own={own} /><DisclosureChevron open={open} /></button>
         : <TaskSlip task={task} answer={answer} own={own} />}
       {onOpen && <OpenTask task={task} onOpen={onOpen} />}
     </div>
     {children && <DisclosureBody open={open} className="w-full">
-      <div className="mt-1 rounded-md bg-well px-3 py-2 text-sm text-ink">{children}</div>
+      <div className="mt-1 rounded-control bg-well px-3 py-2 text-sm text-ink">{children}</div>
     </DisclosureBody>}
   </div>;
 }
@@ -116,6 +116,6 @@ function OpenTask({ task, onOpen }: { task: string; onOpen?: () => void }) {
   const { t } = useTranslation("ui");
   const name = t("coordinatorCard.handoff.openTaskNamed", { task });
   return <button type="button" data-handoff-open-task onClick={onOpen ?? (() => followTask(task))} aria-label={name} title={name}
-    className={cn(REACH, "inline-flex min-h-7 items-center gap-0.5 rounded-md ps-2.5 pe-1.5 text-xs hover:bg-hover hover:text-ink active:bg-press focus-visible:outline-2 focus-visible:outline-ink text-ink")}>
+    className={cn(REACH, "inline-flex min-h-7 items-center gap-0.5 rounded-control ps-2 pe-1.5 text-xs hover:bg-hover hover:text-ink active:bg-press text-ink")}>
     {t("coordinatorCard.handoff.openTask")}<Icon name="right" className="size-3" /></button>;
 }

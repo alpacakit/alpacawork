@@ -10,7 +10,7 @@ import { OpeningForm, focusOpeningForm, useOpeningFocus } from "@/lib/opening-fo
 import { cn } from "@/lib/utils";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 
-const INPUT_SECTION = "mx-5 mt-2 flex-none rounded-sm border border-line bg-bg p-2.5 narrow:mx-4";
+const INPUT_SECTION = "mx-3 mt-2 flex-none rounded-box border border-line bg-surface p-2 narrow:mx-2";
 
 /**
  * The ground of an in-place form section under the reader's head (who is responsible, the parent).
@@ -65,20 +65,20 @@ export function InlineForm({
   };
   return (
     <form ref={formRef} data-inline-form data-edit-surface aria-busy={pending || undefined}
-      onSubmit={submit} onKeyDown={keys} className={cn("relative rounded-md bg-raised text-base", className)}>
+      onSubmit={submit} onKeyDown={keys} className={cn("relative rounded-control bg-raised text-base", className)}>
       {children}
       {error && <FieldError>{error}</FieldError>}
-      {recovery?.rebase && <Button type="button" variant="ghost" className="min-h-control-xs" onClick={() => { void recovery.rebase?.(); }}>{t("draft.reviewLatest")}</Button>}
+      {recovery?.rebase && <Button size="small" type="button" variant="quiet" onClick={() => { void recovery.rebase?.(); }}>{t("draft.reviewLatest")}</Button>}
       <div className="mt-2 flex flex-wrap items-center justify-end gap-2" data-draft-actions>
         {note && <span className="mr-auto text-xs text-muted [overflow-wrap:anywhere]">{note}</span>}
         {pending && <span role="status" className="mr-auto text-xs text-muted">{t("draft.saving")}</span>}
-        {recovery && !recovery.readOnly && <Button type="button" variant="ghost" className="mr-auto min-h-control-xs"
+        {recovery && !recovery.readOnly && <Button size="small" type="button" variant="quiet" className="mr-auto"
           onClick={() => { if (window.confirm(t("draft.discardConfirm")) && recovery.discard()) onCancel?.(); }}>{t("draft.discard")}</Button>}
-        {onCancel && <Button type="button" variant="ghost" className="min-h-control-xs" onClick={onCancel}
+        {onCancel && <Button size="small" type="button" variant="quiet" onClick={onCancel}
           aria-label={cancelLabel} title={cancelLabel}>
           {cancelLabel}
         </Button>}
-        <Button type="submit" className="min-h-control-xs" disabled={pending || disabled || writeDisabled}
+        <Button size="small" type="submit" disabled={pending || disabled || writeDisabled}
           aria-label={submitLabel} title={submitLabel}>
           {submitLabel}
         </Button>

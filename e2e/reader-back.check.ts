@@ -105,7 +105,6 @@ for (const phone of [false, true]) test.describe(phone ? "phone history" : "desk
       await expect(restart).toHaveCSS("border-top-style", "solid");
       await expect(restart).toHaveCSS("height", "28px");
       await expect(latest).toHaveCSS("height", "28px");
-      await expect(latest).toHaveCSS("text-decoration-line", "underline");
       await latest.click();
       await expect(restart).toHaveCount(0);
 

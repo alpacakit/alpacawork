@@ -7,7 +7,7 @@ import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 
 /** The column supplies the width. Only the height and the last clearly smaller height survive a reload.
  * A drag previews a CSS height, then saves the clamped result once on release. */
-const VARIABLE = "--inbox-chat-h";
+const VARIABLE = "--layout-chat-h";
 /** One arrow press moves the top edge this far. */
 const STEP_PX = 24;
 const LEAST_HEIGHT = 152;
@@ -22,7 +22,7 @@ type ChatTargets = {
   panel: HTMLElement | null;
 };
 
-/** How tall the conversation is laid out (unaffected by open/close scale transforms), and its column bounds (left.css clamps to both). */
+/** How tall the conversation is laid out (unaffected by open/close scale transforms), and its column bounds (coordinator.css clamps to both). */
 function measure({ column, stage, panel }: ChatTargets) {
   if (!column || !stage || !panel) return null;
   const header = stage.querySelector<HTMLElement>("[data-inbox-left-head], [data-inbox-search]");
@@ -94,7 +94,7 @@ export function useChatMaximize(ready: boolean, column: RefObject<HTMLElement | 
 export function useChatHeightStyle(): CSSProperties {
   const height = useDeviceValue(KEPT);
   return useMemo(() => ({
-    "--inbox-chat-least-h": `${LEAST_HEIGHT}px`,
+    "--layout-chat-least-h": `${LEAST_HEIGHT}px`,
     ...(height === null ? {} : { [VARIABLE]: `${height}px` }),
   }) as CSSProperties, [height]);
 }
@@ -128,6 +128,8 @@ export const ChatHeightEdge = memo(function ChatHeightEdge({ columnRef, stageRef
       orientation="horizontal"
       label={t("inbox.chatHeightEdge")}
       data-inbox-chat-edge
+      // A band on the panel's top edge, clear of its corners, standing with the input.
+      className="inset-x-(--radius-box) top-[calc(var(--layout-chat-edge-h)/-2)] z-(--layer-coordinator-input) h-(--layout-chat-edge-h)"
       onHold={(nextHeld) => {
         setHeld(nextHeld);
         if (nextHeld) {

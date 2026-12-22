@@ -6,7 +6,7 @@ import { useNarrow } from "@/state/view-store";
 import { useSurfaceDocument } from "@/lib/surface";
 import { ModalSheet, SHEET_HEADING } from "./modal-sheet";
 import { cn } from "@/lib/utils";
-import { Popover, PopoverAnchor, PopoverContent } from "./popover";
+import { Popover, PopoverAnchor, PopoverContent, type PopoverPad } from "./popover";
 
 /**
  * A small surface beside the element that opened it. Wide, it is a popover
@@ -31,6 +31,7 @@ export function Popup({
   heading,
   align = "start",
   className,
+  pad,
   children,
 }: {
   open: boolean;
@@ -46,8 +47,10 @@ export function Popup({
    * names the surface. */
   heading?: React.ReactNode;
   align?: "start" | "center" | "end";
-  /** The popover's box (its width, its padding); the sheet always spans the screen. */
+  /** The popover's box (its width); the sheet always spans the screen. */
   className?: string;
+  /** What the popover's box keeps round what it holds; the sheet keeps its own. */
+  pad?: PopoverPad;
   children: React.ReactNode;
 }) {
   // The document it opens in (the conversation's own window, when it is drawn there): its focus is what opened it.
@@ -151,7 +154,7 @@ export function Popup({
           <PopoverAnchor virtualRef={anchorRef} />
           {anchor}
           {open && (
-            <PopoverContent {...heading ? { "aria-labelledby": headingId } : { "aria-label": label }} align={align} className={className}
+            <PopoverContent {...heading ? { "aria-labelledby": headingId } : { "aria-label": label }} align={align} className={className} pad={pad}
               onInteractOutside={keepHostInteraction}
               onOpenAutoFocus={(event) => {
                 if (takeFocus(event)) return;

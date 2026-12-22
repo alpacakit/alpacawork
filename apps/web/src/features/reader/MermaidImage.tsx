@@ -25,7 +25,7 @@ export function MermaidImage({ source, fallback, renderImage, enlarge, fit, styl
     void renderMermaid(source, palette).then(result => { if (current) setRendered({ source, palette, result }); });
     return () => { current = false; };
   }, [source, palette]);
-  const card = "rounded-lg border border-line bg-raised p-3";
+  const card = "rounded-box border border-line bg-raised p-3";
   if (!result) return <span role="status" data-diagram-loading className={cn("flex min-h-24 items-center text-sm text-muted", card)}>{t("markdownBody.diagramLoading")}</span>;
   if (!result.ok) return <><span data-diagram-failed className="block text-sm text-muted" title={result.reason}>{t("markdownBody.diagramFailed")}</span>{fallback}</>;
   const grown = enlarge && fit && result.width && result.height

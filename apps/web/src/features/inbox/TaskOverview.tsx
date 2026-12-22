@@ -1,4 +1,7 @@
 import { useCallback, type RefObject } from "react";
+import { useComposedRefs } from "radix-ui/internal";
+import { measureScrollGutter } from "@/lib/scroll-gutter";
+import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import type { Task } from "@/data/types";
@@ -28,11 +31,12 @@ export function TaskOverviewView({ data, read, arrived = neverArrived, phone = f
   foldFlow?: RefObject<HTMLDivElement | null>;
   hidden?: boolean;
 }) {
+  const scroller = useComposedRefs<HTMLDivElement>(foldFlow, measureScrollGutter);
   const { t } = useTranslation("ui");
   const { widgets, checklist, loading, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = read;
   const loadOlder = useCallback(() => { void loadOlderTurns(); }, [loadOlderTurns]);
   return <TurnWordsScope>
-    <div ref={foldFlow} data-widget-right aria-busy={loading} hidden={hidden || undefined}>
+    <div ref={scroller} data-widget-right className="pane-side scroll-gutter-bleed" aria-busy={loading} hidden={hidden || undefined}>
       {loading && widgets.length === 0 ? (
         phone ? <>
           <div data-phone-skeleton><RegionSkeleton shape="overviewPrimary" /></div>
@@ -41,7 +45,7 @@ export function TaskOverviewView({ data, read, arrived = neverArrived, phone = f
           <div data-inbox-widget-skeleton="primary"><RegionSkeleton shape="overviewPrimary" /></div>
           <div data-inbox-widget-skeleton="secondary"><RegionSkeleton shape="overviewSecondary" /></div>
         </>
-      ) : !hasRightContent(widgets, data.detail) ? <p data-widget-empty className="m-0">{t("inbox.widgets.nothing")}</p>
+      ) : !hasRightContent(widgets, data.detail) ? <p className={cn("m-0 py-4 text-sm text-soft", !phone && "px-pane")}>{t("inbox.widgets.nothing")}</p>
         : <Widgets
           key={data.task.id}
           task={data.task}

@@ -29,7 +29,7 @@ export function DeliverableModeToggle({
 
   return (
     <div data-deliverable-modes="" className={cn("inline-flex min-w-0 shrink-0 items-center", className)}>
-      <Seg
+      <Seg track
         label={t("deliverable.list")}
         items={availableModes.map(candidate => [candidate, t(MODE_LABEL[candidate])] as const)}
         value={mode}

@@ -1,11 +1,6 @@
 import { cn } from "@/lib/utils";
 import type { ExcerptPiece } from "./word-changes";
-
-export const DIFF_INS_CLASS =
-  "rounded-xs bg-diff-add-word px-0.5 text-ink box-decoration-clone underline decoration-done decoration-2 underline-offset-3 [text-decoration-skip-ink:none]";
-
-export const DIFF_DEL_CLASS =
-  "rounded-xs bg-diff-del-word px-0.5 text-muted box-decoration-clone line-through decoration-error";
+import { DIFF_INS_CLASS, DIFF_DEL_CLASS } from "@/components/ui/diff-look";
 
 /** One piece of an inline word diff: shared text as written, additions underlined on green, removals struck through on red. */
 export function DiffPiece({ piece, adjacent = false }: { piece: ExcerptPiece; adjacent?: boolean }) {

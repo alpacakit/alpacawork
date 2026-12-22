@@ -32,14 +32,16 @@ export function OrderLink({ item, onFollow, word = true, className }: { item: Or
   const { t } = useTranslation("reader");
   const prerequisite = item.kind === "prerequisite" ? item : null;
   return <button type="button" data-order-task={item.id} onClick={() => onFollow(item.id)}
-    className={cn("flex min-w-0 max-w-full items-center gap-1.5 rounded-sm text-left hover:underline", className)}>
-    <TaskIcon task={item} className="size-3.5 flex-none" />
-    <TaskId id={item.id} className="flex-none text-xs tabular-nums text-muted" />
-    <span className="min-w-0 truncate text-ink">{item.title}</span>
-    {word && <TaskLabel task={item} className="ms-1" />}
+    className={cn("flex min-w-0 max-w-full items-center gap-2 rounded-control text-left hover:underline", className)}>
+    <span className="flex min-w-0 items-center gap-1.5">
+      <TaskIcon task={item} className="size-3.5 flex-none" />
+      <TaskId id={item.id} className="flex-none text-xs tabular-nums text-muted" />
+      <span className="min-w-0 truncate text-ink">{item.title}</span>
+    </span>
+    {word && <TaskLabel task={item} />}
     {/* Done or stopped, but a Run of it has not ended: it still waits for that. */}
     {word && prerequisite && !prerequisite.finished && (item.state === "done" || item.state === "stopped")
-      && <span className="ms-1 flex-none text-xs text-ink">{t("order.runEnding")}</span>}
+      && <span className="flex-none text-xs text-ink">{t("order.runEnding")}</span>}
   </button>;
 }
 

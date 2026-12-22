@@ -37,6 +37,6 @@ function HtmlDocument({ url, name, className, fill = false }: HtmlFrameProps) {
   // An inset ring keeps the viewport equal to the assigned height, including for pages sized with vh.
   return <iframe ref={frame} data-html-frame={name} title={name} src={`${url}${url.includes("?") ? "&" : "?"}frame=1`}
     sandbox="allow-scripts" referrerPolicy="no-referrer"
-    className={cn("block w-full border-0 bg-paper transition-none", fill ? "min-h-0 flex-1" : "rounded-md ring-1 ring-inset ring-line", className)}
+    className={cn("block w-full border-0 bg-sheet transition-none", fill ? "min-h-0 flex-1" : "rounded-box ring-1 ring-inset ring-line", className)}
     style={fill ? undefined : { height: height ?? INITIAL_HEIGHT }} />;
 }

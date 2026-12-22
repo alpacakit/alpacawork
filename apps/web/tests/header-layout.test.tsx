@@ -49,23 +49,21 @@ function desktop(width: number, overrides: Partial<HeaderLayoutInput> = {}) {
 
 test("headerLayoutVars exports the exact dimensions owned by HEADER_SPECS", () => {
   const desktopVars = headerLayoutVars("desktop") as Record<string, string>;
-  expect(desktopVars["--inbox-bar-h"]).toBe(`${HEADER_SPECS.desktop.barHeight}px`);
-  expect(desktopVars["--inbox-ctrl-h"]).toBe(`${HEADER_SPECS.desktop.controlSize}px`);
-  expect(desktopVars["--inbox-header-gap"]).toBe(`${HEADER_SPECS.desktop.sectionGap}px`);
-  expect(desktopVars["--inbox-header-cluster-gap"]).toBe(`${HEADER_SPECS.desktop.clusterGap}px`);
-  expect(desktopVars["--inbox-offline-w"]).toBe(`${HEADER_SPECS.desktop.offlineWidth}px`);
-  expect(desktopVars["--inbox-search-border"]).toBe(`${SEARCH_FIELD_SPEC.borderWidth}px`);
-  expect(desktopVars["--inbox-search-pad"]).toBe(`${SEARCH_FIELD_SPEC.paddingX}px`);
-  expect(desktopVars["--inbox-search-gap"]).toBe(`${SEARCH_FIELD_SPEC.gap}px`);
-  expect(desktopVars["--inbox-search-icon"]).toBe(`${SEARCH_FIELD_SPEC.iconSize}px`);
+  expect(desktopVars["--header-h"]).toBe(`${HEADER_SPECS.desktop.barHeight}px`);
+  expect(desktopVars["--header-control"]).toBe(`${HEADER_SPECS.desktop.controlSize}px`);
+  expect(desktopVars["--header-gap"]).toBe(`${HEADER_SPECS.desktop.sectionGap}px`);
+  expect(desktopVars["--header-cluster-gap"]).toBe(`${HEADER_SPECS.desktop.clusterGap}px`);
+  expect(desktopVars["--header-offline-w"]).toBe(`${HEADER_SPECS.desktop.offlineWidth}px`);
+  expect(desktopVars["--header-search-pad"]).toBe(`${SEARCH_FIELD_SPEC.paddingX}px`);
+  expect(desktopVars["--header-search-gap"]).toBe(`${SEARCH_FIELD_SPEC.gap}px`);
+  expect(desktopVars["--header-search-icon"]).toBe(`${SEARCH_FIELD_SPEC.iconSize}px`);
 
   const phoneVars = headerLayoutVars("phone") as Record<string, string>;
-  expect(phoneVars["--inbox-bar-h"]).toBe(`${HEADER_SPECS.phone.barHeight}px`);
-  expect(phoneVars["--inbox-ctrl-h"]).toBe(`${HEADER_SPECS.phone.controlSize}px`);
-  expect(phoneVars["--inbox-history-target"]).toBe(`${HEADER_SPECS.phone.historyTarget}px`);
-  expect(phoneVars["--inbox-offline-w"]).toBe(`${HEADER_SPECS.phone.offlineWidth}px`);
-  expect(phoneVars["--inbox-search-border"]).toBe(`${SEARCH_FIELD_SPEC.borderWidth}px`);
-  expect(phoneVars["--inbox-search-pad"]).toBe(`${SEARCH_FIELD_SPEC.paddingX}px`);
+  expect(phoneVars["--header-h"]).toBe(`${HEADER_SPECS.phone.barHeight}px`);
+  expect(phoneVars["--header-control"]).toBe(`${HEADER_SPECS.phone.controlSize}px`);
+  expect(phoneVars["--header-history-target"]).toBe(`${HEADER_SPECS.phone.historyTarget}px`);
+  expect(phoneVars["--header-offline-w"]).toBe(`${HEADER_SPECS.phone.offlineWidth}px`);
+  expect(phoneVars["--header-search-pad"]).toBe(`${SEARCH_FIELD_SPEC.paddingX}px`);
 });
 
 test("wide and medium desktop columns keep primary views inline without a search button or overflow trigger", () => {

@@ -6,7 +6,7 @@ import { modelRulesReadResultSchema } from '@alpacawork/contract';
 import { api } from '@/data/resources';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from '@/components/ui/dialog';
-import { FieldError } from '@/components/ui/field';
+import { Field, FieldError } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { agentDraftIssueText } from './agent-settings-issues';
 import { duplicateAgentDraft, validateAgentsDraft, type AgentDraft } from './agent-settings-draft';
@@ -31,8 +31,10 @@ export function RemoveCustomAgentDialog({ name, root, onCancel, onRemove }: {
     <DialogContent>
       <DialogHeading title={t('agentSettings.remove', { name })} description={t('agentModels.removeNote')} />
       <DialogBody>
-        {count > 0 && <p className="text-sm text-muted">{t('agentModels.removeRules', { count })}</p>}
-        {rules.isError && <p className="text-sm text-warn">{t('agentModels.rulesUnavailable')}</p>}
+        <div className="flex flex-col gap-3">
+          {count > 0 && <p className="text-sm text-muted">{t('agentModels.removeRules', { count })}</p>}
+          {rules.isError && <p className="text-sm text-warn">{t('agentModels.rulesUnavailable')}</p>}
+        </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onCancel}>{t('agentSettings.cancel')}</Button>
           <Button type="button" variant="outline" className="text-error" onClick={onRemove}>{t('agentSettings.remove', { name })}</Button>
@@ -65,13 +67,16 @@ export function DuplicateAgentDialog({ agent, names, root, nextId, onCancel, onA
     <DialogContent className="narrow:bottom-(--screen-foot) narrow:top-auto narrow:mb-0 narrow:max-w-full narrow:w-full narrow:rounded-b-none">
       <DialogHeading title={t('agentModels.duplicateTitle', { name: agent.name })}
         description={t('agentModels.duplicateNote', { name: agent.name })} />
-      <DialogBody className="space-y-3">
-        {count > 0 && <p className="text-sm text-muted">{t('agentModels.duplicateRules', { name: agent.name, count })}</p>}
-        {rules.isError && <p className="text-sm text-warn">{t('agentModels.rulesUnavailable')}</p>}
-        <label htmlFor={field} className="block text-sm text-muted">{t('agentModels.duplicateName')}</label>
-        <Input id={field} value={name} aria-invalid={!!error} aria-describedby={error ? `${field}-error` : undefined}
-          onChange={event => setName(event.target.value)} />
-        {error && <FieldError id={`${field}-error`}>{error}</FieldError>}
+      <DialogBody>
+        <div className="flex flex-col gap-3">
+          {count > 0 && <p className="text-sm text-muted">{t('agentModels.duplicateRules', { name: agent.name, count })}</p>}
+          {rules.isError && <p className="text-sm text-warn">{t('agentModels.rulesUnavailable')}</p>}
+          <Field label={t('agentModels.duplicateName')} htmlFor={field}>
+            <Input id={field} value={name} aria-invalid={!!error} aria-describedby={error ? `${field}-error` : undefined}
+              onChange={event => setName(event.target.value)} />
+            {error && <FieldError id={`${field}-error`}>{error}</FieldError>}
+          </Field>
+        </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onCancel}>{t('agentSettings.cancel')}</Button>
           <Button type="button" disabled={!!error} onClick={() => { if (copy) onAdd(copy); }}>

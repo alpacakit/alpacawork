@@ -45,7 +45,8 @@ function SplitEdge({ column }: { column: Column }) {
     if (drag.height > 0 && drag.current !== drag.start) keepSplit(column, drag.current / drag.height);
   };
 
-  return <ResizeEdge data-desk-split-edge={column} orientation="horizontal" label={t("inbox.tabs.resizeSplit")}
+  return <ResizeEdge orientation="horizontal" label={t("inbox.tabs.resizeSplit")}
+    className="-top-(--desk-gutter) h-(--desk-gutter)"
     onHold={(held, edge) => {
       if (held && edge) {
         hold.current = measure(edge);

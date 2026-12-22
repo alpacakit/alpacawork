@@ -28,7 +28,7 @@ export function AnalysisDesk({ placement, ...shape }: { placement: RightPlacemen
     <div hidden ref={surface.parked} />
     {analysis && surface.element && createPortal(
       <AnalysisReadVisibility value={surface.shown}>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col px-5 pt-3">
+        <div className="pane-read flex min-h-0 min-w-0 flex-1 flex-col px-pane pt-3">
           <LazyAnalysisView place={analysis} mode="embedded" />
         </div>
       </AnalysisReadVisibility>, surface.element)}

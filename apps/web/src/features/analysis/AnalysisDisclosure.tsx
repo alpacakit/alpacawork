@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentType } from "react";
 import { useTranslation } from "react-i18next";
-import { Caret, DisclosureSummary } from "@/components/ui/caret";
+import { Disclosure } from "@/components/ui/disclosure";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { defineLazySurface } from "@/lib/lazy-surface";
 import type { AnalysisDetailProps } from "./DetailFigures";
@@ -19,7 +19,6 @@ const details = {
 
 export function AnalysisDisclosure({ name, ...props }: AnalysisDetailProps & { name: keyof typeof details }) {
   const { t } = useTranslation("analysis");
-  const [open, setOpen] = useState(false);
   const [body, setBody] = useState<HTMLDivElement | null>(null);
   const supported = typeof IntersectionObserver !== "undefined";
   const [visible, setVisible] = useState(false);
@@ -29,20 +28,15 @@ export function AnalysisDisclosure({ name, ...props }: AnalysisDetailProps & { n
       setVisible(entries.at(-1)?.isIntersecting ?? false);
     });
     observer.observe(body);
-    return () => observer.disconnect();
+    // Released with the body: opened again, it waits to be seen again.
+    return () => { observer.disconnect(); setVisible(false); };
   }, [supported, body]);
   const Detail = details[name];
-  return <details className="group mb-4 px-1" data-analysis-extra={name}
-    onToggle={event => {
-      const next = event.currentTarget.open;
-      if (!next) setVisible(false);
-      setOpen(next);
-    }}>
-    <DisclosureSummary className="gap-1.5 rounded-sm py-1 text-sm text-soft hover:text-ink">
-      <Caret className="group-open:rotate-90" />{t(`details.${name}`)}
-    </DisclosureSummary>
-    {open && <div ref={setBody} className="min-w-0 pt-3">
+  // The row has no ground of its own and does not hang: the face's overlaid scrollbar is drawn where it would reach.
+  return <Disclosure className="mb-4" data-analysis-extra={name} swap="" summary={t(`details.${name}`)}
+    rowClassName="[--hang:0px] py-1 text-sm text-soft hover:text-ink" bodyClassName="min-w-0 pt-3">
+    <div ref={setBody}>
       <AnalysisReadVisibility value={!supported || visible}><Detail {...props} /></AnalysisReadVisibility>
-    </div>}
-  </details>;
+    </div>
+  </Disclosure>;
 }

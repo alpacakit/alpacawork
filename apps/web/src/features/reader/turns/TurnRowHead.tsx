@@ -2,7 +2,7 @@ import { useFeedClock, useFeedWords } from "../feed-context";
 import { cn } from "@/lib/utils";
 import { TurnTag } from "./TurnTag";
 
-export const TURN_SUMMARY_ROW = "flex w-full min-w-0 flex-col gap-1.5 rounded-md px-2 py-2.5 text-left";
+export const TURN_SUMMARY_ROW = "flex w-full min-w-0 flex-col gap-1 rounded-control px-2 py-2 text-left";
 
 /**
  * The heading shared by turn rows in lists and version history: the turn's tag, the live mark, the time the turn began, and the

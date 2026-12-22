@@ -37,7 +37,7 @@ beforeEach(async () => {
   setAutoSwipe(true);
   useViewStore.setState(useViewStore.getInitialState()); useSitting.setState(useSitting.getInitialState());
   useDraftStore.setState({ entries: {}, unavailable: false }); useOutbox.setState({ live: new Set(), resend: null });
-  useReaderSend.setState({ receipts: new Map() }); useTaskActionSlot.setState({ element: null, inThread: false, page: null });
+  useReaderSend.setState({ receipts: new Map() }); useTaskActionSlot.setState({ element: null, page: null });
   queryClient.clear(); data();
   useConversation.setState({ root, open: false, expanded: false, engaged: false, error: null, wanted: false, focusRequested: false });
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {

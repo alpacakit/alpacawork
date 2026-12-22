@@ -8,7 +8,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { notify } from "@/lib/notify";
 import { useQueryClient } from "@tanstack/react-query";
 import { agentAssignInput, agentHandoverInput } from "@alpacawork/contract/inputs";
-import { FieldError } from "@/components/ui/field";
+import { FieldError, FieldSet } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { Message } from "@/components/ui/message";
 import { useReaderPeople, useWriteDisabled } from "@/data/queries";
@@ -23,6 +23,9 @@ import { InlineForm, InputSection } from "./InlineForm";
 import { FormError, useServerForm } from "./server-form";
 import { AgentChoiceFields, useAgentChoice } from "./AgentChoice";
 import { useRereadActiveTask } from "./reread-active-task";
+
+/** One choice of who is responsible: a control's height, a finger's on a touch screen. */
+const RADIO_ROW = "flex min-h-(--control) items-center gap-2 pointer-coarse:min-h-11";
 
 type ResponsiblePayload = { task: string; expectedTaskHash: string; agent?: string; role?: "responsible";
   profile?: string; selected?: Record<string, string | null>; replace?: string; expectedPlacementRevision?: number };
@@ -120,10 +123,9 @@ function ResponsibleFields({ task }: { task: Task }) {
         error={(intent.failure && formProblemText(intent.failure))}
         pending={intent.status === "pending"} disabled={denied || form.blocked || intent.blocked || intent.status === "unconfirmed" || intent.status === "conflict"} onSubmit={() => void form.save()} onCancel={closeInput}
         note={responsible ? t("responsibleForm.replaceNote", { name: placementAgentLabel(responsible, people) }) : undefined}>
-        <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0 text-sm">
-          <legend className="mb-1 text-xs text-muted">{t("responsibleForm.legend")}</legend>
+        <FieldSet legend={t("responsibleForm.legend")} className="gap-0 text-sm">
           {members.map((member) => (
-            <label key={member.id} className="flex min-w-0 items-center gap-2" title={memberLabels.get(member.id)!.full}>
+            <label key={member.id} className={`${RADIO_ROW} min-w-0`} title={memberLabels.get(member.id)!.full}>
               <input type="radio" name="responsible" value={member.id} checked={choice === member.id}
                 aria-label={t("responsibleForm.promote", { name: memberLabels.get(member.id)!.full })}
                 onChange={(event) => choose("agent", event.target.value)} />
@@ -131,7 +133,7 @@ function ResponsibleFields({ task }: { task: Task }) {
                 components={{ agent: <AgentLabel label={memberLabels.get(member.id)!} agent={member.profileKey} /> }} /></span>
             </label>
           ))}
-          <label className="flex items-center gap-2">
+          <label className={RADIO_ROW}>
             <input type="radio" name="responsible" value="new" checked={choice === "new"}
               onChange={(event) => choose("agent", event.target.value)} />
             {t("responsibleForm.newPerson")}
@@ -143,7 +145,7 @@ function ResponsibleFields({ task }: { task: Task }) {
             </div>
           )}
           {form.formState.errors.agent?.message && <FieldError className="mt-0">{form.formState.errors.agent.message}</FieldError>}
-        </fieldset>
+        </FieldSet>
         <FormError form={form} onReread={reread} />
         {(intent.status === "conflict" || intent.status === "unconfirmed") && !form.formState.errors.root?.server &&
           <FieldError className="mt-0 flex items-center gap-3">

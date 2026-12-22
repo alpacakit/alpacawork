@@ -5,6 +5,7 @@ import { useHoverCardInteraction, useHoverCardTarget } from "@/components/ui/hov
 import { useCanHover } from "@/lib/input-capabilities";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
 import { LabelCard } from "./LabelPopover";
+import { Button } from '@/components/ui/button';
 
 type Follow = () => void;
 export type ReferenceCardSurface<T extends HTMLElement = HTMLElement> = {
@@ -79,6 +80,6 @@ export function ReferenceCardBody({ error, retry, pending, children }: {
 
 export function ReferenceOpenButton({ kind, open }: { kind: "task" | "deliverable" | "check"; open: () => void }) {
   const { t } = useTranslation("ui");
-  return <button type="button" {...{ [`data-${kind}-card-open`]: "" }} className="rounded-sm border border-line px-2 py-1"
-    onClick={open}>{t("input.openTask")}</button>;
+  return <Button type="button" variant="outline" size="small" {...{ [`data-${kind}-card-open`]: "" }}
+    onClick={open}>{t("input.openTask")}</Button>;
 }

@@ -7,6 +7,9 @@ import { useSurfaceDocument } from "@/lib/surface";
 import { steadyAnchor, type Measurable } from "@/lib/steady-anchor";
 import { SurfaceScrim, useIsolatedSurface } from "./surface-scrim";
 
+/** The face of what floats over the page, also for one that places itself instead of standing against a trigger. */
+export const POPOVER_FACE = "rounded-box border border-lit-line surface-raised text-ink shadow-float";
+
 /** Where the open popover's trigger or anchor tells what it stands against (`steadyAnchor`). */
 const AnchorSource = React.createContext<React.RefObject<(() => Measurable | null) | null> | null>(null);
 
@@ -71,15 +74,28 @@ function PopoverAnchor({ ref, virtualRef, asChild, ...props }: Omit<React.Compon
   return <Comp data-slot="popover-anchor" ref={own} {...props} />;
 }
 
+/**
+ * What a popover's box keeps round what it holds.
+ * - default: its words on the menu's line (`pane-menu`), for a note or a small form
+ * - menu:    4px, for rows that pad themselves, so their ground stands 4px in from the edge
+ * - groups:  none, for groups of rows that pad themselves and are ruled off from edge to edge
+ * - card:    16px, for a headed card of words and figures; 12px over a heading that holds a button, as that line is as
+ *            high as the button and the title then stands as far from the top as from the side
+ */
+const PAD = { default: "px-pane py-3", menu: "p-1", groups: "p-0", card: "p-4 has-[>h2_button]:pt-3" } as const;
+export type PopoverPad = keyof typeof PAD;
+
 function PopoverContent({
   ref,
   className,
+  pad = "default",
   align = "start",
   sideOffset = 4,
   scrim = false,
   onClick,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content> & {
+  pad?: PopoverPad;
   /** Renders a transparent backdrop catcher so an outside press only dismisses the popover without activating elements behind it. */
   scrim?: boolean;
 }) {
@@ -100,7 +116,9 @@ function PopoverContent({
           sideOffset={sideOffset}
           collisionPadding={8}
           className={cn(
-            "z-(--layer-popover) w-80 max-w-[calc(100vw-16px)] max-h-(--radix-popover-content-available-height) overflow-auto overscroll-contain animate-drop data-[side=top]:animate-rise rounded-lg border border-lit-line bg-raised p-3 text-ink shadow-float outline-none",
+            "pane-menu z-(--layer-popover) w-80 max-w-[calc(100vw-16px)] max-h-(--radix-popover-content-available-height) overflow-auto overscroll-contain animate-drop data-[side=top]:animate-rise outline-none",
+            POPOVER_FACE,
+            PAD[pad],
             className,
           )}
           {...props}

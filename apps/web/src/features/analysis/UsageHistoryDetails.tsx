@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { analysisRecordStart, analysisTokenTotal, isAnalysisTallyBy } from "@alpacawork/contract/analysis";
 import { tokenStep } from "@/domain/tokens";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Seg } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import type { Bucket, TasksView, UsageChoice, UsageChoicesView, UsageCounts, UsageHistoryBreakdownView, UsageView } from "./contract";
@@ -37,8 +38,6 @@ const EFFORT_COLORS = ["bg-effort-1", "bg-effort-2", "bg-effort-3", "bg-effort-4
 const OTHER_EFFORT_COLORS = ["bg-series-2", "bg-series-4", "bg-series-5", "bg-series-3"];
 const REST = "bg-series-other";
 const NONE = "bg-effort-none";
-const OPEN_SELECT = "h-7 max-w-full min-w-0 truncate rounded-md border border-line bg-lit ps-2 pe-6 text-sm text-ink hover:bg-hover focus-visible:outline-2 focus-visible:outline-ink";
-
 const tokens = (counts: UsageCounts) => analysisTokenTotal(counts.tokens);
 const wasted = ({ wasted: { stopped, stalled } }: UsageCounts) => stopped + stalled;
 const wastedShare = (counts: UsageCounts) => tokens(counts) ? wasted(counts) / tokens(counts) : null;
@@ -162,7 +161,7 @@ function UsageValue({ label, kind, value, previous, ever, length, onOpen }: {
 }
 
 function lineValue(written: string) {
-  return <><b className="font-semibold tabular-nums">{written}</b><i aria-hidden className="inline-block size-3 flex-none" /></>;
+  return <b className="font-semibold tabular-nums">{written}</b>;
 }
 
 function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bins, bucket, launchBy, setLaunchBy,
@@ -470,17 +469,17 @@ function LaunchControls({ launchBy, setLaunchBy, filter, setFilter, modelChoices
       {(["model", "effort"] as const).map(by => {
         const value = by === "model" ? filter.model ?? "" : filter.effort ?? "";
         const page = by === "model" ? modelChoices : effortChoices;
-        return <div key={by} className="flex max-w-full min-w-0 flex-wrap items-center gap-1.5">
-          <select aria-label={t(`usage.by.${by}`)} value={value} onChange={event => set(by, event.target.value)}
-            className={cn(OPEN_SELECT, value && "border-ink font-semibold")}>
+        return <div key={by} className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
+          <NativeSelect aria-label={t(`usage.by.${by}`)} value={value} onChange={event => set(by, event.target.value)}
+            className={cn("min-w-0 truncate pe-6 text-ink", value && "border-ink font-semibold")}>
             <option value="">{t(by === "model" ? "overview.allModels" : "overview.allEfforts")}</option>
             {options(by).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select>
+          </NativeSelect>
           {page.hasMore && page.remaining > 0 && <button type="button" disabled={page.pending}
             data-usage-choices-more={by}
             aria-label={`${t(`usage.by.${by}`)} · ${t("list.more", { count: page.remaining })}`}
             onClick={page.more}
-            className="h-7 shrink-0 rounded-md border border-line px-2 text-xs text-muted hover:bg-hover hover:text-ink disabled:opacity-50">
+            className="h-7 shrink-0 rounded-control border border-line px-2 text-xs text-muted hover:bg-hover hover:text-ink disabled:opacity-50">
             {t("list.more", { count: page.remaining })}
           </button>}
         </div>;
@@ -496,7 +495,7 @@ function CallsHistory({ project, span, bucket, bins, openList }: {
   const [callsBy, setCallsBy] = useState<CallsBy>("skill");
   const read = useUsageBreakdownHistory(project, span, bucket, callsBy, null);
   const set = useReadSet("usage-calls", [read]);
-  return <section className="border-t border-rule pt-5">
+  return <section className="border-t border-line pt-5">
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <h3 className="text-base font-semibold">{t("usage.calls")}</h3>
       <Seg label={t("usage.calls")} value={callsBy} onChange={setCallsBy}

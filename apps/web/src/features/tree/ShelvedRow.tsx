@@ -4,7 +4,8 @@ import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { Caret, DisclosureSummary } from "@/components/ui/caret";
+import { DisclosureBody } from "@/components/ui/disclosure";
+import { SectionHead } from "./SectionHead";
 import { useClosedCounts, useReadState, useShelved, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
 import { rowWriteBasis } from "@/data/connection";
 import { useViewStore } from "@/state/view-store";
@@ -52,32 +53,31 @@ export function ShelvedRow() {
   const writeDisabled = useWriteDisabled();
   const restore = useLifecycle();
   if (!counts.shelved) return null;
+  // A section of the list like the ones over it, folded until asked for.
   return (
-    <li className="list-none">
-      <details data-shelved onToggle={(event) => setOpen(event.currentTarget.open)} className="group w-(--col,326px) px-2 text-sm text-muted">
-        <DisclosureSummary className="min-h-control-sm gap-1.5">
-          <Caret className="group-open:rotate-90" />{t("shelved.count", { count: counts.shelved })}
-        </DisclosureSummary>
-        <ul className="m-0 list-none p-0 pl-4.5">
-          {rows.map(({ task, lifecycle, dated }) => (
-            <li key={task.id} className="flex items-center gap-2 py-1" data-dated={dated || undefined}>
-              <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-muted" title={task.title}>{task.title}</span>
-              <span className="text-xs">{lifecycle === "archived" ? t("shelved.archived") : t("shelved.deleted")}</span>
-              <RestoreButton task={task} disabled={writeDisabled || dated || restore.isPending} restore={restore} label={t("shelved.restore")} />
-            </li>
-          ))}
-          <li ref={sentinel} className="list-none text-xs" data-shelved-tail>
-            {(page.isPending && page.isFetching || page.isFetchingNextPage) && <RegionSkeleton shape="rows" />}
-            <PageReadFailure page={page} read={read} className="py-1" />
+    <section data-shelved>
+      <SectionHead id="shelved" variant="quiet" name={t("shelved.name")} count={counts.shelved} open={open} onToggle={() => setOpen(!open)} />
+      <DisclosureBody open={open} release swap="">
+      <ul className="m-0 list-none px-pane py-0 text-sm text-muted">
+        {rows.map(({ task, lifecycle, dated }) => (
+          <li key={task.id} className="flex items-center gap-2 py-1" data-dated={dated || undefined}>
+            <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-muted" title={task.title}>{task.title}</span>
+            <span className="text-xs">{lifecycle === "archived" ? t("shelved.archived") : t("shelved.deleted")}</span>
+            <RestoreButton task={task} disabled={writeDisabled || dated || restore.isPending} restore={restore} label={t("shelved.restore")} />
           </li>
-        </ul>
-      </details>
-    </li>
+        ))}
+        <li ref={sentinel} className="list-none text-xs" data-shelved-tail>
+          {(page.isPending && page.isFetching || page.isFetchingNextPage) && <RegionSkeleton shape="rows" />}
+          <PageReadFailure page={page} read={read} className="py-1" />
+        </li>
+      </ul>
+      </DisclosureBody>
+    </section>
   );
 }
 
 function RestoreButton({ task, disabled, restore, label }: { task: { id: string; hash: string }; disabled: boolean; restore: ReturnType<typeof useLifecycle>; label: string }) {
   const denied = useWriteDisabled(rowWriteBasis(task.id, task.hash));
-  return <Button variant="outline" className="min-h-6 px-2 text-xs" disabled={disabled || denied}
+  return <Button variant="outline" size="small" disabled={disabled || denied}
     onClick={() => restore.mutate({ action: 'restore', id: task.id, expectedTaskHash: task.hash })}>{label}</Button>;
 }

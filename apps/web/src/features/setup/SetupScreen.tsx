@@ -12,7 +12,8 @@ import type { DesktopAppearance } from "@alpacawork/contract/desktop-workspace";
 import { usePersonalSettings } from "@/data/personal-settings";
 import { useFirstRun, useFirstRunChange } from "@/data/first-run";
 import { useFrameSelector } from "@/data/workspace-store";
-import { Loading, RecommendedMark, StepButtons } from "./parts";
+import { useInputMode } from "@/state/input-mode";
+import { Loading, RecommendedMark, StepAction, StepButtons } from "./parts";
 import { leaveSetup } from "./entrance";
 import { initialSetupAppearance, setupProgress } from "./progress";
 import { DisplayStep } from "./DisplayStep";
@@ -29,6 +30,8 @@ import logo from "../../../public/icons/icon-192-2c.png?inline";
  */
 export function SetupScreen() {
   installSetupTexts();
+  // The shell is not mounted here, and focus rings show only once the keyboard is known to be in use.
+  useInputMode();
   const ready = useFrameSelector(data => data !== null);
   return ready ? <Setup /> : <Frame><Loading /></Frame>;
 }
@@ -162,13 +165,13 @@ function Steps({ steps, current, onPick }: { steps: readonly SetupStep[]; curren
 
 /** The page's heading over its description, rising in as it appears. */
 function Heading({ title, lead }: { title: string; lead?: string }) {
-  return <div className="animate-welcome">
+  return <div className="flex animate-welcome flex-col gap-3">
     {/* Beside the settings the column is narrow: a step down keeps a short name such as "First project" on one line. */}
-    <h1 className="m-0 mt-8 text-display font-semibold [word-break:auto-phrase] min-[60rem]:text-display-compact narrow:mt-6">{title}</h1>
+    <h1 className="m-0 text-display font-semibold [word-break:auto-phrase] min-[60rem]:text-display-compact">{title}</h1>
     {/* Phrase breaks with lines of even length: filled line by line, the narrow column left a run of short lines. A
         phrase longer than the line still breaks inside it: the column's width (the settings take 37rem) avoids that beside
         the settings, and a phone, whose full-width lines are long enough, fills them instead of narrowing them to balance. */}
-    {lead && <p className="m-0 mt-3 text-md text-muted text-balance [word-break:auto-phrase] narrow:text-wrap">{lead}</p>}
+    {lead && <p className="m-0 text-md text-muted text-balance [word-break:auto-phrase] narrow:text-wrap">{lead}</p>}
   </div>;
 }
 
@@ -203,13 +206,13 @@ function DesktopAppOffer({ to, way, steps }: { to: URL; way: "prompt" | "menu"; 
       {asks && <p className="m-0 mt-2 text-sm text-soft [word-break:auto-phrase]">
         {t("done.later", { settings: t("settings.title", { ns: "panels" }), apps: t("settings.tabs.apps", { ns: "panels" }) })}</p>}
       {asks
-        ? <StepButtons other={<Button variant="outline" className="min-h-11 px-4 narrow:w-full" disabled={asking} onClick={open}>{t("done.browser")}</Button>}>
+        ? <StepButtons other={<Button variant="outline" size="touch" className="narrow:w-full" disabled={asking} onClick={open}>{t("done.browser")}</Button>}>
           <span className="relative inline-flex narrow:w-full">
             <RecommendedMark id={markId} className="pointer-events-none absolute -top-2.5 left-2" />
-            <Button className="min-h-11 px-6 narrow:w-full" aria-describedby={markId} disabled={asking} onClick={() => void install()}>{t("done.install")}</Button>
+            <StepAction aria-describedby={markId} disabled={asking} onClick={() => void install()}>{t("done.install")}</StepAction>
           </span>
         </StepButtons>
-        : <StepButtons><Button className="min-h-11 px-6 narrow:w-full" onClick={open}>{t("done.start")}</Button></StepButtons>}
+        : <StepButtons><StepAction onClick={open}>{t("done.start")}</StepAction></StepButtons>}
     </div>
   </Frame>;
 }
@@ -217,14 +220,14 @@ function DesktopAppOffer({ to, way, steps }: { to: URL; way: "prompt" | "menu"; 
 /** The header, then the step's description on the left and its settings on the right. */
 function Frame({ aside, children }: { aside?: ReactNode; children: ReactNode }) {
   // It stands in the workbench's place (main.tsx), so it keeps clear of the screen's edges itself.
-  return <div data-setup-screen className="screen-cover min-h-dvh bg-bg text-ink">
+  return <div data-setup-screen className="screen-cover min-h-dvh surface-page text-ink">
     <header className="flex flex-wrap items-center justify-between gap-3 px-8 py-4 narrow:px-4 narrow:py-3">
       <span className="inline-flex items-center gap-2 text-lg font-semibold">
         <img src={logo} alt="" className="size-7 rounded-full" />alpacawork</span>
     </header>
-    <main className="mx-auto grid w-full max-w-272 grid-cols-[minmax(16rem,1fr)_minmax(0,37rem)] items-start gap-16 px-8 pt-12 pb-16 max-[60rem]:grid-cols-1 max-[60rem]:gap-6 narrow:px-4 narrow:pt-4">
-      <div className="min-w-0">{aside}</div>
-      <section className="min-w-0 rounded-pane border-hairline border-lit-line bg-lit p-7 narrow:p-5">{children}</section>
+    <main className="mx-auto grid w-full max-w-272 grid-cols-[minmax(16rem,1fr)_minmax(0,37rem)] items-start gap-8 px-8 py-8 max-[60rem]:grid-cols-1 max-[60rem]:gap-6 narrow:px-4 narrow:pt-4">
+      <div className="flex min-w-0 flex-col gap-8 narrow:gap-6">{aside}</div>
+      <section className="pane-dialog min-w-0 rounded-surface border-hairline border-lit-line surface-raised p-pane">{children}</section>
     </main>
   </div>;
 }

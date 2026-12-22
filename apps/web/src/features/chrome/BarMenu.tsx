@@ -40,7 +40,7 @@ export function BarMenu({ open, onOpenChange, present, triggerRef }: {
     {/* Mounted while open: closing unmounts it, and focus goes back to what opened it. */}
     {open && <Drawer open onOpenChange={onOpenChange}>
       <DrawerContent data-bar-menu>
-        <div className="flex h-13.5 flex-none items-center justify-end gap-2 ps-4 pe-3">
+        <div className="flex h-12 flex-none items-center justify-end gap-2 ps-4 pe-3">
           <DialogTitle className="sr-only">alpacawork</DialogTitle>
           <DialogCloseButton />
         </div>

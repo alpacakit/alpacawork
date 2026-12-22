@@ -216,6 +216,36 @@ test("newest first, a lane working now runs unbroken from its mark over the work
   }
 });
 
+test("the graph follows its rows while a fold carries them, which resizes none of them", async () => {
+  const finish: (() => void)[] = [];
+  HTMLElement.prototype.animate = () => ({ id: "", startTime: 0, currentTime: 0, playState: "running",
+    finished: new Promise<void>(resolve => finish.push(resolve)), cancel() {} }) as unknown as Animation;
+  // How far up the fold holds the second row from where it is laid out.
+  let carried = 0;
+  const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    if (this.tagName === "OL") return new DOMRect(0, 0, 400, 200);
+    // A closed body stands at nothing and what it holds does not: the press has a height to move over.
+    if (this.parentElement?.hasAttribute("data-disclosure-clip")) return new DOMRect(0, 0, 100, 40);
+    if (!this.hasAttribute("data-flow-row")) return new DOMRect();
+    const index = [...this.parentElement!.querySelectorAll(":scope > [data-flow-row]")].indexOf(this);
+    return new DOMRect(0, index * 60 - (index ? carried : 0), 400, 60);
+  });
+  try {
+    const { container, unmount } = render(page(client(), <Flow work={work([job("1", 1), job("2", 2)])} records={records} named={null}
+      task={task} taskId="T1" turnKey="t" onFollow={none} />));
+    const marks = () => container.querySelector("[data-flow-graph]")!.innerHTML;
+    const before = marks();
+    fireEvent.click(container.querySelector("[data-flow-row] button[aria-expanded]")!);
+    carried = 30;
+    await waitFor(() => expect(marks()).not.toBe(before));
+    await act(async () => { for (const done of finish) done(); });
+    unmount();
+  } finally {
+    rectSpy.mockRestore();
+    delete (HTMLElement.prototype as { animate?: unknown }).animate;
+  }
+});
+
 test("work that only used a skill, with no record of its own to sit under, says whose it is", () => {
   const used = { ...job("u", 2), at: at(2), request: null, requests: [], skills: ["alpacawork"] };
   const { container } = render(page(client(), <Flow work={work([job("1", 1), used])} records={records} named={null}
@@ -417,7 +447,7 @@ test("PC lane headings pick or clear any participant including one outside the a
   expect(phone.container.querySelector(".flow-seats")?.getAttribute("aria-hidden")).toBe("true");
   expect(phone.container.querySelector("[data-flow-seat-pill]")).toBeNull();
   fireEvent.click(phone.container.querySelector<HTMLButtonElement>('[data-turn-seat="m"] button')!);
-  const controls = phone.container.querySelector(".flow-head-controls");
+  const controls = phone.container.querySelector("[data-flow-controls]");
   expect(controls).not.toBeNull();
   expect(controls!.querySelector("[data-flow-seat-pill]")).not.toBeNull();
   expect(phone.container.querySelector("[data-lane-head]")?.hasAttribute("data-seat-active")).toBe(true);
@@ -620,14 +650,14 @@ test("embedded and standalone work keep their totals when opened and label the s
   expect(flow.previousElementSibling?.hasAttribute("data-turn-seats")).toBe(true);
   expect(flow.querySelectorAll("[data-turn-job]").length).toBeGreaterThan(0);
   // Embedded in a result card, its head line opens and closes it, and lights when pointed at.
-  expect(container.querySelector("[data-turn-work-head]")?.className).toContain("hover:bg-(--card-hover)");
+  expect(container.querySelector("[data-turn-work-head]")?.className).toContain("hover:bg-(--hover)");
   fireEvent.click(container.querySelector("[data-turn-work-head]")!);
   expect(set).toHaveBeenLastCalledWith("t", null);
   // Where no result has come to embed it in, it stands on its own and folds the same until a press opens it.
   const loose = render(ui(null, false));
   await waitFor(() => expect(loose.container.querySelector("[data-turn-work-head]")?.getAttribute("aria-expanded")).toBe("false"));
   expect(loose.container.querySelector("[data-turn-work]")?.hasAttribute("data-turn-work-folded")).toBe(true);
-  expect(loose.container.querySelector("[data-turn-work-head]")?.className).toContain("aria-expanded:hover:bg-(--card-hover)");
+  expect(loose.container.querySelector("[data-turn-work-head]")?.className).toContain("aria-expanded:hover:bg-(--hover)");
   const looseSummary = () => loose.container.querySelector("[data-turn-work-head]")?.textContent;
   const folded = looseSummary();
   expect(folded).toContain("turns.untilResult");

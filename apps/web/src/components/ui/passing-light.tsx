@@ -15,7 +15,7 @@ export function PassingLight({ children, className }: { children: ReactNode; cla
     {children}
     {/* Taller than the words' box, which is only as high as their capitals: what stands over and under it is lit too. */}
     <span aria-hidden inert data-passing-light className="pointer-events-none absolute inset-x-0 -inset-y-[0.5em] overflow-x-clip opacity-50 motion-reduce:hidden">
-      <span className="absolute inset-0 animate-passing-light [mask-image:linear-gradient(90deg,transparent_25%,#000,transparent_75%)]">
+      <span className="absolute inset-0 animate-passing-light [mask-image:linear-gradient(90deg,transparent_25%,black,transparent_75%)]">
         <span className={cn(row, "absolute inset-0 animate-passing-light-words text-ink [&_*]:text-ink")}>{children}</span>
       </span>
     </span>

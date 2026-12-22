@@ -3,6 +3,7 @@ import { Trans } from "react-i18next";
 import type { TurnJob, TurnSeat, TurnVerdict } from "@alpacawork/contract";
 import { settlesResult } from "@alpacawork/raw/reasons";
 import { Icon, type IconName } from "@/components/ui/icon";
+import { Tag } from "@/components/ui/tag";
 import { UseMark } from "@/components/ui/use-mark";
 import { agentModelName, modelLabel } from "@/domain/agent-label";
 import { causeReason } from "@/domain/run-labels";
@@ -142,15 +143,18 @@ export function useEndingWords() {
 
 const RESULT_ICONS = { adopted: "check", sentBack: "reply", dropped: "close" } as const;
 export const resultIcon = (kind: Exclude<ResultKind, "held">) => RESULT_ICONS[kind];
+const RESULT_TONES = { adopted: "ok-tint", sentBack: "ng-tint", dropped: "neutral-tint" } as const;
 
 export function ResultTag({ kind, judge }: { kind: ResultKind; judge?: string }) {
   const { t } = useTurnWords();
   const word = kind === "sentBack" ? t("turns.took.fix") : kind === "held" ? t("turns.flow.held")
     : kind === "adopted" ? t("turns.took.adopted") : t("turns.took.dropped");
-  return <span data-flow-result={kind} className={`flow-result text-xs flow-result-${kind}`}
-    aria-label={judge ? t("turns.flow.judgedBy", { judge, result: word }) : undefined}>
-    {kind !== "held" && <Icon name={resultIcon(kind)} className="size-3" />}{word}
-  </span>;
+  const label = judge ? t("turns.flow.judgedBy", { judge, result: word }) : undefined;
+  // Held is no judgement yet: plain words.
+  if (kind === "held") return <span data-flow-result={kind} aria-label={label} className="inline-flex min-h-5 flex-none items-center text-xs whitespace-nowrap text-soft">{word}</span>;
+  return <Tag data-flow-result={kind} aria-label={label} tone={RESULT_TONES[kind]}>
+    <Icon name={resultIcon(kind)} className="size-3" />{word}
+  </Tag>;
 }
 
 export function WorkingTag({ since }: { since: string }) {

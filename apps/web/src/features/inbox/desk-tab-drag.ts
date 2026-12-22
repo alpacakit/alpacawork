@@ -1,4 +1,4 @@
-import { easing, reducedMotion } from "@/lib/motion";
+import { duration, easing, reducedMotion } from "@/lib/motion";
 import { scheduleFrame } from "@/lib/scroll-hub";
 import { columnOf, emptyTabs, MIN_SLOT_HEIGHT, moveTab, opposite, planSplit, tabsAt, topOf, visibleSlots, type MoveTarget } from "./desk-layout";
 import { deskModel, moveDeskTab } from "./desk-tabs";
@@ -214,7 +214,7 @@ export function startDeskDrag(
       const start = old
         ? place(old.left - box.left + (old.width - box.width) / 2, old.top - box.top + (old.height - box.height) / 2)
         : place(edge ?? 0, 0);
-      previewMotion = preview.animate([{ transform: start }, { transform: "none" }], { duration: 180, easing: easing("out") });
+      previewMotion = preview.animate([{ transform: start }, { transform: "none" }], { duration: duration("base"), easing: easing("out") });
     }
     lastPreview = shape;
   }
@@ -224,14 +224,14 @@ export function startDeskDrag(
     const previous = captions.lastElementChild;
     for (const older of [...captions.children]) if (older !== previous) older.remove();
     if (previous) {
-      previous.animate([{ opacity }, { opacity: 0 }], { duration: 120, fill: "forwards" })
+      previous.animate([{ opacity }, { opacity: 0 }], { duration: duration("fast"), fill: "forwards" })
         .addEventListener("finish", () => previous.remove(), { once: true });
     }
     if (next) {
       const text = captionText(next);
       text.dataset.deskCaptionLabel = next;
       captions.append(text);
-      text.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120 });
+      text.animate([{ opacity: 0 }, { opacity: 1 }], { duration: duration("fast") });
     }
     lastCaption = next;
   }
@@ -315,19 +315,19 @@ export function startDeskDrag(
         if ("split" in target) {
           const row = landed.closest("[data-desk-row]");
           row?.animate(reduce ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }],
-            { duration: reduce ? 120 : 200, easing: easing("out") });
+            { duration: duration("base"), easing: easing("out") });
         }
       }
       ghost.animate([
         { transform: place(left, top), opacity: 1 },
         { transform: reduce ? place(left, top) : endPose, opacity: target && !reduce ? 1 : 0 },
-      ], { duration: reduce ? 120 : 200, easing: easing("out"), fill: "forwards" }).addEventListener("finish", () => {
+      ], { duration: duration("base"), easing: easing("out"), fill: "forwards" }).addEventListener("finish", () => {
         source.removeAttribute("data-desk-dragging");
         layer.remove();
         onActive(false);
         if (target && landed) {
           landed.dataset.deskLanding = "wash";
-          setTimeout(() => landed.removeAttribute("data-desk-landing"), 600);
+          setTimeout(() => landed.removeAttribute("data-desk-landing"), duration("read"));
         }
       }, { once: true });
     });
@@ -363,7 +363,7 @@ export function startDeskDrag(
       document.documentElement.dataset.deskGrabbing = "";
       if (lift > 1) {
         chip.style.transformOrigin = `${anchorX}px ${grabY}px`;
-        chip.animate([{ scale: 1 }, { scale: lift }], { duration: 120, easing: easing("out") });
+        chip.animate([{ scale: 1 }, { scale: lift }], { duration: duration("fast"), easing: easing("out") });
         chip.style.scale = String(lift);
       }
       onActive(true);

@@ -28,12 +28,12 @@ const EDGE = { add: "bg-diff-add-number", del: "bg-diff-del-number" } as const;
 const FLAG_GROUND = { ng: "bg-verdict-ng-wash", ok: "bg-verdict-ok-wash" } as const;
 const FLAG_EDGE = { ng: "border-l-2 border-(--sent-back)", ok: "border-l-2 border-done" } as const;
 const NUMBER = "select-none pe-2 text-end font-mono text-aside tabular-nums";
-const BAND_BASE = "col-span-full min-w-0 border-y border-rule bg-well py-1 text-xs text-aside first:border-t-0";
+const BAND_BASE = "col-span-full min-w-0 border-y border-line bg-well py-1 text-xs text-aside first:border-t-0";
 const BAND_LINE = `${BAND_BASE} px-(--pad)`;
-const BAND_SIDE = `${BAND_BASE} px-4 narrow:px-3`;
+const BAND_SIDE = `${BAND_BASE} px-pane`;
 const BAND_INTERACTIVE = cn(
   BAND_LINE,
-  "group flex w-full cursor-pointer items-center gap-1.5 bg-side py-1.5 text-left text-muted transition-colors last:border-b-0 hover:bg-hover hover:text-ink active:bg-press focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-10",
+  "group flex w-full cursor-pointer items-center gap-1.5 bg-bg py-2 text-left text-muted transition-colors last:border-b-0 hover:bg-hover hover:text-ink active:bg-press focus-inset narrow:min-h-10",
 );
 
 export type DiffSigns = "gutter" | "patch";
@@ -70,10 +70,10 @@ export function LineRows({
   const patch = signs === "patch";
   const signFor = (count: number) => gutter ? (count === 0 ? " calc(var(--pad) + 2ch)" : " 2ch") : "";
   // The first column reaches from the frame's edge: its widest number starts at the room the viewer's head and headings
-  // keep at the left (--pad), so a line's number lines up under the title; the others are a number and its room apart.
+  // keep at the left (--pad, the surface's words' line), so a line's number lines up under the title; the others are a number and its room apart.
   return <div ref={frame} data-line-rows="" style={{ "--digits": `${String(widest).length}ch`,
     "--wide": `${numbers(columns)}${signFor(columns)} 1fr`, "--narrow": `${numbers(narrowColumns)}${signFor(narrowColumns)} 1fr` } as CSSProperties}
-    className={cn("grid grid-cols-(--wide) font-mono text-sm [--pad:--spacing(4)] [--row-py:0px] narrow:grid-cols-(--narrow) narrow:[--pad:--spacing(3)]", !wrap && "w-max min-w-full", className)}>
+    className={cn("grid grid-cols-(--wide) font-mono text-sm [--pad:var(--pane-inset,--spacing(4))] [--row-py:0px] narrow:grid-cols-(--narrow)", !wrap && "w-max min-w-full", className)}>
     {rows.map(row => {
       if (row.kind === "band") {
         return row.onClick ? (
@@ -103,7 +103,7 @@ export function LineRows({
         className={cn(
           "col-span-full grid min-h-[1lh] grid-cols-subgrid",
           row.flag ? cn(FLAG_GROUND[row.flag], FLAG_EDGE[row.flag]) : tone === "raw" ? "text-aside" : diffTone && GROUND[diffTone],
-          row.focusable && "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink",
+          row.focusable && "focus-inset",
         )}
       >
         {tone !== "raw" && <>
@@ -136,7 +136,7 @@ export function SideRows({ rows, frame, className }: { rows: readonly (SideLine 
   const half = (side: Half | null, at: "left" | "right") => {
     const ground = side?.flag ? FLAG_GROUND[side.flag] : side?.tone ? GROUND[side.tone] : side ? "" : "bg-well";
     const number = side?.flag ? FLAG_GROUND[side.flag] : side?.tone ? EDGE[side.tone] : ground;
-    const edge = at === "right" ? "border-s border-rule" : "";
+    const edge = at === "right" ? "border-s border-line" : "";
     return <>
       <span className={cn(NUMBER, number, edge, at === "left" && "ps-4", side?.flag && FLAG_EDGE[side.flag])}>{side?.number}</span>
       <span aria-hidden="true" className={cn("select-none text-center", number, side?.tone === "add" ? "text-done" : side?.tone === "del" ? "text-error" : "")}>{side?.tone ? SIGN[side.tone] : " "}</span>

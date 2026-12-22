@@ -13,8 +13,8 @@ export function documentPip(): DocumentPip | null {
 
 /**
  * Document-root attributes that define the app's shared visual contract across every window: theme, language, input
- * modality, inbox design-system root marker (`data-inbox-page`, which supplies the `--inbox-*` tokens and portal
- * surface rules in `system.css`), and root inline custom properties.
+ * modality, screen-form marker (`data-inbox-page`, under which `styles/layout.css` sets the `--layout-*` measures and
+ * the screen's stylesheets scope their rules), and root inline custom properties.
  *
  * Main-window layout flags (such as `data-page-*`) belong only to the primary viewport and stay excluded by this
  * allowlist.

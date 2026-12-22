@@ -46,10 +46,10 @@ export function ExternalLinkLine({
   return (
     <a
       className={cn(
-        "group inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm text-xs font-medium text-ink no-underline after:hidden hover:bg-hover active:bg-press",
+        "group inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-control text-xs font-medium text-ink no-underline after:hidden hover:bg-hover active:bg-press",
         variant === "chip"
           ? "min-h-control-xs border border-line bg-well px-2 py-1 hover:border-lit-line narrow:min-h-9 pointer-coarse:min-h-10"
-          : "min-h-7 px-1.5 py-1 narrow:min-h-9",
+          : "min-h-7 px-2 py-1 narrow:min-h-9",
         className,
       )}
       href={href}

@@ -2,8 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { TAB, TabMarker } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import type { Task } from "@/data/types";
-import { CHECK_MARK } from "@/features/reader/turns/Checklist";
 import { useViewStore } from "@/state/view-store";
 import { EntryFace } from "../reader/EntryFace";
 import type { ReaderInline } from "../reader/Reader";
@@ -15,6 +15,10 @@ import { TaskOverviewView, useTaskOverview } from "./TaskOverview";
 import type { InboxTab } from "./state";
 import { tabAddress } from "./tab-kinds";
 import "./phone-details.css";
+import { CHECK_MARK } from "@/components/ui/check-look";
+
+/** History and Overview: under 375px they close up to leave the figures their room. */
+const PHONE_TAB = cn(TAB, "max-[375px]:px-1.5");
 
 /** Keeps the detail sheet in place while item panels are over it. */
 export function usePhoneReaderInline(): ReaderInline {
@@ -113,12 +117,12 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading }:
   return <div data-phone-details data-inbox-controls data-phone-reading={open ? "inline" : undefined}>
     <div data-phone-nav>
       <div data-reader-entries data-phone-tabbar>
-        <TabMarker key={task.id} current='[data-phone-tab][aria-current="page"]' />
-        <button type="button" data-reader-entry="task" data-phone-tab data-inbox-tab="history" data-active={history || undefined} className={TAB} aria-current={history ? "page" : undefined}
+        <TabMarker place key={task.id} current='[data-phone-tab][aria-current="page"]' />
+        <button type="button" data-reader-entry="task" data-phone-tab data-inbox-tab="history" data-active={history || undefined} className={PHONE_TAB} aria-current={history ? "page" : undefined}
           onClick={() => onChange(false)}>
           <EntryFace icon="history" label={t("inbox.history")} />
         </button>
-        <button type="button" data-phone-switch data-phone-tab data-inbox-tab="details" data-active={open || undefined} className={TAB} aria-current={open ? "page" : undefined}
+        <button type="button" data-phone-switch data-phone-tab data-inbox-tab="details" data-active={open || undefined} className={PHONE_TAB} aria-current={open ? "page" : undefined}
           onClick={() => { if (!open) onChange(true); }}>
           <EntryFace icon="sidebar" label={t("inbox.side")} />
         </button>

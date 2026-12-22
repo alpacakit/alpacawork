@@ -1,29 +1,52 @@
 /* A surface's edge, a hairline: 0.5px as written; how thin it is drawn is the browser's (one device pixel on
    a Mac's 2x screen, 1px at 1x, and 1px under Playwright's emulated 2x). */
 @utility border-hairline {
-  border-width: 0.5px;
+  --frame-line: 0.5px;
+  border-width: var(--frame-line);
 }
 @utility border-t-hairline {
   border-top-width: 0.5px;
 }
 
+/* Each element says where its own ring goes: a surface drawn inside does not turn the rings of what it holds inward. */
+@property --focus-offset { syntax: "*"; inherits: false; }
+
 @utility focus-inset {
-  --inbox-focus-offset: calc(-1 * var(--inbox-ring, 2px));
-  &:focus-visible { outline-offset: var(--inbox-focus-offset); }
+  /* A frame whose line is drawn over what it holds (an inset outline) says its width (--line-over): the ring goes inside it. */
+  --focus-offset: calc(0px - var(--focus-ring-width, 2px) - var(--line-over, 0px));
+  &:focus-visible { outline-offset: var(--focus-offset); }
 }
 
-/* Full-width controls follow the inner corners of their frame through nested row groups. */
-@utility row-frame {
-  --row-inner-radius: max(0px, calc(var(--row-frame-radius) - var(--row-frame-border, 0px)));
-  --row-start-radius: var(--row-inner-radius);
-  --row-end-radius: var(--row-inner-radius);
-  border-radius: var(--row-frame-radius);
-  border-width: var(--row-frame-border, 0px);
+/* A press stretched over its whole row (the nearest positioned box): the keyboard's ring goes round the row, not round
+   the words that take the focus. What else in the row is pressed or pointed at stands over it (`relative z-1`). */
+@utility focus-cover {
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-control);
+  }
+  &:focus-visible { outline-style: none; }
+  :root[data-input="keyboard"] &:focus-visible::after {
+    outline: var(--focus-ring-width) solid var(--focus-ring);
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
 }
-.row-stack > :not(:first-child) { --row-start-radius: 0px; }
-.row-stack > :has(~ :not([data-disclosure-body][data-open="false"])) { --row-end-radius: 0px; }
 
-@utility frame-row {
+/* A frame's rows that run edge to edge: the first and the last follow the frame's inner corner (`frame-*`), the
+   others are square. The frame is a `stack`, a group of rows inside it a `stack-group` (which hands the frame's corners
+   on to its own first and last), and a row a `stack-row`. */
+@utility stack-group {
+  & > :not(:first-child) { --row-start-radius: 0px; }
+  & > :has(~ :not([data-disclosure-body][data-open="false"])) { --row-end-radius: 0px; }
+}
+@utility stack {
+  --row-start-radius: var(--corner-inner, 0px);
+  --row-end-radius: var(--corner-inner, 0px);
+  @apply stack-group;
+}
+
+@utility stack-row {
   @apply focus-inset;
   border-start-start-radius: var(--row-start-radius, 0px);
   border-start-end-radius: var(--row-start-radius, 0px);
@@ -31,9 +54,8 @@
   border-end-end-radius: var(--row-end-radius, 0px);
 }
 
-/* A settings list's rows keep the list's room at their sides themselves (--row-inset, set by a list that has a frame;
-   none outside one), so a press's ground, its ring and the line between rows all stay inside the frame with no
-   negative margin. */
+/* A settings list's rows keep their own room at their sides (--row-inset, set by the list; none outside one), so a
+   press's ground, its ring and the line between rows need no negative margin. */
 @utility row-inset {
   padding-inline: var(--row-inset, 0px);
 }
@@ -46,56 +68,19 @@
     content: "";
     position: absolute;
     inset: 0 var(--row-inset, 0px) auto;
-    border-top: 1px solid var(--color-line);
+    border-top: 1px solid var(--line);
     pointer-events: none;
   }
 }
-/* Where a row's hover ground lies: a little inside the list's frame, its words staying on the rows' edge. */
-@utility row-ground {
-  width: calc(100% - --spacing(2));
-  margin-inline: --spacing(1);
-  padding-inline: calc(var(--row-inset, 0px) - --spacing(1));
-  border-radius: var(--radius-sm);
-}
-/* A row pressed as a whole, the one look of it. */
+/* A row pressed as a whole, the one look of it: the row's room, and a menu row's rounded ground under the pointer. */
 @utility row-press {
-  @apply focus-inset row-ground;
+  @apply row-inset focus-inset;
+  /* A button takes its content's width otherwise. */
+  width: 100%;
+  border-radius: var(--radius-control);
   cursor: pointer;
   @variant hover {
-    background-color: var(--color-hover);
-  }
-  &:focus-visible {
-    outline: 2px solid var(--color-ink);
-  }
-}
-
-/* A settings surface's controls on a phone, decided here alone: drawn 36 high, and a button reaches 44 round its face.
-   A field has no reach to draw, so it is its own 36. A link in a sentence (`ref`) is words, not a control. A button is
-   known by its variant, which stays when a popover or menu takes it as its trigger. */
-@utility phone-controls {
-  @variant narrow {
-    & :is(button[data-variant]:not([data-variant="ref"], .press-reach), [data-phone-control]) {
-      position: relative;
-      min-height: --spacing(9);
-      &::after {
-        content: "";
-        position: absolute;
-        inset: min(0px, calc((100% - --spacing(11)) / 2));
-      }
-    }
-    & button[data-variant]:is([data-size="icon"], [data-size="bar"]):not(.press-reach) {
-      --edge-press: --spacing(9);
-      width: --spacing(9);
-      height: --spacing(9);
-    }
-    & :is([data-slot="input"], [data-slot="native-select"]) {
-      height: --spacing(9);
-      min-height: --spacing(9);
-      padding-block: --spacing(1);
-    }
-    & .field-action-row {
-      --field-action-height: --spacing(9);
-    }
+    background-color: var(--hover);
   }
 }
 
@@ -122,34 +107,17 @@
     content: "\200b";
   }
 }
-/* An icon at a line's end: its icon's drawing square (4 to 20 of its 24, icon.tsx; the line a list's names start
-   on, tokens.css list-text) ends where the line's words and rules end, so its box reaches past that end by the room round
-   the icon. --edge-press is the box's width (2rem when unset: a 32px press; an icon alone gives its own size), --edge-icon the
+/* An icon at a line's end: its icon's drawing square (4 to 20 of its 24, icon.tsx) ends where the line's words and rules
+   end, so its box reaches past that end by the room round the icon. --edge-press is the box's width (2rem when unset: a 32px press; an icon alone gives its own size), --edge-icon the
    icon's when not 1rem. Only an unbordered press or icon takes it: a bordered one lines up by its border. Its reach past
-   the end (a 32px press: 10.7px) stays within the room the line has there (12px or more); a phone's larger press reaches
-   inward instead (press-reach). */
+   the end (a 32px press: 10.7px) stays within the room the line has there (12px or more), and a finger's reach
+   (`touch-target`) goes inward, since no room is left past that. */
 @utility press-end {
   margin-inline-end: calc(-1 * ((var(--edge-press, 2rem) - var(--edge-icon, 1rem)) / 2 + var(--edge-icon, 1rem) * 4 / 24));
   /* Its ring goes inside it: outside, the room past the line's end cuts it. */
-  &:focus-visible {
-    outline-offset: -2px;
-  }
-}
-/* A press whose face is smaller than a finger: on a phone it keeps its face and reaches 44px each way, inward and up and
-   down, so it takes a finger's place beside its neighbours and nothing of it stands past a line's end (as the bar's Time,
-   the toolbar). Its width is --edge-press, as press-end reads it. */
-@utility press-reach {
-  position: relative;
-  @variant narrow {
-    margin-inline-start: max(0px, calc(var(--spacing) * 11 - var(--edge-press, 2rem)));
-    &::after {
-      content: "";
-      position: absolute;
-      inset-block: min(0px, calc((100% - var(--spacing) * 11) / 2));
-      inset-inline-start: min(0px, calc(100% - var(--spacing) * 11));
-      inset-inline-end: 0;
-    }
-  }
+  @apply focus-inset;
+  --touch-inset-start: min(0px, calc(100% - var(--touch-size)));
+  --touch-inset-end: 0px;
 }
 /* A link in a sentence: a Markdown or bare address (`a`, base.css) and a task's ID (Button's `ref`). Its words are
    the sentence's own (size, line height and face come from where it stands: a body, a quote, a heading, a note);
@@ -196,34 +164,22 @@
   &[data-more~="end"] { --more-end: var(--more-edge); }
 }
 
-/* A single-line field and its actions share a height, including inside column popovers. */
-@utility field-action-row {
-  --field-action-height: --spacing(9);
-  @variant narrow { --field-action-height: var(--height-control-lg); }
-  & :is([data-slot="input"], [data-slot="button"]) { min-height: var(--field-action-height); }
-}
-
-/* The body and any actions outside its scroll area use the same side inset. */
-@utility dialog-pane-inset {
-  --pane-side: --spacing(6);
-  @variant narrow { --pane-side: --spacing(4.5); }
-}
-
 /* A pane's part that scrolls up and down inside it (a dialog's body). The bar is thin and in the pane's greys, and
-   stands clear of the pane's edge and of its round corner below (the part ends short of both). Its room is always
-   kept, so the words do not move when a longer page brings the bar, and it comes out of the side room (`--pane-side`)
-   by the width the part measured (`--scroll-gutter`). The last lines fade out over the pane's foot. */
-@utility pane-scroll {
+   stands clear of the pane's edge and of its round corner below: the part ends short of both, and its end room is that
+   much smaller, so the words stay on the pane's line on both sides. Its room comes out of the side room as
+   `scroll-gutter` says. The last lines fade out over the pane's foot. */
+@utility scroll-body {
   --pane-edge: 2px;
+  --scroll-room: calc(var(--pane-inset) - var(--pane-edge));
+  @apply scroll-gutter;
   margin-inline-end: var(--pane-edge);
   margin-block-end: --spacing(2.5);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: var(--color-line) transparent;
-  scrollbar-gutter: stable;
-  padding-inline: var(--pane-side) calc(var(--pane-side) - var(--pane-edge) - var(--scroll-gutter, 0px));
+  scrollbar-color: var(--scroll-thumb, var(--line)) transparent;
+  padding-inline-start: calc(var(--scroll-side) + var(--pane-edge));
   mask-image: linear-gradient(to bottom, #000 calc(100% - --spacing(4)), transparent);
 }
 
@@ -233,34 +189,34 @@
    a colour darker than the ground. */
 @utility thread-scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in oklab, var(--color-muted) 50%, transparent) transparent;
+  scrollbar-color: color-mix(in oklab, var(--muted) 50%, transparent) transparent;
   @media (hover: hover) {
     transition: scrollbar-color var(--motion-base) var(--ease-out);
     &:not(:hover, :focus-visible, :has(:focus-visible)) {
-      scrollbar-color: color-mix(in oklab, var(--color-muted) 0%, transparent) transparent;
+      scrollbar-color: color-mix(in oklab, var(--muted) 0%, transparent) transparent;
     }
   }
 }
 
 /* A conversation surface's head and foot over what scrolls between them: what passes under either fades into the
-   surface's ground over 16px (`--pane-fade-size`, `--pane-fade-ground`), as a dialog's last lines do (pane-scroll) and
+   surface's ground over 16px (`--pane-fade-ground`), as a dialog's last lines do (scroll-body) and
    the reader's rows under a day head, so scrolled content never ends on a hard cut. The head is sticky over what
    scrolls; the foot stands after it, over its end. */
 @utility pane-head-fade {
   &::after {
-    content: ""; position: absolute; inset: 100% 0 auto; height: var(--pane-fade-size, --spacing(4));
-    background: linear-gradient(var(--pane-fade-ground, var(--color-raised)), transparent); pointer-events: none;
+    content: ""; position: absolute; inset: 100% 0 auto; height: --spacing(4);
+    background: linear-gradient(var(--pane-fade-ground, var(--surface)), transparent); pointer-events: none;
   }
 }
 @utility pane-foot-fade {
   position: relative; z-index: 10;
   &::before {
-    content: ""; position: absolute; inset: auto 0 100%; height: var(--pane-fade-size, --spacing(4));
-    background: linear-gradient(transparent, var(--pane-fade-ground, var(--color-raised))); pointer-events: none;
+    content: ""; position: absolute; inset: auto 0 100%; height: --spacing(4);
+    background: linear-gradient(transparent, var(--pane-fade-ground, var(--surface))); pointer-events: none;
   }
 }
 /* A vertical scroll frame that fades each edge where more lies beyond (`data-more`: start, end or both), sharing the
-   conversation surface's 16px gradient (`--pane-fade-size`, `--pane-fade-ground`) without masking the scrollbar
+   conversation surface's 16px gradient (`--pane-fade-ground`) without masking the scrollbar
    (`--pane-fade-end`). `data-scroll-fade="start"` draws only the top edge (phone lists keep the foot fade on the
    docked coordinator). */
 @utility scroll-more-y {
@@ -270,18 +226,19 @@
     content: "";
     position: absolute;
     z-index: 1;
-    height: var(--pane-fade-size, --spacing(4));
+    height: --spacing(4);
     pointer-events: none;
     opacity: 0;
     transition: opacity var(--motion-fast) var(--ease-out);
   }
   &::before {
     inset: var(--pane-fade-top, 0px) var(--pane-fade-end, 0px) auto 0;
-    background: linear-gradient(var(--pane-fade-ground, var(--color-raised)), transparent);
+    background: linear-gradient(var(--pane-fade-ground, var(--surface)), transparent);
   }
   &::after {
+    z-index: var(--pane-fade-end-layer, 1);
     inset: auto var(--pane-fade-end, 0px) 0 0;
-    background: linear-gradient(transparent, var(--pane-fade-ground, var(--color-raised)));
+    background: linear-gradient(transparent, var(--pane-fade-ground, var(--surface)));
   }
   &[data-more~="start"]::before { opacity: 1; }
   &[data-more~="end"]::after { opacity: 1; }
@@ -321,99 +278,74 @@
 }
 
 /* Room at the end of a box that scrolls while the getting-started guide's balloon stands over it, as tall as the balloon
-   reaches into it from its foot, so what the balloon covers can be scrolled out from under it (Guide.tsx, keepRoom). */
+   reaches into it from its foot, so what the balloon covers can be scrolled out from under it (Guide.tsx, keepRoom).
+   Outside the layers, so it wins over whatever ::after the scroller draws for itself. */
 [data-guide-room]::after { content: ""; display: block; flex: none; height: var(--guide-room); }
 
-/* The stamp previewed under a finger (swipe-answer.tsx): there soon after the finger sets off, its ring closing with the
-   way to the line, its glyph landing on the line and taken back short of it. */
-[data-swipe-mark] { opacity: min(1, calc(4 * var(--swipe))); }
-[data-swipe-mark] [data-stamp-ring] { stroke-dashoffset: calc(var(--ring-open) * (1 - var(--swipe))); }
-[data-swipe-mark] [data-stamp-glyph] { opacity: 0; scale: 0.4; transition: opacity var(--motion-base) var(--ease-stamp), scale var(--motion-base) var(--ease-stamp); }
-[data-armed] > [data-swipe-mark] [data-stamp-glyph] { opacity: 1; scale: 1; }
-@media (prefers-reduced-motion: reduce) { [data-swipe-mark] [data-stamp-glyph] { scale: 1; } }
+/* The moving pictures: parts found by their data marks, drawn and timed here. */
+@layer components {
+  /* The stamp previewed under a finger (swipe-answer.tsx): there soon after the finger sets off, its ring closing with the
+     way to the line, its glyph landing on the line and taken back short of it. */
+  [data-swipe-mark] { opacity: min(1, calc(4 * var(--swipe))); }
+  [data-swipe-mark] [data-stamp-ring] { stroke-dashoffset: calc(var(--ring-open) * (1 - var(--swipe))); }
+  [data-swipe-mark] [data-stamp-glyph] { opacity: 0; scale: 0.4; transition: opacity var(--motion-base) var(--ease-stamp), scale var(--motion-base) var(--ease-stamp); }
+  [data-armed] > [data-swipe-mark] [data-stamp-glyph] { opacity: 1; scale: 1; }
+  @media (prefers-reduced-motion: reduce) { [data-swipe-mark] [data-stamp-glyph] { scale: 1; } }
 
-/* The getting-started guide's picture of answering on a phone (PhoneSwipePicture), one loop: the finger touches a
-   choice and it is picked, the finger drags the card right, the send's stamp shows and its glyph lands, the card goes, and the next
-   comes. Each part plays the same loop, so they keep in step. With motion reduced, all stand still at the swipe. */
-[data-guide-phone-swipe] { --guide-swipe: 5s; }
-[data-guide-swipe-card] { animation: guide-swipe-card var(--guide-swipe) var(--ease-in-out) infinite; transform-origin: 50% 120%; }
-[data-guide-swipe-choice] { position: relative; overflow: hidden; }
-[data-guide-swipe-choice]::before { content: ""; position: absolute; inset: 0; background-color: color-mix(in oklab, var(--color-ink) 55%, transparent); opacity: 0; animation: guide-swipe-choice var(--guide-swipe) linear infinite; }
-[data-guide-swipe-stamp] { animation: guide-swipe-stamp var(--guide-swipe) var(--ease-out) infinite; }
-[data-guide-swipe-stamp] [data-stamp-glyph] { animation: guide-swipe-glyph var(--guide-swipe) var(--ease-stamp) infinite; }
-[data-guide-swipe-finger] { animation: guide-swipe-finger var(--guide-swipe) var(--ease-in-out) infinite; }
-@keyframes guide-swipe-card {
-  0%, 30% { translate: 0 0; opacity: 1; scale: 1; }
-  48% { translate: 34px 0; opacity: 1; }
-  56% { translate: 40px 0; opacity: 1; }
-  68% { translate: 120px 0; opacity: 1; scale: 1; }
-  69% { translate: 0 0; opacity: 0; scale: 0.9; }
-  82%, 100% { translate: 0 0; opacity: 1; scale: 1; }
+  /* The getting-started guide's picture of answering on a phone (PhoneSwipePicture), one loop: the finger touches a
+     choice and it is picked, the finger drags the card right, the send's stamp shows and its glyph lands, the card goes, and the next
+     comes. Each part plays the same loop, so they keep in step. With motion reduced, all stand still at the swipe. */
+  [data-guide-phone-swipe] { --guide-swipe: 5s; }
+  [data-guide-swipe-card] { animation: guide-swipe-card var(--guide-swipe) var(--ease-in-out) infinite; transform-origin: 50% 120%; }
+  [data-guide-swipe-choice]::before { content: ""; position: absolute; inset: 0; background-color: color-mix(in oklab, var(--ink) 55%, transparent); opacity: 0; animation: guide-swipe-choice var(--guide-swipe) linear infinite; }
+  [data-guide-swipe-stamp] { animation: guide-swipe-stamp var(--guide-swipe) var(--ease-out) infinite; }
+  [data-guide-swipe-stamp] [data-stamp-glyph] { animation: guide-swipe-glyph var(--guide-swipe) var(--ease-stamp) infinite; }
+  [data-guide-swipe-finger] { animation: guide-swipe-finger var(--guide-swipe) var(--ease-in-out) infinite; }
+  /* The way what is sent goes in the picture of who does what (RolesPicture, lit "sent"), one loop: a box's lit copy
+     comes on at its step; a dot track ([data-roles-flow-dot], sized to the line's length so percentage translate moves it
+     on the compositor) runs its dot (::before) along each line in turn and the line stays lit behind it (::after, the
+     line drawn again); all go out together. With motion reduced, the whole way stands lit, with no dot. */
+  [data-roles-flow], [data-roles-flow-dot], [data-roles-flow-line]::after { --roles-flow: 4s; opacity: 0; animation: var(--roles-flow) linear infinite; }
+  [data-roles-flow-line]::after { content: ""; position: absolute; inset: -1px; border: inherit; border-color: var(--raised); }
+  [data-roles-flow-dot]::before { content: ""; position: absolute; width: 7px; height: 7px; border-radius: 9999px; background: var(--raised); }
+  [data-roles-flow-way="down"] > [data-roles-flow-dot],
+  [data-roles-flow-way="up"] > [data-roles-flow-dot] { inset-block: 0; left: -1px; width: 1px; }
+  [data-roles-flow-way="down"] > [data-roles-flow-dot]::before,
+  [data-roles-flow-way="up"] > [data-roles-flow-dot]::before { top: -3.5px; left: -3px; }
+  [data-roles-flow-way="right"] > [data-roles-flow-dot] { inset-inline: 0; top: -1px; height: 1px; }
+  [data-roles-flow-way="right"] > [data-roles-flow-dot]::before { top: -3px; left: -3.5px; }
+  [data-roles-flow="1"] { animation-name: roles-flow-1; }
+  /* Line 2 and step 3 appear together, and so do line 6 and step 7: each pair shares one timing. */
+  [data-roles-flow-line="2"]::after, [data-roles-flow="3"] { animation-name: roles-flow-2; }
+  [data-roles-flow-dot="2"] { animation-name: roles-flow-dot-2, roles-flow-run-2; }
+  [data-roles-flow-line="4"]::after { animation-name: roles-flow-4; }
+  [data-roles-flow-dot="4"] { animation-name: roles-flow-dot-4, roles-flow-run-4; }
+  [data-roles-flow-line="5"]::after { animation-name: roles-flow-5; }
+  [data-roles-flow-dot="5"] { animation-name: roles-flow-dot-5, roles-flow-run-5; }
+  [data-roles-flow-line="6"]::after, [data-roles-flow="7"] { animation-name: roles-flow-6; }
+  [data-roles-flow-dot="6"] { animation-name: roles-flow-dot-6, roles-flow-run-6; }
+  @media (prefers-reduced-motion: reduce) {
+    [data-guide-phone-swipe] *, [data-guide-swipe-choice]::before { animation-delay: calc(-0.5 * var(--guide-swipe)) !important; animation-play-state: paused !important; }
+    [data-roles-flow], [data-roles-flow-line]::after { animation: none !important; opacity: 1; }
+    [data-roles-flow-dot] { animation: none !important; opacity: 0; }
+  }
 }
-@keyframes guide-swipe-choice {
-  0%, 15% { opacity: 0; }
-  17%, 68% { opacity: 1; }
-  69%, 100% { opacity: 0; }
-}
-@keyframes guide-swipe-stamp {
-  0%, 32% { opacity: 0; }
-  35%, 62% { opacity: 1; }
-  68%, 100% { opacity: 0; }
-}
-@keyframes guide-swipe-glyph {
-  0%, 46% { opacity: 0; scale: 0.4; }
-  50%, 100% { opacity: 1; scale: 1; }
-}
-@keyframes guide-swipe-finger {
-  0%, 4% { translate: 36px 70px; opacity: 0; scale: 1; }
-  10% { translate: 36px 58px; opacity: 1; scale: 1; }
-  14% { scale: 0.8; }
-  18%, 30% { translate: 36px 58px; scale: 1; opacity: 1; }
-  56% { translate: 74px 64px; opacity: 1; }
-  62%, 100% { translate: 80px 64px; opacity: 0; }
-}
-/* The way what is sent goes in the picture of who does what (RolesPicture, lit "sent"), one loop: a box's lit copy
-   comes on at its step; a dot track ([data-roles-flow-dot], sized to the line's length so percentage translate moves it
-   on the compositor) runs its dot (::before) along each line in turn and the line stays lit behind it (::after, the
-   line drawn again); all go out together. With motion reduced, the whole way stands lit, with no dot. */
-[data-roles-flow], [data-roles-flow-dot], [data-roles-flow-line]::after { --roles-flow: 4s; opacity: 0; animation: var(--roles-flow) linear infinite; }
-[data-roles-flow-line]::after { content: ""; position: absolute; inset: -1px; border: inherit; border-color: var(--color-bg); }
-[data-roles-flow-dot] { position: absolute; z-index: 1; pointer-events: none; }
-[data-roles-flow-dot]::before { content: ""; position: absolute; width: 7px; height: 7px; border-radius: 9999px; background: var(--color-bg); }
-[data-roles-flow-way="down"] > [data-roles-flow-dot],
-[data-roles-flow-way="up"] > [data-roles-flow-dot] { inset-block: 0; left: -1px; width: 1px; }
-[data-roles-flow-way="down"] > [data-roles-flow-dot]::before,
-[data-roles-flow-way="up"] > [data-roles-flow-dot]::before { top: -3.5px; left: -3px; }
-[data-roles-flow-way="right"] > [data-roles-flow-dot] { inset-inline: 0; top: -1px; height: 1px; }
-[data-roles-flow-way="right"] > [data-roles-flow-dot]::before { top: -3px; left: -3.5px; }
-[data-roles-flow="1"] { animation-name: roles-flow-1; }
-[data-roles-flow-line="2"]::after { animation-name: roles-flow-2; }
-[data-roles-flow-dot="2"] { animation-name: roles-flow-dot-2, roles-flow-run-2; }
-[data-roles-flow="3"] { animation-name: roles-flow-3; }
-[data-roles-flow-line="4"]::after { animation-name: roles-flow-4; }
-[data-roles-flow-dot="4"] { animation-name: roles-flow-dot-4, roles-flow-run-4; }
-[data-roles-flow-line="5"]::after { animation-name: roles-flow-5; }
-[data-roles-flow-dot="5"] { animation-name: roles-flow-dot-5, roles-flow-run-5; }
-[data-roles-flow-line="6"]::after { animation-name: roles-flow-6; }
-[data-roles-flow-dot="6"] { animation-name: roles-flow-dot-6, roles-flow-run-6; }
-[data-roles-flow="7"] { animation-name: roles-flow-7; }
-@keyframes roles-flow-1 { 0%, 2% { opacity: 0; } 4%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
-@keyframes roles-flow-2 { 0%, 14% { opacity: 0; } 16%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
-@keyframes roles-flow-3 { 0%, 14% { opacity: 0; } 16%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
-@keyframes roles-flow-4 { 0%, 31% { opacity: 0; } 33%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
-@keyframes roles-flow-5 { 0%, 41% { opacity: 0; } 43%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
-@keyframes roles-flow-6 { 0%, 46% { opacity: 0; } 48%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
-@keyframes roles-flow-7 { 0%, 46% { opacity: 0; } 48%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
-@keyframes roles-flow-dot-2 { 0%, 5.5% { opacity: 0; } 6%, 16% { opacity: 1; } 16.5%, 100% { opacity: 0; } }
-@keyframes roles-flow-dot-4 { 0%, 27.5% { opacity: 0; } 28%, 33% { opacity: 1; } 33.5%, 100% { opacity: 0; } }
-@keyframes roles-flow-dot-5 { 0%, 32.5% { opacity: 0; } 33%, 43% { opacity: 1; } 43.5%, 100% { opacity: 0; } }
-@keyframes roles-flow-dot-6 { 0%, 42.5% { opacity: 0; } 43%, 48% { opacity: 1; } 48.5%, 100% { opacity: 0; } }
-@keyframes roles-flow-run-2 { 0%, 6% { translate: 0 0; } 16%, 100% { translate: 0 100%; } }
-@keyframes roles-flow-run-4 { 0%, 28% { translate: 0 0; } 33%, 100% { translate: 100% 0; } }
-@keyframes roles-flow-run-5 { 0%, 33% { translate: 0 100%; } 43%, 100% { translate: 0 0; } }
-@keyframes roles-flow-run-6 { 0%, 43% { translate: 0 0; } 48%, 100% { translate: 100% 0; } }
-@media (prefers-reduced-motion: reduce) {
-  [data-guide-phone-swipe] *, [data-guide-swipe-choice]::before { animation-delay: calc(-0.5 * var(--guide-swipe)) !important; animation-play-state: paused !important; }
-  [data-roles-flow], [data-roles-flow-line]::after { animation: none !important; opacity: 1; }
-  [data-roles-flow-dot] { animation: none !important; opacity: 0; }
+
+/* Where a resize edge stands along its window and the pointer it shows. Component-layer defaults, so a place that
+   stands the edge differently (the columns' edges, workbench.css) lays its own rules over them. */
+@layer components {
+  .resize-edge-side {
+    inset-block: 0;
+    left: 0;
+    width: --spacing(3);
+    justify-content: center;
+    cursor: ew-resize;
+  }
+  .resize-edge-top {
+    inset-inline: 0;
+    top: 0;
+    height: --spacing(3);
+    justify-content: center;
+    cursor: ns-resize;
+  }
 }

@@ -14,10 +14,10 @@ export const INLINE_HINT_LABEL_TYPES: ReadonlySet<string> = new Set(['taskLabel'
  * and the Tiptap LabelEditor.
  */
 export const EDITOR_FRAME_CLASS = 'relative flex min-h-0 min-w-0 flex-col [&_p]:m-0';
-export const EDITOR_SCROLL_CLASS = 'grid min-h-control-md min-w-0 overflow-y-auto text-base';
+export const EDITOR_SCROLL_CLASS = 'grid min-h-(--control) min-w-0 overflow-y-auto text-base';
 // The words start where the tool row's first mark does (inputTool's 32px or a finger's 44px, in the row's 8px), so what is
 // written and the attach button under it share one left edge; above them the frame keeps about as much as at their side.
-export const EDITOR_INPUT_CLASS = 'min-h-control-md px-4 pt-3 pb-1 text-base outline-none narrow:px-5.5 narrow:pt-4 pointer-coarse:px-5.5 pointer-coarse:pt-4';
+export const EDITOR_INPUT_CLASS = 'min-h-(--control) px-4 pt-3 pb-1 text-base outline-none narrow:px-5.5 narrow:pt-4 pointer-coarse:px-5.5 pointer-coarse:pt-4';
 export const LABEL_LAYER_CLASS = 'pointer-events-none col-start-1 row-start-1 grid min-h-0 min-w-0 [contain:size]';
 // Decorative label faces pass pointer events through to the writing surface; only interactive controls take them.
 export const LABEL_FACE_CLASS = 'relative col-start-1 row-start-1 self-start justify-self-start w-max pointer-events-none [&_button]:pointer-events-auto [&_a]:pointer-events-auto';

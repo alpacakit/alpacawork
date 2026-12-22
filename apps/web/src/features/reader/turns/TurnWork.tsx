@@ -51,6 +51,7 @@ const reveal = (row: HTMLElement) => onArrival(row.nextElementSibling, () => {
   }
 });
 
+
 export type TurnWorkProps = { /** Embedded inside the result card that the turn produced (framed turn outcome or plain row). */ embedded?: boolean; /** Inside a framed card's unified footer tray: keeps the tray ground open and closed. */ inTray?: boolean; /** Turn duration and token figures shown in the embedded header. */ figures?: ReactNode; notice?: ReactNode; turnKey: string; /** The address of what the turn ended on, shown right above its work. */ result?: string; head: TurnHead; /** Live detail delivered with History while this turn still has an active or queued Run. */ liveWork?: TurnWorkDTO | null; records: readonly HistoryRow[]; open: WorkOpen; /** True when the user explicitly folded this turn's work, preventing open detail rows from reopening it. */ explicitClosed?: boolean; /** Explicit per-row open/closed states inside this turn's work, owned by the caller. */ rowStates: ReadonlyMap<string, boolean>; onRowOpenChange: (turnKey: string, rowKey: string, open: boolean) => void; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
 
 /**
@@ -59,7 +60,7 @@ export type TurnWorkProps = { /** Embedded inside the result card that the turn 
  */
 export function WorkingSince({ from }: { from: string }) {
   const { t, length } = useTurnWords(), now = useNow();
-  return <span data-work-live className="flex min-w-0 max-w-full flex-wrap items-baseline gap-x-2.5 gap-y-0.5 tabular-nums"><span className="whitespace-nowrap">{t("turns.head.working")}</span>
+  return <span data-work-live className="flex min-w-0 max-w-full flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums"><span className="whitespace-nowrap">{t("turns.head.working")}</span>
     <span className="whitespace-nowrap">{t("turns.head.since", { time: length(Math.max(0, now - Date.parse(from))) })}</span></span>;
 }
 
@@ -199,12 +200,12 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   // Its owner has just begun and nobody else is at work: who works and for how long is the working card's to say. Folded,
   // it is its head line alone too.
   const oneLine = head.live && head.seats === 1 || !shown;
-  // Standalone (resultless turn): a box on --work-frame under WorkRow's head. Embedded inside a framed footer tray:
+  // Standalone (resultless turn): a box on --well under WorkRow's head. Embedded inside a framed footer tray:
   // shares the tray ground open and closed; the enclosing tray owns dividers between non-empty bands.
-  const divider = inTray ? "" : "border-t border-rule";
-  const frame = embedded ? `${divider} row-stack text-xs` : "row-frame row-stack mt-2 overflow-clip bg-work-frame text-xs [--row-frame-radius:var(--radius-md)]";
-  const shownNotice = notice && <div className="px-[var(--card-px,var(--history-inset))] pt-2">{notice}</div>;
-  const openSurface = inTray ? "border-t border-rule" : "bg-work-frame";
+  const divider = inTray ? "" : "border-t border-line";
+  const frame = embedded ? `${divider} stack-group text-xs` : "frame-control-0 stack mt-2 overflow-clip bg-well text-xs";
+  const shownNotice = notice && <div className="px-card pt-2">{notice}</div>;
+  const openSurface = inTray ? "border-t border-line" : "bg-well";
   const tallies = tallyOf(rows);
   const title = <span className={embedded ? "history-footer-title" : "font-semibold text-ink"}>{t("turns.work")}</span>;
   const tally = tallies && <span data-turn-tally className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
@@ -223,7 +224,7 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
     </TurnWorkHeader>
   );
   const embeddedFallback = (notice: ReactNode) => (
-    <div className="px-[var(--card-px,var(--history-inset))] py-2">
+    <div className="px-card py-2">
       {notice}
       {figures && <div className="mt-1">{figures}</div>}
     </div>
@@ -252,7 +253,7 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   // Nothing to open yet: its place alone, which still says when it is near the screen (and live status when embedded).
   if (!notice && quiet && !workItems(work, props.records).length) {
     return embedded && head.live
-      ? <div ref={box} data-turn-work={turnKey} data-row-cut="" className={`${divider} px-[var(--card-px,var(--history-inset))] py-2 text-xs text-soft`}><WorkingSince from={head.from} /></div>
+      ? <div ref={box} data-turn-work={turnKey} data-row-cut="" className={`${divider} px-card py-2 text-xs text-soft`}><WorkingSince from={head.from} /></div>
       : <div ref={box} data-turn-work={turnKey} />;
   }
   // Verdicts stay with the result, above the work (HeldVerdicts).
@@ -282,9 +283,9 @@ function TurnWorkHeader({ embedded, open, onToggle, children }: {
 }) {
   const end = <span className={`${TURN_HEADER_END}${onToggle ? "" : " opacity-40"}`}><DisclosureChevron open={open} /></span>;
   const line = <TurnHeaderLine end={end}>{children}</TurnHeaderLine>;
-  const layout = embedded ? `${CARD_DISCLOSURE_ROW} frame-row py-2` : "block min-h-11 w-full px-(--history-inset) py-2.5 text-left";
+  const layout = embedded ? `${CARD_DISCLOSURE_ROW} stack-row py-2` : "block min-h-11 w-full px-card py-2 text-left";
   const press = embedded ? `${CARD_PRESS} active:bg-press`
-    : "frame-row not-active:aria-expanded:hover:bg-(--card-hover) not-active:group-data-opens/work:group-hover/work:bg-(--card-hover) active:bg-press focus-visible:outline-2 focus-visible:outline-ink";
+    : "stack-row not-active:aria-expanded:hover:bg-(--hover) not-active:group-data-opens/work:group-hover/work:bg-(--hover) active:bg-press";
   return onToggle
     ? <button type="button" data-turn-work-head aria-expanded={open} onClick={onToggle} className={`${layout} ${press}`}>{line}</button>
     : <div className={layout}>{line}</div>;

@@ -150,9 +150,9 @@ try {
         }
         // The right column (desktop) or the phone's tabs.
         if (!phone) {
-          const tree = page.locator('[data-widget-tree] button[aria-expanded]');
-          await run(`tree-close-${round}`, 800, () => press(tree));
-          await run(`tree-open-${round}`, 800, () => press(tree));
+          const fold = page.locator('[data-family-panel] [data-family-fold]').first();
+          await run(`tree-close-${round}`, 800, () => press(fold), async () => await fold.getAttribute('aria-expanded') === 'false');
+          await run(`tree-open-${round}`, 800, () => press(fold), async () => await fold.getAttribute('aria-expanded') === 'true');
           await run(`context-open-${round}`, 900, () => press(page.locator('[data-inbox-widget="context"]')));
           await run(`history-tab-${round}`, 900, () => press(page.locator('[data-inbox-tab="history"]')));
         } else {

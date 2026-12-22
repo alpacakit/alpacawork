@@ -78,6 +78,14 @@ test("text written outside any task has no Task folder: relative paths and image
   expect(area.textContent).toContain("chart");
 });
 
+test("a paragraph that is only an image which cannot be shown still stands apart from the block before it", () => {
+  const view = render(<TestWorkspace data={screenData(tree())}><MarkdownBody task={null} text={"| a |\n|---|\n| b |\n\n![chart](fig.png)"} onFollow={() => {}} report /></TestWorkspace>);
+  const body = view.container.querySelector("[data-markdown-body]")!;
+  const block = screen.getByText("chart").parentElement!;
+  expect(block.parentElement).toBe(body);
+  expect(block.className).not.toBe("");
+});
+
 test("report descriptions use the task body's Markdown blocks and keep image enlargement", async () => {
   const task = dto({ files: [{ name: "fig.png", size: 8, revision: "rev1", at: "2026-09-24T09:00:00Z" }] });
   const data = screenData(tree({ tasks: [task, dto({ id: "T2", title: "Other" })] }));
@@ -88,7 +96,7 @@ test("report descriptions use the task body's Markdown blocks and keep image enl
   expect(screen.getByRole("button", { name: "other" })).toBeTruthy();
   expect(screen.getByRole("img", { name: "chart" }).getAttribute("src")).toContain("fig.png");
   // The image and its caption are framed as one figure, apart from the text.
-  expect(view.container.querySelector("figure")!.className).toMatch(/(?=.*\bborder-line\b)(?=.*\bbg-bg\b)/);
+  expect(view.container.querySelector("figure")!.className).toMatch(/(?=.*\bborder-line\b)(?=.*\bbg-well\b)/);
   fireEvent.click(screen.getByRole("button", { name: "chart" }));
   expect(await screen.findByRole("dialog", { name: "chart" })).toBeTruthy();
 });

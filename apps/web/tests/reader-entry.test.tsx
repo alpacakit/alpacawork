@@ -47,9 +47,9 @@ test("a pending question opens the phone reader at full height even when the pla
   act(() => useViewStore.getState().openTask("T1", { reader: true }));
   const view = render(<TestWorkspace data={data}><Reader mode="sheet" /></TestWorkspace>);
   const grow = view.container.querySelector<HTMLButtonElement>("[data-reader-grow]")!;
-  await waitFor(() => expect(grow.getAttribute("aria-pressed")).toBe("true"));
+  await waitFor(() => expect(grow.getAttribute("aria-label")).toBe("Return to sheet"));
   act(() => useViewStore.getState().setReaderWhole(false));
-  expect(grow.getAttribute("aria-pressed")).toBe("false");
+  expect(grow.getAttribute("aria-label")).toBe("Open full screen");
 });
 
 test("History and Context with shipped fields open without fetching definitions or flashing English headings", async () => {

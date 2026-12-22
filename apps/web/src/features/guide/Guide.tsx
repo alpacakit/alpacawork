@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
-import { Icon } from "@/components/ui/icon";
 import { Sentences } from "@/components/ui/sentences";
 import { cn } from "@/lib/utils";
 import { useDialogStore } from "@/state/dialog-store";
@@ -16,6 +15,7 @@ import { notify } from "@/lib/notify";
 import {
   BALLOON_PRIMARY,
   BALLOON_SECONDARY,
+  BalloonClose,
   BalloonSurface,
   GuideRing,
   bringInAt,
@@ -211,16 +211,13 @@ function BalloonBody({ screen, entry, facts, again, acknowledge, placed, onExit 
       <p ref={words} className="m-0 flex-1 py-1.5 text-sm [&>span]:py-0.5 [&>span[data-bold]:first-child]:mb-1">
         <Sentences words={say} />
       </p>
-      <Button variant="quiet" size="icon" data-guide-close aria-haspopup="dialog" aria-label={t("guide.close")} title={t("guide.close")}
-        className="pointer-events-auto flex-none text-bg/60 hover:bg-bg/15 hover:text-bg"
-        onClick={event => { event.currentTarget.focus({ preventScroll: true }); onExit(); }}>
-        <Icon name="close" className="size-3.5" />
-      </Button>
+      <BalloonClose data-guide-close aria-haspopup="dialog" aria-label={t("guide.close")} title={t("guide.close")}
+        onClick={event => { event.currentTarget.focus({ preventScroll: true }); onExit(); }} />
     </div>
     {entry.picture === "phone-swipe" && !again && <PhoneSwipePicture />}
     {/* Its buttons side by side at the right; one under the other where they do not fit beside each other. */}
     {(next || entry.action) && <div className="mt-1.5 flex flex-wrap justify-end gap-2 pr-1">
-      {entry.action && <Button variant={next ? "outline" : "default"} data-guide-action
+      {entry.action && <Button variant={next ? "outline" : "primary"} data-guide-action
         className={next ? BALLOON_SECONDARY : BALLOON_PRIMARY}
         onClick={() => { read(); entry.action!.run(t as TFunction); }}>{entry.action.label(t as TFunction)}</Button>}
       {next && <Button data-guide-next className={BALLOON_PRIMARY} onClick={read}>{t("guide.next")}</Button>}

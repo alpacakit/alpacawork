@@ -36,7 +36,7 @@ export function DeliverableGitInfo({ id, task, version, parts, base }: {
       {(["pr", "commit"] as const).map(kind => {
         const matching = links.filter(link => link.reference.kind === kind);
         return matching.length > 0 && (
-          <section key={kind} className="mb-(--inbox-sp-2) flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-line pb-2">
+          <section key={kind} className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-line pb-2">
             <h3 className="text-sm font-semibold">{t(kind === "pr" ? "deliverable.gitPr" : "deliverable.gitCommit")}</h3>
             {matching.map(({ version, part, reference }) => (
               <Button
@@ -44,7 +44,6 @@ export function DeliverableGitInfo({ id, task, version, parts, base }: {
                 variant="quiet"
                 data-deliverable-diff-open={kind}
                 onClick={() => openInboxDeliverableDiff(task, { deliverableId: id, version, part: part.label, gitKind: kind })}
-                className="min-h-8 gap-1.5"
                 title={t("deliverable.gitOpen")}
               >
                 <span className="font-mono">{reference.ref}</span>

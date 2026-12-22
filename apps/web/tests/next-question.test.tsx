@@ -220,6 +220,15 @@ test("the questions up next are those below the answered one, then those from th
   expect(upNext(["T1"], ["T1"], "T1")).toEqual([]);
 });
 
+test('while a question waits, Done says its word where the other tools are marks alone', () => {
+  const done = () => document.querySelector('[data-task-done]')!.textContent;
+  const review = waits('T1', 1);
+  const { view } = show([review], 'T1');
+  expect(done()).toBe('');
+  publish(view, [taskFixture({ ...review.task, ball: userBall('question', 'T1@2', time(2), { questionId: 'Q1' }) })]);
+  expect(done()).not.toBe('');
+});
+
 test('answering follows the updated home order while the reader stays open, then wraps and finishes', async () => {
   const tasks = [1, 2, 3].map(at => waits(`T${at}`, at));
   const { view } = show(tasks, 'T2');

@@ -7,7 +7,7 @@ import { useCurrentReader } from '@/state/view-store';
 import { useConversation } from './coordinator';
 import { focusCoordinator } from './editor/draft';
 import { parkedReaderDraft, restoreReaderDraft } from './editor/outbox';
-import { conversationTool, ROW_GIVES_WAY, useToolsHere } from './task-action-slot';
+import { conversationTool, quietTool, useToolsHere } from './task-action-slot';
 
 /**
  * The opened Task's own words, put aside when another card took the input (outbox.ts keeps the one original). Browsing
@@ -27,7 +27,7 @@ export function ParkedReturn({ folded = false }: { folded?: boolean }) {
     if (restoreReaderDraft(root, conversationId!, taskId!) === 'blocked') notify.info(t('coordinatorCard.takeBackHint'), { from: 'coordinator' });
     else focusCoordinator();
   };
-  return <button type="button" data-coordinator-take-back-parked className={cn(conversationTool, ROW_GIVES_WAY, 'pointer-events-auto')} onClick={take}>
+  return <button type="button" data-coordinator-take-back-parked className={cn(folded ? quietTool : conversationTool, 'pointer-events-auto max-w-full')} onClick={take}>
     <Icon name="up" className="size-3.5 flex-none" /><span className="min-w-0 cap-truncate">{t('coordinatorCard.takeBackParked', { task: taskId })}</span>
   </button>;
 }

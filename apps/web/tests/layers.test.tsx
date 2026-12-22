@@ -22,7 +22,7 @@ describe("one order of the surfaces", () => {
   // under it while it takes the presses.
   it("puts the coordinator over the reader and under what opens for a moment", () => {
     expect(layer.reader).toBeLessThan(layer.coordinator!);
-    for (const over of ["bar", "card", "toast", "edit-surface", "dialog", "popover", "image-viewer"]) expect(layer[over], over).toBeGreaterThan(layer.coordinator!);
+    for (const over of ["bar", "toast", "edit-surface", "dialog", "popover", "image-viewer"]) expect(layer[over], over).toBeGreaterThan(layer.coordinator!);
   });
 
   it("orders the answered card's leaving copy between the reader and the coordinator", () => {

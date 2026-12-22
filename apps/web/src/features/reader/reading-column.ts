@@ -15,7 +15,8 @@ import { isHtml } from "./files/HtmlFrame";
  */
 export const COLUMN = {
   body: "mx-auto w-full max-w-(--reading-column) [--prose-measure:none]",
-  title: "px-[max(1rem,calc((100%-var(--reading-column))/2+1rem))]",
+  /** The band under a title: it reaches the scroller's edges (`scroll-gutter` says the end one), its words in the column. */
+  title: "ms-[calc(-1*var(--pane-inset))] me-[calc(-1*var(--scroll-end,var(--pane-inset)))] ps-[calc(var(--pane-inset)+max(0px,(100%-var(--reading-column))/2))] pe-[calc(var(--scroll-end,var(--pane-inset))+max(0px,(100%-var(--reading-column))/2))]",
 };
 
 /** A 200px history rail leaves 280px for reading and 40px for its insets. */
@@ -24,11 +25,6 @@ export function useStageHistoryLayout(active: boolean) {
   const fitsRail = useWidthBucket(stage, width => width >= 520, { active, ignoreZero: true });
   return { stage, fitsRail };
 }
-
-export const STAGE_READING_PADDING = "px-(--inbox-pad-read) narrow:px-(--inbox-sp-4)";
-
-/** Split layout shared by deliverable and check stages when their history rail is open. */
-export const STAGE_HISTORY_SPLIT = "grid-cols-[minmax(10.5rem,12.5rem)_minmax(0,1fr)]";
 
 /**
  * Surfaces that lay out for the full available width (HTML pages, and inline images/videos shown directly inside a

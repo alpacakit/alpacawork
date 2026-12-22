@@ -1,5 +1,7 @@
 import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import type { TurnSeat, TurnWork } from "@alpacawork/contract";
+import { onFoldFrame, onFoldSettled } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import type { ConversationMark, WorkRow } from "@/domain/work-rows";
 import { layoutTurnFlow, workingAmong, LIVE_COMPACTION_SPACE, LIVE_DOT_RADIUS, LIVE_DOT_STROKE, PINCH_HALF, type FlowSize, type RowPosition } from "@/domain/turn-flow-layout";
@@ -47,13 +49,15 @@ function useMeasuredRows(listRef: RefObject<HTMLOListElement | null>, rows: read
       const positions = new Map(entries.map(({ el, key, note, first, clock }) => {
         const row = bounds(el);
         const lastChild = el.lastElementChild;
-        const panel = lastChild?.hasAttribute("data-disclosure-body") ? lastChild : null;
-        const panelActive = !!panel && (panel.getAttribute("data-open") === "true" || (panel.firstElementChild?.childElementCount ?? 0) > 0);
-        const detail = panelActive ? bounds(panel) : null;
+        const body = lastChild?.hasAttribute("data-disclosure-body") ? lastChild : null;
+        const panel = body && (body.getAttribute("data-open") === "true" || (body.firstElementChild?.childElementCount ?? 0) > 0) ? body : null;
+        const detail = panel && bounds(panel);
+        // A folding panel is laid out at one height throughout; its edge is drawn where its clip has got.
+        if (detail && panel.firstElementChild) detail.bottom = Math.min(detail.bottom, bounds(panel.firstElementChild).bottom);
         const mark = clock ? bounds(clock) : first && bounds(first);
         const y = mark?.height ? mark.top + mark.height / 2 : row.top + (note ? 12 : 20);
         return [key, { top: row.top, bottom: row.bottom, y,
-          ...(detail && detail.height > 0.5 && { panel: [detail.top, detail.bottom] as const }) }];
+          ...(detail && detail.bottom - detail.top > 0.5 && { panel: [detail.top, detail.bottom] as const }) }];
       }));
       const nowPosition = now ? bounds(now) : null;
       const current = nowPosition ? nowPosition.top + nowPosition.height / 2 : null;
@@ -66,11 +70,14 @@ function useMeasuredRows(listRef: RefObject<HTMLOListElement | null>, rows: read
       setMeasured(next);
     };
     measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(list);
-    for (const { el } of entries) observer.observe(el);
-    return () => observer.disconnect();
+    // A fold moves the rows without resizing them: drawn again in each of its frames, committed within that frame, and
+    // once more where it ends.
+    const stopFrames = onFoldFrame(list, () => flushSync(measure));
+    const stopSettled = onFoldSettled(list, measure);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(list);
+    for (const { el } of entries) observer?.observe(el);
+    return () => { stopFrames(); stopSettled(); observer?.disconnect(); };
   }, [listRef, rows, direction, live]);
   return measured;
 }
@@ -235,7 +242,7 @@ const TurnFlowGraph = memo(function TurnFlowGraph({ rows, columns, geometry, coo
             y1={y} y2={y} stroke="var(--flow-working)" strokeWidth={2} strokeLinecap="round" className={focus && seat.role !== "owner" && (row ? !focus.rows.has(row) : y < from || y > to) ? "flow-dim" : undefined} />)}
           {/* A live lane continues from its working mark in the heading down to its dot on the Now line. */}
           {fromHead && lane.live && now !== null && <line data-flow-head-link x1={x} x2={x} y1={0} y2={now} stroke="var(--flow-working)" strokeWidth={size.bar} />}
-          {lane.live && now !== null && <circle data-flow-live cx={x} cy={now} r={LIVE_DOT_RADIUS} fill="var(--lit)" stroke="var(--flow-working)"
+          {lane.live && now !== null && <circle data-flow-live cx={x} cy={now} r={LIVE_DOT_RADIUS} fill="var(--surface)" stroke="var(--flow-working)"
             strokeWidth={LIVE_DOT_STROKE} className="motion-safe:animate-pulse" />}
         </g>;
       })}
@@ -283,7 +290,7 @@ function Transfer({ row, sender, recipient, y, size, pitch, crossings }: {
       <Icon name={failed ? "close" : resultIcon(badge!)} x={x - radius * .9} y={y - radius * .9}
         width={radius * 1.8} height={radius * 1.8} style={{ width: radius * 1.8, height: radius * 1.8, color: "var(--flow-on-fill)" }} strokeWidth={3} />
     </g> : head || !handover || row.kind === "record" && sender === undefined
-      ? <circle cx={x} cy={y} r={head ? radius - .75 : tail - .25} fill="var(--lit)" stroke="var(--ink)" strokeWidth={1.5} />
+      ? <circle cx={x} cy={y} r={head ? radius - .75 : tail - .25} fill="var(--surface)" stroke="var(--ink)" strokeWidth={1.5} />
       : <path d={`M${end} ${y}l${-sign * arrow} -2.5v5Z`} fill="var(--flow-handover)" />}
   </>;
 }

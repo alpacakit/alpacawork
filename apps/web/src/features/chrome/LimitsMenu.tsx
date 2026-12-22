@@ -3,7 +3,7 @@ import { AgentMark } from "@/components/ui/agent-mark";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { isLimitSpent, isLimitWindowCurrent, type AgentLimits, type LimitWindow } from "@alpacawork/contract/agent-limits";
-import { Button, HEAD_MARK, HEAD_MARK_GAP } from "@/components/ui/button";
+import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useRefreshAgentLimits } from "@/data/queries";
 import { notify } from "@/lib/notify";
@@ -11,7 +11,7 @@ import { Popup } from "@/components/ui/popup";
 import { useFrameSelector } from "@/data/workspace-store";
 import { resources } from "@/data/resources";
 import { barLimit, barLimits, type BarLimit, besideModelWindow, limitsReadAt, limitTone, readWords, resetWords, staleWords, stoppedWords, windowLabel } from "@/domain/limits";
-import { HEADER_STOPPED_FORMS, type HeaderPopupHandle, type HeaderStoppedForm } from "./header-layout";
+import { HEADER_CONTROL_H, HEADER_STOPPED_FORMS, type HeaderPopupHandle, type HeaderStoppedForm } from "./header-layout";
 import { AGENT_NAMES } from "@/domain/agent-names";
 import { useNow } from "@/state/clock";
 import { openSettings } from "@/state/dialog-store";
@@ -91,19 +91,19 @@ function AgentBlock({ agent, now, shown }: { agent: AgentLimits; now: number; sh
   const note = agent.state === "unsupported" ? t("limits.unsupported") : agent.state === "unavailable" ? t("limits.unavailable")
     : agent.windows.length === 0 ? t("limits.none") : null;
   return <section data-limit-agent={agent.adapter} aria-label={name}
-    className="flex flex-col gap-2 border-t border-rule py-3 last:pb-0.5 narrow:gap-3 narrow:py-3.5 narrow:last:pb-0">
-    {/* A line that wraps starts under the name: the row is inset by the mark and its gap (size-5 + gap-2), and the
+    className="flex flex-col gap-2 border-t border-line py-3 last:pb-0.5 narrow:gap-3 narrow:last:pb-0">
+    {/* A line that wraps starts under the name: the row is inset by the mark and its gap (lead + gap-2), and the
         heading is pulled back out by as much. */}
-    <div className="flex min-h-5 flex-wrap items-center gap-x-3 gap-y-0.5 ps-7">
-      <h3 className="m-0 -ms-7 flex flex-none items-center gap-2 text-sm font-semibold">
-        <span className="grid size-5 flex-none place-items-center"><AgentMark name={agent.adapter} kind={agent.adapter} roomy /></span>
+    <div className="flex min-h-5 flex-wrap items-center gap-x-3 gap-y-0.5 ps-6">
+      <h3 className="m-0 -ms-6 flex flex-none items-center gap-2 text-sm font-semibold">
+        <span className="lead"><AgentMark name={agent.adapter} kind={agent.adapter} roomy /></span>
         <span className="cap-box">{name}</span></h3>
       {agent.account && <span data-limit-account className="max-w-full min-w-0 wrap-anywhere text-xs text-muted">{agent.account}</span>}
     </div>
     {note && <p className="m-0 text-xs text-muted">{note}</p>}
     {/* The latest read failed: the windows are the older ones, and say from when. */}
     {agent.failedAt && agent.observedAt && <p data-limit-stale className="m-0 text-xs text-warn">{staleWords(agent.observedAt, now, i18n.language, t)}</p>}
-    {!note && <ul className="m-0 flex list-none flex-col gap-2 p-0 text-sm narrow:gap-2.5">{agent.windows.map((window, at) =>
+    {!note && <ul className="m-0 flex list-none flex-col gap-2 p-0 text-sm">{agent.windows.map((window, at) =>
       <WindowRow key={at} window={window} now={now} scoped={besideModelWindow(window, agent.windows)} shown={window === shown} />)}</ul>}
   </section>;
 }
@@ -174,31 +174,30 @@ export function LimitsMenu({ stoppedForm, maxRings, onPopupHandle }: {
   const read = readWords(limitsReadAt(agents), now, t);
   const status = refreshing ? t("limits.refreshing") : read;
   return <>
-    <Button ref={trigger} variant="ghost" size="bar" data-limits-trigger data-header-action="limits"
-      data-limits-has-stopped={stoppedLabel ? "" : undefined}
+    <Button ref={trigger} variant="quiet" size="icon" data-limits-trigger data-header-action="limits"
       aria-haspopup="dialog" aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen(value => !value)}
-      className={cn("relative w-auto min-w-0 gap-1 px-1 narrow:w-auto narrow:min-w-9", stoppedLabel && "gap-1.5 pr-2.5")}>
+      className={cn(HEADER_CONTROL_H, "w-auto min-w-(--header-limits-min-w) gap-1 px-(--header-limits-pad) text-ink data-touch-press:bg-press data-touch-press:transition-none active:transition-none",
+        stoppedLabel && "gap-(--header-limits-stopped-gap) pe-(--header-limits-stopped-end-pad)")}>
       {/* Words end flush with their box, while a mark or a ring has air inside its own: a button ending in the time keeps
           a wider right edge, so the time does not sit against it. */}
       {visibleBar.map(limit => <BarAgent key={limit.agent.adapter} limit={limit} />)}
       {stoppedLabel && <span data-limits-stopped className="shrink-0 whitespace-nowrap text-sm text-error">{stoppedLabel}</span>}
     </Button>
-    {/* The heading's line is as high as its button, so the box is shorter over it: the title stands as far from the top
-        edge as from the side. The button's box is wider than its mark, so it is pulled out to end the mark where the
-        percents under it end (a phone's sheet closes with × beside it, and keeps it in). */}
-    {open && <Popup open onOpenChange={setOpen} label={t("limits.title")} align="end" className="w-lg p-4 pt-3" anchorRef={trigger} surfaceRef={popupSurfaceRef}
+    {/* The gear's box is wider than its mark, so it is pulled out to end the mark where the percents under it end (a
+        phone's sheet closes with × beside it, and keeps it in). */}
+    {open && <Popup open onOpenChange={setOpen} label={t("limits.title")} align="end" pad="card" className="w-120" anchorRef={trigger} surfaceRef={popupSurfaceRef}
       heading={<span className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 narrow:grid-cols-[minmax(0,1fr)_auto] narrow:gap-y-0.5 narrow:py-1.5">
         <span>{t("limits.title")}</span>
         <span aria-live="polite"
           className="text-right text-xs font-normal text-muted empty:sr-only narrow:col-start-1 narrow:row-start-2 narrow:text-left">{status}</span>
         <span className={cn("col-start-3 row-start-1 flex items-center narrow:col-start-2 narrow:row-span-2", HEAD_MARK_GAP)}>
-          <Button variant="ghost" size="icon" data-limits-refresh aria-label={t("limits.refresh")} title={t("limits.refresh")}
+          <Button variant="quiet" size="icon" data-limits-refresh aria-label={t("limits.refresh")} title={t("limits.refresh")}
             disabled={refreshing} onClick={() => void refresh().catch(error =>
-              notify.failure(error, { about: "limits", text: t("limits.refreshFailed"), from: trigger.current }))} className={cn(HEAD_MARK, "text-muted hover:text-ink")}>
+              notify.failure(error, { about: "limits", text: t("limits.refreshFailed"), from: trigger.current }))} >
             <Icon name="reload" className={cn("size-3.5", refreshing && "animate-spin")} /></Button>
           {/* The order that decides the agent the bar shows is set in the settings: the gear opens them onto it. */}
-          <Button variant="ghost" size="icon" data-limits-settings aria-label={stackLabel} title={stackLabel}
-            onClick={() => { setOpen(false); openSettings("models", "tasksAi"); }} className={cn(HEAD_MARK, "-mr-2 text-muted hover:text-ink narrow:mr-1")}>
+          <Button variant="quiet" size="icon" data-limits-settings aria-label={stackLabel} title={stackLabel}
+            onClick={() => { setOpen(false); openSettings("models", "tasksAi"); }} className="-mr-2 narrow:mr-1">
             <Icon name="settings" className="size-3.5" /></Button>
         </span></span>}>
       <div data-limits-menu lang={i18n.language}>

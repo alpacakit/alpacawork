@@ -11,7 +11,7 @@
   },
   "deliverable": {
     "afterReport": "Added after the report",
-    "beforeTurns": "Deliverables before these turns ({{n}})",
+    "beforeTurns": "Deliverables before these turns",
     "history": "Version history",
     "older": "Show earlier versions",
     "import": "Imported on migration",
@@ -625,10 +625,9 @@
         "checksLabel_other": "{{count}} checks",
         "currentTurn": "In progress",
         "noReport": "No report",
-        "olderTurns": "Earlier turns ({{n}})",
-        "olderTurnsMore": "Earlier turns ({{n}}+)",
+        "olderTurns": "Earlier turns",
         "loadOlder": "Load older turns",
-        "earlier": "Earlier passed items ({{n}})",
+        "earlier": "Earlier passed items",
         "openCheck": "Open details for {{id}}"
       },
       "taskOnly": "Task only",
