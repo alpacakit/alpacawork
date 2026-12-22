@@ -46,18 +46,22 @@ export function SearchResults({ widthTier }: { widthTier: ListWidthTier }) {
     neighbor?.scrollIntoView?.({ block: "nearest" });
     if (currentReader().address) openGathered(next.dataset.result!);
   };
+  // No match is said once, by the empty message below, so the head counts only while searching or when something matched.
+  const counted = error ? null : loading ? t("search.loading") : total > 0 ? t("search.count", { count: total }) : null;
+  const unread = !!tasks?.some((task) => !readIds.has(task.id));
+  const headed = !(error && !tasks) && (counted !== null || !!scope || unread);
   // The count and what acts on the results head them and scroll away with them: only the bar (with the search's own
   // field) stays over the list, so a row reached by the keyboard is brought into view below the bar alone.
   return <div data-result-list>
-    {!(error && !tasks) && <div data-results-head className="flex items-center gap-(--inbox-sp-2)">
+    {headed && <div data-results-head className="flex items-center gap-(--inbox-sp-2)">
       <span className="flex min-w-0 flex-1 items-center gap-(--inbox-sp-2)">
-        <span data-results-count role={error || loading ? "status" : undefined} className="shrink-0 tabular-nums">{error ? null : loading ? t("search.loading") : t("search.count", { count: total })}</span>
+        {counted !== null && <span data-results-count role={loading ? "status" : undefined} className="shrink-0 tabular-nums">{counted}</span>}
         {scope && <span data-search-project className="flex min-w-0 items-center gap-(--inbox-sp-1)" title={scope.title}>
           <ProjectTile name={scope.title} color={scope.color} size={16} />
           <span dir="auto" className="min-w-0 truncate">{scope.alias?.trim() || scope.title}</span>
         </span>}
       </span>
-      {tasks?.some((task) => !readIds.has(task.id)) && <button type="button" data-results-read onClick={() => { countUse('markAllRead'); markShownRead(tasks); }}>{t("gathered.markAllRead")}</button>}
+      {unread && <button type="button" data-results-read onClick={() => { countUse('markAllRead'); markShownRead(tasks!); }}>{t("gathered.markAllRead")}</button>}
     </div>}
     {tasks && <ul data-inbox-rows="search" className="m-0 flex list-none flex-col p-0" onKeyDown={onKeyDown}>
       {tasks.map((task) => {

@@ -589,6 +589,15 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
     text-decoration: underline;
   }
 }
+/* On the phone the press area is a bar high and still ends where it did, above the first row. The head makes the room
+   over its words that the list's own top room (--inbox-sp-2) does not give. */
+[data-inbox="sheet"] [data-results-head] {
+  padding-block-start: calc(var(--inbox-bar-h) - var(--inbox-lh-meta) - var(--inbox-sp-1) - var(--inbox-sp-2));
+}
+[data-inbox="sheet"] [data-results-read]::before {
+  inset-block-start: auto;
+  height: var(--inbox-bar-h);
+}
 
 /* Other mode: single-rail typographic collapsible sections using SectionHead's quiet variant. */
 [data-inbox-other-sections] > [data-inbox-section] + [data-inbox-section] {

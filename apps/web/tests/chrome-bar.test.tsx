@@ -11,7 +11,7 @@ import { useDocumentTitle } from "../src/features/chrome/use-document-title";
 import { useViewStore } from "../src/state/view-store";
 import { useDialogStore } from "../src/state/dialog-store";
 import { useReadStore } from "../src/state/read-store";
-import { TestWorkspace,at,dto,indexOf,logEntry,screenData,seedSearch,taskFixture,tree,userBall } from "./fixtures";
+import { TestWorkspace,at,dto,indexOf,logEntry,screenData,searchAnswer,seedSearch,taskFixture,tree,userBall } from "./fixtures";
 
 beforeAll(() => startI18n());
 beforeEach(() => { localStorage.clear(); history.replaceState(null, "", "/"); useViewStore.setState(useViewStore.getInitialState()); });
@@ -53,6 +53,19 @@ test("a failed search refresh retains its rows and offers a retry", async () => 
   fireEvent.click(screen.getByRole("button", { name: i18n.t("retry") }));
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
   fetcher.mockRestore();
+});
+
+test("no match is said once: the results head is left only for the project the search is narrowed to", () => {
+  const value = tree({ tasks: [dto({ id: "T1" })] });
+  seedSearch(value.root, "x", []);
+  queryClient.setQueryData(resources.taskSearch(value.root, "x", "P100").queryKey, { pages: [searchAnswer()], pageParams: [null] });
+  useViewStore.setState({ query: "x" });
+  render(<TestWorkspace data={screenData(value)}><SearchResults widthTier="wide" /></TestWorkspace>);
+  expect(screen.getByText(i18n.t("chrome:search.empty"))).toBeTruthy();
+  expect(document.querySelector("[data-results-head]")).toBeNull();
+  act(() => useViewStore.setState({ project: "P100" }));
+  expect(document.querySelector("[data-results-head] [data-search-project]")).not.toBeNull();
+  expect(document.querySelector("[data-results-count]")).toBeNull();
 });
 
 test("a result opens its detail while its condition and neighboring rows stay", () => {
