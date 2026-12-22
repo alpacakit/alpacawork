@@ -254,7 +254,7 @@
   --warn: var(--error);
   --party-you: oklch(80% 0.045 255);
   --party-coordinator: oklch(77% 0.05 300);
-  /* About as light as the work's box and told from it by its hue alone: a lighter ground outweighed every record. */
+  /* About as light as the work's box and told from it by its frame: a lighter ground outweighed every record. */
   --you-ground: oklch(25.5% 0.02 255);
   --you-hover: oklch(28% 0.024 255);
   --you-line: oklch(36% 0.026 255);
