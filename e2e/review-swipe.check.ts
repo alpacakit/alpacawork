@@ -109,7 +109,9 @@ test(`right: a review's swipe writes a direct approval, and the card and state c
     await pay(page, 'right');
     await expect.poll(() => sent.length).toBe(1);
     // Letting go does not move it, by a fraction of a pixel either.
-    const tops = await page.evaluate(() => (window as unknown as { stampTops: Record<string, number> }).stampTops);
+    const readTops = () => page.evaluate(() => (window as unknown as { stampTops: Record<string, number> }).stampTops);
+    await expect.poll(async () => (await readTops()).leaving).toBeDefined();
+    const tops = await readTops();
     expect(tops.leaving).toBeCloseTo(tops.finger!, 1);
     expect(sent[0]).toMatchObject({ task: ids[0], decision: 'adopted', ...pressed });
     // Local submission advances while the approval is still in transit.
