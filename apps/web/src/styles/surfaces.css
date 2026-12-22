@@ -26,6 +26,11 @@
   padding: var(--screen-top) var(--screen-right) var(--screen-foot) var(--screen-left);
 }
 
+/* The reply's line height as a length, for the line under a message in its smaller type (STATE_LINE in
+ * delivery-presentation.ts). */
+@property --answer-line { syntax: "<length>"; inherits: true; initial-value: 0px; }
+[data-coordinator-reply] { --answer-line: 1lh; }
+
 /* The coordinator at the screen's foot (CoordinatorCard), as one line or brought up: --coordinator-dock is how
  * much of the screen's foot it stands over, its open conversation included; --coordinator-foot is the part that always
  * stands there, the input and the row over it. The list runs behind it and keeps room inside its end for that part only

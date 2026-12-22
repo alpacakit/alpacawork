@@ -18,6 +18,7 @@ import { MarkdownBody } from '@/features/reader/MarkdownBody';
 import { followTask } from './follow-task';
 import { holdThreadPosition, scrollThreadTo } from './thread-position';
 import { cn } from '@/lib/utils';
+import { STATE_LINE, STATE_ROOM } from './delivery-presentation';
 import { useConnection } from '@/data/connection';
 
 /**
@@ -124,33 +125,24 @@ export function TurnWork({ turn }: { turn: Pick<CoordinatorTurn, 'id' | 'at' | '
   return <div>
     {running && mine?.words && <div data-working-words dir="auto" className="mb-2 [overflow-wrap:anywhere] narrow:mb-type-block"><MarkdownBody text={mine.words} task={null} variant="note" onFollow={followTask} /></div>}
     {/* The work line beside the message, at the size of its other states and the answer's own line. */}
-    <div ref={block} data-answer-steps={running ? undefined : ''} className="scroll-mt-[max(3rem,calc(var(--pane-head,1.25rem)+1rem))] mb-[calc(var(--text-base)/2)] text-xs">
-    {!worked ? <div className={LINE_PLACE}><WorkLine data-ask-thinking step={undefined} idle={t('coordinatorCard.thinking')} end={<WorkSeconds at={turn.at} />} className="min-w-0 flex-1 text-xs" /></div>
-      : <button type="button" data-turn-work-line data-working-steps={running ? '' : undefined} aria-expanded={open} onClick={toggle} className={running ? STEPS_BUTTON : ANSWERED_LINE}>
+    <div ref={block} data-answer-steps={running ? undefined : ''} className={cn("scroll-mt-[max(3rem,calc(var(--pane-head,1.25rem)+1rem))]", STATE_ROOM)}>
+    {!worked ? <WorkLine data-ask-thinking step={undefined} idle={t('coordinatorCard.thinking')} end={<WorkSeconds at={turn.at} />} className={STATE_LINE} />
+      : <button type="button" data-turn-work-line data-working-steps={running ? '' : undefined} aria-expanded={open} onClick={toggle} className={cn(STATE_LINE, running ? STEPS_BUTTON : ANSWERED_LINE)}>
         {running ? <WorkLine data-ask-thinking step={mine?.latestStep ?? undefined} idle={t('coordinatorCard.thinking')} label={count === undefined ? undefined : p('now.step.count', { count })}
-          className="min-w-0 flex-1 text-xs group-hover/steps:text-ink" end={<><WorkSeconds at={turn.at} /><Chevron open={open} /></>} />
-        : <span className="flex min-h-lh min-w-0 items-center gap-1 text-xs"><span className="min-w-0 cap-truncate">{count === undefined ? p('now.step.answered') : p('now.step.answeredCount', { count })}</span>
-          <Icon name="right" className={cn("size-3 flex-none text-muted transition-transform duration-(--motion-base) group-hover/steps:text-ink", open && "rotate-90")} /></span>}</button>}
+          className="min-w-0 flex-1 group-hover/steps:text-ink" end={<><WorkSeconds at={turn.at} /><Chevron open={open} /></>} />
+        : <><span className="min-w-0 cap-truncate">{count === undefined ? p('now.step.answered') : p('now.step.answeredCount', { count })}</span>
+          <Icon name="right" className={cn("size-3 flex-none text-muted transition-transform duration-(--motion-base) group-hover/steps:text-ink", open && "rotate-90")} /></>}</button>}
     {worked && <StepList steps={steps} open={open} className={CHAT_LOG} />}
   </div></div>;
 }
-/**
- * Where the work line stands in every state of it: sized as the answer is (text-base, whose line height may be a ratio
- * or a length), its words at text-xs. Over it is the conversation's room between blocks and under it half the answer's
- * size, so its letters stand as far from the message as from the answer's letters. On a phone the line's box is a
- * finger's height and takes no more room for it: it reaches over both of those rooms (so whatever stands over it keeps
- * type-block under itself), and the answer's half-leading over its words keeps them equally far from the two.
- */
-const LINE_PLACE = "flex items-center text-base narrow:min-h-11 narrow:-mt-type-block narrow:-mb-[calc(var(--text-base)/2)] narrow:pt-[calc((1lh-1em)/2)] narrow:pb-0";
-/** A line that opens a Run's steps under it. Focused, its ring is drawn over the list beside it. */
-const LINE_PRESS = cn(LINE_PLACE, "group/steps relative -my-1 min-w-0 cursor-pointer rounded-sm py-1 text-left focus-visible:z-2");
-/** At work: the line's whole width is the press. */
-const STEPS_BUTTON = cn(LINE_PRESS, "w-full gap-1.5 outline-none focus-visible:outline-2 focus-visible:outline-ring");
+/** A line that opens a Run's steps under it, at work: the line's whole width is the press. Focused, its ring is drawn over
+ * the list beside it. */
+const STEPS_BUTTON = "group/steps relative -my-1 flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-sm py-1 text-left outline-none focus-visible:z-2 focus-visible:outline-2 focus-visible:outline-ring";
 /**
  * Answered: one quiet line, its words at the answer's left edge and › after them. Its focus ring is the app's own
  * (base.css: shown while the keyboard is in use), so nothing here turns the outline off.
  */
-const ANSWERED_LINE = cn(LINE_PRESS, "w-fit max-w-full text-muted hover:text-ink aria-expanded:text-ink");
+const ANSWERED_LINE = "group/steps relative -my-1 flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-sm py-1 text-left text-muted hover:text-ink aria-expanded:text-ink focus-visible:z-2";
 /**
  * The conversation is short: its steps' box keeps the answer under it in sight, a step opened in it too. It starts
  * below the line's press, which reaches half the answer's size under the line on a phone.
