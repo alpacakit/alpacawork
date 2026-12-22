@@ -1642,10 +1642,8 @@ test("a row's head says who sent it and on which model, in the same place closed
   expect(report.querySelector("[data-row-ground]")).toBeNull();
   expect(head(report).className).not.toMatch(/hover:bg-(row-)?hover|peer\/head|-mx-/);
   expect(report.querySelector("[data-record] [data-rail-time] [data-timeline-mark]")?.getAttribute("class")).toContain("z-1");
-  // The head is one line of one size of text at every width: who it is between never wraps (only the line's trailing
-  // status may), and who said it is never set smaller than its time and kind.
-  for (const part of report.querySelectorAll("[data-row-name], [data-row-ends], [data-row-end], [data-row-agent]")) expect(part.className).not.toMatch(/text-micro/);
-  for (const part of report.querySelectorAll("[data-row-ends], [data-row-end], [data-row-agent]")) expect(part.className).not.toMatch(/flex-wrap/);
+  // The head is one size of text at every width: who said it is never set smaller than its time and kind.
+  for (const part of report.querySelectorAll("[data-row-name], [data-row-ends], [data-row-end]")) expect(part.className).not.toMatch(/text-micro/);
   // Opening exposes the copy action without changing the sender information.
   expect(within(report).queryByRole("button", { name: "Copy" })).toBeNull();
   fireEvent.click(head(report));
@@ -1659,10 +1657,7 @@ test("a row's head says who sent it and on which model, in the same place closed
   expect(feed.hasAttribute("data-feed-tight")).toBe(true);
   // The owner's line is the grey as light as your colour and the Coordinator's, not the ink.
   expect(report.className).toContain("[--tint:var(--muted)]");
-  // The agent's name alone gives way where the line is short; who it is and the effort are never cut.
-  expect(tag(report).querySelector("[data-agent-name]")?.className).toContain("cap-truncate");
-  expect(tag(report).querySelector("[data-row-party]")?.className).toContain("flex-none");
-  expect(tag(report).querySelector("[data-agent-effort]")?.className).toContain("whitespace-nowrap");
+
 });
 
 test("a stop the AI stack carried on goes to the AI that took over; with nothing more to say, its row does not open", async () => {

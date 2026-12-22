@@ -312,8 +312,8 @@ test("a report nobody's row took up says who it went to after who said it, quiet
   expect(toward.getAttribute("data-row-toward")).toBe("you");
   expect(toward.textContent).toBe("You");
   expect(toward.querySelector(".party-mark")).not.toBeNull();
-  // A tight feed leaves the whole tag out.
-  expect(toward.className).toContain("group-data-feed-tight/feed:hidden");
+  // The word gives way in a tight feed; the mark stays.
+  expect(toward.querySelector("span.group-data-feed-tight\\/feed\\:hidden")?.textContent).toBe("You");
   // The sender's agent stays before it, and a screen reader hears both ends as before.
   expect(row("E0").querySelector("[data-row-said]")?.textContent).toContain("You");
   // The reply whose request the work took up, and your words the Coordinator took up, name nobody.

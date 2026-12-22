@@ -1796,17 +1796,17 @@ function PartyTag({ end, pair }: { end: NameEnd; /** It is one of the two ends a
 }
 
 /**
- * Who a row went to, where its line leads to no row: an arrow, that party's mark in its colour, and its word. It is
- * lighter than a tag (no weight, no agent) and never narrows: the sender's agent before it is cut first. A tight feed
- * leaves it out, as it does the agents of a row naming two ends; the row's words for a screen reader still name it.
+ * Who a row went to, where its line leads to no row: an arrow and that party's mark, in its colour, and its word where
+ * the feed is not tight. It is lighter than a tag (no weight, no agent) and never narrows: the sender's agent before it
+ * is cut first. A phone leaves it out altogether; the row's words for a screen reader still name it.
  */
 function TowardTag({ end }: { end: NameEnd }) {
   const { reader: t } = useFeedWords();
   const word = t(`reportFeed.row.tag.${end.party}`);
-  return <span aria-hidden data-row-toward={end.party} title={word} className="party-tag inline-flex flex-none items-baseline gap-1 whitespace-nowrap text-muted narrow:gap-0.5 group-data-feed-tight/feed:hidden">
-    <TextMark><Icon name="arrowRight" className="size-3.5 narrow:size-3" /></TextMark>
+  return <span aria-hidden data-row-toward={end.party} title={word} className="party-tag inline-flex flex-none items-baseline gap-1 whitespace-nowrap text-muted narrow:hidden">
+    <TextMark><Icon name="arrowRight" className="size-3.5" /></TextMark>
     <PartyMark party={end.party} />
-    <span>{word}</span>
+    <span className="group-data-feed-tight/feed:hidden">{word}</span>
   </span>;
 }
 
