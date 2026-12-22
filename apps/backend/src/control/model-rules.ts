@@ -4,7 +4,7 @@ import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import {
   AgentUnavailable, InvalidAgentSelection, SelectionRequired, aiStackPrefixSchema, checklistNumber,
-  modelWorkOrderStages, modelRowRestoration, modelOrderKey, modelRowNameSchema, modelEffortLevels, restoredModelContent, modelRulesResultSchema, offeredChoices, selectionOffer, recommendedModelEdits,
+  modelWorkOrderStages, modelRowRestoration, modelOrderKey, modelRowNameSchema, modelExclusionMatches, restoredModelContent, modelRulesResultSchema, offeredChoices, selectionOffer, recommendedModelEdits,
   modelRuleKeySchema, modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema, placementModelPickSchema,
   type AiRow, type AiStackPrefix, type ModelExclusion, type ModelPickInputs, type ModelRuleEdit, type ModelRuleKey,
   type ModelAvailability, type ModelRuleListInput, type ModelRuleSelector, type ModelRuleSetInput,
@@ -77,15 +77,6 @@ function expectedSelectionError(error: unknown): error is Error {
     error instanceof InvalidAgentSelection || error instanceof SelectionRequired;
 }
 
-const excludes = (rule: ModelExclusion, { agent, effective }: ReturnType<typeof aiLaunchIdentity>) => {
-  const effort = modelEffortLevels.findIndex(level => effective.effort === level);
-  return (rule.agent === undefined || rule.agent === agent) &&
-    (rule.model === undefined || rule.model === effective.model) &&
-    (rule.modelNot === undefined || effective.model !== null && effective.model !== undefined && !rule.modelNot.includes(effective.model)) &&
-    (rule.effortBelow === undefined || effort !== -1 && effort < modelEffortLevels.indexOf(rule.effortBelow)) &&
-    Object.entries(rule.values ?? {}).every(([key, value]) => effective[key] === value);
-};
-
 function candidateSource(source: Source['source'], version?: ModelRuleVersion | null, named = false, project?: string): Source {
   return { source, version: version?.id ?? null, project: project ?? version?.key.project ?? null, named };
 }
@@ -105,7 +96,7 @@ function rejection(config: AgentsSettings, candidate: Candidate, filters: readon
   for (const filter of filters) {
     if (filter.scope !== 'request' && filter.scope !== 'placement' && source.named) continue;
     if (filter.scope === 'root' && source.version !== filter.version) continue;
-    const index = filter.rules.findIndex(rule => excludes(rule, effective));
+    const index = filter.rules.findIndex(rule => modelExclusionMatches(rule, effective.agent, effective.effective));
     if (index >= 0) return rejectCandidate(candidate, row.agent, `Excluded by ${filter.scope} rule ${index + 1}`,
       { source: filter.scope, index, version: filter.version });
   }

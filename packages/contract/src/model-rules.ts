@@ -38,6 +38,16 @@ export const modelExclusionSchema = z.strictObject({
   agent: aiRowSchema.shape.agent.optional(), model: title.optional(), modelNot: z.array(title).min(1).optional(),
   effortBelow: modelEffort.optional(), values: selectionSchema.optional(),
 }).refine(rule => Object.values(rule).some(value => value !== undefined), 'An exclusion needs a condition');
+export type ModelExclusion = z.infer<typeof modelExclusionSchema>;
+/** Whether an exclusion rules out a launch, given the values it would run with. */
+export function modelExclusionMatches(rule: ModelExclusion, agent: string, effective: Readonly<Record<string, string | null | undefined>>): boolean {
+  const effort = modelEffortLevels.findIndex(level => effective.effort === level);
+  return (rule.agent === undefined || rule.agent === agent) &&
+    (rule.model === undefined || rule.model === effective.model) &&
+    (rule.modelNot === undefined || effective.model !== null && effective.model !== undefined && !rule.modelNot.includes(effective.model)) &&
+    (rule.effortBelow === undefined || effort !== -1 && effort < modelEffortLevels.indexOf(rule.effortBelow)) &&
+    Object.entries(rule.values ?? {}).every(([key, value]) => effective[key] === value);
+}
 export const modelRuleOrderSchema = z.strictObject({
   cleared: z.literal(true).optional(), prefix: modelOrderPrefixSchema,
   preferTo: z.array(projectIdSchema).default([]), exclude: z.array(modelExclusionSchema).default([]),
@@ -196,7 +206,6 @@ export function restoredModelContent({ state, content }: ModelRuleVersion) {
   return state !== 'normal' && 'prefix' in content ? { ...content, preferTo: [] } : content;
 }
 export type ModelRuleView = z.infer<typeof modelRuleViewSchema>;
-export type ModelExclusion = z.infer<typeof modelExclusionSchema>;
 export type ModelPickInputs = z.infer<typeof modelPickInputSchema>;
 export type ModelRuleEdit = z.infer<typeof modelRuleEditSchema>;
 export type RequestModelPick = z.infer<typeof requestModelPickSchema>;

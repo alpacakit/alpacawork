@@ -171,11 +171,11 @@ export function repeatedRow(rows: readonly StackRowDraft[], index: number, agent
   const found = rows.slice(0, index).findIndex(earlier => earlier.agent === row.agent && sameValues(launched(agents, earlier), launch));
   return found === -1 ? null : found;
 }
-export function moveRow(rows: readonly StackRowDraft[], index: number, by: -1 | 1): StackRowDraft[] {
-  const to = index + by;
-  if (to < 0 || to >= rows.length) return [...rows];
+/** The rows with the one at `from` standing at `to`. A place outside the list changes nothing. */
+export function moveRow(rows: readonly StackRowDraft[], from: number, to: number): StackRowDraft[] {
   const next = [...rows];
-  [next[index], next[to]] = [next[to]!, next[index]!];
+  if (to < 0 || to >= rows.length) return next;
+  next.splice(to, 0, ...next.splice(from, 1));
   return next;
 }
 /** Keep saved rows with their agent card when renamed, and drop them if the card is removed. */
