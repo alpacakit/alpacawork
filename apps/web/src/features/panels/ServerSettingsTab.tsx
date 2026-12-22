@@ -365,7 +365,7 @@ export function AdvancedServerOptions() {
     <SettingList className="ms-6 pb-2">
       <FieldHint className="row-inset my-0 py-2">{t("settings.server.advancedNote")}</FieldHint>
       {readFailure && <div className="row-inset py-2">{readFailure}</div>}
-      {ready ? <LimitFields /> : <div className="row-inset overflow-hidden empty:hidden"><PendingRegion pending={!readFailure} shape="settingRows" /></div>}
+      {ready ? <LimitFields /> : <SettingPlaceholder><PendingRegion pending={!readFailure} shape="settingRows" /></SettingPlaceholder>}
     </SettingList>
   </details>;
 }

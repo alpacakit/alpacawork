@@ -4,6 +4,7 @@ import { modelRuleId, modelRuleRowSchema, type ModelRuleView, type modelRulesRea
 import { Button, HEAD_MARK } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { RegionSkeleton } from '@/components/ui/skeleton';
+import { SettingPlaceholder } from '@/components/settings/SettingPlaceholder';
 import { SettingList } from '@/components/settings/SettingList';
 import { Message } from '@/components/ui/message';
 import type { Scope } from './model-draft';
@@ -34,7 +35,7 @@ export function DeletedModelRows({ heading, scope, query, live, close, restore, 
       </div>
       {query.isError ? <div className="row-inset py-3"><Message size="line" tone="error" title={t('models.deletedLoadError')}
         action={{ label: t('models.retry'), run: () => query.refetch() }} /></div> :
-        query.isPending ? <div className="row-inset overflow-hidden"><RegionSkeleton shape="settingRows" rows={1} /></div> :
+        query.isPending ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={1} /></SettingPlaceholder> :
         !rows.length ? <div className="row-inset py-3"><Message size="line" tone="empty" title={t('models.noDeleted')} /></div> :
         <>
           {error && <div className="row-inset py-3"><Message size="line" tone="error" title={t('models.restoreError')} /></div>}

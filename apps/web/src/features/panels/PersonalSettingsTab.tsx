@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { personalSettings, quietTimes, type SettingDefinition, type SettingValues } from '@alpacawork/contract';
 import { Button } from '@/components/ui/button';
 import { FieldHint } from '@/components/ui/field';
+import { SettingPlaceholder } from '@/components/settings/SettingPlaceholder';
 import { SettingSection } from '@/components/settings/SettingSection';
 import { SettingRow } from '@/components/settings/SettingRow';
 import { SettingReadFailure } from '@/components/settings/SettingReadFailure';
@@ -169,7 +170,7 @@ function AutomationEditApprovalRow() {
     </div>;
   }
   if (approval.isPending) {
-    return <div className="row-inset"><RegionSkeleton shape="settingRows" rows={1} /></div>;
+    return <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={1} /></SettingPlaceholder>;
   }
   const current = approval.data?.editApproval.effective ?? 'manual';
   const locked = writeDisabled || save.isPending;
@@ -258,7 +259,7 @@ export function GeneralSettingsTab({ definitions = personalSettings, children }:
   return <>
     <PersonalReadState />
     <SettingSection id="settings-general-display" title={t('settings.general.display')}>
-      {loading ? <div className="row-inset"><RegionSkeleton shape="settingRows" rows={2} /></div>
+      {loading ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={2} /></SettingPlaceholder>
         : shown(definitions).filter(item => item.group === 'display').map(item => <PersonalSettingRow key={item.key} definition={item} />)}
     </SettingSection>
     <SettingSection id="settings-general-guide" title={t('settings.general.guide')}>
@@ -294,7 +295,7 @@ export function NotificationSettingsTab({ definitions = personalSettings }: {
       <PushSection />
     </SettingSection>
     <SettingSection id="settings-notification-events" title={t('settings.personal.pushEvents')}>
-      {loading ? <div className="row-inset"><RegionSkeleton shape="settingRows" rows={3} /></div>
+      {loading ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>
         : notifications.filter(item => !TIMING_KEYS.includes(item.key)).map(item => <PersonalSettingRow key={item.key} definition={item} />)}
     </SettingSection>
     <SettingSection id="settings-notification-timing" title={t('settings.personal.pushTiming')}>

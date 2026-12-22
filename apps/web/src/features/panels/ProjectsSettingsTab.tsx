@@ -6,6 +6,7 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { ProjectTile } from "@/components/ui/project-tile";
 import { SettingLinkRow } from "@/components/settings/SettingLinkRow";
 import { SettingList } from "@/components/settings/SettingList";
+import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { SettingReadFailure } from "@/components/settings/SettingReadFailure";
 import { useProjects } from "@/data/queries";
 import { ShelfMark } from "@/features/archive/ArchivedNotice";
@@ -36,7 +37,7 @@ export function ProjectsSettingsTab() {
           place meanwhile: a placeholder there would most often only go away again. */}
       {shelf.data === undefined && shelfFailure.failed
         ? <SettingReadFailure what={t("archive.list.loadError")} error={shelfFailure.error} retry={shelfFailure.retry} />
-        : <Loadable query={shelf} skeleton={projects.length ? null : <RegionSkeleton shape="settingRows" rows={2} />} unwrapped
+        : <Loadable query={shelf} skeleton={projects.length ? null : <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={2} /></SettingPlaceholder>} unwrapped
         empty={projects.length ? null : <div data-projects-empty className="row-inset py-3"><Message tone="empty" title={t("archive.list.empty")} /></div>}>
         {(data) => {
           const rows = archivedRows(data.projects);

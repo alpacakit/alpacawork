@@ -8,7 +8,8 @@ import { formatAutomationRunTitle, isAutomationRun, isCoordinatorRun, type RunRo
 import { Icon } from "@/components/ui/icon";
 import { DisclosureChevron } from "@/components/ui/disclosure";
 import { SettingList } from "@/components/settings/SettingList";
-import { SettingSection } from "@/components/settings/SettingSection";
+import { SETTING_HEADING, SettingSection } from "@/components/settings/SettingSection";
+import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { SETTING_ROW_SIZE } from "@/components/settings/SettingRow";
 import { useWorkspaceInfo } from "@/data/queries";
 import { resources } from "@/data/resources";
@@ -27,8 +28,8 @@ const HOUR = 3_600_000;
 const SAMPLE = 10_000;
 const iso = (at: number) => new Date(at).toISOString();
 
-/** The shared placeholder's rows of this tab, framed as the lists they stand for, so their words do not move when read. */
-const HOST_ROWS = "[&_.h-13]:border-x [&_.h-13]:px-3 [&_.h-13:not(:has(+.h-13))]:rounded-b-lg [&_.h-13:not(:has(+.h-13))]:border-b [&_:not(.h-13)+.h-13]:rounded-t-lg";
+/** Three tiles to a line where the page has room for a value and its whole beside it, else two. */
+const TILES = "grid grid-cols-3 gap-2 @max-[36rem]/host-tiles:grid-cols-2";
 
 /**
  * Settings > Resources: is this machine keeping up, what is heavy now, and when was it tight before.
@@ -39,9 +40,25 @@ export function HostTab() {
   const root = useWorkspaceInfo((info) => info.root);
   const status = useQuery({ ...resources.hostStatus(root), enabled: !!root });
   if (status.isError && !status.data) return <ReadFailure what={t("host.loadError")} error={status.error} retry={() => void status.refetch()} />;
-  if (!status.data) return <RegionSkeleton shape="host" className={HOST_ROWS} />;
+  if (!status.data) return <HostPlaceholder />;
   if (!status.data.supported) return <Message tone="info" title={t("host.unsupported", { platform: status.data.platform })} description={t("host.unsupportedHint")} />;
   return <Measured status={status.data} />;
+}
+
+/** The tab still being read: its frames and headings as the read ones stand, its rows drawn as other settings lists' are. */
+function HostPlaceholder() {
+  const { t } = useTranslation("panels");
+  return <div>
+    {/* The room of how the PC stands and what it is. */}
+    <div className="h-14" />
+    <div className="@container/host-tiles"><div className={TILES}>
+      {[0, 1, 2, 3].map(tile => <div key={tile} className={cn("h-32 rounded-lg border border-line", tile === 3 && lastSpan(4))} />)}
+    </div></div>
+    {[{ title: t("host.heavy"), rows: 2 }, { title: t("host.episodes"), rows: 1 }].map(({ title, rows }) => <div key={title} className="mt-8">
+      <h2 className={cn("m-0", SETTING_HEADING)}>{title}</h2>
+      <SettingPlaceholder className="mt-2"><RegionSkeleton shape="settingRows" rows={rows} /></SettingPlaceholder>
+    </div>)}
+  </div>;
 }
 
 type Sample = NonNullable<Measured["sample"]>;
@@ -120,7 +137,7 @@ function Tiles({ status, sample, now }: { status: Measured; sample: Sample; now:
     // Three to a line where the page has room for a value and its whole beside it ("178 GB / 915 GB"), else two: asked of
     // the page's width, which Settings' side list narrows on a computer as a phone's screen does.
     <div className="@container/host-tiles">
-      <div className="grid grid-cols-3 gap-2 @max-[36rem]/host-tiles:grid-cols-2">
+      <div className={TILES}>
         {tiles}
       </div>
     </div>
@@ -241,7 +258,7 @@ function RunRow({ run, cpu, memory, detail, mark }: { run: { taskId: string | nu
         className={cn(SETTING_ROW_SIZE, PRESSED, "grid grid-cols-[minmax(0,1fr)_auto] content-center items-baseline gap-x-2.5")}>
         <span className="truncate">{run.taskId !== null && <span className="mr-1.5 text-muted tabular-nums">{run.taskId}</span>}{runName(run, t)}</span>
         <span className="text-right tabular-nums">{formatPercent(cpu, i18n.language)} · {formatGigabytes(memory, i18n.language)}</span>
-        <span title={detail.full} aria-label={detail.full} className="col-span-2 truncate text-xs text-muted">{detail.model && <InlineAgentMark model={detail.model} />}{detail.short}</span>
+        <span title={detail.full} aria-label={detail.full} className="mt-type-close col-span-2 truncate text-sm text-muted">{detail.model && <InlineAgentMark model={detail.model} />}{detail.short}</span>
       </button>
     </div>
   );
@@ -275,7 +292,7 @@ function Heavy({ sample, models }: { sample: Sample; models: readonly string[] }
             <span>{t("host.outside")}</span>
             {numbers(sample.outside.cpu, sample.outside.memoryBytes)}
             {sample.outside.names.length > 0 &&
-              <span className="col-span-3 truncate text-xs text-muted">{t("host.outsideNames", { names: sample.outside.names.join(" · ") })}</span>}
+              <span className="mt-type-close col-span-3 truncate text-sm text-muted">{t("host.outsideNames", { names: sample.outside.names.join(" · ") })}</span>}
           </div>;
           const detail = runDetail(run, heaviestText(run.heaviest), t("host.worker"), models);
           return <div key={run.runId}>
@@ -283,7 +300,7 @@ function Heavy({ sample, models }: { sample: Sample; models: readonly string[] }
               className={cn(row, PRESSED)}>
               <span className="truncate">{run.taskId !== null && <span className="mr-1.5 text-muted tabular-nums">{run.taskId}</span>}{runName(run, t)}</span>
               {numbers(run.cpu, run.memoryBytes)}
-              <span title={detail.full} aria-label={detail.full} className="col-span-3 truncate text-xs text-muted">{detail.short}</span>
+              <span title={detail.full} aria-label={detail.full} className="mt-type-close col-span-3 truncate text-sm text-muted">{detail.short}</span>
             </button>
           </div>;
         })}
@@ -334,7 +351,7 @@ function Episode({ episode, now, limits, models, open, onToggle }: { episode: Ho
         className={cn(SETTING_ROW_SIZE, PRESSED, "grid grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-2.5")}>
         <span className="truncate whitespace-nowrap tabular-nums">{span}</span>
         <span className="row-span-2 flex"><DisclosureChevron open={open} /></span>
-        <span className="truncate text-sm text-muted">
+        <span className="mt-type-close truncate text-sm text-muted">
           <span className={episode.end === null ? "text-warn" : "text-ink"}>{reasons}</span> · {who}</span>
       </button>
       {open && <EpisodeDetail episode={episode} now={now} limits={limits} models={models} />}
@@ -353,7 +370,7 @@ function EpisodeDetail({ episode, now, limits, models }: { episode: HostEpisode;
     value: kind === "cpu" ? row.cpuMax : row.memoryFreeMin }));
   const end = episode.end ?? now;
   return (
-    <div className="mt-1">
+    <div className="ms-6 mt-1">
       <div className="row-inset">
       {kind !== "disk" && minutes.data && <>
         <Spark points={points} window={{ from: minutes.data.from, to: minutes.data.to }} line={kind === "cpu" ? limits.cpu : limits.memoryFreePercent}
@@ -363,7 +380,7 @@ function EpisodeDetail({ episode, now, limits, models }: { episode: HostEpisode;
         </div>
       </>}
       <h3 id={`host-episode-${episode.id}`} className="mt-4 mb-1 text-sm font-normal">
-        {t("host.episodeRuns")}<span className="block text-xs font-normal text-muted">{t("host.episodeRunsNote")}</span></h3>
+        {t("host.episodeRuns")}<span className="mt-type-close block text-sm font-normal text-muted">{t("host.episodeRunsNote")}</span></h3>
       {!episode.runs.length && <Message tone="empty" size="line" icon="runningRuns" className="py-2" title={t("host.noRuns")} />}
       </div>
       <SettingList>{episode.runs.map((run) => {
