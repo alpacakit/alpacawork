@@ -117,8 +117,9 @@
     "passingOn": {
       "andMore_one": "{{task}} y {{count}} más",
       "andMore_other": "{{task}} y {{count}} más",
-      "answer": "Enviando la respuesta a {{tasks}}",
-      "message": "Enviando el mensaje sobre {{tasks}}"
+      "answer": "Enviando respuesta a {{tasks}}",
+      "answerHere": "Enviando respuesta",
+      "message": "Procesando lo de {{tasks}}"
     },
     "popOut": "Abrir en una ventana aparte",
     "popOutFailed": "No se pudo abrir una ventana aparte",

@@ -12,9 +12,14 @@ test("a message reaches the tasks it answers, presses, labels or writes of, and 
   expect(reachedTasks([answer, press], tasks).map(reach => [reach.message, reach.task, reach.made])).toEqual([
     ["m1", "T1", false], ["m2", "T1", false], ["m2", "T2", false], ["m1", "T3", false], ["m2", "T6", true],
   ]);
-  expect(passedOn({ at: sent, ask: "T1（One） 1-A and T3", answers: [{ task: "T1" }] }, new Map())).toEqual({ kind: "answer", tasks: ["T1"] });
-  expect(passedOn({ at: sent, ask: "Go on with T3 in P1（Project）" }, new Map())).toEqual({ kind: "message", tasks: ["T3"] });
-  expect(passedOn({ at: sent, ask: "Make a task" }, new Map())).toBeNull();
+  expect(passedOn({ at: sent, ask: "T1（One） 1-A and T3", answers: [{ task: "T1" }] }, new Map(), null)).toEqual({ kind: "answer", tasks: ["T1"] });
+  expect(passedOn({ at: sent, ask: "Go on with T3 in P1（Project）" }, new Map(), null)).toEqual({ kind: "message", tasks: ["T3"] });
+  expect(passedOn({ at: sent, ask: "Make a task" }, new Map(), null)).toBeNull();
+  // The task open needs no number when it is the only one.
+  expect(passedOn({ at: sent, ask: "1-A", answers: [{ task: "T1" }] }, new Map(), "T1")).toEqual({ kind: "answer", tasks: [] });
+  expect(passedOn({ at: sent, ask: "Go on with T3" }, new Map(), "T3")).toBeNull();
+  expect(passedOn({ at: sent, ask: "Go on with T3" }, new Map(), "T1")).toEqual({ kind: "message", tasks: ["T3"] });
+  expect(passedOn({ at: sent, ask: "1-A 2-B", answers: [{ task: "T1" }, { task: "T2" }] }, new Map(), "T1")).toEqual({ kind: "answer", tasks: ["T1", "T2"] });
 });
 
 test("a message is passed on until each task it is for has moved, or had a question answered, since it was sent", () => {
@@ -22,8 +27,8 @@ test("a message is passed on until each task it is for has moved, or had a quest
   const task = (id: string, ...stateLog: object[]) => [id, { id, state: "doing", stateLog }] as [string, Task];
   const began = { kind: "reported", toState: "doing", at: before };
   const tasks = new Map([task("T1", began), task("T2", { ...began, at: after }), task("T3", began, { kind: "answered", toState: null, at: after })]);
-  expect(passedOn({ at: sent, ask: "How are T1, T2 and T3?" }, tasks)).toEqual({ kind: "message", tasks: ["T1"] });
-  expect(passedOn({ at: sent, ask: "1-A", answers: [{ task: "T3" }] }, tasks)).toBeNull();
+  expect(passedOn({ at: sent, ask: "How are T1, T2 and T3?" }, tasks, null)).toEqual({ kind: "message", tasks: ["T1"] });
+  expect(passedOn({ at: sent, ask: "1-A", answers: [{ task: "T3" }] }, tasks, null)).toBeNull();
 });
 
 beforeEach(() => {

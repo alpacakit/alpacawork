@@ -1210,7 +1210,9 @@ export function carry(from: HTMLElement | null, mark: Element | null) {
   if (reducedMotion()) { mark.animate([{ opacity: 0 }, { opacity: 1 }], { duration: duration("fast"), easing: easing("out") }); return; }
   const start = from.getBoundingClientRect(), end = mark.getBoundingClientRect();
   if (!start.width || !end.width) return;
-  const { copy, place, remove } = lift(from, start);
+  const { copy, place, remove } = stillCopy(from);
+  Object.assign(copy.style, { position: "fixed", left: `${start.left}px`, top: `${start.top}px`, width: `${start.width}px`, height: `${start.height}px`,
+    margin: "0", zIndex: "var(--layer-popover)", boxShadow: "var(--shadow-float)", willChange: "transform, opacity" });
   place();
   // It lands a little larger than the mark, so it is still a picture when it gets there.
   const scale = Math.max(end.width, CARRIED_PX) / start.width;
@@ -1223,14 +1225,6 @@ export function carry(from: HTMLElement | null, mark: Element | null) {
 }
 /** The width a carried picture lands at, when the mark it lands on is smaller. */
 const CARRIED_PX = 28;
-
-/** A still copy of `from` that stands over the page where `from` stands once placed, ready to travel. */
-function lift(from: HTMLElement, at: DOMRect) {
-  const { copy, place, remove } = stillCopy(from);
-  Object.assign(copy.style, { position: "fixed", left: `${at.left}px`, top: `${at.top}px`, width: `${at.width}px`, height: `${at.height}px`,
-    margin: "0", zIndex: "var(--layer-popover)", boxShadow: "var(--shadow-float)", willChange: "transform, opacity" });
-  return { copy, place, remove };
-}
 
 /**
  * A still copy of `element` as it is drawn now, scrolled where it is, for what is gone from the page as it moves: a
@@ -1720,7 +1714,8 @@ const move = (moves: Moves, item: HTMLElement, { by: from, on }: Start, timing: 
  * turning to another task, a sheet rising) is waited for (`wait`), so the one is seen after the other and never both at
  * once. A flow glide starting with the change to carry the list (a section above unfolding as a row leaves the list for
  * it) is the other half of that change, so the list goes with it (`carried`), on its clock and curve: what the two move
- * against each other stands still.
+ * against each other stands still. Such a glide is found only if it is already made: a section above the list starts its
+ * fold in a layout effect that runs before the list's.
  */
 const surroundingMotion = (root: HTMLElement) => {
   let wait = 0;

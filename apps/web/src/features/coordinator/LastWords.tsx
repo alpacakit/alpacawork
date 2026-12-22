@@ -11,6 +11,7 @@ import { useChatArrival } from "@/state/chat-arrival";
 import { passedOn } from "@/domain/handed-over";
 import { taskIndex, useTask } from "@/data/queries";
 import { useWorkspaceSelector } from "@/data/workspace-store";
+import { useCurrentReader } from "@/state/view-store";
 import { sameValue } from "@/domain/history-rows";
 import { useDraftStore } from '@/features/forms/draft-store';
 import { useShallow } from 'zustand/react/shallow';
@@ -89,12 +90,14 @@ function useLastWords(): LastWords {
   const live = useOutbox(state => state.live);
   const now = speaking(shown, { root, conversationId, entries, live, shown });
   const working = useWorkingWords(now?.line.kind === 'working' ? now.turn : undefined);
-  const passed = useWorkspaceSelector(data => now ? passedOn(now.turn, taskIndex(data.tasks).byId) : null, sameValue);
+  const open = useCurrentReader(reader => reader.task);
+  const passed = useWorkspaceSelector(data => now ? passedOn(now.turn, taskIndex(data.tasks).byId, open) : null, sameValue);
   const read = useConversation(state => state.read);
   return lastWords(shown, now, passed, read, working, t);
 }
 /**
- * What is being passed on, to which tasks, and at work the seconds since it was sent (`at`).
+ * What is being passed on, to which tasks (none for an answer to the task open), and at work the seconds since it was
+ * sent (`at`).
  * Short of room, the words around give way; the task numbers and the seconds stay whole.
  */
 function PassingOn({ kind, tasks, at }: NonNullable<Passed> & { at: string | undefined }) {
@@ -102,7 +105,7 @@ function PassingOn({ kind, tasks, at }: NonNullable<Passed> & { at: string | und
   const named = tasks.length > 2 ? t("coordinatorCard.passingOn.andMore", { task: tasks[0], count: tasks.length - 1 })
     : new Intl.ListFormat(i18n.resolvedLanguage).format(tasks);
   const slot = "\uFFFC";
-  const [before, after] = t(`coordinatorCard.passingOn.${kind}`, { tasks: slot }).split(slot);
+  const [before, after] = t(`coordinatorCard.passingOn.${tasks.length ? kind : "answerHere"}`, { tasks: slot }).split(slot);
   const [, seconds] = useWorkingFor(at, slot).split(slot);
   return <span className="flex min-w-0 items-baseline">
     <span className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{before}</span>

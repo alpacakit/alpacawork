@@ -32,14 +32,21 @@ export type OpenMessage = { id: string; at: string } & MessageTasks;
 const takenSince = (at: string, task: Task) => Date.parse(stateSince(task) ?? "") > Date.parse(at)
   || task.stateLog.some(entry => entry.kind === "answered" && Date.parse(entry.at) > Date.parse(at));
 
-/** What a message on its way says it passes on, and to which tasks yet to take it; nothing when there are none. */
-export function passedOn(message: Words & { at: string }, tasks: ReadonlyMap<string, Task>): { kind: "answer" | "message"; tasks: readonly string[] } | null {
+/**
+ * What a message on its way says it passes on, and to which tasks yet to take it; nothing when there are none. The task
+ * open on screen (`open`) needs no number when it is the only one: an answer to it names no task, and another message to
+ * it passes on nothing worth saying beside the work itself.
+ */
+export function passedOn(message: Words & { at: string }, tasks: ReadonlyMap<string, Task>, open: string | null): { kind: "answer" | "message"; tasks: readonly string[] } | null {
   const { answered, names } = messageTasks(message);
   const pending = (answered.length ? answered : names).filter(id => {
     const task = tasks.get(id);
     return parseTaskId(id)?.kind === "task" && !(task && takenSince(message.at, task));
   });
-  return pending.length ? { kind: answered.length ? "answer" : "message", tasks: pending } : null;
+  if (!pending.length) return null;
+  const here = pending.length === 1 && pending[0] === open;
+  if (answered.length) return { kind: "answer", tasks: here ? [] : pending };
+  return here ? null : { kind: "message", tasks: pending };
 }
 
 /** Whether the conversation made the task after the message came. */
@@ -91,6 +98,8 @@ export function isHandedOver({ section }: Pick<HomeList["rows"][number], "sectio
   return !!task && messages.some(message => handsOver(message, section, task));
 }
 
+// Unlike `takenSince`, an answered question does not end this: the server's list moves the row only once an agent is
+// asked, so it stays handed over until the task's state moves.
 function handsOver({ at, acts }: OpenMessage, section: HomeList["rows"][number]["section"], task: Task): boolean {
   if (section === "todo") return madeSince(at, task);
   if (section !== "review" && section !== "error") return false;
