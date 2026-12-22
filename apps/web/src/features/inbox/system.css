@@ -313,7 +313,7 @@ body {
   --app-soft: var(--soft); --app-aside: var(--aside); --app-hover: var(--hover); --app-card-hover: var(--card-hover);
   --app-row-pointed: var(--row-pointed); --app-row-hover: var(--row-hover); --app-row-picked: var(--row-picked);
   --app-press: var(--press); --app-rule: var(--rule); --app-line: var(--line); --app-lit-line: var(--lit-line);
-  --app-well: var(--well); --app-work-box: var(--work-box); --app-work-frame: var(--work-frame);
+  --app-work-box: var(--work-box); --app-work-frame: var(--work-frame);
   --app-you-ground: var(--you-ground); --app-you-hover: var(--you-hover); --app-new: var(--new);
   --app-radius-xs: var(--radius-xs); --app-radius-sm: var(--radius-sm); --app-radius-md: var(--radius-md);
   --app-radius-lg: var(--radius-lg); --app-height-control-md: var(--height-control-md); --app-lit: var(--lit);
@@ -335,7 +335,7 @@ body {
   --soft: var(--app-soft); --aside: var(--app-aside); --hover: var(--app-hover); --card-hover: var(--app-card-hover);
   --row-pointed: var(--app-row-pointed); --row-hover: var(--app-row-hover); --row-picked: var(--app-row-picked);
   --press: var(--app-press); --rule: var(--app-rule); --line: var(--app-line); --lit-line: var(--app-lit-line);
-  --well: var(--app-well); --work-box: var(--app-work-box); --work-frame: var(--app-work-frame);
+  --well: var(--history-well); --work-box: var(--app-work-box); --work-frame: var(--app-work-frame);
   --you-ground: var(--app-you-ground); --you-hover: var(--app-you-hover); --new: var(--app-new);
   --radius-xs: var(--app-radius-xs); --radius-sm: var(--app-radius-sm); --radius-md: var(--app-radius-md);
   --radius-lg: var(--app-radius-lg); --height-control-md: var(--app-height-control-md);
