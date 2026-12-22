@@ -436,16 +436,12 @@ for (const [name, outcome] of [['refused for an old version', result([], [{ task
 // A press is carried out by its record and the state it leads to: Hold to held, Stop to stopped, Restore to the state
 // the hold was taken from; ✔ by the OK of the Run it was about.
 test('each press is carried out by the record its command leaves, leading where it leads, and by no other', () => {
-  // Held from waiting (the review): Restore goes back there.
-  const held = screenData(tree({ tasks: [taskFixture({ id: 'T3', state: 'held', ball: userBall('review', 'L2', at, { aboutRunId: 'R1' }),
-    log: [logEntry({ id: 'L5', kind: 'reported', fromState: 'waiting', toState: 'held', actor: { kind: 'human' } })] })],
-    placements: [responsible], runs: [run('R1', { taskId: 'T3', placementId: 'P1' })] })).tasks[0]!;
   const writes = { okOfR1: wrote('review_approved', { toState: 'done', runId: 'R1' }), okOfR2: wrote('review_approved', { toState: 'done', runId: 'R2' }),
     toHeld: wrote('reported', { toState: 'held' }), toStopped: wrote('reported', { toState: 'stopped' }),
     toWaiting: wrote('reported', { toState: 'waiting' }), toDoing: wrote('reported', { toState: 'doing' }),
     accepted: wrote('request_accepted'), answer: wrote('answered', { question: 'Q1' }) };
   const carries: Record<SentIntent['action'], keyof typeof writes> = { sendback: 'accepted', continue: 'accepted', retry: 'accepted', switch: 'accepted' };
-  for (const [action, carried] of Object.entries(carries) as [SentIntent['action'], keyof typeof writes][])
+  for (const action of Object.keys(carries) as SentIntent['action'][])
     for (const [name, write] of Object.entries(writes)) {
       const id = `${action}-${name}`, shown = reviewing;
       useSitting.setState({ card: { taskId: task.id }, departures: {}, sent: null });

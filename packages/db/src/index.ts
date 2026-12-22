@@ -18,7 +18,7 @@ export {
 } from './control-writer.js';
 export * from './control-migrations.js';
 export * from './control-maintenance-schema.js';
-export { databaseState, rawSchemaShape, rowsDigest } from './database-evidence.js';
+export { databaseState, rowsDigest } from './database-evidence.js';
 
 export * from './maintenance-files.js';
 export * from './recovery-snapshot.js';

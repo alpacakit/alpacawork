@@ -251,7 +251,7 @@ for (const manager of MANAGERS) {
 
   test(`${manager}: setup moves the port only to a free one and only when no Run remains, also when a Run appears as serve stops`, async t => {
     const f = await fixture(t, manager, { port: await freePort() }); await f.serve();
-    const old = servicePort(f.definition), next = await freePort(), record = readFileSync(f.store.path, 'utf8'), generation = f.generation();
+    const old = servicePort(f.definition), next = await freePort(), generation = f.generation();
     // A Run keeps the origin it was launched with. A running serve refuses before the terminal asks, without a service operation.
     f.execution.unfinishedRuns = ['R7', 'R9']; f.saveExecution();
     await assert.rejects(f.setup({ port: next }, null), /port cannot change now \(2 Runs remaining\); retry after natural completion/);

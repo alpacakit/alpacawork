@@ -3,7 +3,7 @@
     "target": "ES2022",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "strict": true,
+    "strict": true, "noUnusedLocals": true, "noUnusedParameters": true,
     "outDir": "test-dist",
     "rootDir": "src",
     "noUncheckedIndexedAccess": true,

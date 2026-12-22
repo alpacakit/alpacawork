@@ -104,8 +104,8 @@ export function CardEnd({ open, task }: { open?: boolean; task?: string }) {
 }
 
 /** What was sent back of a person's reports, and why: said once their row is opened, wherever they stand in the card. */
-export function LiveOutcome({ part: { outcome, seat }, open }: { part: Part; open: boolean }) {
-  return open && outcome?.back ? <span className="mt-1 block text-xs"><OutcomeLines outcome={outcome} seat={seat} /></span> : null;
+export function LiveOutcome({ part: { outcome }, open }: { part: Part; open: boolean }) {
+  return open && outcome?.back ? <span className="mt-1 block text-xs"><OutcomeLines outcome={outcome} /></span> : null;
 }
 
 /**

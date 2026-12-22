@@ -380,7 +380,7 @@ test('a lost read response is confirmed by its effect even with another task rea
   const checkpoint = { at: '2026-10-02T00:00:00.000Z', tasks: { T5: taskBaseline(task) } };
   seedNotices(store, { root: '/synthetic', status: 'ready', revision: 'r1', checkpoint, tasks: [task] });
   const changed = row({ log: reports });
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
     if (String(url).endsWith('/save')) throw new TypeError('response lost');
     return new Response(JSON.stringify({ state: { version: NOTICE_VERSION, checkpoint,
       reads: { T5: taskBaseline(changed), T6: taskBaseline(task) } }, revision: 'r3' }));

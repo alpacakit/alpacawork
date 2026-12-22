@@ -277,10 +277,6 @@
       "stopped_before_start": "Se detuvo antes de empezar.",
       "timeout": "Se alcanzó el límite de tiempo. El trabajo queda sin terminar.",
       "unknown": "No se registró el motivo de la detención."
-    },
-    "waiting": {
-      "held": "En pausa",
-      "review": "$t(ui:state.waitingReview)"
     }
   },
   "image": {
@@ -577,13 +573,6 @@
     "and": ", ",
     "anew": "Empezó una conversación nueva",
     "answerNotReceived": "Aún no se ha recibido",
-    "asked": {
-      "none": "Solicitud"
-    },
-    "askedAgain": {
-      "none": "<b>Corrección solicitada</b>"
-    },
-    "askedFrom": "Origen",
     "because": {
       "another_ai": " (siguió otra IA)",
       "asked": " (a petición)",
@@ -674,7 +663,6 @@
       "failed": "Terminó con un error",
       "interrupted": "Terminó a mitad",
       "leftSentBack": "Quedó devuelto",
-      "reported": "Informe recibido",
       "sentBack": "Devuelto otra vez",
       "working": "En corrección"
     },
@@ -816,11 +804,7 @@
     "placedFor": "Por qué {{model}}:",
     "placedWhy": "Por qué este modelo:",
     "reason": "Motivo:",
-    "reported": {
-      "none": "Informó el resultado"
-    },
     "requestAnswer": "Respondió a la pregunta «{{title}}»",
-    "requestAt": "Solicitud de las {{at}}",
     "responsible": {
       "released": "Responsable liberado",
       "replaced": "Responsable cambiado"
@@ -971,10 +955,6 @@
     "verdict": {
       "onCompletion": "Al informar de la finalización",
       "question": "Pregunta «{{title}}»"
-    },
-    "whole": {
-      "report": "Informe completo",
-      "request": "Solicitud completa"
     },
     "within": " ({{what}})",
     "work": "Detalles del trabajo",

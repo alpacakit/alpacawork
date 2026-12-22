@@ -1,10 +1,9 @@
 import { beforeEach,afterEach,expect,test,vi } from 'vitest';
 import { act,cleanup,render,waitFor } from '@testing-library/react';
-import { useSyncExternalStore } from 'react';
 import { QueryObserver } from '@tanstack/react-query';
 import { queryClient as client } from '../src/data/query-client';
 import { receiveFullIndex,receivePatch,resources,recoverReads,readState,shelvedReadDetail } from '../src/data/resources';
-import { readQuery,serverReadFacts,displayReadFacts,taskReadState,subscribeReads,readRefused,readCodec } from '../src/data/read-model';
+import { readQuery,serverReadFacts,displayReadFacts,taskReadState,readRefused,readCodec } from '../src/data/read-model';
 import { bindWriteAccess,useConnection,rowWriteBasis,writeAccess,readWriteBasis } from '../src/data/connection';
 import { requestRead,readRecoveryPending } from '../src/data/read-demand';
 import { representedReadIds } from '../src/data/read-retention';
@@ -152,7 +151,7 @@ for (const ahead of [false, true]) test(`catalog actual revision qualifies resto
   const base = hidden(index()); receiveFullIndex(client, base);
   const catalog = shelf(ahead ? 'd'.repeat(64) : base.projectShelfVersion);
   const target = catalog.projects[0]!.shelf.restoreTarget!;
-  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => String(url).includes('project/shelf') ? jsonAnswer(catalog)
+  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async url => String(url).includes('project/shelf') ? jsonAnswer(catalog)
     : jsonAnswer({ task: headOf({ ...task(), id: target.id, kind: 'project', settings: { color: '#39659b' }, parentId: null, path: `tasks/${target.id}`, hash: target.hash, version: 2 }) }));
   const options = resources.projectShelf(base.root); const acquired = await client.fetchQuery(options); await flush();
   expect(readCodec(options.queryKey)).toBeDefined();

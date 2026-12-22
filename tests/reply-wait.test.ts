@@ -8,7 +8,6 @@ import { evaluate, TASK_POLICY } from '@alpacawork/contract/task-policy';
 import { controlDatabasePath } from '@alpacawork/db';
 import { taskFlow } from './task-flow.fixture.ts';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
-import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
 import { TaskTransition } from '@alpacawork/backend/test-dist/control/task-transition.js';
 const human = { kind: 'human' } as const;
 

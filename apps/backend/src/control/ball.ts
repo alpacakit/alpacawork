@@ -5,13 +5,12 @@ import { questionSnapshot, questionApplicable } from './question-rules.js';
  */
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { currentReview, isTaskReview, isSeatContinuation, reviewTarget } from '@alpacawork/contract';
-import type { RunId } from '@alpacawork/contract/fields';
-import { openQuestions, type ControlMetadata, type ControlTask, type TaskLifecycle, type TaskState } from '@alpacawork/raw';
+import { openQuestions, type ControlMetadata, type ControlTask } from '@alpacawork/raw';
 import type { StoredRequestFacts } from '@alpacawork/runs';
 import { requesterOf, requesterSeat } from './return-rules.js';
-import { seatFactsOf, wakeBlock, type SeatSource, type WakeBlock } from './wake.js';
+import { seatFactsOf, wakeBlock, type SeatSource } from './wake.js';
 
-import type { BallCode, BallFacts } from '@alpacawork/contract/task-policy';
+import type { BallFacts } from '@alpacawork/contract/task-policy';
 export { policyBall as ballOf, type BallCode, type BallFacts } from '@alpacawork/contract/task-policy';
 
 /**

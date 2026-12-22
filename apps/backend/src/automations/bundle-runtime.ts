@@ -13,7 +13,7 @@ import type { Caller } from '../control/authorize.js';
 import type { TaskActor } from '@alpacawork/raw';
 import { BundleFolder, type FolderSnapshot } from './bundle-folder.js';
 import {
-  bundleLifecycle, bundleProject, bundleVersion, CONTRACT_CHANGED_MESSAGE, isCurrentAutomationContract, readBundleAutomation,
+  bundleProject, bundleVersion, CONTRACT_CHANGED_MESSAGE, isCurrentAutomationContract, readBundleAutomation,
   type BundleAutomation, type RunnableAutomationVersion,
 } from './bundle-store.js';
 import {

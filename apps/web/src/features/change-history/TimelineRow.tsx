@@ -1,5 +1,5 @@
 import type { HistoryEntry } from "@alpacawork/contract";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -29,7 +29,6 @@ export function TimelineRow({ icon, title, aside, meta, at, open, oneLine = fals
   /** A small change: its title reads lighter than the others'. */
   quiet?: boolean;
 } & Omit<ComponentProps<"button">, "title">) {
-  const { i18n } = useTranslation("changes");
   const linked = icon === undefined;
   return (
     <button
@@ -68,7 +67,7 @@ export function TimelineRow({ icon, title, aside, meta, at, open, oneLine = fals
       >
         <span className="min-w-0 whitespace-nowrap narrow:whitespace-normal">{meta}</span>
         <span data-change-time={at === undefined ? undefined : ""} className="tabular-nums">
-          {at !== undefined && formatEntryClock(at, i18n.language)}
+          {at !== undefined && formatEntryClock(at)}
         </span>
       </span>
       <span aria-hidden="true" className="flex h-5 items-center justify-end self-start narrow:row-start-1 narrow:-col-start-2">

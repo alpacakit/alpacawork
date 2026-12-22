@@ -15,7 +15,7 @@ import { returnHold } from '@alpacawork/runs';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import type { RESOLUTION_REASONS } from '@alpacawork/contract';
-import { terminal, TASK_POLICY, evaluate } from '@alpacawork/contract/task-policy';
+import { TASK_POLICY, evaluate } from '@alpacawork/contract/task-policy';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { carrierOf, compareRunIds, type ReadRunRecord, type RunRecord } from '@alpacawork/contract/run';
 import { questionsOf, speaksForUser, type TaskLog } from '@alpacawork/raw';

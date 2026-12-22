@@ -21,7 +21,6 @@ export function previewRunLine(value: unknown): RunStepLine {
 
 const record = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
-const firstText = (...values: unknown[]) => values.find((value): value is string => typeof value === 'string' && value !== '');
 
 export function toolArgumentText(value: unknown): string | undefined {
   if (typeof value === 'string') return value;

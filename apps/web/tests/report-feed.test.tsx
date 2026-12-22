@@ -1634,7 +1634,6 @@ test("a row's head says who sent it and on which model, in the same place closed
   const recordHead = report.querySelector<HTMLElement>("[data-record-head]")!;
   for (const rule of ["stack-row", "px-card"]) expect(recordHead.classList).toContain(rule);
   expect(record.className).not.toMatch(/isolate|z-1/);
-  expect(report.querySelector("[data-row-ground]")).toBeNull();
   expect(head(report).hasAttribute("data-record-toggle")).toBe(true);
   expect(head(report).className).not.toMatch(/hover:bg-(row-)?hover|peer\/head|-mx-|outline-offset-2/);
   expect(report.querySelector("[data-record] [data-rail-time] [data-timeline-mark]")?.getAttribute("class")).toContain("z-1");

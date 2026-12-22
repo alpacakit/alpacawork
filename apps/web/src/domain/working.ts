@@ -6,10 +6,6 @@ import type { PeopleIndex } from "./people";
 /** Queued runs belong in the live list even before their clock starts. */
 const isLiveRun = (run: LiveRunDTO) => !run.endedAt && isRunMoving(run.state);
 
-export function liveRuns(runs: Iterable<LiveRunDTO>) {
-  return [...runs].filter(isLiveRun).sort((a, b) => (b.startedAt ?? b.createdAt).localeCompare(a.startedAt ?? a.createdAt));
-}
-
 export const isWorking = (run: LiveRunDTO): run is LiveRunDTO & { startedAt: string } =>
   !!run.startedAt && isLiveRun(run);
 

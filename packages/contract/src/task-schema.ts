@@ -11,7 +11,6 @@ import type { AnswerPart } from './questions.js';
 import { jsonInput, jsonRecord } from './json-value.js';
 
 export const FIELD_TYPES = ['text', 'schema'] as const;
-export type FieldType = (typeof FIELD_TYPES)[number];
 export const fieldIdSchema = z.string().min(1).max(40).regex(/^[a-z][a-z0-9_]*$/);
 /** At most this many fields in a schema and members in a schema-type field; the largest target characters and items. */
 export const FIELD_LIMITS = { fields: 32, members: 16, chars: 20_000, items: 200, title: 80, hint: 1000 } as const;
@@ -223,7 +222,6 @@ export const STOP_WORD = 'stop', OTHER_WORD = 'other';
  * as it is (merge it, adopt it); `choose`, every other decision. Counting how often a result is taken as first made rests on it.
  */
 export const QUESTION_KINDS = ['accept', 'choose'] as const;
-export type QuestionKind = typeof QUESTION_KINDS[number];
 const KEPT_WORDS: Readonly<Record<string, string>> = {
   [STOP_WORD]: 'write the option to stop the task in decide_stop, not as a choice',
   [OTHER_WORD]: 'answering with none of the choices is always offered',
@@ -259,10 +257,6 @@ function valueShape(def: FieldDef, catalog: FieldCatalog): z.ZodType {
   if (!def.many) return one;
   const list = z.array(one).max(hardLimit(def.maxItems!), over(def.maxItems!, 'items'));
   return def.id === 'decide_choices' ? list.superRefine(checkChoices) : list;
-}
-/** One field's value: the one zod the server checks writes with, the JSON Schema says and the screen's form uses. */
-export function fieldValueSchema(def: FieldDef, catalog: FieldCatalog): z.ZodType {
-  return described(def, valueShape(def, catalog));
 }
 /**
  * A write's values: only the fields it changes, each a value or null to clear it; any other key is refused. Each
@@ -429,7 +423,6 @@ export const taskValuesChangeSchema = z.strictObject({
   task: z.string(), changeLog: z.string(), at: z.string(),
   fields: z.array(z.strictObject({ id: fieldIdSchema, before: jsonRecord, after: jsonRecord })),
 });
-export type TaskValuesAt = z.infer<typeof taskValuesAtSchema>;
 
 /**
  * The one reading of an answer's words against the question as it was asked (its `decide` items). Items are named by

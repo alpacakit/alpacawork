@@ -2,7 +2,6 @@ import { receiveFullIndex } from '../src/data/resources';
 import { projectedIndexSchema } from '@alpacawork/contract/control';
 import { useConnection } from '../src/data/connection';
 import { snapshotJson } from './conversation-fixture';
-import { setConversationState } from './conversation-fixture';
 /** File input + actual coordinator HTTP. XHR is only a byte transport adapter for jsdom. */
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';

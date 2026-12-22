@@ -177,7 +177,7 @@ function parseReadData(key: QueryKey, data: unknown): NormalizedRead | undefined
   return parsed?.success ? { data: parsed.data } : undefined;
 }
 /** Structure only. Current authority, demand and freshness never enter this memo. */
-function proveReadStructure(key: QueryKey, value: unknown, normalize = false, trusted = false): ReadStructure | undefined {
+function proveReadStructure(key: QueryKey, value: unknown, trusted = false): ReadStructure | undefined {
   // Compare primitive key parts, not their hash: structure depends on the full
   // semantic key, while both Query reads and checkpoint slots share JSON data.
   if (!key.every(part => part === null || ['string', 'number', 'boolean'].includes(typeof part))) return;
@@ -195,7 +195,7 @@ function proveReadStructure(key: QueryKey, value: unknown, normalize = false, tr
       if (!Array.isArray(list)) return;
       for (const page of list) rememberPage(paged.page, page);
     }
-  } else if (paged && !normalize) {
+  } else if (paged) {
     if (!paged.envelope.safeParse(value).success) return;
     for (const page of (value as { pages: unknown[] }).pages) {
       const known = !!page && typeof page === 'object' && pageProofs.get(paged.page)?.has(page);
@@ -205,9 +205,10 @@ function proveReadStructure(key: QueryKey, value: unknown, normalize = false, tr
   } else {
     normalized = parseReadData(key, value);
     if (!normalized) return;
-    if (paged) for (const page of (value as { pages: unknown[] }).pages) rememberPage(paged.page, page);
   }
-  const proof: ReadStructure = { key: Object.freeze([...key]), ...normalized && { pending: normalized, pendingParser: codec?.safeParse } };
+  // The index's output is held until the checkpoint takes it; no other read's output is asked for again.
+  const pending = key[0] === indexReadKey[0] ? normalized : undefined;
+  const proof: ReadStructure = { key: Object.freeze([...key]), ...pending && { pending, pendingParser: codec?.safeParse } };
   if (data) {
     const shape = previous ?? { keys: [], queries: new WeakMap<Query, QueryKey>() };
     shape.keys.push(proof);
@@ -215,25 +216,17 @@ function proveReadStructure(key: QueryKey, value: unknown, normalize = false, tr
   }
   return proof;
 }
-/** A boolean proof only: never retain a parsed output that a normalization caller can mutate. */
+/** A boolean proof only: a page's parsed output is never retained. */
 function rememberPage(schema: z.ZodType, page: unknown) {
   if (!page || typeof page !== 'object' || !isReadDataImmutable(page)) return;
   let known = pageProofs.get(schema);
   if (!known) { known = new WeakSet(); pageProofs.set(schema, known); }
   known.add(page);
 }
-/** Transfer an unpublished parse output once; never retain an output after publication. */
-export function readNormalized(key: QueryKey, data: unknown): NormalizedRead | undefined {
-  const proof = proveReadStructure(key, data, true);
-  if (!proof) return;
-  const pending = proof.pending;
-  delete proof.pending; delete proof.pendingParser;
-  return pending ?? parseReadData(key, data);
-}
 /** Checkpoint selection reads normalized fields without publishing a mutable copy. The same structure owner
- * retains its frozen snapshot, sharing unchanged JSON with the input; mutable normalization still parses afresh. */
+ * retains its frozen snapshot, sharing unchanged JSON with the input. */
 export function readCheckpointIndex(data: unknown, trusted = false): ProjectedIndexDTO | undefined {
-  const proof = proveReadStructure(indexReadKey, data, !trusted, trusted);
+  const proof = proveReadStructure(indexReadKey, data, trusted);
   if (!proof) return;
   const parse = projectedIndexSchema.safeParse;
   if (proof.checkpoint?.parse === parse) return proof.checkpoint.data;
@@ -279,7 +272,7 @@ function readShape(read: ReadEntry): boolean {
   const data = read.data !== null && typeof read.data === 'object' ? read.data : undefined;
   // A Query's frozen key is an identity index into this same structure proof.
   if (actual && data && shapes.get(data)?.queries.get(query) === read.key) return true;
-  if (!proveReadStructure(read.key, read.data, false, read.trusted)) return false;
+  if (!proveReadStructure(read.key, read.data, read.trusted)) return false;
   if (actual && data) { Object.freeze(read.key); shapes.get(data)?.queries.set(query, read.key); }
   return true;
 }
@@ -322,10 +315,6 @@ export function deriveReadAcquisition(query: Query) {
 let issuedSequence = 0;
 export const readIssuedSequence = () => issuedSequence;
 export const readRefusalSequence = (query: Query) => stateFor(query).refusal ?? 0;
-export function readAcceptedSequence(query: Query): number {
-  const acquisition = readAcquisition(query);
-  return acquisition?.source === 'get' ? acquisition.issued : 0;
-}
 /** One refusal unit, shared by reception and the checkpoint's finite qualification slots. */
 export function readRefusalCovers(source: QueryKey, candidate: QueryKey): boolean {
   const id = readTaskId(source);

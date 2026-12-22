@@ -7,7 +7,7 @@ import type { CommandInput } from '@alpacawork/contract/commands';
 import type { Caller } from '@alpacawork/contract/command-access';
 import { runNumber } from '@alpacawork/contract/run';
 import { automationDeclarations, automationExamples } from '@alpacawork/contract/automation-program-assets';
-import { AUTOMATION_AI_CALL_OPERATIONS, automationEventSchema, automationEvents, automationTrialExpiredDetailSchema, type AutomationProgramView } from '@alpacawork/contract/automation-program';
+import { AUTOMATION_AI_CALL_OPERATIONS, automationEventSchema, automationEvents, automationTrialExpiredDetailSchema } from '@alpacawork/contract/automation-program';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { ControlStore, controlChanges, touch, type ChangeLog } from '@alpacawork/db';
 import { authorize } from '../control/authorize.js';
@@ -23,7 +23,7 @@ import {
   bundleRunScope, sqlOperationList,
 } from './bundle-run-scope.js';
 import {
-  bundleAdmissionView, bundleAutomationView, bundleDailyLimitReached, bundleListEntries, bundleLimit, bundleRunRow, enqueueBundleRun, runProject, bundleRunsPage, readBundleEvent, readBundleRun,
+  bundleAdmissionView, bundleAutomationView, bundleDailyLimitReached, bundleListEntries, bundleLimit, enqueueBundleRun, runProject, bundleRunsPage, readBundleEvent, readBundleRun,
 } from './bundle-runs.js';
 import { bundleNowRead, bundleNowWrite, stopBundleRun } from './bundle-runtime.js';
 import {

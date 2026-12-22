@@ -14,7 +14,7 @@ import { MAX_NPM_TARBALL_BYTES, parseTargets, readManifest } from './package-clo
 
 import type { PackageFacts } from './package-facts.js';
 import { updateCapabilitiesSchema, NPM_RECORD_VERSION, object, id, sha256, schemaFacts, stable, publishProvenance, CandidateRejection, reject,
-  type CandidateEnvironment, type NpmCandidate, type AuthorizedNpmCandidate, type CandidateFailure, type CandidateResult } from './npm-records.js';
+  type CandidateEnvironment, type NpmCandidate, type AuthorizedNpmCandidate, type CandidateResult } from './npm-records.js';
 export type { CandidateEnvironment, NpmCandidate, AuthorizedNpmCandidate, CandidateFailure, CandidateResult } from './npm-records.js';
 import { assertAcquisitionLocked, updateDecision } from './update-operation.js';
 import { recordCandidate } from './update-record.js';

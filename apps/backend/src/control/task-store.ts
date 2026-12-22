@@ -11,7 +11,7 @@ import { deliveryStateSchema, requestPurposeSchema } from '@alpacawork/contract/
 import { storedTaskLogSchema, TASK_VALUE_WRITE_KINDS } from '@alpacawork/raw/task-log-schema';
 import { ControlStore, taskHash, touch } from '@alpacawork/db';
 import { PROJECT_SUMMARY, type FieldValue } from '@alpacawork/contract';
-import { CONTROL_TASK_FORMAT, MAX_TASK_NUMBER, publicTaskId, validateControlMetadata, validateControlHead, validateAppendedLog, validateTaskSettings, userRequestedOf,
+import { CONTROL_TASK_FORMAT, publicTaskId, validateControlMetadata, validateControlHead, validateAppendedLog, validateTaskSettings, userRequestedOf,
   taskMetadata, validateAnalysisSubject, type ControlMetadata, type ControlTask, type ProjectSettings, type TaskKind, type TaskLog, type TaskValues } from '@alpacawork/raw';
 import { readTaskFields, valuesWriteTime, writeKnownTaskValues, type TaskFields } from './task-values-store.js';
 import type { BranchTask } from '@alpacawork/contract/branch';

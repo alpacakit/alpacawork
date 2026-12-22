@@ -504,7 +504,7 @@ test("an embedded deliverable with change parts opens on change mode and carries
     area_w: 120,
     area_h: 60,
   };
-  const view = render(<TestWorkspace><DeliverableFrame deliverable="D1" version={2} size="inline" /></TestWorkspace>);
+  render(<TestWorkspace><DeliverableFrame deliverable="D1" version={2} size="inline" /></TestWorkspace>);
   await waitFor(() => expect(calls).toHaveLength(1));
   await act(async () => calls[0]!.answer({
     latest: 2, deliverable: { id: "D1", name: "Settings", note: "", task_id: "T1" },

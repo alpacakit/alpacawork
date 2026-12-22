@@ -6,7 +6,7 @@ import { join } from 'node:path';
 const packageVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version as string;
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { parse, stringify } from 'yaml';
+import { parse } from 'yaml';
 import { ControlStore } from '@alpacawork/db';
 import { Problem } from '@alpacawork/core';
 import { InstalledSkillsStore, managedSkillsRoot } from '@alpacawork/core/installed-skills';

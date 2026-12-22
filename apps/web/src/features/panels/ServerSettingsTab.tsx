@@ -280,7 +280,6 @@ export function ServerDraftFooter() {
  * Agent profiles and their executable settings.
  */
 export function AiSettingsTab() {
-  const { t } = useTranslation("panels");
   const { ready, readFailure, actions, environmentFile } = useServerDraft();
   if (!ready) return <>{readFailure ? <>{readFailure}<SettingList className="mt-4"><WorkspaceFolderLine /></SettingList></>
     : <SettingPlaceholder><PendingRegion pending shape="settingRows" /></SettingPlaceholder>}</>;

@@ -3,7 +3,7 @@ import { serverReadFacts, readerPresentation } from '../src/data/read-model';
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, beforeAll, beforeEach, afterEach, expect, vi } from "vitest";
-import { act, render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { startI18n, i18n } from "@alpacawork/i18n";
 import { notify, useToasts } from "../src/lib/notify";
 import { controlTreeSchema, type ProjectedIndexDTO, type ControlTreeDTO } from "@alpacawork/contract/control";
@@ -55,7 +55,6 @@ function openReader(taskId: string, pane: ReaderPane | undefined = undefined, tr
   const data = fixtureScreen(tree);
   return render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
 }
-const composer = () => screen.getByRole("textbox", { name: "Request to codex(unknown)" });
 
 beforeAll(() => startI18n());
 beforeEach(() => {

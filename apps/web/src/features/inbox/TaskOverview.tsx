@@ -23,20 +23,18 @@ export function useTaskOverview(task: Task) {
  * The Overview cards for one task: the same cards the right column and the phone's details tab show, without their
  * column frame. Used where the reader has its own tab row instead of a side column.
  */
-export function TaskOverviewView({ data, read, arrived = neverArrived, phone = false, foldFlow, hidden }: {
+export function TaskOverviewView({ data, read, phone = false, foldFlow }: {
   data: OpenTaskData;
   read: ReturnType<typeof useWidgets>;
-  arrived?: Arrived;
   phone?: boolean;
   foldFlow?: RefObject<HTMLDivElement | null>;
-  hidden?: boolean;
 }) {
   const scroller = useComposedRefs<HTMLDivElement>(foldFlow, measureScrollGutter);
   const { t } = useTranslation("ui");
   const { widgets, checklist, loading, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = read;
   const loadOlder = useCallback(() => { void loadOlderTurns(); }, [loadOlderTurns]);
   return <TurnWordsScope>
-    <div ref={scroller} data-widget-right className="pane-side scroll-gutter-bleed" aria-busy={loading} hidden={hidden || undefined}>
+    <div ref={scroller} data-widget-right className="pane-side scroll-gutter-bleed" aria-busy={loading}>
       {loading && widgets.length === 0 ? (
         phone ? <>
           <div data-phone-skeleton><RegionSkeleton shape="overviewPrimary" /></div>
@@ -59,7 +57,7 @@ export function TaskOverviewView({ data, read, arrived = neverArrived, phone = f
           hasOlderTurns={hasOlderTurns}
           loadOlderTurns={loadOlder}
           loadingOlderTurns={loadingOlderTurns}
-          arrived={arrived}
+          arrived={neverArrived}
           phone={phone}
         />}
     </div>

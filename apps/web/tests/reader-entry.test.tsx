@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { startI18n, i18n } from "@alpacawork/i18n";
 import { Reader } from "../src/features/reader/Reader";
 import { DeskReaderTab } from "../src/features/inbox/DeskReaderTab";

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEFAULT_FIELDS, fieldCatalog, renderContext, sizeNote } from "@alpacawork/contract";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import en from "../../../packages/i18n/src/locales/en/ui.json" with { type: "json" };
-import { shownCatalog, shownContext, shownField, shownSizeNote } from "@/domain/field-display";
+import { shownCatalog, shownContextParts, shownField, shownSizeNote } from "@/domain/field-display";
 
 beforeAll(() => { startI18n(); });
 afterAll(async () => { await i18n.changeLanguage("en"); });
@@ -42,10 +42,10 @@ describe("shipped field texts on screen", () => {
     const context = renderContext(["goal", "policy"], { goal: "Ship it", policy: ["One step"] }, catalog);
     const view = { values: { goal: "Ship it", policy: ["One step"] }, fields: ["goal", "policy"], context };
     await i18n.changeLanguage("en");
-    expect(shownContext(view, catalog)).toBe(context);
+    expect(shownContextParts(view, catalog).join("\n\n")).toBe(context);
     await i18n.changeLanguage("ja");
-    expect(shownContext(view, catalog)).toBe("## ゴール\nShip it\n\n## 方針\n- One step");
-    expect(shownContext({ ...view, values, fields: [...view.fields, "unknown_field"] }, catalog)).toBe(context);
+    expect(shownContextParts(view, catalog)).toEqual(["## ゴール\nShip it", "## 方針\n- One step"]);
+    expect(shownContextParts({ ...view, values, fields: [...view.fields, "unknown_field"] }, catalog)).toEqual([context, ""]);
     // The catalog the server checks with is never the shown one.
     expect(catalog.get("goal")!.title).toBe("Goal");
     expect(shownCatalog(catalog).get("goal")!.title).toBe("ゴール");

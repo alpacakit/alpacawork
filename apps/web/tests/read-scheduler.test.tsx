@@ -6,7 +6,6 @@ import { readScheduler, startReadScheduler, useFramesAwaited } from '../src/data
 import { applyConnection, useConnection } from '../src/data/connection';
 import { observeReadProofs } from '../src/data/read-model';
 import { indexKey, receiveFullIndex, receivePatch, recheckHeldRead, recheckShownReads, resources } from '../src/data/resources';
-import { turnResources } from '../src/data/turns';
 import { useViewStore } from '../src/state/view-store';
 import { dto, historyFixture, homeFixture, indexOf, tree, viewsOf } from './fixtures';
 

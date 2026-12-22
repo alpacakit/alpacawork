@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MARK_SWATCHES, newProjectColor } from '@alpacawork/contract';
-import { contrastRatio, inkOn, markLetters, shortOrFullColor, sixDigitColor } from '../apps/web/src/domain/project-mark.ts';
+import { inkOn, markLetters, shortOrFullColor, sixDigitColor } from '../apps/web/src/domain/project-mark.ts';
+import { contrast } from '../apps/web/src/lib/mermaid-colors.ts';
 
 test('the letters are the first two ASCII letters or digits, else the one character, else P', () => {
   assert.equal(markLetters('alpacawork'), 'AL');
@@ -44,9 +45,9 @@ test('the letters are white or black, whichever contrasts more, compared unround
   assert.equal(inkOn('#39659b'), '#ffffff');
   assert.equal(inkOn('#f2d230'), '#000000');
   // #777777: black 4.69 against white 4.48; rounding both to 4.5 would tie.
-  assert.ok(contrastRatio('#777777', '#000000') > contrastRatio('#777777', '#ffffff'));
+  assert.ok(contrast('#777777', '#000000') > contrast('#777777', '#ffffff'));
   assert.equal(inkOn('#777777'), '#000000');
-  for (const { color } of MARK_SWATCHES) assert.ok(contrastRatio(color, inkOn(color)) >= 4.5, color);
+  for (const { color } of MARK_SWATCHES) assert.ok(contrast(color, inkOn(color)) >= 4.5, color);
 });
 
 test("a new project takes the often-used colour farthest from the ones in use", () => {

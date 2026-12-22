@@ -1,7 +1,7 @@
 import type { AgentLimits } from "@alpacawork/contract/agent-limits";
 import type { Page } from "@playwright/test";
 import { SAMPLE_NOW } from "./fixture/sample.ts";
-import { test, expect, open, openDiagnostics, settleMotion, touch } from "./fixtures.ts";
+import { test, expect, openDiagnostics } from "./fixtures.ts";
 
 /** Actual layout faults in a shared header row: controls overlap, fall outside it, or cut off their icons/marks. */
 const headerProblems = (target: Page, selector = "[data-inbox-left-head]") => target.locator(selector).evaluate(head => {

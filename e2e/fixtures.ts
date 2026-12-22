@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { parse, stringify } from "yaml";
 import { test as base, expect, request as apiRequest, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { readRuntime, start, type Runtime } from "./server.ts";
-import { SAMPLE_NOW, SAMPLE_PROJECT } from "./fixture/sample.ts";
+import { SAMPLE_PROJECT } from "./fixture/sample.ts";
 import { writeFixtureConfig } from "./fixture-writes.ts";
 import { assertGuardLoaded } from "./guard.ts";
 import { excludedAmbientPulse, motionHasSettled, type ObservedMotion } from './motion-settled.ts';
@@ -65,7 +65,7 @@ export const test = base.extend<{ isolated: boolean; fixedTime: boolean; runtime
       }
     }
   }, { auto: true }],
-  page: async ({ page, runtime, fixedTime, writeGraceMs, autoSwipe }, use) => {
+  page: async ({ page, runtime: _runtime, fixedTime, writeGraceMs, autoSwipe }, use) => {
     // Sample layouts fix Date while timers/frames advance. Cases using host-time
     // deliveries can retain the real clock while sharing this same capture lifetime.
     if (process.env.ALPACAWORK_E2E_SUBJECT_EVIDENCE === '1') await page.addInitScript({ path: new URL('./interaction-evidence.js', import.meta.url).pathname });

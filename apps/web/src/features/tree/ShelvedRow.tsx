@@ -1,5 +1,4 @@
 import { isDatedRead } from '@/data/read-model';
-import { errorText } from "@/data/client";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -22,7 +21,6 @@ import { PageReadFailure } from "./PageReadFailure";
  */
 export function ShelvedRow() {
   const { t } = useTranslation("tree");
-  const { t: tr } = useTranslation();
   const shelved = useShelved();
   const root = useWorkspaceInfo((info) => info.root);
   // Of the project in view (its nested projects' included) or of every project, as the index counts them.

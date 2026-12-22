@@ -3,7 +3,6 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import type { Ball } from "@alpacawork/contract";
-import type { CoordinatorMessageInput } from "@alpacawork/contract/coordinator";
 import { test, expect, open, settleMotion, holdReader, taskMoves, taskKey } from "./fixtures.ts";
 import { startFakeCoordinator } from "./coordinator-fixture.ts";
 import { placeResponsible } from "./fixture/responsible.ts";

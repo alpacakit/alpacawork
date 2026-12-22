@@ -51,7 +51,6 @@ export function carriedAgentLaunchValues(values: Selection, previous: AppliedLau
 }
 /** Mode describes this execution. */
 export const agentInvocationSchema = z.object({ mode: launchModeSchema, launch: agentLaunchSchema }).strict();
-export type AgentInvocation = z.infer<typeof agentInvocationSchema>;
 export class ConversationAdapterMismatch extends Error {
   readonly code = 'new_conversation_required';
   constructor(readonly previous: string, readonly current: BuiltinAdapterId) {

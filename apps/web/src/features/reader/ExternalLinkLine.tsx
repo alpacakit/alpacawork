@@ -35,11 +35,9 @@ function splitExternalUrl(href: string): { scheme: string; prefix: string; tail:
 export function ExternalLinkLine({
   href,
   variant = "chip",
-  className,
 }: {
   href: string;
   variant?: "chip" | "plain";
-  className?: string;
 }) {
   const { scheme, prefix, tail } = splitExternalUrl(href);
   const isHttps = scheme.toLowerCase() === "https://";
@@ -50,7 +48,6 @@ export function ExternalLinkLine({
         variant === "chip"
           ? "min-h-control-xs border border-line bg-well px-2 py-1 hover:border-lit-line narrow:min-h-9 pointer-coarse:min-h-10"
           : "min-h-7 px-2 py-1 narrow:min-h-9",
-        className,
       )}
       href={href}
       target="_blank"

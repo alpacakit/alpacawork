@@ -5,7 +5,6 @@ import { TaskIcon } from '@/components/ui/state-label';
 import { UseMark } from '@/components/ui/use-mark';
 import { taskIndex } from '@/data/queries';
 import { useWorkspaceSelector } from '@/data/workspace-store';
-import { cn } from '@/lib/utils';
 import type { Document, Inline } from './editor/document';
 import { AUTOMATION_FACE, LabelFace, TaskLabelText, AnswerLabelText, AutomationLabelText, ProjectLabelText, projectFace } from './LabelFace';
 import { useProjectMarks } from '@/data/project-marks';

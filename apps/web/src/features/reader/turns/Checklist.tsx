@@ -23,12 +23,11 @@ export const countChecks = (summary: ChecklistSummary) => summary.ok + summary.n
  * The list of reusable checks, opened from a checklist heading: a gear at the heading's end, as the other headings open
  * what stands behind them (the coordinator's AI, the limits' order), named in its label and tooltip.
  */
-export function CheckCatalogButton({ taskId, className }: { taskId: string; className?: string }) {
+export function CheckCatalogButton({ taskId }: { taskId: string }) {
   const { t } = useTurnWords();
   const label = t("checkCatalog.open");
   return <Button type="button" variant="quiet" size="icon" data-check-catalog-open aria-label={label} title={label}
-    onClick={() => openInboxCheckCatalog(taskId)}
-    className={className}>
+    onClick={() => openInboxCheckCatalog(taskId)}>
     <Icon name="settings" className="size-4" />
   </Button>;
 }
@@ -76,13 +75,13 @@ export function checkFolders(list: TaskChecklistView, shown: (item: Item) => Sho
  * Where a check comes from, shown in every detail view: a reused check by its number opening the list at that check,
  * the project it is registered in, or what made this task's own; then the global check it follows, when it is another.
  */
-export function CheckSourceMeta({ item, scope, t, labelClassName }: {
-  item: Item; scope: { task: string; project: string } | null; t: TFunction<"reader">; labelClassName?: string;
+export function CheckSourceMeta({ item, scope, t }: {
+  item: Item; scope: { task: string; project: string } | null; t: TFunction<"reader">;
 }) {
   const { source } = item;
   const follows = source.kind === "catalog" && followingGlobal(source.project, source.check, source.global);
   return <>
-    <dt className={cn("self-start", labelClassName)}>{t("turns.checklist.sourceLabel")}</dt>
+    <dt className="self-start">{t("turns.checklist.sourceLabel")}</dt>
     <dd data-check-meta-source className="m-0 flex min-w-0 flex-col items-start gap-0.5 text-ink">
       <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         {source.kind === "catalog" ? <>
@@ -116,11 +115,11 @@ export function CheckSourceMeta({ item, scope, t, labelClassName }: {
  * Where a check comes from at the head of its row: a reused check by its number in the list of checks, or a check made
  * only for this task. The visible word stays short; a screen reader hears the full meaning.
  */
-export function CheckOrigin({ source, className }: { source: Item["source"]; className?: string }) {
+export function CheckOrigin({ source }: { source: Item["source"] }) {
   const { t } = useTurnWords();
   const catalog = source.kind === "catalog";
   return <span data-check-origin={catalog ? "catalog" : "task"}
-    className={cn("whitespace-nowrap", catalog ? "font-mono text-working tabular-nums" : "text-soft", className)}>
+    className={cn("whitespace-nowrap", catalog ? "font-mono text-working tabular-nums" : "text-soft")}>
     <span aria-hidden>{catalog ? source.check : t("turns.checklist.taskOnly")}</span>
     <span className="sr-only">{catalog ? t("turns.checklist.source.catalog", { check: source.check }) : t("turns.checklist.made")}</span>
   </span>;

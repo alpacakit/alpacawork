@@ -58,8 +58,6 @@ export const configEditSchema = z.object({
   /* jev: jevSettingsSchema.optional() */
 }).strict();
 
-/** Strict settings are validated in the context of their profile key. */
-export const agentSchema = agentSettingShapeSchema;
 export const agentsSchema = agentSettingsSchema;
 
 /** Read-only adapter metadata, derived from the built-in catalog. */

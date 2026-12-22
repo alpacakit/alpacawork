@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { stringify } from 'yaml';
 import {
   automationAiUseSchema, automationProgramListResultSchema, automationProgramPreviewSchema,
-  automationProgramRunViewSchema, automationProgramSaveResultSchema, automationProgramViewResultSchema,
+  automationProgramRunViewSchema, automationProgramSaveResultSchema,
 } from '@alpacawork/contract/automation-program';
 import { CLI_CONTRACT, CONTRACT_HEADER } from '@alpacawork/contract/client-contract';
 import { RESTORE_HEADER } from '@alpacawork/contract/recovery';

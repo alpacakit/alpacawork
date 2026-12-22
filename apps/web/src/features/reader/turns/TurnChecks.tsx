@@ -17,7 +17,6 @@ import { CARD_DISCLOSURE_ROW, CARD_PRESS, CardEnd } from "./LiveWork";
 import { TURN_HEADER_END, TurnHeaderLine } from "./TurnHeaderLine";
 import { TURN_SUMMARY_ROW, TurnRowHead } from "./TurnRowHead";
 import {
-  ChecklistOf,
   buildTurnCheckIndex,
   selectInitialEntries,
   senderForEvent,
@@ -901,9 +900,4 @@ export function HeldCheckFold({ inTray = false }: { inTray?: boolean }) {
   return <div data-turn-check-held className={inTray ? undefined : "border-t border-line"}>
     <p className={`${CARD_DISCLOSURE_ROW} m-0 py-2 text-xs`}><HeldWords words={useHeldCount()} shown /></p>
   </div>;
-}
-
-/** The count's room beside the figures while the checklist is read: unseen, so the line breaks where it will. */
-export function HeldCheckCount() {
-  return <span data-turn-check-held className="flex-none"><HeldWords words={useHeldCount()} /></span>;
 }

@@ -10,10 +10,10 @@ import { pendingUpdateReferences } from './npm-retention.js';
 /** Deploy is a durable handshake and switch journal. A selected symlink is not readiness. */
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { closeSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { PROBLEM_CODE, Problem, platform, tryLock, hasCode, type ServiceDefinition } from '@alpacawork/core';
+import { PROBLEM_CODE, Problem, platform, hasCode, type ServiceDefinition } from '@alpacawork/core';
 import { parseControlSchema, sameControlSchema, canMigrateControlSchema, parseMigrationHistory, migrationPrefix, type ControlSchema, type MigrationIdentity, holdControlWriter, assertControlWriterAvailable, syncFile, fileHash } from '@alpacawork/db';
 import { connectionPath, readConnection } from '@alpacawork/contract/connection';
 import type { UpdateRunConflict } from '@alpacawork/contract';
@@ -298,7 +298,7 @@ export function prepareSwitch(place: SwitchPlace, target: string, current: strin
 
 type SwitchOptions = { opId?: string; reserveAutomatically?: () => Promise<SwitchJournal>; reservePrepared?: (journal: SwitchJournal) => Promise<void>; afterStopped?: (journal: SwitchJournal) => Promise<Serving> };
 export async function switchTo(place: SwitchPlace, selection: SwitchTarget, requested?: ReleaseKind, options: SwitchOptions = {}): Promise<Serving> {
-  const { releases, service, say } = place;
+  const { releases } = place;
   const prior = load(place);
   if (prior && !canRestorePreviousApplication(prior) && typeof selection !== 'string' && 'link' in selection) throw new Problem(PROBLEM_CODE.conflict, 'Skills have been overwritten; previous application rollback is unavailable. Continue with the target version');
   if (prior && recovering(prior)) throw new Problem(PROBLEM_CODE.conflict, 'Resume the pending DB recovery before switching code');

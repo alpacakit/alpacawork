@@ -6,10 +6,8 @@ import { TaskTransition } from '@alpacawork/backend/test-dist/control/task-trans
 /** Seeded fictional Request identity/body/head in a current-baseline fixture. */
 import assert from 'node:assert/strict';
 import { assertInertFixtureRuns } from './inert-runs.ts';
-import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createHash } from 'node:crypto';
 import { openControlDatabase } from '@alpacawork/db';
 
 // The frozen reference target is a project; current public IDs expose that same row as P2.

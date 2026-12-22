@@ -83,7 +83,6 @@ import { DeletedModelRows } from './DeletedModelRows';
 type Target = ModelOrderKey['target'];
 type CheckTarget = Extract<Target, { kind: 'check' }>;
 type FolderTarget = Extract<Target, { kind: 'folder' }>;
-type Editor = NonNullable<ReturnType<typeof modelRulesReadResultSchema.parse>['editor']>;
 type SaveFailure =
   | { kind: 'message'; text: string }
   | { kind: 'blocked' }

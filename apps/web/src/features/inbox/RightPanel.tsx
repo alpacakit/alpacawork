@@ -33,7 +33,6 @@ import { useTurnWords } from "@/features/reader/turns/turn-words";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
-import { useViewStore } from "@/state/view-store";
 import { iconForFile } from "./side-preview";
 import { useSideTaskData, type DeliverableSummary, type SideDeliverable } from "./side-shared";
 import { CheckCatalogButton, countChecks } from "@/features/reader/turns/Checklist";
@@ -54,7 +53,6 @@ import {
   openInboxFile,
   openInboxFiles,
   openInboxPage,
-  tabFromView,
   type InboxSectionKey,
   useInboxStore,
 } from "./state";
@@ -957,7 +955,7 @@ function ChecklistWidgetCard({
     setOkOpen(true);
   }, [activeCheck, card.folded]);
 
-  const row = (_widget: Widget, item: Item) => {
+  const row = (item: Item) => {
     if (item.kind !== "check") return null;
     return (
       <CheckRow
@@ -980,13 +978,13 @@ function ChecklistWidgetCard({
   const flatList = (
     <>
       <ul className="m-0 flex list-none flex-col p-0">
-        {card.rows.map((item) => row(card, item))}
+        {card.rows.map(row)}
       </ul>
       {moreCount > 0 && (
         <>
           <DisclosureBody open={moreOpen}>
             <ul className="m-0 flex list-none flex-col p-0">
-              <Grouped card={card} items={card.rest} row={row} />
+              <Grouped items={card.rest} row={row} />
             </ul>
           </DisclosureBody>
           <MoreLine
@@ -1001,7 +999,7 @@ function ChecklistWidgetCard({
         <>
           <DisclosureBody open={okOpen}>
             <ul className="m-0 flex list-none flex-col p-0">
-              <Grouped card={card} items={card.folded} row={row} />
+              <Grouped items={card.folded} row={row} />
             </ul>
           </DisclosureBody>
           <MoreLine
@@ -1068,7 +1066,7 @@ function ArtifactsWidgetCard({
   const arrivedForFile = useCallback((name: string) => arrived(card.key, name), [arrived, card.key]);
   const onOpenFile = useCallback((path: string) => openInboxFile(taskId, path), [taskId]);
 
-  const row = (_widget: Widget, item: Item) => {
+  const row = (item: Item) => {
     const isFresh = arrived(card.key, item.key);
     if (item.kind === "file" && detail) {
       return (
@@ -1106,7 +1104,7 @@ function ArtifactsWidgetCard({
         <>
           <DisclosureBody open={!moreOpen}>
             <ul className="m-0 flex list-none flex-col p-0">
-              {card.rows.map((item) => row(card, item))}
+              {card.rows.map(row)}
             </ul>
           </DisclosureBody>
           <DisclosureBody open={moreOpen} release>
@@ -1121,12 +1119,12 @@ function ArtifactsWidgetCard({
       ) : (
         <>
           <ul className="m-0 flex list-none flex-col p-0">
-            {card.rows.map((item) => row(card, item))}
+            {card.rows.map(row)}
           </ul>
           {moreCount > 0 && (
             <DisclosureBody open={moreOpen}>
               <ul className="m-0 flex list-none flex-col p-0">
-                <Grouped card={card} items={card.rest} row={row} />
+                <Grouped items={card.rest} row={row} />
               </ul>
             </DisclosureBody>
           )}
@@ -1158,7 +1156,7 @@ function ArtifactsWidgetCard({
 function ListWidgetCard({ taskId, card, label, arrived, phone }: { taskId: string; card: Widget; label: string; arrived: Arrived; phone?: boolean }) {
   const { t } = useTranslation("ui");
   const [moreOpen, setMoreOpen] = useState(false);
-  const row = (_widget: Widget, item: Item) => {
+  const row = (item: Item) => {
     const isFresh = arrived(card.key, item.key);
     switch (item.kind) {
       case "made":
@@ -1180,13 +1178,13 @@ function ListWidgetCard({ taskId, card, label, arrived, phone }: { taskId: strin
   return (
     <WidgetSection card={card} label={label} count={card.count} folds={phone}>
       <ul className="m-0 flex list-none flex-col p-0">
-        {card.rows.map((item) => row(card, item))}
+        {card.rows.map(row)}
       </ul>
       {moreCount > 0 && (
         <>
           <DisclosureBody open={moreOpen}>
             <ul className="m-0 flex list-none flex-col p-0">
-              <Grouped card={card} items={card.rest} row={row} />
+              <Grouped items={card.rest} row={row} />
             </ul>
           </DisclosureBody>
           <MoreLine
@@ -1295,7 +1293,6 @@ function ScanFileRow({
   task,
   file,
   title,
-  sub,
   inTab,
   fresh,
   onClick,
@@ -1303,7 +1300,6 @@ function ScanFileRow({
   task: TaskDetail;
   file: TaskFile;
   title: ReactNode;
-  sub?: string;
   inTab: boolean;
   fresh: boolean;
   onClick: () => void;
@@ -1334,7 +1330,6 @@ function ScanFileRow({
           </span>
           {inTab && !active && <InTabDot />}
         </span>
-        {sub && <span data-widget-meta className="min-w-0 truncate font-mono">{sub}</span>}
       </span>
       <span className="flex flex-none flex-col items-end gap-0.5">
         {fresh && <FreshMark />}
@@ -1736,15 +1731,7 @@ function CheckRow({
 }
 
 /** Records shown after an expand, under the name of the group they belong to when they have one. */
-function Grouped({
-  card,
-  items,
-  row,
-}: {
-  card: Widget;
-  items: Item[];
-  row: (card: Widget, item: Item) => ReactNode;
-}) {
+function Grouped({ items, row }: { items: Item[]; row: (item: Item) => ReactNode }) {
   const groups = new Map<string, Item[]>();
   for (const item of items) {
     const path = item.kind === "check" ? (item.path ?? "") : "";
@@ -1759,7 +1746,7 @@ function Grouped({
               {path}
             </span>
           )}
-          <ul className="m-0 flex list-none flex-col p-0">{list.map((item) => row(card, item))}</ul>
+          <ul className="m-0 flex list-none flex-col p-0">{list.map(row)}</ul>
         </li>
       ))}
     </>

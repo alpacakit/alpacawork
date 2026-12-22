@@ -50,7 +50,6 @@ export class BundleEngine {
     const tallySince = readTallyScope(this.root);
     await this.orderedWrite(() => bundleNowWrite(this.root, db => {
       const active = activeBundlePrograms(db);
-      const at = now.toISOString();
       const start = eventCursor(db), tail = Math.min(taskEventTail(db), start + EVENT_BATCH);
       const events = new Map<number, TaskEvent[]>();
       for (const { automation, version } of active) {

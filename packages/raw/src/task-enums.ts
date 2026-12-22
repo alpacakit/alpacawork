@@ -28,4 +28,3 @@ export type TaskStage = { baseState: TaskBaseState; hold: boolean };
 export const effectiveTaskState = (task: TaskStage): TaskState => task.hold ? 'held' : task.baseState;
 /** What a task log entry records. */
 export const LOG_KIND = { created: 'created', reported: 'reported', retitled: 'retitled' } as const;
-export type LogKind = (typeof LOG_KIND)[keyof typeof LOG_KIND];

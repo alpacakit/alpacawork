@@ -30,8 +30,7 @@ import { closeGuide, going, guideStages, moveGuide, putAway, type GoingStage } f
 import { PARTS, SCREENS, shownAgainAt, stepsLeft, type GuideEntry, type GuideFacts, type GuideScreen } from "./guide-definition";
 import { RolesPicture } from "./RolesPicture";
 import { PhoneSwipePicture } from "./PhoneSwipePicture";
-import { useGoingGuide, useGuide, useGuideScreen, useGuideStart } from "./use-guide";
-import { useGuideOverNotice } from "./GuideHost";
+import { useGuide } from "./use-guide";
 
 export { bringInAt, frontPart, placeBalloon, roomUnder, seenPart };
 
@@ -74,23 +73,12 @@ function GuideExitDialog({ screen, dismiss, returnFocus }: { screen: GuideScreen
 const SHOW_AFTER_MS = 1000;
 
 /**
- * The guide's balloon, put once on the page: for the step that holds now (guide-definition.ts), beside the part it
- * names, with an arrow to it and a quiet ring round it. Nothing covers the page and nothing is held: only its buttons
- * take a press, so what is under the balloon stays pressable. It follows the part as the window is resized, scrolled or
- * redrawn, and is not drawn while that part is not seen or another dialog is over the page. Read out as a status;
- * focus returns to it when its exit confirmation is dismissed. It also starts the guide (useGuideStart), stores the
- * stage as it moves (useGuideStage) and says when it is over (useOverNotice); while no guide goes on, nothing else is read for it.
+ * The guide's balloon (GuideHost puts it once on the page): for the step that holds now (guide-definition.ts), beside
+ * the part it names, with an arrow to it and a quiet ring round it. Nothing covers the page and nothing is held: only
+ * its buttons take a press, so what is under the balloon stays pressable. It follows the part as the window is resized,
+ * scrolled or redrawn, and is not drawn while that part is not seen or another dialog is over the page. Read out as a
+ * status; focus returns to it when its exit confirmation is dismissed.
  */
-export function GuideBalloon() {
-  useGuideStart();
-  // Each screen draws its own guide alone (useGuideScreen); one begun on another screen keeps its stage for it.
-  const screen = useGuideScreen();
-  const stage = useGoingGuide(screen ?? "computer");
-  useGuideOverNotice(screen === "computer");
-  // With no step left to say, nothing is read for it (stepsLeft).
-  return stage && screen && stepsLeft(screen, stage.seen).length > 0 && <GoingBalloon key={screen} screen={screen} stage={stage} />;
-}
-
 export function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStage }) {
   const reads = useMemo(() => new Set(stepsLeft(screen, stage.seen).flatMap(entry => entry.reads ?? [])), [screen, stage]);
   const [shownStep, setShownStep] = useState<string | null>(null);

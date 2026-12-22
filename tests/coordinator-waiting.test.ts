@@ -10,7 +10,6 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RunStore, laneAhead } from '@alpacawork/runs';
-import type { CoordinatorRunRecord } from '@alpacawork/contract/run';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
 import { reserveCoordinatorReset } from '@alpacawork/backend/test-dist/coordinator/resets.js';
 import { reserveAttempt } from '@alpacawork/backend/test-dist/runs/execution-control.js';

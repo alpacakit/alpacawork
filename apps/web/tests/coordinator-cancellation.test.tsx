@@ -10,7 +10,7 @@ import { LocalOutcome } from '../src/features/coordinator/LocalOutcome';
 import { WaitingRows, useWaiting } from '../src/features/coordinator/CoordinatorQueue';
 import { partitionTurns, ShownConversationProvider, useShownConversation } from '../src/features/coordinator/shown';
 import { useConversation } from '../src/features/coordinator/coordinator';
-import { begin, beginWithdrawal, cancelUnsent, offerOutgoingUndo, cancelOutgoing, refuse, freeze, holds, outgoing, outgoingKey, reconcileOutbox, takeBack, useOutbox } from '../src/features/coordinator/editor/outbox';
+import { begin, beginWithdrawal, cancelUnsent, offerOutgoingUndo, cancelOutgoing, refuse, freeze, holds, outgoing, outgoingKey, reconcileOutbox, useOutbox } from '../src/features/coordinator/editor/outbox';
 import { draftKey, readDrafts, updateDraft, useDraftStore } from '../src/features/forms/draft-store';
 import { textDocument } from '../src/features/coordinator/editor/document';
 import { notify, useToasts } from '../src/lib/notify';

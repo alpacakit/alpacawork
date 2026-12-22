@@ -59,7 +59,7 @@ test('retrying a delegated Run preserves exactly one sent Request', async t => {
   const h = await handlingFixture(t);
   const caller = await h.human(); await h.start(caller.runId);
   const work = await h.delegate(caller.runId); await h.start(work.runId);
-  const sent = () => h.store.readDecisions(tx => unclosedSent(h.store.connection, h.root, [h.task.id]).get(h.task.id)!);
+  const sent = () => h.store.readDecisions(() => unclosedSent(h.store.connection, h.root, [h.task.id]).get(h.task.id)!);
   const before = sent();
   assert.equal(before.filter(id => id === work.requestId).length, 1);
 

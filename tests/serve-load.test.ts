@@ -57,7 +57,7 @@ const live = async (url: string) => {
 };
 
 test('read marks, settings and the coordinator conversation publish current metadata through GET and SSE', async t => {
-  const { root, start } = workspace(t);
+  const { start } = workspace(t);
   const server = await start();
   const before = await live(server.url);
   const conversation = coordinatorSnapshotSchema.parse(await (await fetch(new URL('/api/coordinator', server.url))).json()).conversation as { id: string };
@@ -230,10 +230,10 @@ test('a Run cannot read the screen\'s index of every project: its project scope 
 });
 
 test('a failed records read is retried without another write and keeps the last published frame', async t => {
-  const { root, project, start } = workspace(t), clock = receiverClock(t);
+  const { project, start } = workspace(t), clock = receiverClock(t);
   const server = await start();
-  const before = server.feed()!.current!, advance = DatabaseWorkspaceRecords.prototype.advance;
-  const hook = t.mock.method(DatabaseWorkspaceRecords.prototype, 'advance', function(this: DatabaseWorkspaceRecords, ...args: Parameters<typeof advance>) {
+  const before = server.feed()!.current!;
+  const hook = t.mock.method(DatabaseWorkspaceRecords.prototype, 'advance', function() {
     throw new Error('temporary records read failure');
   });
   const created = await fetch(new URL('/api/commands/task/new', server.url), json({ title: 'Retry without another write', parent: project }));

@@ -58,7 +58,7 @@ function initializeDatabase(filename: string, kind: DatabaseKind, options: Datab
     return openLockedDatabase(filename, kind, options, maintenance);
   } finally { closeSync(lock); }
 }
-export { DATABASE_SUFFIXES, checkDatabaseFiles } from './database-family.js';
+export { checkDatabaseFiles } from './database-family.js';
 /** SQLite owns the read snapshot; readOnly forbids changes to durable data, including migration. */
 export function openDatabaseReadOnly(filename: string, kind: DatabaseKind, options: DatabaseOptions): Database {
   validateOptions(options);

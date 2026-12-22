@@ -1,13 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { InlineAgentMark } from "@/components/ui/agent-mark";
-import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { ReadFailure, ReadNote, useReadAppearance } from "@/components/ui/loadable";
 import { useOfflineShown } from "@/data/reach";
 import { Icon } from "@/components/ui/icon";
 import { TextMark } from "@/components/ui/text-mark";
 import { subscribeStep } from "@/state/history-step";
-import { useNarrow } from "@/state/view-store";
 import { comparison, parts, type Kind } from "./format";
 import type { AnalysisModel } from "@alpacawork/contract/analysis";
 import { Shown } from "./today";

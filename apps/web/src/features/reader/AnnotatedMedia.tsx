@@ -31,11 +31,9 @@ export type MediaCrop = {
 export function ImageAnnotationsOverlay({
   natural,
   annotations,
-  compact = false,
 }: {
   natural: { w: number; h: number } | null;
   annotations: readonly MediaAnnotation[];
-  compact?: boolean;
 }) {
   const boxes = useMemo(() => {
     if (!natural || natural.w <= 0 || natural.h <= 0 || annotations.length === 0) return [];
@@ -84,7 +82,7 @@ export function ImageAnnotationsOverlay({
               data-annotation-label={box.tone}
               className={cn(
                 "absolute z-1 w-max max-w-44 truncate rounded-mark font-medium outline outline-1 outline-(--sheet)",
-                box.tone === "change" || compact ? "px-1.5 py-0.5 text-micro" : "px-2 py-0.5 text-xs font-semibold",
+                box.tone === "change" ? "px-1.5 py-0.5 text-micro" : "px-2 py-0.5 text-xs font-semibold",
                 box.tone === "ng"
                   ? "bg-(--sent-back) text-on-status"
                   : box.tone === "ok"
@@ -117,7 +115,6 @@ export function AnnotatedImage({
   onOpen,
   triggerProps,
   maxHeightClass = "max-h-[28rem]",
-  compact = false,
   fillFrame = false,
 }: {
   src: string;
@@ -127,7 +124,6 @@ export function AnnotatedImage({
   onOpen?: (from: HTMLElement | null) => void;
   triggerProps?: Record<string, string | undefined>;
   maxHeightClass?: string;
-  compact?: boolean;
   /** Fills a fixed-height parent frame and centers the image vertically so sibling controls never shift. */
   fillFrame?: boolean;
 }) {
@@ -273,7 +269,7 @@ export function AnnotatedImage({
           )}
 
           {!showCropped && (
-            <ImageAnnotationsOverlay natural={natural} annotations={annotations} compact={compact} />
+            <ImageAnnotationsOverlay natural={natural} annotations={annotations} />
           )}
         </div>
       </div>
@@ -303,14 +299,14 @@ export function parseProseLine(raw: string): ProseLine {
 }
 
 /** Shared human-readable rendering of one parsed prose line, used by AnnotatedDocument. */
-export function ProseLineView({ parsed, struck = false }: { parsed: Exclude<ProseLine, { kind: "blank" }>; struck?: boolean }) {
+export function ProseLineView({ parsed }: { parsed: Exclude<ProseLine, { kind: "blank" }> }) {
   if (parsed.kind === "heading") {
     return (
       <span
         className={cn(
           "block font-semibold",
           parsed.level === 1 ? "text-base" : parsed.level === 2 ? "mt-1 text-sm" : "text-sm text-soft",
-          struck ? "text-muted line-through" : "text-ink",
+          "text-ink",
         )}
       >
         {parsed.text}
@@ -321,14 +317,14 @@ export function ProseLineView({ parsed, struck = false }: { parsed: Exclude<Pros
     return (
       <span className="flex items-start gap-2">
         <span aria-hidden="true" className="select-none text-muted">・</span>
-        <span className={cn("min-w-0 flex-1 wrap-anywhere", struck && "text-muted line-through")}>
+        <span className="min-w-0 flex-1 wrap-anywhere">
           {parsed.text}
         </span>
       </span>
     );
   }
   return (
-    <span className={cn("block wrap-anywhere", struck && "text-muted line-through")}>
+    <span className="block wrap-anywhere">
       {parsed.text}
     </span>
   );

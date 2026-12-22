@@ -1,7 +1,5 @@
-import { cn } from "@/lib/utils";
-
 /** A push pin, drawn like the shared `Icon` (24 grid, current colour, 1.5 stroke); the shared set has no pin. */
-export function PinIcon({ className }: { className?: string }) {
+export function PinIcon() {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -12,7 +10,7 @@ export function PinIcon({ className }: { className?: string }) {
       strokeLinecap="round"
       strokeLinejoin="round"
       data-icon="pin"
-      className={cn("size-4 flex-none", className)}
+      className="size-4 flex-none"
     >
       <path d="M12 17v5M9 10.76V6h6v4.76l2.5 2.74a1 1 0 0 1-.74 1.67H7.24a1 1 0 0 1-.74-1.67z" />
       <path d="M8 2h8" />

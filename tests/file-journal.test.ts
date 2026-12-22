@@ -1,7 +1,7 @@
 import { commandFetch as fetch } from './helpers/command-fetch.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, realpathSync, readFileSync, rmSync, existsSync, readdirSync, symlinkSync, linkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, realpathSync, readFileSync, rmSync, existsSync, readdirSync, symlinkSync, linkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -25,7 +25,7 @@ async function fixture(run: (root: string, task: string) => void | Promise<void>
 /** Each Task keeps its files in tasks/<T>. */
 const folderOf = (root: string, task: string) => join(root, 'tasks', task);
 
-const receipt = <T>(result: ReturnType<FileJournal['putTaskFile']>) => {
+const receipt = (result: ReturnType<FileJournal['putTaskFile']>) => {
   assert.equal(result.state, 'published');
   if (result.state !== 'published') throw new Error('not published');
   return result;

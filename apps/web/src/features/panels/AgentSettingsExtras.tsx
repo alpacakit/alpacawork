@@ -14,7 +14,7 @@ import { useHoldReload } from '@/features/update/reload-holds';
 import { useAgentSettingsDisabled } from './agent-settings-editing';
 import { draftAdapter, editDraftEnv, followsDefaultEnv, newAgentDraft, resetDraftEnv, validateAgentsDraft, type AgentDraft, type AgentDraftIssue } from './agent-settings-draft';
 import { agentDraftIssueText } from './agent-settings-issues';
-import { AgentSettingsExplained, AgentSettingsLock } from './AgentSettingsLock';
+import { AgentSettingsLock } from './AgentSettingsLock';
 
 /** A way back to the adapter's default for a field that no longer follows it; the restore returns focus to the field. */
 export function AgentDefaultMark({ isDefault, name, field, onRestore }: {

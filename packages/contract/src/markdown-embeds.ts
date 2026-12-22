@@ -32,7 +32,6 @@ export type FileKind = { [K in EmbedKind]: Embeds[K]['written'] extends { file: 
 /** The kinds that join the media list, and those a report may embed. */
 export type GalleryKind = { [K in EmbedKind]: Embeds[K]['gallery'] extends true ? K : never }[EmbedKind];
 export type GalleryFenceKind = FenceKind & GalleryKind;
-export type GalleryFileKind = FileKind & GalleryKind;
 export type ReportFileKind = { [K in FileKind]: Embeds[K]['report'] extends true ? K : never }[FileKind];
 
 const kinds = Object.keys(EMBEDS) as EmbedKind[];

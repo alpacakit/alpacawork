@@ -6,7 +6,7 @@ import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, defaultParamKeys, type AdapterDesc
 import { SYSTEM_VARIABLE_NAMES } from '@alpacawork/contract/agent-variables';
 import { defaultAgentSetting, compileAgentSetting, agentSettingSchemaFor, agentSettingsSchema, type AgentSetting } from '@alpacawork/contract/agent-settings';
 import { prepareAgentLaunch, prepareCoordinatorLaunch, InvalidLaunchAdmission, ConversationAdapterMismatch,
-  agentLaunchSchema, agentInvocationSchema, type LaunchAdmission } from '@alpacawork/contract/agent-launch';
+  agentLaunchSchema, type LaunchAdmission } from '@alpacawork/contract/agent-launch';
 import { resolveAgentSelection, SelectionRequired, InvalidAgentSelection, type SelectionProblem } from '@alpacawork/contract/agent-selection';
 import { parseLaunchOptions, resolveLaunchOptions, resolveLaunchArgv, MissingOptionValue, InvalidLaunchOptions } from '@alpacawork/contract/launch-options';
 const path = '/synthetic/bin';

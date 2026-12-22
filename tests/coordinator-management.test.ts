@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { assignResponsible } from './helpers/control-fixture.ts';
-import { call, callerWorkspace, codexConversation, run } from './coordinator-caller.fixture.ts';
+import { call, callerWorkspace, codexConversation } from './coordinator-caller.fixture.ts';
 
 const human = { kind: 'human' } as const;
 const conversation = 'task-management';

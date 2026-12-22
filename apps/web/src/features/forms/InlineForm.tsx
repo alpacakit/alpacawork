@@ -35,15 +35,14 @@ export function InputSection({
   );
 }
 
-type Recovery = { readOnly: boolean; discard: () => boolean; rebase?: (() => boolean | Promise<boolean>) | undefined; status: string };
 /** Shared editing surface and actions. Outside-press dismissal belongs to the enclosing surface (`Popup` or `InputSection`). Enter alone never submits; ⌘/Ctrl+Enter does. */
 export function InlineForm({
   submitLabel, error, pending, disabled = false, note, onSubmit, onCancel,
-  className, children, recovery,
+  children,
 }: {
   submitLabel: string; error: string | undefined; pending: boolean; disabled?: boolean;
   note?: ReactNode; onSubmit: () => void; onCancel?: () => void;
-  className?: string; children: ReactNode; recovery?: Recovery;
+  children: ReactNode;
 }) {
   const { t } = useTranslation("forms");
   const writeDisabled = useWriteDisabled();
@@ -52,8 +51,7 @@ export function InlineForm({
   const formRef = readerForm ?? localForm;
   useEscapeLayer(!!onCancel, ESCAPE_LAYER.input, () => onCancel?.());
   useOpeningFocus(readerForm ? null : true, () => () => ({ complete: !!formRef.current, focus: () => { focusOpeningForm(formRef.current); } }));
-  // Closing keeps what was typed only where a draft holds it.
-  const cancelLabel = recovery ? t("draft.closeKeep") : t("inlineForm.cancel");
+  const cancelLabel = t("inlineForm.cancel");
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (isComposingTarget(document.activeElement) || writeDisabled || disabled || pending) return;
@@ -65,15 +63,12 @@ export function InlineForm({
   };
   return (
     <form ref={formRef} data-inline-form data-edit-surface aria-busy={pending || undefined}
-      onSubmit={submit} onKeyDown={keys} className={cn("relative rounded-control bg-raised text-base", className)}>
+      onSubmit={submit} onKeyDown={keys} className="relative rounded-control bg-raised text-base">
       {children}
       {error && <FieldError>{error}</FieldError>}
-      {recovery?.rebase && <Button size="small" type="button" variant="quiet" onClick={() => { void recovery.rebase?.(); }}>{t("draft.reviewLatest")}</Button>}
       <div className="mt-2 flex flex-wrap items-center justify-end gap-2" data-draft-actions>
         {note && <span className="mr-auto text-xs text-muted [overflow-wrap:anywhere]">{note}</span>}
         {pending && <span role="status" className="mr-auto text-xs text-muted">{t("draft.saving")}</span>}
-        {recovery && !recovery.readOnly && <Button size="small" type="button" variant="quiet" className="mr-auto"
-          onClick={() => { if (window.confirm(t("draft.discardConfirm")) && recovery.discard()) onCancel?.(); }}>{t("draft.discard")}</Button>}
         {onCancel && <Button size="small" type="button" variant="quiet" onClick={onCancel}
           aria-label={cancelLabel} title={cancelLabel}>
           {cancelLabel}

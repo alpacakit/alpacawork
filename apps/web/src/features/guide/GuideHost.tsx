@@ -20,7 +20,7 @@ const LazyGoingBalloon = goingBalloonSurface.Surface;
  * saw it going and then read to its end (whichever tab stored that), and is the window they are working in. Closed by
  * hand, the close mark says so itself, there alone.
  */
-export function useGuideOverNotice(shown: boolean) {
+function useGuideOverNotice(shown: boolean) {
   const { t } = useTranslation("tree");
   const stage = useDeviceValue(guideStages.computer);
   const was = useRef(stage);

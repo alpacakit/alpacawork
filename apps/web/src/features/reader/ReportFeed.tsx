@@ -13,10 +13,9 @@ import { taskStatement } from '@alpacawork/contract/coordinator';
 import { answerBodyFiles } from "@/features/coordinator/MessageFiles";
 import { markdownMedia, markdownMediumId, parseDeliverableMediumId } from "@/domain/markdown";
 import { decideOf } from "@/domain/questions";
-import { errorText } from "@/data/client";
 /* Hallmark · component: report feed · genre: modern-minimal · theme: existing app tokens
  */
-import { createContext, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode, useDeferredValue } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode, useDeferredValue } from "react";
 import { TaskSetupNotice, TaskSetupQuestionContext } from "./TurnReason";
 import { followAway, followReference, noteReaderRows, readerHistoryPosition } from "@/state/reader-position";
 import { useHandOver } from "./hand-over";
@@ -40,10 +39,9 @@ import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { CopyButton } from "@/components/ui/copy-button";
 import { taskFileUrl } from "@/data/task-file-url";
 import { useLiveTurnStart, useTaskNames, useWorkspaceInfo, useWriteDisabled, useReadState, useHistoryReplacingWindow } from "@/data/queries";
-import { useWorkspaceSelector } from "@/data/workspace-store";
 import { resources } from "@/data/resources";
 import { usePageSentinel } from "@/data/page-sentinel";
-import type { Task, TaskDetail } from "@/data/types";
+import type { TaskDetail } from "@/data/types";
 import { isCurrentWait } from "@/domain/pending-report";
 import { FINISH_MARK, firstReportMedia, isInstruction, reportEvent, reportTone, turnRecord, type ReportEvent } from "@/domain/report-events";
 import { endAgents, type EndAgent, type EndAgentName } from "@/domain/end-agent";
@@ -53,7 +51,6 @@ import { crewOf, type PeopleIndex } from "@/domain/people";
 import { childWork, working, type ChildWork } from "@/domain/working";
 import { isMedia } from "@/domain/task-files";
 import { calendarDays, sameCalendarDay } from "@/domain/time";
-import { dayClock, dayClockLabel } from "@/domain/day-clock";
 import { useToday } from "@/state/clock";
 import { agentModelName, modelLabel, peopleAgentNames, placementAgentLabel, runAgentLabel, samePeopleAgentNames, visibleAgentNames, type ModelName } from "@/domain/agent-label";
 import { useActivityText, useDuration } from "@/features/people/labels";
@@ -1080,7 +1077,7 @@ type FeedTurnSectionProps = {
  */
 const FeedTurnSection = memo(function FeedTurnSection({ plan, hasNextTurn, self, rowTask, agentAt, flashKey, firstReportKey, standing, named, askedLive, liveCard, liveWork, gallery, onFollow, onToggle, onSlip }: FeedTurnSectionProps) {
   const { turn, places, carded } = plan;
-  const endRow = turnEnd(turn), end = !!endRow;
+  const endRow = turnEnd(turn);
   const waitingRow = waitingCheckRecord(turn);
   const resultKey = turn.head?.result?.key;
   const checkResult = resultKey ? turn.above.find(row => row.key === resultKey) : endRow;
@@ -1291,7 +1288,7 @@ type RecordProps = RowProps & { /** A jump landed on it (LIT). */ flash: boolean
  */
 function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggle, task, gallery, onFollow, reply, passed, answers, handed, verdicts, endAbove, figures, turnHead, turnNumber, embeddedWork }: RecordProps & { turnHead?: TurnHead | null; turnNumber?: number }) {
   const setupQuestion = useContext(TaskSetupQuestionContext);
-  const { reader: t, ui, locale } = useFeedWords();
+  const { reader: t, ui } = useFeedWords();
   // The request a jump names among those the reply tells, if any: only that reply is drawn again when the jump moves.
   const label = useFeedClock(true);
   const { report, sameTitle: same, outcome } = row;
@@ -2193,7 +2190,7 @@ const LIVE_DOT = <TimelineMark kind="said" tone="working" live className={`${ON_
  * Every row's time and the mark it puts on the column's rail, so each mark stands the same way beside its time.
  * A record centres the time on its single-line head; a working row aligns it with its first line. The time's box is
  * trimmed to its capitals over its baseline, so the mark centres on the figures as drawn, whatever size the text is
- * set to, as the list's marks centre on a row's id (RowLines). A browser without text-box centres it on the time's
+ * set to, as the list's marks centre on a row's id. A browser without text-box centres it on the time's
  * whole line, a pixel or so lower. The mark stands beside the time, not in it, so the time holds only its own text.
  * `live`: the row is work going on now (the working row), and its mark pulses (TimelineMark). `tinted`: its plain dot takes the colour of who
  * said it (its row's `--party`), as its line does, and stands on that line with nothing cut out around it; a mark that says a state keeps that state's colour. The time is said in the

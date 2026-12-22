@@ -13,7 +13,7 @@ import { createWorkspaceStore, publishWorkspace, useWorkspaceSelector, Workspace
 import { queryClient } from '../src/data/query-client';
 import { indexPeople, sameForFeed } from '../src/domain/people';
 import { useViewStore } from '../src/state/view-store';
-import { baselines, dto, indexOf, run, tree, PROJECT_TASK } from './fixtures';
+import { baselines, dto, indexOf, run, tree } from './fixtures';
 
 beforeAll(() => startI18n());
 beforeEach(() => useViewStore.setState({ ...useViewStore.getInitialState() }));

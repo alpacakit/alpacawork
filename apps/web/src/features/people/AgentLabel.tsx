@@ -13,8 +13,8 @@ import { cn } from "@/lib/utils";
  * `joined` (a History row's head): that line can be too short to keep the effort and still name the agent, so the name and
  * effort run on as one line of words, cut at its end, at every width; the label's title still says both.
  */
-export function AgentLabel({ label, agent, mark = true, wrap = false, joined = false, markClassName, className, ...props }: ComponentProps<"span"> & { label: ModelLabel; agent?: string; mark?: boolean; wrap?: boolean; joined?: boolean; markClassName?: string }) {
-  const icon = mark && <TextMark className={markClassName}><AgentMark name={agent} model={agent ? undefined : label.name} className="mr-[0.35em]" /></TextMark>;
+export function AgentLabel({ label, agent, mark = true, wrap = false, joined = false, className, ...props }: ComponentProps<"span"> & { label: ModelLabel; agent?: string; mark?: boolean; wrap?: boolean; joined?: boolean; }) {
+  const icon = mark && <TextMark><AgentMark name={agent} model={agent ? undefined : label.name} className="mr-[0.35em]" /></TextMark>;
   const name = <span data-agent-name className={joined ? undefined : cn("col-start-2 min-w-0", wrap ? "cap-box wrap-anywhere" : "cap-truncate")}>{label.name}</span>;
   const effort = <span data-agent-effort className={joined ? undefined : "col-start-3 cap-box whitespace-nowrap"}>{label.suffix}</span>;
   return <span {...props} title={label.full} aria-label={label.full} className={cn("min-w-0 max-w-full items-baseline",

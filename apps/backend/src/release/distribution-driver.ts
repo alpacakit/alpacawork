@@ -1,7 +1,6 @@
 import { backendEntry } from '../app-paths.js';
 /** The target commit owns distribution rules. This driver only transports a bounded command/result. */
 import { spawnSync } from 'node:child_process';
-import { join } from 'node:path';
 import { packageEnvironment } from './package-facts.js';
 import { parseTargets } from './package-closure.js';
 import type { DistributionCommand, DistributionImage } from './distribution.js';

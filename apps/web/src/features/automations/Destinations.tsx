@@ -40,7 +40,6 @@ function useSetDestination(project: string) {
 export function DestinationRows({ automation, names, onEnter }: {
   automation: Pick<Automation, "id" | "project">; names: readonly { name: string; host: string | null; ready: boolean }[]; onEnter?: (open: boolean) => void;
 }) {
-  const { t } = useTranslation("automations");
   const project = automation.project;
   const destinations = useDestinations(project ?? "");
   if (project === null) return null;

@@ -1,11 +1,9 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
-import { useTranslation } from "react-i18next";
 import { giveFocusBackLater, openerChain, rememberOpener } from "@/lib/focus-return";
 import { useNarrow } from "@/state/view-store";
 import { useSurfaceDocument } from "@/lib/surface";
 import { ModalSheet, SHEET_HEADING } from "./modal-sheet";
-import { cn } from "@/lib/utils";
 import { Popover, PopoverAnchor, PopoverContent, type PopoverPad } from "./popover";
 
 /**

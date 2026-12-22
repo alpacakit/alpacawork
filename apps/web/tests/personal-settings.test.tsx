@@ -4,7 +4,7 @@ import { beforeAll, beforeEach, afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { i18n, startI18n } from '@alpacawork/i18n';
 import { uiLocales } from '@alpacawork/core/ui-language';
-import { defaultSettings, personalSettings, uiLanguageOptions, type SettingDefinition } from '@alpacawork/contract';
+import { defaultSettings, personalSettings, uiLanguageOptions } from '@alpacawork/contract';
 import { GeneralSettingsTab, NotificationSettingsTab } from '../src/features/panels/PersonalSettingsTab';
 import { usePersonalSettings } from '../src/data/personal-settings';
 import { intentKey, useWriteIntentStore } from '../src/data/write-intent';
@@ -53,25 +53,6 @@ test('each settings language name is present and reads the same across catalogs'
       expect(i18n.getResource(locale, 'panels', labelKey), `${locale}: ${labelKey}`).toBe(name);
     }
   }
-});
-
-test('one extra registration draws a row and uses the same generic save path', async () => {
-  const definitions: readonly SettingDefinition[] = [...personalSettings,
-    // Named as a select is, so its switch is the only one of that name.
-    { key: 'testExtra', group: 'display', owner: 'person', kind: 'toggle', defaultValue: false,
-      labelKey: 'settings.personal.theme' }];
-  const values = { ...defaultSettings(definitions), testExtra: false };
-  seedPersonal({ root: '/fixture', status: 'ready', fresh: true, values, revision: 'r1' });
-  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
-    // General also reads usage data; only the settings saves matter here.
-    if (!String(url).endsWith('/settings/set')) return problemResponse('unavailable');
-    const input = JSON.parse(String(init?.body));
-    return new Response(JSON.stringify({ values: { ...values, [input.key]: input.value }, revision: 'r2' }));
-  });
-  render(<TestWorkspace><GeneralSettingsTab definitions={definitions} /></TestWorkspace>);
-  fireEvent.click(screen.getByRole('switch', { name: 'Theme' }));
-  await waitFor(() => expect(usePersonalSettings.getState().values.testExtra).toBe(true));
-  expect(JSON.parse(String(fetcher.mock.calls.find(([url]) => String(url).endsWith('/settings/set'))?.[1]?.body))).toMatchObject({ key: 'testExtra', value: true });
 });
 
 test('task notification switches show the defaults and save the chosen state', async () => {

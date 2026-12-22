@@ -12,7 +12,6 @@ import { canonical,created,fixture,iso,minute,now,report,served,setupRows } from
 setupRows();
 
 const row = (id: string) => document.querySelector<HTMLElement>(`[data-row="${id}"]`)!;
-const clock = (at: number) => new Date(at).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit", hour12: false });
 /** A quiet word takes the colour of the row's own line: neither the working colour nor ink. */
 const expectQuiet = (word: HTMLElement) => expect(word.className).not.toMatch(/(^| )text-(working|ink)( |$)/);
 

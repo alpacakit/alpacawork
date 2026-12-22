@@ -7,7 +7,7 @@ import { isCancelledError } from '@tanstack/react-query';
 import { createStore } from 'zustand/vanilla';
 import { createApi, retryOf } from './client';
 import { queryClient } from './query-client';
-import { resources, fetchAcceptedResource, acceptPersonalRead, beginPersonalWrite, captureResourceRead, confirmPersonalRead, readState, sameReadScope, indexKey } from './resources';
+import { resources, fetchAcceptedResource, acceptPersonalRead, beginPersonalWrite, captureResourceRead, confirmPersonalRead, readState, sameReadScope } from './resources';
 
 import { canSendWrites, useConnection } from './connection';
 import { recordFailure } from '@/lib/notify';

@@ -1,8 +1,7 @@
 import { useDialogStore } from "../src/state/dialog-store";
 import { problemResponse } from './problem';
 import { queryClient } from '../src/data/query-client';
-import { receiveFullIndex, resources } from '../src/data/resources';
-import { indexOf } from './fixtures';
+import { resources } from '../src/data/resources';
 import { test, expect, vi } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { parse } from "yaml";
@@ -16,7 +15,7 @@ import { SettingsDialog } from "./settings-fixture";
 import { Toaster } from "../src/components/ui/toaster";
 import { intentKey, useWriteIntentStore } from "../src/data/write-intent";
 import { TestWorkspace, dto, project, screenData, serverSettingsFixture, tree, viewsOf, PROJECT_TASK } from "./fixtures";
-import { setupForms, errorToasts, refusal, answer, written, deferred } from "./forms-fixture";
+import { setupForms, errorToasts, refusal, answer, deferred } from "./forms-fixture";
 
 setupForms();
 
@@ -82,8 +81,6 @@ const saveBody = (fetcher: ReturnType<typeof vi.spyOn>, index = 0) => JSON.parse
 /** The project's own saves (its title, goal or extracts) through task update. */
 const updateCalls = (fetcher: ReturnType<typeof vi.spyOn>) =>
   fetcher.mock.calls.filter(([url]: unknown[]) => String(url).includes("/api/commands/task/update"));
-
-const updateBody = (fetcher: ReturnType<typeof vi.spyOn>, index = 0) => JSON.parse(String((updateCalls(fetcher)[index]?.[1] as RequestInit).body));
 
 /** The save in the foot of the tab shown (AI's, or the one in General's Advanced options). */
 const save = () => screen.getByRole("button", { name: /^Save$/ }) as HTMLButtonElement;

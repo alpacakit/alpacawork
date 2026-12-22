@@ -14,7 +14,6 @@ import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-setting
 import { requestStop } from '@alpacawork/backend/test-dist/runs/entry.js';
 import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-importer.js';
 import { recoverExecution } from '@alpacawork/backend/test-dist/runs/recovery.js';
-import { stringify } from 'yaml';
 import { setup, until } from './runs-runtime.fixture.ts';
 import { backendBundleWith } from './helpers/backend-bundle.ts';
 
@@ -40,7 +39,7 @@ for (const { role, ending } of cases) {
         installAgentStub(h.root, 'alpacawork-agent', [process.execPath, resolve('tests/fixtures/run-unit-agent.mjs'), h.root]);
         const run = role === 'coordinator' ? h.createCoordinator({ id: 'subject' }) :
           role === 'worker' ? h.createIndependent('plain', { id: 'subject' }) : h.create('plain', { id: 'subject' });
-        const other = h.createIndependent('plain', { id: 'foreign' });
+        h.createIndependent('plain', { id: 'foreign' });
         const script = join(h.root, 'scope-manager.mjs');
         // Instrument the emitted class the real manager imports, not a separate test-dist class.
         const injection = `

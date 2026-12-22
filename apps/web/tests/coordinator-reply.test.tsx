@@ -7,7 +7,6 @@ import { contentPieces, piecesContent } from '../src/features/coordinator/editor
 import { previewContent } from '../src/features/coordinator/DraftPreview';
 import { begin, freeze, refuse, isolateConflicts, outgoingKey, useOutbox } from '../src/features/coordinator/editor/outbox';
 import { draftKey, useDraftStore } from '../src/features/forms/draft-store';
-import { useConversation } from '../src/features/coordinator/coordinator';
 
 const reply = { id: '11111111-1111-4111-8111-111111111111', answeredAt: '2026-10-22T11:00:00Z' };
 const other = { ...reply, id: '22222222-2222-4222-8222-222222222222' };

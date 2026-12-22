@@ -15,10 +15,6 @@
   },
   "draft": {
     "checking": "正在检查…",
-    "closeKeep": "保留草稿并关闭",
-    "discard": "放弃草稿",
-    "discardConfirm": "放弃此草稿？此操作无法撤销。",
-    "reviewLatest": "查看最新版本后继续编辑",
     "saving": "正在保存…",
     "storageUnavailable": "无法保存草稿。为避免重复发送，已暂停发送。请不要关闭此页面，先复制输入的内容。"
   },

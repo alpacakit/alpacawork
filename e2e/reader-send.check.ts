@@ -6,7 +6,7 @@ import { commandPost } from "./command-post.ts";
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { errors, type Page } from '@playwright/test';
-import { test, expect, open, swipe, settleMotion, openCoordinator, keepShot } from './fixtures.ts';
+import { test, expect, open, settleMotion, openCoordinator, keepShot } from './fixtures.ts';
 import { configureCoordinator, startFakeCoordinator, foldConversation } from './coordinator-fixture.ts';
 import { patchTask, seedQuestion, seedReview } from './fixture/task-state.ts';
 import { SAMPLE_PROJECT } from './fixture/sample.ts';

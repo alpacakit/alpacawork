@@ -3,7 +3,6 @@ import { viewerTarget } from "@/domain/viewer-target";
 
 export const CHANGE_HISTORY_KINDS = changeHistoryKindSchema.options;
 export const CHANGE_HISTORY_DAY_PRESETS = ["today", "yesterday", "7d", "30d"] as const;
-export type ChangeHistoryDayPreset = typeof CHANGE_HISTORY_DAY_PRESETS[number];
 
 /**
  * Where the change history face stands, as the URL says it (`face=changes`).
@@ -115,12 +114,6 @@ export function changeHistoryMoved(before: ChangeHistoryPlace | null, after: Cha
   if (before.target !== after.target) return true;
   if (before.view !== after.view && Boolean(after.view)) return true;
   return false;
-}
-
-export function sameChangeHistoryPlace(a: ChangeHistoryPlace | null, b: ChangeHistoryPlace | null): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return String(changeHistoryValues(a)) === String(changeHistoryValues(b));
 }
 
 export function localDayKey(timestampMs: number): string {

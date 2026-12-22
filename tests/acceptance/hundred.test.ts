@@ -11,7 +11,7 @@ test('A: 100 member Requests use current placements and reserve distinct Runs', 
   assert.ok(h.task && h.placement);
   const parent = h.seed({}, 'running', { token: 'held-parent' });
   const people = new PlacementStore(h.root);
-  const members = Array.from({ length: 100 }, (_, i) => people.createAndPlace({
+  const members = Array.from({ length: 100 }, () => people.createAndPlace({
     taskId: h.task!.id, profileKey: 'plain', responsible: false,
   }).placement);
   people.close();

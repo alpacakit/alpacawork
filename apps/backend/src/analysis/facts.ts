@@ -3,7 +3,7 @@ import type { TaskBaseState } from '@alpacawork/raw';
 import type { RunRecord } from '@alpacawork/contract/run';
 import type { AnalysisFailureCause, AnalysisUsageCounts } from '@alpacawork/contract/analysis';
 import type { Slices } from './slices.js';
-import { clocks, EMPTY_TASK_HISTORY, laterInstructionsFrom, reviewRounds, summarizeTaskLog, type AnalysisLogEntry,
+import { clocks, EMPTY_TASK_HISTORY, laterInstructionsFrom, reviewRounds, type AnalysisLogEntry,
   type LaterHistory, type Round, launchOf, modelRun, prLinks, taskOutcomeFromHistories, type TaskHistorySummary,
   userWaits, type UserWait, type Judgment, type Launch, type ModelRun, type Outcome, type RunEvidence, type UserQuestion } from './rules.js';
 import { tallyEligible } from './tally-scope.js';

@@ -85,8 +85,8 @@ function AutoSwipe({ look }: { look: ActionLook }) {
 /**
  * Continue: a finished task takes more instructions, which carry on its work. It puts the task's label in the input
  * and brings the input up with focus after it, as the reader head's insert mark does (taskInDraft); the input's hint
- * then says what sending does (inputPlaceholder). Nothing is sent by the press. Where the workspace takes no writes it
- * cannot be pressed, as that mark cannot.
+ * then says what sending does (useInputPlaceholder). Nothing is sent by the press. Where the workspace takes no writes
+ * it cannot be pressed, as that mark cannot.
  */
 function ContinueTask({ task, look }: { task: Task; look: ActionLook }) {
   const { t } = useTranslation('reader');

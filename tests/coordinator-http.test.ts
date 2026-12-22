@@ -22,7 +22,7 @@ import { openIndexStream } from './index-stream.ts';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
 import { StopDeliveryOwner } from '@alpacawork/backend/test-dist/runs/execution-control.js';
 import { ServeLifecycle } from '@alpacawork/backend/test-dist/receiver/lifecycle.js';
-import { messagePart, type View, eventually, records, fixture } from './helpers/coordinator-http-fixture.ts';
+import { messagePart, type View, eventually, fixture } from './helpers/coordinator-http-fixture.ts';
 
 test('message admission records its Request and Run and publishes the updated conversation', async t => {
   const h = await fixture(t);

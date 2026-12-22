@@ -1,7 +1,7 @@
 import { foldsOpen } from "../src/features/tree/section-fold";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { cleanup,  fireEvent,  screen } from "@testing-library/react";
+import { cleanup } from "@testing-library/react";
 import { beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { startI18n, i18n } from "@alpacawork/i18n";
 import { controlTreeSchema, type ControlTaskDTO } from "@alpacawork/contract/control";

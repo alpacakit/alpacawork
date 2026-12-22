@@ -51,7 +51,7 @@ export function VideoSpeed({ speed, choose, className }: { speed: number; choose
 }
 
 /** The selected video's row, under its picture. Only a view: each control calls the video, and draws what it read. */
-export function VideoControls({ look, act, className }: { look: VideoControlsLook; act: VideoControlsActs; className?: string }) {
+export function VideoControls({ look, act }: { look: VideoControlsLook; act: VideoControlsActs }) {
   const { t } = useTranslation("reader");
   const known = look.duration !== undefined;
   const time = known ? Math.min(look.time, look.duration!) : look.time;
@@ -59,7 +59,7 @@ export function VideoControls({ look, act, className }: { look: VideoControlsLoo
   const durationWords = known ? durationText(look.duration!) : "";
   const level = look.muted ? 0 : look.volume;
   const quiet = look.muted || look.volume === 0;
-  return <div data-video-controls className={cn(viewerPill, videoControlRowHeight, "@container/media-row mt-2 w-full max-w-lg flex-none", className)}>
+  return <div data-video-controls className={cn(viewerPill, videoControlRowHeight, "@container/media-row mt-2 w-full max-w-lg flex-none")}>
     <Button type="button" variant="quiet" size="icon" data-video-play aria-label={look.paused ? t("imageSlider.play") : t("imageSlider.pause")}
       onClick={act.toggle} className={viewerButton}><Icon name={look.paused ? "play" : "pause"} /></Button>
     {/* The length joins once the video knows it (until then the seek waits; no made-up 0:00). A row under 320px

@@ -25,7 +25,7 @@ import { taskFileRoute } from '@alpacawork/contract/task-file-route';
 import type { ReadRunRecord } from '@alpacawork/contract/run';
 import { isRunEnded, compareRunIds, hasContinuableSession } from '@alpacawork/contract/run';
 import { byTaskNumber } from '@alpacawork/contract/moved';
-import { openQuestions, questionReplacement, questionsOf, type AskedLog, type TaskKind, type TaskLog,
+import { questionReplacement, questionsOf, type TaskKind, type TaskLog,
   type TaskState, type TaskValues } from '@alpacawork/raw';
 import { valuesText } from '@alpacawork/contract';
 import { schemaFor, type TaskFields } from './task-values-store.js';

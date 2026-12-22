@@ -8,7 +8,7 @@ import {
   modelRuleKeySchema, modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema, placementModelPickSchema,
   type AiRow, type AiStackPrefix, type ModelExclusion, type ModelPickInputs, type ModelRuleEdit, type ModelRuleKey,
   type ModelAvailability, type ModelRuleListInput, type ModelRuleSelector, type ModelRuleSetInput,
-  type ModelRuleOrder, type ModelRuleOrigin, type ModelRuleRow, type ModelRuleState, type ModelRuleTrial,
+  type ModelRuleOrder, type ModelRuleOrigin, type ModelRuleRow, type ModelRuleState,
   type ModelRowKey, type ModelRuleVersion, type ModelRuleView, type ModelWorkKey, type PlacementModelPick, type RequestModelPick, type Selection,
 } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';

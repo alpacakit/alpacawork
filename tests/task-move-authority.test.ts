@@ -44,7 +44,6 @@ test('the parent owner moves direct children inside its subtree via CLI and HTTP
     const before = await read(id);
     return run(url, ['task', 'move', '--task', id, '--parent', to, '--expected-task-hash', before.hash], env);
   };
-  const coordinator = codexConversation(randomUUID());
   await until(async () => (await read(first.id)).state === 'doing' && (await read(parent.id)).state === 'doing',
     'serve applies the held Runs starts before comparing Task hashes');
 

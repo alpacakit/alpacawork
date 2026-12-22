@@ -1,7 +1,7 @@
 /** A reader without its reports does not read History. */
 import { historyCursor } from '@alpacawork/contract';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { queryClient } from '../src/data/query-client';
 import { resources } from '../src/data/resources';
 import { useTaskDetail, useTaskHistory } from '../src/data/queries';

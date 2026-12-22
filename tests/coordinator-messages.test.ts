@@ -1,5 +1,5 @@
 /** Request identities own screen records; no registration, timer or exclusive Task ownership replaces turns. */
-import { evidenceTest as test, rememberEvidenceWorkspace } from './helpers/failure-workspace.ts';
+import { evidenceTest as test } from './helpers/failure-workspace.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';

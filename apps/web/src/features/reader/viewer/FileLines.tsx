@@ -11,7 +11,7 @@ export function linesOf(text: string) {
 }
 
 /** Source lines rendered through LineRows with Shiki syntax highlighting and colour settling. */
-export function FileLines({ path, text, wrap = true, className }: { path?: string; text: string; wrap?: boolean; className?: string }) {
+export function FileLines({ path, text, wrap = true }: { path?: string; text: string; wrap?: boolean }) {
   const letters = useMemo(() => linesOf(text), [text]);
   const file = useMemo(() => path ? { kind: "file" as const, path, text } : null, [path, text]);
   const colours = useDiffColours(file, null, true);
@@ -19,5 +19,5 @@ export function FileLines({ path, text, wrap = true, className }: { path?: strin
   const shown = !file || settled;
   const rows = useMemo(() => letters.map((line, at): Line => ({ kind: "line", id: `l${at + 1}`, numbers: [at + 1],
     text: colours?.[at] ? paint(line, colours[at], null, "", 0) : line })), [letters, colours]);
-  return <LineRows rows={rows} wrap={wrap} className={cn(!shown && "invisible", className)} />;
+  return <LineRows rows={rows} wrap={wrap} className={cn(!shown && "invisible")} />;
 }

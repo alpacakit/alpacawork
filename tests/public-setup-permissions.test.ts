@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { publicSetupSuite } from './helpers/public-setup-fixture.ts';
 
 const s = publicSetupSuite();
-const { fixture, publicFixture, hash, evidence } = s;
+const { publicFixture, evidence } = s;
 
 // Each HOME mode and each workspace state is covered once; the setup flow does not depend on their combination.
 for (const [existing, mode] of [[false, 0o775], [true, 0o750]] as const) test(`${existing ? 'existing' : 'new'} setup makes releases private while preserving HOME permissions at ${mode.toString(8)} and preserves failed-start resume`, { skip: process.platform !== 'linux' && '/proc port range and a linux-x64-glibc fixture image' }, async t => {

@@ -15,8 +15,7 @@ import { reportRequest, taskReportTarget } from '../src/data/task-report';
 import { StateControl } from '../src/features/forms/ReportInputs';
 import { closeInput, openInput } from '../src/state/open-input';
 import { useViewStore } from '../src/state/view-store';
-import { useDraftStore } from '../src/features/forms/draft-store';
-import { hasSubmission, type Fixed } from '../src/features/coordinator/editor/outbox';
+import { deliveryOutcome, type Fixed } from '../src/features/coordinator/editor/outbox';
 import type { CoordinatorConversation } from '../src/data/coordinator';
 import { headOf, TestWorkspace, screenData, tree, dto, taskFixture, homeFixture, userBall, logEntry, at } from './fixtures';
 import { jsonAnswer } from './receipt-fixture';
@@ -163,6 +162,6 @@ for(const historical of [{task:'T1',action:'approve'}, {nonsense:'recorded'}] as
  const fixed:Fixed={conversationId:'c',text:'original words',attachments:[]};
  const turn={id:'fixed',at,ask:fixed.text,attachments:[],intent:historical,status:'queued' as const,waiting:true,answer:null,seen:false,answeredAt:null,error:null,result:null};
  const conversation:CoordinatorConversation=served({id:'c',nextLaunch: { agent: 'claude', values: {} },...SERVED,busy:false,cancelled:[],admitted:{},turns:[turn]});
- expect(()=>hasSubmission(conversation,'fixed',fixed)).not.toThrow();expect(hasSubmission(conversation,'fixed',fixed)).toBe(false);
+ expect(()=>deliveryOutcome(conversation,'fixed',fixed)).not.toThrow();expect(deliveryOutcome(conversation,'fixed',fixed)).not.toBe('accepted');
  expect(turn.ask).toBe('original words');
 });
