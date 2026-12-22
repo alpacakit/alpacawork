@@ -32,7 +32,7 @@
     "button": "Roles",
     "child": "A subtask's owner returns its result to the parent task's owner, not to you.",
     "coordinator": "The AI you interact with in the input box. Turns requests into tasks and assigns them to an owner.",
-    "hide": "Hide this button",
+    "hide": "Hide from the menu",
     "hideHint": "Show it again from {{settings}} → {{tab}}, under “{{name}}”.",
     "member": "A member called by the owner as needed. Returns its results to the owner.",
     "owner": "The owner assigned to each task. Carries out the work, asks questions, reports results, and splits large work into subtasks.",

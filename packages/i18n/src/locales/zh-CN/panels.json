@@ -553,7 +553,7 @@
       "guide": "教程",
       "guideHelp": "从头再次显示首次使用时的教程。",
       "guideShow": "再次显示",
-      "howItWorks": "角色说明按钮",
+      "howItWorks": "角色说明",
       "howItWorksHelp": "在点击项目名称打开的菜单中显示“角色说明”。仅对此浏览器生效。",
       "issue": {
         "conflict": "已在别处更改。请查看最新的值。",

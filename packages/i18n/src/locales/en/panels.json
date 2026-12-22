@@ -561,7 +561,7 @@
       "guide": "Tutorial",
       "guideHelp": "Shows the first-use tutorial again, from the beginning.",
       "guideShow": "Show again",
-      "howItWorks": "Roles button",
+      "howItWorks": "Roles",
       "howItWorksHelp": "Shows “Roles” in the menu that opens from the project name. Applies to this browser only.",
       "issue": {
         "conflict": "Changed in another view. Check the latest value.",

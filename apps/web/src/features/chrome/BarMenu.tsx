@@ -60,7 +60,7 @@ export function BarMenu({ open, onOpenChange, present, triggerRef }: {
           </div>
         )}
         <div role="menu" aria-label={t("projects.menu")} onKeyDown={moveMenuFocus} className="flex min-h-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-line p-1">
+          <div className="flex min-h-0 flex-1 flex-col border-t border-line p-1">
             {ready ? <ProjectChoices onDone={close} focusBack={triggerRef} /> : <RegionSkeleton shape="rows" className="px-2 py-1" />}
           </div>
           {rows}

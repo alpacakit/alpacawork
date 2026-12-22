@@ -34,7 +34,7 @@
     "button": "Papéis",
     "child": "O responsável de uma subtarefa entrega o resultado ao responsável da tarefa pai, não a você.",
     "coordinator": "A IA com quem você interage no campo de entrada. Transforma solicitações em tarefas e as atribui a um responsável.",
-    "hide": "Ocultar este botão",
+    "hide": "Ocultar do menu",
     "hideHint": "Mostre novamente em {{settings}} → {{tab}}, em “{{name}}”.",
     "member": "Um membro designado pelo responsável quando necessário. Retorna os resultados ao responsável.",
     "owner": "O responsável atribuído a cada tarefa. Executa o trabalho, envia perguntas e relatórios e divide tarefas grandes em subtarefas.",

@@ -93,8 +93,8 @@ export function PresencePopup({ anchorRef, align = 'end', present, onClose }: {
       <span className="text-xs text-soft">{hint}</span>
       {presence.state === id ? <Icon name="check" className="size-3.5" /> : <span className="size-3.5" />}
     </Button>;
-  return <Popup open onOpenChange={open => { if (!open) onClose(); }} label={t('presence.menuLabel')} heading={t('presence.menuLabel')} align={align}
-    className="w-64 p-1" anchorRef={anchorRef}>
+  return <Popup open onOpenChange={open => { if (!open) onClose(); }} label={t('presence.menuLabel')} heading={<span className="ps-2.5 narrow:ps-0">{t('presence.menuLabel')}</span>} align={align}
+    className="w-64 p-1 pt-3" anchorRef={anchorRef}>
     <div role="menu" aria-label={t('presence.menuLabel')} onKeyDown={moveMenuFocus} className="text-sm [--presence-cut:var(--raised)]">
       {presence.state === 'muted' ? <div role="group">
         <div className="flex items-center gap-2 px-2 py-2 text-sm">

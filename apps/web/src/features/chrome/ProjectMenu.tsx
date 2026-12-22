@@ -236,7 +236,7 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
             <i aria-hidden="true" className="size-1.5 rounded-full bg-(--inbox-unread-badge)" /><span className="cap-box">{waiting}</span></span>}
         </span>
         {/* The key's place; on the row in view the settings button stands over it, a phone's too. */}
-        {multi && <kbd className={cn("w-7 flex-none text-right font-sans text-xs font-normal text-soft", !settings && "narrow:hidden")}>{!settings && shortcut <= 9 ? `${key}${shortcut}` : ""}</kbd>}
+        {multi && <kbd className={cn("w-9 flex-none text-right font-sans text-xs font-normal text-soft", !settings && "narrow:hidden")}>{!settings && shortcut <= 9 ? `${key}${shortcut}` : ""}</kbd>}
       </button>
       {settings && <button type="button" role="menuitem" data-project-settings="" aria-label={t("projects.settings", { name: title })} title={t("projects.settings", { name: title })}
         {...preloadOnIntent(projectDialogSurface)} onClick={() => dialog(value)}
@@ -245,12 +245,15 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
       </button>}
     </div>;
   };
-  return <div role="group" className="max-h-[60vh] overflow-y-auto narrow:max-h-none">
-    {multi && row(null, t("projects.all"), <Icon name="rows" className="size-4 text-muted" />, all, unread.all, 0)}
-    {projects.map(({ id, title, counts, depth }, at) => row(id, title,
-      marks.get(id) && <ProjectTile name={marks.get(id)!.name} color={marks.get(id)!.color} size={20} />, counts, unread.projects.get(id) ?? 0, at + 1, depth))}
+  // Only the projects scroll: Create project stays in sight under them, however many there are.
+  return <div role="group" className="flex min-h-0 flex-col">
+    <div className="max-h-[50vh] min-h-0 overflow-y-auto overscroll-contain narrow:max-h-none">
+      {multi && row(null, t("projects.all"), <Icon name="rows" className="size-4 text-muted" />, all, unread.all, 0)}
+      {projects.map(({ id, title, counts, depth }, at) => row(id, title,
+        marks.get(id) && <ProjectTile name={marks.get(id)!.name} color={marks.get(id)!.color} size={20} />, counts, unread.projects.get(id) ?? 0, at + 1, depth))}
+    </div>
     <button type="button" role="menuitem" data-project-new="" {...preloadOnIntent(projectDialogSurface)} onClick={() => dialog()}
-      className={cn(menuRow(false), MENU_ACTION_SPACE, "text-muted")}>
+      className={cn(menuRow(false), MENU_ACTION_SPACE, "flex-none text-muted")}>
       <span className={MENU_ACTION_MARK}><Icon name="plus" className="size-4" /></span>{t("projects.new")}
     </button>
   </div>;
