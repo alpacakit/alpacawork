@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { useUnreadWaitingInView } from "@/data/unread-waiting";
@@ -8,7 +8,7 @@ import { BADGE_COUNT_MAX, formatBadgeCount } from "./badge-count";
 import { pickInboxTarget, type InboxNavTarget } from "./state";
 import { inboxTip } from "./ui/tooltip";
 
-/** Upper-right count badge shared by header icon buttons (inbox waiting count, automations attention). */
+/** Upper-right count badge shared by header icon buttons (automations attention, overflow trigger). */
 export function CountBadge({ count, automationsAttention }: { count: number; automationsAttention?: boolean }) {
   const text = formatBadgeCount(count);
   if (!text) return null;
@@ -31,15 +31,13 @@ export function InboxViewButton({
   icon,
   label,
   pressed,
-  badge = 0,
-  automationsAttention,
+  badge,
 }: {
   target: InboxNavTarget;
   icon: IconName;
   label: string;
   pressed: boolean;
-  badge?: number;
-  automationsAttention?: boolean;
+  badge?: ReactNode;
 }) {
   const settingsOpen = useSettingsFaceKind() !== null;
   return (
@@ -56,7 +54,7 @@ export function InboxViewButton({
     >
       <span data-inbox-waiting-face={target === "inbox" || undefined} className="relative flex size-full items-center justify-center">
         <Icon name={icon} className="size-(--inbox-sp-4)" />
-        <CountBadge count={badge} automationsAttention={automationsAttention} />
+        {badge}
       </span>
     </button>
   );
@@ -70,5 +68,13 @@ export const InboxWaitingButton = memo(function InboxWaitingButton() {
   const label = unread > 0
     ? `${t("inbox.view.inbox")} · ${t("tree:home.unreadCount", { count: unread })}`
     : t("inbox.view.inbox");
-  return <InboxViewButton target="inbox" icon="empty" label={label} pressed={inbox} badge={unread} />;
+  return (
+    <InboxViewButton
+      target="inbox"
+      icon="empty"
+      label={label}
+      pressed={inbox}
+      badge={unread > 0 ? <i data-inbox-view-dot aria-hidden="true" /> : undefined}
+    />
+  );
 });
