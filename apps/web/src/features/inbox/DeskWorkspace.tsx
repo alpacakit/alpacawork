@@ -48,14 +48,15 @@ export function useDeskShape(task: string | null) {
 const surfaceScroller = "[data-reader-content], [data-widget-right], [data-list-scroll]";
 
 /** Keep each shared surface mounted while its live element is placed under the selected tab. */
-export function useSurface() {
+export function useSurface(options?: { restoreScroll?: boolean }) {
+  const restoreScroll = options?.restoreScroll ?? true;
   const element = useOwnElement(true, "data-desk-surface");
   const parked = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(false);
   const positions = useRef(new WeakMap<HTMLElement, ScrollToOptions>());
   const pending = useRef<number | null>(null);
   useLayoutEffect(() => {
-    if (!element) return;
+    if (!element || !restoreScroll) return;
     const onScroll = (event: Event) => {
       const node = event.target;
       if (!(node instanceof HTMLElement) || !node.matches(surfaceScroller)
@@ -68,7 +69,7 @@ export function useSurface() {
       if (pending.current !== null) cancelAnimationFrame(pending.current);
       pending.current = null;
     };
-  }, [element]);
+  }, [element, restoreScroll]);
   const place = useCallback((slot: HTMLElement | null) => {
     const host = slot ?? parked.current;
     if (!element || !host || element.parentElement === host) return;
@@ -77,7 +78,7 @@ export function useSurface() {
     const destination = host as HTMLElement & { moveBefore?: (node: Node, before: Node | null) => void };
     if (element.isConnected && destination.moveBefore) destination.moveBefore(element, null);
     else host.append(element);
-    if (slot) pending.current = requestAnimationFrame(() => {
+    if (slot && restoreScroll) pending.current = requestAnimationFrame(() => {
       for (const node of element.querySelectorAll<HTMLElement>(surfaceScroller)) {
         const saved = positions.current.get(node);
         if (saved) node.scrollTo(saved);
@@ -85,7 +86,7 @@ export function useSurface() {
       pending.current = null;
     });
     setShown(!!slot);
-  }, [element]);
+  }, [element, restoreScroll]);
   return { element, parked, place, shown };
 }
 

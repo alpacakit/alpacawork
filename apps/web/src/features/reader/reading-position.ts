@@ -28,6 +28,9 @@ type ColumnState = {
   /** Active column hook to clear anchors and scroll floor when switching places resets scroll to top. */
   clearState: (() => void) | null;
 };
+/** Minimum height of actual content kept visible when lending scroll range past the natural bottom. */
+const MIN_VISIBLE_CONTENT_PX = 48;
+
 const columnsIn = new WeakMap<HTMLElement, ColumnState>();
 const READING_SCOPE = "[data-reader-content]";
 
@@ -373,8 +376,20 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       if (!cachedReadingAnchors) cachedReadingAnchors = Array.from(feedEl.querySelectorAll<HTMLElement>("[data-reading-anchor]"));
       return cachedReadingAnchors;
     };
-    const keepScrollRange = (top: number) => {
-      const next = foldFlow ? 0 : Math.ceil(Math.max(0, top));
+    const keepScrollRange = (top: number, minBottom?: number) => {
+      let next = foldFlow ? 0 : Math.ceil(Math.max(0, top));
+      if (next > 0) {
+        let bottom = minBottom ?? 0;
+        if (minBottom === undefined) {
+          for (const child of area.children) {
+            if (!(child instanceof HTMLElement) || child.hasAttribute("data-sheet-scroll-room")) continue;
+            const b = child.offsetTop + child.offsetHeight;
+            if (b > bottom) bottom = b;
+          }
+        }
+        // Never extend the scroll range past the bottom of actual content, so scrollTop cannot strand the viewport in blank space.
+        if (bottom > 0) next = Math.min(next, Math.max(0, bottom - Math.min(bottom, MIN_VISIBLE_CONTENT_PX)));
+      }
       if (next === scrollFloor) return;
       scrollFloor = next;
       if (next > 0) area.style.setProperty("--reader-scroll-floor", `${next}px`);
@@ -647,7 +662,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       const shift = topIn(anchor.row) - top - anchor.offset;
       if (Math.abs(shift) >= 1 || top !== col.top) {
         const target = top + shift;
-        keepScrollRange(target);
+        keepScrollRange(target, topIn(anchor.row) + anchor.row.offsetHeight);
         area.scrollTop = Math.max(0, target);
         col.top = area.scrollTop;
         // Draw any shift the scroll range cannot absorb from the held position to its landing.
@@ -833,10 +848,11 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         ? saved.anchors.find(held) : undefined;
       if (resumed) {
         const want = Math.max(0, topIn(resumed.row) - resumed.offset);
-        keepScrollRange(saved.scrollFloor);
+        const minBottom = topIn(resumed.row) + resumed.row.offsetHeight;
+        keepScrollRange(saved.scrollFloor, minBottom);
         area.scrollTop = want;
         if (area.scrollTop < want - 1) {
-          keepScrollRange(want);
+          keepScrollRange(want, minBottom);
           area.scrollTop = want;
         }
         col.top = area.scrollTop;

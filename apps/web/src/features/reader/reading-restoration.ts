@@ -207,8 +207,10 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
       const unfolding = isDisclosureMoving(area);
       if (!marked || unfolding) return;
       // Re-create the range of an already acquired report after leaving its pane cleared the old range.
-      if (place.heldRange && feed && acquired() && area.scrollTop < place.scroll - 1) restoreHeldScrollLimit(area, place.scroll);
-      if (Math.abs(area.scrollTop - place.scroll) <= 1 && acquired()) {
+      const restoredHeld = !!(place.heldRange && feed && acquired() && area.scrollTop < place.scroll - 1);
+      if (restoredHeld) restoreHeldScrollLimit(area, place.scroll);
+      // Settle when the saved position is reached, or when the held scroll limit was clamped to keep actual content in view.
+      if ((Math.abs(area.scrollTop - place.scroll) <= 1 || (restoredHeld && atHeldScrollLimit(area, area.scrollTop))) && acquired()) {
         const body = reference?.closest<HTMLElement>("[data-turn-whole]");
         if (body && place.referenceScroll !== undefined) body.scrollTop = place.referenceScroll;
         settle();

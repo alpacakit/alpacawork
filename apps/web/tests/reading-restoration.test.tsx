@@ -265,3 +265,29 @@ test('returning to the same hidden PreservedSurface keeps live scroll once settl
   expect(top).toBe(320);
   expect(readerHistoryPosition).not.toHaveBeenCalled();
 });
+
+test('held scroll restoration clamps to keep actual content visible and settles instead of landing in blank space', async () => {
+  vi.mocked(readerHistoryPosition).mockReturnValueOnce({
+    ...original, pane: 'task', scroll: 1800, heldRange: true,
+  });
+  const view = render(<Reading acquired={false} report />);
+  const area = view.container.querySelector<HTMLElement>('[data-reader-content]')!;
+  const column = area.firstElementChild as HTMLElement;
+  Object.defineProperty(column, 'offsetTop', { configurable: true, get: () => 0 });
+  Object.defineProperty(column, 'offsetHeight', { configurable: true, get: () => 900 });
+  const limit = () => Math.max(500, parseFloat(area.style.getPropertyValue('--reader-scroll-floor')) || 0);
+  let scroll = 0;
+  Object.defineProperties(area, {
+    clientHeight: { configurable: true, get: () => 400 },
+    scrollHeight: { configurable: true, get: () => limit() + 400 },
+    scrollTop: { configurable: true, get: () => scroll, set: value => { scroll = Math.min(value, limit()); } },
+  });
+
+  await flush();
+  view.rerender(<Reading acquired report />);
+  await flush();
+  // Clamped to 900 - 48 = 852 so the bottom of actual content remains in view.
+  expect(area.style.getPropertyValue('--reader-scroll-floor')).toBe('852px');
+  expect(area.scrollTop).toBe(852);
+  expect(area.hasAttribute('data-placing')).toBe(false);
+});
