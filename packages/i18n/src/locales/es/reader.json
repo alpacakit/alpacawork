@@ -98,9 +98,7 @@
     "thumbnails": "Miniaturas"
   },
   "answer": {
-    "chooseDraft": "Al elegir se guarda un borrador",
     "chosen": "Elegida",
-    "draftNeedsAi": "Borrador (configura la IA para enviarlo)",
     "other": "Otra",
     "question": "Pregunta {{n}}/{{total}}",
     "stop": "Detener",

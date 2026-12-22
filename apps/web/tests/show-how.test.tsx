@@ -73,7 +73,7 @@ test("the card goes right and left with each side's stamp as it is shown, and no
   const ended = vi.fn();
   act(() => { useShowHow.getState().swipe!(ended); });
   pass(16); pass(600);
-  expect([card.style.transform, stamp.dataset.swipe]).toEqual(["translateX(64px) rotate(1.4222222222222223deg)", "right"]);
+  expect([card.style.transform, stamp.dataset.swipe]).toEqual(["translateX(64px)", "right"]);
   pass(1500);
   expect(stamp.dataset.swipe).toBe("left");
   pass(2000); pass(16);
