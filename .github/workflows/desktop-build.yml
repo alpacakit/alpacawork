@@ -13,6 +13,9 @@ on:
       - package.json
       - apps/desktop/package.json
       - apps/desktop/electron-builder.config.mjs
+      - apps/desktop/vite.config.ts
+      - apps/desktop/build/**
+      - apps/desktop/installers/**
       - .github/workflows/desktop-build.yml
 
 permissions:

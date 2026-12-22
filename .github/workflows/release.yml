@@ -153,6 +153,11 @@ jobs:
           path: ${{ runner.temp }}/desktop
           merge-multiple: true
 
+      # Re-running only this job after the packages expired downloads nothing; run the whole workflow again then.
+      - name: Check that the desktop packages arrived
+        if: github.ref_type == 'tag'
+        run: ls -l "$RUNNER_TEMP"/desktop/*.deb "$RUNNER_TEMP"/desktop/*.zip "$RUNNER_TEMP"/desktop/*.exe "$RUNNER_TEMP"/desktop/latest*.yml
+
       - name: Publish to npm
         if: steps.release.outputs.published != 'true'
         shell: bash
@@ -167,8 +172,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          # An interrupted upload can leave a draft, which nobody sees; only a published release is done.
-          if [[ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null)" == "false" ]]; then exit 0; fi
+          # This finds published releases only: an interrupted upload can leave a draft, which nobody sees.
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" >/dev/null 2>&1; then exit 0; fi
           flags=(--verify-tag --title "$GITHUB_REF_NAME")
           if [[ "${{ steps.release.outputs.prerelease }}" == "true" ]]; then flags+=(--prerelease --latest=false); fi
           generated="$RUNNER_TEMP/generated-release-notes.md"

@@ -17,6 +17,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: windows-host-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-entries:
     runs-on: ubuntu-latest

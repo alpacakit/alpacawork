@@ -5,7 +5,7 @@ The alpacawork desktop app is an Electron app that opens the alpacawork web UI i
 ## Supported platforms
 
 - Supported targets: Linux x64 and Apple silicon Mac (macOS arm64).
-- Unsupported targets: Windows x64, Intel Macs (macOS x64), and Linux arm64 are not supported. GitHub builds a Windows x64 installer, but opening it on a real Windows PC is not verified.
+- Unsupported targets: Windows x64, Intel Macs (macOS x64), and Linux arm64 are not supported. GitHub builds a Windows x64 installer and attaches it to releases like the other packages, but opening it on a real Windows PC is not verified.
 
 ## Prerequisites
 
@@ -164,7 +164,7 @@ Local packaging produces a `.deb` package and has been verified on Ubuntu 24.04 
 The **Build desktop packages** workflow ([`.github/workflows/desktop-build.yml`](../../.github/workflows/desktop-build.yml)) builds the Linux x64 `.deb` package, the Apple silicon Mac `.zip` package and the Windows x64 `.exe` installer. It runs in three cases:
 
 - **On a release**: the **Release** workflow builds the packages from the version's tag before it publishes anything. It attaches them to the GitHub Release when `version` in `apps/desktop/package.json` is the release's version.
-- **On a pull request** that changes the root `package.json`, `apps/desktop/package.json`, `apps/desktop/electron-builder.config.mjs` or the workflow itself.
+- **On a pull request** that changes the version (the root `package.json`) or how the app is packaged. The workflow file lists the paths.
 - **By hand**, on any branch. You need write access to `alpacakit/alpacawork`; without it, ask a maintainer to run the build.
 
 To build by hand and download the packages:
@@ -179,7 +179,7 @@ To build by hand and download the packages:
    - `alpacawork-desktop-mac-arm64.zip` contains `alpacawork-<version>-mac-arm64.zip`.
    - `alpacawork-desktop-win-x64.zip` contains `alpacawork-<version>-win-x64.exe`.
 
-   Each also contains the update file (`latest*.yml`) that an installed app reads to find a new version.
+   Each also contains the update files (`latest*.yml`, and `.blockmap` on Mac and Windows) that an installed app uses to update.
 
 ## Open a built package
 
