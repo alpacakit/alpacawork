@@ -186,9 +186,10 @@ function SnippetPage({ draft, list, actions }: { draft: Draft; list: Snippet[]; 
           value={now.category} onChange={event => change({ category: event.target.value })} />
       </Field>
     </fieldset>
-    {actions && createPortal(<div data-snippet-save>
+    {/* A saved snippet left as it is has nothing to save, so no bar stands over it; a new one is there to be saved. */}
+    {actions && (!before || dirty || save.isPending || problem?.at === 'form') && createPortal(<div data-snippet-save>
       {/* A refusal is the one thing said about a save that did not happen. */}
-      <SettingsActions status={save.isPending ? t('settings.personal.saving') : problem?.at === 'form' ? '' : dirty ? t('settings.status.dirty') : before ? t('settings.status.saved') : ''}
+      <SettingsActions status={save.isPending ? t('settings.personal.saving') : problem?.at === 'form' ? '' : dirty ? t('settings.status.dirty') : ''}
         issues={problem?.at === 'form' && <FieldError className="w-full">{problem.text}</FieldError>}>
         <Button type="button" variant="outline" disabled={!dirty || busy} onClick={() => { setProblem(null); write({ ...draft, now: opened }); }}>{t('settings.discard')}</Button>
         <Button type="submit" form={formId} disabled={busy || denied || !dirty && !!before}>{t('settings.server.save')}</Button>
