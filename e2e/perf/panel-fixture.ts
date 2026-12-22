@@ -47,23 +47,3 @@ export async function preparePanel(page: Page, heavy: boolean) {
   await scope.locator('video').first().evaluate(video => video.scrollIntoView({ block: 'center' }));
   await page.waitForTimeout(300);
 }
-
-export const PANEL_DRAFT = 'Draft kept during resize';
-export const readPanelDraft = (page: Page) => page.locator('[data-one-input]').evaluate(field => {
-  type Node = { text?: string; content?: Node[] };
-  const editor = (field as HTMLElement & { editor?: { getJSON: () => Node } }).editor;
-  if (!editor) throw Error('The real rich-text editor is unavailable');
-  // Task/answer labels are atoms, not typed words. Opening a task may legitimately add its automatic context label.
-  const text = (node: Node): string => (node.text ?? '') + (node.content ?? []).map(text).join('');
-  return text(editor.getJSON()).trim();
-});
-/** Outside taps normally fold the conversation; reopen it after preparing the report, without replacing the draft. */
-export async function ensureConversation(page: Page, initialize = false) {
-  if (!await page.locator('[data-coordinator-panel]').isVisible()) await page.locator('[data-coordinator-expand]').first().click();
-  await page.locator('[data-coordinator-panel]').waitFor({ state: 'visible' });
-  const input = page.locator('[data-one-input]');
-  await input.waitFor();
-  if (initialize) await input.fill(PANEL_DRAFT);
-  else if (await readPanelDraft(page) !== PANEL_DRAFT) throw Error('The conversation draft was not retained');
-  await page.waitForTimeout(350);
-}

@@ -184,7 +184,6 @@
       "cwd_must_existing_directory": "cwdには存在するディレクトリを指定してください: {{cwd}}",
       "database_busy": "データベースが使用中です。少し待ってからやり直してください",
       "database_could_not_opened_existing_files_preserved": "データベースを開けません。既存のファイルはそのまま残っています",
-      "database_could_not_read_existing_files_preserved": "データベースを読み取れません。既存のファイルはそのまま残っています",
       "database_initialization_busy_retry_after_current_opener": "データベースを初期化しています。現在の処理が終わってからやり直してください",
       "database_migration_failed_existing_database_preserved": "データベースの移行に失敗しました。既存のデータベースはそのまま残っています",
       "database_migration_required": "データベースの明示的な移行が必要です。既存のデータベースはそのまま残っています",

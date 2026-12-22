@@ -41,7 +41,5 @@ export function serverPatch(index: ProjectedIndexDTO, rows: TaskRowDTO[], requir
       page: raised(requires.page), search: raised(requires.search) },
     meta: {} };
 }
-/** The former name, for callers moving to serverPatch. */
-export const serverDelta = serverPatch;
 
 export const jsonAnswer = (value: unknown) => new Response(JSON.stringify(value));

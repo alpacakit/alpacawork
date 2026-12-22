@@ -12,7 +12,7 @@ import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, mkdirSync, realpathSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, realpathSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -61,7 +61,6 @@ export async function stop(app){if(!app.child){await app.close();if(activeApp===
 export async function request(app:any,path:string,data?:unknown,headers:Record<string,string>={}){
   const response=await fetch(app.base+'/api/'+path,{method:data===undefined?'GET':'POST',headers:{...(data===undefined?{}:{'Content-Type':'application/json'}),...headers},body:data===undefined?undefined:JSON.stringify(data)});return {status:response.status,body:await response.json()};
 }
-export function replaceBody(path,body){const file=join(root,path),text=readFileSync(file,'utf8'),offset=text.indexOf('\n---\n')+5;writeFileSync(file,text.slice(0,offset)+body);}
 /** The same bounded reader as the other SSE fixtures: missing data fails and closes instead of hanging the suite. */
 export async function sse(app:any,cursor?:string){
   const controller=new AbortController();

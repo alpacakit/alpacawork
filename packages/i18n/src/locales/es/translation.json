@@ -184,7 +184,6 @@
       "cwd_must_existing_directory": "cwd debe ser un directorio existente: {{cwd}}",
       "database_busy": "La base de datos está ocupada. Espera un momento y vuelve a intentarlo",
       "database_could_not_opened_existing_files_preserved": "No se pudo abrir la base de datos. Los archivos existentes se conservan",
-      "database_could_not_read_existing_files_preserved": "No se pudo leer la base de datos. Los archivos existentes se conservan",
       "database_initialization_busy_retry_after_current_opener": "La base de datos se está inicializando. Vuelve a intentarlo cuando termine el proceso actual",
       "database_migration_failed_existing_database_preserved": "La migración de la base de datos falló. La base de datos existente se conserva",
       "database_migration_required": "La base de datos necesita una migración explícita. La base de datos existente se conserva",

@@ -18,7 +18,7 @@ import {
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
-import { writeTaskValues } from '@alpacawork/backend/test-dist/control/task-values-store.js';
+import { writeTaskValues } from './helpers/task-values.ts';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { saveChangeReason, systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';

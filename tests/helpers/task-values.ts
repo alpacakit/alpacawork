@@ -1,7 +1,19 @@
 /** Seeds a Task's values straight into a synthetic workspace's control database, as a write of values stores them. */
+import assert from 'node:assert/strict';
+import type { DatabaseSync } from 'node:sqlite';
 import { ControlStore } from '@alpacawork/db';
 import type { TaskValues } from '@alpacawork/contract';
-import { readTaskValues, writeTaskValues } from '@alpacawork/backend/test-dist/control/task-values-store.js';
+import { readTaskValues, writeKnownTaskValues } from '@alpacawork/backend/test-dist/control/task-values-store.js';
+import { now } from '@alpacawork/raw';
+
+/** writeKnownTaskValues for a Task named by its ID alone. */
+export function writeTaskValues(db: DatabaseSync, taskId: string, values: TaskValues, at: string = now(), changeLog: string | null = null,
+  history?: Parameters<typeof writeKnownTaskValues>[5]): number | null {
+  const row = db.prepare('SELECT id,kind,title FROM tasks WHERE external_id=?').get(taskId);
+  assert.ok(row, `Task ${taskId} does not exist`);
+  return writeKnownTaskValues(db, { id: String(row.id), externalId: taskId, kind: String(row.kind), title: String(row.title) },
+    values, at, changeLog, history);
+}
 
 /** A decide value of one question per entry: its text, and its choices as `[name, detail]`. */
 export const decideValues = (...questions: (string | [string, ...[string, string][]])[]): TaskValues => ({

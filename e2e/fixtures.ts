@@ -194,13 +194,6 @@ export async function openAbout(reader: Locator) {
   await settleMotion(page, about, true);
 }
 
-/** Read up a little to bring a phone's folded reading header back before pressing its controls. */
-export async function revealReaderHeader(reader: Locator) {
-  await reader.locator('[data-reader-content]').evaluate(element => element.scrollBy(0, -80));
-  await expect(reader.locator('[data-reader-header]')).toHaveAttribute('data-reader-header', 'shown');
-  await settleMotion(reader.page());
-}
-
 export function saveInboxWidths({ left, right }: { left?: number | null; right?: number | null }) {
   for (const [column, width] of Object.entries({ left, right })) {
     if (width === undefined) continue;
@@ -290,8 +283,6 @@ export async function openCoordinator(page: Page) {
   await page.locator("[data-coordinator-expand]").first().click();
   await expect(page.locator("[data-coordinator-panel]")).toBeVisible();
 }
-/** The conversation, open over the input (a surface of its own). */
-export const coordinatorPanel = (page: Page) => page.locator("[data-coordinator-panel]");
 /** Focus the input, opening the phone capsule first if folded. */
 export async function writeCoordinator(page: Page) {
   const field = page.locator("[data-one-input]");

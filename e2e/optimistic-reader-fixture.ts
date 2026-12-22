@@ -4,16 +4,6 @@ import { backup, DatabaseSync } from 'node:sqlite';
 import { controlDatabasePath } from '@alpacawork/db';
 import type { Page, TestInfo } from '@playwright/test';
 import type { Runtime } from './server.ts';
-import { holdCoordinator } from './last-answer-evidence.ts';
-import { fakeCoordinatorArgv } from './coordinator-fixture.ts';
-
-/** The delayed review is a direct report; only the following answer launches an AI. */
-export function holdSubmittedAnswer(root: string) {
-  const release = holdCoordinator(root, fakeCoordinatorArgv);
-  const gate = join(root, '.last-answer-hold'), entered = join(root, '.answer-ai-held');
-  writeFileSync(join(root, 'last-answer-gate.mjs'), `import {existsSync,writeFileSync} from 'node:fs'; import {setTimeout} from 'node:timers/promises'; writeFileSync(${JSON.stringify(entered)},'held'); const end=Date.now()+60000; while(existsSync(${JSON.stringify(gate)})&&Date.now()<end) await setTimeout(20);`);
-  return { release, entered: () => existsSync(entered) && existsSync(gate) };
-}
 
 /** Native touch time describes one moving finger independently of CDP round-trip scheduling.
  * Use with fixedTime:false: Playwright's installed clock would replace PointerEvent.timeStamp.
