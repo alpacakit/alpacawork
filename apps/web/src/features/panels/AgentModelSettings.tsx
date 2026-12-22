@@ -72,7 +72,7 @@ function ModelRow({ agent, model, aliases, choices, listed, enabled, fresh, onCh
         label: t(open ? 'agentSettings.collapse' : 'agentSettings.expand', { name: model }) } : undefined}>
       <span className="flex min-w-0 flex-col [overflow-wrap:anywhere]">
         <span>{model}</span>
-        {aliases?.map(alias => <span key={alias} className="mt-type-close min-w-0 font-mono text-sm text-muted">{alias}</span>)}
+        {aliases?.map(alias => <span key={alias} className="mt-type-close min-w-0 font-mono text-xs text-muted">{alias}</span>)}
       </span>
       {fresh && <Tag>{t('agentModels.new')}</Tag>}
     </SettingOpenRow>
