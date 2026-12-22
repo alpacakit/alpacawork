@@ -1,7 +1,8 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { userTurn } from "@alpacawork/contract";
-import { usePeopleStatusFor, useTaskIndexFor } from "@/data/queries";
+import { taskIndex, usePeopleStatusFor, useTaskIndexFor } from "@/data/queries";
+import { useWorkspaceSelector } from "@/data/workspace-store";
 import { estimateOf } from "@/domain/estimate";
 import { finishFacts, finishOf, finishWords, type FinishFacts, type FinishWords, type OwnFinish } from "@/domain/finish-words";
 import { placedOn, type PeopleIndex } from "@/domain/people";
@@ -32,6 +33,19 @@ export function useFinishWords(taskId: string): FinishWords | null {
   const now = useNow();
   const facts = finishFactsFor(taskId, index, people, now);
   return facts && finishWords(facts, now, t, i18n.language);
+}
+
+/** How many of these tasks are past their expected report, as their rows say it (RowStatus ReportWords). */
+export function useOverdueCount(ids: readonly string[]): number {
+  const { t, i18n } = useTranslation("people");
+  const now = useNow();
+  return useWorkspaceSelector((data) => {
+    const index = taskIndex(data.tasks, data.info.counts.children);
+    return ids.filter((id) => {
+      const facts = finishFactsFor(id, index, data.people, now);
+      return facts && finishWords(facts, now, t, i18n.language).tone === "late";
+    }).length;
+  });
 }
 
 /** What is known of when a task reports, with the tasks under it (domain/finish-words finishOf). */

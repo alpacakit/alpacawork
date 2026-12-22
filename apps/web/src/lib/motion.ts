@@ -438,7 +438,8 @@ export function glideFlowAround(
  * A surface may also paint parts of its inside that must keep the edge's shape, on a lining: an element marked
  * `data-surface-lining` that reaches the surface's inner bottom and clips to its bottom corners, around one child that
  * does the drawing. The box rides the edge and its child rides back, so the drawing stays put while the corners cut it.
- * The surface isolates, so that the frame (z -2) lies behind the lining (z -1), and both behind the content.
+ * The surface isolates while it moves, so that the frame (z -2) lies behind the content and the lining. A lining the content
+ * passes over is at z -1, one that covers the content passing under it is above.
  * A move that takes over a running one starts where that one draws the edge now. The ground is drawn as a flat fill and
  * per-side borders without shadow, inside the surface's border box (a surface that clips its overflow would cut a
  * border drawn there): what every fold surface has.
