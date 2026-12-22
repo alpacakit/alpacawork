@@ -124,7 +124,7 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef, display }
   const fullName = activeProject ? `${activeProject.title} (${activeProject.id})` : name;
   const tip = onOpen ? undefined
     : elsewhere ? `${fullName} · ${t("projects.elsewhereUnread")}`
-      : activeProject || resolved.label !== name ? fullName : undefined;
+      : kind === "single" || resolved.label !== name ? fullName : undefined;
   return <>
     <h1 data-project-heading className={cn("relative min-w-0", className)}>
       <button
