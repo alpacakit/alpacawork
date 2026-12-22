@@ -1,5 +1,6 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import { SETTING_HEADING } from "@/components/settings/SettingSection";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { FieldHint } from "@/components/ui/field";
@@ -157,7 +158,7 @@ function Notifications() {
  */
 function Part({ id, title, note, wide = false, children }: { id: string; title: string; note?: string; wide?: boolean; children: ReactNode }) {
   return <section aria-labelledby={id} className="mt-6 border-t border-line pt-6 first:mt-0 first:border-t-0 first:pt-0">
-    <h2 id={id} className="text-md font-semibold">{title}</h2>
+    <h2 id={id} className={SETTING_HEADING}>{title}</h2>
     {note && <p className={cn("mt-type-close", PROSE_MEASURE)}>{note}</p>}
     <div className={cn(wide ? "mt-type-section" : ["mt-type-close", PROSE_MEASURE])}>{children}</div>
   </section>;
