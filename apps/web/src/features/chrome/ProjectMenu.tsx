@@ -228,9 +228,10 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
       ...(waiting > 0 ? [tt("home.unreadCount", { count: waiting })] : []),
     ];
     const rowLabel = parts.join(", ");
-    return <div key={value ?? "all"} role="none" className="relative">
+    return <div key={value ?? "all"} role="none"
+      className={cn("flex items-center rounded-sm", (multi || settings) && "pe-1 narrow:pe-0", current ? "bg-(--inbox-selected)" : "hover:bg-hover")}>
       <button type="button" role="menuitemradio" aria-checked={current} aria-label={rowLabel} data-project-item={value ?? "all"} onClick={() => choose(multi ? value : null)}
-        className={cn(menuRow(false), MENU_ACTION_SPACE, current && "bg-(--inbox-selected) font-semibold hover:bg-(--inbox-selected)")}>
+        className={cn(menuRow(false), MENU_ACTION_SPACE, "min-w-0 flex-1 bg-transparent hover:bg-transparent", (multi || settings) && "pe-1", current && "font-semibold")}>
         <span className="flex size-5 flex-none items-center justify-center" style={depth ? { marginInlineStart: `${Math.min(depth, 3)}em` } : undefined}>{tile}</span>
         <span className="flex min-w-0 flex-1 items-baseline gap-1.5" title={value === null ? title : `${title} (${value})`}>
           <span dir="auto" className="min-w-0 truncate">{title}</span>
@@ -241,18 +242,19 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
           {waiting > 0 && <span data-count="unread" title={tt("home.unreadCount", { count: waiting })} className="flex items-center gap-1 text-changed">
             <i aria-hidden="true" className="size-1.5 rounded-full bg-(--inbox-unread-badge)" /><span className="cap-box">{waiting}</span></span>}
         </span>
-        {/* Fixed trailing slot shared by every row so counts never shift when selection changes (shortcut or settings button). */}
-        {(multi || settings) && (
-          !settings && shortcut <= 9
-            ? <kbd className="w-9 flex-none text-right font-sans text-xs font-normal text-soft narrow:w-10">{`${key}${shortcut}`}</kbd>
-            : <span aria-hidden="true" className="w-9 flex-none narrow:w-10" />
-        )}
       </button>
-      {settings && <button type="button" role="menuitem" data-project-settings="" aria-label={t("projects.settings", { name: title })} title={t("projects.settings", { name: title })}
-        {...preloadOnIntent(projectDialogSurface)} onClick={() => dialog(value)}
-        className="absolute inset-y-0 end-1 my-auto flex size-7 items-center justify-center rounded-sm text-muted hover:bg-hover hover:text-ink narrow:size-10">
-        <Icon name="settings" className="size-3.5" />
-      </button>}
+      {/* Fixed trailing slot in normal flow shared by every row so counts never shift when selection changes. */}
+      {(multi || settings) && (
+        <span className="flex w-9 flex-none items-center justify-end narrow:w-10">
+          {settings
+            ? <button type="button" role="menuitem" data-project-settings="" aria-label={t("projects.settings", { name: title })} title={t("projects.settings", { name: title })}
+              {...preloadOnIntent(projectDialogSurface)} onClick={() => dialog(value)}
+              className="flex size-7 items-center justify-center rounded-sm text-muted hover:bg-hover hover:text-ink narrow:size-10">
+              <Icon name="settings" className="size-3.5" />
+            </button>
+            : shortcut <= 9 && <kbd className="pe-1.5 font-sans text-xs font-normal text-soft narrow:hidden">{`${key}${shortcut}`}</kbd>}
+        </span>
+      )}
     </div>;
   };
   // Only the projects scroll: Create project stays in sight under them, however many there are.
