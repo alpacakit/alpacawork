@@ -154,7 +154,7 @@ test('deleting a folded parent reveals its removed children and hands focus to u
   await act(async () => { await activateLocale('en'); });
   await openModelsTab();
   const details = screen.getByRole('heading', { name: 'Details' });
-  fireEvent.click(screen.getByRole('button', { name: 'Collapse “Build”' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse “Build” (1 row inside)' }));
   expect(details.closest('[hidden]')).not.toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Edit “Build”' }));
   const remove = screen.getByRole('button', { name: 'Delete “Build”' });

@@ -32,13 +32,14 @@ import {
 } from '@/data/queries';
 import { intentKey, useWriteIntent } from '@/data/write-intent';
 import { Button } from '@/components/ui/button';
-import { DisclosureChevron, TreeDisclosureChevron } from '@/components/ui/disclosure';
+import { DisclosureChevron } from '@/components/ui/disclosure';
 import { Icon } from '@/components/ui/icon';
-import { FieldError } from '@/components/ui/field';
+import { FieldError, FieldHint } from '@/components/ui/field';
+import { ReadFailure } from '@/components/ui/loadable';
+import { SettingGroupLabel } from '@/components/settings/SettingGroupLabel';
 import { AddButton } from '@/components/settings/AddButton';
 import { SettingList } from '@/components/settings/SettingList';
 import { SettingPlaceholder } from '@/components/settings/SettingPlaceholder';
-import { SettingReadFailure } from '@/components/settings/SettingReadFailure';
 import { SettingRow } from '@/components/settings/SettingRow';
 import { SETTING_HEADING } from '@/components/settings/SettingSection';
 import { Input } from '@/components/ui/input';
@@ -115,6 +116,10 @@ function ModelRowNameField({ value, onChange, duplicate, autoFocus }: {
   </div>;
 }
 
+/** How far what a row holds is set in under its name: as on the other tabs, and a small step where the list is so
+ * narrow that two levels of that would cut a select's value short. */
+const SET_IN = 'ms-2 @sm/model-table:ms-6';
+
 /**
  * One row of the list. Its order's button covers the whole row, so a press anywhere on it opens the one panel under it;
  * only the fold of its children stands above that. Its ground and its words stand as any settings row's do.
@@ -144,8 +149,8 @@ function ModelRow({ title, description, order, toggle, tag, status, removal, chi
             </h3>
             {toggle && <div className="relative z-1 flex h-lh flex-none items-center">{toggle}</div>}
           </div>
-          {description && <p className={cn('text-sm text-pretty text-muted [word-break:auto-phrase]', gone && 'line-through')}>{description}</p>}
-          {status && <p className={cn('text-xs text-muted', removed && 'invisible')}>{status}</p>}
+          {description && <FieldHint className={cn('mt-type-close text-pretty', gone && 'line-through')}>{description}</FieldHint>}
+          {status && <FieldHint className={cn('mt-type-close', removed && 'invisible')}>{status}</FieldHint>}
         </div>
         {/* Both states size the same grid track, including any wrapped notice. */}
         <div className="grid min-w-0">
@@ -154,14 +159,18 @@ function ModelRow({ title, description, order, toggle, tag, status, removal, chi
             aria-hidden={!removed} inert={!removed}>{removal.note}</div>}
         </div>
       </div>
-      {children && <div className="row-inset grid min-w-0 gap-3 pt-1 pb-4">{children}</div>}
+      {/* Set in under the name; its lines start where its words do. */}
+      {children && <div className={cn('row-inset min-w-0 pt-1 pb-4', SET_IN)}>
+        <div className="grid min-w-0 gap-3 [--row-inset:0px]">{children}</div>
+      </div>}
     </section>
   );
 }
 
-function ModelChildren({ children, id, hidden }: { children: ReactNode; id?: string; hidden?: boolean }) {
-  // The first line, over the first child, starts where the children's words do, as the lines between them do.
-  return <ul id={id} hidden={hidden} className="row-lines relative ms-6 list-none p-0 before:absolute before:inset-x-(--row-inset) before:top-0 before:border-t before:border-line">
+/** The rows under a row. `heading` names them while what the row itself opened stands right above, set in alike. */
+function ModelChildren({ children, id, hidden, heading }: { children: ReactNode; id?: string; hidden?: boolean; heading?: string }) {
+  return <ul id={id} hidden={hidden} className={cn('row-lines list-none p-0', SET_IN)}>
+    {heading && <SettingGroupLabel as="li">{heading}</SettingGroupLabel>}
     {children}
   </ul>;
 }
@@ -493,13 +502,11 @@ export function ModelSettings({ actions, saved, onSaved, focus, request }: {
     }
   };
   if ((query.isError && !query.data) || (server.isError && !server.data) || (profiles && !profiles.ok))
-    return <SettingList>
-      <SettingReadFailure what={t('settings.personal.loadError')} error={query.error ?? server.error ?? undefined}
-        retry={() => {
-          void query.refetch();
-          void server.refetch();
-        }} />
-    </SettingList>;
+    return <ReadFailure what={t('models.loadError')} error={query.error ?? server.error ?? undefined}
+      retry={() => {
+        void query.refetch();
+        void server.refetch();
+      }} />;
   // The frames the tab opens with: the scope, the coordinator's row, then the works under their heading.
   if (!editor || !profiles) return <div className="grid gap-8">
     <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={1} /></SettingPlaceholder>
@@ -679,7 +686,9 @@ export function ModelSettings({ actions, saved, onSaved, focus, request }: {
   };
   const removeButton = (key: ModelRuleKey, label: string) => {
     const text = t(key.kind === 'row' ? 'models.deleteNamed' : 'models.clearNamed', { name: label });
-    return <Button key={modelRuleId(key)} variant="quiet" type="button" className="max-w-full text-start whitespace-normal"
+    // Deleting the row looks as deleting an agent or a snippet does; dropping only its own order stays quiet.
+    return <Button key={modelRuleId(key)} variant={key.kind === 'row' ? 'outline' : 'quiet'} type="button"
+      className={cn('max-w-full text-start whitespace-normal', key.kind === 'row' && 'text-error')}
       onClick={() => stageRemoval(key)}>{text}</Button>;
   };
   const removalNote = (key: ModelRuleKey, definitionDeleted: boolean, canUndo = true) => {
@@ -716,6 +725,8 @@ export function ModelSettings({ actions, saved, onSaved, focus, request }: {
       groups.set(item.folder, group);
     }
     const hasChildren = children.length > 0 || groups.size > 0;
+    const rowsUnder = [...groups.values()].reduce((sum, checks) => sum + 1 + checks.length, children.length);
+    const childCount = t('models.childCount', { count: rowsUnder });
     const expanded = row.definition.deleted || !folded.has(work) || !!queryText;
     const definitionName = row.definition.name || t('models.name');
     // Every row opens the same panel: its order, then its folds, then what can be done with the row.
@@ -760,16 +771,19 @@ export function ModelSettings({ actions, saved, onSaved, focus, request }: {
         </>
       );
     };
+    const targetRemoved = (item: NonNullable<Target>) =>
+      row.definition.deleted || removesRule(drafts.get(modelRuleId(modelOrderKey(scope, work, item))));
+    const targetOpen = (item: NonNullable<Target>) => !targetRemoved(item) && active && same(target, item);
     const targetRow = (item: NonNullable<Target>) => {
       const title = orderTargetName(item);
       const key = modelOrderKey(scope, work, item);
-      const removed = row.definition.deleted || removesRule(drafts.get(modelRuleId(key)));
+      const removed = targetRemoved(item);
       const source = beforeRemoval.get(modelRuleId(row.definition.deleted ? row.key : key));
       return <ModelRow title={title} tag={t(item.kind === 'folder' ? 'models.checkCategory' : 'models.check')}
         description={item.kind === 'check' ? checkText(item) : undefined}
         removal={{ active: removed, gone: true, note: removalNote(key, false, !row.definition.deleted) }}
         order={orderButton(key, title, removed ? source : undefined)}>
-        {!removed && active && same(target, item) && panel(item, title)}
+        {targetOpen(item) && panel(item, title)}
       </ModelRow>;
     };
     const cleared = removesRule(drafts.get(modelRuleId(order)));
@@ -777,34 +791,37 @@ export function ModelSettings({ actions, saved, onSaved, focus, request }: {
     const removalKey = row.definition.deleted ? row.key : order;
     const source = removed ? beforeRemoval.get(modelRuleId(removalKey)) ?? table : table;
     return (
-      <li key={row.localWork ?? work} className="min-w-0">
+      <li key={row.localWork ?? work} className="row-lines min-w-0">
         <ModelRow title={definitionName} description={row.definition.description}
           order={orderButton(order, definitionName, source)}
           removal={{ active: removed, gone: row.definition.deleted, note: removalNote(removalKey, row.definition.deleted || own && !cleared,
             !row.definition.parent || !table.definition(row.definition.parent)?.definition.deleted) }}
           status={source.isDraft(row.key) && !source.isDraft(order) ? t('models.draft') : undefined}
           toggle={hasChildren && (
-            <button type="button" className="grid size-8 flex-none cursor-pointer place-items-center rounded-sm text-muted enabled:hover:bg-hover enabled:hover:text-ink disabled:cursor-default narrow:size-11"
+            // Says what it opens, so it is not taken for the mark at the row's end, which opens the row's own settings.
+            <button type="button" className="flex h-8 flex-none cursor-pointer items-center gap-1.5 rounded-sm px-1.5 text-sm text-muted enabled:hover:bg-hover enabled:hover:text-ink disabled:cursor-default narrow:h-11"
               aria-expanded={expanded} aria-controls={`model-children-${work}`}
-              aria-label={t(expanded ? 'models.fold' : 'models.unfold', { name: definitionName })}
+              aria-label={t(expanded ? 'models.fold' : 'models.unfold', { name: definitionName, children: childCount })}
               onClick={() => {
                 const next = new Set(folded);
                 if (expanded) next.add(work); else next.delete(work);
                 fold(next);
               }} disabled={row.definition.deleted || !!queryText}>
-              <TreeDisclosureChevron open={expanded} />
+              {childCount}
+              <DisclosureChevron open={expanded} />
             </button>
           )}>
           {!removed && active && !target && panel(null, definitionName)}
         </ModelRow>
         {hasChildren && (
-          <ModelChildren id={`model-children-${work}`} hidden={!expanded}>
+          <ModelChildren id={`model-children-${work}`} hidden={!expanded}
+            heading={!removed && active && !target ? t('models.childRows') : undefined}>
             {[...groups.keys()].sort((a, b) => a.localeCompare(b)).map(folder => {
               const category: FolderTarget = { kind: 'folder', folder };
               const checks = groups.get(folder)!;
-              return <li key={folder} className="min-w-0">
+              return <li key={folder} className="row-lines min-w-0">
                 {targetRow(category)}
-                {!!checks.length && <ModelChildren>
+                {!!checks.length && <ModelChildren heading={targetOpen(category) ? t('models.childRows') : undefined}>
                   {checks.map(item => <li key={JSON.stringify(item)} className="min-w-0">{targetRow(item)}</li>)}
                 </ModelChildren>}
               </li>;
@@ -871,7 +888,7 @@ export function ModelSettings({ actions, saved, onSaved, focus, request }: {
       <fieldset disabled={pending || uncertain || disabled || !!restoring} className="grid min-w-0 gap-8 border-0 p-0 [--model-value-width:max(10.5rem,40cqi)]">
         <SettingList>
           <SettingRow id="model-scope" layout="drop" label={t('models.scope')} hint={t(scope ? 'models.projectHint' : 'models.globalHint')}>
-            <NativeSelect id="model-scope" variant="field" className="w-44 max-w-full min-w-0 @max-[32rem]/setting-list:w-full" value={scope ?? ''} onChange={event => {
+            <NativeSelect id="model-scope" variant="field" className="w-72 max-w-full min-w-0 @max-[32rem]/setting-list:w-full" value={scope ?? ''} onChange={event => {
               setScope(event.target.value || null);
               expand('');
               select(null);
@@ -938,7 +955,7 @@ export function ModelSettings({ actions, saved, onSaved, focus, request }: {
           <>
             {dirty && (
               <div className="mb-2 grid max-h-[30dvh] gap-2 overflow-y-auto wrap-anywhere">
-                {batch && <Message size="band" tone="info" live title={batch.label} action={{
+                {batch && <Message size="band" tone="info" live className="rounded-lg" title={batch.label} action={{
                   label: t('models.undoDelete'), disabled: pending || uncertain || !!restoring,
                   run: () => { undo(batch.stage); setBatch(undefined); },
                 }} />}
