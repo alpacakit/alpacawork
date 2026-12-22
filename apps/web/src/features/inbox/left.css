@@ -659,6 +659,10 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
 [data-inbox-task-list] ul[data-inbox-rows] {
   gap: var(--inbox-sp-0);
 }
+/* The rest follow the first rows at the same step. */
+[data-inbox-task-list] ul[data-inbox-rows] + [data-disclosure-body] ul[data-inbox-rows] {
+  padding-block-start: var(--inbox-sp-0);
+}
 [data-inbox] [data-inbox-task-list] li[data-row] {
   margin-inline: 0;
   height: auto;
