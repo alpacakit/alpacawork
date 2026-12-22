@@ -40,10 +40,10 @@
     "adapter": "Adaptador",
     "add": "Añadir",
     "addAgent": "Añadir agente",
-    "addRow": "+ Añadir fila",
+    "addRow": "Añadir fila",
     "aiStack": {
-      "add": "+ Añadir una IA alternativa",
-      "addFirst": "+ Añadir la IA principal",
+      "add": "Añadir una IA alternativa",
+      "addFirst": "Añadir la IA principal",
       "agentFor": "{{role}}: Agente",
       "agentsTitle": "Agentes",
       "fallback": "Alternativa {{n}}",

@@ -40,10 +40,10 @@
     "adapter": "種類",
     "add": "追加",
     "addAgent": "エージェントを追加",
-    "addRow": "＋ 行を追加",
+    "addRow": "行を追加",
     "aiStack": {
-      "add": "＋ 予備の AI を追加",
-      "addFirst": "＋ メインの AI を追加",
+      "add": "予備の AI を追加",
+      "addFirst": "メインの AI を追加",
       "agentFor": "「{{role}}」のエージェント",
       "agentsTitle": "エージェント",
       "fallback": "予備 {{n}}",

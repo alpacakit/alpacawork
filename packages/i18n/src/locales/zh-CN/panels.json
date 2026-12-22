@@ -40,10 +40,10 @@
     "adapter": "适配器",
     "add": "添加",
     "addAgent": "添加智能体",
-    "addRow": "+ 添加行",
+    "addRow": "添加行",
     "aiStack": {
-      "add": "+ 添加备选 AI",
-      "addFirst": "+ 添加首选 AI",
+      "add": "添加备选 AI",
+      "addFirst": "添加首选 AI",
       "agentFor": "“{{role}}”的智能体",
       "agentsTitle": "智能体",
       "fallback": "备选 {{n}}",

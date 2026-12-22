@@ -1,4 +1,5 @@
 import { useId, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { AddButton } from '@/components/settings/AddButton';
 import { AgentMark } from '@/components/ui/agent-mark';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -103,14 +104,14 @@ export function AiStack({ title, lead, single, kind, rows, agents, excluded, onC
       </ol>
     </div>
     {(!single || !rows.length) && <div className="border-t border-line px-4 py-3 narrow:px-3">
-      <Button ref={add} type="button" variant="outline" className="narrow:min-h-11" disabled={!added} data-ai-stack-add
+      <AddButton ref={add} className="narrow:min-h-11" disabled={!added} data-ai-stack-add
         onClick={() => {
           if (!added) return;
           onChange([...rows, added]);
           setFocus({ row: added.id, part: 'choice' });
         }}>
         {t(rows.length ? 'agentSettings.aiStack.add' : 'agentSettings.aiStack.addFirst')}
-      </Button>
+      </AddButton>
     </div>}
     {footer}
     <span role="status" className="sr-only">{moved}</span>

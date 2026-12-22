@@ -40,10 +40,10 @@
     "adapter": "Adapter",
     "add": "Add",
     "addAgent": "Add agent",
-    "addRow": "+ Add row",
+    "addRow": "Add row",
     "aiStack": {
-      "add": "+ Add a fallback AI",
-      "addFirst": "+ Add the primary AI",
+      "add": "Add a fallback AI",
+      "addFirst": "Add the primary AI",
       "agentFor": "{{role}}: Agent",
       "agentsTitle": "Agents",
       "fallback": "Fallback {{n}}",

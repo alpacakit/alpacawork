@@ -4,6 +4,7 @@ import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, defaultAgentOrder } from '@alpacaw
 import { AgentMark } from '@/components/ui/agent-mark';
 import { SettingList } from '@/components/settings/SettingList';
 import { SettingSection } from '@/components/settings/SettingSection';
+import { AddButton } from '@/components/settings/AddButton';
 import { Button } from '@/components/ui/button';
 import { FieldError, FieldHint } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -70,7 +71,7 @@ function ParamRows({ agent, onChange, issues, nextId }: {
         </div>;
       })}
       </div>
-      <Button type="button" variant="outline" className="mt-2" onClick={() => onChange({ ...agent, params: [...agent.params, { id: nextId(), key: '', values: '' }] })}>{t('agentSettings.addRow')}</Button>
+      <AddButton className="mt-2" onClick={() => onChange({ ...agent, params: [...agent.params, { id: nextId(), key: '', values: '' }] })}>{t('agentSettings.addRow')}</AddButton>
       {issues.filter(issue => (issue.field === 'key' || issue.field === 'values') && !issue.rowId).map((issue, index) => <FieldError key={index}>{agentDraftIssueText(issue, t, agent)}</FieldError>)}
     </div>
   </SettingRow>;
