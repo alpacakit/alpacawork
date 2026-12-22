@@ -545,10 +545,11 @@ html[data-page-inbox-chat-held] [data-inbox] {
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
 @media (hover: hover) {
+  [data-inbox-task-list] [data-disclosure-button]:hover {
+    color: var(--inbox-ink);
+  }
   [data-inbox-task-list] [data-disclosure-button]:not([data-inbox-doing-toggle]):hover {
     background: var(--inbox-hover);
-    color: var(--inbox-ink);
-    text-decoration: none;
   }
 }
 [data-inbox-task-list] [data-disclosure-button]:not([data-inbox-doing-toggle]):active {
@@ -628,7 +629,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-doing-head] {
   min-height: calc(var(--inbox-subbar-h) - 2 * var(--inbox-hair));
   border-radius: calc(var(--inbox-r-md) - var(--inbox-hair));
-  transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
+  transition: background-color var(--inbox-dur) var(--inbox-ease-out);
 }
 [data-inbox-doing-card][data-open] [data-inbox-doing-head] {
   border-radius: calc(var(--inbox-r-md) - var(--inbox-hair)) calc(var(--inbox-r-md) - var(--inbox-hair)) 0 0;
@@ -637,10 +638,6 @@ html[data-page-inbox-chat-held] [data-inbox] {
 @media (hover: hover) {
   [data-inbox-task-list] [data-inbox-doing-head]:has([data-inbox-doing-toggle]:hover) {
     background: var(--inbox-hover);
-  }
-  [data-inbox-task-list] [data-inbox-doing-head]:has([data-inbox-doing-toggle]:hover) [data-inbox-doing-toggle] {
-    color: var(--inbox-ink);
-    text-decoration: none;
   }
 }
 [data-inbox-task-list] [data-inbox-doing-head]:has([data-inbox-doing-toggle]:active) {
@@ -651,12 +648,11 @@ html[data-page-inbox-chat-held] [data-inbox] {
   position: relative;
   min-height: calc(var(--inbox-subbar-h) - 2 * var(--inbox-hair));
   padding-inline: calc(var(--inbox-row-pad) - var(--inbox-hair));
-  border-radius: calc(var(--inbox-r-md) - var(--inbox-hair));
+  border-radius: inherit;
   color: var(--inbox-ink-2);
 }
 /* Open toggle right padding (8px) + head gap (4px) = 12px (--inbox-sp-3), matching folded gap so agents stay at 0px shift. */
 [data-inbox-doing-card][data-open] [data-inbox-doing-toggle] {
-  border-radius: calc(var(--inbox-r-md) - var(--inbox-hair)) calc(var(--inbox-r-md) - var(--inbox-hair)) 0 0;
   padding-inline-end: var(--inbox-sp-2);
 }
 [data-inbox-doing-toggle] [data-disclosure-name] {
