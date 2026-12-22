@@ -77,12 +77,13 @@ export function useChatArrivals(list: RefObject<HTMLElement | null>, sections: R
       : waiting.some(row => row.task.id === task) ? "waiting" : "other");
   };
   const themeOf = (agent: string) => agentTheme(agent, latest.current.settings?.agents?.[agent]?.adapter);
-  /** Where a task was at work as it left: its row, or the nearest above that listed its work, or the folded heading. */
+  /** Where a task was at work as it left: its row, or the nearest above that listed its work, or the folded heading or rest. */
   const stoodAt = (task: string) => {
     const root = list.current;
     const at = !latest.current.open ? root?.querySelector("[data-inbox-doing-head]")
       : pathTo(task, latest.current.index).reverse()
-        .map(({ id }) => root?.querySelector(`[data-inbox-doing-body] [data-row="${id}"]`)).find(Boolean);
+        .map(({ id }) => root?.querySelector(`[data-inbox-doing-body] [data-row="${id}"]`)).find(Boolean)
+        ?? root?.querySelector("[data-inbox-doing-rest]");
     // A row that has left is a picture no pointer meets: in view when the list is what is drawn there.
     return root && at && inSight(at, root) ? at.getBoundingClientRect() : null;
   };

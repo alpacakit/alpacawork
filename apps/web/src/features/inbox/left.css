@@ -321,6 +321,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-task-list] [data-inbox-list-scroll] { overflow-anchor: none; }
 :is([data-inbox-list], [data-inbox-list-skeleton]) {
   --inbox-list-scroll-room: var(--inbox-list-frame-pad);
+  --inbox-list-top: var(--inbox-sp-3);
   --inbox-row-pad: var(--inbox-sp-3);
   --inbox-row-py: var(--inbox-sp-2);
   --inbox-shelf-line: color-mix(in oklab, var(--inbox-line) 75%, transparent);
@@ -336,7 +337,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
    comes out of that room, so the rows' end matches the header's with or without a bar. */
 :is([data-inbox-list], [data-inbox-list-skeleton]) [data-inbox-list-scroll] {
   padding-inline-end: max(0px, calc(var(--inbox-list-scroll-room) - var(--scroll-gutter, 0px)));
-  padding-block-start: var(--inbox-sp-2);
+  padding-block-start: var(--inbox-list-top);
   scrollbar-width: thin;
   scrollbar-gutter: stable;
 }
@@ -348,6 +349,13 @@ html[data-page-inbox-chat-held] [data-inbox] {
 }
 [data-inbox-pane] [data-scroll-fade] {
   --pane-fade-end: var(--inbox-sp-3);
+}
+/* The In progress card lies over the top fade, which would veil its stuck heading, and under the bottom one. */
+[data-inbox-task-list] [data-inbox-doing-card] {
+  z-index: 2;
+}
+[data-inbox-task-list] [data-scroll-fade]::after {
+  z-index: 3;
 }
 [data-inbox="sheet"] [data-scroll-fade] {
   --pane-fade-top: var(--bar-h, 0px);
@@ -391,13 +399,13 @@ html[data-page-inbox-chat-held] [data-inbox] {
 
 /* In progress: hairline-framed live telemetry drawer with constant opaque fill so `data-fold-surface` glides cleanly without flashing. */
 [data-inbox-doing-card] {
+  --inbox-doing-ground: color-mix(in oklab, var(--inbox-fill) 65%, var(--inbox-here));
   --inbox-doing-head-h: calc(var(--inbox-subbar-h) - 2 * var(--inbox-hair));
   --inbox-doing-inner-r: calc(var(--inbox-r-md) - var(--inbox-hair));
   position: relative;
-  isolation: isolate;
   border: var(--inbox-hair) solid var(--inbox-line);
   border-radius: var(--inbox-r-md);
-  background: color-mix(in oklab, var(--inbox-fill) 65%, var(--inbox-here));
+  background: var(--inbox-doing-ground);
 }
 /* The folded heading's line for a task the conversation has just created, and its agent's start. */
 [data-heading-arrival="shown"] { animation: arrival-in var(--motion-slow) var(--ease-out); }
@@ -421,17 +429,19 @@ html[data-page-inbox-chat-held] [data-inbox] {
 @keyframes agent-take { from { opacity: 0; transform: scale(.3) rotate(-90deg); } }
 
 [data-inbox-doing-head] {
-  position: relative;
   min-height: var(--inbox-doing-head-h);
   border-radius: var(--inbox-doing-inner-r);
+  position: relative;
+  z-index: 2;
 }
 /* The head's ground and the rule under it are drawn on the card's lining, not on the head and the body: the lining
-   has the frame's inside shape and moves with the frame's edge, so both follow its corners throughout a fold. */
+   has the frame's inside shape and moves with the frame's edge, so both follow its corners throughout a fold. It lies
+   over the rows, which pass under the head. It clips without becoming a scroll container, so its drawing can stick. */
 [data-inbox-doing-card] > [data-surface-lining] {
   position: absolute;
   inset: 0;
-  z-index: -1;
-  overflow: hidden;
+  z-index: 1;
+  overflow: clip;
   border-radius: 0 0 var(--inbox-doing-inner-r) var(--inbox-doing-inner-r);
   pointer-events: none;
 }
@@ -439,6 +449,14 @@ html[data-page-inbox-chat-held] [data-inbox] {
   position: relative;
   height: var(--inbox-doing-head-h);
   border-radius: var(--inbox-doing-inner-r) var(--inbox-doing-inner-r) 0 0;
+  background: var(--inbox-doing-ground);
+}
+/* The hover and press tints are see-through: they lie on their own layer over the ground. */
+[data-inbox-doing-card] > [data-surface-lining] > div::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
   transition: background-color var(--inbox-dur) var(--inbox-ease-out);
 }
 /* The rule is its own box under the ground: as a border of it, the ground's rounded corners would be smoothed differently. */
@@ -449,13 +467,25 @@ html[data-page-inbox-chat-held] [data-inbox] {
   height: var(--inbox-hair);
   background: var(--inbox-line);
 }
+/* While its rows are drawn, folding included, the head and its ground stay in view over them. */
+[data-inbox-doing-card]:has([data-inbox-doing-body]) :is([data-inbox-doing-head], [data-surface-lining] > div) {
+  position: sticky;
+  /* The scroller's own top room counts in the sticky line; the hair covers the card's border. */
+  top: calc(var(--bar-h, 0px) - var(--inbox-list-top) - var(--inbox-hair));
+  /* `top` rather than transform: only a stuck heading moves with the phone's bar, and CSS cannot tell that it is stuck. */
+  transition: top var(--motion-base) var(--ease-out);
+}
+/* A row brought into view by the keyboard stops below the heading. */
+[data-inbox-list-scroll]:has([data-inbox-doing-body]) {
+  scroll-padding-block-start: calc(var(--bar-h, 0px) + var(--inbox-bar-h));
+}
 /* Paint hover and press on the full header row while the interactive speed help stays outside the toggle button. */
 @media (hover: hover) {
-  [data-inbox-task-list] [data-inbox-doing-card]:has([data-inbox-doing-toggle]:hover) > [data-surface-lining] > div {
+  [data-inbox-task-list] [data-inbox-doing-card]:has([data-inbox-doing-toggle]:hover) > [data-surface-lining] > div::before {
     background-color: var(--inbox-hover);
   }
 }
-[data-inbox-task-list] [data-inbox-doing-card]:has([data-inbox-doing-toggle]:active) > [data-surface-lining] > div {
+[data-inbox-task-list] [data-inbox-doing-card]:has([data-inbox-doing-toggle]:active) > [data-surface-lining] > div::before {
   background-color: var(--inbox-press);
 }
 [data-inbox-doing-card] [data-inbox-doing-toggle] {
@@ -492,9 +522,25 @@ html[data-page-inbox-chat-held] [data-inbox] {
   border-radius: var(--inbox-r-sm);
 }
 
-/* Shared Seg mode switcher directly above the list it controls; constant top gap keeps fold glides jump-free. */
+[data-inbox-task-list] [data-inbox-doing-rest] {
+  position: relative;
+  min-height: var(--inbox-ctrl-h);
+  padding-inline: var(--inbox-row-pad);
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+  color: var(--inbox-ink-2);
+}
+[data-inbox="sheet"] [data-inbox-doing-rest] {
+  min-height: var(--inbox-bar-h);
+}
+/* The rest folds back up to where the button stands. */
+[data-inbox-doing-rest][aria-expanded="true"] [data-disclosure-chevron] {
+  rotate: -90deg;
+}
+
+/* Shared Seg mode switcher, nearer the list it controls than the In progress card above; constant top gap keeps fold glides jump-free. */
 [data-inbox-mode-bar] {
-  margin-block-end: var(--inbox-sp-4);
+  margin-block-end: var(--inbox-sp-3);
 }
 [data-inbox-section="doing"] {
   padding-block-end: var(--inbox-sp-4);
@@ -581,9 +627,9 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
   }
 }
 /* On the phone the press area is a bar high and still ends where it did, above the first row. The head makes the room
-   over its words that the list's own top room (--inbox-sp-2) does not give. */
+   over its words that the list's own top room does not give. */
 [data-inbox="sheet"] [data-results-head]:has([data-results-read]) {
-  padding-block-start: calc(var(--inbox-bar-h) - var(--inbox-lh-meta) - var(--inbox-sp-1) - var(--inbox-sp-2));
+  padding-block-start: calc(var(--inbox-bar-h) - var(--inbox-lh-meta) - var(--inbox-sp-1) - var(--inbox-list-top));
 }
 [data-inbox="sheet"] [data-results-read]::before {
   inset-block-start: auto;
@@ -629,6 +675,10 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
 /* Unified two-line editorial task rows — zero section indentation, flush with headings. */
 [data-inbox-list] ul[data-inbox-rows] {
   gap: var(--inbox-sp-0);
+}
+/* The rest follow the first rows at the same step. */
+[data-inbox-task-list] ul[data-inbox-rows] + [data-disclosure-body] ul[data-inbox-rows] {
+  padding-block-start: var(--inbox-sp-0);
 }
 [data-inbox] [data-inbox-list] li[data-row] {
   border-radius: var(--inbox-r-md);
@@ -932,6 +982,10 @@ html[data-inbox-page] {
 }
 [data-inbox="sheet"][data-bar-away="hidden"] [data-bar-inner] {
   transform: translateY(calc(-100% - var(--screen-top, 0px)));
+  transition-timing-function: var(--ease-in-out);
+}
+[data-inbox="sheet"][data-bar-away="hidden"] [data-inbox-doing-card]:has([data-inbox-doing-body]) :is([data-inbox-doing-head], [data-surface-lining] > div) {
+  top: calc(var(--screen-top, 0px) - var(--inbox-list-top) - var(--inbox-hair));
   transition-timing-function: var(--ease-in-out);
 }
 [data-inbox="sheet"][data-bar-away="hidden"] [data-scroll-fade]::before {

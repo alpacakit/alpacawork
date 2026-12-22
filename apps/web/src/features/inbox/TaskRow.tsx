@@ -73,7 +73,7 @@ export const TaskRow = memo(function TaskRow({
       {...rowProps}
       data-motion-key={task.id}
       data-picked={selected || undefined}
-      className="relative flex items-stretch"
+      className="relative isolate flex items-stretch"
     >
       <div
         data-row-label

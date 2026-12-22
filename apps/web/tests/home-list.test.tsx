@@ -479,3 +479,33 @@ test("news that arrives while the phone's list is pulled down moves no row: the 
   expect(document.querySelector('[data-row="T1"]')?.textContent).toContain("After");
   expect(moved).toEqual([]);
 });
+
+test("In progress shows its first five rows and folds the rest behind their count and how many are overdue; a task selected there opens them, a reorder does not", () => {
+  const ids = Array.from({ length: 7 }, (_, i) => `T${i + 1}`);
+  const late = new Date(Date.now() - 3 * 3_600_000).toISOString();
+  const draw = (order: string[]) => screenData(tree({
+    tasks: ids.map(id => dto({ id, state: "doing", ...id === "T7" && { log: [logEntry({ kind: "reported", at: late, toState: "doing", estimateMinutes: 10 })] } })),
+    home: homeFixture(order.map(taskId => ({ taskId, section: "doing" }))),
+    runningRuns: { T7: 1 }, runs: [run("R1", { taskId: "T7", state: "running", endedAt: null })],
+  }));
+  const list = (data: ReturnType<typeof draw>) => <TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>;
+  useViewStore.getState().openTask("T5", { reader: true, pane: "task" });
+  const { container, rerender } = render(list(draw(ids)));
+  const rest = () => container.querySelector<HTMLButtonElement>("[data-inbox-doing-rest]");
+  expect(rowsIn(container, "doing")).toEqual(ids.slice(0, 5));
+  expect(rest()!.textContent).toBe("2 more1 overdue");
+  const moved = ["T6", ...ids.filter(id => id !== "T6")];
+  rerender(list(draw(moved)));
+  expect(rowsIn(container, "doing")).toEqual(moved.slice(0, 5));
+
+  act(() => useViewStore.getState().openTask("T7", { reader: true, pane: "task" }));
+  expect(rowsIn(container, "doing")).toEqual(moved);
+  act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
+  expect(rowsIn(container, "doing")).toEqual(moved);
+  expect(rest()!.textContent).toBe("Show only 5");
+  fireEvent.click(rest()!);
+  expect(rowsIn(container, "doing")).toEqual(moved.slice(0, 5));
+
+  rerender(list(draw(ids.slice(0, 5))));
+  expect(rest()).toBeNull();
+});

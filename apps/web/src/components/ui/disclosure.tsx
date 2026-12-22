@@ -28,9 +28,12 @@ export { isDisclosureMoving, onArrival, onFoldSettled, registerFoldAnchor, syncF
  * read), and so does what arrives later into an open body at rest (a picture decoding, a lazy block), gliding from the
  * height drawn last to the height it now holds on the same compositor rule. With `release`, what it held is
  * unmounted during idle time once the closing fold finishes (a long list, drawn only while it is looked at), never
- * while it folds. What it holds stands in one `flow-root` box so foot margins stay inside its measured height.
+ * while it folds. With `scrollBack`, a close whose top is scrolled out of sight ends in sight: as it starts, it scrolls the
+ * list back and returns by how much, and the body folds from the height still seen, its content staying where it is drawn.
+ * What it holds stands in one `flow-root` box so foot margins stay inside its measured height.
  */
-export function DisclosureBody({ open, least, swap, release, className, children }: { open: boolean; least?: number | (() => number); swap?: string; release?: boolean; className?: string;
+export function DisclosureBody({ open, least, swap, release, scrollBack, className, children }: { open: boolean; least?: number | (() => number); swap?: string; release?: boolean;
+  scrollBack?: (body: HTMLElement) => number; className?: string;
   children: ReactNode }) {
   const [seen, setSeen] = useState(open);
   // Latch before committing: the body's first opening must not cause a second commit just to remember it was seen.
@@ -61,8 +64,9 @@ export function DisclosureBody({ open, least, swap, release, className, children
     const sizes = typeof ResizeObserver !== "undefined" ? new ResizeObserver(record) : null;
     sizes?.observe(box);
     // Compositor folds lay out `box` at its final height on open start, so ResizeObserver does not fire again when the
-    // fold finishes; record the settled height once the fold completes so a subsequent `swap` starts from it.
-    const stopSettled = onFoldSettled(box, settled => { if (settled === box) record(); });
+    // fold finishes; record the settled height once the fold completes, its own or one it holds, so a subsequent `swap`
+    // starts from it.
+    const stopSettled = onFoldSettled(box, record);
     return () => { sizes?.disconnect(); stopSettled(); drawn.current = null; };
   }, [swaps, open]);
   useLayoutEffect(() => {
@@ -159,7 +163,9 @@ export function DisclosureBody({ open, least, swap, release, className, children
       return;
     }
     // From where it is drawn, a move turned back on the way included.
-    const from = currentFoldHeight(box);
+    const drawnHeight = currentFoldHeight(box);
+    const back = open ? 0 : scrollBack?.(box) ?? 0;
+    const from = drawnHeight - back;
     const to = open ? whole() : preview;
     const finalHeight = open ? "" : folded;
     target.current = to;
@@ -170,6 +176,7 @@ export function DisclosureBody({ open, least, swap, release, className, children
       held: inside,
       from,
       to,
+      contentShift: back,
       finalHeight,
     });
     if (!session) {
@@ -185,6 +192,8 @@ export function DisclosureBody({ open, least, swap, release, className, children
         if (!shown.current) setSeen(false);
       });
     }
+    // `scrollBack` is read as the close starts; a new function is not a turn.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, least, release]);
   // Clip only top and bottom so outlines, focus rings, hanging press edges (`press-end`), and row highlights stay
   // intact horizontally on both sides without becoming a scroll container (so sticky headings inside still stick to

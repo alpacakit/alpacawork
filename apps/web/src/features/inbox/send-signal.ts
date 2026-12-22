@@ -17,14 +17,15 @@ export type Listing = "doing" | "folded" | "waiting" | "other";
 
 /**
  * Where a signal about a task arrives: its row, or what stands for the row while it is not drawn (the folded In progress
- * heading, the tab of the waiting list); on a phone, where the open task covers the list, that task's title.
+ * heading, the button over the folded rest, the tab of the waiting list); on a phone, where the open task covers the list, that task's title.
  */
 export function signalPlace(list: HTMLElement | null, id: string, listing: Listing): HTMLElement | null {
   const find = (selector: string) => list?.querySelector<HTMLElement>(selector) ?? null;
   // A row that has just left a section is still drawn there for a moment: look only where the task is listed now.
   const row = () => find(`${listing === "doing" ? "[data-inbox-doing-body]" : "[data-inbox-view]"} [data-row="${id}"]:not([inert])`);
   const place = listing === "folded" ? find("[data-inbox-doing-head]")
-    : row() ?? (listing === "waiting" ? find('[data-inbox-mode-bar] [data-seg="inbox"]') : null);
+    : row() ?? (listing === "waiting" ? find('[data-inbox-mode-bar] [data-seg="inbox"]')
+      : listing === "doing" ? find("[data-inbox-doing-rest]") : null);
   if (!isNarrow() || place && inSight(place)) return place;
   return document.querySelector<HTMLElement>(`[data-reader-title="${id}"]`) ?? place;
 }

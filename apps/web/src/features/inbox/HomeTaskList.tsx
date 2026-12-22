@@ -9,6 +9,7 @@ import type { Task } from "@/data/types";
 import type { TaskSection } from "@/domain/tasks";
 import { TodayMarks } from "@/features/analysis/TodayMarks";
 import { AutomationAttentionRows } from "@/features/automations/AttentionRows";
+import { useOverdueCount } from "@/features/people/labels";
 import { ListScroll } from "@/features/shell/ListScroll";
 import { drawnTaskIds, useListNavigationSource } from "@/features/tree/list-navigation";
 import {
@@ -21,7 +22,7 @@ import {
   useWaitingCount,
 } from "@/features/tree/listed-tasks";
 import { PullMark, usePullToRefresh } from "@/features/tree/pull-refresh";
-import { type Day, useDayWords } from "@/features/tree/section-fold";
+import { type Day, FIRST_DOING, useDayWords } from "@/features/tree/section-fold";
 import { DisclosureButton, DisclosureLabel, SectionHead } from "@/features/tree/SectionHead";
 import { ShelvedRow } from "@/features/tree/ShelvedRow";
 import { HeadingAgents, HeadingTokenSpeed } from "@/features/tree/token-speed";
@@ -91,7 +92,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
   );
   const navigation = useMemo(() => {
     const nodes: Listed[] = [];
-    if (openSections.doing) nodes.push(...bySection.doing);
+    if (openSections.doing) nodes.push(...openSections["doing/rest"] ? bySection.doing : bySection.doing.slice(0, FIRST_DOING));
     if (mode === "other") {
       for (const section of visibleOthers) if (openSections[section]) nodes.push(...bySection[section]);
     } else {
@@ -118,7 +119,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
         fade={overlaid ? "start" : "both"}
         data-inbox-list-scroll
         tabIndex={overlaid ? 0 : undefined}
-        className={overlaid ? "isolate overscroll-y-none" : "pb-(--inbox-sp-4)"}
+        className={overlaid ? "overscroll-y-none" : "pb-(--inbox-sp-4)"}
       >
         <div ref={sheet} className="relative">
           {overlaid && <ListPull scroll={scrollRoot} sheet={sheet} />}
@@ -127,8 +128,10 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
             arrival={arrival}
             workingTops={workingTops}
             open={openSections.doing}
+            restOpen={openSections["doing/rest"]}
             compactSpeed={compactSpeed}
             onToggle={() => toggleSection("doing")}
+            onToggleRest={() => toggleSection("doing/rest")}
           />
           <div data-inbox-mode-bar className="flex flex-none items-center">
             <Seg
@@ -176,21 +179,28 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
   );
 }
 
-/** Collapsible In progress telemetry drawer with `data-fold-surface` so card border, rows, and tabs glide together. */
+/**
+ * Collapsible In progress telemetry drawer with `data-fold-surface` so card border, rows, and tabs glide together. Its
+ * heading stays in view over its rows, and only the first FIRST_DOING rows show until the rest is opened.
+ */
 function DoingSection({
   rows,
   arrival,
   workingTops,
   open,
+  restOpen,
   compactSpeed,
   onToggle,
+  onToggleRest,
 }: {
   rows: readonly Listed[];
   workingTops: readonly Task[];
   arrival: ReturnType<typeof useChatArrivals>;
   open: boolean;
+  restOpen: boolean;
   compactSpeed: boolean;
   onToggle: () => void;
+  onToggleRest: () => void;
 }) {
   const { t: tt } = useTranslation("tree");
   // The last row leaving takes the card with it: closing, the card still holds that row.
@@ -231,15 +241,67 @@ function DoingSection({
               </span>
             )}
           </div>
-          <DisclosureBody open={open} swap={`${shown.length}`} release>
-            <div data-inbox-doing-body>
-              <AnimatedRows rows={shown} section="doing" dated={false} compactSpeed={compactSpeed} />
-            </div>
+          <DisclosureBody open={open} swap={`${shown.length}`} release scrollBack={scrollBack}>
+            <DoingRows rows={shown} restOpen={restOpen} compactSpeed={compactSpeed} onToggleRest={onToggleRest} />
           </DisclosureBody>
           <div data-surface-lining aria-hidden="true"><div /></div>
         </div>
       </section>
     </DisclosureBody>
+  );
+}
+
+/** Folding what starts above the list's clear edge ends there, so the pressed control stays in sight, also below the phone's bar as it returns. */
+function scrollBack(fold: HTMLElement) {
+  const scroll = fold.closest("[data-inbox-list-scroll]");
+  if (!scroll) return 0;
+  const start = fold.getBoundingClientRect().top;
+  const hidden = scroll.getBoundingClientRect().top + (parseFloat(getComputedStyle(scroll).scrollPaddingBlockStart) || 0) - start;
+  if (hidden <= 1) return 0;
+  scroll.scrollTop -= hidden;
+  return fold.getBoundingClientRect().top - start;
+}
+
+/** The In progress rows, the first ones and the rest, moving as one list. */
+function DoingRows({ rows, restOpen, compactSpeed, onToggleRest }: {
+  rows: readonly Listed[];
+  restOpen: boolean;
+  compactSpeed: boolean;
+  onToggleRest: () => void;
+}) {
+  const body = useRef<HTMLDivElement>(null);
+  useListMotion(body, [rows]);
+  const rest = rows.slice(FIRST_DOING);
+  const list = { section: "doing", dated: false, compactSpeed } as const;
+  return (
+    <div ref={body} data-inbox-doing-body>
+      <TaskRows rows={rows.slice(0, FIRST_DOING)} {...list} />
+      {rest.length > 0 && <>
+        <DisclosureBody open={restOpen} release scrollBack={scrollBack}>
+          <TaskRows rows={rest} {...list} />
+        </DisclosureBody>
+        <RestToggle rest={rest} open={restOpen} onToggle={onToggleRest} />
+      </>}
+    </div>
+  );
+}
+
+/** Under the In progress rows: opens the rest, or folds it again. Folded, it says how many of them are past their expected report. */
+function RestToggle({ rest, open, onToggle }: { rest: readonly Listed[]; open: boolean; onToggle: () => void }) {
+  const { t } = useTranslation("tree");
+  const overdue = useOverdueCount(useMemo(() => rest.map(({ task }) => task.id), [rest]));
+  return (
+    <DisclosureButton
+      data-inbox-doing-rest
+      data-motion-key="doing/rest"
+      name={open ? t("home.restFold", { count: FIRST_DOING }) : t("home.rest", { count: rest.length })}
+      open={open}
+      onToggle={onToggle}
+      quiet
+      className="w-full gap-(--inbox-sp-2)"
+    >
+      {!open && overdue > 0 && <span className="text-ink tabular-nums">{t("home.restOverdue", { count: overdue })}</span>}
+    </DisclosureButton>
   );
 }
 

@@ -1,7 +1,9 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
+import { taskIndex } from "@/data/queries";
+import { useWorkspaceSelector } from "@/data/workspace-store";
 import { estimateOf } from "@/domain/estimate";
-import { finishFacts, finishOf, type FinishFacts, type OwnFinish } from "@/domain/finish-words";
+import { finishFacts, finishOf, finishWords, type FinishFacts, type OwnFinish } from "@/domain/finish-words";
 import { placedOn, type PeopleIndex } from "@/domain/people";
 import type { LiveRunActivityDTO } from "@alpacawork/contract";
 import { minutesSince } from "@/domain/time";
@@ -19,6 +21,19 @@ function ownFinishFacts(taskId: string, people: PeopleIndex, now: number): OwnFi
     interrupted: placed.some((placement) => placement.runtime.displayState === "attention"),
     working: people.runsByTask.get(taskId)?.some((run) => run.state === "running") ?? false,
     estimate: estimateOf(control, now) });
+}
+
+/** How many of these tasks are past their expected report, as their rows say it (RowStatus ReportWords). */
+export function useOverdueCount(ids: readonly string[]): number {
+  const { t, i18n } = useTranslation("people");
+  const now = useNow();
+  return useWorkspaceSelector((data) => {
+    const index = taskIndex(data.tasks, data.info.counts.children);
+    return ids.filter((id) => {
+      const facts = finishFactsFor(id, index, data.people, now);
+      return (facts?.kind === "estimate" || facts?.kind === "subtree") && finishWords(facts, now, t, i18n.language).late;
+    }).length;
+  });
 }
 
 /** What is known of when a task reports, with the tasks under it (domain/finish-words finishOf). */

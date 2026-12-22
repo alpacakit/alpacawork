@@ -6,9 +6,11 @@ import { calendarDayOffset, calendarDays } from "@/domain/time";
 import { deviceValue, jsonCodec, useDeviceValue } from "@/lib/device-storage";
 
 const defaults = {
-  doing: false, awaited: true, todo: true, held: true, done: false,
+  doing: false, "doing/rest": false, awaited: true, todo: true, held: true, done: false,
 };
 type Section = keyof typeof defaults;
+/** How many In progress rows show before the rest fold (`doing/rest`). */
+export const FIRST_DOING = 5;
 type Choices = Partial<Record<Section, boolean>>;
 export const foldsOpen = deviceValue<Choices>("alpacawork.homeSections", jsonCodec((value) => {
   if (typeof value !== "object" || value === null) return null;
@@ -23,7 +25,9 @@ export function useSections(target: Section | undefined) {
   const [last, setLast] = useState<Section>();
   if (target !== last) {
     setLast(target);
-    if (target) reveal({ [target]: true });
+    // The rest stands inside In progress: it opens with it, and going on to one of the first rows leaves it open.
+    const fold = target === "doing/rest" ? "doing" : target;
+    if (target && fold) reveal(current => ({ ...current[fold] && current, [fold]: true, [target]: true }));
   }
   const openSections = useMemo(() => ({ ...defaults, ...stored, ...revealed }), [stored, revealed]);
   const toggleSection = (key: Section) => {

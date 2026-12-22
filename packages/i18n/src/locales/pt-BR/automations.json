@@ -17,7 +17,8 @@
     "madeTasks_many": "Tarefas criadas ({{count}})",
     "madeTasks_one": "Tarefas criadas ({{count}})",
     "madeTasks_other": "Tarefas criadas ({{count}})",
-    "ai": "IA"
+    "ai": "IA",
+    "stats": "Execuções até agora"
   },
   "actions": {
     "disable": "Desligar"
@@ -25,8 +26,8 @@
   "approval": {
     "alwaysSkip": "Dispensar a revisão das próximas versões desta automação",
     "auto": "Sem revisão",
-    "followGlobal": "Igual à global ({{value}})",
-    "followProject": "Igual a “{{project}}” ({{value}})",
+    "followGlobal": "Usar global ({{value}})",
+    "followProject": "“{{project}}” ({{value}})",
     "globalHint": "Quando a IA edita uma automação, a versão anterior continua em execução até você revisar a nova versão. Mesmo com esta opção desativada, edições que adicionam permissões ou destinos ainda exigem revisão.",
     "globalLabel": "Revisar a nova versão das automações antes de trocar",
     "inherit": "Igual à configuração acima",
@@ -66,12 +67,12 @@
     "diff": "Ver alterações",
     "direct": "Operações diretas",
     "directNote": "Operações executadas diretamente pelo programa não podem ser interrompidas.",
-    "discard": "Descartar nova versão",
+    "discard": "Descartar",
     "instruction": "Instrução: {{text}}",
     "intentNothing": "Nenhuma tarefa criada ou envio externo",
     "madeByAsk": "Pedido: “{{words}}”",
     "readRuns": "Ver histórico",
-    "switchVersion": "Trocar para a nova versão",
+    "switchVersion": "Usar nova versão",
     "tried": "Resultado do teste",
     "turnOn": "Ligar",
     "updateProgram": "Peça ao coordenador para atualizá-la e depois ligue a nova versão."
@@ -98,12 +99,12 @@
     "scope": "Automações agendadas ligadas: {{active}}"
   },
   "code": {
+    "compare": "Comparar",
     "compareLive": "Comparar com a versão em uso",
     "entry": "principal",
     "failed": "Não foi possível carregar os arquivos",
     "noDiff": "Sem alterações no código",
     "running": "Em uso",
-    "timeLimit": "Limite de tempo: {{duration}}",
     "versionNumber": "Versão {{number}}",
     "versions": "Trocar versão",
     "versionsFailed": "Não foi possível carregar as versões"
@@ -254,7 +255,8 @@
   "mark": {
     "awaiting": "Nova versão",
     "draft": "Rascunho",
-    "off": "Desligada"
+    "off": "Desligada",
+    "on": "Ligada"
   },
   "next": {
     "other": "{{date}} {{time}}",
@@ -306,8 +308,9 @@
     "trialTip": "Criada em uma execução de teste de {{id}} “{{name}}”"
   },
   "pane": {
-    "about": "Resumo",
-    "code": "Código"
+    "about": "Geral",
+    "code": "Código",
+    "log": "Histórico"
   },
   "reason": {
     "consecutive_failures": "Falhou 3 vezes seguidas.",
@@ -424,6 +427,7 @@
   },
   "schedule": {
     "custom": "Em horários definidos ({{cron}})",
+    "date": "{{date, datetime(month: long; day: numeric; timeZone: UTC)}}",
     "daily": "Todos os dias {{times}}",
     "everyHours_many": "A cada {{count}} horas, no minuto {{minute}}",
     "everyHours_one": "A cada hora, no minuto {{minute}}",
@@ -432,11 +436,14 @@
     "everyMinutes_one": "A cada minuto",
     "everyMinutes_other": "A cada {{count}} minutos",
     "hourly": "A cada hora, no minuto {{minute}}",
-    "monthly": "Todo mês no dia {{day}} {{times}}",
+    "monthly_one": "Todo mês no dia {{day}}, {{times}}",
+    "monthly_many": "Todo mês nos dias {{day}}, {{times}}",
+    "monthly_other": "Todo mês nos dias {{day}}, {{times}}",
     "partsJoin": ", ",
     "weekdays": "Dias úteis {{times}}",
     "weekends": "Fins de semana {{times}}",
-    "weekly": "Toda {{days}} {{times}}",
+    "weekly": "Toda semana: {{days}} {{times}}",
+    "yearly": "Todo ano em {{dates}}, {{times}}",
     "zone": "{{text}} ({{zone}})"
   },
   "signal": {
@@ -539,7 +546,6 @@
     "previewFailed": "Não foi possível verificar o que vai acontecer.",
     "scheduleNow": "O teste será executado uma vez agora, antes do horário agendado.",
     "startFailed": "Não foi possível iniciar o teste.",
-    "title": "Testar “{{name}}”",
     "which": "Evento de teste",
     "willAsk": "criar tarefas e atribuir à IA · {{number}}",
     "willComment": "adicionar uma nota a uma tarefa",
@@ -557,13 +563,13 @@
     "disableTitle": "Desligar {{id}} \"{{name}}\"?"
   },
   "weekday": {
-    "0": "dom",
-    "1": "seg",
-    "2": "ter",
-    "3": "qua",
-    "4": "qui",
-    "5": "sex",
-    "6": "sáb"
+    "0": "domingo",
+    "1": "segunda",
+    "2": "terça",
+    "3": "quarta",
+    "4": "quinta",
+    "5": "sexta",
+    "6": "sábado"
   },
   "window": {
     "failed": "Não foi possível carregar {{id}}",
@@ -579,7 +585,7 @@
     "savedBy": "Salva pelo alpacawork",
     "badge": "Integrada",
     "about": "Esta automação está integrada ao alpacawork.",
-    "notice": "Adicionada a automação integrada “Propor regras de instruções repetidas”. Ela conta regras recorrentes nas instruções e propõe adicioná-las à política do projeto ou à lista de verificações quando atingem 3 ocorrências.",
+    "notice": "Adicionada a automação integrada “Propor regras de instruções repetidas”.",
     "dismiss": "Fechar",
     "changed": "As atualizações preservam suas alterações. Para voltar ao conteúdo anterior, restaure uma versão salva pelo alpacawork.",
     "configureAi": "Ative um agente nas configurações de IA e depois ligue esta automação.",
@@ -679,7 +685,8 @@
     "calls": "Chamadas",
     "duration": "Tempo total",
     "tokens": "Tokens totais",
-    "underSecond": "<1 s"
+    "underSecond": "<1 s",
+    "none": "Ainda não foi executada"
   },
   "runTab": {
     "inTask": "Execução em {{task}}",

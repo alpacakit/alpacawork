@@ -13,7 +13,8 @@
     "cliDetails": "CLI 调用方法",
     "hookDetails": "接收网址和调用方法",
     "madeTasks_other": "创建的任务（{{count}}个）",
-    "ai": "AI"
+    "ai": "AI",
+    "stats": "累计运行"
   },
   "actions": {
     "disable": "关闭"
@@ -21,7 +22,7 @@
   "approval": {
     "alwaysSkip": "此自动化以后无需确认直接切换",
     "auto": "无需确认",
-    "followGlobal": "与全局设置相同（{{value}}）",
+    "followGlobal": "与全局相同（{{value}}）",
     "followProject": "与“{{project}}”相同（{{value}}）",
     "globalHint": "当 AI 修改自动化时，在你确认前仍会继续运行旧版本。即使关闭，新增权限或发送目标的修改仍需确认。",
     "globalLabel": "确认自动化的新版本后再切换",
@@ -62,7 +63,7 @@
     "diff": "查看差异",
     "direct": "直接执行的操作",
     "directNote": "程序直接执行的操作无法阻止。",
-    "discard": "丢弃新版本",
+    "discard": "丢弃",
     "instruction": "委托内容：{{text}}",
     "intentNothing": "没有创建任务或对外发送等操作",
     "madeByAsk": "委托内容：“{{words}}”",
@@ -92,12 +93,12 @@
     "scope": "显示 {{active}} 个已开启的定时执行"
   },
   "code": {
+    "compare": "比较",
     "compareLive": "与运行中的版本比较",
     "entry": "主文件",
     "failed": "无法加载文件",
     "noDiff": "代码没有变更",
     "running": "运行中",
-    "timeLimit": "时间上限 {{duration}}",
     "versionNumber": "第 {{number}} 版",
     "versions": "切换版本",
     "versionsFailed": "无法加载版本列表"
@@ -232,7 +233,8 @@
   "mark": {
     "awaiting": "新版本",
     "draft": "草稿",
-    "off": "关闭"
+    "off": "关闭",
+    "on": "开启"
   },
   "next": {
     "other": "{{date}} {{time}}",
@@ -285,7 +287,8 @@
   },
   "pane": {
     "about": "概览",
-    "code": "代码"
+    "code": "代码",
+    "log": "运行历史"
   },
   "reason": {
     "consecutive_failures": "已连续失败 3 次。",
@@ -382,15 +385,17 @@
   },
   "schedule": {
     "custom": "按设定时间（{{cron}}）",
+    "date": "{{date, datetime(month: long; day: numeric; timeZone: UTC)}}",
     "daily": "每天 {{times}}",
     "everyHours_other": "每 {{count}} 小时（第 {{minute}} 分）",
     "everyMinutes_other": "每 {{count}} 分钟",
     "hourly": "每小时第 {{minute}} 分",
-    "monthly": "每月 {{day}} 日 {{times}}",
+    "monthly_other": "每月{{day}}日 {{times}}",
     "partsJoin": "、",
     "weekdays": "工作日 {{times}}",
     "weekends": "周末 {{times}}",
     "weekly": "每周{{days}} {{times}}",
+    "yearly": "每年{{dates}} {{times}}",
     "zone": "{{text}}（{{zone}}）"
   },
   "signal": {
@@ -493,7 +498,6 @@
     "previewFailed": "无法检查将执行的操作。",
     "scheduleNow": "现在立即试运行一次，无需等待预定时间。",
     "startFailed": "无法开始试运行。",
-    "title": "试运行「{{name}}」",
     "which": "测试事件",
     "willAsk": "创建 {{number}} 个任务并委托 AI",
     "willComment": "向任务添加记录",
@@ -533,7 +537,7 @@
     "savedBy": "由 alpacawork 保存",
     "badge": "内置",
     "about": "此自动化内置于 alpacawork。",
-    "notice": "已添加内置自动化“从重复指示中提议规则”。它会统计指示中反复出现的规则，同一规则达到 3 次时提议添加到项目准则或检查清单。",
+    "notice": "已添加内置自动化“从重复指示中提议规则”。",
     "dismiss": "关闭",
     "changed": "更新会保留你的修改。如需还原，请选择由 alpacawork 保存的版本并还原。",
     "configureAi": "在 AI 设置中启用智能体后，再开启此自动化。",
@@ -623,7 +627,8 @@
     "calls": "调用次数",
     "duration": "总运行时间",
     "tokens": "总 Token 数",
-    "underSecond": "不足 1 秒"
+    "underSecond": "不足 1 秒",
+    "none": "尚未运行"
   },
   "runTab": {
     "inTask": "在 {{task}} 上的执行",
