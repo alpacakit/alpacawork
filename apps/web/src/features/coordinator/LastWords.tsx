@@ -60,13 +60,15 @@ function lastWords(shown: Shown, now: Speaking | undefined, passed: Passed, read
   const unread = !read && !!answer;
   if (now) {
     const words = deliveryLineWords(now.line, t) ?? '';
-    // A message on its way or at work says what it is still passing on; else `otherwise`.
-    const onItsWay = (otherwise: string) => passed ? <PassingOn {...passed} at={now.turn.at} /> : otherwise;
-    if (now.line.kind === 'working') return { running: true, said: null, unread: false, saying: onItsWay(working) };
+    // A message on its way or at work says what it is still passing on; else `otherwise`. The seconds are counted
+    // at work alone, as the line at work counts them: before serve holds it, the message has only its sender's time.
+    const onItsWay = (otherwise: string, since?: string) => passed ? <PassingOn {...passed} at={since} /> : otherwise;
+    if (now.line.kind === 'working') return { running: true, said: null, unread: false, saying: onItsWay(working, now.turn.at) };
     // An answer not read yet stays the notice over a message that only waits.
     if (waits(now.line)) return unread ? { running: false, said: answer, unread } : { running: false, said: words, unread: false, waiting: true };
     if (now.line.kind === 'outcome' && now.line.turn.stage !== 'sending') return { running: false, said: words, unread: true };
-    return { running: true, said: null, unread: false, saying: now.line.kind === 'outcome' ? onItsWay(words) : words };
+    const withdrawing = now.line.kind === 'moving' && now.line.key === 'coordinatorCard.withdrawing';
+    return { running: true, said: null, unread: false, saying: withdrawing ? words : onItsWay(words) };
   }
   // A send that did not go, when nothing is under way, is the conversation's last word.
   if (mine) return { running: false, said: localDeliveryText(mine, t), unread: true };
@@ -92,10 +94,10 @@ function useLastWords(): LastWords {
   return lastWords(shown, now, passed, read, working, t);
 }
 /**
- * What is being passed on, to which tasks, and the seconds since it was sent (`at`), as the line at work counts them.
+ * What is being passed on, to which tasks, and at work the seconds since it was sent (`at`).
  * Short of room, the words around give way; the task numbers and the seconds stay whole.
  */
-function PassingOn({ kind, tasks, at }: NonNullable<Passed> & { at: string }) {
+function PassingOn({ kind, tasks, at }: NonNullable<Passed> & { at: string | undefined }) {
   const { t, i18n } = useTranslation("ui");
   const named = tasks.length > 2 ? t("coordinatorCard.passingOn.andMore", { task: tasks[0], count: tasks.length - 1 })
     : new Intl.ListFormat(i18n.resolvedLanguage).format(tasks);
