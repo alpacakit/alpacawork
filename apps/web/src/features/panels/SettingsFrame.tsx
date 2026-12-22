@@ -4,7 +4,7 @@ import { BackButton } from "@/components/ui/back-button";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
-import { Column } from "@/features/inbox/column";
+import { Column, ColumnSlot } from "@/features/inbox/column";
 import { COLUMN } from "@/features/reader/reading-column";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { giveFocusBackLater, openerChain, rememberOpener } from "@/lib/focus-return";
@@ -14,6 +14,8 @@ import { cn } from "@/lib/utils";
 import { SETTINGS_TITLE, useDialogBack, useDialogStore, type SettingsSurface } from "@/state/dialog-store";
 import { SettingsPromptChips } from "./SettingsPromptChips";
 import { useSettingsGuidance } from "./settings-guidance";
+import { useComposedRefs } from "radix-ui/internal";
+import { measureScrollGutter } from "@/lib/scroll-gutter";
 
 type BarProps = { title?: ReactNode; description?: string; children?: ReactNode };
 type BodyProps = ComponentProps<"div"> & {
@@ -52,7 +54,7 @@ function ModalFrame({ children }: { children: ReactNode }) {
   const close = useDialogStore(state => state.close);
   return <Dialog open onOpenChange={open => { if (!open) close(); }}>
     <DialogContent size={kind === "create" ? "default" : "large"}
-      className={kind === "create" ? "narrow:mt-3 narrow:h-[calc(var(--screen-height)-24px)] narrow:max-h-[calc(var(--screen-height)-24px)]" : "phone-controls"}
+      className={kind === "create" ? "narrow:mt-3 narrow:h-[calc(var(--screen-height)-24px)] narrow:max-h-[calc(var(--screen-height)-24px)]" : undefined}
       {...(kind === "create" ? {} : { "aria-describedby": undefined })}
       onOpenAutoFocus={kind === "create" ? event => {
         if (focusOpeningForm((event.currentTarget as HTMLElement | null)?.querySelector("form") ?? null)) event.preventDefault();
@@ -81,9 +83,9 @@ function SettingsFace({ label, children }: { label: string; children: ReactNode 
     if (event.target instanceof Element && event.target.closest("input:not([type=button]), textarea, [contenteditable=true], [role=searchbox]")) return;
     close();
   });
-  return <div ref={root} data-inbox-col data-inbox-face-pane data-settings-column className="phone-controls flex min-h-0 min-w-0 flex-col">
+  return <ColumnSlot ref={root} data-inbox-face-pane data-settings-column>
     <Column label={label} className="flex-1">{children}</Column>
-  </div>;
+  </ColumnSlot>;
 }
 
 function useBar() {
@@ -101,7 +103,7 @@ function FaceBar({ children }: BarProps) {
     {back && <BackButton data-dialog-back label={backLabel} onClick={back} />}
     <h1 className={cn("m-0 flex-none px-1 text-sm font-semibold text-ink", children && "border-e border-line pe-3")}>{title}</h1>
     {children}
-    <Button type="button" variant="ghost" size="icon" aria-label={t("translation:dialog.close")} className="ms-auto size-8 flex-none"
+    <Button type="button" variant="quiet" size="icon" aria-label={t("translation:dialog.close")} className="ms-auto"
       onClick={() => close()}><Icon name="close" /></Button>
   </header>;
 }
@@ -110,7 +112,7 @@ function ModalBar({ title, description, children }: BarProps) {
   const bar = useBar();
   return <>
     <DialogHeading title={title ?? bar.title} description={description} back={bar.back} />
-    {children && <div className="flex-none px-6 narrow:px-4.5"><div className="border-b border-line">{children}</div></div>}
+    {children && <div className="flex-none px-pane"><div className="border-b border-line">{children}</div></div>}
   </>;
 }
 
@@ -123,8 +125,8 @@ function ModalBar({ title, description, children }: BarProps) {
 function FaceBody({ children, heading, description, examples, ...props }: BodyProps) {
   const guidance = useSettingsGuidance();
   const hasExamples = Boolean(examples && guidance?.examples.length);
-  return <ScrollEdgeBox tabIndex={0} data-slot="settings-body" data-settings-face-scroll {...props}
-    className={cn("relative min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-ee-pane px-5 [scrollbar-gutter:stable_both-edges] focus-visible:focus-inset", props.className)}>
+  return <ScrollEdgeBox tabIndex={0} data-slot="settings-body" data-settings-face-scroll {...props} ref={useComposedRefs(props.ref, measureScrollGutter)}
+    className={cn("relative min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-ee-surface scroll-gutter [--scroll-room:--spacing(5)] focus-visible:focus-inset", props.className)}>
     <div className={cn(COLUMN.body, "py-6")}>
       {heading && <h2 className={cn("m-0 text-lg font-semibold text-ink", !description && !hasExamples && "mb-6")}>{heading}</h2>}
       {description && <p className={cn("m-0 text-sm text-muted [word-break:auto-phrase]", heading ? "mt-2" : "mt-0", !hasExamples && "mb-6")}>{description}</p>}
@@ -148,5 +150,5 @@ function FaceFooter({ children, ...props }: FooterProps) {
 }
 
 function ModalFooter(props: FooterProps) {
-  return <DialogFooter {...props} className={cn("mt-0 block flex-none px-(--pane-side) py-3 empty:hidden narrow:mt-0", props.className)} />;
+  return <DialogFooter {...props} className={cn("mt-0 block flex-none px-pane py-3 empty:hidden narrow:mt-0", props.className)} />;
 }

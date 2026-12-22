@@ -121,8 +121,9 @@ export function Toaster({ name }: { name?: string }) {
   </section>;
 }
 
-/** A toast's control: pressed, its --press (styles.css); on a phone, a finger's height around its middle (its width: each). */
-const PRESS = "relative active:bg-(--press) narrow:after:absolute narrow:after:top-1/2 narrow:after:left-1/2 narrow:after:h-11 narrow:after:-translate-1/2 narrow:after:content-['']";
+/** A toast's control: pressed, its --press (styles.css); for a finger, 44px round it. Its 28px face reaches 8px each way,
+ * which is the gap before × and the card's edge after it, so the two presses never meet. */
+const PRESS = "touch-target active:bg-(--press) [--touch-room-x:--spacing(2)] [--touch-room-y:--spacing(2)]";
 
 function ToastCard({ toast, held, close }: { toast: Toast; held: boolean; close: () => void }) {
   const { t } = useTranslation();
@@ -138,20 +139,19 @@ function ToastCard({ toast, held, close }: { toast: Toast; held: boolean; close:
   // back runs something (Check, Try again, Undo), so it is a button and looks like one whatever its state; what is
   // pointed at in a toast takes the toast's own --hover (styles.css), a step from its paper toward its ink, and
   // what is pressed its --press, a step further and edged, so a press shows under a finger too (where nothing is
-  // pointed at). On a phone each takes a finger's 44px around its middle, drawn as small as on a computer: the way
-  // back as wide as it is, × as wide as the gap before it and the card's edge after it leave, so the two never meet.
+  // pointed at). A finger's press is 44px round each (PRESS), drawn as small as for a pointer.
   return <div ref={card} data-toast data-toast-id={toast.id} data-kind={toast.kind} data-stays={toast.stays || undefined} data-kept={toast.kept || undefined}
     role={toast.kind === "error" ? "alert" : "status"}
-    className="pointer-events-auto relative flex min-h-11 w-max animate-drop items-center gap-2.5 rounded-(--toast-radius) bg-(--toast) narrow:gap-2 py-1.5 pr-2 pl-3 text-sm text-ink shadow-float">
+    className="pointer-events-auto relative flex min-h-11 w-max animate-drop items-center gap-2 rounded-(--toast-radius) bg-(--toast) py-1.5 pr-2 pl-3 text-sm text-ink shadow-float">
     <Icon data-toast-pin="mark" name={mark.icon} className={cn("flex-none", mark.className)} />
     <div ref={words} className="min-w-0 flex-1 py-1">
       <p data-toast-text className="text-balance [word-break:auto-phrase] [overflow-wrap:anywhere]">{toast.text}</p>
       {toast.detail && <p className="mt-0.5 text-xs text-muted [overflow-wrap:anywhere]">{toast.detail}</p>}
     </div>
-    {toast.action && <Button variant="outline" data-toast-action data-toast-pin="action" className={cn(PRESS, "min-h-control-xs flex-none rounded-(--toast-control-radius) border-(--toast-line) bg-transparent px-2.5 font-medium active:border-(--press-line) narrow:after:w-[max(100%,--spacing(11))]")}
+    {toast.action && <Button variant="outline" data-toast-action data-toast-pin="action" className={cn(PRESS, "min-h-control-xs flex-none rounded-(--toast-control-radius) border-(--toast-line) bg-transparent font-medium active:border-(--press-line)")}
       onClick={() => toast.action?.run()}>{toast.action.label}</Button>}
     <button type="button" data-toast-pin="close" aria-label={t("toast.close")} onClick={close}
-      className={cn(PRESS, "grid size-7 flex-none cursor-pointer place-items-center rounded-(--toast-control-radius) text-muted hover:bg-hover hover:text-ink active:text-ink narrow:after:w-11")}><Icon name="close" className="size-3.5" /></button>
+      className={cn(PRESS, "grid size-7 flex-none cursor-pointer place-items-center rounded-(--toast-control-radius) text-muted hover:bg-hover hover:text-ink active:text-ink")}><Icon name="close" className="size-3.5" /></button>
     {time && <TimeLeft key={time.drawn} time={time} />}
   </div>;
 }

@@ -1,10 +1,12 @@
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
+import { useCoarsePointer } from "@/lib/input-capabilities";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { toolbarField } from "@/components/ui/input";
 import { useOfflineShown } from "@/data/reach";
 import {
+  HEADER_CONTROL_H,
   HEADER_STOPPED_FORMS,
   headerLayoutEqual,
   headerLayoutVars,
@@ -30,6 +32,7 @@ import { useHistoryReach } from "@/lib/history";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
 import { inboxTip } from "./ui/tooltip";
+import { Button } from "@/components/ui/button";
 
 const identityWidth = (width: number) => width;
 
@@ -168,6 +171,7 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
   const { back, forward } = useHistoryReach();
   const hasHistory = back || forward;
   const surface: HeaderSurface = onProjectOpen ? "phone" : "desktop";
+  const coarse = useCoarsePointer();
   const projectData = useProjectHeaderData();
   const limitsData = useBarLimitsData();
   const header = useRef<HTMLElement>(null);
@@ -224,6 +228,7 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
     (width) => resolveHeaderLayout({
       width,
       surface,
+      coarse,
       searchOpen: open,
       hasHistory,
       offline,
@@ -260,7 +265,7 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
   return (
     <header
       ref={header}
-      style={headerLayoutVars(surface, open && layout.compactSearch)}
+      style={headerLayoutVars(surface, open && layout.compactSearch, coarse)}
       role={open ? "search" : undefined}
       data-inbox-left-head={open ? undefined : ""}
       data-inbox-search={open ? "" : undefined}
@@ -310,19 +315,21 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
       )}
       {open ? (
         // The frame is the field as it looks, so the button that closes the search stands inside it, beside the input.
-        <div data-inbox-search-field className={cn(toolbarField, "flex min-w-0 items-center text-muted")}>
-          <SearchField scope={scope} className="h-auto min-w-0 flex-1 self-stretch rounded-none border-0 bg-transparent" />
-          <button
+        <div data-inbox-search-field className={cn(toolbarField, HEADER_CONTROL_H, "flex min-w-0 items-center text-muted")}>
+          <SearchField scope={scope} className="h-auto min-w-0 flex-1 self-stretch rounded-none border-0 bg-transparent pe-0" />
+          <Button
             type="button"
-            data-inbox-icon-button
+            variant="quiet"
+            size="icon"
+            // As high as the frame inside its borders, with its focus ring inside too.
+            className="size-[calc(var(--header-control,var(--control))-2px)] focus-inset"
             data-header-action="search-close"
             onClick={() => dismissSearch(scope, { restoreFocus: true })}
             aria-label={t("ui:inbox.searchClose")}
-            className="flex flex-none cursor-pointer items-center justify-center"
             {...inboxTip(t("ui:inbox.searchClose"))}
           >
-            <Icon name="close" className="size-(--inbox-sp-4)" />
-          </button>
+            <Icon name="close" className="size-4" />
+          </Button>
         </div>
       ) : ready ? (
         <ProjectMenu
@@ -333,7 +340,7 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
           className="min-w-0 flex-1 text-left"
         />
       ) : (
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        <div className="flex min-w-0 flex-1 items-center">
           {onProjectOpen && (
             <button
               ref={menuTriggerRef}
@@ -344,19 +351,20 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
               aria-expanded={menuOpen ?? false}
               aria-label={t("appBar.menu")}
               onClick={onProjectOpen}
-              className="-ms-1.5 flex size-10 flex-none items-center justify-center rounded-md text-muted hover:bg-hover"
+              // Padded as the project's button that takes its place (ProjectMenu), so its mark does not move.
+              className={cn(HEADER_CONTROL_H, "touch-target flex flex-none items-center rounded-control px-(--header-project-pad) text-muted hover:bg-hover")}
             >
               <span className="relative inline-flex"><Icon name="menu" className="size-4.5" /><UpdateMark /></span>
             </button>
           )}
-          <RegionSkeleton shape="title" className="min-w-0 flex-1 px-(--inbox-project-pad)" />
+          <RegionSkeleton shape="title" className="min-w-0 flex-1 px-(--header-project-pad)" />
         </div>
       )}
       {showActions && (
         <div data-inbox-header-actions>
           {layout.showHistoryInline && <HistoryButtons />}
           {showStatus && (
-            <div data-inbox-header-status className="flex items-center">
+            <div data-inbox-header-status className="flex items-center empty:hidden">
               {layout.showOfflineInline && <OfflineMark onPopupHandle={registerOfflinePopup} />}
               {showLimits && (
                 <LimitsMenu

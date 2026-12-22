@@ -25,8 +25,7 @@ test("TimelineMark pulses the inner svg root while keeping its disc still on the
   const disc = container.querySelector<HTMLElement>("[data-live-mark]");
   expect(disc?.tagName).toBe("SPAN");
   expect(disc?.className).toContain("rounded-full");
-  expect(disc?.className).toContain("bg-lit");
-  expect(disc?.className).toContain("size-3.5");
+  expect(disc?.className).toContain("bg-surface");
   expect(disc?.className).toContain("left-(--rail)");
   expect(disc?.className).toContain("text-working");
   expect(disc?.className).not.toContain("animate-pulse");

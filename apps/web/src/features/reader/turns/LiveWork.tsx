@@ -73,16 +73,14 @@ export function useLiveTurn(turn: TurnWorkProps | null, liveWork: Work | null, r
 }
 export type LiveTurn = ReturnType<typeof useLiveTurn>;
 
-/** Every row of a framed card shares one horizontal inset (`--card-px`, falling back to `--history-inset`). */
-export const CARD_ROW = "flex w-full min-w-0 flex-col px-[var(--card-px,var(--history-inset))] py-3 text-left";
+/** Every row of a framed card has the card's one inset (px-card). */
+export const CARD_ROW = "flex w-full min-w-0 flex-col px-card py-3 text-left";
 /** A row that opens or leads somewhere lights whole as it is pointed at. */
-export const CARD_HOVER = "group/row cursor-pointer hover:bg-(--card-hover)";
-/** Where the keys reach a press inside a card: ringed inside its edges under both app and inbox column rules. */
-export const CARD_RING = "focus-inset focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink";
+export const CARD_HOVER = "group/row cursor-pointer hover:bg-(--hover)";
 /** A row that is itself the press: it lights whole, and is ringed inside its edges where the keys reach it. */
-export const CARD_PRESS = `${CARD_HOVER} ${CARD_RING}`;
-/** Full-bleed single-line disclosure row shared by WorkingCard and History card footers. */
-export const CARD_DISCLOSURE_ROW = "flex min-h-10 w-full items-center gap-2 px-[var(--card-px,var(--history-inset))] text-left narrow:min-h-11";
+export const CARD_PRESS = `${CARD_HOVER} focus-inset focus-visible:rounded-inner`;
+/** The one-line press that shows the rest of a list, edge to edge: the working card's and a History card's footers'. */
+export const CARD_DISCLOSURE_ROW = "flex min-h-10 w-full items-center gap-2 px-card text-left narrow:min-h-11";
 const CARD_MORE = `${CARD_PRESS} ${CARD_DISCLOSURE_ROW} text-xs text-soft hover:text-ink`;
 const WORDS = "text-row-words";
 
@@ -122,7 +120,7 @@ export function LiveFlow({ live, ask, inTurn }: { live: LiveTurn; ask: { at: str
   useFadeIn(end, live.waiting);
   if (!turn) return null;
   if (read.isError && !work) {
-    return <div data-live-flow className="border-t border-rule px-4 py-3 text-xs narrow:px-3">
+    return <div data-live-flow className="border-t border-line px-4 py-3 text-xs narrow:px-3">
       <ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} />
     </div>;
   }
@@ -138,8 +136,8 @@ export function LiveFlow({ live, ask, inTurn }: { live: LiveTurn; ask: { at: str
     ? <span className="flex min-w-0 items-center gap-2"><span className="min-w-0 truncate">{t("turns.live.exchanges")}</span>{reportsBadge}</span>
     : <span className="flex min-w-0 items-center gap-2"><span className="flex-none whitespace-nowrap">{t("turns.live.flow", { at: clock(ask?.at ?? turn.head.from) })}</span>{ask && <span className={`min-w-0 flex-1 truncate ${WORDS}`}>{ask.words}</span>}{reportsBadge}</span>;
   return <div data-live-flow className="text-xs">
-    <div ref={end}>{live.waiting ? <RegionSkeleton shape="turnWorkLine" className="border-t border-rule *:h-9.75 narrow:*:h-10.75" />
-      : any && <div className="border-t border-rule"><MoreRow data-turn-everyone open={all} onToggle={pickAll}>{foot}</MoreRow></div>}</div>
+    <div ref={end}>{live.waiting ? <RegionSkeleton shape="turnWorkLine" className="border-t border-line *:h-9.75 narrow:*:h-10.75" />
+      : any && <div className="border-t border-line"><MoreRow data-turn-everyone open={all} onToggle={pickAll}>{foot}</MoreRow></div>}</div>
     {/* TurnFlow draws its own top rule inside what opens, so closed, no line is left at the card's foot. */}
     <DisclosureBody release open={all}>{flow()}</DisclosureBody>
   </div>;

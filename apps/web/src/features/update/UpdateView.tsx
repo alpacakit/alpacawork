@@ -39,9 +39,9 @@ const BUSY_PRESS = "aria-disabled:cursor-default aria-disabled:opacity-38";
 const AT = "absolute -right-1.5 -top-1.5 inline-flex size-[11px] items-center justify-center rounded-full";
 const MARK = {
   attention: { icon: "warn", style: "bg-warn" },
-  busy: { icon: null, style: "border-2 border-new bg-[color:var(--bg)]" },
-  reload: { icon: "reload", style: "bg-new" },
-  available: { icon: "arrowDown", style: "bg-new" },
+  busy: { icon: null, style: "border-2 border-changed bg-[color:var(--bg)]" },
+  reload: { icon: "reload", style: "bg-changed" },
+  available: { icon: "arrowDown", style: "bg-changed" },
 } as const;
 
 export function UpdateMark() {
@@ -140,7 +140,7 @@ export function HeldPage() {
 
 export function HeldUpdateOverlay() {
   return <aside className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
-    <div className="pointer-events-auto w-full max-w-lg rounded-lg border border-line bg-bg p-3 shadow-float">
+    <div className="pointer-events-auto w-full max-w-lg rounded-box border border-line surface-raised p-3 shadow-float">
       <UpdateWaiting compact />
     </div>
   </aside>;
@@ -332,7 +332,7 @@ function useCard(state: ReturnType<typeof useUpdatePresentation>["card"], checkO
 const CARD_MARK: Record<Card["tone"], { icon: IconName; className: string }> = {
   ok: { icon: "check", className: "bg-[color:color-mix(in_oklab,var(--done)_14%,transparent)] text-done" },
   info: { icon: "info", className: "bg-[color:color-mix(in_oklab,var(--ink)_6%,transparent)] text-muted" },
-  new: { icon: "arrowDown", className: "bg-[color:color-mix(in_oklab,var(--new)_14%,transparent)] text-new" },
+  new: { icon: "arrowDown", className: "bg-[color:color-mix(in_oklab,var(--changed)_14%,transparent)] text-changed" },
   busy: { icon: "pending", className: "bg-[color:color-mix(in_oklab,var(--ink)_6%,transparent)] text-muted" },
   warn: { icon: "warn", className: "bg-[color:color-mix(in_oklab,var(--warn)_14%,transparent)] text-warn" },
 };
@@ -360,16 +360,16 @@ function UpdateCardShell({ kind, card, sending, nested, children }: {
   // One row carries the mark, the state with its versions, and the press, centred on each other: the mark on the two
   // lines boxed to their capitals and baseline, not on the card. What to do or what happens next reads under them.
   return <section data-update-card={kind} role="status" aria-live="polite"
-    className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 rounded-lg border border-line px-3 py-4 [grid-template-areas:'mark_head_press'_'._body_body'_'._steps_steps'] narrow:grid-cols-1 narrow:[grid-template-areas:'head'_'body'_'steps'_'press']">
+    className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 rounded-box border border-line px-3 py-4 [grid-template-areas:'mark_head_press'_'._body_body'_'._steps_steps'] narrow:grid-cols-1 narrow:[grid-template-areas:'head'_'body'_'steps'_'press']">
     {/* On a phone the mark stands in the title's line, so the words keep the card's width. */}
     <span className={cn("grid size-9 place-items-center rounded-full [grid-area:mark] narrow:hidden", mark.className)}>
-      <Icon name={mark.icon} className={cn("size-4.5", card.tone === "busy" && "animate-spin [animation-duration:1.4s]")} strokeWidth={2.25} /></span>
+      <Icon name={mark.icon} className={cn("size-4.5", card.tone === "busy" && "animate-spin-slow")} strokeWidth={2.25} /></span>
     <div data-update-state className="contents">
       {/* Boxed to the title's capitals and the versions' baseline for the mark beside them; on a phone, where the mark
           stands in the title's line, the lines keep their whole height. */}
       <div className="cap-box [grid-area:head] narrow:[text-box:normal]"><Heading className={cn("m-0 text-base font-semibold [word-break:auto-phrase]", card.tone === "warn" && "text-warn")}>
         <TextMark className="me-2 hidden narrow:inline-grid"><span className={cn("grid size-6 place-items-center rounded-full", mark.className)}>
-          <Icon name={mark.icon} className={cn("size-3.5", card.tone === "busy" && "animate-spin [animation-duration:1.4s]")} strokeWidth={2.5} /></span></TextMark>{card.title}</Heading>
+          <Icon name={mark.icon} className={cn("size-3.5", card.tone === "busy" && "animate-spin-slow")} strokeWidth={2.5} /></span></TextMark>{card.title}</Heading>
         {/* Running text, not a flex line, so the box above trims its last line and a wrapped line keeps its leading. */}
         <p className="m-0 mt-0.5 text-sm text-muted tabular-nums">
           {card.to && <span className="me-2 whitespace-nowrap">alpacawork {card.from ? <>{card.from}<TextMark className="mx-1"><Icon name="arrowRight" className="size-3.5" /></TextMark><span className="font-semibold text-ink">{card.to}</span></> : card.to}</span>}

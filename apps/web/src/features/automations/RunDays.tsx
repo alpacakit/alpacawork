@@ -35,7 +35,7 @@ export function RunDays({ runs, row, directory }: { runs: readonly Run[]; row: (
       </span>;
       return <section key={day.at} data-day={directory ? undefined : day.at} className={directory ? "mt-3 first:mt-0" : undefined}>
         {directory ? <h3 data-automation-run-day={day.at}
-          className="m-0 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 py-1.5 text-xs tabular-nums">
+          className="m-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 py-2 text-xs tabular-nums">
           <DayWords at={day.at} today={today}>{summary}</DayWords>
         </h3>
           : <DayHead at={day.at} today={today}>{summary}</DayHead>}

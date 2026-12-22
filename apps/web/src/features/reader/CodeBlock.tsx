@@ -11,12 +11,15 @@ import { FileLines } from "./viewer/FileLines";
 import { paint } from "./viewer/LineRows";
 import { WrapToggle } from "./WrapToggle";
 
+/** A copy or wrap mark that stands in a line of a block's words: 28px, its reach the icon button's own. */
+export const SMALL_MARK = "size-7 min-h-7";
+
 /**
  * A code block's copy mark stands in the frame's top end corner, centred on the first line, and the code's first two
- * lines flow around it (a float), so it covers no letter and the lines under them keep the whole width. On a phone its
- * press reaches 44px past its 28px mark, into the frame's padding and the gap it keeps from those two lines.
+ * lines flow around it (a float), so it covers no letter and the lines under them keep the whole width. A finger's
+ * reach runs past the mark, into the frame's padding and the gap it keeps from those two lines.
  */
-export const CODE_COPY = "relative float-end -me-1 -mt-1 ms-2 size-7 min-h-7 narrow:size-7 narrow:min-h-7 narrow:after:absolute narrow:after:-inset-2 narrow:after:content-['']";
+export const CODE_COPY = cn(SMALL_MARK, "float-end -me-1 -mt-1 ms-2");
 
 /**
  * A code block's frame: the place's look (Markdown's page or note) as `className`; `ref` is the frame's, and so are the
@@ -74,10 +77,12 @@ export function CodeBlock({ text, path, language, className, codeClassName }: {
 }
 
 /**
- * A framed code/diff block's corner marks (wrap toggle and copy button): 28px so the header keeps its height, with a
- * 36x44 phone press area on the header tint where the page's hover ground would not show.
+ * A framed code/diff block's corner marks (wrap toggle and copy button): 28px so the header keeps its height, lit on the
+ * header tint where the page's hover ground would not show. Their row says how far each finger's reach may run
+ * (CODE_CORNERS), so neither takes the other's press.
  */
-export const CODE_CORNER = "relative size-7 min-h-7 shrink-0 hover:bg-lit narrow:size-7 narrow:min-h-7 narrow:after:absolute narrow:after:-inset-x-1 narrow:after:-inset-y-2 narrow:after:content-['']";
+export const CODE_CORNER = cn(SMALL_MARK, "shrink-0 hover:bg-surface");
+export const CODE_CORNERS = "flex shrink-0 items-center gap-2 [--touch-room-x:--spacing(1)]";
 
 /**
  * A framed source-code viewer with an integrated header bar (e.g. file tabs + wrap/copy controls), delegating line
@@ -90,16 +95,17 @@ export function SourceCode({ text, path, language, copyKey, header, className }:
   const [wrapped, setWrapped] = useState(false);
   const target = codePath(path, language);
   return <CodeFrame data-source-wrap={wrapped ? "" : undefined}
-    className={cn("overflow-hidden rounded-md p-0 font-sans whitespace-normal", className)}>
-    <div data-source-head="" className="flex min-h-9 items-center justify-between gap-2 border-b border-rule bg-well/60 px-2 py-1">
+    className={cn("pane-menu overflow-hidden p-0 font-sans whitespace-normal", className)}>
+    {/* A row of tabs (`data-tab-row`) keeps its own room above and below, for its tabs' finger reach: the head adds none. */}
+    <div data-source-head="" className="flex min-h-9 items-center justify-between gap-2 border-b border-line bg-well px-2 py-1 has-data-tab-row:py-0">
       <div className="min-w-0 flex-1">{header}</div>
-      <span className="flex shrink-0 items-center gap-2">
+      <span className={CODE_CORNERS}>
         <WrapToggle wrapped={wrapped} onWrap={setWrapped} className={CODE_CORNER} />
         <CodeCopy key={`${copyKey ?? ""}\0${target ?? ""}\0${text}`} text={text} className={CODE_CORNER} />
       </span>
     </div>
     <div ref={setScroller} data-source-body="" data-more={useScrollMore(scroller)}
-      className="overflow-x-auto scroll-more-x py-2.5">
+      className="overflow-x-auto scroll-more-x py-2">
       <FileLines path={target ?? undefined} text={text} wrap={wrapped} />
     </div>
   </CodeFrame>;

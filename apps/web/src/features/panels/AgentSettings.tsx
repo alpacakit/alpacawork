@@ -58,7 +58,7 @@ function ParamRows({ agent, onChange, issues, nextId }: {
           <div className={cn('min-w-0', fixed && 'col-span-2')}>
             <Textarea id={`${rowId}-values`} aria-label={t('agentSettings.paramValues', { key: row.key })} rows={1}
               placeholder={isOptionalDraftParam(agent, row.key) ? t('agentSettings.emptyOptional') : undefined}
-              className="min-h-control-md resize-none [field-sizing:content]" aria-invalid={!!rowErrors(row, 'values')}
+              className="min-h-(--control) resize-none py-1 [field-sizing:content]" aria-invalid={!!rowErrors(row, 'values')}
               aria-describedby={rowErrors(row, 'values') ? `${rowId}-values-error` : unused ? `${rowId}-unused` : undefined}
               value={row.values} onChange={event => update(editDraftParam(row, { values: event.target.value }))} />
             {rowErrors(row, 'values') && <FieldError id={`${rowId}-values-error`}>{rowErrors(row, 'values')}</FieldError>}

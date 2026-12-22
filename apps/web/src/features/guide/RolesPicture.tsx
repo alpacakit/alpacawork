@@ -61,15 +61,15 @@ export function RolesPicture({ lit, tone = "balloon" }: { lit?: GuideRole; tone?
 export type Tone = { line: string; box: string; lit: string; under: string; litUnder: string; frame: string; frameTitle: string };
 export const TONES: Record<"balloon" | "page", Tone> = {
   // The balloon is ink on which the page's colour is the ink.
-  balloon: { line: "border-bg/50", box: "border-bg/40 text-bg/85", lit: "border-bg bg-bg text-ink", under: "text-bg/60", litUnder: "text-muted",
-    frame: "border-bg/25 bg-bg/5", frameTitle: "text-bg/60" },
-  page: { line: "border-soft", box: "border-soft text-ink", lit: "border-ink bg-ink text-bg", under: "text-muted", litUnder: "text-bg/70",
+  balloon: { line: "border-raised/50", box: "border-raised/40 text-raised/85", lit: "border-raised bg-raised text-ink", under: "text-raised/60", litUnder: "text-muted",
+    frame: "border-raised/25 bg-raised/5", frameTitle: "text-raised/60" },
+  page: { line: "border-soft", box: "border-soft text-ink", lit: "border-ink bg-ink text-raised", under: "text-muted", litUnder: "text-raised/70",
     frame: "border-line bg-well", frameTitle: "text-muted" },
 };
 
 /** A role's box; with `flow`, a lit copy over it lights at that step of the way what is sent goes (RolesPicture). */
 export function Box({ c, title, under, lit = false, dashed = false, flow }: { c: Tone; title: string; under?: string; lit?: boolean; dashed?: boolean; flow?: number }) {
-  const shape = "flex flex-none flex-col items-center rounded-md border px-2 py-0.5 text-center";
+  const shape = "flex flex-none flex-col items-center rounded-control border px-2 py-0.5 text-center";
   const words = (on: boolean) => <>
     <span className="text-sm font-semibold whitespace-nowrap">{title}</span>
     {under && <span className={cn("max-w-[7em] text-balance", on ? c.litUnder : c.under)}>{under}</span>}
@@ -82,14 +82,14 @@ export function Box({ c, title, under, lit = false, dashed = false, flow }: { c:
 
 /** A Task as the box that holds who works in it, its kind named at its top. */
 function Frame({ c, title, children }: { c: Tone; title: string; children: React.ReactNode }) {
-  return <div className={cn("rounded-lg border px-2 pt-0.5 pb-2 @max-[24rem]/roles:px-1.5", c.frame)}>
+  return <div className={cn("rounded-box border px-2 pt-0.5 pb-2 @max-[24rem]/roles:px-1.5", c.frame)}>
     <div className={cn("mb-1", c.frameTitle)}>{title}</div>
     {children}
   </div>;
 }
 
 function flowDot(step?: number) {
-  return step !== undefined ? <span data-roles-flow-dot={step} /> : null;
+  return step !== undefined ? <span data-roles-flow-dot={step} className="pointer-events-none absolute z-1" /> : null;
 }
 
 /**

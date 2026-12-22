@@ -11,7 +11,7 @@
   },
   "deliverable": {
     "afterReport": "Adicionado após o relatório",
-    "beforeTurns": "Entregas anteriores a estes turnos ({{n}})",
+    "beforeTurns": "Entregas anteriores a estes turnos",
     "history": "Histórico de versões",
     "older": "Mostrar versões anteriores",
     "import": "Importada na migração",
@@ -650,10 +650,9 @@
         "checksLabel_other": "{{count}} verificações",
         "currentTurn": "Em andamento",
         "noReport": "Sem relatório",
-        "olderTurns": "Turnos anteriores ({{n}})",
-        "olderTurnsMore": "Turnos anteriores ({{n}}+)",
+        "olderTurns": "Turnos anteriores",
         "loadOlder": "Carregar turnos anteriores",
-        "earlier": "Aprovadas anteriormente ({{n}})",
+        "earlier": "Aprovadas anteriormente",
         "openCheck": "Abrir detalhes de {{id}}"
       },
       "taskOnly": "Só esta tarefa",

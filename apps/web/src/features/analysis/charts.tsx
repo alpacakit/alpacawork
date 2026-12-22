@@ -60,7 +60,7 @@ export const Grass = memo(function Grass({ from, counts, firstDay, today, span }
   // A month is named over its first week; the first column names its own only when the next does not name the next month.
   const monthStarts = (column: number) => !!weeks[column] && Number(weeks[column]![0]!.slice(8)) <= 7;
   const names = useMemo(() => [0, 3, 6].map(day => [day, weekdayLabel(addDays(from, day))] as const), [from]);
-  const cell = "block size-3.5 rounded-[3px]";
+  const cell = "block size-3.5 rounded-mark";
   // A long record is wider than the room: the calendar scrolls inside itself, and shows its latest weeks first.
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (box.current) box.current.scrollLeft = box.current.scrollWidth; }, [from, counts.length]);
@@ -85,7 +85,7 @@ export const Grass = memo(function Grass({ from, counts, firstDay, today, span }
       ])}
     </div>
     <p aria-hidden className="mt-2 flex items-center gap-0.75 text-xs text-soft">
-      {t("tasks.grassFew")}<span className="w-1" />{LEVEL.slice(1).map(color => <i key={color} className={cn("block size-2.5 rounded-xs", color)} />)}<span className="w-1" />{t("tasks.grassMany")}
+      {t("tasks.grassFew")}<span className="w-1" />{LEVEL.slice(1).map(color => <i key={color} className={cn("block size-2.5 rounded-mark", color)} />)}<span className="w-1" />{t("tasks.grassMany")}
     </p>
   </div>;
 });

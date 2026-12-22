@@ -44,7 +44,7 @@ import { /* VoiceInput, */ useVoiceInput } from '@/features/reader/VoiceInput';
 import { cn } from '@/lib/utils';
 import { COLUMN } from '@/features/reader/reading-column';
 import { SurfaceDocument } from '@/lib/surface';
-import { useNarrow, useViewStore } from '@/state/view-store';
+import { useViewStore } from '@/state/view-store';
 import { FieldError } from '@/components/ui/field';
 import { inputFinger, /* inputSpeak, */ inputTool } from './task-action-slot';
 import { useInputPlaceholder } from './editor/placeholder';
@@ -53,11 +53,10 @@ import { goesDownByItself } from './foot';
 import { useSteadyControl } from '@/lib/steady-control';
 
 
-/** The open frame is a pane (tokens.css): its rounding is its round action's radius plus the 8px the row keeps round it,
- * so the action's circle and the frame's corner share one centre, and the conversation and the detail beside it round as it does. */
-const FRAME_ROUND = 'rounded-pane';
-/** Shared box frame for the open coordinator composer and its loading skeleton. */
-export const COMPOSER_FRAME_CLASS = cn('relative flex min-h-0 flex-col border-hairline border-lit-line bg-raised', FRAME_ROUND);
+/** Shared box frame for the open coordinator composer and its loading skeleton: the conversation's input is the one
+ * input with the box corner, and its edge says it has the focus. No shadow: it is part of the list's pane, and only the
+ * open conversation floats over the list. */
+export const COMPOSER_FRAME_CLASS = 'relative flex min-h-0 flex-col rounded-box border border-lit-line surface-raised focus-within:border-muted';
 /** Shared tool row geometry for the open coordinator composer and its loading skeleton. */
 export const COMPOSER_TOOLS_ROW = 'flex min-h-10 flex-none flex-wrap items-center gap-1 px-2 pb-2 narrow:min-h-13 narrow:gap-0 narrow:px-2 narrow:pb-2 pointer-coarse:min-h-13 pointer-coarse:gap-0 pointer-coarse:px-2 pointer-coarse:pb-2';
 /** While the expand button stands in the frame's top corner (inside its rounding, its centre over the round action's),
@@ -347,22 +346,20 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   const answerDraft = !!draftFacts.answeredKey;
   const content = draftFacts.hasWords || files.attachments.attached.length > 0;
   const primary = useCoordinatorAction(launch, unreachable, answerDraft ? 'answer' : content ? 'message' : 'empty');
-  const narrow = useNarrow();
   const placeholder = useInputPlaceholder(draftKey);
   const newSnippets = useNewSnippets();
   // One height for the whole row (inputTool): its marks, the model and the round action stand on one centre line, 4px
   // apart under a pointer; a finger's 44px faces already keep their room. Too narrow for them all (large text on a
   // phone), what is at the end goes onto a line of its own, on the right, rather than the model narrowing to nothing.
-  const action = cn('size-8 flex-none rounded-full p-0 active:scale-90', inputFinger);
-  // The row keeps 8px inside the frame, under a pointer as under a finger, so the round action stands as far from the
-  // frame's bottom as from its side; the frame's rounding is that action's own plus those 8px (FRAME_ROUND), one curve
-  // round the other, as the folded capsule's is. The words above start where the row's first mark does (LabelEditor).
+  const action = cn('size-8 flex-none p-0', inputFinger);
+  // The row keeps 8px inside the frame, under a pointer as under a finger, so the send action stands as far from the
+  // frame's bottom as from its side. The words above start where the row's first mark does (LabelEditor).
   // Its words (the # and / tools' signs, the AI's name, a recording's state) are each boxed to their
   // capitals (cap-box), so centring them puts their letters on the marks' centre line, whatever the font's room above
   // and below.
   const row = COMPOSER_TOOLS_ROW;
   const tool = inputTool;
-  return <div data-one-input-area data-input-tall={tall || undefined} className="flex min-h-0 shrink flex-col border-t border-rule bg-raised p-2">
+  return <div data-one-input-area data-input-tall={tall || undefined} className="flex min-h-0 shrink flex-col border-t border-line bg-raised p-2">
     {/* What stands over the words is what lasts about them (a draft that cannot be kept, notify.ts); a send that did not
         go is said by its toast (sendError), as a failed read is (coordinator.ts). */}
     {storageUnavailable && <FieldError className="mt-0 mb-1 text-xs">{t('input.storageUnavailable')}</FieldError>}
@@ -373,7 +370,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
         onPaste={files.onPaste}>
         <div data-reading-column className={cn(COLUMN.body, 'flex min-h-0 flex-1 flex-col [&>[data-attachments]]:flex-none', CARDS_ROOM)}>
         {files.frame.files}
-        {long && <button type="button" aria-label={t(tall ? 'input.shrink' : 'input.expand')} onMouseDown={e => e.preventDefault()} onClick={() => setTall(v => !v)} className="absolute top-3 right-3 z-1 grid size-6 narrow:top-4 narrow:right-4.5 pointer-coarse:top-4 pointer-coarse:right-4.5 place-items-center rounded-sm bg-raised text-muted hover:bg-hover"><Icon name={tall ? 'up' : 'expand'} className="size-3.5" /></button>}
+        {long && <button type="button" aria-label={t(tall ? 'input.shrink' : 'input.expand')} onMouseDown={e => e.preventDefault()} onClick={() => setTall(v => !v)} className="absolute top-3 right-3 z-1 grid size-6 narrow:top-4 narrow:right-4.5 pointer-coarse:top-4 pointer-coarse:right-4.5 place-items-center rounded-control bg-raised text-muted hover:bg-hover"><Icon name={tall ? 'up' : 'expand'} className="size-3.5" /></button>}
         <DeferredLabelEditor draftKey={draftKey} catalog={catalog} disabled={recording || !writing} attaching={!files.attachments.disabled} placeholder={placeholder} onSend={() => void send('input', 'key')} tall={tall} onLong={setLong} editorRef={editor} triggerRef={trigger} activateWhen={listen || recording} partial={voice.partial ? { at: voice.at, text: voice.partial } : undefined} />
         {recording ? <div data-voice-recording data-voice-state={voice.state} className={row}>
           <button type="submit" data-ask-send disabled aria-label={t('coordinatorCard.send')} className="sr-only" />
@@ -383,13 +380,13 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
           {voice.state === 'recording' && <span data-voice-elapsed className="ml-1 cap-box text-xs text-muted tabular-nums">{Math.floor(voice.seconds / 60)}:{String(voice.seconds % 60).padStart(2, '0')}</span>}
           <span className="min-w-0 flex-1">{voice.state === 'recording' && <span data-voice-waveform className="mx-1 flex h-5 items-center gap-0.5 overflow-hidden" aria-hidden="true">{[4, 9, 16, 8, 12, 20, 10, 6].map((height, at) => <i key={at} style={{ height }} className="w-0.5 flex-none bg-muted motion-safe:animate-recording" />)}</span>}</span>
           <Button type="button" className={action} aria-label={t('reader:voiceInput.stop')} onClick={voice.stop} disabled={voice.state === 'finalizing'}><Icon name="check" className="size-4" /></Button>
-        </div> : <div className={row} data-composer-tools={!narrow || undefined}>
+        </div> : <div className={row}>
           {files.frame.attach}
           <button type="button" className={tool} disabled={!writing} aria-label={t('input.tasks')} onClick={() => trigger.current?.('#')}><span className="cap-box">#</span></button>
           <button type="button" className={tool} disabled={!writing} aria-label={t('input.skills')} onClick={() => trigger.current?.('/')}><span className="cap-box">/</span></button>
           <button type="button" className={cn(tool, 'relative')} disabled={!writing} aria-label={t(newSnippets ? 'input.snippetsNew' : 'input.snippets')} onClick={() => trigger.current?.(';')}><span className="cap-box">;</span>
             {/* A snippet an AI added that no list has shown yet: a dot at the mark's top right. */}
-            {newSnippets && <span data-snippets-new aria-hidden="true" className="absolute top-1 right-1 size-2 rounded-full bg-new narrow:top-2 narrow:right-2 pointer-coarse:top-2 pointer-coarse:right-2" />}</button>
+            {newSnippets && <span data-snippets-new aria-hidden="true" className="absolute top-1 right-1 size-2 rounded-full bg-accent narrow:top-2 narrow:right-2 pointer-coarse:top-2 pointer-coarse:right-2" />}</button>
           {/* Initial release: {voice.enabled && content && <VoiceInput voice={voice} disabled={unreachable} className={inputFinger} />} */}
           <span className="min-w-0 flex-1 self-stretch narrow:flex-none pointer-coarse:flex-none" />
           {/* What the send goes to (the coordinator's AI and usage) stands beside it, whatever its width: it takes the room it

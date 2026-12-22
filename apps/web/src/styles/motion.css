@@ -106,6 +106,9 @@
   --motion-shift: 6px;
   --motion-shift-far: 16px;
   --motion-sheet: 100%;
+  /* The right column's peek: how far it travels in, and the longer way it leaves once the pointer has left. */
+  --motion-panel-shift: 12px;
+  --motion-panel-leave: 200ms;
 }
 
 @theme {
@@ -137,6 +140,8 @@
   --animate-sheet: motion-sheet var(--motion-slow) var(--ease-out) both;
   /* Something still at work that turns (the pull's ring while it refreshes); still under reduced motion. */
   --animate-spin: motion-spin 0.8s linear infinite;
+  /* The same turn at a calmer pace, for a mark that stands beside words while a long job or a wait goes on. */
+  --animate-spin-slow: motion-spin 1.4s linear infinite;
   /* Something still at work: it pulses twice on each beat of the work beat (lib/work-beat.ts), which plays it; paused
      until then. */
   --animate-pulse: motion-pulse calc(var(--motion-beat) / 2) var(--ease-in-out) infinite paused;
@@ -154,8 +159,7 @@
   @keyframes motion-bar { from { scale: 1 0; } }
   /* The time left before a share card's post opens: a bar running down to nothing at an even pace (its length is set
      where it is used). */
-  --animate-lead: motion-lead linear forwards;
-  @keyframes motion-lead { to { scale: 0 1; } }
+  --animate-lead: motion-run-out linear forwards;
   /* A new mark beside Done: drops into its place. */
   --animate-land: motion-land var(--motion-slow) var(--ease-pop) both;
   @keyframes motion-land { from { opacity: 0; translate: 0 calc(-1 * var(--motion-shift-far)); } }
@@ -203,6 +207,7 @@
   @keyframes progress-fill { from { scale: 0.4 1; } 55% { scale: 1 1; opacity: 1; } to { scale: 1 1; opacity: 0; } }
 }
 
+/* Outside every layer: reduced motion must hold over every utility and part rule. */
 @media (prefers-reduced-motion: reduce) {
   :root {
     --motion-base: var(--motion-fast);
@@ -212,12 +217,14 @@
     --motion-fling: var(--motion-fast);
     --motion-shift: 0px;
     --motion-shift-far: 0px;
+    --motion-panel-shift: 0px;
     --motion-sheet: 0%;
     --animate-sheet: motion-fade var(--motion-fast) var(--ease-out) both;
     --animate-pop: motion-fade var(--motion-fast) var(--ease-out) both;
     --animate-pulse: none;
     --animate-recording: none;
     --animate-spin: none;
+    --animate-spin-slow: none;
     --animate-placeholder: motion-fade var(--motion-fast) var(--ease-in) both;
     --animate-progress-flow: none;
     /* Still ends, so the line goes. */
@@ -231,33 +238,94 @@
   }
 }
 
-/* A placeholder standing for a wait already under way aligns its single container fade to that wait's time (RegionSkeleton's waitFrom). */
-[data-placeholder-at] {
-  animation-delay: var(--placeholder-at);
+/* In the utilities layer: it must win over animate-placeholder, whose shorthand would set the delay back to 0. */
+@layer utilities {
+  /* A placeholder standing for a wait already under way aligns its single container fade to that wait's time (RegionSkeleton's waitFrom). */
+  [data-placeholder-at] {
+    animation-delay: var(--placeholder-at);
+  }
 }
 
 @keyframes send-grace-ring { from { stroke-dashoffset: 37.7; } to { stroke-dashoffset: 0; } }
 
-/* The frame lit round what a message reached (lib/motion.ts flash), over a positioned element of its own. */
-[data-signal-ring] {
-  position: absolute; inset: 0; pointer-events: none; opacity: 0;
-  border: 1px solid currentColor; border-radius: var(--inbox-r-sm, 8px);
-  outline: 3px solid color-mix(in oklab, currentColor 20%, transparent);
-  background: color-mix(in oklab, currentColor 7%, transparent);
-}
-/* Round a title, which has no padding of its own, the frame stands a little outside the words. */
-[data-reader-title] > [data-signal-ring] { inset: 1px -8px -5px; }
-/* Words on their way (lib/motion.ts beam): a faint line, and a dot with its tail, in the line's colour, drawn running up. */
-[data-signal-rail] {
-  position: fixed; z-index: var(--layer-coordinator); pointer-events: none;
-  display: flex; justify-content: center; width: 2px; transform: translateX(-50%);
-  background: linear-gradient(transparent, color-mix(in oklab, currentColor 45%, transparent), transparent);
-}
-[data-signal-rail] > i {
-  flex: none; width: 7px; height: 46px; border-radius: 4px; transform-origin: top;
-  background: radial-gradient(circle at 50% 4px, color-mix(in oklab, currentColor 55%, white) 3px, transparent 4px), linear-gradient(currentColor, transparent);
-  filter: drop-shadow(0 0 5px currentColor);
+@layer components {
+  /* The frame lit round what a message reached (lib/motion.ts flash), over a positioned element of its own. */
+  [data-signal-ring] {
+    position: absolute; inset: 0; pointer-events: none; opacity: 0;
+    border: 1px solid currentColor; border-radius: var(--radius-control);
+    outline: 3px solid color-mix(in oklab, currentColor 20%, transparent);
+    background: color-mix(in oklab, currentColor 7%, transparent);
+  }
+  /* Round a title, which has no padding of its own, the frame stands a little outside the words. */
+  [data-reader-title] > [data-signal-ring] { inset: 1px -8px -5px; }
+  /* Words on their way (lib/motion.ts beam): a faint line, and a dot with its tail, in the line's colour, drawn running up. */
+  [data-signal-rail] {
+    position: fixed; z-index: var(--layer-coordinator); pointer-events: none;
+    display: flex; justify-content: center; width: 2px; transform: translateX(-50%);
+    background: linear-gradient(transparent, color-mix(in oklab, currentColor 45%, transparent), transparent);
+  }
+  [data-signal-rail] > i {
+    flex: none; width: 7px; height: 46px; border-radius: var(--radius-full); transform-origin: top;
+    background: radial-gradient(circle at 50% 4px, color-mix(in oklab, currentColor 55%, white) 3px, transparent 4px), linear-gradient(currentColor, transparent);
+    filter: drop-shadow(0 0 5px currentColor);
+  }
+
+  /* An answered chip stays hidden while its flight is on the way (answer-cue.ts marks it). */
+  [data-answer-cue-hidden] > * { opacity: 0 !important; }
 }
 
-/* An answered chip stays hidden while its flight is on the way (answer-cue.ts marks it). */
-[data-answer-cue-hidden] > * { opacity: 0 !important; }
+/* A line of the list or the input going (its coming is motion-fade), and the mark of the agent that starts on it. */
+@keyframes arrival-out { to { opacity: 0; } }
+@keyframes agent-start { from { opacity: 0; transform: scale(.3); } }
+@keyframes agent-take { from { opacity: 0; transform: scale(.3) rotate(-90deg); } }
+
+/* A question's ring. */
+@keyframes asked { 0%, 55% { outline-color: var(--turn); } to { outline-color: transparent; } }
+
+/* A bar running down to nothing: the time a toast has left (toast.css), and `animate-lead`. */
+@keyframes motion-run-out { to { scale: 0 1; } }
+
+/* The guide's swipe and the roles diagram. */
+@keyframes guide-swipe-card {
+  0%, 30% { translate: 0 0; opacity: 1; scale: 1; }
+  48% { translate: 34px 0; opacity: 1; }
+  56% { translate: 40px 0; opacity: 1; }
+  68% { translate: 120px 0; opacity: 1; scale: 1; }
+  69% { translate: 0 0; opacity: 0; scale: 0.9; }
+  82%, 100% { translate: 0 0; opacity: 1; scale: 1; }
+}
+@keyframes guide-swipe-choice {
+  0%, 15% { opacity: 0; }
+  17%, 68% { opacity: 1; }
+  69%, 100% { opacity: 0; }
+}
+@keyframes guide-swipe-stamp {
+  0%, 32% { opacity: 0; }
+  35%, 62% { opacity: 1; }
+  68%, 100% { opacity: 0; }
+}
+@keyframes guide-swipe-glyph {
+  0%, 46% { opacity: 0; scale: 0.4; }
+  50%, 100% { opacity: 1; scale: 1; }
+}
+@keyframes guide-swipe-finger {
+  0%, 4% { translate: 36px 70px; opacity: 0; scale: 1; }
+  10% { translate: 36px 58px; opacity: 1; scale: 1; }
+  14% { scale: 0.8; }
+  18%, 30% { translate: 36px 58px; scale: 1; opacity: 1; }
+  56% { translate: 74px 64px; opacity: 1; }
+  62%, 100% { translate: 80px 64px; opacity: 0; }
+}
+@keyframes roles-flow-1 { 0%, 2% { opacity: 0; } 4%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
+@keyframes roles-flow-2 { 0%, 14% { opacity: 0; } 16%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
+@keyframes roles-flow-4 { 0%, 31% { opacity: 0; } 33%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
+@keyframes roles-flow-5 { 0%, 41% { opacity: 0; } 43%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
+@keyframes roles-flow-6 { 0%, 46% { opacity: 0; } 48%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
+@keyframes roles-flow-dot-2 { 0%, 5.5% { opacity: 0; } 6%, 16% { opacity: 1; } 16.5%, 100% { opacity: 0; } }
+@keyframes roles-flow-dot-4 { 0%, 27.5% { opacity: 0; } 28%, 33% { opacity: 1; } 33.5%, 100% { opacity: 0; } }
+@keyframes roles-flow-dot-5 { 0%, 32.5% { opacity: 0; } 33%, 43% { opacity: 1; } 43.5%, 100% { opacity: 0; } }
+@keyframes roles-flow-dot-6 { 0%, 42.5% { opacity: 0; } 43%, 48% { opacity: 1; } 48.5%, 100% { opacity: 0; } }
+@keyframes roles-flow-run-2 { 0%, 6% { translate: 0 0; } 16%, 100% { translate: 0 100%; } }
+@keyframes roles-flow-run-4 { 0%, 28% { translate: 0 0; } 33%, 100% { translate: 100% 0; } }
+@keyframes roles-flow-run-5 { 0%, 33% { translate: 0 100%; } 43%, 100% { translate: 0 0; } }
+@keyframes roles-flow-run-6 { 0%, 43% { translate: 0 0; } 48%, 100% { translate: 100% 0; } }

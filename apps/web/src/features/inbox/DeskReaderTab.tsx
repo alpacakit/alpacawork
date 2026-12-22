@@ -18,7 +18,7 @@ export function DeskReaderTab({ tab }: { tab: TabRef }) {
 function OverviewBody({ taskId }: { taskId: string }) {
   const task = useReaderTask(taskId);
   return task ? <OverviewTask task={task} /> : (
-    <div data-widget-right aria-busy="true">
+    <div data-widget-right className="pane-side" aria-busy="true">
       <div data-inbox-widget-skeleton="primary"><RegionSkeleton shape="overviewPrimary" /></div>
       <div data-inbox-widget-skeleton="secondary"><RegionSkeleton shape="overviewSecondary" /></div>
     </div>

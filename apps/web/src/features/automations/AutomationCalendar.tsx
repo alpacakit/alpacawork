@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createCalendar, DayGrid, destroyCalendar, TimeGrid, type Calendar } from "@event-calendar/core";
 import { useTranslation } from "react-i18next";
-import { Button, HEAD_MARK } from "@/components/ui/button";
+import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure, useWaited } from "@/components/ui/loadable";
 import { Seg } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
 import { useAutomationCalendar } from "./data";
 import { openAutomation } from "./open";
 import type { AutomationFacts } from "./filters";
 import { outcomeWord } from "./words";
-import "@event-calendar/core/index.css";
 import "./automation-calendar.css";
 
 const STATES = ["scheduled", "done", "failed"] as const;
@@ -95,18 +95,18 @@ export default function AutomationCalendar({ scheduled }: { scheduled: Automatio
       {inactiveCount > 0 ? t("calendar.scopeWithInactive", { active: activeCount, inactive: inactiveCount })
         : t("calendar.scope", { active: activeCount })}
     </p>
-    <div className="calendar-toolbar">
-      <div className="calendar-move flex items-center gap-1 narrow:gap-1.5">
-        <Button type="button" variant="outline" className="narrow:min-h-8" onClick={() => calendar.current?.gotoDate()}>{t("calendar.today")}</Button>
-        <Button type="button" variant="ghost" size="icon" aria-label={t("calendar.previous")} className={HEAD_MARK} onClick={() => calendar.current?.prev()}>
+    <div className="mt-2 mb-3 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 narrow:grid-cols-[minmax(0,1fr)_auto]">
+      <div className={cn("flex items-center", HEAD_MARK_GAP)}>
+        <Button type="button" variant="outline" onClick={() => calendar.current?.gotoDate()}>{t("calendar.today")}</Button>
+        <Button type="button" variant="quiet" size="icon" aria-label={t("calendar.previous")} onClick={() => calendar.current?.prev()}>
           <Icon name="left" />
         </Button>
-        <Button type="button" variant="ghost" size="icon" aria-label={t("calendar.next")} className={HEAD_MARK} onClick={() => calendar.current?.next()}>
+        <Button type="button" variant="quiet" size="icon" aria-label={t("calendar.next")} onClick={() => calendar.current?.next()}>
           <Icon name="right" />
         </Button>
       </div>
-      <h2 aria-live="polite" className="calendar-period m-0 text-base font-semibold tabular-nums">{period}</h2>
-      <Seg size="sm" label={t("calendar.period")} value={month ? "month" : "range"}
+      <h2 aria-live="polite" className="m-0 text-base font-semibold tabular-nums narrow:col-span-full narrow:row-start-1">{period}</h2>
+      <Seg label={t("calendar.period")} value={month ? "month" : "range"}
         items={[["range", narrow ? t("calendar.day") : t("calendar.week")], ["month", t("calendar.month")]]}
         onChange={next => setMonth(next === "month")} />
     </div>
@@ -114,7 +114,7 @@ export default function AutomationCalendar({ scheduled }: { scheduled: Automatio
     {read.error && <ReadFailure what={t("calendar.failed")} error={read.error} retry={() => read.refetch()} />}
     <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs text-muted">
       <div className="flex flex-wrap gap-x-3">
-        {STATES.map(state => <span key={state} className={`calendar-key calendar-${state}`}>{labels[state]}</span>)}
+        {STATES.map(state => <span key={state} className={cn("inline-flex items-center gap-1.5 before:size-2 before:rounded-full before:bg-(--entry-color) before:content-['']", `calendar-${state}`)}>{labels[state]}</span>)}
       </div>
       <p role="status" className="m-0">{pending ? t("calendar.loading") : read.data?.truncated ? t("calendar.truncated")
         : read.data?.entries.length === 0 ? t("calendar.empty") : null}</p>

@@ -3,7 +3,7 @@ import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { viewerTarget, type DeliverableView } from "@/domain/viewer-target";
 import { navigate, type DeskIntent } from "@/lib/history";
-import { reducedMotion } from "@/lib/motion";
+import { reducedMotion, duration, easing } from "@/lib/motion";
 import type { ViewerPosition } from "@/state/history-step";
 import { faceOf, isNarrow, readerOn, screenNavigation, useViewStore, type Navigation } from "@/state/view-store";
 import { closeTab, columnOf, defaultAnalysisLayout, defaultLayout, defaultResourceLayout, deskFromStep, deskStepOf, emptyTabs, maxLastUsed, moveTab, openTab, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, slots, switchTask, toggleMaximize, trimSplits, visibleSlots, type DeskStep, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
@@ -322,7 +322,7 @@ export function flashDeskChange(before: DeskStep | undefined, after: DeskStep | 
       pane.animate([
         { outline: "2px solid var(--working)", outlineOffset: "-2px" },
         { outlineColor: "transparent", outlineOffset: "-2px" },
-      ], { duration: 550, easing: "ease-out" });
+      ], { duration: duration("read"), easing: easing("out") });
     }
   });
 }

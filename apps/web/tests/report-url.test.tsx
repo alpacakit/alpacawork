@@ -214,7 +214,7 @@ test.each([
     balls: waiting ? { T1: userBall("question", "L3", question.at, { questionId: "L3" }) } : {}, history: { T1: asking } }));
   await openAt("/?task=T1&event=log:T1:L3", data);
   expect(row("log:T1:L3").querySelector(":scope > [data-rail-line]")?.getAttribute("class")).toContain(waiting ? `bg-current ${TONE.turn}` : "bg-(--rail-ink)");
-  expect(row("log:T1:L3").querySelector("[data-rail-time] [data-timeline-mark]")?.getAttribute("class")).toContain(waiting ? TONE.turn : "text-(--tint)");
+  expect(row("log:T1:L3").querySelector("[data-rail-time] [data-timeline-mark]")?.getAttribute("class")).toContain(waiting ? TONE.turn : "text-(--party)");
 });
 
 test("a progress report's line stays in its party's colour as its mark does", async () => {
@@ -223,7 +223,7 @@ test("a progress report's line stays in its party's colour as its mark does", as
     history: { T1: historyFixture([{ id: "L3", kind: "comment", at: progress.at, state: "doing", title: "Checking" }]) } }));
   await openAt("/?task=T1&event=log:T1:L3", data);
   expect(row("log:T1:L3").querySelector(":scope > [data-rail-line]")?.getAttribute("class")).toContain("bg-(--rail-ink)");
-  expect(row("log:T1:L3").querySelector("[data-rail-time] [data-timeline-mark]")?.getAttribute("class")).toContain("text-(--tint)");
+  expect(row("log:T1:L3").querySelector("[data-rail-time] [data-timeline-mark]")?.getAttribute("class")).toContain("text-(--party)");
 });
 
 test('an old projected user question waits for History to reach its position, then scrolls once from the existing pick', async () => {

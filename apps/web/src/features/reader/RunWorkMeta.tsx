@@ -7,7 +7,7 @@ import { AgentLabel } from "@/features/people/AgentLabel";
 import { cn } from "@/lib/utils";
 import { useTurnWords } from "./turns/turn-words";
 
-export const RUN_WORK_COLUMNS = "grid-cols-[--spacing(22)_minmax(0,1fr)] gap-x-(--inbox-sp-3) gap-y-1.5 narrow:grid-cols-[--spacing(22)_minmax(0,1fr)]";
+export const RUN_WORK_COLUMNS = "grid-cols-[--spacing(22)_minmax(0,1fr)] gap-x-3 gap-y-1.5 narrow:grid-cols-[--spacing(22)_minmax(0,1fr)]";
 
 export function RunWorkMetaRows({ run }: { run: RunWorkSummary }) {
   const { t, length } = useTurnWords();

@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { heaviestText, memoryFreePercent, type HostEpisode, type HostKind, type HostStatus } from "@alpacawork/contract";
 import { formatAutomationRunTitle, isAutomationRun, isCoordinatorRun, type RunRole } from "@alpacawork/contract/run";
 import { Icon } from "@/components/ui/icon";
-import { DisclosureChevron } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { SettingList } from "@/components/settings/SettingList";
 import { SETTING_HEADING, SettingSection } from "@/components/settings/SettingSection";
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
@@ -52,7 +52,7 @@ function HostPlaceholder() {
     {/* The room of how the PC stands and what it is. */}
     <div className="h-14" />
     <div className="@container/host-tiles"><div className={TILES}>
-      {[0, 1, 2, 3].map(tile => <div key={tile} className={cn("h-32 rounded-lg border border-line", tile === 3 && lastSpan(4))} />)}
+      {[0, 1, 2, 3].map(tile => <div key={tile} className={cn("h-32 rounded-box border border-line", tile === 3 && lastSpan(4))} />)}
     </div></div>
     {[{ title: t("host.heavy"), rows: 2 }, { title: t("host.episodes"), rows: 1 }].map(({ title, rows }) => <div key={title} className="mt-8">
       <h2 className={cn("m-0", SETTING_HEADING)}>{title}</h2>
@@ -160,7 +160,7 @@ function GpuTile({ gpu, runs, label }: { gpu: Gpu; runs: Sample["runs"]; label: 
   }) ?? [];
   const capacity = gpu.memory && formatVramCapacity(gpu.memory, locale);
   return <Tile label={label} value={formatPercent(gpu.utilization, locale)} tight={false} gpu={gpu.id} note={holders}
-    chart={gpu.memory && capacity && <div className="mt-2.5">
+    chart={gpu.memory && capacity && <div className="mt-2">
       <div className="flex flex-wrap items-baseline gap-x-1 text-xs tabular-nums">
         <span className="whitespace-nowrap"><span className="text-muted">{t("host.vram")}</span> {capacity.used}</span>{' '}
         <span className="whitespace-nowrap">/ {capacity.total}</span>
@@ -175,7 +175,7 @@ function Tile({ label, value, side, tight, chart, note = [], gpu, className }: {
   const { t } = useTranslation("panels");
   return (
     <div data-host-meter data-host-gpu={gpu} data-tight={tight || undefined}
-      className={cn("row-span-3 grid min-w-0 grid-rows-subgrid gap-y-0 rounded-lg border px-3 pt-2 pb-2.5",
+      className={cn("row-span-3 grid min-w-0 grid-rows-subgrid gap-y-0 rounded-box border px-3 py-2",
         tight ? "border-warn bg-strain" : "border-line", className)}>
       <div>
         <span className={cn("flex min-w-0 items-baseline gap-1 text-xs", tight ? "text-warn" : "text-muted")}>
@@ -255,7 +255,7 @@ function RunRow({ run, cpu, memory, detail, mark }: { run: { taskId: string | nu
   return (
     <div>
       <button type="button" data-host-run={mark} onClick={() => { if (run.taskId !== null) moveTo(run.taskId); }}
-        className={cn(SETTING_ROW_SIZE, PRESSED, "grid grid-cols-[minmax(0,1fr)_auto] content-center items-baseline gap-x-2.5")}>
+        className={cn(SETTING_ROW_SIZE, PRESSED, "grid grid-cols-[minmax(0,1fr)_auto] content-center items-baseline gap-x-2")}>
         <span className="truncate">{run.taskId !== null && <span className="mr-1.5 text-muted tabular-nums">{run.taskId}</span>}{runName(run, t)}</span>
         <span className="text-right tabular-nums">{formatPercent(cpu, i18n.language)} · {formatGigabytes(memory, i18n.language)}</span>
         <span title={detail.full} aria-label={detail.full} className="mt-type-close col-span-2 truncate text-sm text-muted">{detail.model && <InlineAgentMark model={detail.model} />}{detail.short}</span>
@@ -348,13 +348,15 @@ function Episode({ episode, now, limits, models, open, onToggle }: { episode: Ho
   return (
     <div data-host-episode={episode.id} className={cn(open && "pb-3")}>
       <button type="button" aria-expanded={open} onClick={onToggle}
-        className={cn(SETTING_ROW_SIZE, PRESSED, "grid grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-2.5")}>
+        className={cn(SETTING_ROW_SIZE, PRESSED, "grid grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-2")}>
         <span className="truncate whitespace-nowrap tabular-nums">{span}</span>
         <span className="row-span-2 flex"><DisclosureChevron open={open} /></span>
         <span className="mt-type-close truncate text-sm text-muted">
           <span className={episode.end === null ? "text-warn" : "text-ink"}>{reasons}</span> · {who}</span>
       </button>
-      {open && <EpisodeDetail episode={episode} now={now} limits={limits} models={models} />}
+      <DisclosureBody open={open} release swap="">
+        <EpisodeDetail episode={episode} now={now} limits={limits} models={models} />
+      </DisclosureBody>
     </div>
   );
 }

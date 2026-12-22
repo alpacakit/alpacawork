@@ -1,8 +1,7 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
-import { DisclosureSummary } from '@/components/ui/caret';
-import { DisclosureBody, DisclosureChevron } from '@/components/ui/disclosure';
+import { DisclosureBody, DisclosureRow } from '@/components/ui/disclosure';
 import { SettingOpenRow } from '@/components/settings/SettingOpenRow';
 import { Message } from '@/components/ui/message';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -28,13 +27,13 @@ function ModelOption({ row, full, update, id }: {
   const reasons = row.candidates.length === 1 ? t('agentModels.singleChoice') : undefined;
   return <div className="col-span-full grid min-w-0 grid-cols-subgrid items-center gap-y-2 py-1">
     <span id={id} className="min-w-12.5 text-sm text-muted">{keyName}</span>
-    <div role="group" aria-labelledby={id} className="flex w-fit min-w-0 flex-wrap gap-0.5 rounded-(--app-radius-md) border border-line bg-(--inbox-ground) p-0.5 @max-[32rem]/setting-list:col-span-full @max-[32rem]/setting-list:w-max @max-[32rem]/setting-list:max-w-full @max-[32rem]/setting-list:row-start-2">
+    <div role="group" aria-labelledby={id} className="flex w-fit min-w-0 flex-wrap gap-0.5 frame-control-0.5 frame-lined border-line bg-well @max-[32rem]/setting-list:col-span-full @max-[32rem]/setting-list:w-max @max-[32rem]/setting-list:max-w-full @max-[32rem]/setting-list:row-start-2">
       {full.candidates.filter(value => value !== null).map(value => {
         const active = row.candidates.includes(value);
         const locked = active && row.candidates.length === 1;
-        return <Button key={value} type="button" variant="ghost" aria-pressed={active}
+        return <Button key={value} type="button" variant="quiet" size="small" aria-pressed={active}
           aria-disabled={locked || undefined} title={locked ? t('agentModels.keepChoice') : undefined}
-          className="border border-transparent !px-2.25 text-soft font-medium aria-pressed:border-lit-line aria-pressed:bg-raised aria-pressed:font-semibold aria-pressed:text-ink aria-pressed:hover:bg-raised !rounded-(--app-radius-sm) narrow:!px-1.5"
+          className="touch-target-y rounded-inner text-soft aria-pressed:font-semibold narrow:min-h-8 narrow:px-1.5 pointer-coarse:min-h-8"
           onClick={() => { if (!locked) update(value, true); }}>{value}</Button>;
       })}
     </div>
@@ -77,7 +76,7 @@ function ModelRow({ agent, model, aliases, choices, listed, enabled, fresh, onCh
       {fresh && <Tag>{t('agentModels.new')}</Tag>}
     </SettingOpenRow>
     {expandable && <DisclosureBody open={open} className="min-w-0">
-      <div id={`${id}-options`} className="row-inset grid grid-cols-[auto_minmax(0,1fr)_auto_auto] gap-x-2.5 gap-y-2 pb-3 @max-[32rem]/setting-list:grid-cols-[minmax(0,1fr)_auto_auto]">
+      <div id={`${id}-options`} className="row-inset grid grid-cols-[auto_minmax(0,1fr)_auto_auto] gap-2 pb-3 @max-[32rem]/setting-list:grid-cols-[minmax(0,1fr)_auto_auto]">
         {choices.map(row => {
           const original = full.find(choice => choice.key === row.key);
           return original && <ModelOption key={row.key} id={`${id}-${row.key}`} row={row} full={original}
@@ -160,11 +159,8 @@ export function AgentModelSettings({ agent, onChange, refresh, onEdit, focusId, 
     {hasRows && <div data-fold-surface className="row-lines">
       {visible.map(render)}
       {!!unused.length && <>
-        <details open={showUnused} onToggle={event => setShowUnused(event.currentTarget.open)}>
-          <DisclosureSummary className="row-press justify-between gap-4 py-2 text-sm text-muted">
-            {t('agentModels.unused', { count: unused.length })}<DisclosureChevron open={showUnused} />
-          </DisclosureSummary>
-        </details>
+        <DisclosureRow open={showUnused} count={unused.length} onClick={() => setShowUnused(!showUnused)}
+          className="row-press w-full py-2 text-sm text-muted">{t('agentModels.unused')}</DisclosureRow>
         <DisclosureBody open={showUnused}><div className="row-lines">{unused.map(render)}</div></DisclosureBody>
       </>}
     </div>}

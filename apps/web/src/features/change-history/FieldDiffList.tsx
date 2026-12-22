@@ -2,15 +2,15 @@ import type { HistoryValue } from "@alpacawork/contract";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { DisclosureChevron } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureRow } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { DiffBlock } from "@/features/reader/diff/DiffBlock";
-import { DIFF_DEL_CLASS, DIFF_INS_CLASS } from "@/features/reader/diff/DiffPieces";
-import { DIFF_FILE_HEAD, DiffLineCounts } from "@/features/reader/diff/DiffParts";
+import { DiffLineCounts } from "@/features/reader/diff/DiffParts";
 import { TextDiff } from "@/features/reader/diff/TextDiff";
 import { buildTextDiff } from "@/features/reader/diff/text-diff";
 import { cn } from "@/lib/utils";
 import { buildCodeDiff, fieldLabel, resolveDiffValue } from "./format";
+import { DIFF_INS_CLASS, DIFF_DEL_CLASS, DIFF_FILE_HEAD } from "@/components/ui/diff-look";
 
 /** Scalar settings whose values are discrete tokens rather than prose, so before -> after reads more clearly than inline word diff. */
 const ATOMIC_DIFF_FIELDS = new Set<HistoryValue["label"]>([
@@ -68,21 +68,21 @@ export function FieldDiffList({
   const comparable = sides.size > 1 || sides.has("both");
 
   return (
-    <div data-change-diff-list={variant} className="space-y-2">
+    <div data-change-diff-list={variant} className="flex flex-col gap-2">
       {items.length > 0 && (
-        <div className="space-y-1.5">
+        <div className="flex flex-col gap-2">
           {variant === "restore" && comparable && (
             <div
               data-change-diff-legend=""
-              className="flex flex-wrap items-center gap-1.5 px-0.5 text-xs text-muted"
+              className="flex flex-wrap items-center gap-2 text-xs text-muted"
             >
               <del className={DIFF_DEL_CLASS}>{t("restore.current")}</del>
               <span aria-hidden="true" className="text-soft">→</span>
               <ins className={DIFF_INS_CLASS}>{t("restore.afterRestore")}</ins>
             </div>
           )}
-          <div className="overflow-hidden rounded-md border border-line bg-lit">
-            <div className="divide-y divide-rule">
+          <div className="overflow-hidden rounded-control border border-line bg-surface">
+            <div className="divide-y divide-line">
               {items.map(({ change, model }, index) => (
                 <FieldDiffRow
                   key={`${change.label}-${index}`}
@@ -164,10 +164,11 @@ function FieldDiffRow({
     <Button
       type="button"
       variant="outline"
+      size="note"
       data-text-diff-full-toggle=""
       aria-pressed={isShowingFull}
       onClick={toggleFull}
-      className="min-h-7 shrink-0 gap-1 py-0.5 text-xs text-muted hover:text-ink active:bg-press narrow:min-h-8"
+      className="shrink-0 [--touch-room-y:--spacing(2)]"
     >
       <Icon name={isShowingFull ? "fold" : "unfold"} className="size-3 text-soft" />
       <span>
@@ -182,7 +183,7 @@ function FieldDiffRow({
         <div
           className={cn(
             DIFF_FILE_HEAD,
-            "flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-1.5 narrow:px-2.5",
+            "flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2",
           )}
         >
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
@@ -211,7 +212,7 @@ function FieldDiffRow({
     <div
       {...rowAttr}
       className={cn(
-        "min-w-0 space-y-1 px-3 py-2.5 narrow:px-2.5",
+        "flex min-w-0 flex-col gap-1 px-3 py-2",
         model.kind === "whole" && [
           "border-s-2",
           model.side === "add" ? "border-s-diff-add-line" : "border-s-diff-del-line",
@@ -226,7 +227,7 @@ function FieldDiffRow({
             <span
               data-change-diff-stats=""
               className={cn(
-                "inline-flex shrink-0 items-center rounded-xs border bg-lit px-1.5 text-xs font-medium",
+                "inline-flex shrink-0 items-center rounded-mark border bg-surface px-1.5 text-xs font-medium",
                 model.side === "add" ? "border-diff-add-line text-done" : "border-diff-del-line text-error",
               )}
             >
@@ -263,15 +264,14 @@ function CodeDiffDisclosure({
     : open ? t("diff.hideCodeDiff") : t("diff.showCodeDiff");
 
   return (
-    <div data-change-diff-row="code" className="overflow-hidden rounded-md border border-line bg-lit text-xs">
-      <button
-        type="button"
+    <div data-change-diff-row="code" className="frame-control-0 frame-lined overflow-hidden border-line bg-surface text-xs">
+      <DisclosureRow
         data-change-code-toggle
-        aria-expanded={open}
+        open={open}
         onClick={() => setOpen((current) => !current)}
-        className="flex w-full cursor-pointer items-center justify-between gap-2 bg-well px-3 py-2 text-left text-xs text-muted transition-colors hover:bg-hover hover:text-ink active:bg-press narrow:min-h-10 narrow:px-2.5"
+        className="min-h-9 w-full rounded-none bg-well px-3 py-2 text-xs text-muted transition-colors hover:bg-press hover:text-ink focus-visible:rounded-inner active:bg-press narrow:min-h-11"
       >
-        <span className="flex min-w-0 items-center gap-2">
+        <span className="flex min-w-0 flex-1 items-center gap-2">
           <span className="font-semibold text-ink">{fieldLabel(t, "code")}</span>
           {wholeOnly ? (
             <span className="truncate text-muted tabular-nums">
@@ -283,16 +283,13 @@ function CodeDiffDisclosure({
             </span>
           )}
         </span>
-        <span className="inline-flex flex-none items-center gap-1 text-muted">
-          <span>{toggleText}</span>
-          <DisclosureChevron open={open} />
-        </span>
-      </button>
-      {open && (
-        <div data-change-code-diff className="border-t border-rule p-2.5 narrow:p-2">
+        <span className="flex-none">{toggleText}</span>
+      </DisclosureRow>
+      <DisclosureBody open={open} release>
+        <div data-change-code-diff className="border-t border-line p-2">
           {diff.patch ? <DiffBlock text={diff.patch} /> : <span className="text-soft">{t("diff.empty")}</span>}
         </div>
-      )}
+      </DisclosureBody>
     </div>
   );
 }

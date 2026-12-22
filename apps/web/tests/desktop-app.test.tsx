@@ -54,6 +54,12 @@ test("finishing setup without a way to install opens the project at once", async
   expect(screen.queryByText("Install as an app")).toBeNull();
 });
 
+test("the setup follows the keyboard, so a focused press shows its ring", () => {
+  render(<SetupScreen />);
+  fireEvent.keyDown(document.body, { key: "Tab" });
+  expect(document.documentElement.dataset.input).toBe("keyboard");
+});
+
 test("with the browser's offer, finishing asks once; installing or declining both open the project", async () => {
   for (const outcome of ["accepted", "dismissed"] as const) {
     run.left = []; run.data = unfinished;

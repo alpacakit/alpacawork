@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { deliverablePartPath } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { STAGE_ICON } from "./deliverable-look";
 import { bringIntoRow, useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { AnnotatedImage } from "./AnnotatedMedia";
@@ -80,21 +81,22 @@ export function DeliverableMediaGallery(props: GalleryProps) {
   };
 
   return (
-    <div data-deliverable-gallery={props.kind} className="flex min-w-0 flex-col gap-(--inbox-sp-2)">
+    <div data-deliverable-gallery={props.kind} className="flex min-w-0 flex-col gap-2">
       {/* Single-line header kept at fixed height so varying label lengths never shift the stage or thumbnails. */}
-      <div className="flex min-h-8 items-center gap-(--inbox-sp-2)">
+      <div className="flex min-h-8 items-center gap-2">
         <p data-gallery-active-label="" className="m-0 min-w-0 flex-1 truncate text-xs font-semibold text-ink">
           {activeLabel}
         </p>
-        <div className="-me-1.5 flex shrink-0 items-center gap-0 narrow:-me-2">
+        <div className="-me-2 flex shrink-0 items-center gap-0">
           <Button
+            size="small"
             type="button"
             variant="quiet"
             data-gallery-prev=""
             aria-label={t("imageSlider.previousMedia")}
             disabled={safePinned <= 0}
             onClick={() => pinAt(safePinned - 1)}
-            className="size-7 min-h-7 justify-center p-0 text-muted hover:text-ink disabled:opacity-35 narrow:size-9 narrow:min-h-9"
+            className={STAGE_ICON}
           >
             <Icon name="left" className="size-3.5" />
           </Button>
@@ -105,13 +107,14 @@ export function DeliverableMediaGallery(props: GalleryProps) {
             {t("imageSlider.position", { current: activeIndex + 1, total: count })}
           </span>
           <Button
+            size="small"
             type="button"
             variant="quiet"
             data-gallery-next=""
             aria-label={t("imageSlider.nextMedia")}
             disabled={safePinned >= count - 1}
             onClick={() => pinAt(safePinned + 1)}
-            className="size-7 min-h-7 justify-center p-0 text-muted hover:text-ink disabled:opacity-35 narrow:size-9 narrow:min-h-9"
+            className={STAGE_ICON}
           >
             <Icon name="right" className="size-3.5" />
           </Button>
@@ -186,9 +189,9 @@ export function DeliverableMediaGallery(props: GalleryProps) {
                 }}
                 onClick={() => pinAt(item.idx)}
                 className={cn(
-                  "relative h-14 w-16 shrink-0 cursor-pointer overflow-hidden rounded-(--inbox-r-sm) border bg-(--inbox-fill) p-0.5 transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink narrow:h-12 narrow:w-14",
+                  "focus-inset relative h-14 w-16 shrink-0 cursor-pointer overflow-hidden rounded-control border bg-well p-0.5 transition-colors duration-(--motion-fast) ease-(--ease-out) narrow:h-12 narrow:w-14",
                   isPinned
-                    ? "border-(--inbox-accent) ring-2 ring-(--inbox-accent)/30"
+                    ? "border-accent ring-2 ring-accent/30"
                     : isPreviewing
                       ? "border-ink/50 ring-1 ring-ink/25"
                       : "border-line hover:border-ink/40",
@@ -200,7 +203,7 @@ export function DeliverableMediaGallery(props: GalleryProps) {
                       src={item.src}
                       muted
                       preload="metadata"
-                      className="pointer-events-none size-full rounded-[2px] object-contain"
+                      className="pointer-events-none size-full rounded-mark object-contain"
                     />
                     <span
                       aria-hidden="true"
@@ -214,7 +217,7 @@ export function DeliverableMediaGallery(props: GalleryProps) {
                     src={item.src}
                     alt=""
                     loading="lazy"
-                    className="pointer-events-none size-full rounded-[2px] object-contain"
+                    className="pointer-events-none size-full rounded-mark object-contain"
                   />
                 )}
               </button>
@@ -249,14 +252,14 @@ function GalleryPartsStage({
   return (
     <div
       data-gallery-stage=""
-      className="flex h-[22rem] w-full items-center justify-center overflow-hidden rounded-(--inbox-r-sm) bg-(--inbox-fill) narrow:h-[16rem]"
+      className="flex h-[22rem] w-full items-center justify-center overflow-hidden rounded-control bg-well narrow:h-[16rem]"
     >
       {kind === "video" ? (
         <ExpandableTaskVideo
           key={part.label}
           src={url}
           label={mediaAlt}
-          className="block max-h-[20rem] max-w-full rounded-(--inbox-r-sm) object-contain narrow:max-h-[14.5rem]"
+          className="block max-h-[20rem] max-w-full rounded-control object-contain narrow:max-h-[14.5rem]"
           onExpand={onOpenPart ? from => onOpenPart(slideKey, from) : undefined}
           triggerProps={triggerPropsFor?.(slideKey)}
         />
@@ -296,7 +299,7 @@ function GalleryFocusStage({
   return (
     <div
       data-gallery-stage=""
-      className="grid h-[20rem] w-full grid-cols-[repeat(2,minmax(0,1fr))] gap-(--inbox-sp-2) @max-[30rem]/comparison:h-[26rem] @max-[30rem]/comparison:grid-cols-1"
+      className="grid h-[20rem] w-full grid-cols-[repeat(2,minmax(0,1fr))] gap-2 @max-[30rem]/comparison:h-[26rem] @max-[30rem]/comparison:grid-cols-1"
     >
       {([
         ["from", fromVersion, comparison.fromPart, comparison.crop],
@@ -310,7 +313,7 @@ function GalleryFocusStage({
             <span className={cn("shrink-0 text-micro font-medium tabular-nums", side === "to" ? "text-ink" : "text-muted")}>
               {t("deliverable.version", { n: ver })}
             </span>
-            <div className="min-h-0 flex-1 overflow-hidden rounded-(--inbox-r-sm) bg-(--inbox-fill)">
+            <div className="min-h-0 flex-1 overflow-hidden rounded-control bg-well">
               <AnnotatedImage
                 src={url}
                 alt={mediaAlt}

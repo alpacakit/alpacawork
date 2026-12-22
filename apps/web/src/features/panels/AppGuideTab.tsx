@@ -3,6 +3,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { SETTING_HEADING } from "@/components/settings/SettingSection";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { FieldHint } from "@/components/ui/field";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Pre } from "@/components/ui/pre";
@@ -61,7 +62,7 @@ function DesktopApp() {
     </> : <>
       <p><Trans t={t} i18nKey="settings.apps.desktopBody" components={{ ui: <UiName /> }} /></p>
       {/* Drawn at half its pixels (a capture at twice the scale), and never wider than the tab. */}
-      <div role="img" aria-label={t("settings.apps.desktopImage")} className="mt-3 w-fit max-w-full overflow-hidden rounded-sm border border-line">
+      <div role="img" aria-label={t("settings.apps.desktopImage")} className="mt-3 w-fit max-w-full overflow-hidden rounded-control border border-line">
         <img src={capture[theme]} alt="" width={418} height={44} className="block h-auto max-w-full" />
       </div>
       <FieldHint className="mt-3"><Trans t={t} i18nKey="settings.apps.desktopOther" components={{ ui: <UiName /> }} /></FieldHint>
@@ -95,13 +96,12 @@ function PhoneAccess() {
           <p>{t("settings.apps.askBody")}</p>
           <Pre data-ask-prompt className="mb-2 font-sans">{prompt}</Pre>
           <CopyButton words label={t("settings.apps.copyPrompt")} clip={() => textClip(prompt)} />
-          <details className="mt-type-block text-sm text-muted">
-            <summary className="w-fit cursor-pointer">{t("settings.apps.manualTitle")}</summary>
+          <Disclosure className="mt-type-block text-sm text-muted" summary={t("settings.apps.manualTitle")}>
             <p className="mt-type-close">{t("settings.apps.manualBody")}</p>
             <Pre>{PUBLIC_HOST_COMMAND}</Pre>
             <p>{t("settings.apps.manualHost")}</p>
             <a href="https://tailscale.com/docs/features/tailscale-serve" target="_blank" rel="noreferrer" className="mt-type-close inline-block">{t("settings.apps.manualLink")}</a>
-          </details>
+          </Disclosure>
         </>}
       </Step>
       <Step number={3} title={t("settings.apps.installTitle")} wide>

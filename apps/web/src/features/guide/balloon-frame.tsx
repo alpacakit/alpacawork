@@ -1,4 +1,6 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
 import { clipFramedBox, duration, easing, type BoxRect } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { GuideAlign, GuideSide } from "./guide-definition";
@@ -18,8 +20,8 @@ const ACROSS: Record<GuideSide, GuideSide[]> = { top: ["right", "left"], bottom:
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), Math.max(low, high));
 
 /** Button styles shared by guide balloons (inverted against bg-ink). */
-export const BALLOON_PRIMARY = "pointer-events-auto border-bg bg-bg font-semibold text-ink hover:border-bg hover:bg-bg/85 hover:text-ink";
-export const BALLOON_SECONDARY = "pointer-events-auto border-bg/40 bg-transparent text-bg hover:bg-bg/15";
+export const BALLOON_PRIMARY = "pointer-events-auto border-raised bg-raised font-semibold text-ink hover:border-raised hover:bg-raised/85 hover:text-ink";
+export const BALLOON_SECONDARY = "pointer-events-auto border-raised/40 bg-transparent text-raised hover:bg-raised/15";
 
 /** Where a balloon stands on one side of its part, and how far it had to move away from it (`away`) to stand clear. */
 type Standing = { x: number; y: number; side: GuideSide; away: number; inView: boolean };
@@ -371,8 +373,15 @@ export function GuideRing({ target }: { target: Box | null }) {
   }, [target?.left, target?.top, target?.width, target?.height]);
   if (!target) return null;
   return <div ref={ringRef} aria-hidden="true" data-guide-ring
-    className="pointer-events-none fixed z-(--layer-guide) rounded-md ring-2 ring-turn ring-offset-2 ring-offset-bg"
+    className="pointer-events-none fixed z-(--layer-guide) rounded-control ring-2 ring-turn ring-offset-2 ring-offset-bg"
     style={{ left: target.left, top: target.top, width: target.width, height: target.height }} />;
+}
+
+/** A balloon's × : muted on the balloon's ink, and pressable although the balloon lets presses through. */
+export function BalloonClose(props: Omit<ComponentProps<typeof Button>, "variant" | "size" | "className" | "children">) {
+  return <Button variant="quiet" size="icon" {...props} className="pointer-events-auto text-raised/60 hover:bg-raised/15 hover:text-raised">
+    <Icon name="close" className="size-3.5" />
+  </Button>;
 }
 
 /** Inverted guide balloon surface with an optional directional arrow pointing at the anchored target. */
@@ -384,7 +393,7 @@ export function BalloonSurface({ placed, children, className }: { placed: Placed
     : side === "left" ? { left: "100%", top: placed.arrow }
     : { right: "100%", top: placed.arrow }
     : null;
-  return <div role="status" className={cn("relative rounded-lg bg-ink py-2 pr-1 pl-3 text-bg shadow-float", className)}>
+  return <div role="status" className={cn("relative rounded-box bg-ink py-2 pr-1 pl-3 text-raised shadow-float", className)}>
     {arrow && <i aria-hidden="true" style={arrow} className={cn("absolute size-3 rotate-45 bg-ink",
       side === "top" || side === "bottom" ? "-translate-x-1/2" : "-translate-y-1/2",
       side === "top" ? "-translate-y-1/2" : side === "bottom" ? "translate-y-1/2" : side === "left" ? "-translate-x-1/2" : "translate-x-1/2")} />}

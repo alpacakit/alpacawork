@@ -68,9 +68,9 @@ export function fileDocument(path: string, text: string | null, drawn?: DrawnFil
 
 /** A Task's document, page or table as it reads, in the viewer's room (a document in the reading column). */
 function Drawn({ reading, drawn: { task, file, onFollow }, text }: { reading: "document" | "page" | "table"; drawn: DrawnFile; text: string }): ReactNode {
-  if (reading === "document") return <div className="@container px-4 narrow:px-3"><div data-file-prose="" className={COLUMN.body}>
+  if (reading === "document") return <div className="@container px-pane"><div data-file-prose="" className={COLUMN.body}>
     <MarkdownFile text={text} task={task} sourceFile={file.name} onFollow={onFollow} /></div></div>;
-  return <div className="px-4 narrow:px-3">{reading === "page" ? <HtmlFrame url={taskFileUrl(task.id, file.name, file.revision)} name={file.name} />
+  return <div className="px-pane">{reading === "page" ? <HtmlFrame url={taskFileUrl(task.id, file.name, file.revision)} name={file.name} />
     : <DelimitedFile taskId={task.id} file={file} url={taskFileUrl(task.id, file.name, file.revision)} />}</div>;
 }
 
@@ -80,7 +80,7 @@ function LaterLines({ drawn: { task, file } }: { drawn: DrawnFile }) {
   const root = useWorkspaceInfo(info => info.root);
   const text = useQuery(resources.fileText(root, task.id, file.name, file.revision));
   if (typeof text.data === "string") return <FileLines path={file.name} text={text.data} />;
-  return <div className="px-4 narrow:px-3">{text.isError ? <ReadFailure what={t("viewer.cannotOpen")} error={text.error} retry={() => void text.refetch()} />
+  return <div className="px-pane">{text.isError ? <ReadFailure what={t("viewer.cannotOpen")} error={text.error} retry={() => void text.refetch()} />
     : text.data === null ? <NotText link={savedFileLink(taskFileUrl(task.id, file.name, file.revision))} /> : <RegionSkeleton shape="text" />}</div>;
 }
 

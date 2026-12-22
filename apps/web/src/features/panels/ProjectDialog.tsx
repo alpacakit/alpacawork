@@ -104,7 +104,7 @@ function ShelvedProject({ id }: { id: string }) {
 /** The dialog's title: the project's tile, its name and its ID with a copy mark. */
 function ProjectHeading({ project }: { project: Pick<Project, "id" | "title" | "color"> }) {
   const { t } = useTranslation("panels");
-  return <span className="flex min-w-0 items-center gap-2.5" data-project-heading>
+  return <span className="flex min-w-0 items-center gap-2" data-project-heading>
     <ProjectTile name={project.title} color={project.color} size={28} />
     <span dir="auto" className="min-w-0 cap-truncate">{project.title}</span>
     <span className="flex-none text-md font-normal text-soft tabular-nums cap-box">{project.id}</span>

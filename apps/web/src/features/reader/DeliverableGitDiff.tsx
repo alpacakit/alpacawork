@@ -1,10 +1,10 @@
+import { useComposedRefs } from "radix-ui/internal";
+import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { useQuery } from "@tanstack/react-query";
 import { deliverableFrame, deliverableGitDiff, deliverableGitDiffPath, deliverablePartPath } from "@alpacawork/contract";
 import { REPORT_DIFF_SECONDS } from "@alpacawork/contract/report-diff";
 import { useTranslation } from "react-i18next";
 import { ReadFailure } from "@/components/ui/loadable";
-import { cn } from "@/lib/utils";
-import { STAGE_READING_PADDING } from "./reading-column";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { api } from "@/data/resources";
@@ -40,15 +40,16 @@ export function DeliverableGitDiff({ target, onFollow, inPanel }: {
   const diff = saved ? bytes.data && decodeText(bytes.data) : requested.data?.diff;
   const query = !available ? frame : saved ? bytes : requested;
   const scroll = useViewerScroll(useViewerReading());
+  const scroller = useComposedRefs<HTMLDivElement>(scroll, measureScrollGutter);
   const heading = t(gitKind === "pr" ? "deliverable.gitPr" : "deliverable.gitCommit");
 
   return (
-    <div data-deliverable-git-diff={gitKind} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
-      {!inPanel && <header data-inbox-subbar="" className="flex flex-none flex-wrap items-baseline gap-x-2 border-b border-line py-(--inbox-sp-2)">
+    <div data-deliverable-git-diff={gitKind} className="flex min-h-0 flex-1 flex-col bg-surface text-ink">
+      {!inPanel && <header data-inbox-subbar="" className="flex flex-none flex-wrap items-baseline gap-x-2 border-b border-line py-2">
         <h2 className="text-sm font-semibold">{heading}{reference && ` ${reference.ref}`}</h2>
         <span className="text-xs text-muted">{t("deliverable.version", { n: version })}</span>
       </header>}
-      <div ref={scroll} data-sheet-scroll="" className={cn("min-h-0 flex-1 overflow-y-auto py-(--inbox-sp-3)", STAGE_READING_PADDING)}>
+      <div ref={scroller} data-sheet-scroll="" className="min-h-0 flex-1 overflow-y-auto py-3 scroll-gutter">
         {query.isError ? (
           <ReadFailure error={query.error} retry={() => query.refetch()} size="region" />
         ) : query.isPending ? (

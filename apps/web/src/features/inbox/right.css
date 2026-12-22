@@ -1,403 +1,293 @@
 @reference "../../styles.css";
 
-[data-inbox] [data-inbox-right] {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-}
+/* The right column: its panel and strip, sections, and the task tree standing in one. */
 
-/* Forward the non-inheriting --inbox-peek-w from the unpinned strip only to the peeking panel, never its children. */
-[data-inbox] [data-inbox-side="strip"] > [data-inbox-right] {
-  --inbox-peek-w: inherit;
-}
-
-[data-inbox] [data-inbox-right-panel] {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-
-[data-inbox] [data-inbox-right-panel][data-state="pinned"] {
-  flex: 1;
-}
-
-[data-inbox] [data-inbox-right-panel]:not([data-state="pinned"]) {
-  --inbox-peek-w: inherit;
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: 0;
-  width: var(--inbox-peek-w);
-  z-index: var(--layer-inbox-peek);
-  background: var(--inbox-raised);
-  border-inline-start: var(--inbox-hair) solid var(--inbox-line-strong);
-  border-start-end-radius: var(--inbox-r-sheet);
-  border-end-end-radius: var(--inbox-r-sheet);
-  @apply shadow-float;
-  overflow: clip;
-  opacity: 0;
-  transform: translateX(var(--inbox-panel-shift));
-  visibility: hidden;
-  pointer-events: none;
-  transition:
-    opacity var(--inbox-dur-panel-out) var(--inbox-ease-in),
-    transform var(--inbox-dur-panel-out) var(--inbox-ease-in),
-    visibility 0s linear var(--inbox-dur-panel-out);
-}
-
-[data-inbox] [data-inbox-right-panel][data-state="peek"] {
-  opacity: 1;
-  transform: none;
-  visibility: visible;
-  pointer-events: auto;
-  transition:
-    opacity var(--inbox-dur-panel-in) var(--inbox-ease-out),
-    transform var(--inbox-dur-panel-in) var(--inbox-ease-out),
-    visibility 0s;
-}
-
-/* Leave the desk strip reachable while a pointer hover opens its preview. */
-[data-desk-right] [data-inbox-right-panel]:not([data-state="pinned"]) {
-  inset-inline-end: var(--inbox-strip-w);
-}
-
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  [data-inbox] [data-desk-right] [data-inbox-right-panel][data-exiting] {
-    --inbox-dur-panel-out: 200ms;
-    --inbox-ease-in: cubic-bezier(0.4, 0, 0.2, 1);
+@layer components {
+  /* Column widgets own their padding. In the sheet, the details layout sets the insets around its touch rows. */
+  [data-inbox="columns"] :is([data-inbox-widget], [data-inbox-widget-skeleton]) {
+    flex: none;
+    padding-block: var(--layout-pad-section);
+    @apply px-pane;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    @apply shadow-none;
   }
-  [data-inbox] [data-desk-right] [data-inbox-right-panel][data-exiting="pointer-leave"] {
-    /* The painted surface can catch a returning pointer. Its contents stay inert. */
+  [data-inbox="columns"] :is([data-inbox-widget], [data-inbox-widget-skeleton]) + :is([data-inbox-widget], [data-inbox-widget-skeleton]) {
+    border-top: 1px solid var(--line);
+  }
+  /* A section that is itself a button (stats, context, phone files link) answers like a row: its wash is a row-shaped box inside the section,
+     so every hover and selection in the column has one shape. */
+  [data-inbox] :is(button[data-inbox-widget], [data-phone-link]) {
+    position: relative;
+    isolation: isolate;
+  }
+  [data-inbox] :is(button[data-inbox-widget], [data-phone-link])::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: --spacing(1) calc(var(--pane-inset) - var(--hang));
+    border-radius: var(--radius-control);
+    transition: background-color var(--motion-fast) var(--ease-out);
+  }
+  @media (hover: hover) {
+    [data-inbox] :is(button[data-inbox-widget], [data-phone-link]):not([data-active]):not(:disabled):hover::before {
+      background: var(--hover);
+    }
+  }
+  [data-inbox] button[data-inbox-widget][data-active]::before {
+    background: var(--tint);
+  }
+  [data-inbox] :is(button[data-inbox-widget], [data-phone-link]):not([data-active]):not(:disabled):active::before {
+    background: var(--press);
+  }
+
+  [data-inbox] [data-inbox-right] {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+
+  [data-inbox] [data-inbox-right-panel] {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  [data-inbox] [data-inbox-right-panel][data-state="pinned"] {
+    flex: 1;
+  }
+
+  [data-inbox] [data-widget-right] {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  [data-inbox] [data-inbox-widget-skeleton="primary"] {
+    min-height: calc(var(--layout-row-h) * 3 + var(--layout-pad-section) * 2);
+  }
+
+  [data-inbox] [data-inbox-widget-skeleton="secondary"] {
+    min-height: calc(var(--layout-row-h) * 3);
+  }
+
+  [data-inbox] :is([data-inbox-widget="context"], [data-inbox-widget="files"]) {
+    height: var(--header-h);
+    padding-block: 0;
+  }
+
+  [data-inbox] [data-widget-caption] {
+    height: calc(var(--text-sm) * var(--text-sm--line-height));
+  }
+
+  /* An icon button on a heading's line: its face stands out of the line without making it taller. Ending the line, its
+     icon ends where the line ends; before a folding heading's chevron, its face and the line's gap keep its phone reach
+     off the chevron, so a press on the chevron folds. */
+  [data-inbox] [data-widget-caption-action] {
+    margin-block: calc((calc(var(--text-sm) * var(--text-sm--line-height)) - var(--control)) / 2);
+  }
+  [data-inbox] [data-widget-caption-action]:last-child {
+    margin-inline-end: calc((var(--lead) - var(--control)) / 2);
+  }
+
+  [data-inbox] [data-widget-check-figure] {
+    padding-top: --spacing(2);
+  }
+  [data-inbox] [data-widget-right] [data-widget-check-figure] + [data-turn-check-index] {
+    margin-top: --spacing(2);
+  }
+
+  [data-inbox] :is([data-widget-big], [data-widget-figure]) {
+    font-size: var(--text-lg);
+    line-height: var(--text-lg--line-height);
+    font-weight: 600;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  [data-inbox] [data-widget-figures] {
+    display: grid;
+    grid-template-rows: auto auto;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, max-content);
+    justify-content: start;
+    align-items: baseline;
+    column-gap: --spacing(6);
+  }
+
+  [data-inbox] [data-widget-total] {
+    color: var(--soft);
+    font-weight: 400;
+  }
+
+  [data-inbox] :is([data-widget-caption-count], [data-widget-meta], [data-widget-group], [data-widget-ng]) {
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line-height);
+    color: var(--soft);
+  }
+
+  [data-inbox] [data-widget-ng] {
+    font-weight: 500;
+    color: var(--sent-back);
+  }
+
+  [data-inbox] [data-widget-share] {
+    display: flex;
+    gap: --spacing(0.5);
+    height: --spacing(1);
+    margin-block: --spacing(2);
+    border-radius: var(--radius-full);
+    overflow: hidden;
+  }
+
+  [data-inbox] [data-widget-share]:empty {
+    background: var(--line);
+  }
+
+  [data-inbox] [data-widget-share] [data-part] {
+    flex-basis: 0;
+    min-width: --spacing(1);
+  }
+
+  /* These semantic colours already describe the same task and check states throughout the app. */
+  [data-inbox] [data-widget-share] [data-part="ok"] { background: var(--done); }
+  [data-inbox] [data-widget-share] [data-part="ng"] { background: var(--sent-back); }
+  [data-inbox] [data-widget-share] [data-part="unchecked"] { background: var(--press); }
+  /* A child task's part of the tree's bar says its look, in the colours the tree's own icons take. */
+  [data-inbox] [data-widget-share] [data-part="working"] { background: var(--working); }
+  [data-inbox] [data-widget-share] [data-part="turn"] { background: var(--turn); }
+  [data-inbox] [data-widget-share] [data-part="error"] { background: var(--error); }
+
+  [data-inbox] button[data-inbox-widget][data-active] :is([data-widget-meta], [data-widget-total], [data-widget-caption-count], [data-widget-caption-icon]) {
+    color: var(--muted);
+  }
+  [data-inbox] :is([data-widget-caption], [data-widget-fold-head], [data-inbox-widget="context"], [data-inbox-widget="files"]) {
+    gap: --spacing(2);
+  }
+  [data-inbox] [data-widget-caption-icon] {
+    color: var(--soft);
+  }
+
+  /* Extend each side of the wash while keeping the row contents on the caption's line. */
+  [data-inbox] [data-widget-right] [data-inbox-scan-row] {
+    box-sizing: border-box;
+    width: calc(100% + var(--hang) * 2);
+    min-height: var(--layout-row-h);
+    margin-inline: calc(var(--hang) * -1);
+    padding: calc((var(--layout-row-h) - calc(var(--text-base) * var(--text-base--line-height))) / 2) var(--hang);
+    color: var(--ink);
+  }
+
+  /* Forward the non-inheriting --layout-peek-w from the unpinned strip only to the peeking panel, never its children. */
+  [data-inbox] [data-inbox-side="strip"] > [data-inbox-right] {
+    --layout-peek-w: inherit;
+  }
+
+  [data-inbox] [data-inbox-right-panel]:not([data-state="pinned"]) {
+    --layout-peek-w: inherit;
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    width: var(--layout-peek-w);
+    z-index: var(--layer-inbox-peek);
+    @apply surface-raised;
+    border-inline-start: 1px solid var(--lit-line);
+    border-start-end-radius: var(--radius-surface);
+    border-end-end-radius: var(--radius-surface);
+    @apply shadow-float;
+    overflow: clip;
+    opacity: 0;
+    transform: translateX(var(--motion-panel-shift));
+    visibility: hidden;
+    pointer-events: none;
+    /* Leaving, visibility turns hidden only when the fade ends; coming back it is not transitioned, so the panel can
+       take the focus at once. */
+    transition:
+      opacity var(--peek-leave, var(--motion-fast)) var(--peek-leave-ease, var(--ease-in)),
+      transform var(--peek-leave, var(--motion-fast)) var(--peek-leave-ease, var(--ease-in)),
+      visibility var(--peek-leave, var(--motion-fast)) linear;
+  }
+
+  [data-inbox] [data-inbox-right-panel][data-state="peek"] {
+    opacity: 1;
+    transform: none;
+    visibility: visible;
     pointer-events: auto;
+    transition:
+      opacity var(--motion-base) var(--ease-out),
+      transform var(--motion-base) var(--ease-out);
   }
-}
 
-[data-inbox] [data-inbox-right-panel][data-instant] {
-  transition: none;
-}
-
-[data-inbox] [data-inbox-right-head] {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--inbox-sp-2);
-  padding-inline: var(--inbox-pad-side) calc((var(--inbox-strip-w) - var(--inbox-ctrl-h)) / 2);
-}
-
-[data-inbox] [data-inbox-right-title] {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--inbox-ink-2);
-  font-size: var(--inbox-fs-ui);
-  line-height: var(--inbox-lh-ui);
-  font-weight: var(--inbox-fw-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-[data-inbox] [data-inbox-right-strip] {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--inbox-sp-1);
-  /* Centre the controls in the whole track, including the column's starting hairline. */
-  margin-inline-start: calc(-1 * var(--inbox-hair));
-  padding-block: calc((var(--inbox-bar-h) - var(--inbox-ctrl-h)) / 2);
-}
-
-[data-inbox] [data-inbox-right-strip-widgets] {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--inbox-sp-1);
-}
-
-[data-inbox] [data-inbox-right-icon-button] {
-  position: relative;
-  display: grid;
-  flex: none;
-  place-items: center;
-  cursor: pointer;
-}
-
-[data-inbox] [data-inbox-right-strip] [data-inbox-right-icon-button] {
-  border-radius: var(--inbox-r-sm);
-}
-
-[data-inbox] [data-inbox-right-icon-button][data-has-figure] {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  height: var(--inbox-strip-cell-h);
-  padding-block-start: calc(var(--inbox-sp-1) + var(--inbox-sp-0));
-  gap: var(--inbox-sp-0);
-}
-
-[data-inbox] [data-inbox-right-strip-icon] {
-  width: var(--inbox-sp-4);
-  height: var(--inbox-sp-4);
-}
-
-[data-inbox] [data-inbox-right-strip-figure] {
-  font-size: var(--inbox-fs-micro);
-  line-height: var(--inbox-lh-micro);
-  font-weight: var(--inbox-fw-medium);
-  font-variant-numeric: tabular-nums;
-  color: var(--inbox-ink-2);
-  text-align: center;
-}
-
-[data-inbox] [data-inbox-right-icon-button][data-tone="ng"] :is([data-inbox-right-strip-icon], [data-inbox-right-strip-figure]) {
-  color: var(--sent-back);
-}
-
-[data-inbox] [data-inbox-right-icon-button][data-tone="done"] [data-inbox-right-strip-icon] {
-  color: var(--done);
-}
-
-[data-inbox] [data-inbox-right-strip-dot] {
-  position: absolute;
-  inset-block-start: calc(var(--inbox-sp-1) + var(--inbox-sp-0));
-  inset-inline-end: calc(var(--inbox-sp-1) + var(--inbox-sp-0));
-}
-
-[data-inbox] [data-widget-right] {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-[data-inbox] [data-inbox-widget-skeleton="primary"] {
-  min-height: calc(var(--inbox-row-h) * 3 + var(--inbox-pad-section) * 2);
-}
-
-[data-inbox] [data-inbox-widget-skeleton="secondary"] {
-  min-height: calc(var(--inbox-row-h) * 3);
-}
-
-[data-inbox] :is([data-inbox-widget="context"], [data-inbox-widget="files"]) {
-  height: var(--inbox-bar-h);
-  padding-block: 0;
-}
-
-[data-inbox] [data-widget-caption] {
-  height: var(--inbox-lh-ui);
-}
-
-[data-inbox] :is([data-widget-caption], [data-widget-fold-head], [data-inbox-widget="context"], [data-inbox-widget="files"]) {
-  gap: var(--inbox-sp-2);
-}
-
-/* A head mark on a heading's line (HEAD_MARK): its 32px face stands out of the line without making it taller. Ending the
-   line, its icon ends where the line ends; before a folding heading's chevron, its face and the line's gap keep its
-   phone reach (6px round the face) off the chevron, so a press on the chevron folds. */
-[data-inbox] [data-widget-caption-action] {
-  margin-block: calc((var(--inbox-lh-ui) - 2rem) / 2);
-}
-[data-inbox] [data-widget-caption-action]:last-child {
-  margin-inline-end: calc((var(--inbox-list-icon) - 2rem) / 2);
-}
-
-[data-inbox] [data-widget-caption-icon] {
-  width: var(--inbox-list-icon);
-  height: var(--inbox-list-icon);
-  color: var(--inbox-ink-3);
-}
-
-[data-inbox] [data-widget-check-figure] {
-  padding-top: var(--inbox-sp-2);
-}
-[data-inbox] [data-widget-right] [data-widget-check-figure] + [data-turn-check-index] {
-  margin-top: var(--inbox-sp-2);
-}
-
-[data-inbox] [data-widget-right] [data-turn-check-index] :is([data-turn-index-list], .turn-index-footer, [data-turn-check-earlier] ul),
-[data-inbox] [data-widget-right] [data-deliverable-turns] [data-turn-index-list] {
-  margin-inline: calc(var(--inbox-row-inset) * -1);
-}
-
-[data-inbox] :is([data-widget-big], [data-widget-figure]) {
-  font-size: var(--inbox-fs-title);
-  line-height: var(--inbox-lh-title);
-  font-weight: var(--inbox-fw-strong);
-  color: var(--inbox-ink);
-  white-space: nowrap;
-}
-
-[data-inbox] [data-widget-figures] {
-  display: grid;
-  grid-template-rows: auto auto;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, max-content);
-  justify-content: start;
-  align-items: baseline;
-  column-gap: var(--inbox-sp-6);
-}
-
-[data-inbox] [data-widget-total] {
-  color: var(--inbox-ink-3);
-  font-weight: var(--inbox-fw-regular);
-}
-
-[data-inbox] :is([data-widget-caption-count], [data-widget-meta], [data-widget-group], [data-widget-ng]) {
-  font-size: var(--inbox-fs-meta);
-  line-height: var(--inbox-lh-meta);
-  color: var(--inbox-ink-3);
-}
-
-[data-inbox] [data-widget-ng] {
-  font-weight: var(--inbox-fw-medium);
-  color: var(--sent-back);
-}
-
-[data-inbox] [data-widget-share] {
-  display: flex;
-  gap: var(--inbox-gap-seg);
-  height: var(--inbox-sp-1);
-  margin-block: var(--inbox-sp-2);
-  border-radius: var(--inbox-r-full);
-  overflow: hidden;
-}
-
-[data-inbox] [data-widget-share]:empty {
-  background: var(--line);
-}
-
-[data-inbox] [data-widget-share] [data-part] {
-  flex-basis: 0;
-  min-width: var(--inbox-sp-1);
-}
-
-/* These semantic colours already describe the same task and check states throughout the app. */
-[data-inbox] [data-widget-share] [data-part="ok"] { background: var(--done); }
-[data-inbox] [data-widget-share] [data-part="ng"] { background: var(--sent-back); }
-[data-inbox] [data-widget-share] [data-part="unchecked"] { background: var(--inbox-press); }
-/* A child task's part of the tree's bar says its look, in the colours the tree's own icons take. */
-[data-inbox] [data-widget-share] [data-part="working"] { background: var(--working); }
-[data-inbox] [data-widget-share] [data-part="turn"] { background: var(--turn); }
-[data-inbox] [data-widget-share] [data-part="error"] { background: var(--error); }
-
-[data-inbox] [data-widget-disclosure] > [data-widget-more] {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: var(--inbox-row-h);
-  padding: calc((var(--inbox-row-h) - var(--inbox-lh-body)) / 2) var(--inbox-row-inset);
-  background: color-mix(in oklab, var(--inbox-hover) 70%, transparent);
-  border-radius: var(--inbox-r-sm);
-  font-size: var(--inbox-fs-meta);
-  line-height: var(--inbox-lh-meta);
-  color: var(--inbox-ink-3);
-}
-
-/* Extend each side of the wash while keeping the row contents on the caption's line. */
-[data-inbox] [data-widget-right] :is([data-inbox-scan-row], [data-widget-more]) {
-  box-sizing: border-box;
-  width: calc(100% + var(--inbox-row-inset) * 2);
-  min-height: var(--inbox-row-h);
-  margin-inline: calc(var(--inbox-row-inset) * -1);
-  padding: calc((var(--inbox-row-h) - var(--inbox-lh-body)) / 2) var(--inbox-row-inset);
-  color: var(--inbox-ink);
-}
-
-/* Open or check-origin row that is not the currently focused tab keeps a quiet framed indicator. */
-[data-inbox] [data-widget-right] [data-check-row][data-in-tab]:not([data-active]) {
-  background: var(--inbox-hover);
-  border-color: var(--inbox-line-strong);
-}
-
-[data-inbox] [data-widget-right] [data-widget-more] {
-  font-size: var(--inbox-fs-meta);
-  line-height: var(--inbox-lh-meta);
-  color: var(--inbox-ink-3);
-}
-
-/* The folders of a section's files: tabs (system.css) that narrow the rows under them, every one in sight, so they
-   wrap where the column is narrow and a long name is cut inside it. A folder is not a place, so the one chosen stands
-   on the neutral ground of a tab shown and the tint stays with the row that is open; a pointer over another only inks
-   it, as that ground is too near a hover's to tell them apart. They hang out as the rows do, so their words start on
-   the rows' line. */
-[data-inbox] [data-widget-right] [data-widget-tabs] {
-  column-gap: var(--inbox-gap-seg);
-  row-gap: var(--inbox-tabs-row-gap, var(--inbox-gap-seg));
-  margin-inline: calc(var(--inbox-row-inset) * -1);
-}
-[data-inbox] [data-widget-right] [data-widget-tabs] [data-inbox-tab] {
-  max-inline-size: min(var(--inbox-file-tab-max), 100%);
-}
-[data-inbox] [data-widget-right] [data-widget-tabs] [data-inbox-tab]:not([data-active]):hover {
-  background: transparent;
-}
-[data-inbox] [data-widget-right] [data-widget-tabs] [data-inbox-tab][data-active] {
-  background: var(--color-tab-shown);
-}
-
-[data-inbox] [data-widget-empty] {
-  padding: var(--inbox-sp-4) var(--inbox-pad-side);
-  font-size: var(--inbox-fs-ui);
-  line-height: var(--inbox-lh-ui);
-  color: var(--inbox-ink-3);
-}
-
-/* Role: tree. Main's FamilyTree standing in its card: rows on the column's row box and height, the task being read on
-   the selected tint, the root's row without the panel's close button. */
-[data-inbox] [data-widget-tree] {
-  margin-inline: calc(var(--inbox-row-inset) * -1);
-}
-[data-inbox] [data-widget-tree] [data-family-panel] > div:last-child {
-  max-height: var(--inbox-tree-max-h);
-  padding: 0;
-}
-[data-inbox] [data-widget-tree] [data-family-head] {
-  padding: 0;
-  background: var(--inbox-here);
-}
-[data-inbox] [data-widget-tree] [data-family-row] {
-  margin-block: 0;
-  border-radius: var(--inbox-r-row);
-}
-[data-inbox] [data-widget-tree] :is([data-family-go], [data-family-fold], [data-family-more]) {
-  height: var(--inbox-row-h);
-  border-radius: var(--inbox-r-row);
-  font-size: var(--inbox-fs-body);
-  line-height: var(--inbox-lh-body);
-}
-/* A task reads in the tree as it does in the list: the list's icon size, gaps and number column, so the titles of a
-   level start on one line. The word for the task being read stays quieter than its title. */
-[data-inbox] [data-widget-tree] [data-family-go] {
-  gap: var(--inbox-sp-1);
-}
-[data-inbox] [data-widget-tree] [data-family-go] > svg {
-  width: var(--inbox-list-icon);
-  height: var(--inbox-list-icon);
-}
-[data-inbox] [data-widget-tree] [data-family-id] {
-  min-inline-size: var(--inbox-id-min);
-  color: var(--inbox-ink-3);
-  font-size: var(--inbox-fs-meta);
-  line-height: var(--inbox-lh-meta);
-}
-[data-inbox] [data-widget-tree] [data-family-here-word] {
-  color: var(--inbox-ink-2);
-  font-size: var(--inbox-fs-meta);
-  line-height: var(--inbox-lh-meta);
-}
-/* A narrow column (the tree under 240 wide): the word leaves the row of the task being read, so that its title keeps
-   its room; the row's tint still says which one it is. */
-[data-inbox] [data-widget-tree] {
-  container: inbox-tree / inline-size;
-}
-@container inbox-tree (inline-size < 240px) {
-  [data-inbox] [data-widget-tree] [data-family-here-word] {
-    display: none;
+  /* Leave the desk strip reachable while a pointer hover opens its preview. */
+  [data-desk-right] [data-inbox-right-panel]:not([data-state="pinned"]) {
+    inset-inline-end: var(--layout-strip-w);
   }
-}
-[data-inbox] [data-widget-tree] [data-family-row]:not([data-family-here]) > [data-family-go]:hover::before {
-  background: var(--inbox-hover);
-}
-[data-inbox] [data-widget-tree] [data-family-row][data-family-here] {
-  background: var(--inbox-tint);
+
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    [data-inbox] [data-desk-right] [data-inbox-right-panel][data-exiting] {
+      --peek-leave: var(--motion-panel-leave);
+      --peek-leave-ease: var(--ease-move);
+    }
+    [data-inbox] [data-desk-right] [data-inbox-right-panel][data-exiting="pointer-leave"] {
+      /* The painted surface can catch a returning pointer. Its contents stay inert. */
+      pointer-events: auto;
+    }
+  }
+
+  [data-inbox] [data-inbox-right-panel][data-instant] {
+    transition: none;
+  }
+
+  [data-inbox] [data-inbox-right-head] {
+    display: flex;
+    justify-content: space-between;
+    gap: --spacing(2);
+    padding-inline: var(--pane-inset) calc((var(--layout-strip-w) - var(--control)) / 2);
+  }
+
+  [data-inbox] [data-inbox-right-strip] {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    gap: --spacing(1);
+    /* Centre the controls in the whole track, including the column's starting hairline. */
+    margin-inline-start: calc(-1 * 1px);
+    padding-block: calc((var(--header-h) - var(--control)) / 2);
+  }
+
+  [data-inbox] [data-inbox-right-strip-widgets] {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: --spacing(1);
+  }
+
+  /* The folders of a section's files: tabs (components/ui) that narrow the rows under them, every one in sight, so they
+     wrap where the column is narrow and a long name is cut inside it. A folder is not a place, so the one chosen stands
+     on the neutral ground of a tab shown and the tint stays with the row that is open; a pointer over another only inks
+     it, as that ground is too near a hover's to tell them apart. They hang out as the rows do, so their words start on
+     the rows' line. */
+  [data-inbox] [data-widget-right] [data-widget-tabs] {
+    column-gap: --spacing(0.5);
+    row-gap: var(--header-tabs-gap, --spacing(0.5));
+    margin-inline: calc(-1 * var(--hang));
+  }
+
+  /* The turn rows' ground hangs out as the column's other rows do. */
+  [data-inbox] [data-widget-right] [data-turn-check-index] :is([data-turn-index-list], .turn-index-footer, [data-turn-check-earlier] ul),
+  [data-inbox] [data-widget-right] [data-deliverable-turns] [data-turn-index-list] {
+    margin-inline: calc(-1 * var(--hang));
+  }
+
+  /* Open or check-origin row that is not the currently focused tab keeps a quiet framed indicator. */
+  [data-inbox] [data-widget-right] [data-check-row][data-in-tab]:not([data-active]) {
+    background: var(--hover);
+    border-color: var(--lit-line);
+  }
 }

@@ -2,13 +2,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
 import { Sentences } from "@/components/ui/sentences";
 import { useWriteDisabled } from "@/data/queries";
 import { exampleInDraft } from "@/features/coordinator/editor/draft";
 import {
   BALLOON_PRIMARY,
   BALLOON_SECONDARY,
+  BalloonClose,
   BalloonSurface,
   GuideRing,
   useBalloonPlacement,
@@ -120,26 +120,22 @@ export function AutomationGuide({ hasExamples, hasRows, onClose }: { hasExamples
     <div ref={balloon} data-guide-balloon={`automation-${step.id}`} data-automation-guide-balloon={step.id} data-guide-side={placed?.side}
       className={cn("pointer-events-none fixed z-(--layer-guide) w-[min(24rem,calc(100vw-16px))]", !placed && "bottom-4 left-1/2 -translate-x-1/2")}
       style={placed ? { left: placed.x, top: placed.y } : undefined}>
-      <BalloonSurface placed={placed} className="py-2.5 pr-2 pl-3.5">
+      <BalloonSurface placed={placed} className="py-2 pr-2 pl-3">
         <div className="flex items-center justify-between gap-2">
-          <span data-automation-guide-progress className="text-xs font-medium text-bg/65 tabular-nums">
+          <span data-automation-guide-progress className="text-xs font-medium text-raised/65 tabular-nums">
             {t("guide.progress", { current: index + 1, total: steps.length })}
           </span>
-          <Button variant="quiet" size="icon" data-automation-guide-close aria-label={t("guide.close")} title={t("guide.close")}
-            className="pointer-events-auto size-7 flex-none text-bg/60 hover:bg-bg/15 hover:text-bg"
-            onClick={onClose}>
-            <Icon name="close" className="size-3.5" />
-          </Button>
+          <BalloonClose data-automation-guide-close aria-label={t("guide.close")} title={t("guide.close")} onClick={onClose} />
         </div>
         <p className="m-0 mt-0.5 pr-1 text-sm [&>span]:py-0.5 [&>span[data-bold]:first-child]:mb-1">
           <Sentences words={t(`guide.steps.${step.id}`)} />
         </p>
-        <div className="mt-2.5 flex flex-wrap items-center gap-2 pr-1">
+        <div className="mt-2 flex flex-wrap items-center gap-2 pr-1">
           <a href={automationDocUrl(step.docPage)} target="_blank" rel="noreferrer" data-automation-guide-doc
-            className="pointer-events-auto inline-flex items-center text-xs text-bg/75 underline underline-offset-2 hover:text-bg">
+            className="pointer-events-auto inline-flex items-center text-xs text-raised/75 underline underline-offset-2 hover:text-raised">
             <span>{docLabel}</span>
           </a>
-          <div className="ms-auto flex flex-wrap items-center justify-end gap-1.5">
+          <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
             {index > 0 && <Button variant="outline" data-automation-guide-back className={BALLOON_SECONDARY}
               onClick={() => setIndex(current => Math.max(0, current - 1))}>{t("guide.back")}</Button>}
             {step.tryExample && <Button variant="outline" data-automation-guide-example className={BALLOON_SECONDARY}

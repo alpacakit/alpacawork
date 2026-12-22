@@ -1,11 +1,10 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { DisclosureBody } from "@/components/ui/disclosure";
+import { DisclosureBody, MoreLine, WidgetDisclosure } from "@/components/ui/disclosure";
 import { TURN_SUMMARY_ROW, TurnRowHead } from "@/features/reader/turns/TurnRowHead";
 import { turnTitle } from "@/features/reader/turns/turn-checks";
 import type { DeliverableTurn, DeliverableTurnIndex, TurnDeliverable } from "./deliverable-turns";
 import type { DeliverableSummary } from "./side-shared";
-import { MoreLine, WidgetDisclosure } from "./WidgetDisclosure";
 
 /** How many deliverables a turn shows before its "more" line: the newest turn on a computer, on a phone, and older turns. */
 const ROWS_NEWEST = 4;
@@ -67,7 +66,7 @@ export function DeliverableTurnList({ taskId, index, row, phone }: {
   const { t } = useTranslation("reader");
   const [newest, ...older] = index.turns;
   const turnList = (turns: readonly DeliverableTurn[], cap: number) => (
-    <ul data-turn-index-list className="m-0 list-none p-0">
+    <ul data-turn-index-list className="my-0 list-none p-0">
       {turns.map(turn => (
         <li key={turn.turn.number ?? "after-report"} className="py-1">
           <TurnGroup taskId={taskId} turn={turn} cap={cap} row={row} />
@@ -78,7 +77,7 @@ export function DeliverableTurnList({ taskId, index, row, phone }: {
   // Like the checks' earlier items, the deliverables no turn added close the earlier turns, or stand alone without them.
   const before = index.earlier.length > 0 && (
     <div data-deliverable-earlier>
-      <WidgetDisclosure key={taskId} label={t("deliverable.beforeTurns", { n: index.earlier.length })}>
+      <WidgetDisclosure key={taskId} label={t("deliverable.beforeTurns")} count={index.earlier.length}>
         <ul className="m-0 flex list-none flex-col p-0">{index.earlier.map(item => row({ item }))}</ul>
       </WidgetDisclosure>
     </div>
@@ -87,7 +86,7 @@ export function DeliverableTurnList({ taskId, index, row, phone }: {
     <div data-deliverable-turns data-deliverable-turns-task={taskId} className="@container/turns">
       {newest && turnList([newest], phone ? ROWS_NEWEST_PHONE : ROWS_NEWEST)}
       {older.length > 0 ? (
-        <WidgetDisclosure key={taskId} data-turn-older-toggle label={t("turns.checklist.turnView.olderTurns", { n: older.length })}>
+        <WidgetDisclosure key={taskId} data-turn-older-toggle label={t("turns.checklist.turnView.olderTurns")} count={older.length}>
           {turnList(older, ROWS_OLDER)}
           {before}
         </WidgetDisclosure>

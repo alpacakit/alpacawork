@@ -13,12 +13,12 @@ export function RowProjectTile({ project, className }: { project: string; classN
     <span
       data-project-tile
       aria-label={mark.name}
-      className={cn("inline-flex min-w-0 shrink items-baseline gap-(--inbox-sp-1) text-xs", className)}
+      className={cn("inline-flex min-w-0 shrink items-baseline gap-1 text-xs", className)}
     >
       {/* Centred apart from the baseline: an empty box's baseline is its bottom edge, which would push the name below the row's other words. */}
       <span
         aria-hidden="true"
-        className="size-(--inbox-dot) flex-none self-center rounded-(--inbox-r-mark)"
+        className="size-1.5 flex-none self-center rounded-mark"
         style={{ backgroundColor: mark.color }}
       />
       <span className="min-w-0 truncate">{mark.name}</span>

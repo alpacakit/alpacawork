@@ -2,7 +2,8 @@ import { BarRoom } from "@/features/chrome/Bar";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { watchScrollMore } from "@/lib/scroll-more";
 import { useSurfaceDocument } from "@/lib/surface";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type Ref } from "react";
+import { useComposedRefs } from "radix-ui/internal";
+import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type Ref } from "react";
 import { cn } from "@/lib/utils";
 import { useSheetCover } from "@/state/sheets";
 
@@ -21,15 +22,8 @@ export function ListScroll({ ref, className, children, style, overlaid = false, 
   const at = useSurfaceDocument();
   const frameRef = useRef<HTMLDivElement>(null);
   const [scroller, setScrollerEl] = useState<HTMLDivElement | null>(null);
-  const measure = useCallback((node: HTMLDivElement | null) => {
-    measureScrollGutter(node);
-    if (typeof ref === "function") ref(node);
-    else if (ref) ref.current = node;
-  }, [ref]);
-  const setScroller = useCallback((node: HTMLDivElement | null) => {
-    setScrollerEl(node);
-    measure(node);
-  }, [measure]);
+  const measure = useComposedRefs<HTMLDivElement>(ref, measureScrollGutter);
+  const setScroller = useComposedRefs<HTMLDivElement>(setScrollerEl, measure);
 
   useEffect(() => {
     const frame = frameRef.current;

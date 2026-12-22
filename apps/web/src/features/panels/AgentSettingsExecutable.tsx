@@ -21,7 +21,7 @@ export const useAgentObservations = () => useContext(ObservationsContext);
 const Path = ({ children }: { children: ReactNode }) => <code className="font-mono [overflow-wrap:anywhere]">{children}</code>;
 
 /** Drawn in ink like the switch beside it: an outline when off, a ring with a dot when chosen. */
-export const RADIO = 'size-4 shrink-0 cursor-pointer appearance-none rounded-full border-[1.5px] border-soft checked:border-ink checked:bg-[radial-gradient(circle,var(--color-ink)_0_3.5px,transparent_4px)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink';
+export const RADIO = 'size-4 shrink-0 cursor-pointer appearance-none rounded-full border-[1.5px] border-soft checked:border-ink checked:bg-[radial-gradient(circle,var(--color-ink)_0_3.5px,transparent_4px)]';
 
 /** The line a closed card shows under its name when the agent is known not to start; nothing otherwise. */
 export function AgentNoticeLine({ agent }: { agent: AgentDraft }) {
@@ -78,23 +78,23 @@ export function AgentExecutableRow({ agent, onChange, issues }: { agent: AgentDr
   return <SettingRow id={`${id}-other`} label={t('agentSettings.executable')} layout="editor">
     <div role="radiogroup" aria-labelledby={`${id}-other-label`} className="min-w-0 space-y-2 narrow:space-y-0">
       {/* A path too long for the room beside the word takes the next line whole, rather than breaking off its end. */}
-      <label className="flex flex-wrap items-baseline gap-x-2 narrow:py-2.5">
+      <label className="flex flex-wrap items-baseline gap-x-2 narrow:min-h-11 narrow:content-center narrow:py-1.5">
         <CapCentred><input type="radio" name={name} className={RADIO} checked={selected === 'automatic'} onChange={() => choose('automatic')} /></CapCentred>
         <span className="shrink-0">{t('agentSettings.automatic')}</span>
         {choices.automatic && <Candidate path={choices.automatic.path} version={choices.automatic.version} />}
         {detected && !choices.automatic && <span className="text-sm text-muted">{t('agentSettings.notFoundShort')}</span>}
       </label>
-      {choices.others.map(candidate => <label key={candidate.path} className="flex items-baseline gap-2 narrow:py-2.5">
+      {choices.others.map(candidate => <label key={candidate.path} className="flex items-baseline gap-2 narrow:min-h-11 narrow:content-center narrow:py-1.5">
         <CapCentred><input type="radio" name={name} className={RADIO} checked={selected === candidate.path} onChange={() => choose(candidate.path)} /></CapCentred>
         <Candidate path={candidate.path} version={candidate.version} />
       </label>)}
       <div className="flex items-start gap-2 narrow:flex-wrap">
-        <label className="flex min-h-control-md shrink-0 items-center gap-2 narrow:min-h-11">
+        <label className="flex min-h-(--control) shrink-0 items-center gap-2 narrow:min-h-11">
           <input type="radio" name={name} className={RADIO} checked={selected === 'other'} onChange={() => choose('other')} />
           <span className="cap-box">{t('agentSettings.otherPlace')}</span>
         </label>
         {/* Grows with the path, so a long one wraps and stays readable whole instead of scrolling inside the box. */}
-        <Textarea id={`${id}-other`} rows={1} className="min-h-control-md min-w-0 flex-1 resize-none font-mono [field-sizing:content] [overflow-wrap:anywhere] narrow:basis-full"
+        <Textarea id={`${id}-other`} rows={1} className="min-h-(--control) min-w-0 flex-1 resize-none py-1 font-mono [field-sizing:content] [overflow-wrap:anywhere] narrow:basis-full"
           value={typed} placeholder={`/path/to/${AGENT_ADAPTERS[adapter].command}`}
           spellCheck={false} autoCapitalize="off" autoCorrect="off" aria-invalid={!!errors} aria-describedby={`${id}-typed`}
           onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}

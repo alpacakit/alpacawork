@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { MENU_GROUP, MenuTick, menuRow } from "@/components/ui/menu-rows";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -29,21 +30,22 @@ function FilterMenu<K extends string>({ stage, label, title = label, current, ch
   const showLabel = !active || selected?.value === "all";
   const hasHints = choices.some(choice => Boolean(choice.hint));
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger aria-label={selected ? `${title}: ${selected.name}` : title} aria-haspopup="menu"
-      data-automation-filter={stage}
-      className={cn("relative inline-flex h-7 flex-none cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors narrow:h-8 narrow:after:absolute narrow:after:-inset-y-1.5 narrow:after:inset-x-0 narrow:after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        active ? "border-lit-line bg-tab-shown font-medium text-ink" : "border-line bg-field text-muted hover:bg-row-hover hover:text-ink")}>
-      {showLabel && <span>{label}</span>}
-      {hasValue && <span className={active ? "font-semibold text-ink" : "font-medium text-ink"}>{selected.name}</span>}
-      <Icon name="down" aria-hidden className="size-3 opacity-70" />
+    <PopoverTrigger asChild>
+      <Button type="button" variant="outline" aria-label={selected ? `${title}: ${selected.name}` : title} aria-haspopup="menu"
+        data-automation-filter={stage}
+        className={cn("flex-none", active ? "bg-tab-shown font-medium hover:bg-tab-shown" : "text-muted hover:text-ink")}>
+        {showLabel && <span>{label}</span>}
+        {hasValue && <span className={active ? "font-semibold text-ink" : "font-medium text-ink"}>{selected.name}</span>}
+        <Icon name="down" aria-hidden className="size-3 opacity-70" />
+      </Button>
     </PopoverTrigger>
     <PopoverContent align="start" collisionPadding={8} role="menu" aria-label={title} onKeyDown={moveMenuFocus} data-automation-filter-menu={stage}
-      className={cn("max-w-[calc(100vw-16px)] p-1.5", state ? "w-56" : "w-72")}>
+      pad="menu" className={cn("max-w-[calc(100vw-16px)]", state ? "w-60" : "w-80")}>
       <div aria-hidden className={MENU_GROUP}>{title}</div>
       {choices.map(({ value, name, count, hint }) => <button key={value} type="button"
         role="menuitemradio" aria-checked={current === value} data-automation-filter-choice={value}
         disabled={count === 0 && current !== value && value !== "" && value !== "ran" && value !== "all"}
-        className={cn(menuRow(current === value), "group text-sm", hasHints && "items-start py-1.5 narrow:py-2")}
+        className={cn(menuRow(current === value), "group text-sm", hasHints && "items-start narrow:py-2")}
         onClick={() => { onChange(value); setOpen(false); }}>
         <MenuTick checked={current === value} className={hasHints ? "mt-0.5" : undefined} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -63,13 +65,14 @@ function AutomationHelpMenu({ onStartGuide }: { onStartGuide: () => void }) {
   const [open, setOpen] = useState(false);
   const japanese = isJapaneseLocale(i18n.language);
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger aria-label={t("help.label")} title={t("help.label")} aria-haspopup="menu"
-      data-automation-help
-      className="relative inline-flex size-7 flex-none cursor-pointer items-center justify-center rounded-md border border-line bg-field text-muted transition-colors hover:bg-row-hover hover:text-ink narrow:size-8 narrow:after:absolute narrow:after:-inset-1 narrow:after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <Icon name="help" className="size-4" />
+    <PopoverTrigger asChild>
+      <Button type="button" variant="outline" size="icon" aria-label={t("help.label")} title={t("help.label")} aria-haspopup="menu"
+        data-automation-help className="text-muted hover:text-ink">
+        <Icon name="help" className="size-4" />
+      </Button>
     </PopoverTrigger>
     <PopoverContent align="end" collisionPadding={8} role="menu" aria-label={t("help.label")} onKeyDown={moveMenuFocus}
-      data-automation-help-menu className="w-auto min-w-56 max-w-[min(22rem,calc(100vw-16px))] p-1.5">
+      data-automation-help-menu pad="menu" className="w-auto min-w-60 max-w-[min(20rem,calc(100vw-16px))]">
       <button type="button" role="menuitem" data-automation-guide-start
         className={cn(menuRow(false), "text-sm")}
         onClick={() => { setOpen(false); onStartGuide(); }}>
@@ -90,7 +93,7 @@ function AutomationHelpMenu({ onStartGuide }: { onStartGuide: () => void }) {
         <Icon name="book" className="size-3.5 text-muted" />
         <span className="whitespace-nowrap">{t("docs.tutorial")}</span>
       </a>
-      {!japanese && <p data-automation-docs-lang-note className="m-0 px-2.5 pt-1.5 pb-0.5 text-xs text-soft">
+      {!japanese && <p data-automation-docs-lang-note className="m-0 px-2 pt-2 pb-1 text-xs text-soft">
         {t("docs.japaneseNote")}
       </p>}
     </PopoverContent>
@@ -148,7 +151,7 @@ export function AutomationFilters({ place, facts, query, runs, count, inlineSear
   if (place.trigger === "state") refinement = <div className="flex flex-none items-center gap-0.5">
     {stateMenu("from")}<span aria-hidden className="text-sm text-muted">→</span>{stateMenu("to")}
   </div>;
-  if (place.trigger === "signal") refinement = <Seg size="sm" label={t("list.col.hook")} value={place.hook ?? ""}
+  if (place.trigger === "signal") refinement = <Seg label={t("list.col.hook")} value={place.hook ?? ""}
     items={[["", all], ...hooks.map(value => [value, `${value.toUpperCase()} ${countFor("hook", value)}`] as const)]}
     disabled={hooks.filter(value => value !== place.hook && !countFor("hook", value))}
     onChange={value => choose("hook", value || undefined)} />;
@@ -156,39 +159,41 @@ export function AutomationFilters({ place, facts, query, runs, count, inlineSear
     const isMessage = place.trigger === "message";
     const by = isMessage ? (["human", "ai"] as const) : (["owner", "member"] as const);
     const actors = by.map(value => ({ value, count: countFor("by", value) }));
-    refinement = <Seg size="sm" label={t(isMessage ? "filter.by" : "filter.whose")} value={place.by ?? ""}
+    refinement = <Seg label={t(isMessage ? "filter.by" : "filter.whose")} value={place.by ?? ""}
       items={[["", `${all} ${countFor("by", undefined)}`],
         ...actors.map(({ value, count }) => [value, `${t(`filter.actor.${value}`)} ${count}`] as const)]}
       disabled={actors.filter(({ value, count }) => value !== place.by && !count).map(({ value }) => value)}
       onChange={value => choose("by", value || undefined)} />;
   }
-  const schedule = !isRuns && place.trigger === "schedule" && <Seg size="sm" label={t("filter.scheduleView")}
+  const schedule = !isRuns && place.trigger === "schedule" && <Seg label={t("filter.scheduleView")}
     className="ms-auto narrow:ms-0" value={place.tab === "calendar" ? "calendar" : "list"}
     items={[["list", t("list.viewList")], ["calendar", t("calendar.title")]]}
     onChange={showAutomationsTab} />;
   const summary = <div className="flex flex-none items-center gap-x-3 text-sm text-muted tabular-nums">
     {count !== undefined && place.tab !== "calendar" && <span data-automation-filter-count>{t(isRuns ? "filter.runCount" : "filter.count", { count })}</span>}
-    {filtering && !!count && <button type="button" data-automation-clear-filters className="cursor-pointer rounded-sm underline underline-offset-2 hover:text-ink"
-      onClick={clearAutomationFilters}>{t("list.clearFilters")}</button>}
+    {filtering && !!count && <Button type="button" variant="quiet" data-automation-clear-filters
+      onClick={clearAutomationFilters}>{t("list.clearFilters")}</Button>}
   </div>;
   const search = inlineSearch && (
     <SearchField
       scope="automations"
       compact
-      className="h-7 w-60 min-w-44 shrink gap-1.5 border-line bg-field px-2 narrow:h-8 narrow:w-full"
+      className="w-60 min-w-44 shrink narrow:w-full"
     />
   );
-  return <div data-automation-filters className="mb-1 flex min-w-0 flex-col gap-y-2">
-    <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2">
-      <Seg label={t("list.views")} value={isRuns ? "runs" : "list"}
+  // The rows stand 8px apart and the list's presses reach up from under the second: a finger's reach leans upward, so
+  // the filters and the views over them each have the space above to themselves.
+  return <div data-automation-filters className="mb-1 flex min-w-0 flex-col gap-2">
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <Seg place className="pointer-coarse:[--touch-shift:--spacing(-2)]" label={t("list.views")} value={isRuns ? "runs" : "list"}
         items={[["list", t("list.tabList")], ["runs", t("runs.title")]]} onChange={showAutomationsTab} />
-      <div className="ms-auto flex min-w-0 items-center gap-x-2.5">
+      <div className="ms-auto flex min-w-0 items-center gap-2">
         {!narrow && search}
         {summary}
         <AutomationHelpMenu onStartGuide={onStartGuide} />
       </div>
     </div>
-    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+    <div className="flex min-w-0 flex-wrap items-center gap-2 pointer-coarse:[--touch-shift:--spacing(-1)]">
       {trigger}{refinement}{condition}{action}{result}{schedule}
     </div>
     {narrow && search}

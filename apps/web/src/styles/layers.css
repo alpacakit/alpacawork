@@ -1,0 +1,3 @@
+/* The order of the cascade layers, declared before any rule. A surface's own stylesheet can reach the bundle ahead of
+ * styles.css, and the first mention of a layer is what places it. */
+@layer properties, theme, base, components, utilities;

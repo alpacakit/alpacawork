@@ -6,7 +6,6 @@ import { moveMenuFocus } from './menu-move';
 import { useTranslation } from 'react-i18next';
 import { morningUntil, type PauseChoice } from '@alpacawork/contract';
 import type { ProjectedIndexDTO } from '@alpacawork/contract/control';
-import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Popup } from '@/components/ui/popup';
 import { usePersonalSettings } from '@/data/personal-settings';
@@ -15,6 +14,7 @@ import { useDialogStore } from '@/state/dialog-store';
 import { settingsDialogSurface } from '@/features/panels/lazy';
 import { preloadOnIntent } from '@/lib/lazy-surface';
 import { useNow } from '@/state/clock';
+import { menuRow } from '@/components/ui/menu-rows';
 import { cn } from '@/lib/utils';
 import { notify } from '@/lib/notify';
 
@@ -23,8 +23,8 @@ const UNKNOWN_PRESENCE = { state: 'away' as const, until: null };
 type PresenceState = ProjectedIndexDTO['presence']['state'];
 
 // The colour a mark is cut out of: the page, unless the menu (lit) or a button under the pointer says otherwise.
-const CUT_RING = 'ring-2 ring-[color:var(--presence-cut,var(--bg))]';
-const CUT_FILL = 'bg-[color:var(--presence-cut,var(--bg))]';
+const CUT_RING = 'ring-2 ring-[color:var(--presence-cut,var(--surface))]';
+const CUT_FILL = 'bg-[color:var(--presence-cut,var(--surface))]';
 const CUT_ON_HOVER = 'hover:[--presence-cut:var(--hover)]';
 
 /**
@@ -80,21 +80,22 @@ export function PresencePopup({ anchorRef, align = 'end', present, onClose }: {
   const { t } = useTranslation('chrome');
   const { presence, title, busy, pauses, mute, resume, here, away } = usePresenceControls({ anchorRef, present, onClose });
   const item = (id: string, label: string, action: () => void, icon = false, intent?: ReturnType<typeof preloadOnIntent>) =>
-    <Button key={id} variant="ghost" role="menuitem" disabled={busy} data-presence-item={id}
-      {...intent} onClick={action} className={cn('w-full justify-start gap-2 text-sm narrow:min-h-11', CUT_ON_HOVER)}>
+    <button key={id} type="button" role="menuitem" disabled={busy} data-presence-item={id}
+      {...intent} onClick={action} className={cn(menuRow(false), CUT_ON_HOVER)}>
       {icon ? <PresenceGlyph state="muted" className="text-muted" /> : <span className="size-4" />}
-      <span className="flex-1 text-left">{label}</span>
-    </Button>;
+      <span className="flex-1">{label}</span>
+    </button>;
   const radio = (id: 'present' | 'away', label: string, hint: string, action: () => void) =>
-    <Button key={id} variant="ghost" role="menuitemradio" aria-checked={presence.state === id} disabled={busy}
-      data-presence-item={id} onClick={action} className={cn('w-full justify-start gap-2 text-sm narrow:min-h-11', CUT_ON_HOVER)}>
+    <button key={id} type="button" role="menuitemradio" aria-checked={presence.state === id} disabled={busy}
+      data-presence-item={id} onClick={action}
+      className={cn(menuRow(presence.state === id), presence.state === id ? '[--presence-cut:var(--tint)]' : CUT_ON_HOVER)}>
       <PresenceGlyph state={id} className="text-muted" />
       <span className="flex-1 text-left">{label}</span>
       <span className="text-xs text-soft">{hint}</span>
       {presence.state === id ? <Icon name="check" className="size-3.5" /> : <span className="size-3.5" />}
-    </Button>;
-  return <Popup open onOpenChange={open => { if (!open) onClose(); }} label={t('presence.menuLabel')} heading={<span className="ps-2.5 narrow:ps-0">{t('presence.menuLabel')}</span>} align={align}
-    className="w-64 p-1 pt-3" anchorRef={anchorRef}>
+    </button>;
+  return <Popup open onOpenChange={open => { if (!open) onClose(); }} label={t('presence.menuLabel')} heading={<span className="ps-2 narrow:ps-0">{t('presence.menuLabel')}</span>} align={align}
+    className="w-60 p-1 pt-3" anchorRef={anchorRef}>
     <div role="menu" aria-label={t('presence.menuLabel')} onKeyDown={moveMenuFocus} className="text-sm [--presence-cut:var(--raised)]">
       {presence.state === 'muted' ? <div role="group">
         <div className="flex items-center gap-2 px-2 py-2 text-sm">

@@ -5,6 +5,11 @@ import { cn } from "@/lib/utils";
 
 type TipContent = Omit<ComponentProps<typeof PopoverContent>, "children" | "ref">;
 
+/** The box a tip's words stand in. `Tip` opens it at a press; a tip that nothing presses for opens its own Popover round it. */
+export function TipBox({ className, ...props }: ComponentProps<typeof PopoverContent>) {
+  return <PopoverContent className={cn("w-auto max-w-80 px-3 py-2 text-sm", className)} {...props} />;
+}
+
 /**
  * What something on the screen means, said in words in a box that a press on it opens (a row's times, a help mark).
  * While opened by a press, a transparent backdrop catcher (`SurfaceScrim`) ensures a press anywhere else only closes
@@ -43,17 +48,17 @@ export function Tip({ heading, body, children, hover = false, onOpenChange, alig
       onPointerEnter: (event: PointerEvent) => { if (mouse(event) && !open) setOpen(true, "hover"); },
       onPointerLeave: (event: PointerEvent) => { if (mouse(event) && open === "hover") setOpen(false); },
     }}>{children}</PopoverTrigger>
-    <PopoverContent ref={box} scrim={open === "press"} align={align} side={side} className={cn("w-auto max-w-72 px-3 py-2 text-sm", className)} {...content}>
+    <TipBox ref={box} scrim={open === "press"} align={align} side={side} className={className} {...content}>
       {heading && <p className="text-xs font-medium text-muted">{heading}</p>}
       {typeof body === "function" ? body(() => setOpen(false)) : body}
-    </PopoverContent>
+    </TipBox>
   </Popover>;
 }
 
 /**
- * A small help mark ("?") beside what it explains, opening its words as a Tip. Its press reaches a finger's width past
- * the mark (44px) and sits over a press its row may have under it (z-1); neither its press nor one in its box is also
- * a press on what it stands in.
+ * A small help mark ("?") beside what it explains, opening its words as a Tip. For a finger its press reaches 44px
+ * round the mark (`touch-target`), and it sits over a press its row may have under it (z-1); neither its press nor one
+ * in its box is also a press on what it stands in.
  */
 export function HelpTip({ label, children, trigger, className, ...content }: {
   /** What the mark is named for a screen reader ("About the speed"). */
@@ -62,9 +67,9 @@ export function HelpTip({ label, children, trigger, className, ...content }: {
   /** The mark's own attributes (its data- marks). */
   trigger?: Record<`data-${string}`, string | boolean>;
 } & TipContent) {
-  return <Tip body={children} className={cn("w-64 p-3 text-xs font-normal", className)} {...content}>
+  return <Tip body={children} className={cn("w-60 p-3 text-xs font-normal", className)} {...content}>
     <button type="button" aria-label={label} {...trigger} onClick={(event) => event.stopPropagation()}
-      className="relative z-1 inline-flex size-4 flex-none cursor-pointer items-center justify-center rounded-full text-muted outline-none before:absolute before:-inset-3.5 before:content-[''] pointer-fine:hover:bg-hover pointer-fine:hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/40">
+      className="touch-target relative z-1 inline-flex size-4 flex-none cursor-pointer items-center justify-center rounded-full text-muted [--touch-room-y:--spacing(3.5)] pointer-coarse:[--touch-inset-start:--spacing(-4)] pointer-coarse:[--touch-inset-end:--spacing(-3)] pointer-fine:hover:bg-hover pointer-fine:hover:text-ink">
       <Icon name="help" className="size-3.5" /></button>
   </Tip>;
 }

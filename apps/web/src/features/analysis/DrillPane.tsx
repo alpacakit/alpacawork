@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { analysisDrillSources } from "@alpacawork/contract/analysis-place";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Seg } from "@/components/ui/tabs";
 import { openInboxCheck, openInboxDeliverable, openInboxTurns } from "@/features/inbox/state";
@@ -43,10 +44,10 @@ function RunFilters({ selection, dimension, update }: {
     }}>
     {failures && <label className="col-span-2 text-xs text-muted">
       <span>{t("overview.metric.cause")}</span>
-      <select name="cause" defaultValue={selection.cause ?? ""} className="mt-1 block min-h-8 w-full rounded-md border border-line bg-lit px-2 text-sm text-ink">
+      <NativeSelect name="cause" defaultValue={selection.cause ?? ""} className="mt-1 block w-full text-ink">
         <option value="">{t("overview.allCauses")}</option>
         {FAILURE_CAUSES.map(cause => <option key={cause} value={cause}>{t(`overview.failure.${cause}`)}</option>)}
-      </select>
+      </NativeSelect>
     </label>}
     <label className="min-w-0 text-xs text-muted">{t("overview.metric.model")}
       <Input name="model" className="mt-1" defaultValue={model} placeholder={t("overview.allModels")} />
@@ -90,10 +91,10 @@ export function DrillPane({ place, project }: { place: AnalysisPlace; project: s
     {days && <DetailHeading title={title} days={days}>
       {facts.length > 0 && <p className="mt-1 break-words text-xs text-muted">{facts.join(" · ")}</p>}
     </DetailHeading>}
-    {!days && <h3 className="text-heading font-semibold">{title}</h3>}
+    {!days && <h3 className="text-xl font-semibold">{title}</h3>}
     {selection.by && <div className="flex items-center gap-2 text-sm text-muted">
       <span className="min-w-0 break-words">{[t(`usage.by.${selection.by}`), axisLabel].filter(Boolean).join(" · ")}</span>
-      <Button type="button" variant="ghost" onClick={() => update({
+      <Button type="button" variant="quiet" onClick={() => update({
         source: selection.source === "dimensionAcceptance" ? "acceptance" : selection.source, by: undefined, key: undefined,
       })}>{t("overview.clearDimension")}</Button>
     </div>}
@@ -103,7 +104,7 @@ export function DrillPane({ place, project }: { place: AnalysisPlace; project: s
       <RunFilters selection={selection} dimension={dimension} update={update} />}
     {selection.source === "checkNg" && selection.tab === "history" &&
       <label className="flex items-center gap-2 text-sm text-muted">
-        <input type="checkbox" checked={selection.subjectMissing} onChange={event => update({ subjectMissing: event.target.checked })} />
+        <input type="checkbox" name="subjectMissing" checked={selection.subjectMissing} onChange={event => update({ subjectMissing: event.target.checked })} />
         {t("overview.metric.subjectMissing")}
       </label>}
     {!current ? <ReadPart set={{ data: null, current: false, reads: [query] }} skeleton={<RegionSkeleton shape="analysisList" />}>
@@ -112,14 +113,14 @@ export function DrillPane({ place, project }: { place: AnalysisPlace; project: s
       <Figure label={t(`overview.tab.${current.tab}`)} value={format("plain", total!)} />
       {current.tab === "tasks" && current.matches !== undefined && current.matches !== total &&
         <Figure label={t("overview.metric.matchedRecords")} value={format("plain", current.matches)} />}
-      {current.tab === "subjects" && <div className="grid gap-x-4 rounded-md border border-rule p-2 sm:grid-cols-2">
+      {current.tab === "subjects" && <div className="grid gap-x-4 rounded-control border border-line p-2 sm:grid-cols-2">
         {Object.entries(current.outcomes).map(([kind, count]) =>
           <Figure key={kind} label={t(`overview.metric.${kind}`)} value={format("plain", count)} />)}
         <Figure label={t("overview.metric.subjectMissing")} value={format("plain", current.withoutSubject)}
           open={current.withoutSubject ? () => update({ tab: "history", subjectMissing: true }) : undefined} />
       </div>}
       {total === 0 && <p className="text-sm text-muted">{t("overview.empty")}</p>}
-      <ul className="divide-y divide-rule">{pages.filter(page => page.tab === current.tab).map((page, at) => <DrillRows key={at} page={page} />)}</ul>
+      <ul className="divide-y divide-line">{pages.filter(page => page.tab === current.tab).map((page, at) => <DrillRows key={at} page={page} />)}</ul>
       <PageTail query={query} />
     </>}
   </div>;
@@ -142,13 +143,13 @@ function DrillRows({ page }: { page: DrilldownView }) {
       <p className="text-xs text-muted">{instant(row.at, zone)}{row.run && ` · ${row.run}`}</p>
       {row.note && <p className="mt-1 whitespace-pre-wrap break-words text-sm">{row.note}</p>}
       {!row.hasSubject && <p className="mt-1 text-xs text-muted">{t("overview.metric.subjectMissing")}</p>}
-      <Button type="button" variant="ghost" onClick={() => openAnalysisItem(row.task, () => openInboxCheck(row.task, row.item, row.event))}>
+      <Button type="button" variant="quiet" onClick={() => openAnalysisItem(row.task, () => openInboxCheck(row.task, row.item, row.event))}>
         {t("overview.metric.history")}
       </Button>
     </li>)}</>;
     case "sendBacks": return <>{page.rows.map(row => <li key={row.event}><TaskLink task={row.task} event={row.event} title={instant(row.at, zone)} /></li>)}</>;
-    case "deliverables": return <>{page.rows.map(row => <li key={row.id} className="flex items-center gap-x-1.5 py-1.5">
-      <Button type="button" variant="ghost" className="h-auto min-w-0 flex-1 justify-start whitespace-normal text-start"
+    case "deliverables": return <>{page.rows.map(row => <li key={row.id} className="flex items-center gap-x-2 py-1">
+      <Button type="button" variant="quiet" className="h-auto min-w-0 flex-1 justify-start whitespace-normal text-start text-ink"
         onClick={() => openAnalysisItem(row.task, () => openInboxDeliverable(row.task, row.id, { version: Number(row.latest.split("@")[1]) }))}>
         <span className="shrink-0 font-mono text-xs text-muted">{row.latest}</span><span className="min-w-0 break-words">{row.name}</span>
       </Button>
@@ -162,8 +163,8 @@ function DrillRows({ page }: { page: DrilldownView }) {
         {t(`overview.metric.${row.followUp.relation}`)} · {row.followUp.run}
       </p>}
     </li>)}</>;
-    case "turns": return <>{page.rows.map(row => <li key={row.turn} className="py-1.5">
-      <Button type="button" variant="ghost" className="h-auto w-full justify-start whitespace-normal text-start"
+    case "turns": return <>{page.rows.map(row => <li key={row.turn} className="py-1">
+      <Button type="button" variant="quiet" className="h-auto w-full justify-start whitespace-normal text-start text-ink"
         onClick={() => openAnalysisItem(row.task, () => openInboxTurns(row.task, row.historyTurn ?? row.turn))}>
         <span className="shrink-0 font-mono text-xs text-muted">{row.task}</span><span className="min-w-0 break-words">{row.title}</span>
       </Button>

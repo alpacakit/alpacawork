@@ -32,7 +32,7 @@ const data = () => screenData(tree({ tasks: ['T1', 'T2'].map((id, i) => taskFixt
 beforeAll(async () => { await startI18n(); await i18n.changeLanguage('en'); });
 beforeEach(() => {
   sessionStorage.clear(); localStorage.clear(); useDraftStore.setState({ entries: {}, unavailable: false }); useOutbox.setState({ live: new Set(), resend: null });
-  useReaderSend.setState({ receipts: new Map() }); useTaskActionSlot.setState({ element: null, inThread: false, page: null });
+  useReaderSend.setState({ receipts: new Map() }); useTaskActionSlot.setState({ element: null, page: null });
   useViewStore.setState(useViewStore.getInitialState()); useSitting.setState(useSitting.getInitialState());
   useDialogStore.setState({ dialog: null }); queryClient.clear();
   useConversation.setState({ root: '/fixture', open: false, expanded: false, engaged: false, error: null, wanted: false, focusRequested: false });

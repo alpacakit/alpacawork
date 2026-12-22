@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import type { deliverableItemChanges } from "@alpacawork/contract";
 import type { z } from "zod";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
+import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Popup } from "@/components/ui/popup";
@@ -62,7 +62,7 @@ export function DeliverableItemList({ options, unchangedOptions, itemChanges, se
   const changed = all.filter(option => marks.get(option.label) === "changed").length;
   const added = all.filter(option => marks.get(option.label) === "added").length;
   const summary = itemChanges && (
-    <p data-deliverable-turn-diff="" className="m-0 flex flex-none flex-wrap items-baseline justify-between gap-x-2 px-(--inbox-sp-2) text-xs text-muted">
+    <p data-deliverable-turn-diff="" className="m-0 flex flex-none flex-wrap items-baseline justify-between gap-x-2 px-2 text-xs text-muted">
       <span className="font-medium text-ink">{t("deliverable.itemTurnBase", { turn: itemChanges.turn, version: itemChanges.base })}</span>
       <span className="tabular-nums">{t("deliverable.itemTurnCounts", { changed, added })}</span>
     </p>
@@ -113,7 +113,7 @@ export function DeliverableItemList({ options, unchangedOptions, itemChanges, se
           data-deliverable-item={option.label}
           aria-pressed={option.label === selected}
           onClick={() => pick(option.label)}
-          className="flex min-h-(--inbox-ctrl-h) w-full justify-start gap-1.5 rounded-(--inbox-r-sm) px-(--inbox-sp-2) py-1.5 text-left text-xs whitespace-normal text-(--inbox-ink-2) hover:bg-(--inbox-hover) hover:text-(--inbox-ink) active:bg-(--inbox-press) aria-pressed:bg-(--inbox-tint) aria-pressed:font-medium aria-pressed:text-(--inbox-ink) aria-pressed:active:bg-(--inbox-tint-strong) [--inbox-focus-offset:-2px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11"
+          className="focus-inset w-full justify-start px-2 text-left whitespace-normal narrow:min-h-11"
         >
           {option.mark && <PartMark mark={option.mark} />}
           <span className="min-w-0 flex-1 break-words">{option.label}</span>
@@ -140,21 +140,23 @@ export function DeliverableItemList({ options, unchangedOptions, itemChanges, se
         placeholder={t("deliverable.itemSearch")}
         aria-label={t("deliverable.itemSearch")}
         onChange={event => setQuery(event.target.value)}
-        className="h-(--inbox-ctrl-h) min-h-(--inbox-ctrl-h) pe-8 ps-8 py-0 text-xs narrow:min-h-11 narrow:text-base [&::-webkit-search-cancel-button]:appearance-none"
+        className="pe-8 ps-8 [&::-webkit-search-cancel-button]:appearance-none"
       />
       {query && (
-        <button
+        <Button
+          size="small"
           type="button"
+          variant="quiet"
           data-deliverable-item-search-clear=""
           aria-label={t("deliverable.itemSearchClear")}
           onClick={() => {
             setQuery("");
             inputRef.current?.focus();
           }}
-          className="absolute end-1 inline-flex size-7 cursor-pointer items-center justify-center rounded-(--inbox-r-sm) text-muted hover:bg-hover hover:text-ink"
+          className="absolute end-0.5 w-7 px-0"
         >
           <Icon name="close" className="size-3.5" />
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -162,12 +164,11 @@ export function DeliverableItemList({ options, unchangedOptions, itemChanges, se
   const list = (
     <div
       ref={scrollRef}
-      data-stage-parts=""
       data-deliverable-item-scroll=""
       onKeyDown={moveByArrow}
       // The sidebar's frame has no padding of its own; the popup's surface already insets its content, so the rows keep
       // only the room their focus ring needs inside the scrollport.
-      className={cn("max-h-[min(60vh,24rem)] min-h-0 flex-1 overflow-y-auto", layout === "sidebar" ? "p-(--inbox-sp-2)" : "p-1")}
+      className={cn("max-h-[min(60vh,24rem)] min-h-0 flex-1 overflow-y-auto", layout === "sidebar" ? "p-2" : "p-1")}
     >
       {noMatch ? (
         <p data-deliverable-item-empty="" className="m-0 px-1.5 py-4 text-center text-xs text-muted">{t("deliverable.itemNoMatch")}</p>
@@ -203,18 +204,18 @@ export function DeliverableItemList({ options, unchangedOptions, itemChanges, se
         data-deliverable-items="sidebar"
         aria-label={t("deliverable.itemList")}
         className={cn(
-          "sticky top-(--inbox-sp-4) flex max-h-[min(70vh,32rem)] min-w-0 flex-col overflow-hidden rounded-(--inbox-r-md) border border-line bg-lit",
+          "sticky top-4 flex max-h-[min(70vh,32rem)] min-w-0 flex-col overflow-hidden rounded-box border border-line bg-surface",
           className,
         )}
       >
-        <div className="flex flex-none items-baseline justify-between gap-(--inbox-sp-2) border-b border-line px-(--inbox-sp-3) py-(--inbox-sp-2)">
+        <div className="flex flex-none items-baseline justify-between gap-2 border-b border-line px-3 py-2">
           <h2 className="m-0 text-xs font-semibold text-ink">{t("deliverable.itemList")}</h2>
           <span data-deliverable-item-total="" className="flex-none text-xs tabular-nums text-muted">
             {t("deliverable.itemTotal", { count: all.length })}
           </span>
         </div>
-        <div className="flex-none border-b border-line px-(--inbox-sp-2) py-(--inbox-sp-2)">{search}</div>
-        {summary && <div className="flex-none px-(--inbox-sp-2) pt-(--inbox-sp-2)">{summary}</div>}
+        <div className="flex-none border-b border-line px-2 py-2">{search}</div>
+        {summary && <div className="flex-none px-2 pt-2">{summary}</div>}
         {list}
       </aside>
     );
@@ -223,42 +224,45 @@ export function DeliverableItemList({ options, unchangedOptions, itemChanges, se
   const total = all.length;
   const position = selectedIndex >= 0 ? selectedIndex + 1 : 0;
   const bar = (
-    <div data-deliverable-items="compact" className="mb-(--inbox-sp-3) flex min-w-0 items-center gap-(--inbox-sp-2)">
-      <button
+    <div data-deliverable-items="compact" className="mb-3 flex min-w-0 items-center gap-2">
+      <Button
         ref={triggerRef}
         type="button"
+        variant="outline"
         data-open-item-sheet=""
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(previous => !previous)}
-        className="flex min-h-(--inbox-ctrl-h) min-w-0 flex-1 cursor-pointer items-center gap-(--inbox-sp-2) rounded-(--inbox-r-sm) border border-line bg-lit px-(--inbox-sp-2) py-1 text-left text-xs text-ink transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out) hover:bg-hover narrow:min-h-11"
+        className="focus-inset touch-target-y min-w-0 flex-1 justify-start px-2 text-left"
       >
         <span className="min-w-0 flex-1 truncate font-medium">{selectedOption?.label ?? ""}</span>
-        <span className="flex-none rounded-full bg-(--inbox-fill) px-1.5 py-0.5 text-xs tabular-nums text-muted">
+        <span className="flex-none rounded-full bg-well px-1.5 py-0.5 text-xs tabular-nums text-muted">
           {t("imageSlider.position", { current: position, total })}
         </span>
         <Icon name="down" aria-hidden="true" className="size-4 flex-none text-muted" />
-      </button>
-      <div role="group" aria-label={t("deliverable.itemList")} className="flex flex-none items-center gap-0.5">
+      </Button>
+      <div role="group" aria-label={t("deliverable.itemList")} className={cn("flex flex-none items-center [--touch-room-x:--spacing(1)]", HEAD_MARK_GAP)}>
         <Button
           type="button"
           variant="outline"
+          size="icon"
+          className="focus-inset"
           data-deliverable-item-prev=""
           aria-label={t("deliverable.previousItem")}
           disabled={selectedIndex <= 0}
           onClick={() => step(-1)}
-          className="size-(--inbox-ctrl-h) min-h-(--inbox-ctrl-h) w-(--inbox-ctrl-h) justify-center p-0 narrow:size-11 narrow:min-h-11"
         >
           <Icon name="left" className="size-4" />
         </Button>
         <Button
           type="button"
           variant="outline"
+          size="icon"
+          className="focus-inset"
           data-deliverable-item-next=""
           aria-label={t("deliverable.nextItem")}
           disabled={selectedIndex < 0 || selectedIndex >= total - 1}
           onClick={() => step(1)}
-          className="size-(--inbox-ctrl-h) min-h-(--inbox-ctrl-h) w-(--inbox-ctrl-h) justify-center p-0 narrow:size-11 narrow:min-h-11"
         >
           <Icon name="right" className="size-4" />
         </Button>
@@ -277,7 +281,7 @@ export function DeliverableItemList({ options, unchangedOptions, itemChanges, se
       anchorRef={triggerRef}
       label={t("deliverable.itemList")}
       heading={(
-        <span className="flex min-w-0 items-baseline justify-between gap-(--inbox-sp-2)">
+        <span className="flex min-w-0 items-baseline justify-between gap-2">
           <span>{t("deliverable.itemList")}</span>
           <span className="flex-none text-xs font-normal tabular-nums text-muted">
             {t("deliverable.itemTotal", { count: all.length })}
@@ -289,7 +293,7 @@ export function DeliverableItemList({ options, unchangedOptions, itemChanges, se
     >
       {/* The surface (popover or sheet) owns the inset shared by the heading and this content; the top room keeps the
           search field's focus ring inside the sheet's scrollport, which starts right under the heading. */}
-      <div data-deliverable-item-picker="" className="flex min-h-0 flex-col gap-(--inbox-sp-2) pt-1">
+      <div data-deliverable-item-picker="" className="flex min-h-0 flex-col gap-2 pt-1">
         {search}
         {summary && <div className="flex-none px-1">{summary}</div>}
         {list}

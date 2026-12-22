@@ -13,6 +13,8 @@ setupRows();
 
 const row = (id: string) => document.querySelector<HTMLElement>(`[data-row="${id}"]`)!;
 const clock = (at: number) => new Date(at).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit", hour12: false });
+/** A quiet word takes the colour of the row's own line: neither the working colour nor ink. */
+const expectQuiet = (word: HTMLElement) => expect(word.className).not.toMatch(/(^| )text-(working|ink)( |$)/);
 
 test.each([false, true])("a running Run's minutes use the working colour, and an Awaiting review row without work time says nothing, on a phone: %s", (narrow) => {
   const phone = narrowScreen(narrow);
@@ -39,13 +41,12 @@ test.each([false, true])("a running Run's minutes use the working colour, and an
       act(() => vi.advanceTimersByTime(1));
       const offline = row("T2").querySelector<HTMLElement>("[data-row-status]")!;
       expect(offline.textContent).toBe("15m");
-      expect(offline.classList.contains("text-muted")).toBe(true);
-      expect(offline.classList.contains("text-working")).toBe(false);
+      expectQuiet(offline);
       // Drawn again while out of reach (a section folded and opened), the row says the same at once.
       const { container } = render(<TestWorkspace data={fixture()}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
       const again = container.querySelector<HTMLElement>('[data-row="T2"] [data-row-status]')!;
       expect(again.textContent).toBe("15m");
-      expect(again.classList.contains("text-muted")).toBe(true);
+      expectQuiet(again);
       // Nothing received yet: it only says it runs.
       act(() => useConnection.setState({ lastReceivedAt: undefined }));
       expect(row("T2").querySelector<HTMLElement>("[data-row-status]")!.textContent).toBe(i18n.t("tree:status.running"));
@@ -67,11 +68,9 @@ test("a stopped turn says its elapsed time, and a running Run with no start time
   const still = row("T1").querySelector<HTMLElement>("[data-row-status]")!;
   const running = row("T2").querySelector<HTMLElement>("[data-row-status]")!;
   expect(still.textContent).toBe("3m");
-  expect(still.classList.contains("text-muted")).toBe(true);
-  expect(still.classList.contains("text-working")).toBe(false);
+  expectQuiet(still);
   expect(running.textContent).toBe(i18n.t("tree:status.running"));
-  expect(running.classList.contains("text-muted")).toBe(true);
-  expect(running.classList.contains("text-working")).toBe(false);
+  expectQuiet(running);
   fireEvent.click(still);
   expect(document.querySelector("[data-time-tip]")?.textContent).toContain("3m");
   act(() => vi.advanceTimersByTime(minute));
@@ -387,7 +386,7 @@ test.each([false,true])('represented running work with no clock says it is at wo
     const status=row('T1').querySelector<HTMLElement>('[data-row-status]')!;
     expect(status.dataset.rowStatus).toBe('running');
     expect(status.textContent).toBe(i18n.t('tree:status.running'));
-    expect(status.classList.contains('text-muted')).toBe(true);
+    expectQuiet(status);
     expect(row('T1').querySelector('[data-row-note]')).toBeNull();
   } finally { phone.restore(); }
 });

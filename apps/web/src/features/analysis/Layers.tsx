@@ -54,18 +54,18 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
   const measure = listMeasure(list);
   const columns = noDays ? "grid-cols-[44px_minmax(0,1fr)_minmax(64px,auto)]" : "grid-cols-[44px_minmax(0,1fr)_48px_minmax(64px,auto)]";
   return <div className={appearance.className}>
-    <h3 className="text-heading font-semibold">{headingDays ? `${spanLabel(headingDays.from, headingDays.to)}${t("sep")}${title}` : title}</h3>
+    <h3 className="text-xl font-semibold">{headingDays ? `${spanLabel(headingDays.from, headingDays.to)}${t("sep")}${title}` : title}</h3>
     <p className="mt-0.5 text-xs text-soft">{[member, filter, spanWords].filter(Boolean).map((words, at) => <span key={at}>{at > 0 && t("sep")}{words}</span>)}</p>
     {rows.length ? <>
       {/* A heading that wraps (a narrow window, a long language) makes the line taller, never runs into the first row. */}
-      <div className={cn("mt-4 grid min-h-7 items-end gap-x-3 border-b border-rule pb-1.5 text-xs text-soft", columns)}>
+      <div className={cn("mt-4 grid min-h-7 items-end gap-x-3 border-b border-line pb-1.5 text-xs text-soft", columns)}>
         <span>{t("list.task")}</span><span />{!noDays && <span className="text-end [word-break:auto-phrase]">{t("list.day")}{!measure && " ▼"}</span>}
         <span className="text-end whitespace-nowrap">{measure?.column ?? t("list.outcome")}{measure && " ▼"}</span>
       </div>
-      <ul>{rows.map(row => <li key={row.id} className="border-b border-rule">
+      <ul>{rows.map(row => <li key={row.id} className="border-b border-line">
         <button type="button" data-unit-row={row.id}
           onClick={event => useViewStore.getState().openTask(row.id, { reader: true, returnTo: event.currentTarget })}
-          className={cn("grid h-9.75 w-full items-center gap-x-3 rounded-sm text-start text-base hover:bg-hover", columns)}>
+          className={cn("hang grid min-h-(--control) items-center gap-x-3 rounded-control text-start text-base hover:bg-hover narrow:min-h-11", columns)}>
           <span className="text-muted">{row.id}</span>
           <span dir="auto" className="truncate">{row.title}</span>
           {!noDays && <span className="text-end text-soft">{dayOf(row) ?? ""}</span>}
@@ -77,9 +77,9 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
       </li>)}</ul>
       {/* The next page comes in where its rows will stand; a page that could not be read says so, with a way to ask again. */}
       {query.isFetchingNextPage ? <RegionSkeleton shape="analysisRows" />
-        : query.isFetchNextPageError ? <ReadFailure error={query.error} className="mt-2.5" retry={() => void query.fetchNextPage()} />
+        : query.isFetchNextPageError ? <ReadFailure error={query.error} className="mt-2" retry={() => void query.fetchNextPage()} />
         : left > 0 && query.hasNextPage && <button type="button" onClick={() => void query.fetchNextPage()}
-          className="-mx-1 mt-2.5 rounded-sm px-1 text-base text-muted decoration-ink underline-offset-4 hover:bg-hover hover:text-ink hover:underline">{t("list.more", { count: left })}</button>}
+          className="hang-start touch-target-y mt-2 min-h-(--control) rounded-control pe-2 text-base text-muted decoration-ink underline-offset-4 hover:bg-hover hover:text-ink hover:underline">{t("list.more", { count: left })}</button>}
     </> : <p className="mt-4 text-soft">{t("list.empty")}</p>}
   </div>;
 }

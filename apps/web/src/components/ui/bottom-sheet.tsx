@@ -134,7 +134,7 @@ export function BottomSheetFrame({ on = true, whole, className, children, ...pro
 
 export function SheetGrip({ title }: { title: string }) {
   return <div {...GRIP} tabIndex={-1} data-sheet-handle data-task-sheet-grip title={title} className="flex h-3 flex-none items-end justify-center outline-none">
-    <span data-guide-part="grip" className="h-1 w-9 rounded-sm bg-line" />
+    <span data-guide-part="grip" className="h-1 w-9 rounded-control bg-line" />
   </div>;
 }
 

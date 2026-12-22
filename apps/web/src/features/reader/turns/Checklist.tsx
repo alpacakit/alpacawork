@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { checkListScopeOf, type CheckStatus, type ChecklistSummary, type TaskChecklistView } from "@alpacawork/contract";
 import type { TFunction } from "i18next";
-import { Button, HEAD_MARK } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Icon, type IconName } from "@/components/ui/icon";
+import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Tag } from "@/components/ui/tag";
 import { openInboxCheckCatalog } from "@/features/inbox/state";
@@ -11,25 +11,13 @@ import { CheckRegistration } from "@/features/checks/CheckRegistration";
 import { followingGlobal } from "@/features/checks/check-registration";
 import { ChecklistOf, EMPTY_CHECKLIST, useChecklistRead } from "./turn-checks";
 import { useTurnWords } from "./turn-words";
+import { CHECK_RANK } from "@/components/ui/check-look";
 
 type Group = TaskChecklistView["groups"][number];
 type Item = Group["items"][number];
 
-/** An item's state in the colour the rest of the screen gives it: passed, sent back, still to check, set aside. */
-export const CHECK_TONE = { ok: "text-done", ng: "text-(--sent-back)", unchecked: "text-ink", excluded: "text-muted" } as const satisfies Record<CheckStatus, string>;
-/** Drawn as one family with the task states (done, to do): a ring, and what became of the check inside it. */
-export const CHECK_MARK = { ok: "done", ng: "failed", unchecked: "todo", excluded: "setAside" } as const satisfies Record<CheckStatus, IconName>;
 /** What is to be checked: everything but what was set aside. */
 export const countChecks = (summary: ChecklistSummary) => summary.ok + summary.ng + summary.unchecked;
-const ROW = "group/row flex w-full min-w-0 gap-2 text-left hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink";
-/**
- * A line of a list of checks (a Task's, or the list of checks to reuse), pressed whole to unfold: each part sits on the
- * first line of the words, so a line that unfolds to its whole text keeps its marks where they were; the padding centres
- * one line in the row's height.
- */
-export const CHECK_LINE = `${ROW} items-start py-[calc((--spacing(8)-1lh)/2)] text-soft narrow:py-[calc((--spacing(11)-1lh)/2)]`;
-/** Under a line of checks, what it holds when unfolded: a well, so it reads as this line's and ends before the next line starts. */
-export const CHECK_WELL = "mb-2 flex flex-col gap-3 rounded-md px-3 py-2.5";
 
 /**
  * The list of reusable checks, opened from a checklist heading: a gear at the heading's end, as the other headings open
@@ -38,10 +26,10 @@ export const CHECK_WELL = "mb-2 flex flex-col gap-3 rounded-md px-3 py-2.5";
 export function CheckCatalogButton({ taskId, className }: { taskId: string; className?: string }) {
   const { t } = useTurnWords();
   const label = t("checkCatalog.open");
-  return <Button type="button" variant="ghost" size="icon" data-check-catalog-open aria-label={label} title={label}
+  return <Button type="button" variant="quiet" size="icon" data-check-catalog-open aria-label={label} title={label}
     onClick={() => openInboxCheckCatalog(taskId)}
-    className={cn(HEAD_MARK, "text-muted hover:text-ink", className)}>
-    <Icon name="settings" className="size-3.5" />
+    className={className}>
+    <Icon name="settings" className="size-4" />
   </Button>;
 }
 
@@ -77,8 +65,6 @@ export function TaskChecklist({ taskId, last, emptyReady = false, children }: {
  * now without it.
  */
 export type Shown = { item: Item; status: CheckStatus; at?: string };
-/** What is left to do first: NG, then still to check, then passed, then set aside; otherwise in the order they were added. */
-export const CHECK_RANK = { ng: 0, unchecked: 1, ok: 2, excluded: 3 } as const satisfies Record<CheckStatus, number>;
 const left = (row: Shown) => row.status === "ng" || row.status === "unchecked";
 
 export function checkFolders(list: TaskChecklistView, shown: (item: Item) => Shown | undefined) {
@@ -107,7 +93,7 @@ export function CheckSourceMeta({ item, scope, t, labelClassName }: {
                   onClick={() => openInboxCheckCatalog(scope.task, {
                     check: source.check, path: item.path ?? undefined, scope: checkListScopeOf(source.project),
                   })}
-                  className="relative cursor-pointer rounded-sm font-mono text-working tabular-nums underline underline-offset-2 hover:bg-hover narrow:after:absolute narrow:after:-inset-x-1 narrow:after:-inset-y-3.5 narrow:after:content-['']">{source.check}</button>
+                  className="touch-target cursor-pointer rounded-control font-mono text-working tabular-nums underline underline-offset-2 hover:bg-hover [--touch-room-x:--spacing(4)] [--touch-room-y:--spacing(4)]">{source.check}</button>
               : <span className="font-mono text-working tabular-nums">{source.check}</span>}
           </span>
           {(scope || source.project === null) && <CheckRegistration owner={source.project} current={scope?.project} />}

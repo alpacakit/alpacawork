@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { NativeSelect } from '@/components/ui/native-select';
+import { toolbarField } from '@/components/ui/input';
 import { Message } from '@/components/ui/message';
 import { FieldError } from '@/components/ui/field';
 import { useChoiceText } from '@/features/forms/choice-text';
@@ -26,8 +27,8 @@ export function StackCard({ title, lead, action, children, ...section }: Compone
   title: string; lead?: string; action?: ReactNode;
 }) {
   const heading = useId();
-  return <section aria-labelledby={heading} {...section} className="@container/ai-stack min-w-0 rounded-lg border border-line bg-raised">
-    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 pt-4 pb-3 narrow:px-3">
+  return <section aria-labelledby={heading} {...section} className="@container/ai-stack min-w-0 frame-box-0 frame-lined border-line bg-raised">
+    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 p-3">
       <div className="min-w-0">
         <h3 id={heading} className="text-base font-semibold">{title}</h3>
         {lead && <p className="mt-type-close text-sm text-pretty text-muted [word-break:auto-phrase]">{lead}</p>}
@@ -88,8 +89,8 @@ export function AiStack({ title, lead, single, kind, rows, agents, excluded, onC
   const drag = useRowDrag(list, move);
   return <StackCard title={title} lead={lead} data-ai-stack={kind}>
     <div className={COLUMNS}>
-      {rows.length > 0 && <div aria-hidden className={cn(COLUMN_ROW, 'px-4 pb-1.5 text-xs text-muted @max-[36.5rem]/ai-stack:hidden')}>
-        <span className="col-start-2 ps-2.5">{t('agentSettings.aiStack.agent')}</span>
+      {rows.length > 0 && <div aria-hidden className={cn(COLUMN_ROW, 'px-3 pb-1 text-xs text-muted @max-[36.5rem]/ai-stack:hidden')}>
+        <span className="col-start-2 ps-3">{t('agentSettings.aiStack.agent')}</span>
         <ChoiceName name="model" className="col-start-3 ps-3" />
         <ChoiceName name="effort" className="col-start-4 ps-3" />
       </div>}
@@ -103,8 +104,8 @@ export function AiStack({ title, lead, single, kind, rows, agents, excluded, onC
           onRemove={() => { onChange(rows.filter(was => was.id !== row.id)); setFocus({ row: (rows[index + 1] ?? rows[index - 1])?.id ?? null, part: 'remove' }); }} />)}
       </ol>
     </div>
-    {(!single || !rows.length) && <div className="border-t border-line px-4 py-3 narrow:px-3">
-      <AddButton ref={add} className="narrow:min-h-11" disabled={!added} data-ai-stack-add
+    {(!single || !rows.length) && <div className="border-t border-line p-3">
+      <AddButton ref={add} disabled={!added} data-ai-stack-add
         onClick={() => {
           if (!added) return;
           onChange([...rows, added]);
@@ -160,14 +161,14 @@ function StackRow({ row, place, movable, agents, enabled, start, issues, repeats
       {candidates.map(each => <option key={optionValue(each)} value={optionValue(each)}>{shown(each)}</option>)}
     </StackSelect>;
   };
-  const placeStyle = cn('flex h-control-md items-center gap-2 whitespace-nowrap narrow:h-11', place === 0 ? 'font-semibold' : 'text-muted');
+  const placeStyle = cn('flex h-(--control) items-center gap-2 whitespace-nowrap', place === 0 ? 'font-semibold' : 'text-muted');
   return <li {...drag} data-ai-stack-row={row.agent} data-ai-stack-row-id={row.id} data-invalid={issues.length ? '' : undefined} data-repeats={repeats === null ? undefined : repeats + 1}
-    className={cn('relative flex flex-wrap items-start gap-x-2 gap-y-1.5 border-t border-line bg-raised px-4 py-2.5 narrow:gap-2 narrow:px-3', COLUMN_ROW,
-      'data-dragged:z-10 data-dragged:rounded-md data-dragged:border-transparent data-dragged:shadow-float data-dragged:outline data-dragged:outline-lit-line', dragging && 'select-none')}>
+    className={cn('relative flex flex-wrap items-start gap-2 border-t border-line bg-raised px-3 py-2', COLUMN_ROW,
+      'data-dragged:z-10 data-dragged:rounded-control data-dragged:border-transparent data-dragged:shadow-float data-dragged:outline data-dragged:outline-lit-line', dragging && 'select-none')}>
     <div className="col-start-1 @max-[36.5rem]/ai-stack:grow @max-[36.5rem]/ai-stack:basis-[calc(100%-4rem)]">
       {movable ? <button type="button" {...handle} data-ai-stack-move
         aria-label={t('agentSettings.aiStack.move', { role: name })} title={t('agentSettings.aiStack.moveHint')}
-        className={cn(placeStyle, '-ms-2 touch-none rounded-sm px-2 enabled:cursor-grab enabled:hover:bg-hover enabled:active:cursor-grabbing')}
+        className={cn(placeStyle, 'touch-target-y hang-start touch-none rounded-control pe-2 enabled:cursor-grab enabled:hover:bg-hover enabled:active:cursor-grabbing')}
         onKeyDown={event => {
           const by = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
           if (!by) return;
@@ -189,7 +190,7 @@ function StackRow({ row, place, movable, agents, enabled, start, issues, repeats
     {others.length > 0 && <div className="col-start-5 flex min-w-0 flex-wrap gap-2 @max-[36.5rem]/ai-stack:order-1 @max-[36.5rem]/ai-stack:contents">
       {others.map(({ key }) => choice(key, '@max-[36.5rem]/ai-stack:order-1'))}
     </div>}
-    <Button type="button" variant="quiet" size="bar" className="col-start-6 h-control-md narrow:h-11 narrow:w-11" data-ai-stack-remove
+    <Button type="button" variant="quiet" size="icon" className="col-start-6" data-ai-stack-remove
       aria-label={t('agentSettings.aiStack.remove', { role: name })} title={t('agentSettings.aiStack.remove', { role: name })}
       disabled={row.automatic} onClick={onRemove}><Icon name="close" className="size-4" /></Button>
     {(issues.length > 0 || repeats !== null || excluded) && <div className="col-start-2 -col-end-1 flex flex-col gap-1 @max-[36.5rem]/ai-stack:order-1 @max-[36.5rem]/ai-stack:basis-full">
@@ -201,7 +202,9 @@ function StackRow({ row, place, movable, agents, enabled, start, issues, repeats
 }
 
 // Native selects display their selected option on a single line. On phones the separate text sets the box's size
-// and wraps when needed. The native control still covers the entire box and owns focus, input and the system menu.
+// and wraps when needed. The native control still covers the entire box and owns focus, input and the system menu;
+// a select takes no `touch-target` mark, so it is itself as tall as a finger's reach, past the box's face. It stays
+// unseen while it cannot be used too, where the box dims in its place, so its words are never drawn over the box's.
 /** `named`: says its choice's name in every width, having no column of its own; the others do only where columns end. */
 function StackSelect({ mark, choice, name, named, selectedText, className, ...select }: ComponentProps<typeof NativeSelect> & {
   mark?: ReactNode;
@@ -213,14 +216,14 @@ function StackSelect({ mark, choice, name, named, selectedText, className, ...se
   const textStyle = choice ? '' : 'font-medium';
   const muted = select.value === '-' && !!choice;
   return <label data-ai-stack-choice={choice}
-    className={cn('relative flex h-control-md max-w-full min-w-0 items-center gap-1.5 rounded-sm border border-line ps-2.5 hover:border-lit-line has-[:focus-visible]:[outline:1px_solid_var(--muted)] has-[:focus-visible]:[outline-offset:2px]',
-      'narrow:h-auto narrow:min-h-11 narrow:grow narrow:basis-auto narrow:py-1.5 narrow:pe-6',
-      select['aria-invalid'] && 'border-warn hover:border-warn', className)}>
+    className={cn(toolbarField, 'relative flex max-w-full min-w-0 items-center gap-1.5 ps-3 not-focus-within:hover:border-lit-line',
+      'narrow:h-auto narrow:min-h-(--control) narrow:grow narrow:basis-auto narrow:py-1 narrow:pe-6 narrow:has-[select:disabled]:opacity-50',
+      select['aria-invalid'] && 'border-warn not-focus-within:hover:border-warn', className)}>
     {mark}
     {name && <span className={cn('flex-none text-xs text-muted', !named && '@min-[36.5rem]/ai-stack:hidden')}>{name}</span>}
     <span aria-hidden="true" className={cn('hidden min-w-0 text-base [overflow-wrap:anywhere] narrow:block', textStyle, muted && 'text-soft')}>{selectedText}</span>
     <Icon name="down" aria-hidden="true" className="pointer-events-none absolute end-1.5 top-1/2 hidden size-3 -translate-y-1/2 narrow:block" />
-    <NativeSelect {...select} className={cn('h-full min-h-0 w-full min-w-0 border-0 bg-transparent ps-0 pe-1.5 [field-sizing:content] focus-visible:outline-none',
-      textStyle, muted && 'text-soft', 'narrow:absolute narrow:inset-0 narrow:text-md narrow:opacity-0')} />
+    <NativeSelect {...select} className={cn('h-full min-h-0 w-full min-w-0 border-0 bg-transparent ps-0 pe-1.5 [field-sizing:content]',
+      textStyle, muted && 'text-soft', 'narrow:absolute narrow:inset-x-0 narrow:top-[min(0px,calc((100%-var(--touch-size))/2))] narrow:h-[max(100%,var(--touch-size))] narrow:text-md narrow:opacity-0 narrow:disabled:opacity-0')} />
   </label>;
 }

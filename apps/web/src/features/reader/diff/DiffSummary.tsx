@@ -66,15 +66,15 @@ export function DiffSummaryCard({ sources, commands, className }: { sources: Dif
   if (loaded.some(each => each.state === "loading")) return <div className={className}><RegionSkeleton shape="text" /></div>;
   const named = new Set(loaded.flatMap(each => (each.state === "ready" || each.state === "tooLarge") && each.head?.report ? [each.head.report.written] : []));
   const left = commands.filter(command => !named.has(command));
-  return <section data-diff-summary="" className={cn("overflow-hidden rounded-md border border-line bg-lit text-ink", className)}>
-    {left.map((command, i) => <div key={`command-${i}`} className="border-b border-rule px-3 py-2"><Command command={command} /></div>)}
+  return <section data-diff-summary="" className={cn("overflow-hidden rounded-box border border-line bg-surface text-ink", className)}>
+    {left.map((command, i) => <div key={`command-${i}`} className="border-b border-line px-3 py-2"><Command command={command} /></div>)}
     {loaded.map((each, i) => {
       const report = (each.state === "ready" || each.state === "tooLarge") ? each.head?.report ?? null : null;
       const opens = each.state === "ready" && report?.summary.files !== 0;
       // What it is leads: its commits' title, then how much it changes and how many commits it holds, smaller. A diff
       // whose file names no commit is led by how much it changes. The whole row opens it (its button's press reaches over
-      // the row), drawn as a press only by its outline. The one read now beside the reader is marked as the row a pointer
-      // is on, and its press closes it.
+      // the row), drawn as a press only by its outline. The one read now beside the reader stands on the tint, and its press
+      // closes it.
       // Only a computer reads it beside the report, where its row says it is the one open and its press closes it; a
       // phone's diff covers the screen, so a mark there would only flash as it opens and closes.
       const isShown = !narrow && shown === viewerAddress(each.source.owner, each.source.path);
@@ -83,9 +83,9 @@ export function DiffSummaryCard({ sources, commands, className }: { sources: Dif
         // A diff that changes no file has nothing to open: it says so in its place.
         : <span data-diff-unchanged="" className={report.title ? "text-sm" : "text-base font-semibold"}>{t("diffCard.unchanged")}</span>);
       return <div key={i} data-diff-summary-item={each.source.path} data-diff-shown={isShown || undefined}
-        className={cn("relative flex items-center gap-3 px-3 py-2.5",
-        i > 0 && "border-t border-rule", opens && "hover:bg-hover has-[[data-diff-open]:active]:bg-press",
-        isShown && "bg-hover")}>
+        className={cn("relative flex items-center gap-3 px-3 py-3",
+        i > 0 && "border-t border-line", opens && !isShown && "hover:bg-hover has-[[data-diff-open]:active]:bg-press",
+        isShown && "bg-tint")}>
         <div className="flex min-w-0 flex-1 flex-col">
           {!report ? <span className="text-base font-semibold [overflow-wrap:anywhere]">{each.name}</span>
             : report.title ? <>
@@ -105,7 +105,7 @@ export function DiffSummaryCard({ sources, commands, className }: { sources: Dif
         </div>
         {opens && <Button variant="outline" data-diff-open="" aria-label={`${isShown ? t("diffCard.close") : t("diffCard.open")}: ${report?.title ?? each.name}`}
           aria-expanded={isShown}
-          className={cn("shrink-0 after:absolute after:inset-0 after:content-[''] active:bg-press narrow:min-h-11", isShown ? "ps-2 pe-3" : "ps-3 pe-1.5")}
+          className={cn("shrink-0 after:absolute after:inset-0 after:content-[''] active:bg-press narrow:min-h-11", isShown ? "ps-2 pe-3" : "ps-3 pe-2")}
           onClick={() => isShown ? closeView() : openView(each.source.owner, each.source.path)}>
           {isShown ? <><Icon name="close" className="size-4" />{t("diffCard.close")}</> : <>{t("diffCard.open")}<Icon name="right" className="size-4" /></>}</Button>}
       </div>;

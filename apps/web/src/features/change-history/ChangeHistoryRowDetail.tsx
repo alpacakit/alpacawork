@@ -24,8 +24,8 @@ import {
 import { openChangeHistoryDetailTab } from "./open";
 import { EntryTimelineRow } from "./TimelineRow";
 
-/** The open row's content starts where the row's title does (on a phone, where the row does). */
-const BODY = "pt-1 pb-4 ps-8 pe-2 narrow:ps-2";
+/** The open row's content starts where the row's title does (on a phone, where the row's words do). */
+const BODY = "pt-1 pb-4 ps-6 narrow:ps-0";
 
 /** One line of the open row's name and value table. */
 type Fact = { name: string; value: ReactNode } & Record<`data-${string}`, string | boolean | undefined>;
@@ -178,15 +178,18 @@ export function ChangeHistoryRowDetail({
     facts.push({
       name: t("detail.task"),
       value: (
-        <button
+        <Button
           type="button"
+          variant="ref"
           data-change-task-link={entry.task}
           onClick={() => useViewStore.getState().openTask(entry.task!, { reader: true })}
-          className="cursor-pointer rounded-xs text-left text-ink hover:bg-hover narrow:-my-2 narrow:py-2"
+          className="touch-target [--touch-room-y:--spacing(4)]"
         >
-          <span className="underline underline-offset-2"><TaskId id={entry.task} /></span>
-          {taskTitle && <span className="ms-1.5">{taskTitle}</span>}
-        </button>
+          <span>
+            <TaskId id={entry.task} />
+            {taskTitle && <span className="ms-1.5">{taskTitle}</span>}
+          </span>
+        </Button>
       ),
     });
   }
@@ -250,7 +253,6 @@ export function ChangeHistoryRowDetail({
               type="button"
               variant="outline"
               data-change-restore-undo={entry.seq}
-              className="narrow:min-h-10"
               onClick={() => onRequestRestore({ seq: entry.seq, mode: "undo" }, entry)}
             >
               {t("detail.restoreUndo")}
@@ -261,15 +263,14 @@ export function ChangeHistoryRowDetail({
               type="button"
               variant="outline"
               data-change-restore-point={entry.seq}
-              className="narrow:min-h-10"
               onClick={() => onRequestRestore({ seq: entry.seq, mode: "point" }, entry)}
             >
               {t("detail.restorePoint")}
             </Button>
           )}
-          {/* A quiet button's words sit inside its padding: it is drawn back so that a wrapped one starts on the content's edge. */}
           {git?.url && (
-            <Button asChild variant="quiet" className="no-underline after:hidden -ms-1 narrow:min-h-10">
+            // The reach's ::after takes the place of the external link's mark: the button has its own icon.
+            <Button asChild variant="quiet" className="no-underline">
               <a data-change-git-url href={git.url} target="_blank" rel="noreferrer" title={git.url}>
                 <Icon name="externalLink" className="size-3.5" />
                 {GITHUB_URL.test(git.url) ? t("detail.openOnGitHub") : t("detail.openOnHost", { host: new URL(git.url).host })}
@@ -281,7 +282,6 @@ export function ChangeHistoryRowDetail({
               type="button"
               variant="quiet"
               data-change-open-target={entry.seq}
-              className="-ms-1 narrow:min-h-10"
               onClick={openLinkedTarget}
             >
               <Icon name={targetOpenIcon(entry.target.kind)} className="size-3.5" />
@@ -305,21 +305,20 @@ function LinkedEntries({
   onSelectEntry: (seq: number) => void;
 }) {
   return (
-    <>
-      <h4 className="m-0 mb-1 text-xs font-medium text-muted">{title}</h4>
-      <ul className="-mx-2 my-0 list-none p-0">
+    <div className="flex flex-col gap-1">
+      <h4 className="m-0 text-xs font-medium text-muted">{title}</h4>
+      <ul className="m-0 list-none p-0">
         {entries.map((related) => (
           <li key={related.seq}>
             <EntryTimelineRow
               entry={related}
               linked
               data-change-related-entry={related.seq}
-              className="min-h-8 py-1.5 narrow:py-1.5"
               onClick={() => onSelectEntry(related.seq)}
             />
           </li>
         ))}
       </ul>
-    </>
+    </div>
   );
 }

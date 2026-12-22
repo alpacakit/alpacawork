@@ -17,7 +17,7 @@ export function Pre({
   return (
     <Comp
       className={cn(
-        "my-type-block rounded-md border border-line bg-well/70 px-3.5 py-3 font-mono text-sm whitespace-pre-wrap [overflow-wrap:anywhere]",
+        "my-type-block rounded-box border border-line bg-well px-3 py-3 font-mono text-sm whitespace-pre-wrap [overflow-wrap:anywhere]",
         className,
       )}
       {...props}

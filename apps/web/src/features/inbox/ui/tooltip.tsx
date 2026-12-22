@@ -331,8 +331,10 @@ function TooltipLayer() {
 
   return tip
     ? createPortal(
-        <div ref={box} data-inbox-title-tip>
-          <div id={tipId} role="tooltip" data-inbox-tooltip>{tip.text}</div>
+        <div ref={box} data-inbox-title-tip className="pointer-events-none fixed start-0 top-0 z-(--layer-popover)">
+          <div id={tipId} role="tooltip" data-inbox-tooltip
+            className="max-w-[min(20rem,calc(100vw-0.75rem))] rounded-control bg-ink-fill px-2 py-1 text-xs font-medium whitespace-pre-line wrap-anywhere text-on-ink-fill">
+            {tip.text}</div>
         </div>,
         document.body,
       )

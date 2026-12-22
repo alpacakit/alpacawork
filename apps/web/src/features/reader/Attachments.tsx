@@ -385,7 +385,7 @@ export function AttachButton({ attachments }: { attachments: Attachments }) {
   return <>
     <Button type="button" variant="quiet" data-attach aria-label={t("attach.add")} title={t("attach.addHint")}
       disabled={attachments.disabled} onClick={() => input.current?.click()}
-      className="size-8 flex-none rounded-full p-0 text-muted active:bg-line narrow:size-11 pointer-coarse:size-11">
+      className="size-8 flex-none p-0 text-muted active:bg-line narrow:size-11 pointer-coarse:size-11">
       <Icon name="plus" className="size-4" />
     </Button>
     <input ref={input} type="file" multiple hidden tabIndex={-1} aria-hidden="true"
@@ -442,7 +442,7 @@ export function AttachmentCards({ cards, remove, removeDisabled, className }: {
   const { t, i18n } = useTranslation("people");
   if (!cards.length) return null;
   // The shared toast says what failed; the card keeps its failure mark.
-  return <><ul data-attachments className={cn("m-0 flex list-none gap-1.5 overflow-x-auto p-0", className)}>
+  return <><ul data-attachments className={cn("m-0 flex list-none gap-2 overflow-x-auto p-0", className)}>
     {cards.map(card => {
       const image = !!card.src && isImage(card.name);
       const video = !!card.src && isVideo(card.name);
@@ -454,7 +454,7 @@ export function AttachmentCards({ cards, remove, removeDisabled, className }: {
         : image
         ? <img src={card.src!} alt="" className="size-full object-cover" />
         : <span className="flex min-w-0 items-center gap-2 pr-6 pl-2">
-          <span className={cn("flex size-8 flex-none items-center justify-center rounded-sm border border-line bg-bg", card.error ? "text-error" : "text-muted")}>
+          <span className={cn("flex size-8 flex-none items-center justify-center rounded-control border border-line bg-well", card.error ? "text-error" : "text-muted")}>
             {busy ? ring : <Icon name={card.error ? "error" : isAudio(card.name) ? "sound" : "file"} className="size-4" />}</span>
           <span className="flex min-w-0 flex-col text-left">
             <span className="truncate text-xs text-ink">{card.name}</span>
@@ -463,20 +463,20 @@ export function AttachmentCards({ cards, remove, removeDisabled, className }: {
           </span>
         </span>;
       const title = card.error ? `${card.name}\n${card.error}` : size !== undefined ? `${card.name} · ${size}` : card.name;
-      const frame = cn("relative flex h-12 flex-none overflow-hidden rounded-sm border bg-lit", image || video ? "w-12" : "w-44",
+      const frame = cn("relative flex h-12 flex-none overflow-hidden rounded-control border bg-surface", image || video ? "w-12" : "w-44",
         card.error ? "border-error" : "border-line");
       // A picture on its way cannot be opened yet: it is paled with white (in either theme), its progress a dark ring at its centre.
       const cover = (image || video) && (card.error
         ? <span className="absolute inset-0 flex items-center justify-center bg-scrim text-error"><Icon name="error" className="size-4" /></span>
         : busy && <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-pale text-pale-ink">{ring}</span>);
       return <li key={card.id} data-attachment={card.name} data-attachment-state={card.error ? "failed" : busy ? "uploading" : "saved"} className="group/card relative flex-none">
-        {card.open ? <button type="button" title={title} onClick={event => card.open!(event.currentTarget)} className={cn(frame, "cursor-pointer hover:border-muted focus-visible:outline-2 focus-visible:outline-muted")}>{face}{cover}</button>
+        {card.open ? <button type="button" title={title} onClick={event => card.open!(event.currentTarget)} className={cn(frame, "focus-inset cursor-pointer hover:border-muted")}>{face}{cover}</button>
           : <div title={title} className={frame}>{face}{cover}</div>}
         {/* A 32px press centred on the corner: only 16px of the picture is covered; the row's padding and gap hold the rest. */}
         {remove && card.removable !== false && <button type="button" aria-label={t("attach.remove", { name: card.name })} disabled={removeDisabled} onClick={() => remove(card.id)}
           onPointerDown={(event) => event.preventDefault()}
-          className="group/remove absolute -top-4 -right-4 flex size-8 items-center justify-center focus-visible:outline-none pointer-fine:opacity-0 pointer-fine:group-hover/card:opacity-100 pointer-fine:focus-visible:opacity-100">
-          <span className="flex size-5 items-center justify-center rounded-full border border-line bg-lit text-muted group-hover/remove:text-ink group-focus-visible/remove:outline-2 group-focus-visible/remove:outline-muted pointer-coarse:size-6">
+          className="group/remove absolute -top-4 -right-4 flex size-8 items-center justify-center rounded-full focus-inset pointer-fine:opacity-0 pointer-fine:group-hover/card:opacity-100 pointer-fine:focus-visible:opacity-100">
+          <span className="flex size-5 items-center justify-center rounded-full border border-line bg-surface text-muted group-hover/remove:text-ink pointer-coarse:size-6">
             <Icon name="close" className="size-3" /></span></button>}
       </li>;
     })}

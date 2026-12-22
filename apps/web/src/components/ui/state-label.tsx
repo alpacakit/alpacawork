@@ -19,10 +19,10 @@ export function TaskIcon({ task, className, ...props }: { task: LookTask } & Ico
 }
 
 /** A Task as icon and word; only your turn is said in its colour. */
-export function TaskLabel({ task, className, ...props }: { task: LookTask; className?: string } & Omit<ComponentPropsWithoutRef<"span">, "children">) {
+export function TaskLabel({ task, ...props }: { task: LookTask } & Omit<ComponentPropsWithoutRef<"span">, "children" | "className">) {
   const { word, turn } = useTaskLook(task);
   return (
-    <span className={cn("inline-flex flex-none items-center gap-1 text-xs whitespace-nowrap", turn ? TONE.turn : TONE.quiet, className)} {...props}>
+    <span className={cn("inline-flex flex-none items-center gap-1 text-xs whitespace-nowrap", turn ? TONE.turn : TONE.quiet)} {...props}>
       <TaskIcon task={task} className="size-3" />
       {word}
     </span>

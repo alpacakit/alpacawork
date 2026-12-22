@@ -22,7 +22,7 @@ export function DeleteAutomationDialog({ automation, onOpenChange, onDelete, pen
     <DialogContent data-automation-delete-confirm>
       <DialogHeading title={<span className="[word-break:auto-phrase]">{t("deleteDialog.title", { id: automation.id, name: automation.name })}</span>} />
       <DialogBody>
-        <ul className="m-0 flex list-disc flex-col gap-1.5 ps-5 text-base">
+        <ul className="m-0 flex list-disc flex-col gap-2 ps-5 text-base">
           <li>{t("deleteDialog.keeps")}</li>
           <li>{t("deleteDialog.final")}</li>
         </ul>

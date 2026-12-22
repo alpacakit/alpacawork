@@ -76,7 +76,7 @@ test("InboxWorkbench skips re-renders for width changes inside the same dock buc
   try {
     const main = view.container.querySelector<HTMLElement>("main#main")!;
     expect(main).toBeTruthy();
-    expect(main.style.getPropertyValue("--inbox-room")).toBe("");
+    expect(main.style.getPropertyValue("--header-room")).toBe("");
     expect(view.container.querySelector('[data-inbox-side="pinned"]')).toBeTruthy();
 
     const settledRenders = renders;
@@ -95,8 +95,8 @@ test("InboxWorkbench skips re-renders for width changes inside the same dock buc
     expect(renders).toBeGreaterThan(settledRenders);
     const strip = view.container.querySelector<HTMLElement>('[data-inbox-side="strip"]');
     expect(strip).toBeTruthy();
-    expect(strip!.style.getPropertyValue("--inbox-left-w")).toBe("");
-    expect(strip!.style.getPropertyValue("--inbox-mid-min")).toBe("");
+    expect(strip!.style.getPropertyValue("--layout-left-w")).toBe("");
+    expect(strip!.style.getPropertyValue("--layout-mid-min")).toBe("");
 
     // Analysis uses the main desk width for its own tabs.
     act(() => {

@@ -59,12 +59,13 @@ function TaskDates({ task }: { task: DatedTask }) {
   const created = when(task.createdAt);
   const updated = when(task.updatedAt);
   const moved = updated && updated !== created;
-  return <p data-task-dates className={cn("float-end mt-0 mb-1 ms-4 flex items-center gap-1 pt-0.75 text-xs text-muted tabular-nums",
+  // The head above covers what reaches past it, so the help mark's reach lies 3px lower.
+  return <p data-task-dates className={cn("float-end mt-0 mb-1 ms-4 flex items-center gap-1 pt-0.5 text-xs text-muted tabular-nums pointer-coarse:[--touch-shift:--spacing(0.75)]",
     task.kind === "project" && "narrow:float-none narrow:ms-0 narrow:mb-2 narrow:flex-wrap narrow:justify-end")}>
     {created && <time data-task-created dateTime={task.createdAt!}>{t("overview.createdAt", { time: created })}</time>}
     {created && moved && " · "}
     {moved && <time data-task-updated dateTime={task.updatedAt}>{t("overview.updatedAt", { time: updated })}</time>}
-    <HelpTip label={t("overview.contextHelpLabel")} trigger={{ "data-context-help": true }} className="w-72">
+    <HelpTip label={t("overview.contextHelpLabel")} trigger={{ "data-context-help": true }} className="w-80">
       <ContextHelpBody isProject={task.kind === "project"} />
     </HelpTip>
   </p>;
@@ -87,15 +88,15 @@ function ContextHelpBody({ isProject }: { isProject: boolean }) {
       { title: t("overview.contextHelpOwnerTitle"), body: t("overview.contextHelpOwnerBody") },
       { title: t("overview.contextHelpOthersTitle"), body: t("overview.contextHelpOthersBody") },
     ];
-  return <>
-    <p className="m-0 mb-1.5 font-medium text-muted">{t("overview.contextHelpLabel")}</p>
-    <p className="m-0 mb-2.5">{lead}</p>
-    <ul className="m-0 grid list-disc gap-2 ps-3.5">
+  return <div className="flex flex-col gap-2">
+    <p className="m-0 font-medium text-muted">{t("overview.contextHelpLabel")}</p>
+    <p className="m-0">{lead}</p>
+    <ul className="m-0 grid list-disc gap-2 ps-4">
       {items.map(item => <li key={item.title}>
         <span className="block font-semibold">{item.title}</span>
-        <span className="mt-0.5 block text-muted">{item.body}</span>
+        <span className="block pt-0.5 text-muted">{item.body}</span>
       </li>)}
     </ul>
-    {!isProject && <p className="m-0 mt-2 border-t border-rule pt-2 text-muted">{t("overview.contextHelpUserNote")}</p>}
-  </>;
+    {!isProject && <p className="m-0 border-t border-line pt-2 text-muted">{t("overview.contextHelpUserNote")}</p>}
+  </div>;
 }

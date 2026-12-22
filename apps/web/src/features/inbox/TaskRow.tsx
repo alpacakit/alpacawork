@@ -71,7 +71,7 @@ export const TaskRow = memo(function TaskRow({
       {reviewTone ? (
         <span
           data-inbox-status-word={reviewTone}
-          className={cn("inline-flex flex-none items-baseline gap-(--inbox-sp-1) font-medium", TONE[reviewTone])}
+          className={cn("inline-flex flex-none items-baseline gap-1 font-medium", TONE[reviewTone])}
         >
           <RowKindWord task={task} />
         </span>
@@ -115,9 +115,9 @@ export const TaskRow = memo(function TaskRow({
             open(task.id);
           }
         }}
-        className="relative min-w-0 flex-1 cursor-pointer"
+        className="relative min-w-0 flex-1 cursor-pointer px-pane py-2"
       >
-        <div className="flex min-w-0 items-baseline gap-(--inbox-sp-3)">
+        <div className="flex min-w-0 items-baseline gap-3">
           <button
             type="button"
             ref={titleRef}
@@ -126,14 +126,14 @@ export const TaskRow = memo(function TaskRow({
             {...titleProps}
             onClick={() => open(task.id)}
             aria-describedby={hit ? `${metaId} ${timeId} ${hitId}` : `${metaId} ${timeId}`}
-            className="min-w-0 flex-1 cursor-pointer truncate text-left after:absolute after:inset-0 after:content-['']"
+            className="focus-cover min-w-0 flex-1 cursor-pointer truncate text-left"
           >
             <SentWord task={task} />
             <span data-inbox-row-title data-unread={unread || undefined} dir="auto">
               {search ? <FoundTitle title={task.title} needle={search.needle} /> : task.title}
             </span>
           </button>
-          <span id={timeId} data-inbox-row-time className="relative z-1 flex flex-none items-baseline gap-(--inbox-sp-1) text-xs tabular-nums">
+          <span id={timeId} data-inbox-row-time className="relative z-1 flex flex-none items-baseline gap-1 text-xs tabular-nums">
             <SentArc task={task} />
             <StatusTime task={task} />
           </span>
@@ -143,15 +143,15 @@ export const TaskRow = memo(function TaskRow({
           <div
             id={metaId}
             data-inbox-row-meta
-            className="flex h-[1lh] min-w-0 flex-wrap items-baseline gap-x-(--inbox-sp-2) gap-y-(--inbox-row-py) text-xs [clip-path:inset(-1lh_-100vw_calc(-1*var(--inbox-row-py)))]"
+            className="mt-0.5 flex h-[1lh] min-w-0 flex-wrap items-baseline gap-2 text-xs [clip-path:inset(-1lh_-100vw_calc(-1*--spacing(2)))]"
           >
             {/*
               * The bars show whole or not at all. The words ask for their least width, the project's name cut short; bars
               * that do not fit beside that wrap under the row's one line, past its clip, and the words take the whole line.
               */}
-            <div className="flex w-min min-w-0 grow flex-nowrap items-baseline gap-x-(--inbox-sp-3)">
+            <div className="flex w-min min-w-0 grow flex-nowrap items-baseline gap-x-3">
               {words}
-              <span className="relative z-1 ms-auto flex flex-none items-baseline gap-x-(--inbox-sp-2)">
+              <span className="relative z-1 ms-auto flex flex-none items-baseline gap-x-2">
                 <RunningRuns task={task} />
                 <RowTokenSpeed task={task} />
               </span>
@@ -162,14 +162,14 @@ export const TaskRow = memo(function TaskRow({
           <div
             id={metaId}
             data-inbox-row-meta
-            className="flex min-w-0 flex-nowrap items-baseline gap-x-(--inbox-sp-3) text-xs"
+            className="mt-0.5 flex min-w-0 flex-nowrap items-baseline gap-x-3 text-xs"
           >
             {words}
           </div>
         )}
 
         {hit && (
-          <div id={hitId} data-hit className="truncate text-xs">
+          <div id={hitId} data-hit className="mt-0.5 truncate text-xs">
             <Marked text={hit} needle={search.needle} />
           </div>
         )}
@@ -207,7 +207,7 @@ function FoundTitle({ title, needle }: { title: string; needle: string }) {
   </>;
 }
 
-const MARK = "rounded-xs bg-found text-ink";
+const MARK = "rounded-mark bg-found text-ink";
 
 /** `text` with each place the normalized search `needle` is in it marked. */
 function Marked({ text, needle }: { text: string; needle: string }) {

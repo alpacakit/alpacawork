@@ -75,19 +75,19 @@ export function FieldDefEditor({ view, onSaved, onCancel }: { view: FieldView | 
       {!view ? t("fields.def.sharedNew") : shipped ? t("fields.def.shipped") : view.use.projects.length > 1
         ? t("fields.def.sharedBy", { count: view.use.projects.length }) : t("fields.def.shared")}
     </FieldHint>
-    <fieldset disabled={save.isPending} className="m-0 min-w-0 border-0 p-0">
-      <div className="grid grid-cols-2 gap-x-3 narrow:grid-cols-1">
-        <Field label={t("fields.def.title")} htmlFor={id("title")} className="my-2">
+    <fieldset disabled={save.isPending} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+      <div className="grid grid-cols-2 gap-x-3 gap-y-4 narrow:grid-cols-1">
+        <Field label={t("fields.def.title")} htmlFor={id("title")}>
           <Input id={id("title")} disabled={shipped} maxLength={FIELD_LIMITS.title} value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} />
         </Field>
-        {creating ? <Field label={t("fields.def.id")} htmlFor={id("id")} className="my-2" hint={t("fields.def.idHint")}>
+        {creating ? <Field label={t("fields.def.id")} htmlFor={id("id")} hint={t("fields.def.idHint")}>
           <Input id={id("id")} maxLength={40} value={draft.id} aria-invalid={idInvalid || !!idProblem}
             onChange={event => { setDraft({ ...draft, id: event.target.value }); setIdProblem(null); }} />
           {(idProblem || idInvalid) && <FieldError className="mt-0" data-field-id-problem>{idProblem ?? t("fields.def.idInvalid")}</FieldError>}
-        </Field> : <Field label={t("fields.def.id")} htmlFor={id("id")} className="my-2">
+        </Field> : <Field label={t("fields.def.id")} htmlFor={id("id")}>
           <span id={id("id")} className="py-1.5 font-mono text-sm text-muted">{draft.id}</span>
         </Field>}
-        <Field label={t("fields.def.kind")} htmlFor={id("kind")} className="my-2">
+        <Field label={t("fields.def.kind")} htmlFor={id("kind")}>
           <NativeSelect id={id("kind")} variant="field" value={kind} disabled={shipped} onChange={event => setKind(event.target.value as "text" | "list")}>
             <option value="text">{t("fields.kind.text")}</option>
             <option value="list">{t("fields.kind.list")}</option>
@@ -97,27 +97,27 @@ export function FieldDefEditor({ view, onSaved, onCancel }: { view: FieldView | 
           </NativeSelect>
         </Field>
         <div className="flex gap-3">
-          {draft.type === "text" && <Field label={t("fields.def.maxChars")} htmlFor={id("chars")} className="my-2 flex-1">
+          {draft.type === "text" && <Field label={t("fields.def.maxChars")} htmlFor={id("chars")} className="flex-1">
             <Input id={id("chars")} type="number" disabled={shipped} min={1} max={FIELD_LIMITS.chars} value={draft.maxChars ?? ""}
               onChange={event => setDraft({ ...draft, maxChars: Number(event.target.value) || null })} />
           </Field>}
-          {draft.many && <Field label={t("fields.def.maxItems")} htmlFor={id("items")} className="my-2 flex-1">
+          {draft.many && <Field label={t("fields.def.maxItems")} htmlFor={id("items")} className="flex-1">
             <Input id={id("items")} type="number" disabled={shipped} min={1} max={FIELD_LIMITS.items} value={draft.maxItems ?? ""}
               onChange={event => setDraft({ ...draft, maxItems: Number(event.target.value) || null })} />
           </Field>}
         </div>
       </div>
       {note && <FieldHint className="mt-0" data-field-size>{t("fields.def.sizeHelp", { note, limits })}</FieldHint>}
-      {draft.type === "schema" && <Field label={t("fields.def.members")} htmlFor={id("members")} className="my-2" hint={t("fields.def.membersHint")}>
+      {draft.type === "schema" && <Field label={t("fields.def.members")} htmlFor={id("members")} hint={t("fields.def.membersHint")}>
         <Input id={id("members")} className="font-mono" value={draft.members.join(", ")} disabled={shipped}
           onChange={event => setDraft({ ...draft, members: event.target.value.split(/[\s,]+/).filter(Boolean) })} />
       </Field>}
-      <Field label={t("fields.def.hint")} htmlFor={id("hint")} className="my-2" hint={t("fields.def.hintHelp")}>
+      <Field label={t("fields.def.hint")} htmlFor={id("hint")} hint={t("fields.def.hintHelp")}>
         <Textarea id={id("hint")} disabled={shipped} maxLength={FIELD_LIMITS.hint} className="min-h-16" value={draft.hint}
           onChange={event => setDraft({ ...draft, hint: event.target.value })} />
       </Field>
       {/* Whether finishing waits for this field: the server refuses a done report while it is empty. */}
-      <div className="my-2 flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <label htmlFor={id("required")} className="text-sm font-medium">{t("fields.def.required")}</label>
           <FieldHint className="mt-0.5">{t("fields.def.requiredHelp")}</FieldHint>
@@ -127,8 +127,8 @@ export function FieldDefEditor({ view, onSaved, onCancel }: { view: FieldView | 
     </fieldset>
     {problem && <FieldError>{problem}</FieldError>}
     {<div className="mt-2 flex flex-wrap justify-end gap-2">
-      {onCancel && <Button type="button" variant="outline" className="min-h-control-xs" onClick={onCancel}>{t("fields.def.cancel")}</Button>}
-      <Button type="button" className="min-h-control-xs" disabled={save.isPending || !draft.title.trim() || (creating && !draft.id)} onClick={submit}>
+      {onCancel && <Button size="small" type="button" variant="outline" onClick={onCancel}>{t("fields.def.cancel")}</Button>}
+      <Button size="small" type="button" disabled={save.isPending || !draft.title.trim() || (creating && !draft.id)} onClick={submit}>
         {creating ? t("fields.def.create") : t("fields.def.save")}
       </Button>
     </div>}

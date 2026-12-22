@@ -76,7 +76,7 @@
   },
   "shelved": {
     "archived": "アーカイブ",
-    "count_other": "アーカイブ・削除 {{count}}件",
+    "name": "アーカイブ・削除",
     "deleted": "削除",
     "restore": "元に戻す"
   },

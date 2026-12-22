@@ -52,6 +52,8 @@ export interface HeaderLayoutInput {
   offline: boolean;
   limits: HeaderLimitsMetric;
   project: HeaderProjectMetric;
+  /** The primary pointer is a finger. */
+  coarse?: boolean;
 }
 
 export interface HeaderPopupHandle {
@@ -110,9 +112,9 @@ export const HEADER_SPECS: Readonly<Record<HeaderSurface, HeaderSpec>> = {
   desktop: {
     barHeight: 44,
     controlSize: 32,
-    sectionGap: 6,
+    sectionGap: 4,
     clusterGap: 4,
-    actionsGap: 6,
+    actionsGap: 4,
     historyTarget: 28,
     historyGap: 2,
     offlineWidth: 22,
@@ -133,9 +135,9 @@ export const HEADER_SPECS: Readonly<Record<HeaderSurface, HeaderSpec>> = {
   phone: {
     barHeight: 48,
     controlSize: 40,
-    sectionGap: 6,
-    clusterGap: 4,
-    actionsGap: 4,
+    sectionGap: 8,
+    clusterGap: 8,
+    actionsGap: 8,
     historyTarget: 34,
     historyGap: 0,
     offlineWidth: 36,
@@ -155,16 +157,24 @@ export const HEADER_SPECS: Readonly<Record<HeaderSurface, HeaderSpec>> = {
   },
 };
 
+/** A wide touch screen keeps neighbouring marks 12 apart (HEAD_MARK_GAP), so each 32px face is pressed across 44. */
+function headerSpec(surface: HeaderSurface, coarse: boolean): HeaderSpec {
+  const spec = HEADER_SPECS[surface];
+  return coarse && surface === "desktop" ? { ...spec, sectionGap: 12, clusterGap: 12, actionsGap: 12 } : spec;
+}
+
+/** Between the two rings inside the one limits button, whatever the room between buttons. */
+const LIMITS_RING_GAP = 4;
+
 const SECONDARY_VIEW_COUNT = 3;
 
 /** Shared horizontal geometry for the search field's frame in the search header; layout math and CSS both read these constants. */
 export const SEARCH_FIELD_SPEC = {
   /** Minimum search `<input>` width preserved before dropping right-side header accessories. */
   inputMinWidth: 120,
-  paddingX: 8,
+  paddingX: 12,
   gap: 8,
   iconSize: 16,
-  borderWidth: 1,
 } as const;
 
 function historyWidth(spec: HeaderSpec): number {
@@ -182,7 +192,7 @@ function limitsWidthForCount(count: 0 | 1 | 2, spec: HeaderSpec): number {
   if (count === 0) return 0;
   const oneRing = Math.max(spec.limitsMinWidth, spec.usageRingSize + spec.limitsPad * 2);
   if (count === 1) return oneRing;
-  return Math.max(spec.limitsMinWidth, spec.usageRingSize * 2 + spec.clusterGap + spec.limitsPad * 2);
+  return Math.max(spec.limitsMinWidth, spec.usageRingSize * 2 + LIMITS_RING_GAP + spec.limitsPad * 2);
 }
 
 function statusClusterWidth(showOffline: boolean, limitsRings: 0 | 1 | 2, spec: HeaderSpec): number {
@@ -197,13 +207,13 @@ function statusWidth(offline: boolean, limits: HeaderLimitsMetric, spec: HeaderS
 }
 
 function projectMarkOnlyWidth(spec: HeaderSpec): number {
-  return spec.projectMenuSize + spec.projectMenuSep + spec.projectGap + spec.projectTileMarkOnlySize + spec.projectPad;
+  return spec.projectMenuSize + spec.projectMenuSep + spec.projectGap + spec.projectTileMarkOnlySize + spec.projectPad * 2;
 }
 
 /** What stands before the name: the menu icon, then the project's tile (every project's name has none). */
 function projectLabelOverhead(kind: ProjectHeaderKind, spec: HeaderSpec): number {
   const tile = kind === "all" ? 0 : spec.projectGap + spec.projectTileSize;
-  return spec.projectMenuSize + spec.projectMenuSep + spec.projectGap + tile + spec.projectPad;
+  return spec.projectMenuSize + spec.projectMenuSep + spec.projectGap + tile + spec.projectPad * 2;
 }
 
 function trailingWidth(mode: HeaderMode, surface: HeaderSurface, spec: HeaderSpec): number {
@@ -332,9 +342,9 @@ const COMPACT_SEARCH_METRICS: Readonly<SearchHeaderMetrics> = {
 };
 
 /** Single Owner for search-header spacing/padding used by both width math and inline CSS variables. */
-function searchHeaderMetrics(surface: HeaderSurface, compactSearch: boolean): SearchHeaderMetrics {
+function searchHeaderMetrics(surface: HeaderSurface, compactSearch: boolean, coarse: boolean): SearchHeaderMetrics {
   if (compactSearch && surface === "desktop") return COMPACT_SEARCH_METRICS;
-  const spec = HEADER_SPECS[surface];
+  const spec = headerSpec(surface, coarse);
   return {
     sectionGap: spec.sectionGap,
     actionsGap: spec.actionsGap,
@@ -348,7 +358,7 @@ function searchHeaderMetrics(surface: HeaderSurface, compactSearch: boolean): Se
 const NORMAL_SEARCH_RESTORE_INPUT_WIDTH = 90;
 
 function resolveSearchHeaderLayout(input: HeaderLayoutInput, spec: HeaderSpec): HeaderLayout {
-  const normalMetrics = searchHeaderMetrics(input.surface, false);
+  const normalMetrics = searchHeaderMetrics(input.surface, false, input.coarse ?? false);
   const rightWidthFor = (
     m: SearchHeaderMetrics,
     showHistory: boolean,
@@ -397,7 +407,7 @@ function resolveSearchHeaderLayout(input: HeaderLayoutInput, spec: HeaderSpec): 
   const compactSearch =
     input.surface === "desktop"
     && !fits(normalMetrics, false, showOfflineInline, limitsRingCount, showInboxInline, NORMAL_SEARCH_RESTORE_INPUT_WIDTH);
-  const metrics = searchHeaderMetrics(input.surface, compactSearch);
+  const metrics = searchHeaderMetrics(input.surface, compactSearch, input.coarse ?? false);
   const showHistoryInline =
     input.hasHistory && fits(metrics, true, showOfflineInline, limitsRingCount, showInboxInline);
 
@@ -417,7 +427,7 @@ function resolveSearchHeaderLayout(input: HeaderLayoutInput, spec: HeaderSpec): 
 }
 
 export function resolveHeaderLayout(input: HeaderLayoutInput): HeaderLayout {
-  const spec = HEADER_SPECS[input.surface];
+  const spec = headerSpec(input.surface, input.coarse ?? false);
   if (input.searchOpen) return resolveSearchHeaderLayout(input, spec);
 
   const mode: HeaderMode = input.surface === "phone" ? "full" : chooseDesktopMode(input, spec);
@@ -487,43 +497,45 @@ export function headerLayoutEqual(a: HeaderLayout, b: HeaderLayout): boolean {
   );
 }
 
-const SURFACE_STYLE_CACHE: Readonly<Record<HeaderSurface, CSSProperties>> = {
-  desktop: buildHeaderVars("desktop", false),
-  phone: buildHeaderVars("phone", false),
-};
+const STYLE_CACHE = new Map<string, CSSProperties>();
 
-const DESKTOP_COMPACT_SEARCH_STYLE: CSSProperties = buildHeaderVars("desktop", true);
-
-function buildHeaderVars(surface: HeaderSurface, compactSearch: boolean): CSSProperties {
-  const spec = HEADER_SPECS[surface];
-  const metrics = searchHeaderMetrics(surface, compactSearch);
+function buildHeaderVars(surface: HeaderSurface, compactSearch: boolean, coarse: boolean): CSSProperties {
+  const spec = headerSpec(surface, coarse);
+  const metrics = searchHeaderMetrics(surface, compactSearch, coarse);
   return {
-    "--inbox-bar-h": `${spec.barHeight}px`,
-    "--inbox-ctrl-h": `${spec.controlSize}px`,
-    "--inbox-header-gap": `${metrics.sectionGap}px`,
-    "--inbox-header-cluster-gap": `${spec.clusterGap}px`,
-    "--inbox-actions-gap": `${metrics.actionsGap}px`,
-    "--inbox-history-target": `${spec.historyTarget}px`,
-    "--inbox-history-gap": `${spec.historyGap}px`,
-    "--inbox-offline-w": `${spec.offlineWidth}px`,
+    "--header-h": `${spec.barHeight}px`,
+    "--header-control": `${spec.controlSize}px`,
+    "--header-gap": `${metrics.sectionGap}px`,
+    "--header-cluster-gap": `${spec.clusterGap}px`,
+    "--header-actions-gap": `${metrics.actionsGap}px`,
+    "--header-history-target": `${spec.historyTarget}px`,
+    "--header-history-gap": `${spec.historyGap}px`,
+    "--header-offline-w": `${spec.offlineWidth}px`,
     "--usage-ring-size": `${spec.usageRingSize}px`,
-    "--inbox-limits-pad": `${spec.limitsPad}px`,
-    "--inbox-limits-min-w": `${spec.limitsMinWidth}px`,
-    "--inbox-limits-stopped-gap": `${spec.stoppedTextGap}px`,
-    "--inbox-limits-stopped-end-pad": `${spec.stoppedTextEndPad}px`,
-    "--inbox-project-pad": `${spec.projectPad}px`,
+    "--header-limits-pad": `${spec.limitsPad}px`,
+    "--header-limits-min-w": `${spec.limitsMinWidth}px`,
+    "--header-limits-stopped-gap": `${spec.stoppedTextGap}px`,
+    "--header-limits-stopped-end-pad": `${spec.stoppedTextEndPad}px`,
+    "--header-project-pad": `${spec.projectPad}px`,
     "--project-gap": `${spec.projectGap}px`,
     "--project-menu-size": `${spec.projectMenuSize}px`,
     "--project-menu-sep": `${spec.projectMenuSep}px`,
     "--project-mark-only-min": `${projectMarkOnlyWidth(spec)}px`,
-    "--inbox-search-border": `${SEARCH_FIELD_SPEC.borderWidth}px`,
-    "--inbox-search-pad": `${metrics.searchPad}px`,
-    "--inbox-search-gap": `${metrics.searchGap}px`,
-    "--inbox-search-icon": `${SEARCH_FIELD_SPEC.iconSize}px`,
+    "--header-search-pad": `${metrics.searchPad}px`,
+    "--header-search-gap": `${metrics.searchGap}px`,
+    "--header-search-icon": `${SEARCH_FIELD_SPEC.iconSize}px`,
   } as CSSProperties;
 }
 
+/* The header's controls stand at its own size (--header-control, set by headerLayoutVars), and at the app's where they
+   are drawn outside a header. */
+export const HEADER_CONTROL_H = "h-(--header-control,var(--control))";
+export const HEADER_CONTROL_SIZE = "size-(--header-control,var(--control))";
+
 /** Stable inline CSS custom properties tying rendered header geometry directly to `HEADER_SPECS`. */
-export function headerLayoutVars(surface: HeaderSurface, compactSearch = false): CSSProperties {
-  return compactSearch && surface === "desktop" ? DESKTOP_COMPACT_SEARCH_STYLE : SURFACE_STYLE_CACHE[surface];
+export function headerLayoutVars(surface: HeaderSurface, compactSearch = false, coarse = false): CSSProperties {
+  const key = `${surface} ${compactSearch} ${coarse}`;
+  let style = STYLE_CACHE.get(key);
+  if (!style) STYLE_CACHE.set(key, style = buildHeaderVars(surface, compactSearch, coarse));
+  return style;
 }

@@ -4,21 +4,18 @@ import { cn } from "@/lib/utils";
 export function VerdictSquare({
   kind,
   size = "md",
-  className,
 }: {
   kind: "ok" | "ng";
   size?: "sm" | "md";
-  className?: string;
 }) {
   return (
     <span
       aria-hidden
       data-verdict-square={kind}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-(--inbox-r-mark) text-(--inbox-on-status,var(--lit))",
+        "inline-flex shrink-0 items-center justify-center rounded-mark text-on-status",
         size === "sm" ? "size-3.5" : "size-4",
         kind === "ok" ? "bg-done" : "bg-(--sent-back)",
-        className,
       )}
     >
       <svg

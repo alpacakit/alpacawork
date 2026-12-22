@@ -5,12 +5,11 @@ import { menuRow } from "@/components/ui/menu-rows";
 import { settingsDialogSurface } from "@/features/panels/lazy";
 import { UpdateMark, useGearLabel, useOpenSettingsFromGear } from "@/features/update/UpdateView";
 import { preloadOnIntent } from "@/lib/lazy-surface";
-import { cn } from "@/lib/utils";
 import { HowItWorksPopup, useHowItWorksShown } from "./HowItWorks";
 import { PresenceGlyph, PresencePopup, usePresenceWords } from "./PresenceMenu";
 
-export const MENU_ACTION_SPACE = "gap-2.5 px-2.5 narrow:gap-3";
-export const MENU_ACTION_MARK = "flex w-5 flex-none items-center justify-center text-muted";
+/** A menu row's mark, in the lead column so every row's words start on one line. */
+export const MENU_ACTION_MARK = "lead text-muted";
 
 /** What the project menu holds under the projects, on a computer and a phone alike: search, notifications, settings. */
 export function useMenuUtilities({ present, triggerRef, close, search, searchLabel, searchKey }: {
@@ -31,7 +30,7 @@ export function useMenuUtilities({ present, triggerRef, close, search, searchLab
   // What opens a surface of its own does so once the menu has gone, so the focus comes back to the trigger first.
   const then = (action: () => void) => { close(); requestAnimationFrame(action); };
   const row = (mark: string, icon: ReactNode, label: ReactNode, action: () => void, end?: ReactNode, name?: string, intent?: ReturnType<typeof preloadOnIntent>) =>
-    <button type="button" role="menuitem" {...{ [`data-bar-menu-${mark}`]: "" }} aria-label={name} {...intent} onClick={action} className={cn(menuRow(false), MENU_ACTION_SPACE)}>
+    <button type="button" role="menuitem" {...{ [`data-bar-menu-${mark}`]: "" }} aria-label={name} {...intent} onClick={action} className={menuRow(false)}>
       <span className={MENU_ACTION_MARK}>{icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {end}

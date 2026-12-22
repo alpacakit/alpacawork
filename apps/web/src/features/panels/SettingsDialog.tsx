@@ -32,7 +32,7 @@ export function SettingsDialog() {
 }
 
 function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "settings" }> }) {
-  const { Bar, Body, Footer, tabListClass, tabClass } = useSettingsFrame();
+  const { Bar, Body, Footer, tabListClass } = useSettingsFrame();
   const { tab: requestedTab = "ai", request, focus } = opening;
   const navigation = useSettingsLeave()!;
   const [modelActions, setModelActions] = useState<HTMLDivElement | null>(null);
@@ -82,8 +82,8 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   const tabList = <TabsList key={i18n.resolvedLanguage} aria-label={t("settings.title")} ref={setList} data-more={tabsMore}
     className={cn("scroll-more-x border-b-0", tabListClass)}>
     {TABS.map(value => availableTabs.includes(value) && <TabsTrigger key={value} value={value}
-      className={cn(tabClass, value === "update" && updateMarked
-        && "pe-5 before:absolute before:end-2 before:top-1/2 before:size-2 before:-translate-y-1/2 before:rounded-full before:bg-new")}>
+      className={cn(value === "update" && updateMarked
+        && "pe-5 after:absolute after:end-2 after:top-1/2 after:size-2 after:-translate-y-1/2 after:rounded-full after:bg-accent after:content-['']")}>
       {t(`settings.tabs.${value}`)}
     </TabsTrigger>)}
   </TabsList>;

@@ -8,10 +8,10 @@ import { analysisViewSurface } from "@/features/analysis/lazy";
 import { useAutomationsAttention } from "@/features/automations/home-data";
 import { automationsFaceSurface } from "@/features/automations/lazy";
 import { changeHistoryFaceSurface } from "@/features/change-history/lazy";
-import type { HeaderLayout, HeaderPopupHandle } from "@/features/chrome/header-layout";
+import { HEADER_CONTROL_SIZE, type HeaderLayout, type HeaderPopupHandle } from "@/features/chrome/header-layout";
 import { moveMenuFocus } from "@/features/chrome/menu-move";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
-import { COORDINATOR_COLUMN_SLOT, CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
+import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
 import { COMPOSER_FRAME_CLASS, COMPOSER_TOOLS_ROW } from "@/features/coordinator/CoordinatorInput";
 import { EDITOR_INPUT_CLASS } from "@/features/coordinator/editor/editor-surface";
 import { useSettingsFaceKind } from "@/features/panels/settings-face";
@@ -29,6 +29,8 @@ import { ListHeader, type HeaderTrailingControls } from "./ListHeader";
 import { ListPane } from "./ListPane";
 import { pickInboxTarget, type InboxNavTarget } from "./state";
 import { inboxTip } from "./ui/tooltip";
+import { Button } from "@/components/ui/button";
+import { COORDINATOR_COLUMN_SLOT } from "@/components/ui/coordinator-frame";
 
 /**
  * The inbox's left column: header (or search), persistent list pane, and the in-flow coordinator surfaces. The list is
@@ -53,7 +55,7 @@ export const LeftColumn = memo(function LeftColumn({ ready, coordinatorReady }: 
     <div
       ref={columnRef}
       data-inbox-left
-      className="grid min-h-0 min-w-0"
+      className="surface-list grid min-h-0 min-w-0 px-(--list-line) pb-2"
       style={chatHeight}
     >
       <ColumnEdge column="left" />
@@ -63,7 +65,7 @@ export const LeftColumn = memo(function LeftColumn({ ready, coordinatorReady }: 
         {ready && <WorkspaceNotice />}
         <div className="flex min-h-0 flex-1 flex-col">
           <ListPane ready={ready} widthTier={listTier} />
-          <div aria-hidden="true" className="h-(--inbox-fold-row-h) flex-none" />
+          <div aria-hidden="true" className="h-(--layout-fold-row-h) flex-none" />
         </div>
       </div>
 
@@ -214,10 +216,11 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerPo
 
   return (
     <>
-      <button
+      <Button
         ref={triggerRef}
         type="button"
-        data-inbox-icon-button
+        variant="quiet"
+        size="icon"
         data-header-overflow-trigger=""
         data-header-action="overflow"
         data-active={triggerActive || undefined}
@@ -225,12 +228,13 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerPo
         aria-expanded={isOpen}
         aria-label={triggerLabel}
         onClick={() => setOpen((was) => !was)}
-        className="relative flex flex-none cursor-pointer items-center justify-center"
+        // Tinted while the view in sight is one of the menu's; held on the hover ground while only the menu is open.
+        className={cn("relative data-active:bg-tint data-active:text-ink data-active:hover:bg-tint data-active:active:bg-tint not-data-active:aria-expanded:bg-hover not-data-active:aria-expanded:text-ink", HEADER_CONTROL_SIZE)}
         {...inboxTip(triggerLabel)}
       >
-        <Icon name="more" className="size-(--inbox-sp-4)" />
+        <Icon name="more" className="size-4" />
         {showViews && <CountBadge count={attention} automationsAttention />}
-      </button>
+      </Button>
       {isOpen && (
         <Popup
           open
@@ -239,7 +243,8 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerPo
           surfaceRef={popupSurfaceRef}
           label={moreLabel}
           align="end"
-          className="w-56 p-1"
+          pad="menu"
+          className="w-60"
         >
           <div role="menu" aria-label={moreLabel} data-header-overflow-menu="" onKeyDown={moveMenuFocus}>
             {showHistory && (
@@ -255,7 +260,7 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerPo
                     countUse("history.back");
                     stepBack();
                   }}
-                  className={cn(menuRow(false), "gap-2.5 px-2.5")}
+                  className={menuRow(false)}
                 >
                   <Icon name="left" className="size-4 text-muted" />
                   <span className="min-w-0 flex-1 truncate">{t("reader:readerHeader.back")}</span>
@@ -271,7 +276,7 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerPo
                     countUse("history.forward");
                     stepForward();
                   }}
-                  className={cn(menuRow(false), "gap-2.5 px-2.5")}
+                  className={menuRow(false)}
                 >
                   <Icon name="right" className="size-4 text-muted" />
                   <span className="min-w-0 flex-1 truncate">{t("reader:readerHeader.forward")}</span>
@@ -298,7 +303,7 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerPo
                       close();
                       pickInboxTarget(item.id);
                     }}
-                    className={cn(menuRow(item.pressed), "gap-2.5 px-2.5")}
+                    className={menuRow(item.pressed)}
                   >
                     <Icon name={item.icon} className={cn("size-4", item.pressed ? "text-ink" : "text-muted")} />
                     <span className="min-w-0 flex-1 truncate">{item.name}</span>
@@ -336,8 +341,8 @@ const DesktopHeaderTrailing = memo(function DesktopHeaderTrailing({ ready, layou
         <HeaderOverflowMenu layout={layout} registerPopup={registerPopup} />
       ) : (
         layout.showOverflowMenu && (
-          <span aria-hidden="true" className="animate-placeholder flex size-(--inbox-ctrl-h) flex-none items-center justify-center">
-            <Bar className="size-(--inbox-sp-4) rounded-full" />
+          <span aria-hidden="true" className={cn("animate-placeholder flex flex-none items-center justify-center", HEADER_CONTROL_SIZE)}>
+            <Bar className="size-4 rounded-full" />
           </span>
         )
       )}
@@ -350,8 +355,8 @@ const DesktopHeaderTrailing = memo(function DesktopHeaderTrailing({ ready, layou
         ) : (
           <div aria-hidden="true" data-inbox-views className="animate-placeholder flex flex-none items-center">
             {Array.from({ length: skeletonCount }, (_, index) => (
-              <span key={index} className="flex size-(--inbox-ctrl-h) flex-none items-center justify-center">
-                <Bar className="size-(--inbox-sp-4) rounded-full" />
+              <span key={index} className={cn("flex flex-none items-center justify-center", HEADER_CONTROL_SIZE)}>
+                <Bar className="size-4 rounded-full" />
               </span>
             ))}
           </div>
@@ -371,8 +376,8 @@ const LeftColumnCoordinatorSkeleton = memo(function LeftColumnCoordinatorSkeleto
         className="animate-placeholder pointer-events-none relative col-start-1 row-start-1 min-h-0 min-w-0"
       >
         <div data-coordinator-fold-row className="absolute inset-x-0 bottom-0 flex items-center gap-2">
-          <div className="flex h-(--inbox-ctrl-h) items-center gap-(--inbox-sp-2) pl-list-lead">
-            <Bar className="size-(--inbox-sp-4) rounded-xs" />
+          <div className="flex h-(--control) items-center gap-2 pl-3">
+            <Bar className="size-4 rounded-mark" />
             <Bar className="h-3.5 w-16" />
           </div>
         </div>
@@ -382,22 +387,22 @@ const LeftColumnCoordinatorSkeleton = memo(function LeftColumnCoordinatorSkeleto
         data-inbox-coordinator-skeleton="composer"
         className={cn("animate-placeholder pointer-events-none", COORDINATOR_COLUMN_SLOT)}
       >
-        <div data-inbox-composer-skeleton className={COMPOSER_FRAME_CLASS}>
+        <div className={COMPOSER_FRAME_CLASS}>
           <div className={EDITOR_INPUT_CLASS}>
-            <div className="flex h-(--inbox-lh-body) items-center">
+            <div className="flex h-[calc(var(--text-base)*var(--text-base--line-height))] items-center">
               <Bar className="h-3.5 w-44 max-w-full" />
             </div>
           </div>
           <div className={COMPOSER_TOOLS_ROW}>
             {[0, 1, 2, 3].map((tool) => (
               <span key={tool} className="flex size-8 flex-none items-center justify-center">
-                <Bar className="size-4 rounded-xs" />
+                <Bar className="size-4 rounded-mark" />
               </span>
             ))}
             <span className="ml-auto flex items-center gap-1">
               <Bar className="h-3 w-16" />
               <span className="flex size-8 flex-none items-center justify-center">
-                <Bar className="size-4 rounded-sm" />
+                <Bar className="size-4 rounded-control" />
               </span>
             </span>
           </div>

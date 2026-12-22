@@ -11,7 +11,7 @@
   },
   "deliverable": {
     "afterReport": "报告后添加",
-    "beforeTurns": "更早的成果物 ({{n}})",
+    "beforeTurns": "更早的成果物",
     "history": "版本历史",
     "older": "显示更早的版本",
     "import": "迁移时导入的版本",
@@ -601,10 +601,9 @@
         "checksLabel_other": "检查 {{count}} 项",
         "currentTurn": "进行中",
         "noReport": "无报告",
-        "olderTurns": "更早的回合 ({{n}})",
-        "olderTurnsMore": "更早的回合 ({{n}}+)",
+        "olderTurns": "更早的回合",
         "loadOlder": "加载更早的回合",
-        "earlier": "更早通过的项目 ({{n}})",
+        "earlier": "更早通过的项目",
         "openCheck": "打开 {{id}} 的详情"
       },
       "taskOnly": "专用",

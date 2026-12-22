@@ -1,0 +1,255 @@
+{
+  "components/settings/SettingList.tsx": {
+    "why": "A settings list inside another list draws no holder of its own: the settings part's own nested form, not a part restyled from outside.",
+    "counts": {
+      "part-override": 3
+    }
+  },
+  "components/settings/SettingSection.tsx": {
+    "why": "A group folded inside a settings list stands as rows of that list: the settings part's own nested form, not a part restyled from outside.",
+    "counts": {
+      "part-override": 5
+    }
+  },
+  "components/settings/ThemeOptions.tsx": {
+    "why": "A miniature page in each theme's own colours, whichever theme the screen is in.",
+    "counts": {
+      "raw-color": 8
+    }
+  },
+  "components/ui/agent-logos.ts": {
+    "why": "The AI providers' logos in their own colours.",
+    "counts": {
+      "raw-color": 12
+    }
+  },
+  "components/ui/agent-mark.tsx": {
+    "why": "White letters on the agent's coloured disc; the margin after the mark is sized by the text it sits in.",
+    "counts": {
+      "raw-color": 1,
+      "bracket-size": 1
+    }
+  },
+  "components/ui/dialog.tsx": {
+    "why": "Where a large window, or one with Back, stands below the screen's top (28px, 14px on a phone) is a position, not a gap between parts. The footer's 18px above its line on a phone is a drawn value between the steps, kept so its buttons stay where they are.",
+    "counts": {
+      "off-scale-spacing": 5
+    }
+  },
+  "components/ui/fold-motion.ts": {
+    "why": "A curve computed from the finger's speed, so it has no fixed name.",
+    "counts": {
+      "raw-curve": 1
+    }
+  },
+  "components/ui/qr-code.tsx": {
+    "why": "A QR code is black on white in every theme, so a camera can read it.",
+    "counts": {
+      "raw-color": 2
+    }
+  },
+  "components/ui/skeleton.tsx": {
+    "why": "Loading shapes measured to stand where the real lines and marks stand.",
+    "counts": {
+      "off-scale-spacing": 27
+    }
+  },
+  "components/ui/tabs.tsx": {
+    "why": "No duration, so a press shows at once.",
+    "counts": {
+      "raw-duration": 1
+    }
+  },
+  "domain/agent-mark.ts": {
+    "why": "Colours that tell agents of unknown kinds apart: data, not theme roles.",
+    "counts": {
+      "raw-color": 4
+    }
+  },
+  "domain/project-mark.ts": {
+    "why": "White or black letters, chosen by contrast on a colour the user picked.",
+    "counts": {
+      "raw-color": 6
+    }
+  },
+  "features/analysis/ShareCard.tsx": {
+    "why": "Bluesky's own brand colour.",
+    "counts": {
+      "raw-color": 1
+    }
+  },
+  "features/analysis/charts.tsx": {
+    "why": "The 3px between the activity grid's cells is part of the drawing.",
+    "counts": {
+      "off-scale-spacing": 2
+    }
+  },
+  "features/archive/ArchivedNotice.tsx": {
+    "why": "Where an empty screen's message stands below the top is a position, not a gap between parts.",
+    "counts": {
+      "off-scale-spacing": 2
+    }
+  },
+  "features/archive/NoProjects.tsx": {
+    "why": "Where an empty screen's message stands below the top is a position, not a gap between parts.",
+    "counts": {
+      "off-scale-spacing": 2
+    }
+  },
+  "features/automations/RunDays.tsx": {
+    "why": "The run history stays inside its column, so the history's inset is zero here.",
+    "counts": {
+      "redeclared-value": 1
+    }
+  },
+  "features/chrome/header-layout.ts": {
+    "why": "The header writes the height it computed from its layout table, for CSS to read.",
+    "counts": {
+      "redeclared-value": 1
+    }
+  },
+  "features/coordinator/CoordinatorCapsule.tsx": {
+    "why": "18px is where the open input's words start, so opening it does not move them.",
+    "counts": {
+      "off-scale-spacing": 2
+    }
+  },
+  "features/coordinator/CoordinatorInput.tsx": {
+    "why": "Room kept clear of the expand button that stands over the end of the words.",
+    "counts": {
+      "off-scale-spacing": 6
+    }
+  },
+  "features/coordinator/coordinator.css": {
+    "why": "The composer's frame draws the keyboard's ring for the field inside it, over both parts' utilities.",
+    "counts": {
+      "unlayered-rule": 2
+    }
+  },
+  "features/coordinator/editor/editor-surface.ts": {
+    "why": "The words start where the tool row's first mark does.",
+    "counts": {
+      "off-scale-spacing": 2
+    }
+  },
+  "features/inbox/list.css": {
+    "why": "Each rule takes a look or a measure away from a shared part's own utilities.",
+    "counts": {
+      "unlayered-rule": 3
+    }
+  },
+  "features/inbox/phone-details.css": {
+    "why": "Holds over the scroller's own padding utilities.",
+    "counts": {
+      "unlayered-rule": 1
+    }
+  },
+  "features/people/AgentLabel.tsx": {
+    "why": "The space after the mark is sized by the text it sits in.",
+    "counts": {
+      "bracket-size": 1
+    }
+  },
+  "features/reader/Attachments.tsx": {
+    "why": "On a phone the attachment cards start where the input's words do.",
+    "counts": {
+      "off-scale-spacing": 2
+    }
+  },
+  "features/reader/FamilyTree.tsx": {
+    "why": "The tree's rows set their own lead column, wide enough for the indent lines and fold marks.",
+    "counts": {
+      "redeclared-value": 2
+    }
+  },
+  "features/reader/ImageSliderDialog.tsx": {
+    "why": "The carousel library's own unitless setting, not a time in milliseconds.",
+    "counts": {
+      "raw-duration": 1
+    }
+  },
+  "features/reader/scroll-report.ts": {
+    "why": "How long a reached row stays lit for the eye to find it, not a transition step.",
+    "counts": {
+      "raw-duration": 1
+    }
+  },
+  "features/reader/turns/TurnVerdict.tsx": {
+    "why": "Sets the verdict mark onto the first line of its words, sized by the text.",
+    "counts": {
+      "bracket-size": 1
+    }
+  },
+  "features/shell/PhoneWorkbench.tsx": {
+    "why": "The composer's loading shape copies the folded composer's 18px.",
+    "counts": {
+      "off-scale-spacing": 1
+    }
+  },
+  "features/shell/workbench.css": {
+    "why": "Takes frames, surfaces and overflow off shared parts inside panes; in the components layer their own utilities would win.",
+    "counts": {
+      "unlayered-rule": 3
+    }
+  },
+  "features/tree/Welcome.tsx": {
+    "why": "Stands the arrow between stacked pictures under the middle of the picture, on a narrow width.",
+    "counts": {
+      "bracket-size": 1
+    }
+  },
+  "lib/motion.ts": {
+    "why": "Compared with a computed transparent ground; nothing is painted with it.",
+    "counts": {
+      "raw-color": 1
+    }
+  },
+  "lib/sheet-press.ts": {
+    "why": "A curve computed from the finger's speed, so it has no fixed name.",
+    "counts": {
+      "raw-curve": 1
+    }
+  },
+  "styles/motion.css": {
+    "why": "Reduced motion must hold over every utility.",
+    "counts": {
+      "unlayered-rule": 1
+    }
+  },
+  "styles/parts.css": {
+    "why": "Black in masks and white controls on video. The video range's track and thumb and the role diagram's dot are full round. A scroll body ends 10px above its pane's foot, so its scrollbar stands clear of the round corner. The one rule outside the layers is the guide's room at a scroller's end, which has to win over the scroller's own ::after.",
+    "counts": {
+      "raw-color": 11,
+      "off-scale-spacing": 1,
+      "old-radius": 6,
+      "unlayered-rule": 1
+    }
+  },
+  "styles/reader.css": {
+    "why": "Outside the layer are five rules that must beat what is on the element: a phone's opened panel takes the body's side padding over the child's own; the room a record being opened keeps below itself over the delimited guide's; a stuck day line fades the words' own colours; a framed record drops its top margin; a delimited part's scroll margin. 1.6s is how long a swipe's choices stay ringed.",
+    "counts": {
+      "raw-duration": 1,
+      "unlayered-rule": 5
+    }
+  },
+  "styles/surfaces.css": {
+    "why": "Page-wide states (covers, the docked coordinator, still copies, sheet layers) held over the element's utilities.",
+    "counts": {
+      "unlayered-rule": 12
+    }
+  },
+  "styles/toast.css": {
+    "why": "The toast is the theme turned over, with its own palette and the shared names redeclared inside it.",
+    "counts": {
+      "raw-color": 10,
+      "redeclared-value": 6,
+      "unlayered-rule": 7
+    }
+  },
+  "styles/tokens.css": {
+    "why": "Each theme's color-scheme, declared where its values are.",
+    "counts": {
+      "unlayered-rule": 2
+    }
+  }
+}

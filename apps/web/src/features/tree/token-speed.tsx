@@ -201,7 +201,7 @@ function readTotal(tops: readonly Task[], data: WorkspaceData, now: number): Rea
  * rate's slot first and the bars' slot after it, so the heading's parts stand over the rows'.
  */
 function SpeedCell({ heading = false, className, ...props }: { heading?: boolean } & ComponentProps<"span">) {
-  return <span data-token-speed {...props} className={cn("flex flex-none items-baseline gap-(--inbox-sp-2) whitespace-nowrap tabular-nums",
+  return <span data-token-speed {...props} className={cn("flex flex-none items-baseline gap-2 whitespace-nowrap tabular-nums",
     heading && "text-xs font-normal", className)} />;
 }
 
@@ -212,7 +212,7 @@ function SpeedCell({ heading = false, className, ...props }: { heading?: boolean
 function Rate({ reading: { rate, live }, strong = false, title }: {
   reading: Reading; strong?: boolean; title?: string;
 }) {
-  return <span title={title} className="inline-flex min-w-(--inbox-col-rate) flex-none items-baseline justify-end">
+  return <span title={title} className="inline-flex min-w-(--layout-col-rate) flex-none items-baseline justify-end">
     <span className={cn(!rate ? "text-soft dark:text-muted/50" : live ? "text-ink" : "text-soft dark:text-ink/55", strong && "font-medium")}>{formatRate(rate)}</span>
   </span>;
 }
@@ -224,8 +224,8 @@ const BARS_WIDTH = 48, BARS_HEIGHT = 9;
  * standing on one faint floor that is all a silent stretch shows. The drawing's middle is the middle of the capitals
  * beside it (CapCentred), as the agents' logos and the help mark are.
  */
-function MinuteBars({ reading: { bars, scale }, ...slot }: { reading: Reading } & Record<`data-${string}`, boolean>) {
-  return <CapCentred {...slot} aria-hidden="true" className="w-(--inbox-col-bars)">
+function MinuteBars({ reading: { bars, scale }, className, ...slot }: { reading: Reading; className?: string } & Record<`data-${string}`, boolean>) {
+  return <CapCentred {...slot} aria-hidden="true" className={cn("w-(--layout-col-bars)", className)}>
     <svg width={BARS_WIDTH} height={BARS_HEIGHT} viewBox={`0 0 ${BARS_WIDTH} ${BARS_HEIGHT}`} className="flex-none">
       <rect x={0} y={BARS_HEIGHT - 1} width={BARS_WIDTH - 1} height={1} className="fill-working" fillOpacity={0.25} />
       {bars.map((value, i) => {
@@ -255,7 +255,7 @@ export function RowTokenSpeed({ task }: { task: Task }) {
 /** The last minute's bars of a working row, after its rate. */
 export function RowSpeedBars({ task }: { task: Task }) {
   const speed = useRowSpeed(task);
-  return speed && <span data-row-speed-bars title={speed.title} className="relative z-1 flex flex-none items-baseline">
+  return speed && <span title={speed.title} className="relative z-1 flex flex-none items-baseline">
     <MinuteBars reading={speed.reading} />
   </span>;
 }
@@ -270,7 +270,7 @@ function SpeedHelp() {
   return <CapCentred><HelpTip label={t("speed.help")} trigger={{ "data-speed-help": true }}>
     <p className="m-0">{t("speed.helpSpeed")}</p>
     <p className="m-0 mt-1">{t("speed.helpBars")}</p>
-    <p className="m-0 mt-2 border-t border-rule pt-2">{t("speed.helpZero")}</p>
+    <p className="m-0 mt-2 border-t border-line pt-2">{t("speed.helpZero")}</p>
   </HelpTip></CapCentred>;
 }
 
@@ -293,13 +293,14 @@ export function HeadingTokenSpeed({ tops, folded = false }: {
   if (folded) {
     return <SpeedCell heading data-folded-speed title={tip}>
       <Rate reading={total} strong />
-      <MinuteBars reading={total} data-inbox-folded-bars />
+      {/* A list too narrow for both keeps the rate and leaves the bars out. */}
+      <MinuteBars reading={total} data-inbox-folded-bars className="@max-[340px]/inbox-left-stage:hidden" />
     </SpeedCell>;
   }
   // The help mark is a press of its own, so the total's words carry the tip, not the frame round them both.
   return <SpeedCell heading>
     <Rate reading={total} strong title={tip} />
-    <span className="flex w-(--inbox-col-bars) flex-none items-baseline gap-(--inbox-sp-1) text-micro text-muted">
+    <span className="flex w-(--layout-col-bars) flex-none items-baseline gap-1 text-micro text-muted">
       <span title={tip}>{t("speed.unit")}</span>
       <SpeedHelp />
     </span>
@@ -341,7 +342,7 @@ export function AgentCounts({ tasks }: { tasks: readonly Task[] }) {
   const ordered = [...agents].sort(([a], [b]) => place(a) - place(b));
   const shown = ordered.slice(0, KINDS_SHOWN), rest = ordered.slice(KINDS_SHOWN).reduce((sum, [, count]) => sum + count, 0);
   // Centred on the capitals of the words round it (CapCentred), in a row that lines its words up on their baseline.
-  return <CapCentred data-agent-counts title={words}><span className="flex items-center gap-x-2.5 whitespace-nowrap tabular-nums">
+  return <CapCentred data-agent-counts title={words}><span className="flex items-center gap-x-2 whitespace-nowrap tabular-nums">
     <span className="sr-only">{`${t("status.runningRuns", { count: total })}: ${words}`}</span>
     {/* A logo and its count share one middle: the count's box is trimmed to its figures, so their middle is the logo's. */}
     {shown.map(([agent, count]) => <span key={agent ?? ""} data-agent aria-hidden="true" className="flex flex-none items-center gap-1">

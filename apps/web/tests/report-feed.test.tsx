@@ -438,7 +438,7 @@ test("a turn's work embeds in its report card folded, opens for an address into 
   expect(workRecord.dataset.opens).toBe("true");
   expect(workRecord.className).toContain("group/work");
   expect(workRecord.className).toMatch(/(^| )mb-\(--ground-room\)( |$)/);
-  expect(box()!.className).toContain("bg-work-frame");
+  expect(box()!.className).toContain("bg-well");
   fireEvent.click(row.querySelector("[data-row-kind]")!);
   await waitFor(() => expect(box()?.getAttribute("data-turn-work-shown")).toBe("true"));
   expect(box()!.closest("[data-record]")!.hasAttribute("data-opens")).toBe(false);
@@ -452,7 +452,8 @@ test("report disclosures use the shared composited fold wrapper and arrow transi
   const row = document.querySelector('[data-report-key="log:T1:Lmotion"]')!;
   const body = row.querySelector<HTMLElement>("[data-disclosure-body]")!;
   const button = row.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
-  const arrow = button.querySelector("[data-icon='down']")!;
+  // The turning box holds the glyph: a turn on an HTML box is composited, one on the SVG restyles every frame.
+  const arrow = button.querySelector("[data-icon='down']")!.parentElement!;
   expect(body.className).not.toContain("transition-[height]");
   expect(body.querySelector("[data-disclosure-clip]")).not.toBeNull();
   expect(arrow.getAttribute("class")).toContain("duration-(--motion-base)");
@@ -943,14 +944,14 @@ test("the work going on stands at the top of its turn, as the owner's row the re
   expect(card.nextElementSibling?.getAttribute("data-reply-of")).toBe("dialogue:T1:D1");
   expect(card.nextElementSibling!.querySelector("[data-row-toward]")).toBeNull();
   // Its line runs the whole card, in the colour of work going on as the mark is, with the row's room after it.
-  expect(card.className).toContain("[--tint:var(--working)]");
+  expect(card.className).toContain("[--party:var(--working)]");
   // Its mark is the dot every row has on the rail, in that colour, with nothing cut out round it.
   const mark = card.querySelector<HTMLElement>("[data-live-mark]")!;
   expect(mark.querySelector("[data-icon]")?.getAttribute("data-icon")).toBe("dot");
-  expect(mark.getAttribute("class")).toContain("text-(--tint)");
+  expect(mark.getAttribute("class")).toContain("text-(--party)");
   expect(mark.getAttribute("class")).toContain("bg-transparent");
   expect(card.querySelector(":scope > [data-rail-line]")?.className).toContain("inset-y-0");
-  expect(card.className).toMatch(/(^| )pb-1( |$)/);
+  expect(card.className).toMatch(/(^| )pb-2( |$)/);
   // That it is at work and for how long, the card says; nothing over the turn says it again.
   expect(card.closest("li[data-turn]")!.querySelector("[data-turn-head]")).toBeNull();
   expect(card.querySelector("[data-working-person]")).not.toBeNull();
@@ -1088,8 +1089,6 @@ test("an opened report aligns its description under its complete title and keeps
   const button = head.querySelector<HTMLElement>("button[aria-expanded]")!;
   expect(headline.textContent).toContain("even after the first sentence");
   expect(button.hasAttribute("data-record-toggle")).toBe(true);
-  expect(button.className).toContain("focus-visible:outline-none");
-  expect(head.className).toContain("frame-row");
   expect(button.closest("article")?.contains(screen.getByText("The body starts under the headline."))).toBe(true);
   fireEvent.click(button);
   expect(button.closest("article")?.querySelector("[data-disclosure-body][data-open='false']")?.getAttribute("inert")).toBe("");
@@ -1626,13 +1625,14 @@ test("a row's head says who sent it and on which model, in the same place closed
     expect(row.querySelectorAll("[data-row-end]")).toHaveLength(1);
   }
   // Lit from elsewhere (a jump, its mark on the list's line), the record takes a ground and ring with no layer over the
-  // rail. Framed owner reports subtract their 1px border from --history-inset and delegate horizontal padding, hover,
-  // and inset focus rings to each full-bleed band ([data-record-head], footer tray rows) via row-frame/row-stack.
+  // rail.
   const record = report.querySelector<HTMLElement>("[data-record]")!;
-  for (const rule of ["row-frame", "row-stack", "data-lit:bg-history-turn-hover", "data-lit:outline-2", "[--card-px:calc(var(--history-inset)-1px)]", "[--gutter:--spacing(8)]", "narrow:[--gutter:--spacing(7)]"]) expect(record.className).toContain(rule);
-  expect(record.className).not.toMatch(/data-opens:hover:bg-|px-\(--card-px\)|overflow-clip/);
+  // Framed owner reports subtract their 1px border from --history-inset so words still align with plain rows on the
+  // rail. Each band inside pads, lights and is ringed by itself, so the card takes no hover and no side room of its own.
+  for (const rule of ["stack", "data-lit:bg-history-turn-hover", "data-lit:outline-2", "[--card-px:calc(var(--history-inset)-1px)]"]) expect(record.classList).toContain(rule);
+  expect(record.className).not.toMatch(/hover:bg-|(^| )px-|overflow-clip/);
   const recordHead = report.querySelector<HTMLElement>("[data-record-head]")!;
-  for (const rule of ["frame-row", "px-(--card-px)"]) expect(recordHead.className).toContain(rule);
+  for (const rule of ["stack-row", "px-card"]) expect(recordHead.classList).toContain(rule);
   expect(record.className).not.toMatch(/isolate|z-1/);
   expect(report.querySelector("[data-row-ground]")).toBeNull();
   expect(head(report).hasAttribute("data-record-toggle")).toBe(true);
@@ -1652,7 +1652,7 @@ test("a row's head says who sent it and on which model, in the same place closed
   expect(feed.className).not.toContain("@container");
   expect(feed.hasAttribute("data-feed-tight")).toBe(true);
   // The owner's line is the grey as light as your colour and the Coordinator's, not the ink.
-  expect(report.className).toContain("[--tint:var(--muted)]");
+  expect(report.className).toContain("[--party:var(--muted)]");
 
 });
 

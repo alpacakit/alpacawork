@@ -97,7 +97,7 @@ export function CreateProject() {
         <FormField form={form} name="name" id="project-new-name" label={t("project.name")}>
           {(field) => <Input {...field} autoComplete="off" dir="auto" placeholder={t("project.namePlaceholder")} />}
         </FormField>
-        <FormField form={form} name="color" id="project-new-color" label={t("project.color")}>
+        <FormField form={form} name="color" id="project-new-color" group label={t("project.color")}>
           {(field) => <ProjectColorField id={field.id} labelledBy={`${field.id}-label`} name={form.watch("name")} value={field.value} onChange={field.onChange} />}
         </FormField>
         <FormField form={form} name="parent" id="project-parent" label={t("project.parent")}>

@@ -80,8 +80,7 @@
   },
   "shelved": {
     "archived": "Archived",
-    "count_one": "Archived or deleted: {{count}}",
-    "count_other": "Archived or deleted: {{count}}",
+    "name": "Archived or deleted",
     "deleted": "Deleted",
     "restore": "Restore"
   },

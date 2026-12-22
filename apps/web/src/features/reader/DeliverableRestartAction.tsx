@@ -1,13 +1,14 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { cn } from "@/lib/utils";
+import { STAGE_TOGGLE } from "./deliverable-look";
 import { useReaderTask, useWriteDisabled } from "@/data/queries";
 import { taskTextInDraft } from "@/features/coordinator/editor/draft";
 import { buildDeliverableRestartPrompt, type RestartPartInput } from "./deliverable-restart";
 
 export function DeliverableRestartAction({
   taskId,
-  deliverableId,
   deliverableName,
   version,
   latest,
@@ -15,7 +16,6 @@ export function DeliverableRestartAction({
   onRestart,
 }: {
   taskId: string;
-  deliverableId: string;
   deliverableName: string;
   version: number;
   latest: number | null;
@@ -47,10 +47,9 @@ export function DeliverableRestartAction({
   };
 
   return (
-    <Button
+    <Button size="small"
       variant="outline"
-      data-deliverable-restart={`${deliverableId}@${version}`}
-      className="relative h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) px-2.5 text-xs narrow:w-full narrow:justify-center"
+      className={cn(STAGE_TOGGLE, "narrow:w-full")}
       onClick={handleRestart}
     >
       <Icon name="reply" className="size-3.5" />

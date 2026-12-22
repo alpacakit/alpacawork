@@ -14,14 +14,14 @@ export function TaskLine({ task, end, className, ...button }: {
   const look = useTaskLook(task);
   return (
     <>
-      <span className="relative flex flex-none" {...inboxTip(look.word)}>
-        <Icon name={look.icon} className={cn("size-list-icon", TONE[look.tone])} aria-label={look.word} />
+      <span className="lead relative z-1" {...inboxTip(look.word)}>
+        <Icon name={look.icon} className={cn("size-4", TONE[look.tone])} aria-label={look.word} />
       </span>
       <button
         type="button"
         data-inbox-line-open
         {...button}
-        className={cn("flex min-w-2/5 flex-1 cursor-pointer items-center gap-(--inbox-sp-1) text-left", className)}
+        className={cn("focus-cover flex min-w-2/5 flex-1 cursor-pointer items-center gap-1 text-left", className)}
       >
         <TaskId data-inbox-row-id id={task.id} className="flex-none tabular-nums cap-box" />
         <span data-inbox-row-title dir="auto" className="min-w-0 flex-1 truncate">

@@ -1,5 +1,7 @@
 import { Icon } from "./icon";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { NewDot } from "./new-mark";
+import { TextMark } from "./text-mark";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import {
   cancelFold,
   currentFoldHeight,
@@ -7,6 +9,7 @@ import {
   isDisclosureMoving,
   isFolding,
   onArrival,
+  onFoldFrame,
   onFoldSettled,
   registerFoldAnchor,
   startFold,
@@ -16,7 +19,7 @@ import {
 import { reducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
-export { isDisclosureMoving, onArrival, onFoldSettled, registerFoldAnchor, syncFoldsToPinnedRow, unfoldTime };
+export { isDisclosureMoving, onArrival, onFoldFrame, onFoldSettled, registerFoldAnchor, syncFoldsToPinnedRow, unfoldTime };
 
 /**
  * One compositor-only motion rule for every disclosure (History's reports and instructions, right-column widgets, a
@@ -28,12 +31,13 @@ export { isDisclosureMoving, onArrival, onFoldSettled, registerFoldAnchor, syncF
  * read), and so does what arrives later into an open body at rest (a picture decoding, a lazy block), gliding from the
  * height drawn last to the height it now holds on the same compositor rule. With `release`, what it held is
  * unmounted during idle time once the closing fold finishes (a long list, drawn only while it is looked at), never
- * while it folds. With `scrollBack`, a close whose top is scrolled out of sight ends in sight: as it starts, it scrolls the
+ * while it folds. What it holds is first mounted as it opens; with `eager`, from the start, closed and out of reach
+ * (fields a draft registers, places a jump looks for). With `scrollBack`, a close whose top is scrolled out of sight ends in sight: as it starts, it scrolls the
  * list back and returns by how much, and the body folds from the height still seen, its content staying where it is drawn.
  * What it holds stands in one `flow-root` box so foot margins stay inside its measured height.
  */
-export function DisclosureBody({ open, least, swap, release, scrollBack, className, children }: { open: boolean; least?: number | (() => number); swap?: string; release?: boolean;
-  scrollBack?: (body: HTMLElement) => number; className?: string;
+export function DisclosureBody({ open, least, swap, release, eager, scrollBack, id, className, children }: { open: boolean; least?: number | (() => number); swap?: string; release?: boolean;
+  eager?: boolean; scrollBack?: (body: HTMLElement) => number; id?: string; className?: string;
   children: ReactNode }) {
   const [seen, setSeen] = useState(open);
   // Latch before committing: the body's first opening must not cause a second commit just to remember it was seen.
@@ -199,10 +203,10 @@ export function DisclosureBody({ open, least, swap, release, scrollBack, classNa
   // intact horizontally on both sides without becoming a scroll container (so sticky headings inside still stick to
   // the reader's scroller). Callers that need horizontal corner clipping (such as a rounded footer tray) can override
   // this with `overflow-clip` in `className`.
-  return <div ref={body} data-disclosure-body data-open={open} aria-hidden={hidden} inert={hidden}
+  return <div ref={body} id={id} data-disclosure-body data-open={open} aria-hidden={hidden} inert={hidden}
     className={cn("overflow-x-visible overflow-y-clip", className)}>
     <div ref={clip} data-disclosure-clip className="h-full overflow-x-visible overflow-y-clip">
-      <div ref={held} className="flow-root">{open || seen || peeks ? children : null}</div>
+      <div ref={held} className="flow-root">{open || seen || peeks || eager ? children : null}</div>
     </div>
   </div>;
 }
@@ -250,8 +254,90 @@ function scheduleIdle(run: () => void): () => void {
 export function DisclosureChevron({ open, busy = false }: { open: boolean; busy?: boolean }) {
   const box = "press-end size-3 flex-none [--edge-press:--spacing(3)] [--edge-icon:--spacing(3)] text-muted";
   if (busy) return <Icon name="pending" className={`${box} animate-spin`} />;
-  // Rotating an HTML wrapper instead added a height retarget and forced layout when opening work history in Chromium.
-  return <Icon name="down" className={`${box} row-on:text-ink transition-transform duration-(--motion-base) ${open ? "rotate-180" : ""}`} />;
+  // The turning box is HTML: Chromium restyles every frame of a turn on the SVG itself, and composites it on a box.
+  return <span className={`${box} block row-on:text-ink transition-transform duration-(--motion-base) ${open ? "rotate-180" : ""}`}>
+    <Icon name="down" className="block size-full" />
+  </span>;
+}
+
+/** The mark at the end of a disclosure that is words in a sentence (a `ref` button, an `inline-link`): centred on them. */
+export function InlineDisclosureMark({ open }: { open: boolean }) {
+  return <TextMark className="ms-1"><DisclosureChevron open={open} /></TextMark>;
+}
+
+/**
+ * The pressed line of a disclosure: what it says, its count in faint figures, and its ⌄ at the far end, so a fold is
+ * found on one edge wherever it stands. Two kinds stand otherwise: a row whose far end holds counts or actions (a
+ * list's section heading) has its mark right after the title (`DisclosureLabel`), and a small button
+ * in a sentence or a band ends with its mark inside itself (`InlineDisclosureMark` in words). Opening changes no ground.
+ * What stands against the mark at the far end takes the room before it (`flex-1` on what precedes), not an auto margin of
+ * its own, which would share the free room with the mark's and leave it in the middle.
+ */
+export function DisclosureRow({ open, count, className, children, ...button }: { open: boolean; count?: ReactNode }
+  & Omit<ComponentProps<"button">, "type" | "aria-expanded">) {
+  return <button type="button" aria-expanded={open} {...button}
+    className={cn("focus-inset flex cursor-pointer items-center gap-2 rounded-control text-start", className)}>
+    {children}
+    {count !== undefined && <span className="flex-none font-normal text-muted tabular-nums">{count}</span>}
+    <span className="ms-auto flex flex-none"><DisclosureChevron open={open} /></span>
+  </button>;
+}
+
+/**
+ * A `DisclosureRow` over what it opens. What is held is mounted while open and released once folded away; with `eager`
+ * it stays mounted throughout. It keeps its own state unless `open` is given.
+ */
+export function Disclosure({ summary, count, open, onOpenChange, eager, swap, rowClassName, bodyClassName, children, ...box }: {
+  summary: ReactNode;
+  count?: ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  eager?: boolean;
+  /** As `DisclosureBody`'s: given, content that arrives or changes while open glides to its new height. */
+  swap?: string;
+  rowClassName?: string;
+  bodyClassName?: string;
+} & Omit<ComponentProps<"div">, "onToggle">) {
+  const [own, setOwn] = useState(false);
+  const shown = open ?? own;
+  const id = useId();
+  return <div {...box}>
+    <DisclosureRow open={shown} count={count} aria-controls={id} className={cn("hang min-h-6 narrow:min-h-8", rowClassName)}
+      onClick={() => { setOwn(!shown); onOpenChange?.(!shown); }}>{summary}</DisclosureRow>
+    <DisclosureBody id={id} open={shown} eager={eager} release={!eager} swap={swap}>
+      <div className={bodyClassName}>{children}</div>
+    </DisclosureBody>
+  </div>;
+}
+
+type DataAttributes = { [name: `data-${string}`]: string | number | boolean | undefined };
+
+/**
+ * The look of the line that shows the rest of a list ("n more", "earlier …"), wherever it stands: a row's height (a
+ * finger's on a phone), small soft words on the line of the words around it, its ground reaching --hang past them, and
+ * the mark at the far end. Where rows are inset from their box, the line stands in the same inset.
+ */
+export const MORE_LINE = "hang touch-target-y flex-none gap-1 min-h-8 narrow:min-h-11 py-1 text-xs text-soft "
+  + "transition-[background-color,color] duration-(--motion-fast) ease-out hover:bg-hover active:bg-press active:transition-none";
+
+/** The line that shows the rest of a list's rows, or the rows folded under their own name (`ground`, a faint one). */
+export function MoreLine({ label, count, open, fresh, ground, ...button }: { label: string; count?: ReactNode; open: boolean; fresh?: boolean; ground?: boolean }
+  & Omit<ComponentProps<"button">, "type" | "aria-expanded" | "className"> & DataAttributes) {
+  return <DisclosureRow {...button} data-widget-more open={open} count={count} className={cn(MORE_LINE, ground && "bg-hover/70")}>
+    {fresh && <NewDot aria-hidden="true" />}
+    <span className="min-w-0 truncate tabular-nums">{label}</span>
+  </DisclosureRow>;
+}
+
+/** A widget subsection: its name on a `MoreLine`, and what unfolds below it. */
+export function WidgetDisclosure({ label, count, children, ...heading }: { label: string; count?: ReactNode; children: ReactNode } & DataAttributes) {
+  const [open, setOpen] = useState(false);
+  return <div className="mt-2 flex flex-col">
+    <MoreLine {...heading} ground label={label} count={count} open={open} onClick={() => setOpen(value => !value)} />
+    <DisclosureBody open={open} release>
+      <div className="pt-1">{children}</div>
+    </DisclosureBody>
+  </div>;
 }
 
 /** The left-hand arrow for folding a row's children. */

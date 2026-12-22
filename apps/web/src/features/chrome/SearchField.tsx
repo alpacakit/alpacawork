@@ -4,6 +4,7 @@ import { Icon } from "@/components/ui/icon";
 import { toolbarField } from "@/components/ui/input";
 import { useTypingPause } from "@/components/ui/typing-pause";
 import { faceOf, useViewStore } from "@/state/view-store";
+import { HEADER_CONTROL_H } from "./header-layout";
 import { cn } from "@/lib/utils";
 import { registerSearchClose } from "./search-ref";
 
@@ -57,8 +58,8 @@ export function SearchField({ className, scope = "auto", compact = false }: {
     setDraft(nextActive ? state.query : "");
   }), [scope]);
   return (
-    <label className={cn(toolbarField, "flex min-w-0 items-center gap-2 px-2 text-muted", className)}>
-      <Icon name="search" className={compact ? "size-3.5 flex-none" : undefined} />
+    <label className={cn(toolbarField, HEADER_CONTROL_H, "flex min-w-0 items-center gap-(--header-search-gap,--spacing(2)) px-(--header-search-pad,--spacing(3)) text-muted", className)}>
+      <Icon name="search" className={cn("[[data-inbox-search-field]_&]:size-(--header-search-icon)", compact && "size-3.5 flex-none")} />
       <input
         ref={(input) => registerSearchClose(input, () => { cancel(); setDraft(""); })}
         data-search-input
@@ -78,7 +79,7 @@ export function SearchField({ className, scope = "auto", compact = false }: {
         }}
         placeholder={placeholder}
         aria-label={label}
-        className={cn("h-control-sm w-full min-w-0 border-0 bg-transparent px-0.5 py-px text-sm text-ink outline-none", compact && "h-6 text-xs")}
+        className={cn("h-full w-full min-w-0 border-0 bg-transparent px-0 text-sm text-ink outline-none narrow:text-md [&::-webkit-search-cancel-button]:appearance-none", compact && "text-xs")}
       />
     </label>
   );

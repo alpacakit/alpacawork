@@ -84,7 +84,7 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
     <div>
       <Figure label={t("tasks.passed")} value={`${format("tasks", now.passed)} · ${share(now.share)}`}
         open={now.passed ? open("passed", "lead") : undefined} />
-      {before && <div className="flex flex-wrap gap-x-2.5 text-xs text-soft">
+      {before && <div className="flex flex-wrap gap-x-2 text-xs text-soft">
         <span className="whitespace-nowrap">{previousName(length)} {format("tasks", before.passed)}{before.share !== null && `${t("sep")}${share(before.share)}`}</span>
         <b className="font-normal whitespace-nowrap text-muted">{passedGap}
           {shareGap !== null && <>{t("sep")}<span className={gapTone(now.share!, before.share!, "up")}>{shareGap}</span></>}</b>

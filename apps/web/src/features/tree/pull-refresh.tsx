@@ -181,7 +181,7 @@ export function usePullToRefresh(box: RefObject<HTMLElement | null>, sheet: RefO
 export function PullMark({ mark }: { mark: RefObject<HTMLDivElement | null> }) {
   return <div ref={mark} aria-hidden data-pull-mark data-phase="rest" style={{ opacity: 0 }}
     className="group/pull pointer-events-none absolute inset-x-0 bottom-0 flex justify-center pb-3">
-    <span className="grid size-8 place-items-center rounded-full border-hairline border-lit-line bg-bg text-muted shadow-float transition-[color,scale] duration-(--motion-fast) group-data-[phase=armed]/pull:scale-110 group-data-[phase=armed]/pull:text-ink group-data-[phase=refreshing]/pull:text-ink group-data-[phase=done]/pull:text-ink">
+    <span className="grid size-8 place-items-center rounded-full border-hairline border-lit-line bg-surface text-muted shadow-float transition-[color,scale] duration-(--motion-fast) group-data-[phase=armed]/pull:scale-110 group-data-[phase=armed]/pull:text-ink group-data-[phase=refreshing]/pull:text-ink group-data-[phase=done]/pull:text-ink">
       <span data-pull-turn className="block size-5 group-data-[phase=done]/pull:hidden group-data-[phase=refreshing]/pull:animate-spin"
         style={{ rotate: "0deg" }}>
       <svg viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2 [stroke-linecap:round]">

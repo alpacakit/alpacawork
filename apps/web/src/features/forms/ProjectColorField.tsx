@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { HexColorPicker } from "react-colorful";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { isComposingKey } from "@/components/ui/composing";
 import { ProjectTile } from "@/components/ui/project-tile";
@@ -59,28 +60,29 @@ export function ProjectColorField({ id, name, value, onChange, labelledBy, class
     // Enter takes the code; it does not send the window's form.
     if (event.key === "Enter" && !isComposingKey(event)) { event.preventDefault(); settle(); }
   };
-  return <div data-project-color className={cn("flex min-w-0 flex-col gap-3", className)}>
+  return <div data-project-color className={cn("min-w-0", className)}>
     <div id={id} role="group" aria-labelledby={labelledBy} className="flex min-w-0 flex-wrap items-center gap-3">
       <ProjectTile name={name} color={value} size={32} />
       <div data-project-swatches className="grid grid-cols-8 narrow:grid-cols-4">
         {MARK_SWATCHES.map((swatch) => <button key={swatch.key} type="button" data-swatch={swatch.key}
           aria-pressed={swatch.color === value} aria-label={swatchName[swatch.key]} title={swatchName[swatch.key]}
           onClick={() => onChange(swatch.color)}
-          className="grid size-9 place-items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-muted narrow:size-11">
-          <span className={cn("block size-[26px] rounded-sm ring-1 ring-line ring-inset",
+          className="focus-inset grid size-9 place-items-center rounded-control narrow:size-11">
+          <span className={cn("block size-[26px] rounded-control ring-1 ring-line ring-inset",
             swatch.color === value && "ring-2 ring-ink ring-offset-2 ring-offset-raised")} style={{ background: swatch.color }} />
         </button>)}
       </div>
       <Button type="button" variant="outline" data-project-color-more aria-expanded={open} aria-controls={paletteId}
-        onClick={() => setOpen((was) => !was)} className={cn("gap-2", custom && "ring-2 ring-ink")}>
+        onClick={() => setOpen((was) => !was)} className={custom ? "ring-2 ring-ink" : undefined}>
         <span aria-hidden="true" className="block size-3.5 rounded-full ring-1 ring-line ring-inset"
           style={{ background: custom ? value : "conic-gradient(red, yellow, lime, aqua, blue, magenta, red)" }} />
         {t("projectColor.more")}
+        <DisclosureChevron open={open} />
       </Button>
     </div>
-    {open && <div id={paletteId} data-project-palette className="flex max-w-80 flex-col gap-2">
+    <DisclosureBody open={open} release><div id={paletteId} data-project-palette className="flex max-w-80 flex-col gap-2 pt-3">
       <HexColorPicker color={value} onChange={(color) => { typing.current = false; onChange(color); }}
-        className="!h-40 !w-full [&_.react-colorful\_\_hue]:!h-4 [&_.react-colorful\_\_hue]:!rounded-b-md [&_.react-colorful\_\_pointer]:!size-6 [&_.react-colorful\_\_saturation]:!rounded-t-md [&_.react-colorful\_\_saturation]:!border-b-0" />
+        className="!h-40 !w-full [&_.react-colorful\_\_hue]:!h-4 [&_.react-colorful\_\_hue]:!rounded-b-control [&_.react-colorful\_\_pointer]:!size-6 [&_.react-colorful\_\_saturation]:!rounded-t-control [&_.react-colorful\_\_saturation]:!border-b-0" />
       <label htmlFor={codeId} className="flex items-center gap-2 text-sm text-muted">
         {t("projectColor.code")}
         <Input ref={code} id={codeId} data-project-color-code value={typed} spellCheck={false} autoComplete="off" maxLength={7}
@@ -90,8 +92,8 @@ export function ProjectColorField({ id, name, value, onChange, labelledBy, class
             const color = sixDigitColor(event.target.value);
             if (color && color !== value) onChange(color);
           }}
-          onBlur={settle} onKeyDown={keys} className="w-28 font-mono tabular-nums" />
+          onBlur={settle} onKeyDown={keys} className="w-28 font-mono tabular-nums focus-inset" />
       </label>
-    </div>}
+    </div></DisclosureBody>
   </div>;
 }

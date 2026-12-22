@@ -22,6 +22,7 @@ import {
 import { DeliverableTabLink } from "./DeliverableTabLink";
 import { useDeliverableDeskView } from "./deliverable-desk-view";
 import { DeliverableModeToggle } from "./DeliverableModeToggle";
+import { NG_NOTE_PRESS } from "./deliverable-look";
 import { DeliverableOpenActions } from "./DeliverableOpenActions";
 import { DeliverableChangeStack, DeliverablePartCompare, DeliverablePartView } from "./DeliverablePartView";
 import { useImageViewer } from "./ImageSlider";
@@ -50,7 +51,7 @@ type Props = {
 
 // Structured two-band surface matching DeliverableStage and SourceCode: a hairline-delimited header for
 // identity and mode switching, over a quiet content body so media and prose never compete with chrome.
-const SHELL = "flex min-w-0 flex-col overflow-hidden rounded-(--inbox-r-md) border border-line bg-lit";
+const SHELL = "flex min-w-0 flex-col overflow-hidden rounded-box border border-line bg-surface";
 const CAPTION = "m-0 min-w-0 flex-1 text-sm font-semibold wrap-anywhere text-ink";
 
 /**
@@ -170,11 +171,11 @@ export function DeliverableFrame(props: Props) {
     return (
       <section data-deliverable-frame="" aria-label={caption || id} aria-busy={read.isPending || undefined} className={cn(SHELL, props.className)}>
         {caption && (
-          <div data-frame-header="" className="border-b border-line px-(--inbox-sp-3) py-(--inbox-sp-2)">
+          <div data-frame-header="" className="border-b border-line px-3 py-2">
             <p data-frame-caption="" className={CAPTION}>{caption}</p>
           </div>
         )}
-        <div data-frame-body="" className="p-(--inbox-sp-3)">
+        <div data-frame-body="" className="p-3">
           {read.isPending
             ? <RegionSkeleton shape="picture" />
             : <ReadFailure error={read.error} what={t("deliverable.readFailed")} retry={() => read.refetch()} />}
@@ -250,15 +251,16 @@ export function DeliverableFrame(props: Props) {
       aria-label={heading}
       className={cn(SHELL, props.className)}
     >
-      <header data-frame-header="" className="flex flex-col gap-(--inbox-sp-2) border-b border-line px-(--inbox-sp-3) py-(--inbox-sp-2)">
-        <div className="flex min-w-0 items-center gap-(--inbox-sp-2)">
+      <header data-frame-header="" className="flex flex-col gap-2 border-b border-line px-3 py-2">
+        <div className="flex min-w-0 items-center gap-2">
           <p data-frame-caption="" className={CAPTION}>{heading}</p>
-          <div className="ms-auto flex shrink-0 items-center gap-(--inbox-sp-1)">
+          <div className="ms-auto flex shrink-0 items-center gap-1">
             {current && data.latest && current.number !== data.latest && (
               <Button
                 type="button"
                 variant="quiet"
-                className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) shrink-0 px-(--inbox-sp-1) text-xs whitespace-nowrap text-muted underline hover:text-ink"
+                size="note"
+                className="touch-target-y shrink-0"
                 onClick={() => openInboxDeliverable(taskId || undefined, id, { ...opened, version: data.latest ?? undefined })}
               >
                 {t("deliverable.latest", { n: data.latest })}
@@ -286,27 +288,26 @@ export function DeliverableFrame(props: Props) {
         data-frame-body=""
         data-frame-doc-open={canTapBodyToOpen || undefined}
         onClick={canTapBodyToOpen ? openDocumentOnBodyClick : undefined}
-        className={cn("flex min-w-0 flex-col gap-(--inbox-sp-3) p-(--inbox-sp-3)", canTapBodyToOpen && "cursor-pointer")}
+        className={cn("flex min-w-0 flex-col gap-3 p-3", canTapBodyToOpen && "cursor-pointer")}
       >
         {!lead && current?.change && <p className="m-0 text-xs text-muted">{current.change}</p>}
         {reasons.map(v => (
-          <Button
+          <button
             key={`${v.task}:${v.item}:${v.seq}:${v.version}`}
             type="button"
-            variant="quiet"
             onClick={() => openInboxCheck(v.task, v.item, v.seq)}
-            className="min-h-(--inbox-ctrl-h) rounded-(--inbox-r-sm) bg-verdict-ng-wash px-(--inbox-sp-2) py-(--inbox-sp-2) text-left whitespace-normal text-ink hover:bg-verdict-ng-wash-hover narrow:min-h-11 pointer-coarse:min-h-11"
+            className={cn(NG_NOTE_PRESS, "flex min-h-(--control) items-center gap-2 text-sm narrow:min-h-11 pointer-coarse:min-h-11")}
           >
             {/* Two lines tell why; the whole reason is one press away, so frames of one version do not repeat a long block. */}
             <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere">
-              <span className="mr-1.5 inline-flex items-center gap-1 align-middle text-xs font-semibold text-(--sent-back)">
+              <span className="me-1.5 inline-flex items-center gap-1 align-middle text-xs font-semibold text-(--sent-back)">
                 <VerdictSquare kind="ng" />
                 {isComparing && t("deliverable.version", { n: v.version })} {t("deliverable.verdictNg")}
               </span>
               {v.note || v.text}
             </span>
             <Icon name="right" className="size-3.5 shrink-0 text-soft" />
-          </Button>
+          </button>
         ))}
         {/* A comparison that cannot be read says so and leaves the version already shown in place. */}
         {isComparing && base && comparison.error && (

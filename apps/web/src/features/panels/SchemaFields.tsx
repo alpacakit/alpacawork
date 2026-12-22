@@ -1,22 +1,21 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FIELD_LIMITS, isPlaceableField, isSystemField } from "@alpacawork/contract";
 import { SettingList } from "@/components/settings/SettingList";
 import { SettingSection } from "@/components/settings/SettingSection";
 import { AddButton } from "@/components/settings/AddButton";
 import { Button } from "@/components/ui/button";
-import { DisclosureChevron } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { FieldHint } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { FieldView } from "@/data/fields";
-import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
 import { shownField } from "@/domain/field-display";
 import { FieldDefEditor } from "./FieldDefEditor";
 
 /** A row's move and remove buttons: a step stronger than the lit row they sit on, so the one under the pointer stands out. */
-const ROW_ACTION = "min-h-7 w-7 hover:bg-line disabled:hover:bg-transparent";
+const ROW_ACTION = "hover:bg-line disabled:hover:bg-transparent";
 
 /** A field's kind as the list names it (each a literal key, so the translations are kept by their extraction). */
 function KindLabel({ view }: { view: FieldView }) {
@@ -50,6 +49,7 @@ export function SchemaFields({ fields, own, views, inheritedFrom, inherited, onC
   const { t } = useTranslation("panels");
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState<"closed" | "choose" | "new">("closed");
+  const base = useId();
   const byId = new Map(views.map(view => [view.id, view]));
   const change = (next: string[]) => onChange(next, true);
   /** A field added goes before the notes, the last thing written, where it is read with the others. */
@@ -72,14 +72,14 @@ export function SchemaFields({ fields, own, views, inheritedFrom, inherited, onC
     </FieldHint>
     <SettingList as="ul">
       {fields.map((id, index) => {
-        const view = byId.get(id), system = isSystemField(id), expanded = open === id;
+        const view = byId.get(id), system = isSystemField(id), expanded = open === id, bodyId = `${base}-${id}`;
         // The whole row lights under the pointer, its buttons too. The list's one edge holds the names, and the mark that
         // says it opens stands at the right end, as on the other lists' rows.
         return <li key={id} data-schema-field={id}>
           <div className="row-press flex items-center gap-1">
-            <button type="button" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : id)}
-              className="flex min-h-control-sm min-w-0 flex-1 cursor-pointer touch-manipulation items-center gap-2 self-stretch rounded-sm py-1 pr-1 text-left text-base narrow:min-h-11">
-              {/* The kind goes beside the name where the list has room for two columns, else under it, the same on every row. */}
+            {/* The kind goes beside the name where the list has room for two columns, else under it, the same on every row. */}
+            <button type="button" aria-expanded={expanded} aria-controls={bodyId} onClick={() => setOpen(expanded ? null : id)}
+              className="flex min-h-control-sm min-w-0 flex-1 cursor-pointer touch-manipulation items-center self-stretch rounded-control py-1 pr-1 text-start text-base narrow:min-h-11">
               <span className="flex min-w-0 flex-1 flex-col items-start @min-[32rem]/setting-list:flex-row @min-[32rem]/setting-list:items-center @min-[32rem]/setting-list:gap-x-2">
                 <span className="min-w-0 max-w-full [overflow-wrap:anywhere] @min-[32rem]/setting-list:flex-auto">{view ? shownField(view).title : id}</span>
                 <span className="mt-type-close flex max-w-full flex-none items-center gap-2 text-sm text-muted [word-break:auto-phrase] @min-[32rem]/setting-list:mt-0">
@@ -88,19 +88,21 @@ export function SchemaFields({ fields, own, views, inheritedFrom, inherited, onC
                 </span>
               </span>
             </button>
-            <span className="flex flex-none gap-0.5">
-              <Button type="button" variant="ghost" size="icon" className={ROW_ACTION} aria-label={t("settings.up")} title={t("settings.up")} disabled={index === 0} onClick={() => move(index, -1)}><Icon name="arrowUp" className="size-3.5" /></Button>
-              <Button type="button" variant="ghost" size="icon" className={ROW_ACTION} aria-label={t("settings.down")} title={t("settings.down")} disabled={index === fields.length - 1} onClick={() => move(index, 1)}><Icon name="arrowDown" className="size-3.5" /></Button>
-              <Button type="button" variant="ghost" size="icon" className={ROW_ACTION} aria-label={t("fields.remove")} title={system ? t("fields.system") : t("fields.removeHint")} disabled={system}
+            <span className="flex flex-none gap-0.5 [--touch-room-x:1px]">
+              <Button type="button" variant="quiet" size="icon" className={ROW_ACTION} aria-label={t("settings.up")} title={t("settings.up")} disabled={index === 0} onClick={() => move(index, -1)}><Icon name="arrowUp" className="size-3.5" /></Button>
+              <Button type="button" variant="quiet" size="icon" className={ROW_ACTION} aria-label={t("settings.down")} title={t("settings.down")} disabled={index === fields.length - 1} onClick={() => move(index, 1)}><Icon name="arrowDown" className="size-3.5" /></Button>
+              <Button type="button" variant="quiet" size="icon" className={ROW_ACTION} aria-label={t("fields.remove")} title={system ? t("fields.system") : t("fields.removeHint")} disabled={system}
                 onClick={() => { change(fields.filter(field => field !== id)); if (expanded) setOpen(null); }}><Icon name="close" className="size-3" /></Button>
               {/* A second place to press for the pointer; the name's button is the keyboard's and the reader's. */}
               <span aria-hidden="true" data-schema-open onClick={() => setOpen(expanded ? null : id)} className="flex cursor-pointer items-center self-stretch ps-2">
                 <DisclosureChevron open={expanded} /></span>
             </span>
           </div>
-          {expanded && view && <div className="row-inset pt-1 pb-3">
-            <FieldDefEditor key={id} view={view} onSaved={() => setOpen(null)} />
-          </div>}
+          <DisclosureBody id={bodyId} open={expanded} release swap="">
+            {view && <div className="row-inset pt-1 pb-3">
+              <FieldDefEditor key={id} view={view} onSaved={() => setOpen(null)} />
+            </div>}
+          </DisclosureBody>
         </li>;
       })}
       {adding !== "closed" && <li className="row-inset py-2">
@@ -115,12 +117,12 @@ export function SchemaFields({ fields, own, views, inheritedFrom, inherited, onC
             {addable.map(view => <option key={view.id} value={view.id}>{shownField(view).title}</option>)}
             <option value="__new">{t("fields.createNew")}</option>
           </NativeSelect>
-          <Button type="button" variant="quiet" className="min-h-control-xs" onClick={() => setAdding("closed")}>{t("fields.def.cancel")}</Button>
+          <Button type="button" variant="quiet" size="small" onClick={() => setAdding("closed")}>{t("fields.def.cancel")}</Button>
         </div> : <FieldDefEditor view={null} onCancel={() => setAdding("closed")} onSaved={def => { add(def.id); setAdding("closed"); }} />}
       </li>}
     </SettingList>
-    {own && <div className="mt-2.5 flex flex-wrap gap-2">
-      <Button type="button" variant="quiet" className="min-h-control-xs" disabled={!inherited} data-schema-inherit
+    {own && <div className="mt-2 flex flex-wrap gap-2">
+      <Button type="button" variant="quiet" size="small" disabled={!inherited} data-schema-inherit
         onClick={() => { if (inherited) onChange([...inherited], false); setOpen(null); }}>{t("fields.inherit")}</Button>
     </div>}
     </div>

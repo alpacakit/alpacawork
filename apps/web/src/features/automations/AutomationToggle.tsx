@@ -123,7 +123,6 @@ export function AutomationToggle({ automation, variant, onNeedSetup }: {
   if (variant === "row") {
     return <>
       <Switch
-        tone="working"
         size="sm"
         data-automation-row-toggle={automation.id}
         checked={on}
@@ -141,7 +140,6 @@ export function AutomationToggle({ automation, variant, onNeedSetup }: {
   return <div data-automation-status={on ? "on" : "off"} className="inline-flex items-center gap-2">
     <Switch
       id={switchId}
-      tone="working"
       size="sm"
       data-automation-toggle=""
       checked={on}

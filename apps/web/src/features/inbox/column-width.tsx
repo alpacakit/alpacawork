@@ -11,16 +11,16 @@ import { minWidth } from "./desk-layout";
 
 /**
  * The inbox's column widths. The list (left) and the side column (right) each have one width, the person's once they
- * move a border, else the default in system.css; the middle takes the rest. Nothing else changes a width.
+ * move a border, else the default in workbench.css; the middle takes the rest. Nothing else changes a width.
  *
  * The width lives in a non-inheriting CSS variable on <main>, which the grid reads and clamps from its own inline size
- * (system.css --inbox-left-track, --inbox-right-track). A drag writes the variable straight to the element, so the
+ * (workbench.css --layout-left-track, --layout-right-track). A drag writes the variable straight to the element, so the
  * columns follow the pointer without a render; letting go keeps the width that was drawn as a browser preference, so a
  * reload shows the same columns.
  */
 type Column = "left" | "right";
 
-const VARIABLE = { left: "--inbox-left-w", right: "--inbox-right-w" } as const satisfies Record<Column, string>;
+const VARIABLE = { left: "--layout-left-w", right: "--layout-right-w" } as const satisfies Record<Column, string>;
 /** One arrow press moves a border this far. */
 const STEP_PX = 16;
 
@@ -53,9 +53,9 @@ export function useColumnWidths(main: RefObject<HTMLElement | null>, includeCent
   const placement: RightPlacement = canDock ? (pinned ? "pinned" : "strip") : "compact";
   const style = useMemo<CSSProperties>(() => {
     const vars: Record<string, string> = {
-      "--inbox-mid-min": `${includeCenter || placement !== "pinned" ? minWidth.center : 0}px`,
-      "--inbox-side-min": !includeRight || (!includeCenter && placement !== "pinned")
-        ? "0px" : placement === "pinned" ? "var(--inbox-right-min)" : "var(--inbox-strip-w)",
+      "--layout-mid-min": `${includeCenter || placement !== "pinned" ? minWidth.center : 0}px`,
+      "--layout-side-min": !includeRight || (!includeCenter && placement !== "pinned")
+        ? "0px" : placement === "pinned" ? "var(--layout-right-min)" : "var(--layout-strip-w)",
     };
     if (left !== null) vars[VARIABLE.left] = `${left}px`;
     if (right !== null) vars[VARIABLE.right] = `${right}px`;

@@ -46,9 +46,9 @@ export function TodayMarks() {
     <button type="button" aria-label={t("home.label", { marks: words })} title={words}
       {...preloadOnIntent(analysisViewSurface)}
       onClick={() => useViewStore.getState().showAnalysis(analysisHome({ period: "today" }))}
-      className="ms-2.5 flex min-w-0 items-center gap-0.5 rounded-sm p-1.5 hover:bg-hover narrow:ms-1.5">
+      className="ms-2 flex min-w-0 items-center gap-0.5 rounded-control p-2 hover:bg-hover narrow:ms-1">
       {hidden > 0 && <span className="me-1 text-xs font-normal text-muted tabular-nums cap-box">+{hidden}</span>}
-      {shown.map(row => <i key={row.id} className={cn("block h-3 w-2 flex-none rounded-xs narrow:w-1.5", row.outcome ? MARK[row.outcome] : "bg-rule", fresh.has(row.id) && "animate-land")} />)}
+      {shown.map(row => <i key={row.id} className={cn("block h-3 w-2 flex-none rounded-mark narrow:w-1.5", row.outcome ? MARK[row.outcome] : "bg-line", fresh.has(row.id) && "animate-land")} />)}
     </button>
   </Shown></div></CapCentred>;
 }

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, HEAD_MARK } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { closeView } from "@/state/history-step";
@@ -17,7 +17,7 @@ export function ViewerPanel({ kind, label, children }: {
   }, []);
   return <section ref={panel} tabIndex={-1} aria-label={label} data-viewer={kind}
     data-diff-viewer={kind === "diff" ? "" : undefined}
-    className="absolute inset-0 z-3 flex flex-col overflow-hidden bg-lit outline-none">
+    className="absolute inset-0 z-3 flex flex-col overflow-hidden bg-surface outline-none">
     {children}
   </section>;
 }
@@ -25,6 +25,6 @@ export function ViewerPanel({ kind, label, children }: {
 export function ViewerDesktopClose() {
   const { t } = useTranslation("reader");
   const label = t("viewer.close");
-  return <Button variant="ghost" size="icon" data-viewer-close="" aria-label={label} title={label} className={HEAD_MARK}
+  return <Button variant="quiet" size="icon" data-viewer-close="" aria-label={label} title={label}
     onClick={closeView}><Icon name="close" /></Button>;
 }

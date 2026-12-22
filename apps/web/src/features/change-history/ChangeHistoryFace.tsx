@@ -1,8 +1,9 @@
 import type { ChangeHistoryKind, HistoryEntry, HistoryRestoreInput } from "@alpacawork/contract";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useComposedRefs } from "radix-ui/internal";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
-import { DisclosureChevron } from "@/components/ui/disclosure";
+import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
+import { DisclosureBody, DisclosureChevron, registerFoldAnchor } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { toolbarField } from "@/components/ui/input";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -18,7 +19,9 @@ import { PresentedItemTab, usePresentedTab, useTabPresentation } from "@/feature
 import type { InboxTab } from "@/features/inbox/tab-kinds";
 import { activatePhoneTab, closePhoneTab, usePhoneTabs, usePhoneTabReading } from "@/features/inbox/phone-tabs";
 import { DayWords } from "@/features/reader/DayHead";
+import { useHandOver } from "@/features/reader/hand-over";
 import { ViewerReadingScope } from "@/features/reader/viewer/reading";
+import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { useNarrow, useViewStore } from "@/state/view-store";
@@ -49,9 +52,9 @@ import { historyLinkFromView, historyLinkView } from "./tabs";
 import { EntryTimelineRow, TimelineRow } from "./TimelineRow";
 
 /** The two filters share one width; on a phone they split their line. */
-const FILTER_SELECT = "w-40 min-w-0 text-sm narrow:h-10 narrow:w-auto narrow:flex-1 narrow:basis-0";
-/** Every day's heading line, on the rows' inset. */
-const DAY_HEAD_LINE = "flex min-h-8 items-center gap-1.5 px-2 narrow:min-h-11";
+const FILTER_SELECT = "w-40 min-w-0 text-sm narrow:w-auto narrow:flex-1 narrow:basis-0";
+/** Every day's heading line, on the line the rows' words start on. */
+const DAY_HEAD_LINE = "flex min-h-8 items-center gap-2 narrow:min-h-11";
 
 export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
   const { t, i18n } = useTranslation("changes");
@@ -122,30 +125,42 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
   } | null>(null);
 
   const scrollRef = useRef<HTMLDivElement>(null);
-  const anchorRef = useRef<{ selector: string; top: number } | null>(null);
+  const anchorRef = useRef<{ find: () => HTMLElement | null; top: number } | null>(null);
+  const timelineRef = useComposedRefs(scrollRef, measureScrollGutter);
 
-  const captureAnchor = useCallback((selector: string) => {
+  const holdPlace = useCallback((find: () => HTMLElement | null) => {
     const container = scrollRef.current;
-    if (!container) return;
-    const element = container.querySelector<HTMLElement>(selector);
-    if (!element) return;
-    anchorRef.current = {
-      selector,
-      top: element.getBoundingClientRect().top - container.getBoundingClientRect().top,
-    };
+    const element = find();
+    if (!container || !element) return;
+    anchorRef.current = { find, top: element.getBoundingClientRect().top - container.getBoundingClientRect().top };
   }, []);
-
-  // Keep the interacted row or day heading visually steady after expand/collapse or page turn.
-  useLayoutEffect(() => {
+  const captureAnchor = useCallback((selector: string) => {
+    holdPlace(() => scrollRef.current?.querySelector<HTMLElement>(selector) ?? null);
+  }, [holdPlace]);
+  const restoreAnchor = useCallback(() => {
     const pending = anchorRef.current;
     const container = scrollRef.current;
     if (!pending || !container) return;
     anchorRef.current = null;
-    const element = container.querySelector<HTMLElement>(pending.selector);
+    const element = pending.find();
     if (!element) return;
     const delta = element.getBoundingClientRect().top - container.getBoundingClientRect().top - pending.top;
     if (Math.abs(delta) > 1) container.scrollTop += delta;
-  }, [place.seq, openDays, dayPages, openMinorChunks]);
+  }, []);
+
+  // Keep the interacted row or day heading visually steady after expand/collapse or page turn.
+  useLayoutEffect(restoreAnchor, [place.seq, openDays, dayPages, openMinorChunks]);
+  // A fold closing out of sight above lands at once and the first row in sight is held; one seen closes with its motion.
+  useLayoutEffect(() => {
+    const area = scrollRef.current;
+    if (!area) return;
+    return registerFoldAnchor(area, {
+      foldsWhereSeen: true,
+      pinnedRow: () => null,
+      keepRow: row => holdPlace(() => row.isConnected ? row : null),
+      onHeightCommit: restoreAnchor,
+    });
+  }, [holdPlace, restoreAnchor]);
 
   const expandedSeq = place.seq ?? null;
 
@@ -265,23 +280,25 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
     <section
       data-change-history-face
       aria-label={t("title")}
-      className="flex min-h-0 flex-1 flex-col bg-bg text-ink"
+      className="pane-read flex min-h-0 flex-1 flex-col bg-surface text-ink"
     >
-      {/* Filters. The bar and the list share one centred column and scrollbar gutter, so their edges line up. */}
-      <div className="flex-none overflow-hidden border-b border-rule px-5 py-3 [scrollbar-gutter:stable] narrow:px-3 narrow:py-2.5">
-        <div className="mx-auto flex max-w-4xl flex-col gap-2">
+      {/* Filters. The bar and the list share one centred column and scrollbar gutter, so their edges line up. A field's
+          frame stands where a row's ground does: --hang outside the words' line. */}
+      <div ref={measureScrollGutter} className="flex-none overflow-hidden border-b border-line py-3 scroll-gutter-ground narrow:py-2">
+        <div className="mx-auto flex max-w-[calc(var(--container-4xl)+2*var(--hang))] flex-col gap-2">
           {/* Active item scope banner when navigated from Check / Automation / Project Policy */}
           {place.target && scopedTargetLabel && (
             <div
               data-change-target-scope
-              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-well px-3 py-1.5 text-xs"
+              className="flex flex-wrap items-center justify-between gap-2 frame-control-2 frame-lined border-line bg-well text-xs"
             >
               <span className="min-w-0 [overflow-wrap:anywhere] text-ink">
                 {t("filters.scopedTarget", { target: scopedTargetLabel })}
               </span>
               <Button
                 type="button"
-                variant="ref"
+                variant="quiet" size="note"
+                className="touch-target-y -my-1"
                 data-change-clear-target
                 onClick={() => updateChangeHistory({ target: undefined, kind: undefined })}
               >
@@ -294,7 +311,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
               search alone, so the selects and the list stay where they are. */}
           <div className="flex items-center gap-2 narrow:flex-wrap">
             <div className="flex min-w-52 flex-1 gap-2 narrow:basis-full">
-              <label className={cn(toolbarField, "flex min-w-0 flex-1 items-center gap-2 px-2 text-muted narrow:h-10")}>
+              <label className={cn(toolbarField, "flex min-w-0 flex-1 items-center gap-2 px-3 text-muted")}>
                 <Icon name="search" className="size-4 flex-none" />
                 <input
                   type="search"
@@ -313,7 +330,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                   }}
                   placeholder={t("filters.searchPlaceholder")}
                   aria-label={t("filters.searchLabel")}
-                  className="min-w-0 flex-1 border-0 bg-transparent text-sm text-ink outline-none [&::-webkit-search-cancel-button]:appearance-none"
+                  className="min-w-0 flex-1 border-0 bg-transparent text-sm text-ink narrow:text-md [&::-webkit-search-cancel-button]:appearance-none"
                 />
                 {searchDraft && (
                   <button
@@ -324,7 +341,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                       setSearchDraft("");
                       updateChangeHistory({ q: undefined });
                     }}
-                    className="flex size-5 flex-none cursor-pointer items-center justify-center rounded-xs text-soft hover:bg-hover hover:text-ink"
+                    className="touch-target [--touch-room-x:--spacing(3)] [--touch-room-y:--spacing(4)] flex size-5 flex-none cursor-pointer items-center justify-center rounded-control text-soft hover:bg-hover hover:text-ink"
                   >
                     <Icon name="close" className="size-3.5" />
                   </button>
@@ -334,7 +351,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
               {hasNonTargetFilters && (
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="quiet"
                   data-change-clear-filters
                   aria-label={t("filters.clear")}
                   onClick={clearAllFilters}
@@ -391,10 +408,10 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
 
       {/* Scrollable timeline list */}
       <div
-        ref={scrollRef}
+        ref={timelineRef}
         data-change-timeline-scroll
         data-list-scroll
-        className="min-h-0 flex-1 overflow-y-auto px-5 py-2 pb-10 [scrollbar-gutter:stable] narrow:scroll-pb-(--list-foot) narrow:px-3 narrow:pb-(--list-foot)"
+        className="min-h-0 flex-1 overflow-y-auto py-2 pb-8 scroll-gutter narrow:scroll-pb-(--list-foot) narrow:pb-(--list-foot)"
       >
         {listQuery.isError ? (
           <ReadFailure
@@ -405,7 +422,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
         ) : listQuery.isPending ? (
           <RegionSkeleton shape="rows" />
         ) : dayGroups.length === 0 ? (
-          <div className="py-10">
+          <div className="py-8">
             <Message
               tone="empty"
               title={isFiltered ? t("empty.filteredTitle") : t("empty.title")}
@@ -418,7 +435,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
             />
           </div>
         ) : (
-          <div className="mx-auto max-w-4xl space-y-4">
+          <div className="mx-auto flex max-w-4xl flex-col gap-4">
             {dayGroups.map((group) => {
               const dayOpen = isDayOpen(group);
               const truncated = isDayBoundaryTruncated(
@@ -448,36 +465,25 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
 
               return (
                 <section key={group.dayKey} data-change-day={group.dayKey} aria-label={headingText}>
-                  <h3 data-change-day-head className="m-0 border-b border-rule text-xs font-normal tabular-nums">
+                  <h3 data-change-day-head className="m-0 border-b border-line text-xs font-normal tabular-nums">
                     {group.isToday ? (
                       <span className={DAY_HEAD_LINE}>{words}</span>
                     ) : (
-                      <button
-                        type="button"
-                        data-change-disclosure
-                        data-change-day-toggle={group.dayKey}
-                        aria-expanded={dayOpen}
+                      <PastDayToggle
+                        dayKey={group.dayKey}
+                        open={dayOpen}
+                        words={words}
+                        preview={group.entries[0] && historyEntryTitle(group.entries[0], t, projectNames)}
                         onClick={() => {
                           captureAnchor(`[data-change-day-toggle="${group.dayKey}"]`);
                           setOpenDays((prev) => ({ ...prev, [group.dayKey]: !dayOpen }));
                         }}
-                        className="focus-inset block w-full cursor-pointer text-left hover:bg-row-hover active:bg-press"
-                      >
-                        <span className={DAY_HEAD_LINE}>
-                          {words}
-                          <span className="ms-auto flex"><DisclosureChevron open={dayOpen} /></span>
-                        </span>
-                        {!dayOpen && group.entries[0] && (
-                          <span className="block truncate px-2 pb-2 text-soft">
-                            {historyEntryTitle(group.entries[0], t, projectNames)}
-                          </span>
-                        )}
-                      </button>
+                      />
                     )}
                   </h3>
 
                   {!slice ? (
-                    <div className="divide-y divide-rule">
+                    <div className="divide-y divide-line">
                       {chunkTodayEntries(group.entries, foldMinor).map((chunk) => {
                         if (chunk.kind === "entry") return entryRow(chunk.entry);
                         const minorExpanded =
@@ -499,23 +505,23 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                                 setOpenMinorChunks((prev) => ({ ...prev, [chunk.id]: !minorExpanded }));
                               }}
                             />
-                            {minorExpanded && (
-                              <div className="divide-y divide-rule border-t border-rule">
+                            <DisclosureBody open={minorExpanded} release>
+                              <div className="divide-y divide-line border-t border-line">
                                 {chunk.entries.map((entry) => entryRow(entry, true))}
                               </div>
-                            )}
+                            </DisclosureBody>
                           </div>
                         );
                       })}
                     </div>
-                  ) : dayOpen && (
-                    <>
-                      <div className="divide-y divide-rule">{slice.items.map((entry) => entryRow(entry))}</div>
+                  ) : (
+                    <DisclosureBody open={dayOpen} release>
+                      <div className="divide-y divide-line">{slice.items.map((entry) => entryRow(entry))}</div>
 
                       {(group.entries.length > PAST_DAY_PAGE_SIZE || truncated) && (
                         <div
                           data-change-day-pager={group.dayKey}
-                          className="flex items-center justify-end gap-1 border-t border-rule py-1 ps-2 text-xs text-muted"
+                          className={cn("flex items-center justify-end border-t border-line py-1 text-xs text-muted [--touch-room-x:--spacing(1)]", HEAD_MARK_GAP)}
                         >
                           <span className="tabular-nums">
                             {listQuery.isFetchingNextPage && truncated && !slice.hasOlder
@@ -529,7 +535,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                           <Button
                             type="button"
                             variant="quiet"
-                            size="bar"
+                            size="icon"
                             data-change-day-newer={group.dayKey}
                             aria-label={t("pager.newer", { count: PAST_DAY_PAGE_SIZE })}
                             disabled={!slice.hasNewer}
@@ -546,7 +552,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                           <Button
                             type="button"
                             variant="quiet"
-                            size="bar"
+                            size="icon"
                             data-change-day-older={group.dayKey}
                             aria-label={t("pager.older", { count: PAST_DAY_PAGE_SIZE })}
                             disabled={!slice.hasOlder && !truncated}
@@ -566,7 +572,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                           </Button>
                         </div>
                       )}
-                    </>
+                    </DisclosureBody>
                   )}
                 </section>
               );
@@ -574,13 +580,12 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
 
             {/* Server page boundary footer so older days or search results never stop silently */}
             {listQuery.hasNextPage && (
-              <div className="flex justify-center pt-1">
+              <div className="flex justify-center">
                 <Button
                   type="button"
                   variant="outline"
                   data-change-load-more
                   disabled={listQuery.isFetchingNextPage}
-                  className="narrow:min-h-10"
                   onClick={() => void listQuery.fetchNextPage()}
                 >
                   {listQuery.isFetchingNextPage ? t("list.loadingMore") : t("list.loadMore")}
@@ -624,11 +629,6 @@ function ChangeHistoryRow({
   onSelectEntry: (seq: number) => void;
   onRequestRestore: (request: HistoryRestoreInput, anchor: HistoryEntry) => void;
 }) {
-  const related = useMemo(
-    () => (expanded ? relatedTaskEntries(allEntries, entry) : []),
-    [expanded, allEntries, entry],
-  );
-
   return (
     <div data-change-row={entry.seq} data-change-kind={entry.target.kind}>
       <EntryTimelineRow
@@ -640,15 +640,56 @@ function ChangeHistoryRow({
         onClick={onToggle}
       />
 
-      {expanded && (
-        <ChangeHistoryRowDetail
+      <DisclosureBody open={expanded} release swap="">
+        <OpenedRow
           entry={entry}
-          relatedEntries={related}
+          allEntries={allEntries}
           onSelectEntry={onSelectEntry}
           onRequestRestore={onRequestRestore}
         />
-      )}
+      </DisclosureBody>
     </div>
+  );
+}
+
+/** What a row opens onto, drawn (its related changes read) only while there is something to see. */
+function OpenedRow({ entry, allEntries, ...actions }: {
+  entry: HistoryEntry;
+  allEntries: readonly HistoryEntry[];
+} & Pick<ComponentProps<typeof ChangeHistoryRowDetail>, "onSelectEntry" | "onRequestRestore">) {
+  const related = useMemo(() => relatedTaskEntries(allEntries, entry), [allEntries, entry]);
+  return <ChangeHistoryRowDetail entry={entry} relatedEntries={related} {...actions} />;
+}
+
+/** A past day's head: folded, it shows the day's first change, which gives its room over to the list as it unfolds. */
+function PastDayToggle({ dayKey, open, words, preview, onClick }: {
+  dayKey: string;
+  open: boolean;
+  words: ReactNode;
+  preview?: string;
+  onClick: () => void;
+}) {
+  const line = useRef<HTMLSpanElement>(null);
+  const leaving = useHandOver(open, line);
+  return (
+    <button
+      type="button"
+      data-change-disclosure
+      data-change-day-toggle={dayKey}
+      aria-expanded={open}
+      onClick={onClick}
+      className="focus-inset hang block cursor-pointer rounded-control text-left hover:bg-hover active:bg-press"
+    >
+      <span className={DAY_HEAD_LINE}>
+        {words}
+        <span className="ms-auto flex"><DisclosureChevron open={open} /></span>
+      </span>
+      {(!open || leaving) && preview && (
+        <span ref={line} className="block truncate pb-2 text-soft">
+          {preview}
+        </span>
+      )}
+    </button>
   );
 }
 

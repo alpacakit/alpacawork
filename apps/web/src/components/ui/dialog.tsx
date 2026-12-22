@@ -75,10 +75,10 @@ function DialogCloseButton() {
   return (
     <DialogPrimitive.Close asChild>
       <Button
-        variant="ghost"
+        variant="quiet"
         size="icon"
         aria-label={t("dialog.close")}
-        className="press-end press-reach"
+        className="press-end [--edge-press:var(--control)]"
       >
         <Icon name="close" />
       </Button>
@@ -206,7 +206,7 @@ function DialogContent({
       overlay={<DialogOverlay />}
       data-size={size}
       className={cn(
-        "dialog-pane-inset fixed inset-x-0 top-(--screen-top) bottom-(--screen-foot) z-(--layer-dialog) m-auto flex h-fit animate-rise max-h-[calc(var(--screen-height)-56px)] w-dialog max-w-[calc(var(--screen-width)-32px)] flex-col overflow-hidden rounded-pane border border-lit-line bg-raised p-0 text-ink outline-none",
+        "pane-dialog fixed inset-x-0 top-(--screen-top) bottom-(--screen-foot) z-(--layer-dialog) m-auto flex h-fit animate-rise max-h-[calc(var(--screen-height)-56px)] w-dialog max-w-[calc(var(--screen-width)-32px)] flex-col overflow-hidden rounded-surface border border-lit-line surface-raised p-0 text-ink outline-none",
         // A large one keeps one height whatever it holds, so moving among its pages or tabs never moves its edges.
         "data-[size=large]:h-[min(50rem,calc(var(--screen-height)-56px))] data-[size=large]:w-dialog-wide narrow:data-[size=large]:h-[calc(var(--screen-height)-28px)]",
         // The pages one moves among (the large ones: Settings, a project's settings; and any opened from another,
@@ -234,7 +234,7 @@ function DrawerContent({
       scrimModal
       aria-describedby={undefined}
       className={cn(
-        "fixed inset-y-0 z-(--layer-dialog) m-0 flex h-dvh flex-col overflow-hidden rounded-none bg-raised p-0 pt-(--screen-top) pb-(--screen-foot) text-ink outline-none",
+        "pane-dialog fixed inset-y-0 z-(--layer-dialog) m-0 flex h-dvh flex-col overflow-hidden rounded-none surface-raised p-0 pt-(--screen-top) pb-(--screen-foot) text-ink outline-none",
         side === "end"
           ? "end-0 w-[min(32rem,100vw)] animate-drawer-end border-s border-lit-line pr-(--screen-right)"
           : "start-0 w-[min(22rem,88vw)] animate-drawer border-e border-lit-line pl-(--screen-left)",
@@ -250,7 +250,8 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"header">) {
   return (
     <header
       data-slot="dialog-header"
-      className={cn("flex-none px-6 pt-5.5 pb-4 narrow:px-4.5 narrow:pt-5 narrow:pb-3", className)}
+      // A body that opens with its buttons takes 4px of the head's foot as room for their focus rings (DialogFooter).
+      className={cn("flex-none px-pane pt-6 pb-4 narrow:pt-4 narrow:pb-3 has-[+[data-slot=dialog-body]>[data-slot=dialog-footer]:first-child]:pb-3 narrow:has-[+[data-slot=dialog-body]>[data-slot=dialog-footer]:first-child]:pb-2", className)}
       {...props}
     />
   );
@@ -331,16 +332,12 @@ function DialogHeading({ title, description, action, back }: {
  * parts the head from a body scrolled under it, and the body's last lines fade into the box's foot.
  */
 function DialogBody({ className, ref, ...props }: React.ComponentProps<"div">) {
-  const measure = React.useCallback((body: HTMLDivElement | null) => {
-    measureScrollGutter(body);
-    if (typeof ref === "function") ref(body);
-    else if (ref) ref.current = body;
-  }, [ref]);
+  const measure = useComposedRefs(ref, measureScrollGutter);
   return (
     <ScrollEdgeBox
       ref={measure}
       data-slot="dialog-body"
-      className={cn("pane-scroll min-h-0 flex-1 border-t border-transparent pb-3 data-scrolled:border-line", className)}
+      className={cn("scroll-body min-h-0 flex-1 border-t border-transparent pb-3 data-scrolled:border-line", className)}
       {...props}
     />
   );
@@ -352,7 +349,9 @@ function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="dialog-footer"
       className={cn(
-        "mt-6 flex items-center justify-end gap-2 border-t border-line pt-4 narrow:mt-4.5 narrow:[&_button]:min-h-control-lg",
+        "mt-6 flex items-center justify-end gap-2 border-t border-line pt-4 narrow:mt-4.5",
+        // Opening a body, it has no words above to stand apart from.
+        "[[data-slot=dialog-body]>&:first-child]:mt-0 [[data-slot=dialog-body]>&:first-child]:border-t-0 [[data-slot=dialog-body]>&:first-child]:pt-1",
         className,
       )}
       {...props}

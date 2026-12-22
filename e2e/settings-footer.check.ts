@@ -9,7 +9,7 @@ test.use({ isolated: true });
 async function openAdvancedOptions(page: Page) {
   await page.keyboard.press('Control+,');
   await page.getByRole('tab', { name: 'General', exact: true }).click();
-  await page.locator('#server-advanced > summary').click();
+  await page.locator('#server-advanced > button').click();
   await expect(page.locator('#limit-attachment_mib')).toBeVisible();
 }
 
@@ -54,7 +54,7 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
   // Said where the save was pressed, with the fields above still in view.
   const refusal = foot(page).getByRole('button', { name: 'Load the latest' });
   await expect(refusal).toBeInViewport();
-  await expect(page.locator('#server-advanced > summary')).toBeInViewport();
+  await expect(page.locator('#server-advanced > button')).toBeInViewport();
   await expect(limit).toHaveValue('60');
   // The refusal is the one thing said: the waiting change is not reported over its reason.
   await expect(foot(page).getByText('Unsaved changes')).toHaveCount(0);
@@ -70,7 +70,7 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
   await expect(status).toHaveText('Saved');
   // With a change waiting, the save row is still in reach even at the top of General on a phone.
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.locator('#server-advanced > summary').click();
+  await page.locator('#server-advanced > button').click();
   await expect(attachment).toHaveValue('60');
   await attachment.fill('70');
   await page.locator('[data-slot="dialog-body"]').evaluate(element => element.scrollTo({ top: 0 }));

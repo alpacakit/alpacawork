@@ -12,13 +12,13 @@ export function PhoneSwipePicture() {
   const { t } = useTranslation("reader");
   return <div aria-hidden="true" data-guide-phone-swipe className="flex justify-center pt-1 pb-2">
     {/* The phone: its outline, and the screen in it, which the card does not leave. */}
-    <div className="relative h-36 w-22 overflow-hidden rounded-[14px] border-2 border-bg/60 bg-bg/10">
-      <span className="absolute top-1.5 left-1/2 h-1 w-6 -translate-x-1/2 rounded-full bg-bg/40" />
-      <div data-guide-swipe-card className="absolute inset-x-2 top-5 bottom-3 flex flex-col gap-1.5 rounded-md bg-bg p-1.5">
+    <div className="relative h-36 w-22 overflow-hidden rounded-surface border-2 border-raised/60 bg-raised/10">
+      <span className="absolute top-1.5 left-1/2 h-1 w-6 -translate-x-1/2 rounded-full bg-raised/40" />
+      <div data-guide-swipe-card className="absolute inset-x-2 top-5 bottom-3 flex flex-col gap-1.5 rounded-control bg-raised p-1.5">
         <span className="h-1.5 w-4/5 rounded-full bg-ink/70" />
         <span className="h-1 w-3/5 rounded-full bg-ink/25" />
-        <span data-guide-swipe-choice className="mt-1 h-4 rounded border border-ink/25" />
-        <span className="h-4 rounded border border-ink/25" />
+        <span data-guide-swipe-choice className="relative mt-1 h-4 overflow-hidden rounded-mark border border-ink/25" />
+        <span className="h-4 rounded-mark border border-ink/25" />
       </div>
       {/* The stamp stays in the middle of the small screen, off the moving card, so its word is never cut. */}
       <span data-guide-swipe-stamp className="absolute top-9 left-1/2 block -translate-x-1/2">

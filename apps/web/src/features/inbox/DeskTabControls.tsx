@@ -1,3 +1,4 @@
+import { menuRow } from "@/components/ui/menu-rows";
 import { useMemo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -110,7 +111,7 @@ export function useDeskTabControls(task: string | null, entries: Entry[], layout
   }
 
   const popup = menu && createPortal(
-    <div ref={menuNode} data-desk-menu role="menu" className="shadow-float" aria-label={t(columnOf(menu.entry.at) === "right" ? "inbox.tabs.rightLabel" : "inbox.tabs.label")}
+    <div ref={menuNode} role="menu" className="fixed z-(--layer-dialog) flex w-60 flex-col rounded-box border border-lit-line surface-raised p-1 text-ink shadow-float" aria-label={t(columnOf(menu.entry.at) === "right" ? "inbox.tabs.rightLabel" : "inbox.tabs.label")}
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) dismiss(false); }}
       onKeyDown={(event) => {
         const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled")];
@@ -122,7 +123,7 @@ export function useDeskTabControls(task: string | null, entries: Entry[], layout
         event.preventDefault();
         buttons[next]?.focus();
       }}>
-      {menuItems.map((item) => <button type="button" role="menuitem" key={item.label} disabled={item.disabled}
+      {menuItems.map((item) => <button type="button" role="menuitem" key={item.label} disabled={item.disabled} className={menuRow(false)}
         onClick={() => { dismiss(false); item.run(); }}>{item.label}</button>)}
     </div>, document.body,
   );

@@ -36,16 +36,16 @@ export function TimelineRow({ icon, title, aside, meta, at, open, oneLine = fals
       type="button"
       aria-expanded={open}
       className={cn(
-        "focus-inset grid min-h-10 w-full cursor-pointer content-center items-baseline gap-x-2 gap-y-0.5 px-2 py-2.5 text-left hover:bg-row-hover active:bg-press narrow:min-h-11 narrow:py-2",
+        "focus-inset hang grid min-h-9 cursor-pointer content-center items-baseline gap-x-2 gap-y-0.5 rounded-control py-2 text-left hover:bg-hover active:bg-press narrow:min-h-11",
         linked
-          ? "grid-cols-[minmax(0,1fr)_auto_auto_--spacing(3)] narrow:grid-cols-[minmax(0,1fr)_--spacing(3)]"
-          : "grid-cols-[--spacing(4)_minmax(0,1fr)_auto_auto_--spacing(3)] narrow:grid-cols-[--spacing(4)_minmax(0,1fr)_--spacing(3)]",
+          ? "min-h-8 grid-cols-[minmax(0,1fr)_auto_auto_--spacing(3)] py-1 narrow:grid-cols-[minmax(0,1fr)_--spacing(3)] narrow:py-2"
+          : "grid-cols-[var(--lead)_minmax(0,1fr)_auto_auto_--spacing(3)] narrow:grid-cols-[var(--lead)_minmax(0,1fr)_--spacing(3)]",
         className,
       )}
       {...props}
     >
       {!linked && (
-        <span className="flex h-5 items-center self-start">{icon && <Icon name={icon} className="text-muted" />}</span>
+        <span className="lead h-5 self-start">{icon && <Icon name={icon} className="text-muted" />}</span>
       )}
       <span
         data-change-title
