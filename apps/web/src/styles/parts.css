@@ -31,6 +31,42 @@
   border-end-end-radius: var(--row-end-radius, 0px);
 }
 
+/* A settings list's rows keep the list's room at their sides themselves (--row-inset, set by a list that has a frame;
+   none outside one), so a press's ground, its ring and the line between rows all stay inside the frame with no
+   negative margin. */
+@utility row-inset {
+  padding-inline: var(--row-inset, 0px);
+}
+/* The one line between rows: from where their words start to where they end. */
+@utility row-lines {
+  :where(& > * + *) {
+    position: relative;
+  }
+  :where(& > * + *)::before {
+    content: "";
+    position: absolute;
+    inset: 0 var(--row-inset, 0px) auto;
+    border-top: 1px solid var(--color-line);
+    pointer-events: none;
+  }
+}
+/* A row pressed as a whole, the one look of it: its ground stops a little inside the list's frame and its words stay
+   on the rows' edge. */
+@utility row-press {
+  @apply focus-inset;
+  width: calc(100% - --spacing(2));
+  margin-inline: --spacing(1);
+  padding-inline: calc(var(--row-inset, 0px) - --spacing(1));
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  @variant hover {
+    background-color: var(--color-hover);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--color-ink);
+  }
+}
+
 /* Words boxed from their capitals to their baseline, so a row that centres its items (items-center, place-items-center)
    centres the letters as drawn, not their line box with the font's room above and below. Its baseline stays the words'
    own, so it lines up on a baseline too. A browser without text-box keeps the whole line box, about 1px lower. */

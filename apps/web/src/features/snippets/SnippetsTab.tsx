@@ -10,13 +10,15 @@ import { SettingsActions } from '@/components/settings/SettingsActions';
 import { Field, FieldError } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
 import { Input } from '@/components/ui/input';
-import { Loadable } from '@/components/ui/loadable';
+import { Loadable, ReadFailure, useReadFailure } from '@/components/ui/loadable';
 import { Message } from '@/components/ui/message';
 import { RegionSkeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { SettingLinkRow } from '@/components/settings/SettingLinkRow';
 import { SettingList } from '@/components/settings/SettingList';
-import { FLUSH_QUIET } from '@/components/settings/SettingRow';
+import { AddButton } from '@/components/settings/AddButton';
+import { SettingGroupLabel } from '@/components/settings/SettingGroupLabel';
+import { SettingPlaceholder } from '@/components/settings/SettingPlaceholder';
 import { SettingSection } from '@/components/settings/SettingSection';
 import { ApiError, errorText } from '@/data/client';
 import { useWriteDisabled } from '@/data/queries';
@@ -49,10 +51,13 @@ const offerBack = (id: string, kind: 'info' | 'success', text: string, label: st
 /** The snippets in Settings: a list by category, each row opening its own page, where it is written, saved or deleted. */
 export function SnippetsTab({ actions }: { actions: HTMLElement | null }) {
   const snippets = useSnippets(), draft = useDraft(state => state.draft);
+  const failure = useReadFailure(snippets);
+  const { t } = useTranslation('panels');
   return <div data-settings-snippets>
-    <Loadable query={snippets} skeleton={<RegionSkeleton shape="settingRows" rows={4} />} empty={null} unwrapped>
-      {({ snippets: list }) => draft ? <SnippetPage draft={draft} list={list} actions={actions} /> : <SnippetList list={list} />}
-    </Loadable>
+    {snippets.data === undefined && failure.failed ? <ReadFailure what={t('settings.snippets.loadError')} error={failure.error} retry={failure.retry} />
+      : <Loadable query={snippets} skeleton={<SettingPlaceholder><RegionSkeleton shape="settingRows" rows={4} /></SettingPlaceholder>} empty={null} unwrapped>
+        {({ snippets: list }) => draft ? <SnippetPage draft={draft} list={list} actions={actions} /> : <SnippetList list={list} />}
+      </Loadable>}
   </div>;
 }
 
@@ -79,8 +84,8 @@ function SnippetList({ list }: { list: Snippet[] }) {
         <Icon name="search" aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-soft" />
         <Input aria-label={t('settings.snippets.search')} placeholder={t('settings.snippets.searchPlaceholder')} className="pl-8" value={query} onChange={event => useDraft.setState({ query: event.target.value })} />
       </div>}
-      <Button type="button" variant="outline" data-add-snippet className="ms-auto flex-none gap-1.5 narrow:min-h-control-lg" onClick={() => openPage(null)}>
-        <Icon name="plus" className="size-3.5" />{t('settings.snippets.add')}</Button>
+      <AddButton data-add-snippet className="ms-auto" aria-label={t('settings.snippets.add')} onClick={() => openPage(null)}>
+        {t('settings.snippets.addShort')}</AddButton>
     </div>
     {list.length === 0 && <SettingSection id="snippet-example" title={t('settings.snippets.example')} note={t('settings.snippets.exampleNote')} spaced>
       <Rows>{row(example, () => openPage(null, wordsOf(example)))}</Rows>
@@ -89,9 +94,7 @@ function SnippetList({ list }: { list: Snippet[] }) {
     {groups.length > 0 && <Rows>
       {groups.map(({ category, own }) => <Fragment key={category ?? ''}>
         {/* Without any category there is nothing to head. */}
-        {categories.length > 0 && <li className="col-span-full flex min-h-9 items-end pt-2 pb-1">
-          <h3 className="m-0 min-w-0 text-sm font-semibold text-muted [overflow-wrap:anywhere]">{category ?? t('settings.snippets.uncategorized')}</h3>
-        </li>}
+        {categories.length > 0 && <SettingGroupLabel as="li" className="col-span-full">{category ?? t('settings.snippets.uncategorized')}</SettingGroupLabel>}
         {own.map(each => row(each))}
       </Fragment>)}
     </Rows>}
@@ -158,7 +161,7 @@ function SnippetPage({ draft, list, actions }: { draft: Draft; list: Snippet[]; 
   }, error => fail(error, false));
   return <form id={formId} ref={form} data-snippet-form onSubmit={event => { event.preventDefault(); if (!busy && !denied && (dirty || !before)) submit(); }}>
     <div className={cn('flex min-w-0 items-center gap-2', before?.auto ? 'mb-1' : 'mb-4')}>
-      <BackButton type="button" data-snippet-back label={tt('dialog.back')} className="-ms-2" onClick={() => leave(() => write(null))} />
+      <BackButton type="button" data-snippet-back label={tt('dialog.back')} className="-ms-2 !ps-0.5" onClick={() => leave(() => write(null))} />
       <h2 className="m-0 min-w-0 text-base font-semibold">{t(before ? 'settings.snippets.edit' : 'settings.snippets.add')}</h2>
     </div>
     {before?.auto && <AiAddedNote className="mt-0 mb-4 text-sm text-soft" />}
@@ -177,21 +180,22 @@ function SnippetPage({ draft, list, actions }: { draft: Draft; list: Snippet[]; 
       </Field>
       <Field label={t('settings.snippets.category')} htmlFor="snippet-category" optional>
         {categories.length > 0 && <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('settings.snippets.category')}>
-          {categories.map(name => <button key={name} type="button" dir="auto" aria-pressed={category === name} onClick={() => change({ category: category === name ? '' : name })}
-            className={cn('max-w-full cursor-pointer truncate rounded-sm border border-line px-2 py-1 text-sm text-muted hover:bg-hover pointer-coarse:min-h-10', category === name && 'border-muted bg-hover text-ink')}>{name}</button>)}
+          {categories.map(name => <button key={name} type="button" data-phone-control dir="auto" aria-pressed={category === name} onClick={() => change({ category: category === name ? '' : name })}
+            className={cn('max-w-full cursor-pointer rounded-sm border border-line px-2 py-1 text-sm text-muted hover:bg-hover pointer-coarse:min-h-10', category === name && 'border-muted bg-hover text-ink')}><span className="block truncate">{name}</span></button>)}
         </div>}
         <Input id="snippet-category" className="max-w-72 narrow:max-w-none" maxLength={SNIPPET_LIMITS.category} placeholder={categories.length ? t('settings.snippets.categoryPlaceholder') : undefined}
           value={now.category} onChange={event => change({ category: event.target.value })} />
       </Field>
     </fieldset>
     {actions && createPortal(<div data-snippet-save>
-      <SettingsActions status={save.isPending ? t('settings.personal.saving') : dirty ? t('settings.status.dirty') : before ? t('settings.status.saved') : ''}
+      {/* A refusal is the one thing said about a save that did not happen. */}
+      <SettingsActions status={save.isPending ? t('settings.personal.saving') : problem?.at === 'form' ? '' : dirty ? t('settings.status.dirty') : before ? t('settings.status.saved') : ''}
         issues={problem?.at === 'form' && <FieldError className="w-full">{problem.text}</FieldError>}>
         <Button type="button" variant="outline" disabled={!dirty || busy} onClick={() => { setProblem(null); write({ ...draft, now: opened }); }}>{t('settings.discard')}</Button>
         <Button type="submit" form={formId} disabled={busy || denied || !dirty && !!before}>{t('settings.server.save')}</Button>
       </SettingsActions>
     </div>, actions)}
-    {before && <Button type="button" variant="quiet" data-delete-snippet className={cn(FLUSH_QUIET, "mt-8 text-error hover:text-error")} disabled={busy || denied}
+    {before && <Button type="button" variant="outline" data-delete-snippet className="mt-8 text-error" disabled={busy || denied}
       onClick={() => erase(before)}>{t('settings.snippets.delete')}</Button>}
   </form>;
 }

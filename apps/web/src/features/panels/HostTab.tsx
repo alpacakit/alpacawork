@@ -5,7 +5,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { heaviestText, memoryFreePercent, type HostEpisode, type HostKind, type HostStatus } from "@alpacawork/contract";
 import { formatAutomationRunTitle, isAutomationRun, isCoordinatorRun, type RunRole } from "@alpacawork/contract/run";
-import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { DisclosureChevron } from "@/components/ui/disclosure";
 import { SettingList } from "@/components/settings/SettingList";
@@ -28,6 +27,9 @@ const HOUR = 3_600_000;
 const SAMPLE = 10_000;
 const iso = (at: number) => new Date(at).toISOString();
 
+/** The shared placeholder's rows of this tab, framed as the lists they stand for, so their words do not move when read. */
+const HOST_ROWS = "[&_.h-13]:border-x [&_.h-13]:px-3 [&_.h-13:not(:has(+.h-13))]:rounded-b-lg [&_.h-13:not(:has(+.h-13))]:border-b [&_:not(.h-13)+.h-13]:rounded-t-lg";
+
 /**
  * Settings > Resources: is this machine keeping up, what is heavy now, and when was it tight before.
  * Read-only; the server samples every 10 s and this tab reads again at the same pace while it is open.
@@ -37,7 +39,7 @@ export function HostTab() {
   const root = useWorkspaceInfo((info) => info.root);
   const status = useQuery({ ...resources.hostStatus(root), enabled: !!root });
   if (status.isError && !status.data) return <ReadFailure what={t("host.loadError")} error={status.error} retry={() => void status.refetch()} />;
-  if (!status.data) return <RegionSkeleton shape="host" />;
+  if (!status.data) return <RegionSkeleton shape="host" className={HOST_ROWS} />;
   if (!status.data.supported) return <Message tone="info" title={t("host.unsupported", { platform: status.data.platform })} description={t("host.unsupportedHint")} />;
   return <Measured status={status.data} />;
 }
@@ -66,7 +68,7 @@ function Measured({ status }: { status: Measured }) {
         {!status.error && sample && <p className="m-0 ms-auto text-xs text-soft tabular-nums">
           {t("host.updated", { time: new Date(sample.at).toLocaleTimeString(i18n.language, { hour: "numeric", minute: "2-digit", second: "2-digit", hourCycle: "h23" }) })}</p>}
       </div>
-      {facts && <p className="m-0 mb-3 truncate text-xs text-muted">
+      {facts && <p className="m-0 mb-3 text-xs text-muted [overflow-wrap:anywhere] [word-break:auto-phrase]">
         {[t("host.facts", { hostname: facts.hostname, cores: facts.cores, memory: formatGigabytes(facts.memoryBytes, locale) }),
           ...gpus.length ? [gpuModels(gpus)] : []].join(" · ")}</p>}
       {!sample ? <Message tone="waiting" size="line" live title={t("host.firstSample")} /> : <>
@@ -226,9 +228,8 @@ function runDetail(run: { model: string | null; role: RunRole }, heaviest: strin
   return { short: text(model.short), full: text(model.full), model: run.model };
 }
 
-/** A pressed row's face: its hover reaches a little past its words, which keep the list's one left edge and the body
- * size; the screen's own button padding and type are set back to the row's. */
-const PRESSED_ROW = "-mx-2 w-[calc(100%+1rem)] justify-stretch gap-y-0 px-2 text-left text-base whitespace-normal [--inbox-button-pad:--spacing(2)] [--inbox-fs-ui:var(--text-base)] [--inbox-lh-ui:var(--text-base--line-height)]";
+/** A row of this tab pressed as a whole: its own grid, the body's size. */
+const PRESSED = "row-press text-left text-base";
 
 /** One Run's row: its name, what it takes, and its second line; pressing it opens its Task. */
 function RunRow({ run, cpu, memory, detail, mark }: { run: { taskId: string | null; role: RunRole; title: string }; cpu: number | null; memory: number | null; detail: ReturnType<typeof runDetail>; mark?: string }) {
@@ -236,12 +237,12 @@ function RunRow({ run, cpu, memory, detail, mark }: { run: { taskId: string | nu
   const moveTo = useMoveToTask();
   return (
     <div>
-      <Button variant="ghost" data-host-run={mark} onClick={() => { if (run.taskId !== null) moveTo(run.taskId); }}
-        className={cn(SETTING_ROW_SIZE, PRESSED_ROW, "grid grid-cols-[minmax(0,1fr)_auto] content-center items-baseline gap-x-2.5")}>
+      <button type="button" data-host-run={mark} onClick={() => { if (run.taskId !== null) moveTo(run.taskId); }}
+        className={cn(SETTING_ROW_SIZE, PRESSED, "grid grid-cols-[minmax(0,1fr)_auto] content-center items-baseline gap-x-2.5")}>
         <span className="truncate">{run.taskId !== null && <span className="mr-1.5 text-muted tabular-nums">{run.taskId}</span>}{runName(run, t)}</span>
         <span className="text-right tabular-nums">{formatPercent(cpu, i18n.language)} · {formatGigabytes(memory, i18n.language)}</span>
         <span title={detail.full} aria-label={detail.full} className="col-span-2 truncate text-xs text-muted">{detail.model && <InlineAgentMark model={detail.model} />}{detail.short}</span>
-      </Button>
+      </button>
     </div>
   );
 }
@@ -257,6 +258,7 @@ function Heavy({ sample, models }: { sample: Sample; models: readonly string[] }
   const sum = (key: "cpu" | "memoryBytes") => rest.some(run => run[key] === null) ? null : rest.reduce((total, run) => total + run[key]!, 0);
   const columns = "grid-cols-[minmax(0,1fr)_3.25rem_4.5rem] items-baseline gap-x-2";
   const row = cn("grid content-center text-left", SETTING_ROW_SIZE, columns);
+  const still = cn(row, "row-inset");
   const numbers = (cpu: number | null, memory: number | null) => <>
     <span className="text-right tabular-nums">{formatPercent(cpu, i18n.language)}</span>
     <span className="text-right tabular-nums">{formatGigabytes(memory, i18n.language)}</span></>;
@@ -266,10 +268,10 @@ function Heavy({ sample, models }: { sample: Sample; models: readonly string[] }
     <div className="mt-8">
       <SettingSection id="host-heavy" title={t("host.heavy")}>
         {/* What the two columns of numbers are. */}
-        <div className={cn("grid py-2 text-xs text-muted", columns)}>
+        <div className={cn("row-inset grid py-2 text-xs text-muted", columns)}>
           <span /><span className="text-right">{t("host.cpu")}</span><span className="text-right">{t("host.memoryColumn")}</span></div>
         {rows.map(({ run }) => {
-          if (!run) return <div key="outside" data-host-outside className={row}>
+          if (!run) return <div key="outside" data-host-outside className={still}>
             <span>{t("host.outside")}</span>
             {numbers(sample.outside.cpu, sample.outside.memoryBytes)}
             {sample.outside.names.length > 0 &&
@@ -277,15 +279,15 @@ function Heavy({ sample, models }: { sample: Sample; models: readonly string[] }
           </div>;
           const detail = runDetail(run, heaviestText(run.heaviest), t("host.worker"), models);
           return <div key={run.runId}>
-            <Button variant="ghost" data-host-run={run.runId} onClick={() => { if (run.taskId !== null) moveTo(run.taskId); }}
-              className={cn(row, PRESSED_ROW)}>
+            <button type="button" data-host-run={run.runId} onClick={() => { if (run.taskId !== null) moveTo(run.taskId); }}
+              className={cn(row, PRESSED)}>
               <span className="truncate">{run.taskId !== null && <span className="mr-1.5 text-muted tabular-nums">{run.taskId}</span>}{runName(run, t)}</span>
               {numbers(run.cpu, run.memoryBytes)}
               <span title={detail.full} aria-label={detail.full} className="col-span-3 truncate text-xs text-muted">{detail.short}</span>
-            </Button>
+            </button>
           </div>;
         })}
-        {rest.length > 0 && <div data-host-more className={cn(row, "text-sm text-muted")}>
+        {rest.length > 0 && <div data-host-more className={cn(still, "text-sm text-muted")}>
           <span>{t("host.moreRuns", { count: rest.length })}</span>{numbers(sum("cpu"), sum("memoryBytes"))}</div>}
       </SettingSection>
     </div>
@@ -309,7 +311,7 @@ function Episodes({ episodes, now, limits, models, open, setOpen }: { episodes: 
   return (
     <div className="mt-8">
       <SettingSection id="host-episodes" title={t("host.episodes")} note={t("host.episodesNote")}>
-        {!episodes.length && <Message tone="empty" size="line" icon="history" className="py-3" title={t("host.noEpisodes")} description={t("host.noEpisodesHint")} />}
+        {!episodes.length && <div className="row-inset py-3"><Message tone="empty" size="line" icon="history" title={t("host.noEpisodes")} description={t("host.noEpisodesHint")} /></div>}
         {episodes.map((episode) => <Episode key={episode.id} episode={episode} now={now} limits={limits}
           models={models} open={open === episode.id} onToggle={() => setOpen(open === episode.id ? null : episode.id)} />)}
       </SettingSection>
@@ -328,13 +330,13 @@ function Episode({ episode, now, limits, models, open, onToggle }: { episode: Ho
     ...episode.runs.slice(0, 3).map((run) => [run.taskId ?? runName(run, t), run.heaviest].filter(Boolean).join(" "))].join(" · ");
   return (
     <div data-host-episode={episode.id} className={cn(open && "pb-3")}>
-      <Button variant="ghost" aria-expanded={open} onClick={onToggle}
-        className={cn(SETTING_ROW_SIZE, PRESSED_ROW, "grid grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-2.5")}>
+      <button type="button" aria-expanded={open} onClick={onToggle}
+        className={cn(SETTING_ROW_SIZE, PRESSED, "grid grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-2.5")}>
         <span className="truncate whitespace-nowrap tabular-nums">{span}</span>
         <span className="row-span-2 flex"><DisclosureChevron open={open} /></span>
         <span className="truncate text-sm text-muted">
           <span className={episode.end === null ? "text-warn" : "text-ink"}>{reasons}</span> · {who}</span>
-      </Button>
+      </button>
       {open && <EpisodeDetail episode={episode} now={now} limits={limits} models={models} />}
     </div>
   );
@@ -352,6 +354,7 @@ function EpisodeDetail({ episode, now, limits, models }: { episode: HostEpisode;
   const end = episode.end ?? now;
   return (
     <div className="mt-1">
+      <div className="row-inset">
       {kind !== "disk" && minutes.data && <>
         <Spark points={points} window={{ from: minutes.data.from, to: minutes.data.to }} line={kind === "cpu" ? limits.cpu : limits.memoryFreePercent}
           tightBelow={kind === "memory"} step={60_000} height={56} />
@@ -359,10 +362,11 @@ function EpisodeDetail({ episode, now, limits, models }: { episode: HostEpisode;
           <span>{formatClock(iso(minutes.data.from))}</span><span>{kind === "cpu" ? t("host.lineCpu") : t("host.lineMemory")}</span><span>{formatClock(iso(minutes.data.to))}</span>
         </div>
       </>}
-      <h3 id={`host-episode-${episode.id}`} className="mt-4 mb-1 flex items-baseline justify-between gap-2 text-sm font-semibold">
-        {t("host.episodeRuns")}<span className="text-xs font-normal text-muted">{t("host.episodeRunsNote")}</span></h3>
+      <h3 id={`host-episode-${episode.id}`} className="mt-4 mb-1 text-sm font-normal">
+        {t("host.episodeRuns")}<span className="block text-xs font-normal text-muted">{t("host.episodeRunsNote")}</span></h3>
       {!episode.runs.length && <Message tone="empty" size="line" icon="runningRuns" className="py-2" title={t("host.noRuns")} />}
-      <SettingList className="border-t border-line">{episode.runs.map((run) => {
+      </div>
+      <SettingList>{episode.runs.map((run) => {
         const whole = run.firstSeen <= episode.start + SAMPLE && run.lastSeen >= end - SAMPLE;
         const presence = whole ? t("host.whole", { minutes: spanMinutes(episode.start, end) })
           : t("host.from", { time: formatClock(iso(run.firstSeen)) });

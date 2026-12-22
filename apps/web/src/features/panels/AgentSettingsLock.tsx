@@ -7,7 +7,7 @@ export function AgentSettingsExplained({ children, explanation, className }: { c
   const id = useId();
   return <Tip hover body={explanation} id={id} role="tooltip" style={{ animation: 'none' }} align="start" className="w-64 p-3 font-sans"
     onOpenAutoFocus={event => event.preventDefault()} onCloseAutoFocus={event => event.preventDefault()}>
-    <button type="button" aria-describedby={id} className={cn('cursor-pointer text-left', className)}>{children}</button>
+    <button type="button" data-phone-control aria-describedby={id} className={cn('cursor-pointer text-left', className)}>{children}</button>
   </Tip>;
 }
 /** Fixed adapter prefixes and fixed environment names. */

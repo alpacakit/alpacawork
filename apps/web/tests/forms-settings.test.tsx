@@ -134,8 +134,8 @@ test("a model with no required value stays editable while the initial model uses
   const initial = screen.getByRole<HTMLSelectElement>("combobox", { name: "Initial model" });
   expect(initial.value).toBe("beta");
   expect(Array.from(initial.options, option => option.value)).toEqual(["beta"]);
-  const row = screen.getByText("alpha", { selector: "[data-model] summary span" });
-  fireEvent.click(row.closest("summary")!);
+  fireEvent.click(screen.getByRole("button", { name: "Expand alpha" }));
+  const row = screen.getByRole("button", { name: "Collapse alpha" });
   const restore = await within(row.closest<HTMLElement>("[data-model]")!).findByRole("button", { name: "high" });
   expect(restore.getAttribute("aria-pressed")).toBe("false");
   fireEvent.click(restore);

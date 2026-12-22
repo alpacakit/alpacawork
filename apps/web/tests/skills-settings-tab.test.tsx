@@ -178,7 +178,7 @@ test("Update all sends only behind installed repository skills, tracks progress,
   expect(fetchMock).toHaveBeenCalled();
 });
 
-test("hides the bulk bar when nothing can be updated and shows update-specific failure text if starting an update fails", async () => {
+test("leaves a single update to its row, and shows update-specific failure text if starting it fails", async () => {
   const onlyOneUpdatable = skillsPayload({
     askmeclearly: { installed: true, installedAt: OLD },
     doyourjob: { installed: true, installedAt: NEW },
@@ -197,11 +197,13 @@ test("hides the bulk bar when nothing can be updated and shows update-specific f
   });
 
   const { container } = render(<TestWorkspace><SkillsSettingsTab /></TestWorkspace>);
-  const btn = await waitFor(() => {
-    const found = container.querySelector<HTMLButtonElement>("[data-skills-update-all]");
+  const row = await waitFor(() => {
+    const found = container.querySelector<HTMLElement>('[data-skills-bulk="available"]');
     expect(found).not.toBeNull();
-    return found!;
+    return container.querySelector<HTMLElement>('[data-settings-skill="askmeclearly"]')!;
   });
+  expect(container.querySelector("[data-skills-update-all]")).toBeNull();
+  const btn = within(row).getByRole("button", { name: i18n.t("panels:settings.skills.update") });
   await act(async () => { fireEvent.click(btn); });
   await waitFor(() => {
     expect(screen.getByText(i18n.t("panels:settings.skills.updateFailedRequest"))).toBeTruthy();

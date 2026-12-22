@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { SKILL_OFFERS, type SkillJob, type SkillName } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { ReadFailure } from "@/components/ui/loadable";
+import { ReadFailure, useReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TextMark } from "@/components/ui/text-mark";
 import { notify } from "@/lib/notify";
@@ -12,6 +12,7 @@ import { useSkillInstall, useSkillLatest, useSkills } from "@/data/skills";
 import { formatCalendarDate } from "@/domain/time";
 import { deriveSkillsSettingsView, type SkillBulkView, type SkillRowAction, type SkillRowFailure } from "@/domain/skill-version";
 import { SettingList } from "@/components/settings/SettingList";
+import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { SETTING_ROW_SIZE, SettingRow } from "@/components/settings/SettingRow";
 import { PARTED, SkillOfferAbout, SkillOfferTitle } from "@/features/setup/SkillOfferRow";
 import { FailureLine } from "@/features/setup/parts";
@@ -33,6 +34,7 @@ export function SkillsSettingsTab() {
   const { t } = useTranslation("panels");
   const { t: setup } = useTranslation("setup");
   const skills = useSkills();
+  const skillsFailure = useReadFailure(skills);
   const latest = useSkillLatest();
   const { install, start, follow } = useSkillInstall();
   const bulkStarted = useRef(false);
@@ -57,8 +59,8 @@ export function SkillsSettingsTab() {
     notify.success(t("settings.skills.bulk.updated", { count: install.job.items.length }));
   }, [install, t]);
 
-  if (skills.isError) return <ReadFailure what={t("settings.tabs.skills")} error={skills.error} retry={() => void skills.refetch()} />;
-  if (!skills.data) return <RegionSkeleton shape="skills" />;
+  if (!skills.data && skillsFailure.failed) return <ReadFailure what={t("settings.skills.loadError")} error={skillsFailure.error} retry={skillsFailure.retry} />;
+  if (!skills.data) return <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>;
 
   // The server's last job, finished too: a failure outlives reopening the page.
   const job: SkillJob | null = install.phase === "running" || install.phase === "finished" ? install.job : skills.data.job ?? null;
@@ -149,28 +151,29 @@ function SkillsBulkBar({ bulk, onRun, onJump }: {
           : t("settings.skills.bulk.allFailed", { count: bulk.failedCount });
   const icon = <Icon name={mark.icon} className={cn("size-3.5", spinning && "animate-spin [animation-duration:1.4s]")} strokeWidth={2.5} />;
 
+  // With one update the row below has the press; the bar only says there is one.
+  const all = bulk.kind === "available" && bulk.count > 1;
   return <section data-skills-bulk={bulk.kind} role="status" aria-live="polite"
-    className={cn("relative grid content-center grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 py-2 narrow:grid-cols-1", SETTING_ROW_SIZE)}>
-    <h3 className={cn("m-0 min-w-0 text-base font-normal tabular-nums [word-break:auto-phrase]", bulk.kind === "failed" ? "text-warn" : "text-ink")}>
+    className={cn("relative grid content-center grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 py-2 narrow:grid-cols-1", SETTING_ROW_SIZE,
+      // A failed update takes the warning ground, set in from the list's frame as a pressed row's is.
+      bulk.kind === "failed" ? "mx-1 my-1 rounded-sm bg-strain px-2" : "row-inset")}>
+    <h3 className={cn("m-0 min-w-0 text-base font-normal tabular-nums [word-break:auto-phrase]", bulk.kind === "failed" ? "col-span-full text-warn" : "text-ink")}>
       <TextMark className="me-2"><span className={cn("grid size-6 place-items-center rounded-full", mark.className)}>{icon}</span></TextMark>
       {title}
     </h3>
-    {bulk.kind === "available" && <div className="narrow:mt-2">
-      <Button data-skills-update-all className="min-w-28 narrow:min-h-11 narrow:w-full" disabled={bulk.disabled}
+    {all && <div className="narrow:mt-2">
+      <Button data-skills-update-all className="min-w-28 narrow:w-full" disabled={bulk.disabled}
         onClick={() => onRun(bulk.names)}>{t("settings.skills.updateAll")}</Button>
     </div>}
     {bulk.kind === "busy" && <p className="m-0 min-w-0 text-sm text-muted [word-break:auto-phrase]">
       {setup(`skills.items.${bulk.currentName}.title`)}
     </p>}
+    {/* A failure says which and why before the press that tries them again. */}
     {bulk.kind === "failed" && <>
-      <div className="narrow:mt-2">
-        <Button data-skills-update-all className="min-w-28 narrow:min-h-11 narrow:w-full" disabled={bulk.disabled}
-          onClick={() => onRun(bulk.failedNames)}>{t("settings.skills.bulk.retryFailed", { count: bulk.failedNames.length })}</Button>
-      </div>
       <div className="col-span-full mt-2 min-w-0">
         <div data-skills-bulk-failed-list className="flex flex-wrap items-center gap-2">
           {bulk.failedNames.map(name => <Button key={name} variant="outline" type="button" data-skills-bulk-jump={name}
-            className="min-h-0 gap-1 px-2 py-0.5 text-left text-sm whitespace-normal text-ink [overflow-wrap:anywhere] narrow:min-h-8"
+            className="min-h-0 gap-1 px-2 py-0.5 text-left text-sm whitespace-normal text-ink [overflow-wrap:anywhere]"
             onClick={() => onJump(name)}>
             <span>{setup(`skills.items.${name}.title`)}</span>
             <TextMark className="text-muted"><Icon name="arrowDown" className="size-3" /></TextMark>
@@ -179,6 +182,10 @@ function SkillsBulkBar({ bulk, onRun, onJump }: {
         <p className="m-0 mt-2 text-sm text-muted [word-break:auto-phrase]">
           {t(`settings.skills.bulk.retryHint.${bulk.retryHint}`)}
         </p>
+      </div>
+      <div className="col-span-full mt-2 flex justify-end">
+        <Button data-skills-update-all className="min-w-28 narrow:w-full" disabled={bulk.disabled}
+          onClick={() => onRun(bulk.failedNames)}>{t("settings.skills.bulk.retryFailed", { count: bulk.failedNames.length })}</Button>
       </div>
     </>}
     {bulk.kind === "busy" && <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 text-working bg-progress-track">
@@ -214,7 +221,7 @@ function RowControl({ action, onPress }: { action: SkillRowAction; onPress: () =
     : action.kind === "install"
       ? t("settings.skills.install")
       : t("settings.skills.update");
-  return <Button data-skill-action variant="outline" className="min-w-24 shrink-0 px-3 narrow:min-h-11" disabled={action.disabled}
+  return <Button data-skill-action variant="outline" className="min-w-24 shrink-0 px-3" disabled={action.disabled}
     onClick={onPress}>{label}</Button>;
 }
 
@@ -239,11 +246,15 @@ function Versions({ installed, installedAt, latestAt, current, behind, incomplet
     ? t("settings.skills.versions.latest", { version: day(latestAt) })
     : checking ? t("settings.skills.versions.checking") : t("settings.skills.versions.unchecked");
   const showArrow = Boolean(installedLine && latestAt && behind && installedAt && !incomplete);
+  const installedClass = cn("tabular-nums [word-break:auto-phrase]", incomplete && "font-medium text-warn");
+  const latestClass = cn("tabular-nums", behind && latestAt && "font-semibold text-ink");
+  // An update's two dates stand as one part; the arrow ends the first, so a line never starts with it.
+  if (showArrow) return <span className={cn(PARTED, "flex min-w-0 flex-wrap items-baseline gap-x-1")}>
+    <span className={installedClass}>{installedLine}<TextMark className="ms-1 text-soft"><Icon name="arrowRight" className="size-3" /></TextMark></span>
+    <span className={latestClass}>{latestLine}</span>
+  </span>;
   return <>
-    {installedLine && <span className={cn(PARTED, "tabular-nums [word-break:auto-phrase]", incomplete && "font-medium text-warn")}>{installedLine}</span>}
-    <span className={cn("tabular-nums", showArrow ? "inline-flex items-baseline gap-1.5" : PARTED, behind && latestAt && "font-semibold text-ink")}>
-      {showArrow && <TextMark className="text-soft"><Icon name="arrowRight" className="size-3" /></TextMark>}
-      <span>{latestLine}</span>
-    </span>
+    {installedLine && <span className={cn(PARTED, installedClass)}>{installedLine}</span>}
+    <span className={cn(PARTED, latestClass)}>{latestLine}</span>
   </>;
 }

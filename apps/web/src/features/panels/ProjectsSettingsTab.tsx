@@ -1,11 +1,12 @@
 import { useTranslation } from "react-i18next";
 import type { ProjectShelfDTO } from "@alpacawork/contract/control";
-import { Loadable } from "@/components/ui/loadable";
+import { Loadable, useReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { ProjectTile } from "@/components/ui/project-tile";
 import { SettingLinkRow } from "@/components/settings/SettingLinkRow";
 import { SettingList } from "@/components/settings/SettingList";
+import { SettingReadFailure } from "@/components/settings/SettingReadFailure";
 import { useProjects } from "@/data/queries";
 import { ShelfMark } from "@/features/archive/ArchivedNotice";
 import { useArchiveCatalog } from "@/features/archive/use-archive-catalog";
@@ -23,6 +24,7 @@ export function ProjectsSettingsTab() {
   const { t } = useTranslation("panels");
   const projects = useProjects();
   const { shelf } = useArchiveCatalog();
+  const shelfFailure = useReadFailure(shelf);
   // One list: the listed projects, then the archived ones. Each group is its own element inside it (`contents`), so the
   // rows are parted by the same line wherever they come from.
   return <div data-projects-tab>
@@ -32,8 +34,10 @@ export function ProjectsSettingsTab() {
       </ul>}
       {/* Under the projects already listed, the archived ones (most often none) come in after them with nothing in their
           place meanwhile: a placeholder there would most often only go away again. */}
-      <Loadable query={shelf} skeleton={projects.length ? null : <RegionSkeleton shape="rows" rows={2} />} unwrapped
-        empty={projects.length ? null : <div data-projects-empty className="py-3"><Message tone="empty" title={t("archive.list.empty")} /></div>}>
+      {shelf.data === undefined && shelfFailure.failed
+        ? <SettingReadFailure what={t("archive.list.loadError")} error={shelfFailure.error} retry={shelfFailure.retry} />
+        : <Loadable query={shelf} skeleton={projects.length ? null : <RegionSkeleton shape="settingRows" rows={2} />} unwrapped
+        empty={projects.length ? null : <div data-projects-empty className="row-inset py-3"><Message tone="empty" title={t("archive.list.empty")} /></div>}>
         {(data) => {
           const rows = archivedRows(data.projects);
           if (!rows.length) return null;
@@ -42,13 +46,13 @@ export function ProjectsSettingsTab() {
               depth={inside ? 1 : 0} archived />)}
           </ul>;
         }}
-      </Loadable>
+      </Loadable>}
     </SettingList>
   </div>;
 }
 
 /** One group of rows inside the list, its own rows parted as the list's are. */
-const GROUP = "m-0 flex list-none flex-col p-0 [&>*+*]:border-t [&>*+*]:border-line";
+const GROUP = "row-lines m-0 flex list-none flex-col p-0";
 
 /** The archived projects in order: each one restorable now, with those archived inside it right under it. */
 function archivedRows(projects: Archived[]): { project: Archived; inside: boolean }[] {

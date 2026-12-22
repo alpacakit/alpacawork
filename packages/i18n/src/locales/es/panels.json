@@ -39,14 +39,13 @@
   "agentSettings": {
     "adapter": "Adaptador",
     "add": "Añadir",
-    "addAgent": "+ Añadir agente",
+    "addAgent": "Añadir agente",
     "addRow": "+ Añadir fila",
     "aiStack": {
       "fixed": "Orden fijo: solo se usan las IA de esta lista (no se añaden automáticamente otros agentes habilitados).",
       "add": "+ Añadir una IA alternativa",
       "addFirst": "+ Añadir la IA principal",
       "agentFor": "{{role}}: Agente",
-      "agentsNote": "Elige los modelos y su prioridad en Modelos.",
       "agentsTitle": "Agentes",
       "collapse": "Contraer",
       "down": "Bajar {{role}}",
@@ -159,7 +158,9 @@
     "unusedAdapter": "No disponible para este adaptador",
     "unusedOptions": "No se usa en las opciones de inicio",
     "useAgent": "Activar {{name}}",
-    "values": "Valores (separados por comas)"
+    "values": "Valores (separados por comas)",
+    "savedEffect": "Los cambios guardados se usan en las solicitudes posteriores.",
+    "referenceLink": "Documentación oficial de {{adapter}}"
   },
   "archive": {
     "confirm": {
@@ -184,7 +185,8 @@
       "inside": "Archivado por separado. Restaura primero “{{title}}”.",
       "insideDeleted": "Dentro de un proyecto eliminado.",
       "restore": "Restaurar",
-      "restoring": "Restaurando…"
+      "restoring": "Restaurando…",
+      "loadError": "No se pudieron leer los proyectos archivados."
     },
     "notice": {
       "archived": "Archivado",
@@ -263,7 +265,8 @@
       "owner": "Pertenece a un usuario distinto del que ejecuta el servidor.",
       "permissions": "Otros usuarios pueden leerlo o escribir en él. Ejecuta chmod 600 sobre él para que solo tú puedas.",
       "unreadable": "No se pudo leer. Debe ser texto UTF-8 que el usuario del servidor pueda leer."
-    }
+    },
+    "loadError": "No se pudo leer el estado del archivo de entorno."
   },
   "fields": {
     "add": "Añadir un campo",
@@ -315,7 +318,8 @@
     "own": "Campos propios de este proyecto. Los proyectos que contiene también los usan.",
     "remove": "Quitar",
     "removeHint": "Quitar (lo escrito se conserva y vuelve si añades el campo de nuevo)",
-    "system": "Todos los proyectos necesitan este campo, así que no se puede quitar"
+    "system": "Todos los proyectos necesitan este campo, así que no se puede quitar",
+    "loadError": "No se pudieron leer los campos."
   },
   "host": {
     "automationPreview": "Vista previa de automatización",
@@ -401,7 +405,8 @@
     "summary": "Resumen",
     "summaryEmpty": "Si queda vacío, el coordinador lo escribe con la próxima petición",
     "summaryHint": "Una frase sobre de qué trata este proyecto. El coordinador la lee para elegir dónde va una petición, y los agentes al trabajar aquí.",
-    "title": "Nuevo proyecto"
+    "title": "Nuevo proyecto",
+    "inheritedError": "No se pudo leer «{{title}}»."
   },
   "push": {
     "unsupportedDesktop": "Las notificaciones no están disponibles en este PC.",
@@ -420,7 +425,8 @@
     "title": "Notificaciones push",
     "unsubscribe": "Dejar de recibir en este dispositivo",
     "unsubscribeFailed": "No se pudieron detener las notificaciones en este dispositivo",
-    "unsupported": "No disponible aquí. Abre la pantalla por HTTPS (en un iPhone, añádela primero a la pantalla de inicio)."
+    "unsupported": "No disponible aquí. Abre la pantalla por HTTPS (en un iPhone, añádela primero a la pantalla de inicio).",
+    "devicesError": "No se pudieron leer los dispositivos registrados."
   },
   "settings": {
     "ask": {
@@ -632,7 +638,7 @@
       "commandSecondsUnavailable": "Los límites de tiempo por comando no están disponibles en este servidor",
       "commandSecondsHint": "Detiene los comandos que duran más. Las ejecuciones de responsables y miembros no se ven afectadas · predeterminado {{value}}",
       "defaultHint": "Predeterminado {{value}}",
-      "diagnostics": "Estado de carga y conexión…",
+      "diagnostics": "Ver estado",
       "effect": "Guardar no cambia el límite de tiempo de las ejecuciones en curso ni la configuración de agentes de las solicitudes ya aceptadas.",
       "folder": "Carpeta del espacio de trabajo",
       "folderCopy": "Copiar ruta",
@@ -732,7 +738,8 @@
         "unknownInstalled": "Versión instalada desconocida (actualiza para tener la última)"
       },
       "waiting": "En espera",
-      "withApp": "Se actualiza con alpacawork"
+      "withApp": "Se actualiza con alpacawork",
+      "loadError": "No se pudieron leer las skills recomendadas."
     },
     "snippets": {
       "add": "Añadir un fragmento",
@@ -750,12 +757,14 @@
       "lead": "Escribe {{mark}} en el cuadro de texto y después una clave o el comienzo de un texto para insertar el texto guardado aquí.",
       "noMatches": "No hay fragmentos que coincidan",
       "search": "Buscar claves, textos y categorías",
-      "searchPlaceholder": "Buscar",
+      "searchPlaceholder": "Buscar claves o textos",
       "text": "Texto que se inserta",
       "textHint": "Escribe {{open}}tema{{close}} donde haya una parte que cambia cada vez. Con el texto ya insertado, Tab selecciona esas partes una tras otra; pulsar una también la selecciona",
       "textNeeded": "Escribe el texto",
       "uncategorized": "Sin categoría",
-      "undo": "Deshacer"
+      "undo": "Deshacer",
+      "addShort": "Añadir",
+      "loadError": "No se pudieron leer los fragmentos."
     },
     "status": {
       "dirty": "Cambios sin guardar",
@@ -973,7 +982,8 @@
     "retry": "Reintentar",
     "start": "Actualizar",
     "startNow": "Actualizar ahora",
-    "unavailable": "La actualización no se puede iniciar en este momento. Vuelve a intentarlo más tarde."
+    "unavailable": "La actualización no se puede iniciar en este momento. Vuelve a intentarlo más tarde.",
+    "loadError": "No se pudo leer el estado de la actualización."
   },
   "workspaceStop": {
     "failed": "No se pudo mostrar la pantalla.",

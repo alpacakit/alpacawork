@@ -115,9 +115,9 @@ test('a model added in the settings is kept, offered when asking, and given to t
 
   // Adding is offered beside the section's heading: the form picks the kind by its logo and name, and closed, the
   // focus is back on the button that opened it.
-  const fromHeading = page.getByRole('button', { name: '+ Add agent' });
+  const fromHeading = page.getByRole('button', { name: 'Add agent', exact: true });
   await fromHeading.click();
-  const form = page.getByRole('dialog', { name: '+ Add agent' });
+  const form = page.getByRole('dialog', { name: 'Add agent', exact: true });
   await form.getByRole('button', { name: 'Codex', exact: true }).click();
   await form.getByRole('textbox', { name: 'Name' }).fill('codex-review');
   await form.getByRole('button', { name: 'Add', exact: true }).click();

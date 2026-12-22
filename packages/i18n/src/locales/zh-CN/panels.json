@@ -39,14 +39,13 @@
   "agentSettings": {
     "adapter": "适配器",
     "add": "添加",
-    "addAgent": "+ 添加智能体",
+    "addAgent": "添加智能体",
     "addRow": "+ 添加行",
     "aiStack": {
       "fixed": "固定顺序：仅使用此处列出的 AI（不会自动添加其他已启用的智能体）。",
       "add": "+ 添加备选 AI",
       "addFirst": "+ 添加首选 AI",
       "agentFor": "“{{role}}”的智能体",
-      "agentsNote": "在“模型”中选择模型并设置优先顺序。",
       "agentsTitle": "智能体",
       "collapse": "收起",
       "down": "将“{{role}}”下移",
@@ -77,7 +76,7 @@
     "collapse": "收起 {{name}}",
     "context": {
       "from": "{{value}}（{{source}}）",
-      "hint": "任务详情中显示对话用量的圆环的上限（令牌数）。留空时使用 AI 报告的值或默认值。",
+      "hint": "任务详情中对话用量圆环达到 100% 时的令牌数。留空时使用 AI 报告的值或默认值。",
       "noModel": "未指定模型",
       "source": {
         "default": "默认",
@@ -157,7 +156,9 @@
     "unusedAdapter": "不适用于此适配器",
     "unusedOptions": "启动选项中未使用",
     "useAgent": "启用 {{name}}",
-    "values": "值（用逗号分隔）"
+    "values": "值（用逗号分隔）",
+    "savedEffect": "保存的更改从之后的委托开始使用。",
+    "referenceLink": "{{adapter}} 官方文档"
   },
   "archive": {
     "confirm": {
@@ -182,7 +183,8 @@
       "inside": "已单独归档。请先恢复“{{title}}”。",
       "insideDeleted": "位于已删除的项目中。",
       "restore": "恢复",
-      "restoring": "正在恢复…"
+      "restoring": "正在恢复…",
+      "loadError": "无法读取已归档的项目。"
     },
     "notice": {
       "archived": "已归档",
@@ -259,7 +261,8 @@
       "owner": "它的所有者不是运行服务器的用户。",
       "permissions": "其他用户可以读写它。请对它执行 chmod 600，使其只有你能读写。",
       "unreadable": "无法读取。它必须是服务器的用户可以读取的 UTF-8 文本。"
-    }
+    },
+    "loadError": "无法读取环境变量文件的状态。"
   },
   "fields": {
     "add": "添加字段",
@@ -305,7 +308,8 @@
     "own": "此项目自己的字段。其中的项目也会使用。",
     "remove": "移除",
     "removeHint": "移除（已填写的内容会保留，重新添加此字段后会再次显示）",
-    "system": "每个项目都需要此字段，因此无法移除"
+    "system": "每个项目都需要此字段，因此无法移除",
+    "loadError": "无法读取字段。"
   },
   "host": {
     "automationPreview": "自动化预览",
@@ -385,7 +389,8 @@
     "summary": "简介",
     "summaryEmpty": "留空时，协调员会在下次请求时写好",
     "summaryHint": "用一句话说明这个项目做什么。协调员选择请求放在哪里时会读它，智能体在这里工作时也会读它。",
-    "title": "新建项目"
+    "title": "新建项目",
+    "inheritedError": "无法读取“{{title}}”。"
   },
   "push": {
     "unsupportedDesktop": "这台电脑无法接收通知。",
@@ -404,7 +409,8 @@
     "title": "推送通知",
     "unsubscribe": "停止在此设备上接收",
     "unsubscribeFailed": "无法停止此设备上的通知",
-    "unsupported": "这里无法使用。请通过 HTTPS 打开界面（在 iPhone 上，请先将其添加到主屏幕）。"
+    "unsupported": "这里无法使用。请通过 HTTPS 打开界面（在 iPhone 上，请先将其添加到主屏幕）。",
+    "devicesError": "无法读取已注册的设备。"
   },
   "settings": {
     "ask": {
@@ -616,7 +622,7 @@
       "commandSecondsUnavailable": "此服务器不支持单条命令的时间限制",
       "commandSecondsHint": "停止运行超过此时间的命令。不影响负责人和成员的运行 · 默认 {{value}}",
       "defaultHint": "默认 {{value}}",
-      "diagnostics": "加载与连接状态…",
+      "diagnostics": "查看状态",
       "effect": "保存不会改变进行中运行的时限，也不会改变已受理委托的智能体设置。",
       "folder": "工作区文件夹",
       "folderCopy": "复制路径",
@@ -708,7 +714,8 @@
         "unknownInstalled": "当前版本未知（更新以获取最新）"
       },
       "waiting": "等待中",
-      "withApp": "随 alpacawork 一起更新"
+      "withApp": "随 alpacawork 一起更新",
+      "loadError": "无法读取推荐技能。"
     },
     "snippets": {
       "add": "添加快捷短语",
@@ -726,12 +733,14 @@
       "lead": "在输入框中输入 {{mark}}，再输入键或文本开头，即可填入此处保存的文本。",
       "noMatches": "没有匹配的快捷短语",
       "search": "搜索键、文本和分类",
-      "searchPlaceholder": "搜索",
+      "searchPlaceholder": "搜索键或文本",
       "text": "填入输入框的文本",
       "textHint": "每次都要改写的部分，写成 {{open}}对象{{close}} 的形式。填入输入框后，按 Tab 可依次选中，点按也可选中，然后改写",
       "textNeeded": "请输入文本",
       "uncategorized": "无分类",
-      "undo": "撤销"
+      "undo": "撤销",
+      "addShort": "添加",
+      "loadError": "无法读取快捷短语。"
     },
     "status": {
       "dirty": "有未保存的更改",
@@ -937,7 +946,8 @@
     "retry": "重试",
     "start": "更新",
     "startNow": "立即更新",
-    "unavailable": "现在无法开始更新。请稍后重试。"
+    "unavailable": "现在无法开始更新。请稍后重试。",
+    "loadError": "无法读取更新状态。"
   },
   "workspaceStop": {
     "failed": "无法显示界面。",

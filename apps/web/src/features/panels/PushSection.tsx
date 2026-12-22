@@ -2,7 +2,10 @@ import { useEffect, useState } from "react";
 import type { PushDevice } from "@alpacawork/contract";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { FLUSH_QUIET, SettingRow } from "@/components/settings/SettingRow";
+import { SettingRow } from "@/components/settings/SettingRow";
+import { SettingGroupLabel } from "@/components/settings/SettingGroupLabel";
+import { SettingReadFailure } from "@/components/settings/SettingReadFailure";
+import { useReadFailure } from "@/components/ui/loadable";
 import { currentSubscription, pushSupported, usePushDevices, useSubscribePush, useUnsubscribePush } from "@/data/push";
 import { formatNoticeTime } from "@/domain/time";
 import { desktopShell } from "@/lib/desktop-shell";
@@ -33,6 +36,7 @@ export function PushSection() {
     return () => { cancelled = true; };
   }, [web]);
   const devices = usePushDevices(supported);
+  const devicesFailure = useReadFailure(devices);
   const subscribe = useSubscribePush();
   const unsubscribe = useUnsubscribePush();
   const busy = subscribe.isPending || unsubscribe.isPending;
@@ -56,18 +60,17 @@ export function PushSection() {
         ? <Button variant="outline" disabled={busy} onClick={() => removeDevice(ownDevice)}>{t("push.unsubscribe")}</Button>
         : <Button disabled={busy} onClick={start}>{t("push.subscribe")}</Button>)}
     </SettingRow>
-    {/* One row per registered device; with none, one row that says so. */}
+    {/* One row per registered device; with none, one row that says so. This device is removed by the row above. */}
+    {supported && <SettingGroupLabel>{t("push.devices")}</SettingGroupLabel>}
+    {supported && !devices.data && devicesFailure.failed && <SettingReadFailure what={t("push.devicesError")}
+      error={devicesFailure.error} retry={devicesFailure.retry} />}
     {supported && devices.data && (devices.data.devices.length ? devices.data.devices.map((device) => (
       <SettingRow key={device.id} id={`push-device-${device.id}`} group label={device.label}
         hint={[isOwn(device) ? t("push.thisDevice") : null, formatNoticeTime(device.created_at, i18n.language)].filter(Boolean).join(" · ")}>
-        <Button variant="quiet" className={FLUSH_QUIET} disabled={busy} aria-describedby={`push-device-${device.id}-label`} onClick={() => removeDevice(device)}>
+        {!isOwn(device) && <Button variant="outline" disabled={busy} aria-describedby={`push-device-${device.id}-label`} onClick={() => removeDevice(device)}>
           {t("push.remove")}
-        </Button>
+        </Button>}
       </SettingRow>
-    )) : (
-      <SettingRow id="push-devices" group label={t("push.devices")}>
-        <span className="text-sm text-muted">{t("push.none")}</span>
-      </SettingRow>
-    ))}
+    )) : <div data-push-none className="row-inset flex min-h-13 items-center text-sm text-muted narrow:min-h-14">{t("push.none")}</div>)}
   </>;
 }

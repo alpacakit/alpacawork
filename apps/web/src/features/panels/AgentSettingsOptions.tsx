@@ -20,6 +20,8 @@ function OptionWordView({ word }: { word: OptionWord }) {
   return <>{word.parts.map((part, index) => <Fragment key={index}>{part.kind === 'literal' ? optionPartText(part)
     : <span className={part.kind === 'selection' ? 'font-semibold text-option-param' : 'font-semibold text-soft'}>{`{${part.name}}`}</span>}</Fragment>)}</>;
 }
+/** A chunk moves to the next line whole, and wraps inside only when it is wider than the block itself. */
+const CHUNK = 'inline-block max-w-full [overflow-wrap:anywhere]';
 /** Pair a flag and its argument using parsed words; optional groups stay together too. */
 export function LaunchOptionsText({ source }: { source: string }) {
   try {
@@ -28,7 +30,7 @@ export function LaunchOptionsText({ source }: { source: string }) {
     for (let index = 0; index < ast.length; index++) {
       const node = ast[index]!;
       if (node.kind === 'group') {
-        chunks.push(<span key={index} className="inline-block whitespace-nowrap"><span className="text-soft">[</span>
+        chunks.push(<span key={index} className={CHUNK}><span className="text-soft">[</span>
           {node.words.map((word, index) => <Fragment key={index}>{index > 0 && ' '}<OptionWordView word={word} /></Fragment>)}
           <span className="text-soft">]</span></span>);
       } else {
@@ -36,7 +38,7 @@ export function LaunchOptionsText({ source }: { source: string }) {
         const text = node.parts.map(part => part.kind === 'literal' ? part.value : `{${part.name}}`).join('');
         const nextText = next?.kind === 'word' ? next.parts.map(part => part.kind === 'literal' ? part.value : `{${part.name}}`).join('') : undefined;
         const pair = text.startsWith('-') && text !== '--' && next?.kind === 'word' && !nextText?.startsWith('-');
-        chunks.push(<span key={index} className="inline-block whitespace-nowrap"><OptionWordView word={node} />
+        chunks.push(<span key={index} className={CHUNK}><OptionWordView word={node} />
           {pair && <> <OptionWordView word={next} /></>}</span>);
         if (pair) index++;
       }

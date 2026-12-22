@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { environmentFileSchema, type EnvironmentFile } from "@alpacawork/contract";
 import { SettingRow } from "@/components/settings/SettingRow";
+import { SettingReadFailure } from "@/components/settings/SettingReadFailure";
+import { useReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { api, useWorkspaceInfo } from "@/data/queries";
 import { PathHint } from "./PathHint";
@@ -35,9 +37,12 @@ export function EnvironmentFileProblems({ file }: { file: EnvironmentFile | unde
 }
 
 /** Where the file is and what it did, a row of Server settings: looked up, not set here. */
-export function EnvironmentFileLine({ file }: { file: EnvironmentFile | undefined }) {
+export function EnvironmentFileLine() {
   const { t } = useTranslation("panels");
-  if (!file) return null;
+  const read = useEnvironmentFile(), failure = useReadFailure(read);
+  const file = read.data;
+  if (!file) return failure.failed
+    ? <SettingReadFailure what={t("environmentFile.loadError")} error={failure.error} retry={failure.retry} /> : null;
   return <div data-environment-file>
     <SettingRow id="environment-file" group label={t("environmentFile.label")}
       hint={<PathHint path={file.path} data-environment-file-path />}>

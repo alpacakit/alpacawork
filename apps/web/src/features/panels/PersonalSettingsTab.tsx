@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { FieldHint } from '@/components/ui/field';
 import { SettingSection } from '@/components/settings/SettingSection';
 import { SettingRow } from '@/components/settings/SettingRow';
+import { SettingReadFailure } from '@/components/settings/SettingReadFailure';
 import { SettingControl } from '@/components/settings/SettingControl';
 import { ChangeReasonDialog } from '@/components/settings/ChangeReasonDialog';
 import { ThemeOptions } from '@/components/settings/ThemeOptions';
@@ -63,7 +64,7 @@ function ControlRow({ definition }: { definition: SettingDefinition }) {
   return <SettingRow id={id} label={label}
     hint={definition.helpKey ? t(definition.helpKey) : undefined} status={status} error={error}>
     {/* On a phone the way to read again stands under the choice, so the choice keeps its width beside the name. */}
-    <div className="flex min-w-0 items-center gap-2 narrow:flex-col-reverse narrow:items-end">
+    <div className="flex min-w-0 items-center gap-2 narrow:flex-col-reverse narrow:items-end narrow:not-has-[[role=switch]]:items-stretch">
       {retry}
       <SettingControl definition={definition} id={id} value={value} label={label}
         disabled={locked}
@@ -159,12 +160,12 @@ function AutomationEditApprovalRow() {
   const writeDisabled = useWriteDisabled();
   const [pending, setPending] = useState<'manual' | 'auto' | null>(null);
   if (approval.isError) {
-    return <div data-global-automation-approval="error" className="py-2">
-      <ReadFailure what={t('automations:approval.readFailed')} error={approval.error} retry={() => void approval.refetch()} />
+    return <div data-global-automation-approval="error">
+      <SettingReadFailure what={t('automations:approval.readFailed')} error={approval.error} retry={() => void approval.refetch()} />
     </div>;
   }
   if (approval.isPending) {
-    return <RegionSkeleton shape="settingRows" rows={1} />;
+    return <div className="row-inset"><RegionSkeleton shape="settingRows" rows={1} /></div>;
   }
   const current = approval.data?.editApproval.effective ?? 'manual';
   const locked = writeDisabled || save.isPending;
@@ -253,7 +254,7 @@ export function GeneralSettingsTab({ definitions = personalSettings, children }:
   return <>
     <PersonalReadState />
     <SettingSection id="settings-general-display" title={t('settings.general.display')}>
-      {loading ? <RegionSkeleton shape="settingRows" rows={2} />
+      {loading ? <div className="row-inset"><RegionSkeleton shape="settingRows" rows={2} /></div>
         : shown(definitions).filter(item => item.group === 'display').map(item => <PersonalSettingRow key={item.key} definition={item} />)}
     </SettingSection>
     <SettingSection id="settings-general-guide" title={t('settings.general.guide')}>
@@ -289,7 +290,7 @@ export function NotificationSettingsTab({ definitions = personalSettings }: {
       <PushSection />
     </SettingSection>
     <SettingSection id="settings-notification-events" title={t('settings.personal.pushEvents')}>
-      {loading ? <RegionSkeleton shape="settingRows" rows={3} />
+      {loading ? <div className="row-inset"><RegionSkeleton shape="settingRows" rows={3} /></div>
         : notifications.filter(item => !TIMING_KEYS.includes(item.key)).map(item => <PersonalSettingRow key={item.key} definition={item} />)}
     </SettingSection>
     <SettingSection id="settings-notification-timing" title={t('settings.personal.pushTiming')}>

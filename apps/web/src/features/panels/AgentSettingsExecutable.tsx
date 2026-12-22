@@ -76,20 +76,20 @@ export function AgentExecutableRow({ agent, onChange, issues }: { agent: AgentDr
   };
   const name = `${id}-executable`;
   return <SettingRow id={`${id}-other`} label={t('agentSettings.executable')} layout="editor">
-    <div role="radiogroup" aria-labelledby={`${id}-other-label`} className="min-w-0 space-y-2">
+    <div role="radiogroup" aria-labelledby={`${id}-other-label`} className="min-w-0 space-y-2 narrow:space-y-0">
       {/* A path too long for the room beside the word takes the next line whole, rather than breaking off its end. */}
-      <label className="flex flex-wrap items-baseline gap-x-2">
+      <label className="flex flex-wrap items-baseline gap-x-2 narrow:py-2.5">
         <CapCentred><input type="radio" name={name} className={RADIO} checked={selected === 'automatic'} onChange={() => choose('automatic')} /></CapCentred>
         <span className="shrink-0">{t('agentSettings.automatic')}</span>
         {choices.automatic && <Candidate path={choices.automatic.path} version={choices.automatic.version} />}
         {detected && !choices.automatic && <span className="text-sm text-muted">{t('agentSettings.notFoundShort')}</span>}
       </label>
-      {choices.others.map(candidate => <label key={candidate.path} className="flex items-baseline gap-2">
+      {choices.others.map(candidate => <label key={candidate.path} className="flex items-baseline gap-2 narrow:py-2.5">
         <CapCentred><input type="radio" name={name} className={RADIO} checked={selected === candidate.path} onChange={() => choose(candidate.path)} /></CapCentred>
         <Candidate path={candidate.path} version={candidate.version} />
       </label>)}
       <div className="flex items-start gap-2 narrow:flex-wrap">
-        <label className="flex min-h-control-md shrink-0 items-center gap-2">
+        <label className="flex min-h-control-md shrink-0 items-center gap-2 narrow:min-h-11">
           <input type="radio" name={name} className={RADIO} checked={selected === 'other'} onChange={() => choose('other')} />
           <span className="cap-box">{t('agentSettings.otherPlace')}</span>
         </label>

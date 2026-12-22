@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { Controller, FormProvider, useFormContext, useFormState, useWatch, type FieldPath } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { /* DEFAULT_JEV_SETTINGS, */ DEFAULT_LIMITS, LIMIT_KEYS, LIMIT_MAXIMUM, LIMIT_MINIMUM, serverAgentChoicesSchema, type ServerSettings } from "@alpacawork/contract";
+import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { SettingList } from "@/components/settings/SettingList";
 import { SettingSection } from "@/components/settings/SettingSection";
 import { SETTING_ROW_SIZE, SettingRow } from "@/components/settings/SettingRow";
@@ -234,7 +235,8 @@ export function ServerDraftProvider({ show, children }: {
   const unconfirmed = writes.unconfirmed || reloadKind === "check";
   const recoveringSave = ready && (form.blocked || unconfirmed);
   const readFailure = readError && <ReadFailure what={t(fileError ? "settings.server.readError" : "settings.personal.loadError")} error={readError}
-    retry={recoveringSave ? undefined : () => void server.refetch()} disabled={server.isFetching || !actions.reread} />;
+    retry={recoveringSave ? undefined : () => void server.refetch()} disabled={server.isFetching || !actions.reread}
+    className="[&>[data-message-actions]]:ms-auto" />;
   const recovery = recoveringSave ? { failure: readFailure, unconfirmed, unproven: writes.unproven } : null;
 
   return <ServerDraftContext.Provider value={{ form, ready, actions, reload,
@@ -258,12 +260,15 @@ export function ServerDraftFooter() {
   const placeName = (place: DraftPlace) => place === "ai" ? t("settings.tabs.ai") : `${t("settings.tabs.general")} → ${t("settings.server.advanced")}`;
   let status = "";
   if (isSubmitting) status = t("settings.personal.saving");
+  // A refusal is the one thing said about a save that did not happen: the changes it left are not announced over it.
+  else if (saveNotice || errors.root?.server) status = "";
   else if (!unconfirmed && isDirty) status = changed.length
     ? t("settings.status.dirtyIn", { places: changed.map(placeName).join(t("settings.status.placeSeparator")) }) : t("settings.status.dirty");
   else if (!recovery) status = t("settings.status.saved");
   return <Footer data-settings-foot>
     <SettingsActions status={status} issues={(hasIssues || saveNotice) && <>
-      {saveNotice && <FieldHint role="status">{saveNotice}</FieldHint>}
+      {/* Announced by the refusal's own alert where there is one. */}
+      {saveNotice && <FieldHint role={errors.root?.server ? undefined : "status"}>{saveNotice}</FieldHint>}
       <SettingsSaveError form={form} reread={reload} unconfirmed={unconfirmed} unproven={recovery?.unproven ?? false} disabled={!actions.reread} />
       {recovery?.failure}
     </>}>
@@ -280,7 +285,7 @@ export function AiSettingsTab() {
   const { t } = useTranslation("panels");
   const { ready, readFailure, actions, environmentFile } = useServerDraft();
   if (!ready) return <>{readFailure ? <>{readFailure}<SettingList className="mt-4"><WorkspaceFolderLine /></SettingList></>
-    : <PendingRegion pending shape="settingsAi" />}</>;
+    : <SettingPlaceholder><PendingRegion pending shape="settingRows" /></SettingPlaceholder>}</>;
   return <>
     {readFailure}
     <EnvironmentFileProblems file={environmentFile} />
@@ -354,15 +359,14 @@ export function AdvancedServerOptions() {
   return <details id="server-advanced" open={advancedOpen}
     onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}>
     {/* Closed, the fold is a row of the list, opened as an agent's row is. */}
-    <DisclosureSummary className={cn(SETTING_ROW_SIZE, "justify-between gap-4 text-base")}>
+    <DisclosureSummary className={cn(SETTING_ROW_SIZE, "row-press justify-between gap-4 text-base")}>
       {t("settings.server.advanced")}<DisclosureChevron open={advancedOpen} /></DisclosureSummary>
-    <div className="pb-3">
-      <FieldHint className="mt-0 mb-2">{t("settings.server.advancedNote")}</FieldHint>
-      {readFailure}
-      {ready ? <>
-        <LimitFields />
-      </> : <PendingRegion pending={!readFailure} shape="settingRows" />}
-    </div>
+    {/* What it holds is a list of its own rows, set in like an opened agent's, so it reads apart from the rows outside. */}
+    <SettingList className="ms-6 pb-2">
+      <FieldHint className="row-inset my-0 py-2">{t("settings.server.advancedNote")}</FieldHint>
+      {readFailure && <div className="row-inset py-2">{readFailure}</div>}
+      {ready ? <LimitFields /> : <div className="row-inset overflow-hidden empty:hidden"><PendingRegion pending={!readFailure} shape="settingRows" /></div>}
+    </SettingList>
   </details>;
 }
 
@@ -372,7 +376,7 @@ function LimitFields() {
   const { errors } = useFormState<ConfigDraft>();
   const { actions, commandTimeoutUnavailable } = useServerDraft();
   // A fieldset holds the fields still without dropping their values from the draft, as the AI tab's do.
-  return <SettingSection id="server-limits" title={t("settings.server.limits")} note={t("settings.server.effect")} sub><fieldset disabled={!actions.edit} className="m-0 flex min-w-0 flex-col border-0 p-0 [&>*+*]:border-t [&>*+*]:border-line">
+  return <><SettingSection id="server-limits" title={t("settings.server.limits")} note={t("settings.server.effect")} sub><fieldset disabled={!actions.edit} className="row-lines m-0 flex min-w-0 flex-col border-0 p-0">
     {LIMIT_KEYS.map((limitName) => {
       const id = `limit-${limitName}`;
       const issue = errors.limits?.[limitName];
@@ -388,7 +392,7 @@ function LimitFields() {
           {...register(`limits.${limitName}`, { valueAsNumber: true })} disabled={unavailable} />
       </SettingRow>;
     })}
-  </fieldset><ServerYamlExample /></SettingSection>;
+  </fieldset></SettingSection><ServerYamlExample /></>;
 }
 
 function ServerYamlExample() {
@@ -397,13 +401,12 @@ function ServerYamlExample() {
   const [open, setOpen] = useState(false);
   const agents = open ? serverAgentsYaml(draft) : undefined;
   return <details open={open} onToggle={event => setOpen(event.currentTarget.open)}>
-    <DisclosureSummary className={cn(SETTING_ROW_SIZE, "justify-between gap-4 text-base")}>{t('settings.server.yamlExample')}<DisclosureChevron open={open} /></DisclosureSummary>
-    {agents && (agents.ok ? <YamlTab yaml={`${configYaml(draft)}${agents.value}`} /> : <FieldError>{t('agentSettings.errors.invalidValue')}</FieldError>)}
+    <DisclosureSummary className={cn(SETTING_ROW_SIZE, "row-press justify-between gap-4 text-base")}>{t('settings.server.yamlExample')}<DisclosureChevron open={open} /></DisclosureSummary>
+    {agents && <div className="row-inset">{agents.ok ? <YamlTab yaml={`${configYaml(draft)}${agents.value}`} /> : <FieldError>{t('agentSettings.errors.invalidValue')}</FieldError>}</div>}
   </details>;
 }
 
 /** The rows of this server's folder and environment file: looked up, not set. */
 export function ServerFolderLines() {
-  const environmentFile = useEnvironmentFile().data;
-  return <><WorkspaceFolderLine /><EnvironmentFileLine file={environmentFile} /></>;
+  return <><WorkspaceFolderLine /><EnvironmentFileLine /></>;
 }

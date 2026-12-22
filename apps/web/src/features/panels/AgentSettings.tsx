@@ -5,12 +5,12 @@ import { AgentMark } from '@/components/ui/agent-mark';
 import { SettingList } from '@/components/settings/SettingList';
 import { SettingSection } from '@/components/settings/SettingSection';
 import { Button } from '@/components/ui/button';
-import { DisclosureChevron } from '@/components/ui/disclosure';
 import { FieldError, FieldHint } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
-import { SETTING_ROW_SIZE, SettingRow } from '@/components/settings/SettingRow';
+import { SettingRow } from '@/components/settings/SettingRow';
+import { SettingOpenRow } from '@/components/settings/SettingOpenRow';
 import { AgentSettingsDisabled } from './agent-settings-editing';
 import { cn } from '@/lib/utils';
 import { Tag } from '@/components/ui/tag';
@@ -112,42 +112,38 @@ function AgentSettingsCard({ agent, onChange, onRemove, issues, nextId, environm
   const disabled = agent.enabled === false;
   const off = disabled ? 'text-soft' : undefined;
   return <section ref={section} aria-labelledby={`${id}-heading`} data-agent-name={agent.name} className="min-w-0">
-    <div className={cn('grid grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-4', SETTING_ROW_SIZE)}>
-      {/* Pressing the name opens the row too, like its chevron button (which stays the keyboard's way in). */}
-      <div onClick={() => setExpanded(value => !value)} className="flex min-w-0 cursor-pointer flex-wrap items-center gap-2">
-        <h3 id={`${id}-heading`} className={cn('flex items-center gap-2 text-base [overflow-wrap:anywhere]', expanded ? 'font-semibold' : 'font-normal')}>
-          <AgentMark name={agent.name} kind={adapter ?? undefined} roomy /><span className={cn('cap-box', off)}>{agent.name}</span></h3>
-        {adapter && adapter !== agent.name && <span className={cn('whitespace-nowrap text-sm', off ?? 'text-muted')}>{t('agentSettings.kind', { adapter })}</span>}
-        {custom && <Tag>{t('agentModels.custom')}</Tag>}
-        {agent.options && <span className={cn('rounded-full border px-2 py-0.5 text-sm', disabled ? 'border-control-off text-soft' : 'border-warn text-warn')}>{t('agentSettings.edited')}</span>}
-      </div>
-      <div className="col-span-full row-start-2 min-w-0 empty:hidden"><AgentNoticeLine agent={agent} /></div>
-      <div className="flex items-center gap-2">
-        <Switch id={`${id}-enabled`} checked={agent.enabled !== false} onCheckedChange={enabled => onChange({ ...agent, enabled })}
-          aria-label={t('agentSettings.useAgent', { name: agent.name })} />
-        <Button type="button" variant="quiet" size="icon" aria-expanded={expanded} aria-controls={`${id}-body`}
-          aria-label={t(expanded ? 'agentSettings.collapse' : 'agentSettings.expand', { name: agent.name })} onClick={() => setExpanded(value => !value)}><DisclosureChevron open={expanded} /></Button>
-      </div>
-    </div>
+    {/* Its note stands under the name, past the logo. */}
+    <SettingOpenRow note={<div className="ps-6 empty:hidden"><AgentNoticeLine agent={agent} /></div>}
+      control={<Switch id={`${id}-enabled`} checked={agent.enabled !== false} onCheckedChange={enabled => onChange({ ...agent, enabled })}
+        aria-label={t('agentSettings.useAgent', { name: agent.name })} />}
+      toggle={{ open: expanded, onToggle: () => setExpanded(value => !value), controls: `${id}-body`,
+        label: t(expanded ? 'agentSettings.collapse' : 'agentSettings.expand', { name: agent.name }) }}>
+      <h3 id={`${id}-heading`} className="flex items-center gap-2 text-base font-normal [overflow-wrap:anywhere]">
+        <AgentMark name={agent.name} kind={adapter ?? undefined} roomy /><span className={cn('cap-box', off)}>{agent.name}</span></h3>
+      {adapter && adapter !== agent.name && <span className={cn('whitespace-nowrap text-sm', off ?? 'text-muted')}>{t('agentSettings.kind', { adapter })}</span>}
+      {custom && <Tag>{t('agentModels.custom')}</Tag>}
+      {agent.options && <span className={cn('rounded-full border px-2 py-0.5 text-sm', disabled ? 'border-control-off text-soft' : 'border-warn text-warn')}>{t('agentSettings.edited')}</span>}
+    </SettingOpenRow>
     {/* What an opened agent holds is a list of its own rows, set in under its name: its lines start further in than
         the line that parts it from the next agent. */}
-    {expanded && <SettingList id={`${id}-body`} className="ms-7 @max-[32rem]/setting-list:ms-3">
-      {adapter && <p className="m-0 py-2"><a href={AGENT_ADAPTERS[adapter].referenceUrl} target="_blank" rel="noopener noreferrer" className="inline-link text-sm">{t('agentSettings.reference', { adapter })}</a></p>}
+    {expanded && <SettingList id={`${id}-body`} className="ms-6">
+      {adapter && <p className="row-inset m-0 py-2"><a href={AGENT_ADAPTERS[adapter].referenceUrl} target="_blank" rel="noopener noreferrer"
+        aria-label={t('agentSettings.reference', { adapter })} className="inline-link text-sm">{t('agentSettings.referenceLink', { adapter })}</a></p>}
       <AgentExecutableRow agent={agent} onChange={onChange} issues={issues} />
       {!agent.listed &&
         <ParamRows agent={agent} onChange={onChange} issues={issues} nextId={nextId} />}
       <AgentModelSettings agent={agent} onChange={onChange} refresh={refresh} onEdit={onEdit} savedAgent={savedAgent} />
       <AgentContextRows agent={agent} onChange={onChange} issues={issues} reported={reportedContext} />
-      {version.changed && <FieldHint className="my-0 py-2">{t('agentSettings.defaultsChanged')}</FieldHint>}
+      {version.changed && <FieldHint className="row-inset my-0 py-2">{t('agentSettings.defaultsChanged')}</FieldHint>}
       <AgentSettingsOptions agent={agent} onChange={onChange} issues={issues} base={version.base} />
       <AgentExtraFields agent={agent} onChange={onChange} issues={issues} environmentFile={environmentFile} />
-      {onRemove && <div className="flex flex-wrap gap-2 py-3">
+      {onRemove && <div className="row-inset flex flex-wrap gap-2 py-3">
         <Button type="button" variant="outline" className="text-error" onClick={onRemove}>{t('agentSettings.remove', { name: agent.name })}</Button>
       </div>}
     </SettingList>}
-    {issues.filter(issue => issue.field === 'name' || issue.field === 'adapter' || issue.field === 'enabled' || issue.field === 'without').map((issue, index) => <FieldError key={index}>{agentDraftIssueText(issue, t, agent)}</FieldError>)}
+    {issues.filter(issue => issue.field === 'name' || issue.field === 'adapter' || issue.field === 'enabled' || issue.field === 'without').map((issue, index) => <FieldError key={index} className="row-inset">{agentDraftIssueText(issue, t, agent)}</FieldError>)}
     {!expanded && issues.some(issue => issue.rowId || issue.field === 'start' || issue.field === 'resume' || issue.field === 'base' || issue.field === 'env' || issue.field === 'command') &&
-      <FieldError><Button type="button" variant="ref" onClick={() => setExpanded(true)}>{t('agentSettings.openErrors')}</Button></FieldError>}
+      <FieldError className="row-inset pb-2"><Button type="button" variant="ref" onClick={() => setExpanded(true)}>{t('agentSettings.openErrors')}</Button></FieldError>}
   </section>;
 }
 
@@ -198,7 +194,7 @@ export function AgentSettings({ draft, onChange, issues = [], disabled = false, 
   const foundDuplicate = duplicating && { ...duplicating, modelLists: modelLists ?? duplicating.modelLists };
   return <AgentSettingsDisabled value={disabled}><fieldset ref={fieldset} disabled={disabled} className="min-w-0 border-0 p-0">
     <SettingSection id={`${id}-agents`} title={t('agentSettings.aiStack.agentsTitle')}
-      note={<>{t('agentSettings.aiStack.agentsNote')} {t('settings.server.effect')}</>}
+      note={t('agentSettings.savedEffect')}
       action={<AddAgentControl names={draft.agents.map(agent => agent.name)} nextId={nextId} environmentFile={environmentFile} onAdd={add} />}>
       {rows.map(agent => <AgentSettingsCard key={agent.id} agent={{ ...agent, modelLists: modelLists ?? agent.modelLists }}
         refresh={refresh} savedAgent={savedAgents?.[agent.originalName ?? agent.name]} onEdit={() => setDuplicating(agent)} focusCandidates={focusedCopy === agent.id}

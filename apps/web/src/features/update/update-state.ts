@@ -64,8 +64,8 @@ export const updateStatusQuery = queryOptions({
 const rereadStatus = () => queryClient.invalidateQueries({ queryKey: updateStatusQuery.queryKey });
 
 /** Opening the Update settings refreshes the status and can show what it was last known to be meanwhile. */
-export function useUpdateStatusKnown(): boolean {
-  return useQuery({ ...updateStatusQuery, refetchOnMount: "always" }).data !== undefined;
+export function useUpdateStatusRead() {
+  return useQuery({ ...updateStatusQuery, refetchOnMount: "always" });
 }
 
 /**

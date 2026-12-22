@@ -39,14 +39,13 @@
   "agentSettings": {
     "adapter": "種類",
     "add": "追加",
-    "addAgent": "＋ エージェントを追加",
+    "addAgent": "エージェントを追加",
     "addRow": "＋ 行を追加",
     "aiStack": {
       "fixed": "固定順：ここに並んだ AI だけを使います（ほかの有効なエージェントは自動で追加されません）。",
       "add": "＋ 予備の AI を追加",
       "addFirst": "＋ メインの AI を追加",
       "agentFor": "「{{role}}」のエージェント",
-      "agentsNote": "モデルとその優先順は「モデル」で設定します。",
       "agentsTitle": "エージェント",
       "collapse": "折りたたむ",
       "down": "「{{role}}」を下へ",
@@ -77,7 +76,7 @@
     "collapse": "{{name}} を閉じる",
     "context": {
       "from": "{{value}}（{{source}}）",
-      "hint": "タスクの詳細に出る、会話の使用量の円の上限（トークン数）です。空欄なら AI が知らせた値か既定値を使います。",
+      "hint": "タスクの詳細で、会話の使用量を示すリングが100%になるトークン数です。空欄なら AI が知らせた値か既定値を使います。",
       "noModel": "モデル指定なし",
       "source": {
         "default": "既定",
@@ -157,7 +156,9 @@
     "unusedAdapter": "この種類では使えません",
     "unusedOptions": "起動オプションで使われていません",
     "useAgent": "{{name}} を有効にする",
-    "values": "値（カンマ区切り）"
+    "values": "値（カンマ区切り）",
+    "savedEffect": "保存した変更は、その後の依頼から使われます。",
+    "referenceLink": "{{adapter}} 公式ドキュメント"
   },
   "archive": {
     "confirm": {
@@ -182,7 +183,8 @@
       "inside": "個別にアーカイブしたもの。先に「{{title}}」を復元",
       "insideDeleted": "削除済みのプロジェクトの中にあります",
       "restore": "復元",
-      "restoring": "復元しています…"
+      "restoring": "復元しています…",
+      "loadError": "アーカイブしたプロジェクトを読めませんでした。"
     },
     "notice": {
       "archived": "アーカイブ済み",
@@ -259,7 +261,8 @@
       "owner": "サーバーを動かしているユーザーのファイルではありません。",
       "permissions": "ほかのユーザーが読み書きできます。chmod 600 で自分だけが読み書きできるようにしてください。",
       "unreadable": "読めませんでした。サーバーのユーザーが読める UTF-8 のテキストにしてください。"
-    }
+    },
+    "loadError": "環境変数ファイルの状態を読めませんでした。"
   },
   "fields": {
     "add": "項目を追加",
@@ -305,7 +308,8 @@
     "own": "このプロジェクト専用の設定です。中のプロジェクトにも使われます。",
     "remove": "除外",
     "removeHint": "除外（入力済みの内容は残り、再追加すると再び表示されます）",
-    "system": "すべてのプロジェクトで必須の項目のため除外できません"
+    "system": "すべてのプロジェクトで必須の項目のため除外できません",
+    "loadError": "項目を読めませんでした。"
   },
   "host": {
     "automationPreview": "自動化のプレビュー",
@@ -385,7 +389,8 @@
     "summary": "概要",
     "summaryEmpty": "空のままなら、次の依頼のときにコーディネーターが書きます",
     "summaryHint": "何を扱うプロジェクトかの1文です。コーディネーターが依頼の置き先を選ぶときと、エージェントが作業するときに読みます。",
-    "title": "プロジェクトを作成"
+    "title": "プロジェクトを作成",
+    "inheritedError": "「{{title}}」を読めませんでした。"
   },
   "push": {
     "unsupportedDesktop": "この PC では通知を利用できません。",
@@ -404,7 +409,8 @@
     "title": "プッシュ通知",
     "unsubscribe": "この端末では受け取らない",
     "unsubscribeFailed": "この端末の通知の受け取りを止められませんでした",
-    "unsupported": "この環境では受け取れません。HTTPS で画面を開いてください（iPhone は先にホーム画面へ追加）。"
+    "unsupported": "この環境では受け取れません。HTTPS で画面を開いてください（iPhone は先にホーム画面へ追加）。",
+    "devicesError": "登録した端末を読めませんでした。"
   },
   "settings": {
     "ask": {
@@ -516,7 +522,7 @@
       "manualTitle": "自分で設定する場合",
       "notifyAway": "PC やスマホでこのアプリを使っている間は、通知が止まります。",
       "notifyBody": "通知は端末ごとにオンにします。受け取りたい PC とスマホのそれぞれで<ui>{{settings}}</ui> → <ui>{{notifications}}</ui>を開き、<ui>{{subscribe}}</ui>を押して通知を許可します。",
-      "notifyIos": "iPhone・iPad では、ホーム画面に追加したアイコンから開いて設定します。iOS / iPadOS 16.4以降が必要です。",
+      "notifyIos": "iPhone・iPad では、ホーム画面に追加したアイコンから開いて設定します。iOS / iPadOS 16.4 以降が必要です。",
       "notifyOpen": "この端末の通知設定を開く",
       "notifyTitle": "通知を受け取る",
       "openInstalled": "追加したホーム画面のアイコンからアプリを開きます。",
@@ -616,7 +622,7 @@
       "commandSecondsUnavailable": "このサーバーではコマンドごとの時間制限を利用できません",
       "commandSecondsHint": "超えたコマンドを止めます。責任者・作業者の実行は対象外・既定 {{value}}",
       "defaultHint": "既定 {{value}}",
-      "diagnostics": "読み取りと接続の状況…",
+      "diagnostics": "状況を見る",
       "effect": "実行中の時間の上限と、受付済み依頼のエージェント設定は、保存しても変わりません。",
       "folder": "読み込んでいるフォルダ",
       "folderCopy": "パスをコピー",
@@ -708,7 +714,8 @@
         "unknownInstalled": "現在の版は不明（更新で最新に）"
       },
       "waiting": "待機中",
-      "withApp": "alpacawork と一緒に更新"
+      "withApp": "alpacawork と一緒に更新",
+      "loadError": "推奨スキルを読めませんでした。"
     },
     "snippets": {
       "add": "スニペットを追加",
@@ -726,12 +733,14 @@
       "lead": "入力欄で {{mark}} に続けてキーか文の先頭を打つと、ここに登録した文が入ります。",
       "noMatches": "当てはまるスニペットがありません",
       "search": "キー・文・カテゴリを検索",
-      "searchPlaceholder": "検索",
+      "searchPlaceholder": "キーや文を検索",
       "text": "入力欄に入る文",
       "textHint": "毎回書き換える所は {{open}}対象{{close}} のように書きます。入力欄に入れた後、Tab で順に選ぶか、押して選び、書き換えられます",
       "textNeeded": "文を入れてください",
       "uncategorized": "カテゴリなし",
-      "undo": "元に戻す"
+      "undo": "元に戻す",
+      "addShort": "追加",
+      "loadError": "スニペットを読めませんでした。"
     },
     "status": {
       "dirty": "未保存の変更があります",
@@ -937,7 +946,8 @@
     "retry": "再試行",
     "start": "アップデート",
     "startNow": "今すぐアップデート",
-    "unavailable": "今はアップデートを始められません。しばらくして、もう一度お試しください。"
+    "unavailable": "今はアップデートを始められません。しばらくして、もう一度お試しください。",
+    "loadError": "アップデートの状態を読めませんでした。"
   },
   "workspaceStop": {
     "failed": "画面を表示できませんでした。",

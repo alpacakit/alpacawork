@@ -3,12 +3,14 @@ import { createPortal } from "react-dom";
 import { FormProvider, useFormContext, useFormState, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { SettingList } from "@/components/settings/SettingList";
+import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { SettingRow } from "@/components/settings/SettingRow";
 import { SettingSection } from "@/components/settings/SettingSection";
 import { SettingsActions } from "@/components/settings/SettingsActions";
 import { ChangeReasonField } from "@/components/settings/ChangeReasonField";
 import { Button } from "@/components/ui/button";
-import { Caret, DisclosureSummary } from "@/components/ui/caret";
+import { DisclosureSummary } from "@/components/ui/caret";
+import { DisclosureChevron } from "@/components/ui/disclosure";
 import { FieldHint } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { openItemChangeHistory } from "@/features/change-history/open";
@@ -50,6 +52,8 @@ export function ProjectSettings({ project, projects, actions, onArchived }: {
   const dirty = isDirty, saving = isSubmitting || busy;
   let status = "";
   if (isSubmitting) status = t("settings.personal.saving");
+  // A refusal is the one thing said about a save that did not happen.
+  else if (errors.root?.server) status = "";
   else if (!unconfirmed && dirty) status = t("settings.status.dirty");
   else if (!unconfirmed && !form.blocked) status = t("settings.status.saved");
   const discard = () => { form.reset(undefined, { keepErrors: form.blocked }); setReason(""); };
@@ -62,7 +66,7 @@ export function ProjectSettings({ project, projects, actions, onArchived }: {
   const failed = base === null ? [query, tasksSchema, approvalQuery].filter((read) => read.isError) : [];
   if (failed.length) return <ReadFailure what={t("settings.global.readError")} error={failed[0]!.error}
     retry={() => failed.forEach((read) => void read.refetch())} />;
-  if (base === null || !task) return <RegionSkeleton shape="text" />;
+  if (base === null || !task) return <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={6} /></SettingPlaceholder>;
 
   const parent = projects.find(({ id }) => id === project.parentId);
   const fields = draft.fields ?? [];
@@ -72,6 +76,7 @@ export function ProjectSettings({ project, projects, actions, onArchived }: {
   const inheritedFields = project.parentId === null ? [...DEFAULT_SCHEMA] : above.data?.fields;
   const inheritedFrom = project.parentId !== null && above.data?.from ? projects.find(({ id }) => id === above.data!.from)?.title ?? above.data.from : null;
   const issues = errors.root?.server || unconfirmed;
+  const fieldsHeading = { id: "project-fields", title: t("settings.tabs.fields"), note: t("project.fieldsNote") };
   return <FormProvider {...form}>
     <div className="py-1" data-project-settings>
       {/* The fields hold still while a save is under way: what it answers is the base the next save starts from. */}
@@ -100,12 +105,13 @@ export function ProjectSettings({ project, projects, actions, onArchived }: {
       </SettingList>
       <div className="mt-8" />
       <ProjectPolicySection project={project} projects={projects} />
-      <SettingSection id="project-fields" title={t("settings.tabs.fields")} note={t("project.fieldsNote")} spaced>
-        {views ? <SchemaFields fields={fields} own={draft.ownFields ?? false} views={views} inheritedFrom={inheritedFrom}
-          inherited={inheritedFields}
-          onChange={(next, own) => { form.setValue("fields", next, { shouldDirty: true }); form.setValue("ownFields", own, { shouldDirty: true }); }} />
-          : catalog.isError ? <ReadFailure error={catalog.error} retry={() => void catalog.refetch()} /> : <RegionSkeleton shape="text" />}
-      </SettingSection>
+      {views ? <SchemaFields heading={fieldsHeading} fields={fields} own={draft.ownFields ?? false} views={views} inheritedFrom={inheritedFrom}
+        inherited={inheritedFields}
+        onChange={(next, own) => { form.setValue("fields", next, { shouldDirty: true }); form.setValue("ownFields", own, { shouldDirty: true }); }} />
+        : <SettingSection {...fieldsHeading} spaced>
+          {catalog.isError ? <ReadFailure what={t("fields.loadError")} error={catalog.error} retry={() => void catalog.refetch()} />
+            : <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={4} /></SettingPlaceholder>}
+        </SettingSection>}
       </fieldset>
       <ProjectArchiveSection project={{ id: project.id, title: task.title, hash: task.hash }} dirty={dirty} saving={saving}
         onArchived={onArchived} />
@@ -142,7 +148,7 @@ function ProjectAliasRow() {
   const { register, formState: { errors } } = useFormContext<ProjectDraft>();
   return <SettingRow id="project-alias" label={t("project.alias")} hint={t("project.aliasHint", { max: MAX_PROJECT_ALIAS_LENGTH })} error={errors.alias?.message}>
     <Input id="project-alias" dir="auto" autoComplete="off" maxLength={MAX_PROJECT_ALIAS_LENGTH}
-      placeholder={t("project.aliasPlaceholder")} aria-invalid={!!errors.alias} className="w-44 max-w-full min-w-0" {...register("alias")} />
+      placeholder={t("project.aliasPlaceholder")} aria-invalid={!!errors.alias} className="w-44 max-w-full min-w-0 @max-[32rem]/setting-list:w-full" {...register("alias")} />
   </SettingRow>;
 }
 
@@ -154,8 +160,8 @@ function ProjectSummaryRow() {
   const { t } = useTranslation("panels");
   const { register, formState: { errors } } = useFormContext<ProjectDraft>();
   return <SettingRow id="project-summary" label={t("project.summary")} hint={t("project.summaryHint")} error={errors.summary?.message}
-    layout="field">
-    <Textarea id="project-summary" dir="auto" rows={2} aria-invalid={!!errors.summary} className="block min-h-0 w-full min-w-0 narrow:min-h-[calc(3lh+--spacing(4)+2px)]"
+    layout="stack">
+    <Textarea id="project-summary" dir="auto" rows={2} aria-invalid={!!errors.summary} className="block min-h-[calc(2lh+--spacing(4)+2px)] w-full min-w-0 [field-sizing:content]"
       placeholder={t("project.summaryEmpty")} {...register("summary")} />
   </SettingRow>;
 }
@@ -195,7 +201,7 @@ export function ProjectPolicySection({ project, projects, note, unread }: { proj
       {...(unread === undefined ? register("policy") : { value: "", readOnly: true })} />
     <div className="mt-0 flex items-center justify-between gap-2">
       {unread === undefined && (
-        <Button type="button" variant="ref" data-project-policy-change-history className="gap-1.5 text-xs narrow:min-h-10"
+        <Button type="button" variant="ref" data-project-policy-change-history className="gap-1.5 text-xs narrow:min-h-11"
           onClick={() => openItemChangeHistory({ kind: "project-policy", target: project.id, project: project.id })}>
           <Icon name="history" className="size-3.5" />
           <span>{t("changes:openItemHistory")}</span>
@@ -234,19 +240,20 @@ function InheritedLines({ project, projects }: { project: Project; projects: Wor
   // A project at the top is passed nothing.
   if (!above.length) return null;
   return <details className="mt-2 text-sm" open={open} onToggle={(event) => setOpen(event.currentTarget.open)} data-project-inherited>
-    <DisclosureSummary className="gap-1.5 text-muted"><Caret open={open} />{t("project.inherited")}</DisclosureSummary>
+    <DisclosureSummary className="justify-between gap-4 text-muted narrow:min-h-11">{t("project.inherited")}<DisclosureChevron open={open} /></DisclosureSummary>
     {open && above.map((each) => <AncestorContext key={each.id} project={each} />)}
   </details>;
 }
 
 /** What one project above passes on, as its agents are given it: its summary on one line, then its policy. */
 function AncestorContext({ project }: { project: Project }) {
+  const { t } = useTranslation("panels");
   const task = useTask(project.id);
   const { detail, query } = useTaskView(task);
-  if (!detail) return query.isError ? <ReadFailure error={query.error} className="mt-2" retry={() => void query.refetch()} /> : <RegionSkeleton shape="text" />;
+  if (!detail) return query.isError ? <ReadFailure what={t("project.inheritedError", { title: project.title })} error={query.error} className="mt-2" retry={() => void query.refetch()} /> : <RegionSkeleton shape="text" />;
   const { summary, policy } = draftValues(detail.values.values);
   return <div className="mt-2" data-project-inherited-from={project.id}>
-    <p className="m-0 font-semibold">{project.title}<span className="ml-2 font-normal text-soft tabular-nums">{project.id}</span></p>
+    <p className="m-0">{project.title}<span className="ml-2 text-soft tabular-nums">{project.id}</span></p>
     {summary.trim() && <p dir="auto" data-project-inherited-summary className="m-0 mt-1 text-muted [overflow-wrap:anywhere]">{summary}</p>}
     {policy.trim() && <p dir="auto" className="m-0 mt-1 whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">{policy}</p>}
   </div>;
