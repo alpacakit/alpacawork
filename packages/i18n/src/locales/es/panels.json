@@ -506,7 +506,7 @@
       "openFailed": "No se pudo abrir la configuración de conexión. Inténtalo de nuevo."
     },
     "apps": {
-      "askBody": "Abre Claude Code o Codex en una terminal del PC y pega esta instrucción. La IA crea una URL que solo se abre en los dispositivos conectados a tu Tailscale.",
+      "askBody": "Pega esta instrucción en Claude Code o Codex abierto en una terminal del PC, no en el campo de texto de esta pantalla. La IA crea una URL que solo se abre en los dispositivos conectados a tu Tailscale.",
       "askPrompt": "Haz que alpacawork se pueda usar desde mi teléfono. Sigue la guía de configuración de la skill alpacawork (references/setup.md: “Connect” y la parte del sistema operativo de este PC): crea el punto de entrada HTTPS en este PC y dale su nombre a alpacawork con setup. La app de VPN (Tailscale) está instalada y con la sesión iniciada en este PC y en mi teléfono. Avísame cuando haya algo que solo yo pueda hacer, como un comando que necesite sudo. No lo expongas a internet.",
       "askReady": "Lista",
       "askTitle": "Crea una URL para tu teléfono",
@@ -531,7 +531,7 @@
       "scanBody": "Ábrelo en Safari en un iPhone o iPad, o en Chrome en Android.",
       "scanLater": "Cuando la URL esté lista, vuelve a abrir la configuración para ver aquí el código QR.",
       "scanTitle": "Escanea el código QR con la cámara",
-      "vpnBody": "Es una app de VPN que conecta los dos. En el teléfono, instálala desde la tienda de apps, e inicia sesión con la misma cuenta (por ejemplo, de Google) en ambos. alpacawork se abre sin contraseña, así que añade solo tus propios dispositivos.",
+      "vpnBody": "Es una app de VPN que conecta entre sí solo tus propios dispositivos. En el teléfono, instálala desde la tienda de apps, e inicia sesión con la misma cuenta (por ejemplo, de Google) en ambos. Los dispositivos conectados abren alpacawork sin contraseña, así que no añadas los de otras personas.",
       "vpnLink": "Obtener Tailscale",
       "vpnTitle": "Instala Tailscale en el PC y en el teléfono"
     },

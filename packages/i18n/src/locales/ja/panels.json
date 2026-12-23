@@ -492,7 +492,7 @@
       "openFailed": "接続先の設定を開けませんでした。もう一度お試しください。"
     },
     "apps": {
-      "askBody": "PC のターミナルで Claude Code か Codex を開き、次の指示を貼り付けます。AI が、同じ Tailscale につないだ端末だけで開ける URL を作ります。",
+      "askBody": "この画面の入力欄ではなく、PC のターミナルで開いた Claude Code か Codex に、次の指示を貼り付けます。AI が、同じ Tailscale につないだ端末だけで開ける URL を作ります。",
       "askPrompt": "alpacawork をスマホから使えるようにしてください。alpacawork スキルの手順書（references/setup.md の「Connect」と、この PC の OS の節）に従って、この PC に HTTPS の入口を作り、その名前を setup で alpacawork に設定してください。VPN アプリ（Tailscale）は、この PC とスマホに入れてログイン済みです。sudo が要るコマンドなど、私にしかできないことがあれば教えてください。インターネットには公開しないでください。",
       "askReady": "準備できています",
       "askTitle": "スマホ用の URL を作る",
@@ -517,7 +517,7 @@
       "scanBody": "iPhone・iPad は Safari、Android は Chrome で開きます。",
       "scanLater": "URL ができたら、設定を開き直すと、ここに QR コードが出ます。",
       "scanTitle": "カメラで QR コードを読み取る",
-      "vpnBody": "PC とスマホをつなぐ VPN アプリです。スマホにはアプリストアから入れ、どちらも同じアカウント（Google など）でログインします。alpacawork はパスワードなしで開くので、自分の端末だけを登録してください。",
+      "vpnBody": "自分の端末どうしだけをつなぐ VPN アプリです。スマホにはアプリストアから入れ、どちらも同じアカウント（Google など）でログインします。つないだ端末では alpacawork がパスワードなしで開くので、ほかの人の端末は登録しないでください。",
       "vpnLink": "Tailscale を入手",
       "vpnTitle": "PC とスマホに Tailscale を入れる"
     },

@@ -499,7 +499,7 @@
       "openFailed": "Couldn’t open connection settings. Try again."
     },
     "apps": {
-      "askBody": "Open Claude Code or Codex in a terminal on your PC and paste this instruction. The AI creates a URL that opens only on devices connected to your Tailscale.",
+      "askBody": "Paste this instruction into Claude Code or Codex opened in a terminal on your PC, not into the input on this screen. The AI creates a URL that opens only on devices connected to your Tailscale.",
       "askPrompt": "Make alpacawork usable from my phone. Follow the alpacawork skill’s setup guide (references/setup.md: “Connect”, and the part for this PC’s OS): create the HTTPS entry point on this PC and give its name to alpacawork with setup. The VPN app (Tailscale) is installed and signed in on this PC and on my phone. Tell me when there is something only I can do, such as a command that needs sudo. Do not expose it to the internet.",
       "askReady": "Ready",
       "askTitle": "Create a URL for your phone",
@@ -524,7 +524,7 @@
       "scanBody": "Open it in Safari on an iPhone or iPad, or in Chrome on Android.",
       "scanLater": "Once the URL is ready, reopen Settings to see the QR code here.",
       "scanTitle": "Scan the QR code with your camera",
-      "vpnBody": "It is a VPN app that connects the two. Get it from the app store on your phone, and sign in with the same account, such as Google, on both. alpacawork opens without a password, so add only your own devices.",
+      "vpnBody": "It is a VPN app that connects only your own devices to each other. Get it from the app store on your phone, and sign in with the same account, such as Google, on both. Connected devices open alpacawork without a password, so don’t add anyone else’s.",
       "vpnLink": "Get Tailscale",
       "vpnTitle": "Install Tailscale on your PC and phone"
     },

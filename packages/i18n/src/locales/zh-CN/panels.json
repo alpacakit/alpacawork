@@ -492,7 +492,7 @@
       "openFailed": "无法打开连接设置。请重试。"
     },
     "apps": {
-      "askBody": "在电脑的终端中打开 Claude Code 或 Codex，粘贴下面的指示。AI 会创建一个只有连接到你的 Tailscale 的设备才能打开的 URL。",
+      "askBody": "把下面的指示粘贴到电脑终端中打开的 Claude Code 或 Codex，而不是此页面的输入框。AI 会创建一个只有连接到你的 Tailscale 的设备才能打开的 URL。",
       "askPrompt": "请让我能在手机上使用 alpacawork。按照 alpacawork 技能的设置指南（references/setup.md 中的“Connect”，以及这台电脑的操作系统对应的部分）操作：在这台电脑上创建 HTTPS 入口，并用 setup 把它的名称告诉 alpacawork。VPN 应用（Tailscale）已在这台电脑和我的手机上安装并登录。如果有只有我才能做的事（例如需要 sudo 的命令），请告诉我。不要把它暴露到互联网上。",
       "askReady": "已准备好",
       "askTitle": "创建手机用的 URL",
@@ -517,7 +517,7 @@
       "scanBody": "iPhone 和 iPad 用 Safari 打开，Android 用 Chrome 打开。",
       "scanLater": "URL 创建好后，重新打开设置，这里就会显示二维码。",
       "scanTitle": "用相机扫描二维码",
-      "vpnBody": "这是连接电脑和手机的 VPN 应用。手机请从应用商店安装，两边用同一个账号（例如 Google）登录。alpacawork 无需密码即可打开，所以只添加你自己的设备。",
+      "vpnBody": "这是只把你自己的设备相互连接起来的 VPN 应用。手机请从应用商店安装，两边用同一个账号（例如 Google）登录。已连接的设备无需密码即可打开 alpacawork，所以不要添加其他人的设备。",
       "vpnLink": "获取 Tailscale",
       "vpnTitle": "在电脑和手机上安装 Tailscale"
     },
