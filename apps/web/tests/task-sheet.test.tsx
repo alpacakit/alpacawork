@@ -3,6 +3,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import { useLayoutEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { TaskSheet, useSheetControl } from "../src/features/reader/TaskSheet";
+import { PreservedSurface } from "../src/components/ui/preserved-surface";
 import { useScreenHeight, type SheetControl } from "../src/components/ui/bottom-sheet";
 import { FIRST_SHARE, sheetShare, setSheetShare } from "../src/state/sheets";
 
@@ -142,6 +143,26 @@ const keptRaw = (raw: string | null) => {
   if (raw === null) localStorage.removeItem("alpacawork.sheetHeight"); else localStorage.setItem("alpacawork.sheetHeight", raw);
   window.dispatchEvent(new Event("pageshow"));
 };
+
+test("a sheet rises when first shown, and already stands when what covered it is gone", () => {
+  const animate = vi.fn(() => ({ finished: new Promise(() => {}), cancel() {} }) as unknown as Animation);
+  const native = Object.getOwnPropertyDescriptor(Element.prototype, "animate");
+  Object.defineProperty(Element.prototype, "animate", { configurable: true, writable: true, value: animate });
+  try {
+    const page = (shown: boolean) => <PreservedSurface shown={shown}>
+      <TaskSheet whole={false} onWhole={() => {}} onClose={() => {}} rising><Grip /></TaskSheet>
+    </PreservedSurface>;
+    const view = render(page(true));
+    expect(animate).toHaveBeenCalledTimes(1);
+    view.rerender(page(false));
+    animate.mockClear();
+    view.rerender(page(true));
+    expect(animate).not.toHaveBeenCalled();
+  } finally {
+    if (native) Object.defineProperty(Element.prototype, "animate", native);
+    else delete (Element.prototype as { animate?: unknown }).animate;
+  }
+});
 
 test.each(["broken", "5"])("a kept height of %s stands at the first share and is not written over", (raw) => {
   keptRaw(raw);
