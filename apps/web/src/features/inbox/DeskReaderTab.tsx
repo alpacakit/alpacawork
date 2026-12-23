@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useReaderTask } from "@/data/queries";
 import type { Task } from "@/data/types";
 import { Reader } from "@/features/reader/Reader";
 import { OpenTaskTabBody } from "./TaskTabs";
+import { TaskOverviewSkeleton } from "./RightPanel";
 import { TaskOverviewView, useTaskOverview } from "./TaskOverview";
 import { useOpenTaskCore } from "./side-shared";
 import { isItemTab, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
@@ -19,15 +19,14 @@ function OverviewBody({ taskId }: { taskId: string }) {
   const task = useReaderTask(taskId);
   return task ? <OverviewTask task={task} /> : (
     <div data-widget-right className="pane-side" aria-busy="true">
-      <div data-inbox-widget-skeleton="primary"><RegionSkeleton shape="overviewPrimary" /></div>
-      <div data-inbox-widget-skeleton="secondary"><RegionSkeleton shape="overviewSecondary" /></div>
+      <TaskOverviewSkeleton />
     </div>
   );
 }
 
 function OverviewTask({ task }: { task: Task }) {
-  const { data, read } = useTaskOverview(task);
-  return <TaskOverviewView data={data} read={read} />;
+  const { read } = useTaskOverview(task);
+  return <TaskOverviewView read={read} />;
 }
 
 function ItemBody({ owner, tab }: { owner: string; tab: TabRef<ItemKind> }) {

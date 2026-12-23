@@ -9,7 +9,7 @@ import { taskDeliverablesOptions } from './deliverables';
 import { historyWindow, type HistoryData, type HistoryWindow } from './history-window';
 import { readIndex, readQuery } from './read-model';
 import { cancelResourceRead, heldReadIsCurrent, onReadEvent, recheckHeldRead, resources, taskShownOptions } from './resources';
-import { turnResources } from './turns';
+import { historyVersion, turnResources } from './turns';
 import { useConnection } from './connection';
 
 // At most one batched read for the newest worked turns of the opened History.
@@ -103,9 +103,9 @@ export function startReadScheduler(client: QueryClient): () => void {
     if (view?.deliverableCount) void follow(opening, taskDeliverablesOptions(root, id));
   };
   /**
-   * As soon as the Task's History arrives, read what it draws besides: its checklist, the newest worked turns (one
-   * batched `task/turns` read) and the frames of the report standing open. Each would otherwise wait for the feed to
-   * mount, and move what is already drawn when it came.
+   * As soon as the Task's History arrives, read what it and the Overview draw besides: the checklist, the Task's
+   * figures, the newest worked turns (one batched `task/turns` read) and the frames of the report standing open. Each
+   * would otherwise wait for the feed or a card to mount, and move what is already drawn when it came.
    */
   const followHistory = (opening: Opening) => {
     const { root, id } = opening;
@@ -115,6 +115,8 @@ export function startReadScheduler(client: QueryClient): () => void {
     if (shown === opening) awaitFrames(opening);
     if (window.checklist !== undefined)
       followVersion<{ of: string }>(opening, turnResources.checklist(root, id, window.checklist), held => held.of, window.checklist);
+    if (window.figures)
+      followVersion<{ of: string }>(opening, turnResources.stats(root, id, 'self', window.figures.self), held => held.of, window.figures.self);
     const top = Object.entries(window.turns ?? {})
       .filter(([, head]) => head.seats > 0)
       .sort(([, a], [, b]) => (Date.parse(b.from) - Date.parse(a.from)) || b.from.localeCompare(a.from))
@@ -123,12 +125,19 @@ export function startReadScheduler(client: QueryClient): () => void {
       followVersion<{ work?: { version?: string } | null }>(opening, turnResources.work(root, id, turnKey), held => held.work?.version ?? '', head.version);
     void Promise.all(openingFrames(window).map(frame => followFrame(opening, frame))).then(() => framed(opening), () => framed(opening));
   };
+  /** The Task's turns, which its Overview lists its checks by: they wait for no other read. One held is kept up by its reader. */
+  const readTurnIndex = (opening: Opening) => {
+    const options = turnResources.index(opening.root, opening.id, historyVersion(readIndex(client)!, opening.id));
+    opening.pending.add(options.queryKey);
+    void client.prefetchInfiniteQuery(options).finally(() => opening.pending.delete(options.queryKey));
+  };
   const start = (opening: Opening, history: boolean) => {
     const { root, id } = opening;
     void read(opening, resources.taskView(root, id).queryKey).then(() => followView(opening), () => {});
     void read(opening, resources.taskFiles(root, id).queryKey).catch(() => {});
     const runs = taskAutomationRunsAhead(client, root, id, readIndex(client)!.automationsVersion);
     if (runs) void follow(opening, runs);
+    if (history) readTurnIndex(opening);
     if (history) void read(opening, resources.history(root, id).queryKey).then(() => followHistory(opening), () => framed(opening));
   };
   const leave = (opening: Opening | null) => {
