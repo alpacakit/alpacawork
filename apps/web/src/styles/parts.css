@@ -381,8 +381,9 @@
     --light-ink: color-mix(in oklab, var(--working) 45%, white);
     --light-lift: 1.45;
   }
-  /* A name cut short where it ends would cut its glow too. */
-  [data-passing-light="line"] [data-disclosure-name] { overflow: clip; overflow-clip-margin: 7px; }
+  /* The name is cut to its box, which would square off its glow: the box is given room for it, and takes no more place. */
+  [data-passing-light="line"] [data-disclosure-name] { padding: --spacing(2); margin: --spacing(-2); }
+  [data-passing-light="line"] [data-heading-agents] { text-shadow: none; }
   [data-passing-light="line"] [data-agent-mark] { filter: brightness(var(--light-lift)) drop-shadow(0 0 3px var(--agent-theme, var(--light-glow))); }
 }
 
