@@ -57,7 +57,8 @@ function SkillOfferAbout({ offer }: { offer: Offer }) {
   const { t, i18n } = useTranslation("setup");
   const tool = "tool" in offer ? offer.tool : null;
   return <>
-    <span className="mt-type-close block text-sm text-muted [word-break:auto-phrase]">{t(`skills.items.${offer.name}.what`)}{hasMore(offer.name) && <> {t(`skills.items.${offer.name}.more`)}</>}</span>
+    <span className="mt-type-close block text-sm text-muted [word-break:auto-phrase]">{t(`skills.items.${offer.name}.what`)}
+      {hasMore(offer.name) && <span className="block">{t(`skills.items.${offer.name}.more`)}</span>}</span>
     <span className="mt-type-block block text-xs text-soft">
       <span className={PARTS}>
         <code className="font-mono [overflow-wrap:anywhere]">{offer.name}</code>

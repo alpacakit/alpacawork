@@ -161,9 +161,9 @@ function SkillRow({ row, checking, onPress }: { row: SkillRowView; checking: boo
 function SkillDetails({ offer, versions, described }: { offer: SkillOfferEntry; versions: ReactNode; described: boolean }) {
   const { t } = useTranslation("panels");
   const { t: setup, i18n } = useTranslation("setup");
-  const words = [!described && setup(`skills.items.${offer.name}.what`), hasMore(offer.name) && setup(`skills.items.${offer.name}.more`)].filter(Boolean).join(" ");
+  const words = [!described && setup(`skills.items.${offer.name}.what`), hasMore(offer.name) && setup(`skills.items.${offer.name}.more`)];
   return <div className="row-inset pb-3 text-sm text-muted">
-    {words && <p className="m-0 mb-2 max-w-prose [word-break:auto-phrase]">{words}</p>}
+    {words.map((text, at) => text && <p key={at} className="m-0 mb-2 max-w-prose [word-break:auto-phrase]">{text}</p>)}
     <SummaryGrid stackOnNarrow className="my-0 gap-y-1.5">
       {described && <><dt>{t("settings.skills.details.name")}</dt><dd><code className="font-mono [overflow-wrap:anywhere]">{offer.name}</code></dd></>}
       {offer.from.kind === "repo" && <><dt>{t("settings.skills.details.source")}</dt>
