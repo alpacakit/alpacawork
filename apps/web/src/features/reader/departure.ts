@@ -113,7 +113,7 @@ export function flyAway(answer: Answer, words: string, letGo?: Release): Flight 
   const own = {}, next = reduced ? null : takeNextCard(card, own);
   // A card let go stands aside from its place, so with reduced motion too the next one is covered as it fades.
   const cover = next || letGo ? coverCard(card) : null;
-  const covers = [...cover?.children ?? []], blank = covers.at(-1), paperSheet = blank?.firstElementChild;
+  const covers = [...cover?.children ?? []], sheet = cover?.querySelector<HTMLElement>("[data-next-sheet]"), standIn = sheet?.firstElementChild;
   if (next) next.sheet.hidden = true;
   const running: Animation[] = [];
   /** One part of the time line: `at` and `time` in ms from the answer. What comes in is there from the start; what goes waits as it was. */
@@ -146,12 +146,12 @@ export function flyAway(answer: Answer, words: string, letGo?: Release): Flight 
     : play(ghost, [{ opacity: 0 }], letGo ? 0 : go, reduced ? fast : letGo ? fling : base, turnCurve, false);
   play(mark, [{ opacity: 1 }, { opacity: 0 }], go, letGo || reduced ? fast : fling, "linear", false);
   if (told) play(told.copy, [{ opacity: 1 }, { opacity: 0 }], up, fast, "linear", false);
-  // The blank sheet seen behind a carried card is the next card, out of focus, before that one has gone.
-  if (paperSheet) play(paperSheet, [{ opacity: 1 }, { opacity: 0 }], 0, fast, "linear");
+  // The stand-in seen behind a carried card turns into the next card itself, still out of focus, before that one has gone.
+  if (standIn) play(standIn, [{ opacity: 1 }, { opacity: 0 }], 0, fast, "linear");
   for (const each of covers) play(each, [{ opacity: 1 }, { opacity: 0 }], up, reduced ? fast : rise * 0.8, reduced ? "linear" : riseCurve, false);
-  if (next && blank) {
+  if (next && sheet) {
     const start = behindPose(Math.min(1, Math.abs(carried) / width)), waits = behindPose(1);
-    for (const each of [card, blank]) {
+    for (const each of [card, sheet]) {
       play(each, letGo ? [start, waits] : [waits, waits], 0, fling, "linear");
       play(each, [waits, { translate: "0px 0px", scale: "1" }], up, rise, riseCurve, false);
     }
@@ -223,7 +223,7 @@ export function flyAway(answer: Answer, words: string, letGo?: Release): Flight 
     },
     settle() {
       if (removed) return;
-      const pose = blank && getComputedStyle(card), covered = blank && getComputedStyle(blank).opacity;
+      const pose = sheet && getComputedStyle(card), covered = sheet && getComputedStyle(sheet).opacity;
       const at = pose && { translate: pose.translate, scale: pose.scale }, still = { translate: "0px 0px", scale: "1" };
       const ground = next && getComputedStyle(next.behind).opacity;
       const [gone, stamped] = [getComputedStyle(ghost).opacity, getComputedStyle(mark).opacity];
@@ -233,10 +233,10 @@ export function flyAway(answer: Answer, words: string, letGo?: Release): Flight 
       release(); clearTimeout(deadline); told?.remove();
       if (!away) play(ghost, [{ opacity: gone }, { opacity: 0 }], 0, fast, outCurve);
       const last = play(mark, [{ opacity: stamped }, { opacity: 0 }], 0, fast, outCurve);
-      if (blank && at) {
+      if (sheet && at) {
         if (next) play(next.behind, [{ opacity: ground! }, { opacity: 0 }], 0, fast, outCurve);
         play(card, [at, still], 0, fast, outCurve);
-        play(blank, [at, still], 0, fast, outCurve);
+        play(sheet, [at, still], 0, fast, outCurve);
         for (const each of covers) play(each, [{ opacity: covered! }, { opacity: 0 }], 0, fast, outCurve);
       }
       void last.finished.then(remove, () => {});

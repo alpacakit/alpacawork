@@ -205,20 +205,20 @@ test.each([['goes on off a phone\'s screen', 390, true], ['fades where it is bes
   expect(moved.length > 0).toBe(crosses);
 });
 
-test.each([['pressed', undefined], ['let go by a finger', { drawn: 1, whole: 0 }]])('an answer %s never leaves its stamp over an empty card: the blank sheet has gone before the stamp goes', (_, letGo) => {
+test.each([['pressed', undefined], ['let go by a finger', { drawn: 1, whole: 0 }]])('an answer %s has the next card itself under its stamp by the time that goes, not the stand-in', (_, letGo) => {
   const holder = document.createElement('div');
-  holder.innerHTML = '<div data-card-behind><div></div></div><aside data-reader-mode="pane"></aside><div data-card-cover><div><div data-next-paper></div></div></div>';
+  holder.innerHTML = '<div data-card-behind><div></div></div><aside data-reader-mode="pane"></aside><div data-card-cover><div data-next-sheet><div data-next-stand-in></div></div></div>';
   document.body.append(holder);
   onTestFinished(() => holder.remove());
   const fades = new Map<string, { from: number; to: number }>();
   vi.spyOn(Element.prototype, 'animate').mockImplementation(function (this: Element, frames, timing) {
-    const part = this.matches('[data-stamp]') ? 'stamp' : this.matches('[data-next-paper]') ? 'blank' : null;
+    const part = this.matches('[data-stamp]') ? 'stamp' : this.matches('[data-next-stand-in]') ? 'stand-in' : null;
     const { delay, duration } = timing as { delay: number; duration: number };
     if (part && Number((frames as Keyframe[]).at(-1)!.opacity) === 0) fades.set(part, { from: delay, to: delay + duration });
     return { startTime: null, finished: new Promise(() => {}), cancel() {} } as unknown as Animation;
   });
   flyAway('done', 'Done', letGo);
-  expect(fades.get('blank')!.to).toBeLessThanOrEqual(fades.get('stamp')!.from);
+  expect(fades.get('stand-in')!.to).toBeLessThanOrEqual(fades.get('stamp')!.from);
 });
 
 test('a card caught on its way back goes on from where it is, and only the finger\'s own way decides', () => {

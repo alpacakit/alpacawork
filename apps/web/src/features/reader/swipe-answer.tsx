@@ -80,7 +80,7 @@ function ownsSideways(target: EventTarget | null, area: HTMLElement) {
  * Up and down stay the report's scrolling: a press is only taken once it clearly goes sideways (the reader's content
  * leaves the browser only up and down and pinching while its card can be swiped: Reader, `swipeable`). The stamp of that side
  * (SwipeStamp, `stamp`) is drawn in the middle of the screen as the finger goes (stampDrawn), whole at the line: whole, letting go
- * answers, unless the finger is flicked back; short of it, only a flick outward does. The next card shows blank behind
+ * answers, unless the finger is flicked back; short of it, only a flick outward does. A stand-in for the next card shows behind
  * (next-card.tsx). A card let go without answering springs back into place from where it was let go at the finger's speed
  * (settle), and a finger that catches it on the way carries it from where it is. One that answers goes on off the screen
  * (departure.ts, given how far its stamp was drawn in `data-carried`). With no answer on the right (`refuse`), the card
@@ -106,7 +106,7 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
     let action: SwipeAction | null = null;
     // The card's width and the line do not change while a finger carries it; read once per gesture rather than on every move.
     let cardWidth = 0, line = 0;
-    // The blank next card behind the one carried.
+    // The stand-in for the next card, behind the one carried.
     const own = {};
     let next: NextCard | null = null;
     const putNextAway = () => { putAway(next, own); next = null; };
