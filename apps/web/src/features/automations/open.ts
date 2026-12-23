@@ -10,6 +10,7 @@ useViewStore.subscribe(state => { if (state.automations) left = state.automation
 /** Run number requested to expand when opening an automation's history directly (e.g. from a task). */
 export const useFocusedRun = create<{ id: string; number: number } | null>(() => null);
 export const clearFocusedRun = () => useFocusedRun.setState(null, true);
+export const focusRun = (id: string, number: number) => useFocusedRun.setState({ id, number }, true);
 
 /** Automation ID requested to open directly onto its before-enable confirmation band. */
 export const useFocusBeforeOn = create<string | null>(() => null);
@@ -37,7 +38,8 @@ export function clearAutomationFilters() {
  */
 export const openAutomation = (id: string, pane?: "about" | "log" | "code", runNumber?: number) => {
   useFocusBeforeOn.setState(null, true);
-  useFocusedRun.setState(runNumber !== undefined ? { id, number: runNumber } : null, true);
+  if (runNumber !== undefined) focusRun(id, runNumber);
+  else clearFocusedRun();
   useViewStore.getState().openAutomation(id, pane);
 };
 

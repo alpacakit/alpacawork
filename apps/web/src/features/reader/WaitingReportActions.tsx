@@ -15,13 +15,15 @@ import { MarkdownBody, type MarkdownTask, type ReadGallery } from "./MarkdownBod
 import { questionChoiceKey, questionNoteKey } from "./markdown-gallery";
 import { useCueAnswer } from "./answer-cue";
 import { useAskedChoice } from "./swipe-refusal";
-import { useReaderTurnUnadmitted } from './next-question';
+import { useReaderChoiceHeld } from './next-question';
 import { useSteadyControl } from '@/lib/steady-control';
 import { useShallow } from 'zustand/react/shallow';
 import { useWorkspaceInfo } from '@/data/queries';
 import { useDraftStore } from '@/features/forms/draft-store';
 import { outgoing } from '@/features/coordinator/editor/outbox';
 import { localFlag } from '@/features/coordinator/sent-mark';
+import { useUnknownAnswer } from '@/features/coordinator/shown';
+import { LocalOutcome } from '@/features/coordinator/LocalOutcome';
 
 /** An open question asked of the user: its ID, which an answer names, and what it asks as fixed when it was asked. */
 type Asked = { id: string; questions: Question[] };
@@ -57,8 +59,8 @@ function useWaitingAnswer(task: TaskDetail, question: string | null) {
     ? outgoing(state.entries, root).filter(item => localFlag(item) === 'on').flatMap(item => answersIn(item.doc, task.id))
       .filter(each => each.question === asked.id).map(each => [each.n, each.answer])
     : [])));
-  // A choice only puts an answer in the input, so it waits as sending does: until serve admits the last message.
-  const unadmitted = useReaderTurnUnadmitted(task.id);
+  // A choice only puts an answer in the input: it waits for the last message only once that can no longer be taken back.
+  const unadmitted = useReaderChoiceHeld(task.id);
   // Those waits are short in ordinary use, so the choices dim only when one lasts; a press in one toggles once it ends,
   // while the same question is still asked (useSteadyControl).
   const steady = useSteadyControl(useWriteDisabled(task.id) || locked || unadmitted, () => asked?.id);
@@ -197,9 +199,11 @@ export function WaitingReportActions({ task, question, framed = false, gallery, 
   const { t } = useTranslation("reader");
   const { asked, choices } = useWaitingAnswer(task, question);
   const refused = useAskedChoice(state => state.asked);
+  const unknown = useUnknownAnswer(task.id, asked?.id);
   if (!asked) return null;
   const { questions } = asked;
   return <QuestionPanel mode="waiting" framed={framed} questions={questions} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={galleryReportKey}
+    after={unknown && <div className="mt-2 text-sm"><LocalOutcome turn={unknown} /></div>}
     choices={question => choices(question, cn(CHOICE_BOX, "h-auto bg-surface narrow:min-h-11"), onFollow, gallery, galleryReportKey)}
     under={question => <p data-ask-hint role="status" className="m-0 text-sm text-turn not-empty:mt-2">
       {!!refused && sameAnswer(refused, { task: task.id, question: asked.id, n: question.n }) && (refused.words

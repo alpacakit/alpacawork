@@ -13,13 +13,23 @@ import { expect, settleMotion } from './fixtures.ts';
 
 const words = '調査をまとめました。History の各項目の開閉を確かめ、作業者の出力欄も同じ部品で開閉させます。'.repeat(6);
 
-/** Sample the exchanges against the working row, even if the reader scrolls to keep its place. */
+/**
+ * Sample the exchanges against the working row, even if the reader scrolls to keep its place. Whether they show is read
+ * from the clips around them: while a clip animates, a hit test answers from an earlier frame's clip than the painted one.
+ */
 const exchangeFrames = (exchanges: Locator) => exchanges.evaluateHandle(button => {
   const row = button.closest('li[data-working-row]')!;
+  const showsWithin = (around: Element, top: number, bottom: number) => {
+    const { clipPath, overflowY } = getComputedStyle(around), box = around.getBoundingClientRect();
+    const inset = clipPath.match(/^inset\(([^)]*?)(?: round .*)?\)$/)?.[1]?.split(' ').map(parseFloat);
+    if (!inset && overflowY === 'visible') return true;
+    return top >= box.top + (inset?.[0] ?? 0) - 1 && bottom <= box.bottom - (inset?.[2] ?? inset?.[0] ?? 0) + 1;
+  };
   const sample = () => {
-    const { x, y, width, bottom } = button.getBoundingClientRect();
-    return { y: y - row.getBoundingClientRect().y, expanded: button.getAttribute('aria-expanded'),
-      visible: [y + 2, bottom - 2].every(edge => button.contains(document.elementFromPoint(x + width / 2, edge))) };
+    const { y, bottom } = button.getBoundingClientRect();
+    let visible = y >= 0 && bottom <= innerHeight;
+    for (let around = button.parentElement; visible && around; around = around.parentElement) visible = showsWithin(around, y, bottom);
+    return { y: y - row.getBoundingClientRect().y, expanded: button.getAttribute('aria-expanded'), visible };
   };
   const frames = [sample()];
   let next = requestAnimationFrame(function tick() { frames.push(sample()); next = requestAnimationFrame(tick); });

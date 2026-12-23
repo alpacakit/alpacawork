@@ -83,7 +83,8 @@
     "comparePrevious": "上一版（第 {{n}} 版）",
     "compareInitial": "最初版本（第 1 版）",
     "subjects": "检查的成果",
-    "thumbnails": "缩略图"
+    "thumbnails": "缩略图",
+    "none": "没有成果"
   },
   "answer": {
     "chosen": "已选择",
@@ -174,7 +175,6 @@
   },
   "entries": {
     "dependencies": "依赖",
-    "files": "文件",
     "history": "历史"
   },
   "family": {

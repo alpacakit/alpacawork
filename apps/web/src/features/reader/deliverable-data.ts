@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery, type QueryClient, type UseQueryOptions } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import type { z } from "zod";
@@ -420,16 +420,39 @@ export function useDeliverableFrameState({
     initial.needsComparison,
   );
 
-  const derived = comparison.data
+  const chosen = deriveDeliverableFrame({
+    data,
+    comparison: comparison.data,
+    requestedMode,
+    requestedPart: label,
+    against,
+    caption,
+  });
+
+  // A choice is drawn once what it takes to draw it is here; until then the view drawn last stays.
+  const awaiting = initial.needsComparison && !comparison.data && !comparison.error;
+  const of = chosen.current ? `${id}@${chosen.current.number}` : undefined;
+  const drawn = useRef<{
+    of: string;
+    mode?: DeliverableMode | null;
+    against?: number;
+    part?: string;
+    comparison?: DeliverableComparisonData;
+  }>(undefined);
+  useEffect(() => {
+    if (of && !awaiting && !comparison.error) drawn.current = { of, mode: requestedMode, against, part: label, comparison: comparison.data };
+  }, [of, awaiting, requestedMode, against, label, comparison.data, comparison.error]);
+  const standing = awaiting && drawn.current?.of === of ? drawn.current : undefined;
+  const derived = standing
     ? deriveDeliverableFrame({
         data,
-        comparison: comparison.data,
-        requestedMode,
-        requestedPart: label,
-        against,
+        comparison: standing.comparison,
+        requestedMode: standing.mode,
+        requestedPart: standing.part,
+        against: standing.against,
         caption,
       })
-    : initial;
+    : chosen;
 
   const taskId = frameTask(data);
 
@@ -441,6 +464,13 @@ export function useDeliverableFrameState({
     run,
     base: derived.base,
     ...derived.view,
+    /** What the controls show as selected. It is ahead of the view above while that choice is on its way. */
+    chosen: {
+      mode: chosen.view.mode,
+      base: chosen.base,
+      part: standing && derived.view.options.some(option => option.label === label) ? label : derived.view.selected,
+    },
+    comparisonSummary: (standing ? standing.comparison : comparison.data)?.summary ?? null,
     needsChecks: derived.needsChecks,
     name: derived.name,
     lead: derived.lead,

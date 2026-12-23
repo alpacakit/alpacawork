@@ -1,6 +1,7 @@
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import { PROBLEM_CODE } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
+import { effectiveTaskState, type TaskBaseState } from '@alpacawork/raw';
 import type { AutomationOrigin } from '@alpacawork/raw/automation';
 import { CommittedRefusal, withControlWrite, type ControlTx } from '../control/task-transition.js';
 import { bundleVersion } from './bundle-store.js';
@@ -23,6 +24,20 @@ export const taskRequestForRun = (alias: string, automation: string, number: str
   `${alias}.task_id IS NOT NULL AND json_extract(${alias}.author,'$.kind')='automation' ` +
   `AND json_extract(${alias}.author,'$.automationId')=${automation} ` +
   `AND json_extract(${alias}.author,'$.runNumber')=${number}`;
+
+/** Filter for the live runs that these tasks' events started, that made one of them, or that asked one for work. */
+export const automationRunsOnTasks = (alias: string, tasks: readonly string[]): [string, string] => [
+  `${alias}.mode='live' AND (${alias}.automation_id,${alias}.number) IN (
+    WITH tree(external_id) AS (SELECT value FROM json_each(?))
+    SELECT e.automation_id,e.number FROM tree JOIN automation_runs e ON e.task_id=tree.external_id AND e.mode='live'
+    UNION SELECT a.id,json_extract(l.entry,'$.origin.runNumber')
+      FROM tree JOIN tasks t ON t.external_id=tree.external_id
+      JOIN task_log l ON l.task_id=t.id AND l.ordinal=0 AND json_extract(l.entry,'$.actor.kind')='automation'
+      JOIN automations a ON a.external_id=json_extract(l.entry,'$.origin.automationId')
+    UNION SELECT a.id,json_extract(q.author,'$.runNumber')
+      FROM tree JOIN requests q ON q.task_id=tree.external_id AND json_extract(q.author,'$.kind')='automation'
+      JOIN automations a ON a.external_id=json_extract(q.author,'$.automationId')
+  )`, JSON.stringify(tasks)];
 
 /**
  * Single authoritative check for whether touching or creating tasks fits within `limits.tasksPerRun`.
@@ -110,7 +125,15 @@ export type AutomationRunListTaskRow = {
   title: string | null;
   base_state: SQLOutputValue;
   hold: SQLOutputValue;
+  /** Whether its end awaits the person's review. */
+  user_requested: SQLOutputValue;
+  /** Whether the run asked for work on it, not only created it. */
+  requested: SQLOutputValue;
 };
+
+/** The task's state now, or null when it was deleted or read without its state. */
+export const runListTaskState = (row: AutomationRunListTaskRow) => row.base_state === null ? null
+  : effectiveTaskState({ baseState: row.base_state as TaskBaseState, hold: Boolean(row.hold) });
 
 /**
  * Single authoritative task list for a page of automation runs, covering tasks created or requested by both
@@ -125,25 +148,25 @@ export function automationRunListTasks(
   return db.prepare(`WITH page(automation_uuid, number) AS (
       SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?)
     ),
-    refs(automation_uuid, run_number, task_id, at) AS (
-      SELECT p.automation_uuid, p.number, t.external_id, l.at
+    refs(automation_uuid, run_number, task_id, at, requested) AS (
+      SELECT p.automation_uuid, p.number, t.external_id, l.at, 0
       FROM page p
       CROSS JOIN automations a ON a.id = p.automation_uuid
       CROSS JOIN task_log l ON ${taskOriginForRun('+a.external_id', '+p.number')}
       JOIN tasks t ON t.id = l.task_id
       UNION ALL
-      SELECT p.automation_uuid, p.number, q.task_id, q.submitted_at
+      SELECT p.automation_uuid, p.number, q.task_id, q.submitted_at, 1
       FROM page p
       CROSS JOIN automations a ON a.id = p.automation_uuid
       CROSS JOIN requests q ON ${taskRequestForRun('q', '+a.external_id', '+p.number')}
     )
     SELECT r.automation_uuid AS automation_id, r.run_number, r.task_id,
-      CASE WHEN t.lifecycle <> 'deleted' THEN t.title END AS title,
+      CASE WHEN t.lifecycle <> 'deleted' THEN t.title END AS title, t.user_requested, r.requested,
       ${withState
         ? "CASE WHEN t.lifecycle <> 'deleted' THEN t.base_state END AS base_state, CASE WHEN t.lifecycle <> 'deleted' THEN t.hold END AS hold"
         : 'NULL AS base_state, NULL AS hold'}
     FROM (
-      SELECT automation_uuid, run_number, task_id, min(at) AS first_at
+      SELECT automation_uuid, run_number, task_id, min(at) AS first_at, max(requested) AS requested
       FROM refs
       GROUP BY automation_uuid, run_number, task_id
     ) r

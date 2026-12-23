@@ -511,7 +511,9 @@
       "reopen_one": "Reopen {{name}} ({{count}} tab)",
       "reopen_other": "Reopen {{name}} ({{count}} tabs)",
       "showHidden_one": "{{count}} hidden tab. Scroll to the nearest tab",
+      "tucked_one": "{{count}} hidden tab",
       "showHidden_other": "{{count}} hidden tabs. Scroll to the nearest tab",
+      "tucked_other": "{{count}} hidden tabs",
       "dropHere": "Place here",
       "dropUp": "Split above",
       "dropDown": "Split below",
@@ -529,7 +531,20 @@
       "historyUpdated": "New in History",
       "close": "Close {{name}}",
       "checklistTab": "Check history",
-      "emptyCheck": "Check item not found"
+      "emptyCheck": "Check item not found",
+      "add": "Add tab",
+      "shown": "Open",
+      "count_one": "{{count}} item",
+      "count_other": "{{count}} items",
+      "taskCount_one": "This task and below: {{count}}",
+      "taskCount_other": "This task and below: {{count}}",
+      "scope": {
+        "label": "Show",
+        "task": "This task",
+        "tree": "This task and below",
+        "all": "All"
+      },
+      "wholeApp": "Whole app"
     },
     "page": {
       "stats": "Stats",

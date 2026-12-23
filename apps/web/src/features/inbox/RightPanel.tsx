@@ -12,7 +12,7 @@ import { Bar, OverviewWidgetFace, RegionSkeleton } from "@/components/ui/skeleto
 import { TaskId } from "@/components/ui/task-id";
 import { TaskIcon } from "@/components/ui/state-label";
 import { taskLook, useTaskLook, type LookTask, type Tone } from "@/components/ui/tone";
-import { useConnection } from "@/data/connection";
+import { useOutOfReach } from "@/data/reach";
 import { useTaskIndexFor } from "@/data/queries";
 import type { Task, TaskDetail } from "@/data/types";
 import { startOrderOf, waitersOf } from "@/domain/start-order";
@@ -397,9 +397,9 @@ export type OverviewRead = {
 export function useWidgets({ task, detail, detailStopped, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading }: OpenTaskData): OverviewRead {
   const { id } = task;
   const { turns, checklist: checks, historyLoading, checksLoading, turnsLoading, failure, hasOlderTurns, loadOlderTurns: fetchOlderTurns, loadingOlderTurns } = useTaskTurnChecks(id);
-  const offline = useConnection((state) => state.offline);
+  const unreachable = useOutOfReach();
   // The checks are listed by turn: until the turns are here they have no list to stand in. Without turns to come, they are listed plainly.
-  const turnsAwaited = turnsLoading && !failure && !offline;
+  const turnsAwaited = turnsLoading && !failure && !unreachable;
   const checklist = turnsAwaited ? undefined : checks;
   const automationQuery = useTaskAutomationRuns(id);
   const automationRuns = automationQuery.data;
@@ -426,7 +426,7 @@ export function useWidgets({ task, detail, detailStopped, shelves, index, lists,
   return {
     content,
     loading,
-    complete: !loading || (widgets.length > 0 && (offline || detailStopped)),
+    complete: !loading || (widgets.length > 0 && (unreachable || detailStopped)),
     stopped: detailStopped,
   };
 }
@@ -562,7 +562,7 @@ export function useShownOverview({ content, complete, stopped }: OverviewRead) {
   if (ready !== null && held !== ready) setHeld(ready);
   else if (ready === null && stopped && held !== null) setHeld(null);
   const busy = ready === null && held !== null && held.task.id !== content.task.id;
-  const waited = useWaited(busy);
+  const waited = useWaited(busy && content.task.id);
   return { shown: ready ?? (waited ? null : held), held, busy };
 }
 
@@ -892,7 +892,7 @@ function FilesEntryButton({ taskId, phone }: { taskId: string; phone?: boolean }
       className="flex w-full cursor-pointer items-center text-left"
     >
       <Icon name="folder" data-widget-caption-icon />
-      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{t("entries.files")}</span>
+      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{t("files.otherFiles")}</span>
       <Icon name="right" data-widget-caption-icon />
     </button>
   );
@@ -1300,7 +1300,7 @@ function ScanFileRow({
       data-active={active || undefined}
       aria-current={active ? "true" : undefined}
       onClick={onClick}
-      className="flex w-full min-w-0 cursor-pointer items-center gap-2 text-left"
+      className="flex min-w-0 cursor-pointer items-center gap-2 text-left"
     >
       {media ? (
         <span className="block size-4 flex-none overflow-hidden rounded-mark border border-line bg-well">
@@ -1578,7 +1578,7 @@ const DeliverableEntityRow = memo(function DeliverableEntityRow({
         data-active={active || undefined}
         aria-current={active ? "true" : undefined}
         onClick={() => openInboxDeliverable(taskId, item.id, past ? { version: number! } : undefined)}
-        className="flex w-full min-w-0 cursor-pointer items-center gap-2 text-left"
+        className="flex min-w-0 cursor-pointer items-center gap-2 text-left"
       >
         <span className={ROW_THUMB}>
           {hasThumb ? (
@@ -1690,7 +1690,7 @@ function CheckRow({
         data-in-tab={inTab || undefined}
         aria-current={active ? "true" : undefined}
         onClick={onOpen}
-        className="flex w-full min-w-0 cursor-pointer items-start gap-2 text-left"
+        className="flex min-w-0 cursor-pointer items-start gap-2 text-left"
       >
         {item.status === "ok" || item.status === "ng" ? (
           <span className={FIRST_LINE_MARK}><VerdictSquare kind={item.status} /></span>
@@ -1751,7 +1751,7 @@ function MadeRow({ taskId, name, automationId, runNumber, onOpen }: {
   return (
     <li>
       <button type="button" data-inbox-scan-row data-active={active || undefined} aria-current={active ? "true" : undefined} onClick={onOpen}
-        className="flex w-full min-w-0 cursor-pointer items-center gap-2 text-left">
+        className="flex min-w-0 cursor-pointer items-center gap-2 text-left">
         <span data-widget-meta className="flex-none">{ta("origin.chip")}</span>
         <span data-widget-row-title className="min-w-0 flex-1 truncate text-ink">{name}</span>
       </button>
@@ -1774,7 +1774,7 @@ function AutomationRunRow({ taskId, run, name, fresh, onOpen }: {
         data-active={active || undefined}
         aria-current={active ? "true" : undefined}
         onClick={onOpen}
-        className="flex w-full min-w-0 cursor-pointer items-center gap-2 text-left"
+        className="flex min-w-0 cursor-pointer items-center gap-2 text-left"
       >
         <span data-widget-row-title className={cn("min-w-0 flex-1 truncate text-ink", !active && fresh && "font-medium")}>{name}</span>
         {fresh && <FreshMark />}

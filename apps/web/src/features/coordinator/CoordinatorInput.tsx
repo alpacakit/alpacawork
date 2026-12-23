@@ -382,9 +382,9 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
           <Button type="button" className={action} aria-label={t('reader:voiceInput.stop')} onClick={voice.stop} disabled={voice.state === 'finalizing'}><Icon name="check" className="size-4" /></Button>
         </div> : <div className={row}>
           {files.frame.attach}
-          <button type="button" className={tool} disabled={!writing} aria-label={t('input.tasks')} onClick={() => trigger.current?.('#')}><span className="cap-box">#</span></button>
-          <button type="button" className={tool} disabled={!writing} aria-label={t('input.skills')} onClick={() => trigger.current?.('/')}><span className="cap-box">/</span></button>
-          <button type="button" className={cn(tool, 'relative')} disabled={!writing} aria-label={t(newSnippets ? 'input.snippetsNew' : 'input.snippets')} onClick={() => trigger.current?.(';')}><span className="cap-box">;</span>
+          <button type="button" className={tool} disabled={!writing} aria-label={t('input.tasks')} data-input-trigger="#" onClick={() => trigger.current?.('#')}><span className="cap-box">#</span></button>
+          <button type="button" className={tool} disabled={!writing} aria-label={t('input.skills')} data-input-trigger="/" onClick={() => trigger.current?.('/')}><span className="cap-box">/</span></button>
+          <button type="button" className={cn(tool, 'relative')} disabled={!writing} aria-label={t(newSnippets ? 'input.snippetsNew' : 'input.snippets')} data-input-trigger=";" onClick={() => trigger.current?.(';')}><span className="cap-box">;</span>
             {/* A snippet an AI added that no list has shown yet: a dot at the mark's top right. */}
             {newSnippets && <span data-snippets-new aria-hidden="true" className="absolute top-1 right-1 size-2 rounded-full bg-accent narrow:top-2 narrow:right-2 pointer-coarse:top-2 pointer-coarse:right-2" />}</button>
           {/* Initial release: {voice.enabled && content && <VoiceInput voice={voice} disabled={unreachable} className={inputFinger} />} */}

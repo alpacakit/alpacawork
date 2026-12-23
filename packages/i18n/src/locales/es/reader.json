@@ -95,7 +95,8 @@
     "comparePrevious": "Anterior (Versión {{n}})",
     "compareInitial": "Inicial (Versión 1)",
     "subjects": "Entregables revisados",
-    "thumbnails": "Miniaturas"
+    "thumbnails": "Miniaturas",
+    "none": "No hay entregables"
   },
   "answer": {
     "chosen": "Elegida",
@@ -206,7 +207,6 @@
   },
   "entries": {
     "dependencies": "Dependencias",
-    "files": "Archivos",
     "history": "Historial"
   },
   "family": {

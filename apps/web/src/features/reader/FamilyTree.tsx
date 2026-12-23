@@ -12,6 +12,7 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useReadState, useWorkspaceInfo } from "@/data/queries";
 import { resources } from "@/data/resources";
 import { useConnection } from "@/data/connection";
+import { useOutOfReach } from "@/data/reach";
 import type { Task } from "@/data/types";
 import { childrenOf, type TaskIndex } from "@/domain/tasks";
 import { cn } from "@/lib/utils";
@@ -165,8 +166,8 @@ export function FamilyTree({ root, current, index, onPick, phone }: {
       {task.id !== root.id ? row : <FamilyHead phone={phone}>{row}</FamilyHead>}
       {open && <ul>
         {shown.map((child) => branch(child, depth + 1))}
-        {finished && finished.count > 0 && <FinishedOf parent={task.id} joined={finished.joined}
-          rows={finishedRows(finished.count, shown.length, rest, shape.more.has(task.id))} indent={Math.min(depth + 1, FAMILY_INDENT_CAP) * STEP} />}
+        {finished && finished.count > 0 && <FinishedOf parent={task.id} joined={finished.coming === 0}
+          rows={finishedRows(finished.coming, shown.length, rest, shape.more.has(task.id))} indent={Math.min(depth + 1, FAMILY_INDENT_CAP) * STEP} />}
         {rest > 0 && <li>
           <button type="button" onClick={() => { countUse('tree.more'); showRest(task.id); }}
             style={{ paddingLeft: `calc(${Math.min(depth + 1, FAMILY_INDENT_CAP) * STEP}px + var(--lead) + 2px)` }}
@@ -259,17 +260,17 @@ const FinishedOf = memo(function FinishedOf({ parent, joined, rows, indent }: { 
   const options = resources.finished(workspace, parent);
   const page = useInfiniteQuery(options);
   const read = useReadState(options.queryKey);
-  const offline = useConnection((state) => state.offline);
+  const offline = useConnection((state) => state.offline), unreachable = useOutOfReach();
   const { hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = page;
   useEffect(() => {
     if (read.assessment.project && !offline && hasNextPage && !isFetching && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage({ cancelRefetch: false });
   }, [read.assessment.project, offline, hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
-  if (offline) return read.assessment.display ? null : <li><ReadNote kind="absent" /></li>;
+  if (unreachable) return read.assessment.display ? null : <li><ReadNote kind="absent" /></li>;
   if (read.error) return <li>
     <ReadFailure error={read.error} retry={read.retry} />
   </li>;
   // A row still being read stands as the row that takes its place, so the tree keeps its height when they arrive.
-  if (read.fetching) return rows ? <li data-family-loading style={{ paddingLeft: indent }}
+  if (read.fetching || offline && !read.assessment.display) return rows ? <li data-family-loading style={{ paddingLeft: indent }}
     className="**:data-skeleton-row:my-0 **:data-skeleton-row:h-(--family-row) **:data-skeleton-row:gap-(--family-gap) **:data-skeleton-row:pl-[calc(var(--lead)+2px)]">
     <RegionSkeleton shape="familyRows" rows={rows} />
   </li> : <li data-family-loading hidden />;

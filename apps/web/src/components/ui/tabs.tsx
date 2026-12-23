@@ -228,7 +228,7 @@ function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPr
  * choices wrap on a phone, the gap between lines is the room each one's reach has.
  */
 function Seg<K extends string>({ label, items, value, onChange, onAgain, className, disabled, place, track }: {
-  label: string; items: readonly (readonly [K, string] | readonly [K, string, number])[]; value: K; onChange: (next: K) => void;
+  label: string; items: readonly (readonly [K, string] | readonly [K, string, React.ReactNode])[]; value: K; onChange: (next: K) => void;
   /** What pressing the chosen one does, when it does something. */
   onAgain?: () => void; className?: string;
   /** Those that cannot be chosen now (a number with no value): drawn faint, out of reach. */

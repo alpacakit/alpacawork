@@ -41,6 +41,7 @@ const keyOf: Record<string, (row: Row, db: DatabaseSync) => ChangeKey | ChangeKe
   automation_secrets: (r, db) => automationKey(db, r.automation_id!),
   automation_changes: (r, db) => automationKey(db, r.automation_id!),
   automation_runs: (r, db) => automationRunKey(db, r.automation_id!, r.number!),
+  automation_results: (r, db) => automationKey(db, r.automation_id!),
   automation_run_data: (r, db) => automationRunKey(db, r.automation_id!, r.run_number!),
   automation_signal_items: (r, db) => automationRunKey(db, r.automation_id!, r.run_number!),
   automation_previews: (r, db) => r.automation_id == null || r.result == null ? [] : [automationKey(db, r.automation_id)],

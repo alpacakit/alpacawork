@@ -3,6 +3,7 @@ import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import { changeReasonInputSchema, changeReasonSchema, type ChangeHistoryKind, type HistoryEntry, type HistoryReason } from '@alpacawork/contract';
 import type { AutomationEditApproval } from '@alpacawork/contract/automation-program';
 import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { commitTitle, pullRequestReference } from '../git-references.js';
 import { checkFieldsAt, type Scope } from './check-catalog-state.js';
 
 /** The actor text shared by change-history writers; the screen translates human/system and shows others as recorded. */
@@ -127,6 +128,11 @@ export function readApprovalVersion(db: DatabaseSync, id: number | null): Automa
   return (row.edit_approval ?? null) as AutomationEditApproval | null;
 }
 
+/** Where a Git entry comes from: the one record that says more about its commit or pull request. */
+export type GitSource =
+  | { deliverableVersionId: number; part: string }
+  | { runId: number; branch: string | null };
+
 type EntryInput = {
   at: number;
   kind: ChangeHistoryKind;
@@ -134,16 +140,16 @@ type EntryInput = {
   project: string | null;
   title: string;
   action: HistoryEntry['action'];
-  actor: string | null;
-  task: string | null;
+  actor: unknown;
+  /** The task the change belongs to when that is not the task of the agent that made it. */
+  task?: string | null;
   minor?: boolean;
   beforeCheckSeq?: number | null;
   afterCheckSeq?: number | null;
   beforeVersionId?: number | null;
   afterVersionId?: number | null;
   taskVersionId?: number | null;
-  gitJson?: string | null;
-  sourceKey?: string | null;
+  gitSource?: GitSource;
   reasonId?: number | null;
   beforeModelVersionId?: number | null;
   afterModelVersionId?: number;
@@ -151,17 +157,29 @@ type EntryInput = {
   afterApprovalVersionId?: number;
 };
 
+/** The task an agent made a change in; a change by a person or by the coordinator belongs to none. */
+function taskOfActor(db: DatabaseSync, actor: unknown): string | null {
+  const { placementId } = (actor ?? {}) as { placementId?: string };
+  return placementId === undefined ? null : String(db.prepare('SELECT task_id FROM placements WHERE id=?').get(placementId)!.task_id);
+}
+
 function insertHistoryEntry(db: DatabaseSync, input: EntryInput): number {
+  const git = input.gitSource;
+  const [run, branch, deliverableVersion, part] = !git ? [null, null, null, null]
+    : 'runId' in git ? [git.runId, git.branch, null, null] : [null, null, git.deliverableVersionId, git.part];
   const result = db.prepare(`INSERT INTO change_history(at,kind,target_id,project,title,action,actor,task,minor,
-    before_check_seq,after_check_seq,before_version_id,after_version_id,task_version_id,git_json,source_key,reason_id,
-    before_model_version_id,after_model_version_id,before_approval_version_id,after_approval_version_id)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
-    Math.trunc(input.at), input.kind, input.targetId, input.project, input.title, input.action, input.actor, input.task,
+    before_check_seq,after_check_seq,before_version_id,after_version_id,task_version_id,reason_id,
+    before_model_version_id,after_model_version_id,before_approval_version_id,after_approval_version_id,
+    deliverable_version_id,deliverable_part,run_id,git_branch)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    Math.trunc(input.at), input.kind, input.targetId, input.project, input.title, input.action,
+    normalizeHistoryActor(input.actor), input.task ?? taskOfActor(db, input.actor),
     input.minor ? 1 : 0, input.beforeCheckSeq ?? null, input.afterCheckSeq ?? null,
     input.beforeVersionId ?? null, input.afterVersionId ?? null, input.taskVersionId ?? null,
-    input.gitJson ?? null, input.sourceKey ?? null, input.reasonId ?? null,
+    input.reasonId ?? null,
     input.beforeModelVersionId ?? null, input.afterModelVersionId ?? null,
-    input.beforeApprovalVersionId ?? null, input.afterApprovalVersionId ?? null);
+    input.beforeApprovalVersionId ?? null, input.afterApprovalVersionId ?? null,
+    deliverableVersion, part, run, branch);
   return Number(result.lastInsertRowid);
 }
 
@@ -173,12 +191,11 @@ export function recordProjectPolicyHistory(db: DatabaseSync, input: {
   at: number;
   actor: unknown;
   action: 'created' | 'removed' | 'updated' | 'restored';
-  task?: string | null;
   minor?: boolean;
 }): number {
   return insertHistoryEntry(db, {
     at: input.at, kind: 'project-policy', targetId: input.project, project: input.project,
-    title: input.projectTitle, action: input.action, actor: normalizeHistoryActor(input.actor), task: input.task ?? null,
+    title: input.projectTitle, action: input.action, actor: input.actor,
     minor: input.minor ?? false, taskVersionId: input.versionId, reasonId: input.reasonId,
   });
 }
@@ -214,7 +231,7 @@ export function recordAutomationHistory(db: DatabaseSync, input: {
   return insertHistoryEntry(db, {
     at: input.at, kind: 'automation', targetId: after.id, project: after.project,
     title: after.deleted ? before?.name ?? after.name : after.name,
-    action: input.action, actor: normalizeHistoryActor(input.actor), task: null,
+    action: input.action, actor: input.actor,
     beforeVersionId, afterVersionId: storeAutomationStateVersion(db, after),
     reasonId: typeof input.reasonId === 'function' ? input.reasonId() : input.reasonId,
   });
@@ -240,7 +257,7 @@ export function recordAutomationApprovalHistory(db: DatabaseSync, input: {
   const afterApprovalVersionId = storeApprovalVersion(db, input.targetId, input.after);
   return insertHistoryEntry(db, {
     at: input.at, kind: 'automation-approval', targetId: input.targetId, project: input.project,
-    title: input.title, action: 'updated', actor: normalizeHistoryActor(input.actor), task: null,
+    title: input.title, action: 'updated', actor: input.actor,
     beforeApprovalVersionId, afterApprovalVersionId, reasonId: input.reasonId,
   });
 }
@@ -259,12 +276,11 @@ export function recordCheckHistory(db: DatabaseSync, input: {
   scope: Scope;
   at: number;
   actor: unknown;
-  task: string | null;
   reasonId: number | null;
 }): number {
   const common = {
     at: input.at, kind: 'check' as const, targetId: input.entry, project: input.scope.id,
-    actor: normalizeHistoryActor(input.actor), task: input.task, reasonId: input.reasonId,
+    actor: input.actor, reasonId: input.reasonId,
     beforeCheckSeq: input.previousSeq, afterCheckSeq: input.eventSeq,
   };
   if (input.eventKind === 'folder') {
@@ -298,29 +314,32 @@ export function recordModelRuleHistory(db: DatabaseSync, input: {
 }): number {
   return insertHistoryEntry(db, {
     at: input.at, kind: 'model-rule', targetId: input.targetId, project: input.project,
-    title: input.title, action: input.action, actor: normalizeHistoryActor(input.actor), task: null,
+    title: input.title, action: input.action, actor: input.actor,
     reasonId: input.reasonId, beforeModelVersionId: input.beforeVersionId, afterModelVersionId: input.afterVersionId,
   });
 }
 
+/**
+ * Records a commit or pull request that a Run made or a deliverable version added. `ref` is what the source
+ * recorded: the pull request's address, or the commit's SHA, which a Run may know only in short. The rest is read from
+ * the source. A Run's occurrence is recorded once.
+ */
 export function recordGitReference(db: DatabaseSync, input: {
   at: number;
   project: string | null;
   actor: unknown;
   task: string | null;
-  title: string;
-  targetId: string;
-  action: HistoryEntry['action'];
-  git: unknown;
-  sourceKey?: string | null;
-}): number | null {
-  if (input.sourceKey) {
-    const existing = db.prepare('SELECT seq FROM change_history WHERE source_key=?').get(input.sourceKey);
-    if (existing) return Number(existing.seq);
-  }
-  return insertHistoryEntry(db, {
-    at: input.at, kind: 'git', targetId: input.targetId, project: input.project, title: input.title,
-    action: input.action, actor: normalizeHistoryActor(input.actor), task: input.task, minor: false,
-    gitJson: JSON.stringify(input.git), sourceKey: input.sourceKey ?? null,
+  type: 'commit' | 'pr';
+  ref: string;
+  action: 'referenced' | 'committed' | 'created' | 'merged';
+  source: GitSource;
+}): void {
+  const { source, action, ref } = input;
+  if ('runId' in source && db.prepare('SELECT 1 FROM change_history WHERE run_id=? AND action=? AND target_id=?')
+    .get(source.runId, action, ref)) return;
+  insertHistoryEntry(db, {
+    at: input.at, kind: 'git', targetId: ref, project: input.project,
+    title: input.type === 'commit' ? commitTitle(ref) : pullRequestReference(ref).title,
+    action, actor: input.actor, task: input.task, gitSource: source,
   });
 }

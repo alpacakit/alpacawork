@@ -205,6 +205,8 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   const divider = inTray ? "" : "border-t border-line";
   const frame = embedded ? `${divider} stack-group text-xs` : "frame-control-0 stack mt-2 overflow-clip bg-well text-xs";
   const shownNotice = notice && <div className="px-card pt-2">{notice}</div>;
+  // The room of the folded line it waits for: a standalone head is a finger's height at every width, a card's row only on a phone.
+  const lineRoom = embedded ? WORK_LINE_ROOM : "h-11";
   const openSurface = inTray ? "border-t border-line" : "bg-well";
   const tallies = tallyOf(rows);
   const title = <span className={embedded ? "history-footer-title" : "font-semibold text-ink"}>{t("turns.work")}</span>;
@@ -240,8 +242,8 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
       // Embedded folded rows already have the turn's head figures before detail loads, so render them in-place to avoid pop-in.
       : !notice && embedded && oneLine && figures ? header()
       // Far from the screen it keeps the room alone: blocks that pulse out of sight are work for nothing.
-      : !near ? (oneLine ? <div className={WORK_LINE_ROOM} /> : embedded ? <div className={openSurface}><div {...turnWorkRoom(head.seats)} /></div> : <div {...turnWorkRoom(head.seats)} />)
-      : oneLine ? <RegionSkeleton shape="turnWorkLine" waitFrom={waitFrom} />
+      : !near ? (oneLine ? <div className={lineRoom} /> : embedded ? <div className={openSurface}><div {...turnWorkRoom(head.seats)} /></div> : <div {...turnWorkRoom(head.seats)} />)
+      : oneLine ? <RegionSkeleton shape="turnWorkLine" waitFrom={waitFrom} className={embedded ? undefined : "*:h-11"} />
       : embedded ? <div className={openSurface}><RegionSkeleton shape="turnWork" waitFrom={waitFrom} rows={head.seats} /></div>
       : <RegionSkeleton shape="turnWork" waitFrom={waitFrom} rows={head.seats} />;
     return <div ref={box} data-turn-work={turnKey} data-turn-work-wait data-row-cut={embedded || undefined} className={`@container ${frame}`}>

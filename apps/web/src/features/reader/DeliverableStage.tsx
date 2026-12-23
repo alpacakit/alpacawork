@@ -199,6 +199,8 @@ export function DeliverableStage(props: DeliverableStageProps) {
     part,
     pair,
     taskId,
+    chosen,
+    comparisonSummary,
   } = frame;
   const earlier = isComparing && pair?.earlier && isDeliverableMediaPart(pair.earlier.part) ? pair.earlier : null;
   const earlierFrame = useDeliverableRead(deliverableFrame, { id, version: String(earlier?.version ?? "") }, !!earlier, { task: taskId });
@@ -401,11 +403,12 @@ export function DeliverableStage(props: DeliverableStageProps) {
       mode={mode}
       isComparing={isComparing}
       comparison={comparison}
+      comparisonSummary={comparisonSummary}
+      chosen={chosen}
       options={options}
       unchangedOptions={unchangedOptions}
       noFileChanges={noFileChanges}
       wholeParts={wholeParts}
-      selected={selected}
       presentation={presentation}
       showPartStrip={showPartStrip}
       onPickPart={part => changeView({ part })}
@@ -453,7 +456,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
         className="flex min-w-0 flex-col overflow-hidden rounded-box border border-line bg-surface text-ink"
       >
         <header className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line bg-surface px-3 py-2">
-          <DeliverableModeToggle availableModes={availableModes} mode={mode} onSelect={pickMode} />
+          <DeliverableModeToggle availableModes={availableModes} mode={chosen.mode} onSelect={pickMode} />
           {current && (
             <span className="text-xs font-medium tabular-nums text-muted">
               {t("deliverable.version", { n: current.number })}
@@ -576,7 +579,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
             {hasModes ? (
               <>
                 <div className={panelRowClass}>
-                  <DeliverableModeToggle availableModes={availableModes} mode={mode} onSelect={pickMode} />
+                  <DeliverableModeToggle availableModes={availableModes} mode={chosen.mode} onSelect={pickMode} />
                   {panelToolsGroup}
                 </div>
                 <div className={panelRowClass}>
@@ -623,7 +626,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
               data-deliverable-modebar=""
               className="flex flex-none flex-wrap items-center gap-x-2 gap-y-1 border-b border-line bg-surface px-pane py-2 text-xs"
             >
-              <DeliverableModeToggle availableModes={availableModes} mode={mode} onSelect={pickMode} />
+              <DeliverableModeToggle availableModes={availableModes} mode={chosen.mode} onSelect={pickMode} />
               <div className={cn("min-w-0", !fitsRail && hasModes && "order-last w-full")}>
                 <VersionMeta current={current} latest={data.latest} hasMultipleVersions={hasMultipleVersions} />
               </div>
@@ -739,11 +742,12 @@ function DeliverableStageContent({
   mode,
   isComparing,
   comparison,
+  comparisonSummary,
+  chosen,
   options,
   unchangedOptions,
   noFileChanges,
   wholeParts,
-  selected,
   presentation,
   showPartStrip,
   onPickPart,
@@ -787,11 +791,12 @@ function DeliverableStageContent({
   mode: FrameState["mode"];
   isComparing: boolean;
   comparison: FrameState["comparison"];
+  comparisonSummary: FrameState["comparisonSummary"];
+  chosen: FrameState["chosen"];
   options: FrameState["options"];
   unchangedOptions: FrameState["unchangedOptions"];
   noFileChanges: FrameState["noFileChanges"];
   wholeParts: FrameState["wholeParts"];
-  selected: FrameState["selected"];
   presentation: StagePresentation;
   showPartStrip: boolean;
   onPickPart: (label: string) => void;
@@ -851,11 +856,11 @@ function DeliverableStageContent({
         </div>
       )}
       {showPartStrip && !wideItems && (
-        <DeliverableItemList layout="compact" options={options} unchangedOptions={unchangedOptions} itemChanges={itemChanges} selected={selected} onPick={onPickPart} />
+        <DeliverableItemList layout="compact" options={options} unchangedOptions={unchangedOptions} itemChanges={itemChanges} selected={chosen.part} onPick={onPickPart} />
       )}
       <div className={cn("min-w-0", showWideItems && "grid grid-cols-[minmax(11.5rem,13.5rem)_minmax(0,1fr)] items-start gap-4")}>
         {showWideItems && (
-          <DeliverableItemList layout="sidebar" options={options} unchangedOptions={unchangedOptions} itemChanges={itemChanges} selected={selected} onPick={onPickPart} />
+          <DeliverableItemList layout="sidebar" options={options} unchangedOptions={unchangedOptions} itemChanges={itemChanges} selected={chosen.part} onPick={onPickPart} />
         )}
         <div ref={readingColumn} data-reading-column={wide ? "wide" : ""} className={cn("min-w-0", !wide && useReadingColumn && COLUMN.body)}>
         {showChangeNote && current?.change && (
@@ -896,7 +901,8 @@ function DeliverableStageContent({
             fromVersion={base}
             toVersion={current.number}
             pair={pair}
-            summary={comparison.data?.summary ?? null}
+            summary={comparisonSummary}
+            chosenBase={chosen.base}
             fileUnchanged={noFileChanges}
             unchangedParts={wholeParts}
             onOpenWholePart={onOpenWholePart}

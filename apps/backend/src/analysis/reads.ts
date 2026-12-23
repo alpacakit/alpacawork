@@ -1204,7 +1204,8 @@ class ScopedAnalysis {
 
   task(asked: string): AnalysisUnitValues {
     const root = this.facts.rootOf.get(asked), unit = root && this.facts.units.get(root);
-    if (!unit || !this.allows(unit.node.project!)) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist in the analysis scope');
+    if (!unit || !this.allows(unit.node.project!)) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist in the analysis scope', undefined,
+      { reason: { kind: 'task_outside_selected_project' } });
     const ended = unit.outcome.finishedAt ?? unit.outcome.doneAt;
     const from = Date.parse(unit.outcome.requestedAt), to = ended ? Date.parse(ended) : this.now;
     const { time, band } = finishedClock(unit) ?? clocks(unit.log, unit.ownQuestions, unit.childQuestions, unit.launches, from, to, this.now);

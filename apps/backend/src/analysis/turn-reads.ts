@@ -94,7 +94,8 @@ function detail(index: TurnIndex, turn: Turn, input: AnalysisTurnInput, includes
     const request = requests.find(request => request.id === input.job);
     if (request) return { source: request.author.kind === 'human' ? 'user' : 'request', text: records.requestBodies([request.id]).get(request.id)! };
     if (origin.id === input.job) return { source: 'user', text: origin.text };
-    throw new Problem(PROBLEM_CODE.notFound, 'Request does not exist on this turn');
+    throw new Problem(PROBLEM_CODE.notFound, 'Request does not exist on this turn', undefined,
+      { reason: { kind: 'request_does_not_exist' } });
   }
   const bodies = records.requestBodies(requests.map(request => request.id));
 
@@ -521,9 +522,11 @@ function scopeSetup(records: RecordsReader, input: AnalysisTurnsInput, ownProjec
     const meta = records.summary(id);
     return meta?.kind === 'task' && meta.lifecycle !== 'deleted';
   };
-  if (input.task && !isTask(input.task)) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist in the analysis scope');
+  if (input.task && !isTask(input.task)) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist in the analysis scope', undefined,
+    { reason: { kind: 'task_outside_selected_project' } });
   if (input.task && !allows(records.projectOf(input.task)))
-    throw new Problem(PROBLEM_CODE.forbidden, 'Task is outside the analysis scope');
+    throw new Problem(PROBLEM_CODE.forbidden, 'Task is outside the analysis scope', undefined,
+      { reason: { kind: 'task_outside_selected_project' } });
   const scope = input.task ? new Set(input.scope === 'subtree' ? [input.task, ...records.subtree(input.task)] : [input.task]) : null;
   const includes = (id: string) => scope === null || scope.has(id);
   return { project, allows, isTask, includes };
@@ -538,7 +541,8 @@ function answerTurns(
   const { turn: id, job, ...selection } = input;
   if (id) {
     const turn = index.turns.get(id);
-    if (!turn || ![...turn.tasks].some(includes)) throw new Problem(PROBLEM_CODE.notFound, 'Turn does not exist in the analysis scope');
+    if (!turn || ![...turn.tasks].some(includes)) throw new Problem(PROBLEM_CODE.notFound, 'Turn does not exist in the analysis scope', undefined,
+      { reason: { kind: 'turn_does_not_exist' } });
     return detail(index, turn, { ...selection, turn: id, job }, includes, models, now, records);
   }
   if (input.view === 'activity') return turnActivity(index, selection, includes, project, input.timeZone ?? timeZone, now, slices);

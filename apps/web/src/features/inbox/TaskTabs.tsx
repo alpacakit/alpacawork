@@ -1,6 +1,6 @@
 import { NewDot } from "@/components/ui/new-mark";
 import { listTitle } from "@/features/analysis/lists";
-import { memo, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { memo, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
 import { ViewerEntryId, ViewerReadingScope, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
@@ -16,14 +16,15 @@ import { cn } from "@/lib/utils";
 import { jumpFromInboxTurns, openInboxCheck, showInboxHistory } from "./state";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
 import { ITEM_TAB, ITEM_TAB_CLOSE } from "@/components/ui/tabs";
-import { changeDeskDeliverableView, DeskTabsContext, useDeskTabReading } from "./desk-tabs";
-import { changePhoneDeliverableView } from "./phone-tabs";
+import { changeDeskTab, DeskTabsContext, useDeskTabReading } from "./desk-tabs";
+import { changePhoneTab } from "./phone-tabs";
 import { isFixedKind, kinds, tabAddress, tabId, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
 import type { Entry } from "./desk-layout";
 import { inboxTip } from "./ui/tooltip";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { ReadFailure } from "@/components/ui/loadable";
+import { folderOf } from "@/domain/task-files";
 import { formatLogTime } from "@/domain/time";
 import { deliverableViewOf, type DeliverableView, viewerTarget } from "@/domain/viewer-target";
 import { DockedFileViewer, HeadTakes, SourceViewToggle, UrlViewer } from "@/features/reader/viewer/Viewer";
@@ -40,7 +41,7 @@ import { openTaskLink } from "@/state/bootstrap";
 import { checkFolders } from "@/features/reader/turns/Checklist";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import { CheckCatalog } from "@/features/checks/CheckCatalog";
-import { useCheckItemHistory, useDeliverableRead } from "@/features/reader/deliverable-data";
+import { useCheckItemHistory, useDeliverableRead, useTaskDeliverables } from "@/features/reader/deliverable-data";
 import { CheckStage, type CheckStageChecklist } from "@/features/reader/CheckStage";
 import { DeliverableHtml } from "@/features/reader/DeliverableHtml";
 import { DeliverableGitDiff } from "@/features/reader/DeliverableGitDiff";
@@ -49,6 +50,8 @@ import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { COLUMN } from "@/features/reader/reading-column";
 import { useAutomation, useCachedAutomationList } from "@/features/automations/home-data";
 import { AutomationRunStage } from "@/features/automations/AutomationRunStage";
+import { taskAutomationsSurface } from "@/features/automations/lazy";
+import { taskChangesSurface } from "@/features/change-history/lazy";
 import { CHECK_TONE, CHECK_MARK } from "@/components/ui/check-look";
 
 function orderedCheckItems(list: TaskChecklistView) {
@@ -140,12 +143,14 @@ export function useTabPresentation(
     let mark: ReactNode | undefined;
     switch (shown.kind) {
       case "automations":
+      case "app-automations":
         name = t("inbox.view.automations");
         icon = "reload";
         break;
       case "changes":
+      case "app-changes":
         name = t("inbox.view.changes");
-        icon = "history";
+        icon = "changes";
         break;
       case "automation-preview":
         name = automationNames.get(shown.id) ?? shown.id;
@@ -217,14 +222,14 @@ export function useTabPresentation(
         break;
       case "turns":
         name = t("reader:turns.navigation.heading");
-        icon = "checks";
+        icon = "list";
         break;
       case "context":
         name = t("inbox.page.context");
         icon = "file";
         break;
       case "files":
-        name = t("reader:entries.files");
+        name = t("reader:deliverable.list");
         icon = "folder";
         break;
       case "check-catalog":
@@ -287,8 +292,8 @@ export function PresentedItemTab({ refOfTab, describe, ...props }: Omit<Paramete
 }
 
 /** A desk column's tab: it draws closer in a bar with no room for every name, moves to make room for a tab being
- *  dragged (the only thing it animates), and lays no ground while it is the place a dragged tab left (center.css). */
-const DESK_TAB = "in-data-desk-compact:px-1 transition-transform duration-(--motion-base) data-active:transition-transform [&:not([data-active]):active]:duration-(--motion-base) motion-reduce:transition-none motion-reduce:data-active:transition-none data-desk-dragging:bg-transparent!";
+ *  dragged (the only thing it animates), leaves a bar with no room for it even so, and lays no ground while it is the place a dragged tab left (center.css). */
+const DESK_TAB = "data-desk-tucked:hidden in-data-desk-compact:px-1 transition-transform duration-(--motion-base) data-active:transition-transform [&:not([data-active]):active]:duration-(--motion-base) motion-reduce:transition-none motion-reduce:data-active:transition-none data-desk-dragging:bg-transparent!";
 
 /** One opened item's tab: its face shows the item, its × closes it. */
 export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibleName, tip = name, active, onPick, onClose, desktopId, fresh, tabProps, inStrip }: {
@@ -389,8 +394,8 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
   if (activeTab.kind === "deliverable") {
     const { deliverableId } = activeTab;
     const changeView = inPanel
-      ? (changes: DeliverableView) => changePhoneDeliverableView(task, deliverableId, changes)
-      : desk ? (changes: DeliverableView) => changeDeskDeliverableView(desk, deliverableId, changes) : undefined;
+      ? (changes: DeliverableView) => changePhoneTab(task, activeTab, changes)
+      : desk ? (changes: DeliverableView) => changeDeskTab(desk, activeTab, changes) : undefined;
     return (
       <DeliverableStage
         key={deliverableId}
@@ -454,17 +459,21 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
     return <OpenTaskTurnsBody key={owner} taskId={owner} focusedTurn={activeTab.turnKey} />;
   }
 
+  const id = tabId(activeTab);
+  if (activeTab.kind === "app-changes" || activeTab.kind === "app-automations") {
+    const { Surface } = activeTab.kind === "app-changes" ? taskChangesSurface : taskAutomationsSurface;
+    return <DeskTabReading key={`${task}:${id}`} desk={desk} tabId={id}><Surface task={task} all={!!activeTab.all} /></DeskTabReading>;
+  }
+
   const owner = tabOwner(task, activeTab);
-  return <OpenTaskChecklistTab key={tabId(activeTab)} desk={desk} tabId={tabId(activeTab)}
-    taskId={owner} itemId={activeTab.itemId} seq={activeTab.seq} inPanel={inPanel} showTitle={!inPanel || owner !== task} />;
+  return <DeskTabReading key={id} desk={desk} tabId={id}>
+    <OpenTaskChecklistBody taskId={owner} itemId={activeTab.itemId} seq={activeTab.seq} inPanel={inPanel} showTitle={!inPanel || owner !== task} />
+  </DeskTabReading>;
 });
 
-function OpenTaskChecklistTab({ desk, tabId, ...props }: Parameters<typeof OpenTaskChecklistBody>[0] & {
-  desk: string | null;
-  tabId: string;
-}) {
+/** Keeps a desk tab's place in its reading; a phone's panel keeps its own. */
+function DeskTabReading({ desk, tabId, children: body }: { desk: string | null; tabId: string; children: ReactNode }) {
   const reading = useDeskTabReading(desk, tabId);
-  const body = <OpenTaskChecklistBody {...props} />;
   return reading ? <ViewerReadingScope value={reading}>{body}</ViewerReadingScope> : body;
 }
 
@@ -495,7 +504,7 @@ function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTur
   );
 }
 
-/** The Files tab's sheet and the file the URL opens over it, laid out as the reader draws the same pane. */
+/** The deliverables, the one read under them, and the file the URL opens over both. */
 function FilesPane({ task, project, savedPath, inPanel }: { task: FilesTask; project: string; savedPath?: string; inPanel: boolean }) {
   const filePath = useViewStore((state) => state.filePath);
   const ownsView = useViewStore((state) => state.reader.pane === "files");
@@ -504,18 +513,26 @@ function FilesPane({ task, project, savedPath, inPanel }: { task: FilesTask; pro
   const placing = useRef<string | null>(null);
   const { noteScroll } = useReaderRestoration(content, true, task.id, "files", path, task.id, true, fixedHeader, fixedHeader, placing);
   const scroller = useComposedRefs<HTMLDivElement>(content, measureScrollGutter);
+  const list = useTaskDeliverables(task.deliverableCount ? task.id : undefined);
+  const [picked, setPicked] = useState<string>();
+  const [filesPreference, setFilesPreference] = useState<boolean>();
+  const filesOpen = !task.deliverableCount || (filesPreference ?? !!folderOf(path));
+  // The other files unfold over the whole tab; folded, the deliverable read stands under the list.
+  const shown = filesOpen ? undefined : list.data?.find(item => item.id === picked) ?? list.data?.[0];
   // The files sheet is the reader's own, so it keeps the reader's style scope. The file viewer opened over it stands
   // outside that scope, on its own opaque surface.
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div data-inbox-center className="contents">
-        <div ref={scroller} data-sheet-scroll data-widget-page="files" data-reader-content className="min-h-0 flex-1 overflow-auto text-base scroll-gutter [overflow-wrap:anywhere]"
+        <div ref={scroller} data-sheet-scroll data-widget-page="files" data-reader-content className={cn("min-h-0 overflow-auto text-base scroll-gutter [overflow-wrap:anywhere]", shown ? "max-h-2/5 flex-none border-b border-line" : "flex-1")}
           onScroll={(event) => noteScroll(event.currentTarget.scrollTop)}>
           <div data-reading-column="" className={COLUMN.body}>
-            <FilesTab task={task} path={path} />
+            <FilesTab task={task} path={path} deliverables={list} shown={shown?.id} filesOpen={filesOpen} onFilesOpenChange={setFilesPreference}
+              onPick={id => { setPicked(id); setFilesPreference(false); }} />
           </div>
         </div>
       </div>
+      {shown && <DeliverableStage key={shown.id} target={{ kind: "deliverable", id: shown.id }} onFollow={openTaskLink} presentation={inPanel ? "panel" : "pane"} />}
       {ownsView && !inPanel && <UrlViewer task={{ id: task.id, projectId: project }} renderProse={renderFileProse} onFollow={openTaskLink} />}
     </div>
   );

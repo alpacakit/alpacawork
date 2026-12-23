@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
-import { viewerTarget, type DeliverableView } from "@/domain/viewer-target";
+import { viewerTarget } from "@/domain/viewer-target";
 import { navigate, type DeskIntent } from "@/lib/history";
 import { reducedMotion, duration, easing } from "@/lib/motion";
 import type { ViewerPosition } from "@/state/history-step";
@@ -12,9 +12,10 @@ import { analysisRightPin, faceRightPin, rightPin } from "./preferences";
 import { ANALYSIS_DESK, addressAnalysisTab, analysisLayerTabs } from "./analysis-desk-address";
 import { linkedReaderTab } from "./desk-reader-address";
 import { addressResourceDeskTab, faceDesk, isResourceDesk, resourceDeskTab, type ResourceDeskKind } from "./resource-desk-address";
-import { isFixedKind, tabAddress, tabFromView, tabId, tabOwner, type Column, type Slot, type TabRef } from "./tab-kinds";
+import { isFixedKind, tabAddress, tabFromView, tabId, tabOwner, type Column, type Kind, type Slot, type TabRef } from "./tab-kinds";
 
-type DeskState = { tasks: Record<string, TaskTabs>; rightVisible: boolean; rightPeek: boolean; peekRequest?: object };
+/** `last` is the desk last shown, whose shared tabs the next task takes over, also across the app's other faces. */
+type DeskState = { tasks: Record<string, TaskTabs>; last?: string; rightVisible: boolean; rightPeek: boolean; peekRequest?: object };
 const createDeskStore = () => create<DeskState>(() => ({ tasks: {}, rightVisible: false, rightPeek: false }));
 export const useDeskTabs = createDeskStore();
 const useAnalysisDeskTabs = createDeskStore();
@@ -28,7 +29,7 @@ const resourceDeskModel = (key: ResourceDeskKind) => ({
   defaults: () => defaultResourceLayout(key), canOpenRight: true, pin: faceRightPin(key),
 });
 const resourceDesks = { automations: resourceDeskModel("automations"), changes: resourceDeskModel("changes") };
-const isFaceDesk = (key: string | null) => key === ANALYSIS_DESK || isResourceDesk(key);
+export const isFaceDesk = (key: string | null) => key === ANALYSIS_DESK || isResourceDesk(key);
 export const deskModel = (key: string | null) =>
   isResourceDesk(key) ? resourceDesks[key] : key === ANALYSIS_DESK ? analysisDesk : taskDesk;
 export const DeskTabsContext = createContext<string | null>(null);
@@ -154,16 +155,16 @@ function revealHiddenTab(task: string, id: string) {
 }
 
 /** Change the view in its own slot, keeping the current browser step and the selection of other slots. */
-export function changeDeskDeliverableView(task: string, id: string, changes: DeliverableView) {
+export function changeDeskTab<K extends Kind>(task: string, tab: TabRef<K>, changes: Partial<TabRef<K>>) {
   navigate(() => {
     const { store, preferences } = deskModel(task);
     const { tasks, rightVisible, rightPeek } = store.getState();
     const tabs = tasks[task] ?? emptyTabs;
-    const entry = showingTab(preferences.get(), tabs, rightVisible || rightPeek,
-      ref => ref.kind === "deliverable" && ref.deliverableId === id);
-    if (!entry || entry.ref.kind !== "deliverable") return;
+    const id = tabId(tab);
+    const entry = showingTab(preferences.get(), tabs, rightVisible || rightPeek, ref => tabId(ref) === id);
+    if (!entry) return;
 
-    const ref = { ...entry.ref, ...changes };
+    const ref = { ...entry.ref, ...changes } as TabRef;
     if (tabAddress(task, entry.ref).view === tabAddress(task, ref).view) return;
     const open = tabs.open.map(tab => tab === entry ? { ...entry, ref } : tab);
     store.setState({ tasks: { ...tasks, [task]: { ...tabs, open } } });
@@ -359,6 +360,7 @@ export function showDesk(navigation: Navigation, step?: DeskStep) {
   }
   const { store, preferences, canOpenRight } = deskModel(task);
   const { tasks, rightVisible } = store.getState();
+  store.setState({ last: task });
   const layout = preferences.get();
   const addressed = deskAddress(navigation, task);
   const hasStep = step?.task === task;
@@ -392,10 +394,11 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
   const previous = deskTask(before);
   const sameTask = previous === task;
   const { store, preferences, canOpenRight } = deskModel(task);
-  const { tasks, rightVisible } = store.getState();
+  const { tasks, last, rightVisible } = store.getState();
+  if (last !== task) store.setState({ last: task });
   let layout = preferences.get();
   let tabs = tasks[task] ?? emptyTabs;
-  if (previous && !isFaceDesk(previous) && !sameTask && !isFaceDesk(task)) tabs = switchTask(layout, tasks[previous] ?? emptyTabs, tabs);
+  if (last && last !== task && !isFaceDesk(task)) tabs = switchTask(layout, tasks[last] ?? emptyTabs, tabs);
   const destination = deskAddress(after, task);
   // Navigation can update one pane's reading position while the address still names a tab in another pane.
   const ref = !sameTask || linked || opening || JSON.stringify(destination) !== JSON.stringify(deskAddress(before, task))
@@ -404,7 +407,7 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
   if (ref && (canOpenRight || sameTask || !previous || linked || after.view !== null || after.event)) {
     // Linked reader tabs use their source on every desk. A face's own layers use their layout homes.
     const source = sameTask && (!isFaceDesk(task) || readerOn(after)) ? fromSlot ?? undefined : undefined;
-    const options = { from: source, rightVisible: canOpenRight || rightVisible };
+    const options = { from: source, at: opening?.at, rightVisible: canOpenRight || rightVisible };
     const id = tabId(ref);
     const selected = showingTab(layout, tabs, true, tab => tabId(tab) === id);
     const desired = tabAddress(task, ref);

@@ -57,7 +57,8 @@ export function makeHead(project: string | null, timeZone: string, today: string
   input: { period?: AnalysisPeriod; end?: string; from?: string; to?: string }): AnalysisHead {
   const end = input.to ?? input.end ?? today;
   if (end > today || input.end && firstDay !== null && end < firstDay || input.period === 'all' && input.end && end !== today)
-    throw new Problem(PROBLEM_CODE.invalidInput, 'Choose an end day within the available history. All time ends today.');
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Choose an end day within the available history. All time ends today.', undefined,
+      { reason: { kind: 'analysis_day_out_of_range' } });
   const first = analysisRecordStart({ firstDay, today });
   const head = { timeZone, today, firstDay, project, previous: null };
   let from = input.from;

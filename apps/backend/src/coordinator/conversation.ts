@@ -198,7 +198,8 @@ export class CoordinatorConversation {
       const conversation = opened(db, conversationId);
       const saved = replayCoordinatorReset(db, conversationId, operation);
       if (!saved && coordinatorBusy(db, store, conversationId))
-        throw new Problem(PROBLEM_CODE.coordinatorBusy, 'The coordinator can be reset after its reply');
+        throw new Problem(PROBLEM_CODE.coordinatorBusy, 'The coordinator can be reset after its reply', undefined,
+          { reason: { kind: 'coordinator_reset_waits_for_reply' } });
       const reset = saved ?? reserveCoordinatorReset(db, conversationId, { kind: 'asked' }, new Date().toISOString(), operation);
       return { conversation: this.project(db, store, conversation), reset };
     });

@@ -80,7 +80,8 @@ export function findBundleProject(db: DatabaseSync, project: string): BundleProj
 
 export function bundleProject(db: DatabaseSync, project: string): string {
   const found = findBundleProject(db, project);
-  if (!found) throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist');
+  if (!found) throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist', undefined,
+    { reason: { kind: 'project_does_not_exist' } });
   return found.uuid;
 }
 

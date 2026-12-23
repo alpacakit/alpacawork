@@ -10,15 +10,18 @@ import { PLACEHOLDER_WAIT_MS, RegionSkeleton, type SkeletonShape } from "./skele
 import { useSurfaceReveal } from "./preserved-surface";
 import { cn } from "@/lib/utils";
 
-/** One wait policy for an initial resource or a missing part: fast reads never flash a placeholder. */
-export function useWaited(pending: boolean) {
+/**
+ * One wait policy for an initial resource or a missing part: fast reads never flash a placeholder. `pending` may name
+ * what is waited for: the wait then counts afresh when another thing is waited for, unless it has already run out.
+ */
+export function useWaited(pending: boolean | string) {
   const [waited, setWaited] = useState(false);
   useEffect(() => {
     if (!pending) { setWaited(false); return; }
     const timer = setTimeout(() => setWaited(true), PLACEHOLDER_WAIT_MS);
     return () => clearTimeout(timer);
   }, [pending]);
-  return pending && waited;
+  return !!pending && waited;
 }
 
 /**

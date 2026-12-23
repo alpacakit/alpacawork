@@ -13,9 +13,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { mutateInput } from '../src/features/coordinator/editor/draft';
 import { badged, observed } from '../src/features/coordinator/editor/lifecycle';
-import { availableInput, inputDraftFiles, canTakeBack, begin, cancelUnsent, freeze, holds, holdsReaderTurn, awaitsReaderResult, observeReaderTurns, nextDelivery, outgoing, outgoingKey, reconcileOutbox, refuse, restoreReaderDraft, parkedReaderDraft, returnReaderSubmission, takeBack, useOutbox } from "../src/features/coordinator/editor/outbox";
+import { availableInput, inputDraftFiles, canTakeBack, begin, cancelOutgoing, cancelUnsent, freeze, holds, holdsReaderTurn, awaitsReaderResult, observeReaderTurns, nextDelivery, outgoing, outgoingKey, reconcileOutbox, refuse, restoreReaderDraft, parkedReaderDraft, returnReaderSubmission, takeBack, useOutbox } from "../src/features/coordinator/editor/outbox";
 import { draftKey, readDrafts, updateDraft, useDraftStore } from "../src/features/forms/draft-store";
-import { automationIn, choiceAnswer, draftDocument, emptyDocument, markReaderOperation, textDocument, toggleAnswer } from "../src/features/coordinator/editor/document";
+import { answersIn, automationIn, choiceAnswer, draftDocument, emptyDocument, markReaderOperation, textDocument, toggleAnswer } from "../src/features/coordinator/editor/document";
 import { decideOf } from "../src/domain/questions";
 import { api } from "../src/data/resources";
 import { useConversation } from "../src/features/coordinator/coordinator";
@@ -778,4 +778,34 @@ test("a question's choices wait only until serve admits the message sent on its 
  await waitFor(()=>expect(choice().disabled).toBe(false));
  // Meanwhile the choice given is marked as the answer.
  expect(choice().textContent).toContain(i18n.t('reader:answer.chosen'));
+});
+
+test("a choice can be changed while the message can still be taken back, and keeps its place when it is", async () => {
+ window.__ALPACAWORK_WRITE_GRACE_MS__=5000;
+ const data=screenData(tree({tasks:[taskFixture({id:'T1',state:'doing',ball:userBall('question','Q1',at,{questionId:'Q1'})})],
+  questions:[questionFixture({id:'Q1',decide:[decideItem('Storage location',[['OptionA','Local'],['OptionB','Shared']])]})]}));
+ const id=setup(), task=data.tasks[0]!, question=decideOf(task.questions[0]!.decide)[0]!;
+ const doc=toggleAnswer(emptyDocument(),task,choiceAnswer(task,'Q1',question,question.choices[0]!));
+ updateDraft(key,{values:{...values('',id),doc:JSON.stringify(doc)}});
+ freeze(root,fixed(),useDraftStore.getState().entries[key]!.values,{from:key},[{...binding,turn:readerTurn(task).turn}]);
+ render(<TestWorkspace data={data}><WaitingReportActions task={data.tasks[0]!} question="Q1" onFollow={() => {}} /></TestWorkspace>);
+ const other=screen.getByRole('button',{name:/^OptionB/}) as HTMLButtonElement;
+ expect(other.disabled).toBe(false);
+ fireEvent.click(other);
+ act(()=>{expect(cancelOutgoing(root,id,key)).toBe('restored');});
+ expect(answersIn(draftDocument(useDraftStore.getState().entries[key]!.values),'T1').map(each=>each.answer)).toEqual(['1-OptionB']);
+ delete window.__ALPACAWORK_WRITE_GRACE_MS__;
+});
+
+test("an answer whose arrival is not known says so under its question, with the way to send it again", async () => {
+ const data=screenData(tree({tasks:[taskFixture({id:'T1',state:'doing',ball:userBall('question','Q1',at,{questionId:'Q1'})})],
+  questions:[questionFixture({id:'Q1',decide:[decideItem('Storage location',[['OptionA','Local']])]})]}));
+ const id=setup(), resend=vi.fn(async()=>{});
+ freeze(root,{...fixed(),answers:[{task:'T1',question:'Q1'}]},values('sent',id),{from:key},[{...binding,turn:readerTurn(data.tasks[0]!).turn}]);
+ const attempt=begin(root,id)!; attempt.check(); attempt.finish();
+ useOutbox.setState({resend});
+ render(<TestWorkspace data={data}><WaitingReportActions task={data.tasks[0]!} question="Q1" onFollow={() => {}} /></TestWorkspace>);
+ expect(screen.getByRole('alert').textContent).toContain(i18n.t('ui:coordinatorCard.resend'));
+ fireEvent.click(screen.getByRole('button',{name:i18n.t('ui:coordinatorCard.resend')}));
+ expect(resend).toHaveBeenCalledWith(id);
 });

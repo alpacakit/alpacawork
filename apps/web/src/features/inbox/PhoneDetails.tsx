@@ -8,6 +8,7 @@ import { useViewStore } from "@/state/view-store";
 import { EntryFace } from "../reader/EntryFace";
 import type { ReaderInline } from "../reader/Reader";
 import { useInboxTabEscape } from "./TaskTabs";
+import { AddTab } from "./AddTab";
 import { PhoneItemPanels } from "./PhoneItemPanels";
 import { usePhonePanel, usePhoneTabs } from "./phone-tabs";
 import { cardLabel, stripButtonLabel } from "./RightPanel";
@@ -28,7 +29,9 @@ export function usePhoneReaderInline(): ReaderInline {
   const foldFlow = useRef<HTMLDivElement>(null);
   const panel = usePhonePanel();
   useLayoutEffect(() => {
-    if (open && selected && panel) usePhoneTabs.getState().show(selected, panel);
+    if (!open || !selected) return;
+    usePhoneTabs.getState().turnTo(selected);
+    if (panel) usePhoneTabs.getState().show(selected, panel);
   }, [open, selected, panel]);
   const detailsOpen = open && summary && !!selected;
   const place = detailsOpen ? "details" : null;
@@ -66,7 +69,10 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading }:
   useInboxTabEscape(!history && !panel, () => onChange(false));
 
   // Top two scannable summaries in desktop order (plus dependencies when no second brief exists), always labelled in words.
-  const summaryItems = widgets
+  // Say a task's figures once its cards are all here, not the ones that arrive first, and keep them while more is read.
+  const whole = useRef<{ task: string; widgets: typeof widgets }>(undefined);
+  if (read.complete) whole.current = { task: task.id, widgets };
+  const summaryItems = (whole.current?.task === task.id ? whole.current.widgets : [])
     .flatMap(card => {
       if (card.brief) return [{ card, brief: card.brief }];
       if (card.key === "dependencies" && card.count) {
@@ -126,6 +132,7 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading }:
           onClick={() => { if (!open) onChange(true); }}>
           <EntryFace icon="sidebar" label={t("inbox.side")} />
         </button>
+        <AddTab task={task.id} />
         {history && summaryItems.length > 0 ? (
           <span
             data-phone-summary

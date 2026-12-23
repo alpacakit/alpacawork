@@ -83,7 +83,8 @@
     "comparePrevious": "前の版（版 {{n}}）",
     "compareInitial": "最初の版（版 1）",
     "subjects": "対象成果物",
-    "thumbnails": "サムネイル一覧"
+    "thumbnails": "サムネイル一覧",
+    "none": "成果物はありません"
   },
   "answer": {
     "chosen": "選択済み",
@@ -174,7 +175,6 @@
   },
   "entries": {
     "dependencies": "依存",
-    "files": "ファイル",
     "history": "履歴"
   },
   "family": {

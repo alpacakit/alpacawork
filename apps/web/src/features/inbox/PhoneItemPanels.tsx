@@ -9,10 +9,12 @@ import { ViewerReadingScope } from "@/features/reader/viewer/reading";
 import { closePhonePanel } from "@/state/history-step";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
 import { Icon, type IconName } from "@/components/ui/icon";
+import { TaskId } from "@/components/ui/task-id";
 import { SCROLL_AWAY_END_ROOM, watchLayerHeight, watchScrollAway } from "@/lib/scroll-away";
 import { TaskReadingLine } from "@/features/reader/TaskReadingLine";
 import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
+import { AddTab } from "./AddTab";
 import { ItemTab, OpenTaskTabBody, PresentedItemTab, useInboxTabEscape, usePresentedTab, useTabPresentation } from "./TaskTabs";
 import { useOpenTaskCore, type useSideTaskData } from "./side-shared";
 import { tabAddress, type InboxTab } from "./tab-kinds";
@@ -45,6 +47,7 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
   onClose,
   renderTab,
   renderBody,
+  afterTabs,
 }: {
   tabs: readonly T[];
   activeTab: T | null;
@@ -62,6 +65,8 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
     onClose: () => void;
   }) => ReactNode;
   renderBody: (tab: T) => ReactNode;
+  /** Stands after the last tab, in reach however far the tabs are scrolled. */
+  afterTabs?: ReactNode;
 }) {
   const { t } = useTranslation(["ui", "reader"]);
   const selected = activeTab ? tabs.findIndex((item) => item.id === activeTab.id) : -1;
@@ -108,14 +113,12 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
       setHidden: writeHidden,
       controls: () => [header, footer],
     });
+    // Only the watching ends here. The sheet goes on drawing a closing panel while it slides away, laid out by what
+    // was written on it; that leaves with the sheet, and the next panel writes it anew.
     return () => {
       tracking.stop();
       stopHeaderHeight();
       stopFooterHeight();
-      writeHidden(false);
-      delete sheet.dataset.panelChromeAway;
-      sheet.style.removeProperty("--phone-panel-header-h");
-      sheet.style.removeProperty("--phone-panel-footer-h");
     };
   }, [activeTab?.id]);
   useLayoutEffect(() => {
@@ -247,6 +250,7 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
               </div>
               <HiddenTabsButton edge="end" count={hiddenTabs.end} onReveal={reveal} />
             </div>
+            {afterTabs}
           </div>
         </>
       ) : null}
@@ -269,7 +273,8 @@ export function PhoneItemPanels({ data, tab, checklist }: {
       tabs={tabs}
       activeTab={tab}
       tabListLabel={t("inbox.tabs.label")}
-      renderTitle={(titleId, activeTab) => <PanelTitle id={titleId} tab={activeTab} describe={describe} />}
+      renderTitle={(titleId, activeTab) => <PanelTitle id={titleId} tab={activeTab} describe={describe} task={data.task} />}
+      afterTabs={<AddTab task={task} />}
       headerExtra={tab ? <TaskReadingLine key={task} taskId={task} pane={tabAddress(task, tab).pane} /> : undefined}
       onDismiss={closePhonePanel}
       onSelect={(item) => activatePhoneTab(task, item.id)}
@@ -369,11 +374,15 @@ function KeptTabsButton({ task: taskId, tab, count }: { task: string; tab: Inbox
   return <ReopenTabsPill icon={icon} name={name} count={count} onOpen={() => activatePhoneTab(taskId, tab.id)} />;
 }
 
-function PanelTitle({ id, tab, describe }: {
-  id: string; tab: InboxTab; describe: ReturnType<typeof useTabPresentation>;
+/** What the panel shows, over the task it is of: the panel covers the task's own title. */
+function PanelTitle({ id, tab, describe, task }: {
+  id: string; tab: InboxTab; describe: ReturnType<typeof useTabPresentation>; task: Task;
 }) {
   const { name } = usePresentedTab(tab, describe);
-  return <h2 id={id} title={name}>{name}</h2>;
+  return <div className="min-w-0 flex-1">
+    <h2 id={id} title={name}>{name}</h2>
+    <p data-phone-panel-task className="m-0 truncate text-xs text-muted"><TaskId id={task.id} className="tabular-nums" /> {task.title}</p>
+  </div>;
 }
 
 export { ItemTab };

@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { QueryClientProvider } from "@tanstack/react-query";
 import { startI18n } from "@alpacawork/i18n";
 import type { LiveRunDTO, ProjectedIndexDTO } from "@alpacawork/contract/control";
-import { useConnection } from "../src/data/connection";
+import { applyConnection, useConnection } from "../src/data/connection";
 import { queryClient } from "../src/data/query-client";
 import { mapWorkspace } from "../src/data/map";
 import { createWorkspaceStore, publishWorkspace, WorkspaceContext, type WorkspaceData } from "../src/data/workspace-store";
@@ -262,6 +262,39 @@ test("switching tasks keeps the overview shown until the next task's turns and f
   vi.restoreAllMocks();
 });
 
+test("tapping on through tasks still being read keeps the last overview; only one long wait blanks it", async () => {
+  const both = tree({ tasks: ["T1", "T2", "T3"].map((id) => dto({ id, title: id })) });
+  const index = indexOf(both), { root } = index;
+  seedViews(both);
+  seedHistory(both);
+  seedAutomations(screenData(both), listOf([]));
+  for (const id of ["T2", "T3"]) queryClient.removeQueries({ queryKey: ["task", root, id] });
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  const select = (id: string) => useViewStore.setState((state) => ({ selected: id, view: "", reader: { ...state.reader, open: true, pane: "task" } }));
+  select("T1");
+  const { container } = render(
+    <QueryClientProvider client={queryClient}>
+      <WorkspaceContext value={createWorkspaceStore(toWorkspaceData(index))}>
+        <TooltipProvider><InboxRightPanel placement="pinned" /></TooltipProvider>
+      </WorkspaceContext>
+    </QueryClientProvider>,
+  );
+  const cards = () => container.querySelector("[data-widget-right] [data-inbox-widget]");
+  const last = cards();
+  expect(last).toBeTruthy();
+
+  vi.useFakeTimers();
+  onTestFinished(() => { vi.useRealTimers(); });
+  act(() => select("T2"));
+  act(() => { vi.advanceTimersByTime(100); });
+  act(() => select("T3"));
+  act(() => { vi.advanceTimersByTime(100); });
+  expect(cards()).toBe(last);
+  act(() => { vi.advanceTimersByTime(100); });
+  expect(cards()).toBeNull();
+  vi.restoreAllMocks();
+});
+
 test("phone Overview keeps its cards while the task open gets its first check, and while the next task is read", async () => {
   const both = tree({ tasks: [dto({ id: "T1", title: "First", body: "First context" }), dto({ id: "T2", title: "Second", body: "Second context" })] });
   const index = indexOf(both), { root } = index;
@@ -368,8 +401,12 @@ test("phone Overview draws its cards together once every read is here, and what 
   );
   const context = () => container.querySelector('[data-inbox-widget="context"]');
   expect(context()).toBeNull();
-  onTestFinished(() => useConnection.setState({ offline: false }));
-  act(() => useConnection.setState({ offline: true }));
+  const before = useConnection.getState();
+  onTestFinished(() => { useConnection.setState(before); });
+  // As on a reload: reads are held while the feed opens, but nothing has failed, so what is unread is still awaited.
+  act(() => { applyConnection({ state: "connecting", failures: 0, fresh: false }); });
+  expect(context()).toBeNull();
+  act(() => { applyConnection({ failures: 1 }); });
   expect(context()).toBeTruthy();
   vi.restoreAllMocks();
 });

@@ -86,7 +86,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
   await aw.folder.put({
     path: PATH, content: JSON.stringify(rules, null, 2), expectedDigest: saved.digest,
   });
-  return { summary: `Asked in ${taskId}.`, notify: true };
+  return { summary: `Asked in ${taskId}.` };
 };
 ```
 

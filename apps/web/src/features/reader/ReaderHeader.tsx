@@ -9,7 +9,7 @@ import { useMarksTasks, useProjectMarks } from "@/data/project-marks";
 import { useTaskIndex, useWorkspaceInfo, useWorkspaceWritable } from "@/data/queries";
 import { useViewAncestors } from "@/data/view-ancestors";
 import type { Task } from "@/data/types";
-import { pathTo } from "@/domain/tasks";
+import { pathTo, type TaskIndex } from "@/domain/tasks";
 import { listNeighbours, useListNavigation, type ListNavigation } from "@/features/tree/list-navigation";
 import { closeReaderStep } from "@/state/history-step";
 import type { ReaderMode } from "./Reader";
@@ -43,10 +43,10 @@ export const ReaderHeader = memo(function ReaderHeader({ ref, task, mode, onFoll
   const sheet = useSheetControl();
   const path = useRef<HTMLElement>(null);
   useClipInert(path);
-  // The opened view names every ancestor, finished ones too; until it is held, the list's rows name those it lists.
+  // The opened view names every ancestor, finished ones too; until it is held, the list's rows name those they can.
   const root = useWorkspaceInfo((info) => info.root);
   const heads = useViewAncestors(root, task.id);
-  const ancestors: Pick<Task, "id" | "title">[] = heads ?? pathTo(task.id, index).slice(0, -1);
+  const ancestors: Pick<Task, "id" | "title">[] = heads ?? listedAncestors(task, index);
   const parentId = ancestors.at(-1)?.id;
   return (
     // On a phone's sheet the header moves the sheet as its grip does.
@@ -144,6 +144,16 @@ function PathProject({ task }: { task: Task }) {
   const mark = useProjectMarks().get(task.projectId);
   if (!shows || !mark || task.kind === "project") return null;
   return <ProjectTile name={mark.name} color={mark.color} size={16} label={`${mark.name} ${mark.id}`} className="order-last mr-1.5 narrow:mr-3" />;
+}
+
+/**
+ * The ancestors the list's rows name. A parent the list does not hold (a finished one) is still known by its ID, which is
+ * all its step draws, so the step stands from the first and the path does not move when the view names it.
+ */
+function listedAncestors(task: Task, index: TaskIndex): Pick<Task, "id" | "title">[] {
+  const listed = pathTo(task.id, index).slice(0, -1);
+  const top = listed[0] ?? task;
+  return top.kind === "task" && top.parent && !index.byId.has(top.parent) ? [{ id: top.parent, title: "" }, ...listed] : listed;
 }
 
 /* The head's row in a desk pane: its end reaches only as far as the focus ring of the last button needs. */

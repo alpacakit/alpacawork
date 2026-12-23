@@ -21,12 +21,12 @@ const view = (latest: ModelRuleVersion): ModelRuleView =>
 
 test('recommended candidates omit missing and disabled profiles, rejected models, and an empty stop', () => {
   const config = parseAgentsSettings('agents: {claude: {}, codex: {enabled: false}, agy: {params: {model: [gemini-helium]}}}');
-  const rows = recommendedModelRows(config);
+  const rows = recommendedModelRows(config, 'en');
   const orderFor = (name: string) => rows.find(row => row.path.at(-1) === name)?.prefix;
-  assert.deepEqual(orderFor('考える'), order.prefix);
-  assert.deepEqual(orderFor('文章と文言'), []);
-  assert.deepEqual(orderFor('ブラウザ操作'), []);
-  assert.deepEqual(orderFor('実行する'), []);
+  assert.deepEqual(orderFor('Think'), order.prefix);
+  assert.deepEqual(orderFor('Writing'), []);
+  assert.deepEqual(orderFor('Use a browser'), []);
+  assert.deepEqual(orderFor('Do'), []);
 });
 
 test('recommended defaults leave the saved default and coordinator orders in place', () => {
@@ -60,6 +60,15 @@ test('reset matches both names of a path and retains project overrides of kept r
 
   const fresh = recommendedModelEdits(recommended, [view(version(root, definition('Build')))], 'W31');
   assert.ok(fresh.some(edit => edit.key.work === 'W31' && 'content' in edit && 'parent' in edit.content && edit.content.parent === root.work));
+});
+
+test('rows saved in another language are renamed, not replaced', () => {
+  const config = parseAgentsSettings('agents: {claude: {}}');
+  const seeded = recommendedModelEdits(recommendedModelRows(config, 'ja'), [], 'W1');
+  const views = seeded.flatMap(edit => 'content' in edit ? [view(version(edit.key, edit.content))] : []);
+  const edits = recommendedModelEdits(recommendedModelRows(config, 'en'), views, 'W31');
+  assert.deepEqual(edits.map(edit => edit.key.kind === 'row' && edit.key.work), seeded.filter(edit => edit.key.kind === 'row').map(edit => edit.key.work));
+  assert.deepEqual(recommendedModelEdits(recommendedModelRows(config, 'ja'), views, 'W31'), []);
 });
 
 test('deletion collects children, their check settings, and project overrides, and keeps each row’s own order', () => {
