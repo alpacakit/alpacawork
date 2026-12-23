@@ -373,10 +373,30 @@ export type OpenTaskData = ReturnType<typeof useSideTaskData> & { task: Task };
 
 const EMPTY_WIDGETS: Widget[] = [];
 
+/** One task's cards and everything they draw from. */
+type OverviewContent = Pick<OpenTaskData, "task" | "detail" | "shelves" | "index" | "lists"> & {
+  widgets: Widget[];
+  checklist: TaskChecklistView | undefined;
+  turns: readonly TurnBoundary[];
+  hasOlderTurns: boolean;
+  loadOlderTurns: () => void;
+  loadingOlderTurns: boolean;
+};
+
+export type OverviewRead = {
+  /** What is here so far. */
+  content: OverviewContent;
+  loading: boolean;
+  /** Whether `content` is all there is to show: everything is here, or the rest is not on its way. */
+  complete: boolean;
+  /** Whether the task itself is not on its way. */
+  stopped: boolean;
+};
+
 /** Everything the cards are made from, read for the opened task. */
-export function useWidgets({ task, detail, index, lists, deliverables, deliverableEntities, deliverablesLoading }: OpenTaskData) {
+export function useWidgets({ task, detail, detailStopped, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading }: OpenTaskData): OverviewRead {
   const { id } = task;
-  const { turns, checklist: checks, historyLoading, checksLoading, turnsLoading, failure, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = useTaskTurnChecks(id);
+  const { turns, checklist: checks, historyLoading, checksLoading, turnsLoading, failure, hasOlderTurns, loadOlderTurns: fetchOlderTurns, loadingOlderTurns } = useTaskTurnChecks(id);
   const offline = useConnection((state) => state.offline);
   // The checks are listed by turn: until the turns are here they have no list to stand in. Without turns to come, they are listed plainly.
   const turnsAwaited = turnsLoading && !failure && !offline;
@@ -396,16 +416,18 @@ export function useWidgets({ task, detail, index, lists, deliverables, deliverab
     () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, hasStats, hasTurns }),
     [task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, hasStats, hasTurns],
   );
+  const loadOlderTurns = useCallback(() => { void fetchOlderTurns(); }, [fetchOlderTurns]);
+  const content = useMemo(
+    () => ({ task, detail, shelves, index, lists, widgets, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns }),
+    [task, detail, shelves, index, lists, widgets, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns],
+  );
   const detailLoading = !detail || detail.id !== id;
-  const automationLoading = automationQuery.isLoading;
+  const loading = detailLoading || checksLoading || turnsAwaited || deliverablesLoading || automationQuery.isLoading || stats.isLoading;
   return {
-    widgets,
-    loading: detailLoading || checksLoading || turnsAwaited || deliverablesLoading || automationLoading || stats.isLoading,
-    checklist,
-    turns,
-    hasOlderTurns,
-    loadOlderTurns,
-    loadingOlderTurns,
+    content,
+    loading,
+    complete: !loading || (widgets.length > 0 && (offline || detailStopped)),
+    stopped: detailStopped,
   };
 }
 
@@ -529,60 +551,40 @@ export const InboxRightPanel = memo(function InboxRightPanel({ placement, desk }
   );
 });
 
-type ReadySnapshot = {
-  task: Task;
-  detail: TaskDetail | undefined;
-  shelves: FileShelves | undefined;
-  index: TaskIndex;
-  lists: Lists;
-  widgets: Widget[];
-  checklist: TaskChecklistView | undefined;
-  turns: readonly TurnBoundary[];
-  hasOlderTurns: boolean;
-  loadOlderTurns: () => void;
-  loadingOlderTurns: boolean;
-};
-
 /**
  * What the Overview shows while a task is read, wherever it stands: another task's last complete cards until the shared
  * loading delay elapses, then none (its skeleton); the same task's stay until the next complete set. State is adjusted
  * during render so ready updates commit once.
  */
-export function useShownOverview(data: OpenTaskData, read: ReturnType<typeof useWidgets>) {
-  const { task, detail, detailStopped, shelves, index, lists } = data;
-  const { widgets, loading, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = read;
-  const offline = useConnection((state) => state.offline);
-  // Where the rest is not on its way, what is here is all there is to show.
-  const complete = !loading || (widgets.length > 0 && (offline || detailStopped));
-  const loadOlder = useCallback(() => { void loadOlderTurns(); }, [loadOlderTurns]);
-  const ready = useMemo(
-    () => (complete ? { task, detail, shelves, index, lists, widgets, checklist, turns, hasOlderTurns, loadOlderTurns: loadOlder, loadingOlderTurns } : null),
-    [complete, task, detail, shelves, index, lists, widgets, checklist, turns, hasOlderTurns, loadOlder, loadingOlderTurns],
-  );
-  const [held, setHeld] = useState<ReadySnapshot | null>(ready);
+export function useShownOverview({ content, complete, stopped }: OverviewRead) {
+  const ready = complete ? content : null;
+  const [held, setHeld] = useState(ready);
   if (ready !== null && held !== ready) setHeld(ready);
-  else if (ready === null && detailStopped && held !== null) setHeld(null);
-  const busy = ready === null && held !== null && held.task.id !== task.id;
+  else if (ready === null && stopped && held !== null) setHeld(null);
+  const busy = ready === null && held !== null && held.task.id !== content.task.id;
   const waited = useWaited(busy);
   return { shown: ready ?? (waited ? null : held), held, busy };
 }
 
-/** The Overview's cards, their skeleton before any are here, or the line that says there are none. */
-export function OverviewCards({ shown, arrived, phone }: { shown: ReadySnapshot | null; arrived: Arrived; phone?: boolean }) {
-  const { t } = useTranslation("ui");
-  if (!shown) return phone ? <>
-    <div data-phone-skeleton><RegionSkeleton shape="overviewPrimary" /></div>
-    <div data-phone-skeleton><RegionSkeleton shape="overviewSecondary" /></div>
-  </> : <>
-    <div data-inbox-widget-skeleton="primary"><RegionSkeleton shape="overviewPrimary" /></div>
-    <div data-inbox-widget-skeleton="secondary"><RegionSkeleton shape="overviewSecondary" /></div>
+/** The Overview before any of its cards are here. */
+export function OverviewSkeleton({ phone }: { phone?: boolean }) {
+  const part = (name: "primary" | "secondary") => phone ? { "data-phone-skeleton": true } : { "data-inbox-widget-skeleton": name };
+  return <>
+    <div {...part("primary")}><RegionSkeleton shape="overviewPrimary" /></div>
+    <div {...part("secondary")}><RegionSkeleton shape="overviewSecondary" /></div>
   </>;
+}
+
+/** The Overview's cards, their skeleton before any are here, or the line that says there are none. */
+export function OverviewCards({ shown, arrived, phone }: { shown: OverviewContent | null; arrived: Arrived; phone?: boolean }) {
+  const { t } = useTranslation("ui");
+  if (!shown) return <OverviewSkeleton phone={phone} />;
   if (!hasRightContent(shown.widgets, shown.detail)) return <p className={cn(EMPTY_NOTE, phone && "px-0")}>{t("inbox.widgets.nothing")}</p>;
   return <TurnWordsScope><Widgets key={shown.task.id} {...shown} arrived={arrived} phone={phone} /></TurnWordsScope>;
 }
 
 function TaskRightPanel({ data, placement, desk }: { data: OpenTaskData; placement: RightPlacement; desk?: DeskRight }) {
-  const { shown, held, busy } = useShownOverview(data, useWidgets(data));
+  const { shown, held, busy } = useShownOverview(useWidgets(data));
   // The rail's icons keep their places while the task is read, without the figures of the task left (WidgetStrip's `busy`).
   return (
     <RightPanel placement={placement} arrivalsTask={shown?.task} widgets={held?.widgets ?? EMPTY_WIDGETS} busy={busy} desk={desk}>
@@ -756,21 +758,7 @@ export const Widgets = memo(function Widgets({
   loadOlderTurns,
   loadingOlderTurns,
   arrived,
-}: {
-  task: Task;
-  detail: TaskDetail | undefined;
-  shelves: FileShelves | undefined;
-  index: TaskIndex;
-  lists: Lists;
-  widgets: Widget[];
-  checklist: TaskChecklistView | undefined;
-  turns: readonly TurnBoundary[];
-  hasOlderTurns: boolean;
-  loadOlderTurns: () => void;
-  loadingOlderTurns: boolean;
-  arrived: Arrived;
-  phone?: boolean;
-}) {
+}: OverviewContent & { arrived: Arrived; phone?: boolean }) {
   const { t } = useTranslation(["ui", "reader"]);
   const deliverableNames = useMemo(() => {
     const names = new Map<string, string>();
