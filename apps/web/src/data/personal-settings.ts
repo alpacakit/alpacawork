@@ -7,9 +7,10 @@ import { activateLocale, i18n } from '@alpacawork/i18n';
 import { isUiLocale } from '@alpacawork/core/ui-language';
 import { personalSettingsResponseSchema, type SettingValues } from '@alpacawork/contract';
 import { createApi, retryOf } from './client';
+import { onlineManager } from '@tanstack/react-query';
 import { queryClient } from './query-client';
-import { resources, fetchAcceptedResource, acceptPersonalRead, captureResourceRead, admitResourceRead, confirmPersonalRead, readState, sameReadScope } from './resources';
-import { canSendWrites, useConnection } from './connection';
+import { resources, fetchAcceptedResource, acceptPersonalRead, captureResourceRead, admitResourceRead, confirmPersonalRead, readState, sameReadScope, liveRead } from './resources';
+import { canSendWrites, feedOutOfReach, useConnection } from './connection';
 import { notify, recordFailure } from '@/lib/notify';
 import { confirmWriteIntent, conflictWriteIntent, intentKey, intentKeyParts, isLiveWrite, submitWriteIntent, useWriteIntentStore } from './write-intent';
 
@@ -26,6 +27,12 @@ type PersonState = {
   values: SettingValues;
   revision: string;
   fresh: boolean;
+  /**
+   * The values the theme and language are drawn from; null while the page stays as the server started it. A copy restored
+   * from this device may be older than that, so it draws them only once current with what the server sent this page, or
+   * with the server out of reach, when the copy is all there is.
+   */
+  appearance: SettingValues | null;
   loadError?: unknown;
   load: (root: string, force?: boolean) => Promise<void>;
   save: (key: string, value: string | boolean | null) => Promise<boolean>;
@@ -33,7 +40,7 @@ type PersonState = {
 function applyLanguage(values: SettingValues) {
   if (i18n.isInitialized && i18n.language !== values.language && isUiLocale(values.language)) activateLocale(values.language);
 }
-type PersonControl = Omit<PersonState, 'values' | 'revision' | 'fresh'>;
+type PersonControl = Omit<PersonState, 'values' | 'revision' | 'fresh' | 'appearance'>;
 /** Each setting's last save, whole; a later save of the same setting starts once it has ended. */
 const turns = new Map<string, Promise<unknown>>();
 /** How long a save that waited for an earlier one waits for the settings to be read again before it is refused. */
@@ -187,8 +194,10 @@ function personalSnapshot(): PersonState {
   const connection = useConnection.getState();
   if (previous?.control === control && previous.queryState === query?.state && previous.indexState === indexState && previous.connection === connection) return previous.view;
   const read = readState<{ values: SettingValues; revision: string }>(queryClient, query?.queryKey ?? resources.personalSettings(control.root ?? '').queryKey);
-  const data = read.data;
-  const view: PersonState = { ...control, root: readIndex(queryClient)?.root ?? control.root, values: data?.values ?? EMPTY_VALUES, revision: data?.revision ?? '',
+  const data = read.data, root = readIndex(queryClient)?.root ?? control.root, values = data?.values ?? EMPTY_VALUES;
+  const current = read.assessment.project && liveRead(queryClient) || feedOutOfReach(connection, onlineManager.isOnline());
+  const appearance = data && current ? values : previous && previous.view.root === root ? previous.view.appearance : null;
+  const view: PersonState = { ...control, root, values, revision: data?.revision ?? '', appearance,
     status: read.status === 'idle' && control.status !== 'ready' ? control.status : read.status, fresh: read.assessment.project && canSendWrites(),
     loadError: query ? query.state.error ?? undefined : control.loadError };
   // Equal fields keep the drawn view: an index publication that changes nothing here redraws nothing.
@@ -217,11 +226,13 @@ export const visibleSettingValue = (key: string, state: PersonState) => {
 };
 
 // Proof reception and index publication also notify through setState. Apply the
-// evaluated value synchronously after either, rather than only a Query success.
+// language synchronously after either, rather than only a Query success.
+const drawLanguage = () => {
+  const { appearance } = personalSnapshot();
+  if (appearance) applyLanguage(appearance);
+};
 queryClient.getQueryCache().subscribe(event => {
   if (event.type !== 'updated' || !['person-settings', 'index'].includes(String(event.query.queryKey[0]))) return;
-  const root = readIndex(queryClient)?.root;
-  if (!root) return;
-  const data = readState<{ values: SettingValues }>(queryClient, resources.personalSettings(root).queryKey).data;
-  if (data) applyLanguage(data.values);
+  drawLanguage();
 });
+useConnection.subscribe(drawLanguage);
