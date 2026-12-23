@@ -9,6 +9,19 @@ type Theme = "light" | "dark";
 export const appliedTheme = (at: Document): Theme => at.documentElement.dataset.theme === "dark" ? "dark" : "light";
 const surfaces = new WeakMap<Document, Set<() => void>>();
 
+/**
+ * Puts a theme on a document in one step, with no transitions (styles/motion.css): controls that fade their colours
+ * would pass to the new ones each on its own time and stand blank against the new ground meanwhile.
+ */
+export function setTheme(at: Document, theme: string) {
+  const root = at.documentElement;
+  if (root.dataset.theme === theme) return;
+  root.dataset.themeSwap = "";
+  root.dataset.theme = theme;
+  void root.offsetHeight; // the new colours are taken up while nothing transitions
+  delete root.dataset.themeSwap;
+}
+
 /** One subscription per surface for readers of applied theme/CSS tokens, never one observer per image. */
 export function subscribeAppliedTheme(at: Document, notify: () => void) {
   let listeners = surfaces.get(at);
@@ -59,7 +72,7 @@ export function useApplyTheme() {
   const theme = choice === "system" ? dark ? "dark" : "light" : choice;
   useLayoutEffect(() => {
     document.documentElement.dataset.themeChoice = choice;
-    document.documentElement.dataset.theme = theme;
+    setTheme(document, theme);
     const background = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
     if (background) for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'))
       meta.content = background;

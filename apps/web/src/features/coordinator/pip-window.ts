@@ -1,5 +1,6 @@
 import { guardPinchZoom } from "@/lib/pinch-zoom";
 import { followInput } from "@/state/input-mode";
+import { setTheme } from "@/state/theme";
 
 type DocumentPip = { requestWindow(options?: { width?: number; height?: number }): Promise<Window> };
 
@@ -29,7 +30,9 @@ function followDocumentRoot(source: HTMLElement, target: HTMLElement): () => voi
   const sync = () => {
     for (const name of SHARED_ROOT_ATTRIBUTES) {
       const value = source.getAttribute(name);
-      if (value === null) target.removeAttribute(name); else target.setAttribute(name, value);
+      if (value === null) target.removeAttribute(name);
+      else if (name === "data-theme") setTheme(target.ownerDocument, value);
+      else target.setAttribute(name, value);
     }
   };
   sync();
