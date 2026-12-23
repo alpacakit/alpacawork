@@ -1075,6 +1075,25 @@ test("an update refusal adds a waiting surface without remounting a displayed wo
   expect(screen.getByText("Task one")).toBe(original);
 });
 
+test("settings left open wait while a restarted server is read again, then come back", async () => {
+  const fetcher = serveSettings(), respond = fetcher.getMockImplementation()!;
+  mount(); await feed(); await listed();
+  act(() => useDialogStore.getState().open("settings", { tab: "general" }));
+  await waitFor(() => expect(document.querySelector("[data-version-line]")).not.toBeNull());
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  fetcher.mockImplementation(async (url, init) => {
+    if (["/api/commands/settings/get", "/api/person/notices"].includes(String(url))) await held;
+    return respond(url, init);
+  });
+
+  // The restarted server answers from another generation: the person's settings and reads are fetched again.
+  await send(listing(), "b:1");
+  expect(document.querySelector("[data-version-line]")).toBeNull();
+  await act(async () => { release(); });
+  await waitFor(() => expect(document.querySelector("[data-version-line]")).not.toBeNull());
+});
+
 test("the held page still says what it waits for while the update status cannot be read", async () => {
   const fetcher = serveSettings(), respond = fetcher.getMockImplementation()!;
   fetcher.mockImplementation(async (url, init) => {
