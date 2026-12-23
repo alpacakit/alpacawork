@@ -1830,23 +1830,26 @@ export function StatsCard({
   const { t: tu } = useTranslation("ui");
   const { t } = useTurnWords();
   const active = useOverviewTab(taskId, (ref) => ref.kind === "stats");
-  const { query, ready, hasChildren: marksHasChildren } = useTaskRunStats(taskId, "self");
+  const { query, hasChildren: marksHasChildren } = useTaskRunStats(taskId, "self");
   const index = useTaskIndexFor(taskId);
   const hasChildren = marksHasChildren ?? ((index.childCounts?.[taskId]?.below ?? 0) > 0 || childrenOf(taskId, index).length > 0);
+  if (query.isPending) return <RegionSkeleton shape="rows" />;
+  // Figures that could not be read are unknown, not none.
   const stats = query.data?.stats;
-  if (ready && query.isPending) return <RegionSkeleton shape="rows" />;
-  const worked = <LiveWorkTime ms={stats?.ms ?? 0} runningSince={stats?.runningSince ?? []} />;
+  const noRecord = tu("inbox.widgets.noRecord");
+  const worked = stats && <LiveWorkTime ms={stats.ms} runningSince={stats.runningSince} />;
   // Null where witnessed runs left no token record (still running or unknown).
-  const tokens = stats
-    ? (stats.tokens !== null ? tokenText(totalTokenCounters(stats.tokens)) : stats.runs > 0 ? null : tokenText(0))
-    : tokenText(0);
+  const tokens = stats && (stats.tokens !== null ? tokenText(totalTokenCounters(stats.tokens)) : stats.runs > 0 ? null : tokenText(0));
   const live = stats?.runningSince.length ?? 0;
-  const runsCount = live > 0
-    ? t("turns.stats.runsTimesLive", { count: stats?.runs ?? 0, live })
-    : t("turns.stats.runsTimes", { count: stats?.runs ?? 0 });
-  const runsLine = hasChildren
-    ? t("turns.stats.runsWithScope", { runs: runsCount, scope: t("turns.stats.self") })
-    : runsCount;
+  const runs = stats && (live > 0
+    ? t("turns.stats.runsTimesLive", { count: stats.runs, live })
+    : t("turns.stats.runsTimes", { count: stats.runs }));
+  const runsLine = runs && (
+    <span data-widget-meta className="pt-1 tabular-nums">
+      {hasChildren ? t("turns.stats.runsWithScope", { runs, scope: t("turns.stats.self") }) : runs}
+    </span>
+  );
+  const figure = (value: ReactNode) => value ?? <span data-widget-meta className="font-normal">{noRecord}</span>;
   return (
     <button
       type="button"
@@ -1858,26 +1861,22 @@ export function StatsCard({
       <Caption
         icon="activity"
         label={tu("inbox.widgets.card.stats")}
-        count={phone ? <>{worked} · {tokens ?? tu("inbox.widgets.noRecord")}</> : undefined}
+        count={!phone ? undefined : stats ? <>{worked} · {tokens ?? noRecord}</> : noRecord}
         end={phone ? <Icon name="right" data-widget-caption-icon /> : undefined}
       />
-      {phone ? (
-        <span data-widget-meta className="pt-1 tabular-nums">{runsLine}</span>
-      ) : (
+      {phone ? runsLine : (
         <>
           <dl data-widget-figures className="m-0 pt-2">
             <div className="contents">
               <dt data-widget-meta>{t("turns.columns.time")}</dt>
-              <dd data-widget-figure className="m-0 tabular-nums">{worked}</dd>
+              <dd data-widget-figure className="m-0 tabular-nums">{figure(worked)}</dd>
             </div>
             <div className="contents">
               <dt data-widget-meta>{t("turns.columns.tokens")}</dt>
-              <dd data-widget-figure className="m-0 tabular-nums">
-                {tokens ?? <span data-widget-meta className="font-normal">{tu("inbox.widgets.noRecord")}</span>}
-              </dd>
+              <dd data-widget-figure className="m-0 tabular-nums">{figure(tokens)}</dd>
             </div>
           </dl>
-          <span data-widget-meta className="pt-1 tabular-nums">{runsLine}</span>
+          {runsLine}
         </>
       )}
     </button>
