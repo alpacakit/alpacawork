@@ -397,7 +397,8 @@
     "scoped": {
       "fix": "「{{tab}}」の「{{name}}」を直すと保存できます",
       "fixHere": "「{{name}}」を直すと保存できます"
-    }
+    },
+    "within": "{{title}} の配下"
   },
   "push": {
     "unsupportedDesktop": "この PC では通知を利用できません。",

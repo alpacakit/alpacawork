@@ -55,6 +55,7 @@ function EditProject({ id }: { id: string }) {
   const [modelActions, setModelActions] = useState<HTMLDivElement | null>(null);
   const [modelsSaved, setModelsSaved] = useState(false);
   const project = projects.find((each) => each.id === id);
+  const parent = project && projects.find((each) => each.id === project.parentId);
   // Archived, the dialog is done: it goes back to what it was opened from (Settings' Projects, the project now marked
   // there), or closes when it was opened on its own.
   const leave = useDialogStore((state) => state.back);
@@ -74,7 +75,7 @@ function EditProject({ id }: { id: string }) {
       </TabsList>
     </SettingsBar>
     {/* The words to ask an agent are about the Basic tab's fields; like Settings' tabs, a tab without its own shows none. */}
-    <SettingsBody heading={<ProjectHeading project={project} />} examples={tab === "basic"}>
+    <SettingsBody heading={<ProjectHeading project={project} within={parent?.title} />} examples={tab === "basic"}>
       <ProjectSettings key={project.id} project={project} projects={projects} actions={actions} tab={tab} onTab={show} onArchived={onArchived} />
       <TabsContent value="models">
         <FieldHint className="mt-0 mb-6 [word-break:auto-phrase]">{t("models.projectLead")}</FieldHint>
@@ -120,13 +121,16 @@ function ShelvedProject({ id }: { id: string }) {
   </ProjectLayout>;
 }
 
-/** The page's title: the project's tile, its name and its ID with a copy mark. */
-function ProjectHeading({ project }: { project: Pick<Project, "id" | "title" | "color"> }) {
+/** The page's title: the project's tile, its name and its ID with a copy mark, then the project it is in (`within`). */
+function ProjectHeading({ project, within }: { project: Pick<Project, "id" | "title" | "color">; within?: string }) {
   const { t } = useTranslation("panels");
-  return <span className="flex min-w-0 items-center gap-2" data-project-heading>
+  return <span className="grid grid-cols-[auto_minmax(0,1fr)_fit-content(50%)] items-center gap-x-2 narrow:grid-cols-[auto_minmax(0,1fr)]" data-project-heading>
     <ProjectTile name={project.title} color={project.color} size={28} />
-    <span dir="auto" className="min-w-0 cap-truncate">{project.title}</span>
-    <span className="flex-none text-md font-normal text-soft tabular-nums cap-box">{project.id}</span>
-    <CopyButton clip={() => textClip(project.id)} label={t("project.copyId", { id: project.id })} className="flex-none" />
+    <span className="flex min-w-0 items-center gap-2">
+      <span dir="auto" className="min-w-0 cap-truncate">{project.title}</span>
+      <span className="flex-none text-md font-normal text-soft tabular-nums cap-box">{project.id}</span>
+      <CopyButton clip={() => textClip(project.id)} label={t("project.copyId", { id: project.id })} className="flex-none" />
+    </span>
+    {within && <span className="truncate text-sm font-normal text-muted narrow:col-start-2">{t("project.within", { title: within })}</span>}
   </span>;
 }

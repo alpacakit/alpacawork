@@ -93,7 +93,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, onArch
   const inheritedFields = project.parentId === null ? [...DEFAULT_SCHEMA] : above.data?.fields;
   const inheritedFrom = project.parentId !== null && above.data?.from ? projects.find(({ id }) => id === above.data!.from)?.title ?? above.data.from : null;
   const issues = errors.root?.server || unconfirmed;
-  const fix = unreadable[0] && <Button variant="ref" data-project-fix={unreadable[0]} className="text-start [word-break:auto-phrase]"
+  const fix = unreadable[0] && <Button variant="ref" data-project-fix={unreadable[0]} className="text-start text-warn decoration-current [word-break:auto-phrase]"
     onClick={() => { setToFix(scopedFieldId(unreadable[0]!)); onTab("behavior"); }}>
     {t(tab === "behavior" ? "project.scoped.fixHere" : "project.scoped.fix", { tab: t("project.tabs.behavior"), name: settingName(unreadable[0]) })}
   </Button>;

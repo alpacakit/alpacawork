@@ -411,7 +411,8 @@
     "scoped": {
       "fix": "Corrija “{{name}}” em {{tab}} para salvar",
       "fixHere": "Corrija “{{name}}” para salvar"
-    }
+    },
+    "within": "Em {{title}}"
   },
   "push": {
     "unsupportedDesktop": "As notificações não estão disponíveis neste PC.",

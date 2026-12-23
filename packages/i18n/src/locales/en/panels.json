@@ -404,7 +404,8 @@
     "scoped": {
       "fix": "Fix “{{name}}” in {{tab}} to save",
       "fixHere": "Fix “{{name}}” to save"
-    }
+    },
+    "within": "In {{title}}"
   },
   "push": {
     "unsupportedDesktop": "Notifications are unavailable on this PC.",

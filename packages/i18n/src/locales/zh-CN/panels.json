@@ -397,7 +397,8 @@
     "scoped": {
       "fix": "修改“{{tab}}”中的“{{name}}”后即可保存",
       "fixHere": "修改“{{name}}”后即可保存"
-    }
+    },
+    "within": "位于 {{title}} 下"
   },
   "push": {
     "unsupportedDesktop": "这台电脑无法接收通知。",
