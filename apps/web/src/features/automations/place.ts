@@ -84,6 +84,12 @@ export function readOpenAutomation(url: Values): OpenAutomation | null {
   const tab = url.get("automationTab");
   return { id, pane: tab === "log" || tab === "code" ? tab : "about" };
 }
+/** The run a notification's URL opens in the automation's history, read once as the window opens. */
+export const OPENED_RUN_KEY = "automationRun";
+export function readOpenedRun(url: Values): number | undefined {
+  const run = Number(url.get(OPENED_RUN_KEY));
+  return Number.isSafeInteger(run) && run > 0 ? run : undefined;
+}
 export function openAutomationValues(open: OpenAutomation | null): [typeof OPEN_AUTOMATION_KEYS[number], string][] {
   if (!open) return [];
   return open.pane === "about" ? [["automation", open.id]] : [["automation", open.id], ["automationTab", open.pane]];

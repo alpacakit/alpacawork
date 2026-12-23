@@ -76,6 +76,20 @@ export function createModelRowMigrationScene(root: string) {
     db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state,model_pick)
       VALUES ('request','T3','placement',1,?,'new','Build the example','instruction',?,?,'aborted',?)`)
       .run('a'.repeat(64), person, at, JSON.stringify(request));
+    db.prepare('INSERT INTO runs(id,record) VALUES (7,?)').run(JSON.stringify({ id: 'R7', role: 'owner', state: 'succeeded',
+      task: 'T3', placementId: 'placement', requestId: 'request', started_at: at, ended_at: at }));
+    db.prepare("INSERT INTO deliverables(id,task_id,name,note,created_at) VALUES (4,'build','Example','',?)").run(at);
+    db.prepare("INSERT INTO deliverable_versions(id,deliverable_id,number,created_at,source,run_id) VALUES (9,4,1,?,'run',7)").run(at);
+    db.prepare("INSERT INTO deliverable_parts(id,kind,ref,repo) VALUES (5,'commit',?,'git@github.com:acme/app.git')").run('a'.repeat(40));
+    db.prepare("INSERT INTO version_parts(version_id,role,label,ordinal,part_id) VALUES (9,'whole','commit',0,5)").run();
+    const git = db.prepare(`INSERT INTO change_history(at,kind,target_id,project,title,action,actor,task,git_json,source_key)
+      VALUES (?,'git',?,'P2',?,?,'run','T3',?,?)`);
+    git.run(Date.parse(at), 'aaaaaaa', 'コミット aaaaaaa', 'referenced', JSON.stringify({ type: 'commit', ref: 'a'.repeat(40),
+      url: `https://github.com/acme/app/commit/${'a'.repeat(40)}`, status: 'unknown', deliverable: 'D4', version: 1, part: 'commit' }), null);
+    git.run(Date.parse(at), 'bbbbbbb', 'コミット bbbbbbb', 'committed',
+      JSON.stringify({ type: 'commit', ref: 'bbbbbbbbb', url: null, status: 'unknown', branch: 'feature/example' }), 'run-git:R7:committed:bbbbbbbbb');
+    const pr = 'https://github.com/acme/app/pull/7';
+    git.run(Date.parse(at), 'PR#7', 'PR #7', 'merged', JSON.stringify({ type: 'pr', ref: pr, url: pr, status: 'merged' }), `run-git:R7:merged:${pr}`);
     if (db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('Invalid old fixture references');
     db.exec('COMMIT');
   } finally { db.close(); }

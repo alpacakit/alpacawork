@@ -29,7 +29,7 @@ export const automation = (extra: Partial<Automation> = {}): Automation => {
     editStatus: { state: "applied", by: "person" },
     enabled: true, disabledReason: null, hash: "h".repeat(64),
     latest, live, lastEnabledDigest: live?.digest ?? null, awaitingEnable: false, everEnabled: true, needsBeforeEnable: false, hook: { exists: false }, pendingSignal: null, lastRun: null, next: [],
-    attention: [], day: { arrivals: 0, done: 0, failed: 0, skipped: 0, tasks: 0 }, week: { matched: 0, started: 0, done: 0, failed: 0, stopped: 0, skipped: 0, skippedBy: [], busiestDay: 0, operations: [] }, stats: { calls: 0, durationMs: 0, tokens: 0 }, ...extra,
+    attention: [], results: { choice: "urgent", unread: 0, latest: null }, day: { arrivals: 0, done: 0, failed: 0, skipped: 0, tasks: 0 }, week: { matched: 0, started: 0, done: 0, failed: 0, stopped: 0, skipped: 0, skippedBy: [], busiestDay: 0, operations: [] }, stats: { calls: 0, durationMs: 0, tokens: 0 }, ...extra,
   };
 };
 
@@ -69,4 +69,4 @@ export const serverPreview = (ref: string, reason: string, intents: unknown[] = 
 export const serverRun = (number: number, mode: "live" | "trial" = "live") => ({ number, version: 1, digest: "a".repeat(64), activationRevision: null,
   event: { kind: "signal", ref: `s${number}`, manual: false }, mode, state: "done", phase: null, at: "2026-11-27T01:00:00.000Z", lastAt: "2026-11-27T01:00:00.000Z",
   startedAt: null, phaseStartedAt: null, runStartedAt: null, finishedAt: null, count: 1, reasonKind: null, reason: null, condition: null, summary: "did it",
-  report: null, notify: false, error: null, operations: [], output: [] });
+  report: null, notify: false, delivery: null, error: null, operations: [], output: [] });

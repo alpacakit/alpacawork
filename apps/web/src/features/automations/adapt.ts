@@ -153,7 +153,7 @@ export function toAutomation(view: AutomationProgramView): Automation {
     builtin: view.builtin, enabled: view.enabled, disabledReason: view.disabledReason, hash: view.hash,
     latest: toVersion(view.latest), live: view.live ? toVersion(view.live) : null, lastEnabledDigest: view.lastEnabledDigest, awaitingEnable: view.awaitingEnable,
     everEnabled: view.everEnabled, needsBeforeEnable: view.needsBeforeEnable, hook: view.hook, pendingSignal: view.pendingSignal,
-    lastRun, next: view.nextAt ? [view.nextAt] : [], attention: attentionOf(view.attention, lastRun, view.failureDetails), day: view.day, week: toWeek(view.week), stats: view.stats };
+    lastRun, next: view.nextAt ? [view.nextAt] : [], attention: attentionOf(view.attention, lastRun, view.failureDetails), results: view.results, day: view.day, week: toWeek(view.week), stats: view.stats };
 }
 
 /** A directory row holds its own small set of facts, independent of the version shown in its window. */

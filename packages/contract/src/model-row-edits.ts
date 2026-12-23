@@ -61,11 +61,12 @@ export function recommendedModelEdits(recommended: readonly RecommendedModelRow[
     const path = entry.path.join('/');
     const parent = entry.path.length === 2 ? workByPath.get(entry.path[0])! : null;
     const name = entry.path.at(-1)!;
-    const found = definitions.find(item => item.row.parent === parent && item.row.name === name);
+    const names = entry.names ?? [name];
+    const found = definitions.find(item => item.row.parent === parent && names.includes(item.row.name));
     const key = found?.key ?? { kind: 'row', project: null, work: `W${next++}` } as const;
     workByPath.set(path, key.work);
     keep.add(key.work);
-    if (found?.row.description !== entry.description) {
+    if (found?.row.name !== name || found.row.description !== entry.description) {
       edits.push({ ...modelEditStamp(key, byKey.get(modelRuleId(key))),
         content: { name, description: entry.description, parent, deleted: false } });
     }

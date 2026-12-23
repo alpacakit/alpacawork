@@ -11,7 +11,8 @@ import {
   type ModelRuleOrder, type ModelRuleOrigin, type ModelRuleRow, type ModelRuleState,
   type ModelRowKey, type ModelRuleVersion, type ModelRuleView, type ModelWorkKey, type PlacementModelPick, type RequestModelPick, type Selection,
 } from '@alpacawork/contract';
-import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
+import { Problem, PROBLEM_CODE, parseInput, type ProblemReason } from '@alpacawork/core';
+import { defaultUiLocale, type UiLocale } from '@alpacawork/core/ui-language';
 import { compileProfile, type AgentsSettings } from '../agents-settings.js';
 import { recommendedModelRows } from './recommended-model-rows.js';
 import { aiLaunchIdentity, completeRootRows, InvalidAiRow, resolveAiRow, sameAiLaunch, type AiPrefixRow } from '../ai-stack.js';
@@ -30,7 +31,8 @@ type StoredPlacementPick = Pick<PlacementModelPick, 'input' | 'profile' | 'userN
 type Filter = { scope: Rejection['excludedBy']['source']; version: number | null; rules: ModelExclusion[] };
 
 const nullableText = (value: SQLOutputValue | undefined) => value === null ? null : String(value);
-const invalid = (message: string, detail?: unknown) => new Problem(PROBLEM_CODE.invalidInput, message, detail);
+const invalid = (message: string, detail?: unknown, reason: ProblemReason = { kind: 'model_rule_invalid' }) =>
+  new Problem(PROBLEM_CODE.invalidInput, message, detail, { reason });
 const keyOf = (key: ModelRuleKey): SQLInputValue[] => [
   key.kind, key.project, key.kind === 'order' && key.coordinator ? 1 : 0, key.work,
   key.kind === 'order' && key.target ? JSON.stringify(key.target) : null,
@@ -519,7 +521,8 @@ export class ModelRules {
   private invalidLaunch(agent: string, error: Error) {
     const detail = error instanceof InvalidAgentSelection ? { key: error.key, candidates: error.candidates }
       : error instanceof SelectionRequired ? { problems: error.problems } : {};
-    return invalid(error.message, { ...detail, ...this.launchChoices(agent) });
+    return invalid(error.message, { ...detail, ...this.launchChoices(agent) },
+      error instanceof Problem ? error.reason : undefined);
   }
 
   private ruleSelection(version: ModelRuleVersion) {
@@ -615,11 +618,13 @@ export class ModelRules {
     ).all(...keyOf(key)).map(row => detail(decodeVersion(row)));
     const latest = this.find(key);
     const earlier = number === undefined ? undefined : this.find(key, number);
-    if (earlier === null) throw new Problem(PROBLEM_CODE.notFound, 'Model rule version does not exist');
+    if (earlier === null) throw new Problem(PROBLEM_CODE.notFound, 'Model rule version does not exist', undefined,
+      { reason: { kind: 'model_rule_version_does_not_exist' } });
     const holds = aiHolds(this.db, Date.parse(this.now));
     const definition = key.kind === 'order' && key.work ? this.definition(key.work) : key.kind === 'row' ? latest : null;
     if (key.work && (!definition || !this.chain(key.project).includes(definition.key.project)))
-      throw new Problem(PROBLEM_CODE.notFound, 'Work row does not exist');
+      throw new Problem(PROBLEM_CODE.notFound, 'Work row does not exist', undefined,
+        { reason: { kind: 'work_row_does_not_exist' } });
     return {
       rows: [this.inspect(this.rowView(key, latest, undefined, earlier), path, holds)],
       ...(earlier && { version: detail(earlier) }),
@@ -630,7 +635,7 @@ export class ModelRules {
   }
 
   list({ project, work, deleted, text, available, editor }: ModelRuleListInput, canRead: (key: ModelRuleKey) => boolean,
-    path = process.env.PATH ?? '') {
+    locale: UiLocale = defaultUiLocale, path = process.env.PATH ?? '') {
     if (project !== undefined) catalogProjects(this.db, project);
     const scopes = project ? this.chain(project) : editor ? [null] : allCatalogProjects(this.db).map(scope => scope.id);
     const cache: ViewCache = { catalogs: new Map() };
@@ -695,7 +700,7 @@ export class ModelRules {
       .map(version => this.editView(version));
     return { rows, editor: { nextWork, targets, previews: [...previews, ...retainedPreviews],
       related: [...related, ...retained.map(version => this.editView(version))],
-      ...(scope === null && !deleted && { recommended: recommendedModelRows(this.config) }) } };
+      ...(scope === null && !deleted && { recommended: recommendedModelRows(this.config, locale) }) } };
   }
 
   private editorVersions(canRead: (key: ModelRuleKey) => boolean) {
@@ -726,9 +731,11 @@ export class ModelRules {
     const active = this.effective(latest);
     const reference = { key: edit.key, latestVersion: latest?.version ?? 0, activeVersion: active?.id ?? null };
     if (reference.latestVersion !== edit.expectedVersion || reference.activeVersion !== edit.expectedActiveVersion)
-      throw new Problem(PROBLEM_CODE.conflict, 'The model rule changed; reload before saving', reference);
+      throw new Problem(PROBLEM_CODE.conflict, 'The model rule changed; reload before saving', reference,
+        { reason: { kind: 'model_rule_changed' } });
     if (active && active.state !== 'normal' && !edit.replaceTemporary)
-      throw new Problem(PROBLEM_CODE.conflict, 'Confirm replacement of the active temporary version', reference);
+      throw new Problem(PROBLEM_CODE.conflict, 'Confirm replacement of the active temporary version', reference,
+        { reason: { kind: 'model_rule_temporary_active' } });
     return latest;
   }
 
@@ -760,7 +767,8 @@ export class ModelRules {
     if ('to' in edit) {
       if (until || edit.trial) throw invalid('A restore creates a normal version');
       const version = this.find(key, edit.to);
-      if (!version) throw new Problem(PROBLEM_CODE.notFound, 'Model rule version does not exist');
+      if (!version) throw new Problem(PROBLEM_CODE.notFound, 'Model rule version does not exist', undefined,
+        { reason: { kind: 'model_rule_version_does_not_exist' } });
       input = restoredModelContent(version);
     } else if ('patch' in edit) {
       input = { ...orderOf(base), ...edit.patch };
@@ -869,11 +877,11 @@ export class ModelRules {
     return row;
   }
 
-  seedRecommended() {
+  seedRecommended(locale: UiLocale) {
     // Setup can already save the root orders. Work-row edits take precedence over seeding.
     if (this.db.prepare(`SELECT 1 FROM change_history h JOIN model_rule_versions v ON v.id=h.after_model_version_id
       WHERE h.kind='model-rule' AND v.work IS NOT NULL LIMIT 1`).get()) return;
-    const edits = recommendedModelEdits(recommendedModelRows(this.config),
+    const edits = recommendedModelEdits(recommendedModelRows(this.config, locale),
       this.editorVersions(() => true).map(version => this.editView(version)), this.nextWork());
     if (edits.length) this.set(edits, { actor: { kind: 'system' }, systemReason: systemChangeReason('seed_model_recommendations') });
   }
@@ -893,14 +901,16 @@ export class ModelRules {
       const nextWork = this.nextWork();
       const next = Number(nextWork.slice(1));
       if (newWork.some((number, index) => number !== next + index))
-        throw new Problem(PROBLEM_CODE.conflict, 'New row IDs changed; reload before saving', { kind: 'model_row_allocation', nextWork });
+        throw new Problem(PROBLEM_CODE.conflict, 'New row IDs changed; reload before saving', { kind: 'model_row_allocation', nextWork },
+          { reason: { kind: 'model_rule_changed' } });
     }
     const latest = changes.map(edit => this.assertWritable(edit));
     const each = <T>(apply: (edit: RuleEdit, index: number) => T) => changes.map((edit, index) => {
       try { return apply(edit, index); }
       catch (error) {
         if (changes.length === 1 || !(error instanceof Problem)) throw error;
-        throw new Problem(error.code, error.message, { key: edit.key, detail: error.detail }, { cause: error });
+        throw new Problem(error.code, error.message, { key: edit.key, detail: error.detail },
+          { cause: error, reason: error.reason });
       }
     });
     // Validate dependent rows against one final snapshot. Any rejection rolls back the entire write.

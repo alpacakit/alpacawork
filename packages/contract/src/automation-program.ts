@@ -1049,7 +1049,8 @@ export const automationConditionResultSchema = z.strictObject({
 export const automationRunResultSchema = z.strictObject({
   summary: line.describe('Single-line summary shown in run history (up to 300 characters).'),
   report: bytes(16_384).optional().describe('Optional detailed report body (up to 16,384 UTF-8 bytes; defaults to none).'),
-  notify: z.boolean().optional().describe('Whether to notify the user on completion in live runs (defaults to false; ignored in trials and previews).'),
+  notify: z.boolean().optional().describe('Whether the result is urgent and must reach the user now, by notification, in live runs (defaults to false; ignored in trials and previews). ' +
+    'A report without it waits unread in the automations tab. When the run hands work to a task that will await the user\'s review, that task tells them instead: the result is listed as read and does not notify.'),
 }).describe('Outcome returned by run().');
 
 export const automationDeclarationDocs = {
@@ -1180,7 +1181,7 @@ export const automationProgramOutcomeSchema = z.strictObject({
   state: z.enum(['done', 'skipped', 'stopped', 'failed']).describe('Outcome state of the run or preview.'),
   summary: z.string().nullable().describe('Short summary returned by run(), or null when none was recorded.'),
   report: z.string().nullable().describe('Detailed report text returned by run(), or null when none was recorded.'),
-  notify: z.boolean().describe('Whether a completion notification is requested.'),
+  notify: z.boolean().describe('Whether run() marked its result as urgent.'),
   error: automationProgramErrorSchema.nullable().describe('Failure details when the outcome failed, or null otherwise.'),
 });
 export const automationProgramPreviewSchema = z.strictObject({
@@ -1260,6 +1261,10 @@ export function isAutomationBundlePath(path: string): boolean {
   return dot > 0 && (AUTOMATION_BUNDLE_EXTENSIONS as readonly string[]).includes(filename.slice(dot));
 }
 
+export const automationRunDeliverySchema = z.enum(['list', 'urgent', 'task']);
+export type AutomationRunDelivery = z.infer<typeof automationRunDeliverySchema>;
+export const automationResultChoiceSchema = z.enum(['urgent', 'list', 'history']);
+export type AutomationResultChoice = z.infer<typeof automationResultChoiceSchema>;
 export const automationProgramRunSchema = z.strictObject({
   number: positive.describe('Run number within its automation (starting at 1).'),
   version: positive.describe('Run record version; pass this as expectedRunVersion to automations.runs.stop.'),
@@ -1283,7 +1288,9 @@ export const automationProgramRunSchema = z.strictObject({
     .describe('Condition decision recorded for this run, or null when no decision was recorded.'),
   summary: z.string().nullable().describe('Single-line summary returned by run(), or null when none was recorded.'),
   report: z.string().nullable().describe('Detailed report text returned by run(), or null when none was recorded.'),
-  notify: z.boolean().describe('Whether this run requested a completion notification; always false for trials.'),
+  notify: z.boolean().describe('Whether run() marked its result as urgent; always false for trials.'),
+  delivery: automationRunDeliverySchema.nullable()
+    .describe('How the result reaches the user: list (in the automations tab), urgent (there, with a notification), task (its task awaiting review tells them), or null when it stays in the run history.'),
   error: automationProgramErrorSchema.nullable().describe('Failure details when the run failed, or null otherwise.'),
   operations: z.array(automationPreviewOperationSchema.extend({
     ordinal: positive.describe('1-based order of this operation within the run.'),
@@ -1318,6 +1325,17 @@ export type AutomationRunSummary = z.infer<typeof automationRunSummarySchema>;
 const lastRunSchema = automationRunSummarySchema.pick({ number: true, state: true, at: true, lastAt: true, httpStatus: true })
   .extend({ tasks: z.array(automationRunTaskSchema.omit({ state: true }).describe('Task involved in the run.')).describe('Tasks involved in the last run.') })
   .describe('Summary of the latest run shown on an automation.');
+export const automationResultsSchema = z.strictObject({
+  choice: automationResultChoiceSchema.describe('How the user chose to be told: urgent (list results, notify urgent ones), list (list only), or history (run history only).'),
+  unread: count.describe('Number of results the user has not opened.'),
+  latest: z.strictObject({
+    run: positive.describe('Run number of the latest result.'),
+    at: date.describe('ISO 8601 UTC timestamp when the run finished.'),
+    summary: z.string().nullable().describe('One-line summary returned by run(), or null.'),
+    tasks: z.array(automationRunTaskSchema).describe('Tasks created or requested by the run.'),
+  }).nullable().describe('Latest result listed in the automations tab, or null if none.'),
+}).describe('Results shown in the automations tab.');
+export type AutomationResults = z.infer<typeof automationResultsSchema>;
 export const automationAttentionSchema = z.array(z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('failed').describe('A failed run needing attention.'),
@@ -1343,7 +1361,7 @@ export const automationWeekSchema = z.strictObject({
     reason: z.string().describe('Machine-readable skip reason code.'),
     count: count.describe('Number of skipped runs with this reason.'),
   })).describe('Skipped runs grouped by reason in the recent week.'),
-  operations: z.array(z.enum(["notify", "tasks.comment"])).describe('Notifiable operations used in the recent week.'),
+  operations: z.array(z.enum(["report", "tasks.comment"])).describe('What the automation told the user in the recent week: report (a result in the automations tab) or tasks.comment.'),
 });
 export const automationDaySchema = z.strictObject({
   arrivals: count.describe('Number of signal deliveries today.'),
@@ -1424,6 +1442,7 @@ export const automationProgramViewSchema = z.strictObject({
   lastRun: lastRunSchema.extend({ event: automationEventReferenceSchema }).nullable()
     .describe('Latest run summary, or null if the automation has not run.'),
   attention: automationAttentionSchema,
+  results: automationResultsSchema,
   failureDetails: z.strictObject({
     digest: digestSchema.describe('Digest of the failed version.'),
     error: automationProgramErrorSchema.nullable().describe('Failure details, or null when unavailable.'),
@@ -1459,7 +1478,7 @@ export const automationApprovalSetResultSchema = z.strictObject({
 }).describe('Result returned by automation/approval/set.');
 export const automationListEntrySchema = automationProgramViewSchema.pick({
   builtin: true, id: true, project: true, name: true, hash: true, enabled: true, disabledReason: true,
-  awaitingEnable: true, everEnabled: true, needsBeforeEnable: true, nextAt: true, day: true, stats: true, hook: true, pendingSignal: true, attention: true,
+  awaitingEnable: true, everEnabled: true, needsBeforeEnable: true, nextAt: true, day: true, stats: true, hook: true, pendingSignal: true, attention: true, results: true,
 }).extend({
   latest: listedVersion.describe('Summary of the latest saved version.'),
   live: listedVersion.nullable().describe('Summary of the enabled version, or null when not enabled.'),
@@ -1508,6 +1527,7 @@ export const automationProgramInputs = {
     return duration > 0 && duration <= 43 * 86_400_000;
   }, 'Choose a calendar range of up to 43 days'),
   runs: z.strictObject({ automation: automationIdSchema.optional(), task: taskIdSchema.optional(), under: project.optional(),
+    taskTree: taskIdSchema.optional(),
     ids: z.string().max(16_384).regex(/^A[1-9]\d{0,8}(,A[1-9]\d{0,8})*$/).optional(),
     limit: z.coerce.number().int().min(1).max(200).optional(),
     before: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(), cursor: runCursor.optional() })
@@ -1544,6 +1564,8 @@ export const automationProgramInputs = {
       ctx.addIssue({ code: 'custom', path: ['approval'], message: 'Choose manual or auto for the global setting' });
     }
   }),
+  resultSet: z.strictObject({ automation: automationIdSchema, choice: automationResultChoiceSchema }),
+  resultRead: z.strictObject({ automation: automationIdSchema, number: positive }),
   disable: z.strictObject({ automation: automationIdSchema, reason: changeReason }),
   rename: expected.extend({ name, reason: changeReason }),
   restore: expected.extend({ version: digestSchema, reason: changeReason }),

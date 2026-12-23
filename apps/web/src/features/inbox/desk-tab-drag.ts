@@ -50,7 +50,7 @@ function hit(x: number, y: number, id: string, main: HTMLElement, task: string):
   const column = columnOf(at);
   if (bar) {
     const rtl = getComputedStyle(bar).direction === "rtl";
-    const children = [...bar.querySelectorAll<HTMLElement>("[data-desk-tab]")];
+    const children = [...bar.querySelectorAll<HTMLElement>("[data-desk-tab]:not([data-desk-tucked])")];
     const sourceIndex = children.findIndex((tab) => tab.dataset.deskTab === id);
     const others = children.filter((tab) => tab.dataset.deskTab !== id);
     const left = bar.getBoundingClientRect().left - bar.scrollLeft;

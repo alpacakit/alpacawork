@@ -1247,7 +1247,7 @@ test('automations.runs.wait polls until a run finishes and follows the wait rule
     at, lastAt: at, startedAt: state === 'waiting' ? null : at, phaseStartedAt: null,
     runStartedAt: state === 'waiting' ? null : at, finishedAt: state === 'done' ? at : null,
     count: 1, reasonKind: null, reason: null, condition: null, summary: state === 'done' ? 'Done' : null,
-    report: null, notify: false, error: null, operations: [], output: [],
+    report: null, notify: false, delivery: null, error: null, operations: [], output: [],
   });
   let attempts = 0;
   const recovering = await fakeServer(t, (request, response) => {

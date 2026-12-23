@@ -326,7 +326,7 @@
     "didNothing": "Nada",
     "empty": "Nenhuma execução",
     "error": "Erro",
-    "failed": "Não foi possível carregar o histórico",
+    "failed": "Não foi possível carregar as execuções da automação",
     "folded_many": " ({{count}} vezes)",
     "folded_one": " ({{count}} vez)",
     "folded_other": " ({{count}} vezes)",
@@ -422,7 +422,9 @@
     "dayStopped_other": "{{count}} paradas",
     "filterCount_many": "{{label}} {{count}}",
     "filterCount_one": "{{label}} {{count}}",
-    "filterCount_other": "{{label}} {{count}}"
+    "filterCount_other": "{{label}} {{count}}",
+    "emptyTask": "Nenhuma automação foi executada nesta tarefa nem nas tarefas abaixo",
+    "details": "Detalhes da execução"
   },
   "schedule": {
     "custom": "Em horários definidos ({{cron}})",
@@ -726,5 +728,23 @@
       "control": "<b>Ative ou desative automações pela lista.</b> Abra uma linha para ver Visão geral, Código, Histórico e testes. Rascunhos e novas versões são revisados no painel de detalhes antes de ativar.",
       "safeStart": "<b>Revise as automações antes de ativá-las.</b> As novas começam como rascunho para você conferir o código e testar antes."
     }
+  },
+  "results": {
+    "choice": {
+      "label": "Como os resultados chegam a você",
+      "button": "Resultados: {{choice}}",
+      "urgent": "Avisar só os urgentes",
+      "urgentHint": "Resultados urgentes vão para o celular; os demais ficam na aba Automações",
+      "list": "Não avisar",
+      "listHint": "Os resultados urgentes também ficam só na aba Automações",
+      "history": "Não mostrar na lista",
+      "historyHint": "Os resultados ficam só no histórico de execuções",
+      "always": "Falhas e tarefas aguardando sua revisão avisam você em qualquer opção"
+    },
+    "unread_one": "{{count}} não lido",
+    "unread_many": "{{count}} não lidos",
+    "unread_other": "{{count}} não lidos",
+    "unreadMark": "Não lido",
+    "empty": "Ainda não há resultados. Quando uma automação devolver um relatório ou pedir uma tarefa para você revisar, ela aparecerá aqui."
   }
 }

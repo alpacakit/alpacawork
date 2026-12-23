@@ -54,7 +54,6 @@
     "cwd": "Pasta de trabalho",
     "fields": "Campos",
     "status": "Status",
-    "ref": "Referência",
     "branch": "Branch",
     "files": "Arquivos",
     "version": "Versão",
@@ -135,7 +134,8 @@
     "title": "Nenhuma alteração registrada ainda",
     "body": "Alterações em verificações, automações, políticas do projeto, regras de modelos e referências do Git aparecerão aqui.",
     "filteredTitle": "Nenhuma alteração correspondente",
-    "filteredBody": "Tente limpar ou ajustar a busca ou os filtros de tipo e data."
+    "filteredBody": "Tente limpar ou ajustar a busca ou os filtros de tipo e data.",
+    "task": "Nenhuma alteração registrada ainda nesta tarefa nem nas tarefas abaixo"
   },
   "detail": {
     "failed": "Não foi possível carregar os detalhes da alteração",

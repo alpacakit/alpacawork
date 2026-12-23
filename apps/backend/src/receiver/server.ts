@@ -207,7 +207,8 @@ function authorizeWriteAct(
     ...(options?.message !== undefined ? { message: options.message } : {}),
   });
   if (decision.readOnly) {
-    throw new Problem(PROBLEM_CODE.forbidden, 'This operation requires write permission');
+    throw new Problem(PROBLEM_CODE.forbidden, 'This operation requires write permission', undefined,
+      { reason: { kind: 'write_permission_required' } });
   }
   return decision;
 }
@@ -478,7 +479,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     const settings = readAgentsSettings(root);
     if (!settings.ok) throw settings.error;
     const control = new ControlStore(root);
-    try { control.write(db => new ModelRules(db, settings.config).seedRecommended()); }
+    try { control.write(db => new ModelRules(db, settings.config).seedRecommended(uiLocaleOrDefault(personSettings.values().language))); }
     finally { control.close(); }
   });
   context.firstRun = firstRun;
@@ -679,7 +680,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
       // The worker sends the observation from the walk before resolving this request.
       const listing = await watcher.readFiles(task);
       if (fileVersion(task) !== listing.version)
-        throw new Problem(PROBLEM_CODE.readFailed, 'Task files could not be read');
+        throw new Problem(PROBLEM_CODE.readFailed, 'Task files could not be read', undefined,
+          { reason: { kind: 'task_files_unreadable' } });
       // Let the version read by this request reach a frame before publishing further changes to this Task.
       // Only the newest pending version is needed. Other Tasks continue to publish normally.
       const publication: NonNullable<FileReadQueue['publication']> = {};
@@ -691,7 +693,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
         requireListedTask(frame, task);
         const summary = frame.records.summary(task);
         if (queue.publication !== publication || summary && summary.fileVersion !== listing.version)
-          throw new Problem(PROBLEM_CODE.readFailed, 'Task files could not be read');
+          throw new Problem(PROBLEM_CODE.readFailed, 'Task files could not be read', undefined,
+            { reason: { kind: 'task_files_unreadable' } });
         return { frame, listing };
       } finally {
         if (queue.publication === publication) {
@@ -974,7 +977,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
           } else if (savedAutomation.success) {
             const { readScope } = authorize(db, caller, { name: 'automation.get' }, { task: null, quote: null });
             if (readScope !== null && savedAutomation.data.automation.project !== null && readScope !== savedAutomation.data.automation.project)
-              throw new Problem(PROBLEM_CODE.notFound, 'Automation does not exist');
+              throw new Problem(PROBLEM_CODE.notFound, 'Automation does not exist', undefined,
+                { reason: { kind: 'automation_does_not_exist' } });
             if (caller.kind !== 'human') {
               const { automation, saved, ...fields } = savedAutomation.data;
               body = { ...fields, automation: { ...automation, latest: { ...automation.latest, sourceRequest: null },
@@ -1036,7 +1040,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
       if (implementation?.uploads) {
         checkedValues = route.input.parse(rawValues!);
         if (implementation.uploads(checkedValues as Record<string, unknown>) !== (multipart?.uploads.length ?? 0))
-          throw new Problem(PROBLEM_CODE.invalidInput, 'Supply exactly one multipart file per file part');
+          throw new Problem(PROBLEM_CODE.invalidInput, 'Supply exactly one multipart file per file part', undefined,
+            { reason: { kind: 'request_parameters_invalid' } });
       }
       if (implementation?.automationIngress) {
         if (rawValues && typeof rawValues === 'object' && 'data' in rawValues) assertSignalDepth(rawValues.data);
@@ -1210,7 +1215,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
     if (!updates || migrationVerifying || lifecycle.state !== 'accepting') return c.json({ kind: 'deferred' }, 200, jsonHeaders);
     const raw = await body(c.req.raw, 1024);
     const input = z.object({ opId: z.uuid() }).strict().safeParse(raw);
-    if (!input.success) throw new Problem(PROBLEM_CODE.invalidInput, 'Expected an update operation ID');
+    if (!input.success) throw new Problem(PROBLEM_CODE.invalidInput, 'Expected an update operation ID', undefined,
+      { reason: { kind: 'request_parameters_invalid' } });
     const result = await orderedWrite(() => {
       readPersonalSettings();
       const store = runStore();
@@ -1306,7 +1312,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
           admit: () => {
             lifecycle.admit();
             if (releaseAdmission(root) !== 'accepting')
-              throw new Problem(PROBLEM_CODE.unavailable, 'Release maintenance is incomplete');
+              throw new Problem(PROBLEM_CODE.unavailable, 'Release maintenance is incomplete', undefined,
+                { reason: { kind: 'release_maintenance_incomplete' } });
           },
           write: work => orderedWrite(() => {
             const control = new ControlStore(root);

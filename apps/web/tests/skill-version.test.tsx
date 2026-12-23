@@ -67,44 +67,20 @@ describe("deriveSkillsSettingsView", () => {
     expect(view.rows.find(row => row.offer.name === "alpacawork-modelpickoptimizer")?.action).toEqual({ kind: "install", disabled: false });
   });
 
-  it("shows the current summary when all installed repository skills are up to date, and hides the bar when none are installed or latest is unknown", () => {
-    const statuses = makeStatuses({
-      "agent-browser": { installed: true, installedAt: NEW },
-      "agent-desktop": { installed: false, installedAt: null },
-    });
-    const allCurrent = deriveSkillsSettingsView({
-      offers: SKILL_OFFERS,
-      statuses,
-      latest: makeLatest(),
-      job: null,
-      sendingNames: null,
-      busy: false,
-    });
-    expect(allCurrent.updatableNames).toEqual([]);
-    expect(allCurrent.bulk).toEqual({ kind: "current" });
-
-    const unknownLatest = deriveSkillsSettingsView({
-      offers: SKILL_OFFERS,
-      statuses,
-      latest: makeLatest({ "agent-browser": null }),
-      job: null,
-      sendingNames: null,
-      busy: false,
-    });
-    expect(unknownLatest.bulk).toBeNull();
-
-    const noneInstalled = deriveSkillsSettingsView({
-      offers: SKILL_OFFERS,
-      statuses: makeStatuses({
-        "agent-browser": { installed: false, installedAt: null },
-        "agent-desktop": { installed: false, installedAt: null },
-      }),
-      latest: makeLatest(),
-      job: null,
-      sendingNames: null,
-      busy: false,
-    });
-    expect(noneInstalled.bulk).toBeNull();
+  it("groups each skill by what it needs: an update (failed and running ones too), installing, or nothing", () => {
+    const groups = (statuses: SkillStatus[], latest = makeLatest(), job: SkillJob | null = null) => Object.fromEntries(
+      deriveSkillsSettingsView({ offers: SKILL_OFFERS, statuses, latest, job, sendingNames: null, busy: !!job && !job.finished })
+        .rows.map(row => [row.offer.name, row.group]));
+    const statuses = makeStatuses({ "agent-desktop": { installedAt: NEW }, "alpacawork-betterreport": { installed: false } });
+    expect(groups(statuses)).toMatchObject({ "agent-browser": "update", "agent-desktop": "installed",
+      "alpacawork-betterreport": "install", "alpacawork-betterquality": "installed" });
+    // Without the latest read, an update that failed or runs still stands with the updates.
+    const unread = makeLatest({ "agent-browser": null, "agent-desktop": null });
+    expect(groups(statuses, unread)).toMatchObject({ "agent-browser": "installed" });
+    expect(groups(statuses, unread, { id: "j", finished: true, items: [{ name: "agent-browser", state: "failed", reason: "npm" }] }))
+      .toMatchObject({ "agent-browser": "update" });
+    expect(groups(statuses, unread, { id: "j", finished: false, items: [{ name: "agent-browser", state: "installing" }] }))
+      .toMatchObject({ "agent-browser": "update" });
   });
 
   it("tracks sending and running bulk progress distinctly across done, installing, and waiting rows", () => {
@@ -117,7 +93,7 @@ describe("deriveSkillsSettingsView", () => {
       sendingNames: ["agent-browser", "agent-desktop"],
       busy: true,
     });
-    expect(sending.bulk).toMatchObject({ kind: "busy", done: 0, total: 2, currentName: "agent-browser", progress: 0 });
+    expect(sending.bulk).toMatchObject({ kind: "busy", done: 0, total: 2, progress: 0 });
     expect(sending.rows.find(row => row.offer.name === "agent-browser")?.action).toEqual({ kind: "installing", mode: "update" });
     expect(sending.rows.find(row => row.offer.name === "agent-desktop")?.action).toEqual({ kind: "waiting" });
 
@@ -137,7 +113,7 @@ describe("deriveSkillsSettingsView", () => {
       sendingNames: null,
       busy: true,
     });
-    expect(running.bulk).toMatchObject({ kind: "busy", done: 1, total: 2, currentName: "agent-desktop", progress: 0.5 });
+    expect(running.bulk).toMatchObject({ kind: "busy", done: 1, total: 2, progress: 0.5 });
     expect(running.rows.find(row => row.offer.name === "agent-browser")?.action).toEqual({ kind: "done", label: "upToDate" });
     expect(running.rows.find(row => row.offer.name === "agent-desktop")?.action).toEqual({ kind: "installing", mode: "update" });
   });
@@ -191,31 +167,12 @@ describe("deriveSkillsSettingsView", () => {
       doneCount: 1,
       failedCount: 1,
       failedNames: ["agent-desktop"],
-      retryHint: "retry",
       disabled: false,
     });
     expect(partial.rows.find(row => row.offer.name === "agent-desktop")?.action).toEqual({ kind: "retry", mode: "update", disabled: false });
     expect(partial.rows.find(row => row.offer.name === "agent-desktop")?.incompleteUpdate).toBe(true);
     expect(partial.rows.find(row => row.offer.name === "agent-browser")?.action).toEqual({ kind: "done", label: "upToDate" });
     expect(partial.rows.find(row => row.offer.name === "agent-browser")?.incompleteUpdate).toBe(false);
-
-    const bothFailed = (browser: "unreachable", desktop: "npm" | "timeout") => deriveSkillsSettingsView({
-      offers: SKILL_OFFERS,
-      statuses: makeStatuses({ "agent-browser": { installedAt: null }, "agent-desktop": { installedAt: null } }),
-      latest: makeLatest(),
-      job: {
-        id: "job-both",
-        finished: true,
-        items: [
-          { name: "agent-browser", state: "failed", reason: browser },
-          { name: "agent-desktop", state: "failed", reason: desktop },
-        ],
-      },
-      sendingNames: null,
-      busy: false,
-    });
-    expect(bothFailed("unreachable", "npm").bulk).toMatchObject({ kind: "failed", retryHint: "network" });
-    expect(bothFailed("unreachable", "timeout").bulk).toMatchObject({ kind: "failed", retryHint: "details" });
 
     // A failed install of an uninstalled skill must never appear as a bulk update failure.
     const installFailJob: SkillJob = {

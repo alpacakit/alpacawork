@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { pushSubscriptionSchema, pushSubscribeResponseSchema, pushUnsubscribeResponseSchema, type NotificationSubscription, type PushDevice } from "@alpacawork/contract";
 import { taskAtAddress } from "@/domain/tasks";
 import { useDialogStore } from "@/state/dialog-store";
-import { readOpenAutomation } from "@/features/automations/place";
+import { focusRun, openAutomation } from "@/features/automations/open";
+import { OPENED_RUN_KEY, readOpenAutomation, readOpenedRun } from "@/features/automations/place";
 import { urlValue, writeUrlValue } from "@/state/screen-settings";
 import { useViewStore } from "@/state/view-store";
 import { api, taskIndex } from "./queries";
@@ -43,6 +44,9 @@ const openSettingsTab = (tab: unknown) => {
 export function useOpenFromNotification() {
   const store = useWorkspaceStore();
   useEffect(() => {
+    const url = new URLSearchParams(location.search), automation = readOpenAutomation(url), run = readOpenedRun(url);
+    writeUrlValue(OPENED_RUN_KEY, null);
+    if (automation && run !== undefined) focusRun(automation.id, run);
     const tab = urlValue("settings");
     if (tab === null) return;
     writeUrlValue("settings", null);
@@ -50,9 +54,9 @@ export function useOpenFromNotification() {
   }, []);
   useEffect(() => {
     const open = (taskAddress: unknown, settings: unknown, search: unknown) => {
-      const automation = typeof search === "string" ? readOpenAutomation(new URLSearchParams(search)) : null;
+      const url = new URLSearchParams(typeof search === "string" ? search : ""), automation = readOpenAutomation(url);
       if (automation) {
-        useViewStore.getState().openAutomation(automation.id, automation.pane);
+        openAutomation(automation.id, automation.pane, readOpenedRun(url));
         return;
       }
       openSettingsTab(settings);

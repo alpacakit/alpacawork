@@ -11,7 +11,8 @@ import { closeSync } from 'node:fs';
 import { readOpenedFile } from '../raw/storage.js';
 import { boundedBytes, htmlFrameResponse } from './file-routes.js';
 
-const invalid = (message: string) => new Problem(PROBLEM_CODE.invalidInput, message);
+const invalid = (message: string) => new Problem(PROBLEM_CODE.invalidInput, message, undefined,
+  { reason: { kind: 'request_parameters_invalid' } });
 const metadataLimit = 512 * 1024;
 
 /** The JSON names no content handles. File indices count only file parts, in metadata order. */

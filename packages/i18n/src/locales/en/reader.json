@@ -89,7 +89,8 @@
     "comparePrevious": "Previous (Version {{n}})",
     "compareInitial": "Initial (Version 1)",
     "subjects": "Checked deliverables",
-    "thumbnails": "Thumbnails"
+    "thumbnails": "Thumbnails",
+    "none": "No deliverables"
   },
   "answer": {
     "chosen": "Chosen",
@@ -190,7 +191,6 @@
   },
   "entries": {
     "dependencies": "Dependencies",
-    "files": "Files",
     "history": "History"
   },
   "family": {

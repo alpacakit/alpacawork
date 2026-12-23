@@ -555,7 +555,7 @@ export class ProjectionOwner {
       // A repaired or retried Task is a changed owner: what reads it follows the same relations as for a write.
       : await finishRecordsAsync(affectedSteps(
         { ...change!, owners: new Set([...change!.owners, ...repairing.keys(), ...retrying]), before: previous!, after: readable },
-        rows, id => before!.records.frozenBefore(id), recordFailure));
+        rows, id => before!.lastFrozen.get(id) ?? before!.records.frozenBefore(id), recordFailure));
     // The Tasks this publication gives facets of its own (the one way to): their scopes follow from the same rule (rescope).
     const forced = new Set<string>();
     const mark = (id: string, facets: readonly Facet[] = FACETS) => {

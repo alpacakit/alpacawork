@@ -228,19 +228,6 @@ export function formatActor(actor: string | null, t: TFunction<"changes">): stri
   return actor;
 }
 
-const HTTP_URL = /^https?:\/\//i;
-const normalizeRef = (value: string) => value.replace(/\s+/g, "").toLowerCase();
-
-/** Concise ref for Git metadata row, omitting raw URLs and values already shown as `entry.target.id`. */
-export function displayGitRef(entry: Pick<HistoryEntry, "target">, git: Pick<HistoryGit, "type" | "ref" | "url">): string | null {
-  const ref = git.ref.trim();
-  if (!ref || HTTP_URL.test(ref)) return null;
-  if (git.url && ref === git.url.trim()) return null;
-  const candidate = git.type === "commit" ? ref.slice(0, 7) : ref;
-  if (normalizeRef(candidate) === normalizeRef(entry.target.id)) return null;
-  return candidate;
-}
-
 const codeFiles = (value: string | null) =>
   new Map(value === null ? [] : automationBundleSchema.parse(JSON.parse(value)).map(({ path, source }) => [path, source]));
 

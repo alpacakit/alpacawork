@@ -14,14 +14,12 @@ import { useViewStore } from "@/state/view-store";
 import { useChangeHistoryDetail, useProjectNames } from "./data";
 import { FieldDiffList } from "./FieldDiffList";
 import {
-  displayGitRef,
   formatActor,
   formatVersionNumber,
   gitStatusLabel,
   modelRuleTargetLabel,
   targetOpenIcon,
 } from "./format";
-import { openChangeHistoryDetailTab } from "./open";
 import { EntryTimelineRow } from "./TimelineRow";
 
 /** The open row's content starts where the row's title does (on a phone, where the row's words do). */
@@ -37,11 +35,17 @@ export function ChangeHistoryRowDetail({
   relatedEntries,
   onSelectEntry,
   onRequestRestore,
+  ofTask,
+  onOpenView,
 }: {
   entry: HistoryEntry;
   relatedEntries: readonly HistoryEntry[];
   onSelectEntry: (seq: number) => void;
   onRequestRestore: (request: HistoryRestoreInput, anchor: HistoryEntry) => void;
+  /** Listed among one task's changes: restoring to a point, which undoes other tasks' changes too, is left to the whole list. */
+  ofTask: boolean;
+  /** Opens what the change is about, by its address in the viewer. */
+  onOpenView: (view: string) => void;
 }) {
   const { t } = useTranslation("changes");
   const detailQuery = useChangeHistoryDetail(entry.seq, true);
@@ -68,7 +72,6 @@ export function ChangeHistoryRowDetail({
 
   const detail = detailQuery.data;
   const git = detail.git;
-  const gitRef = git ? displayGitRef(entry, git) : null;
   const affectedNames = (detail.affectedProjects ?? []).map((id) => projectNames.get(id) ?? id);
   const projectForCheck = entry.project ?? activeProject ?? projects[0]?.id ?? null;
   // A check catalog folder is recorded with its path as the target ID (it starts with `/`).
@@ -77,13 +80,13 @@ export function ChangeHistoryRowDetail({
   const openLinkedTarget = () => {
     if (entry.target.kind === "check") {
       if (!projectForCheck || isFolderEntry) return;
-      openChangeHistoryDetailTab(
+      onOpenView(
         checkCatalogAddress(projectForCheck, { check: entry.target.id }),
       );
       return;
     }
     if (entry.target.kind === "automation") {
-      openChangeHistoryDetailTab(automationRunAddress(entry.target.id));
+      onOpenView(automationRunAddress(entry.target.id));
       return;
     }
     if (entry.target.kind === "project-policy") {
@@ -100,12 +103,13 @@ export function ChangeHistoryRowDetail({
       return;
     }
     if (entry.target.kind === "git" && git?.deliverable) {
-      openChangeHistoryDetailTab(
+      onOpenView(
         deliverableAddress(git.deliverable, { version: git.version, part: git.part }),
       );
     }
   };
 
+  const canRestorePoint = detail.canRestorePoint && !ofTask;
   const canOpenTarget =
     (entry.target.kind === "check" && Boolean(projectForCheck) && !isFolderEntry) ||
     entry.target.kind === "automation" ||
@@ -166,9 +170,6 @@ export function ChangeHistoryRowDetail({
     // A check or an automation is titled by its name, so its number is a fact of its own; other titles carry it.
     if (entry.target.kind === "check" || entry.target.kind === "automation") {
       facts.push({ name: t("detail.id"), value: entry.target.id });
-    }
-    if (gitRef) {
-      facts.push({ name: t("field.ref"), "data-change-git-ref": true, value: <span className="font-mono">{gitRef}</span> });
     }
     if (entry.project) {
       facts.push({ name: t("detail.project"), value: projectNames.get(entry.project) ?? entry.project });
@@ -246,7 +247,7 @@ export function ChangeHistoryRowDetail({
         </div>
       )}
 
-      {(detail.canUndo || detail.canRestorePoint || git?.url || canOpenTarget) && (
+      {(detail.canUndo || canRestorePoint || git?.url || canOpenTarget) && (
         <div className="flex flex-wrap items-center gap-2">
           {detail.canUndo && (
             <Button
@@ -258,7 +259,7 @@ export function ChangeHistoryRowDetail({
               {t("detail.restoreUndo")}
             </Button>
           )}
-          {detail.canRestorePoint && (
+          {canRestorePoint && (
             <Button
               type="button"
               variant="outline"

@@ -326,7 +326,7 @@
     "didNothing": "Ninguna",
     "empty": "Sin ejecuciones",
     "error": "Error",
-    "failed": "No se pudo cargar el historial",
+    "failed": "No se pudieron cargar las ejecuciones de la automatización",
     "folded_many": " ({{count}} veces)",
     "folded_one": " ({{count}} vez)",
     "folded_other": " ({{count}} veces)",
@@ -422,7 +422,9 @@
     "dayStopped_other": "{{count}} detenidas",
     "filterCount_many": "{{label}} {{count}}",
     "filterCount_one": "{{label}} {{count}}",
-    "filterCount_other": "{{label}} {{count}}"
+    "filterCount_other": "{{label}} {{count}}",
+    "emptyTask": "No se ejecutó ninguna automatización en esta tarea ni en las inferiores",
+    "details": "Detalles de la ejecución"
   },
   "schedule": {
     "custom": "En horarios fijos ({{cron}})",
@@ -726,5 +728,23 @@
       "control": "<b>Activa o desactiva automatizaciones desde la lista.</b> Abre una fila para ver Info, Código, Historial y pruebas. Los borradores y versiones nuevas se revisan en el panel de detalle antes de activarlos.",
       "safeStart": "<b>Revisa las automatizaciones antes de activarlas.</b> Las nuevas empiezan como borrador para que revises el código y hagas una prueba primero."
     }
+  },
+  "results": {
+    "choice": {
+      "label": "Cómo te llegan los resultados",
+      "button": "Resultados: {{choice}}",
+      "urgent": "Avisar solo de lo urgente",
+      "urgentHint": "Los resultados urgentes llegan al teléfono; los demás esperan en la pestaña Automatizaciones",
+      "list": "No avisar",
+      "listHint": "Los resultados urgentes también esperan en la pestaña Automatizaciones",
+      "history": "No mostrar en la lista",
+      "historyHint": "Los resultados quedan solo en el historial de ejecuciones",
+      "always": "Los fallos y las tareas pendientes de tu revisión te avisan elijas lo que elijas"
+    },
+    "unread_one": "{{count}} sin leer",
+    "unread_many": "{{count}} sin leer",
+    "unread_other": "{{count}} sin leer",
+    "unreadMark": "Sin leer",
+    "empty": "Aún no hay resultados. Cuando una automatización devuelva un informe o pida una tarea que debas revisar, aparecerá aquí."
   }
 }

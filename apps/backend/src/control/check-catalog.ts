@@ -60,7 +60,8 @@ export function findChecks(db: DatabaseSync, project: string, ids: readonly stri
   const { byId } = catalogView(db, catalogProjects(db, project));
   return ids.map(id => {
     const check = byId(id);
-    if (!check) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist among the checks this project can use', { check: id });
+    if (!check) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist among the checks this project can use', { check: id },
+      { reason: { kind: 'check_does_not_exist' } });
     return check;
   });
 }
@@ -68,7 +69,8 @@ export function findChecks(db: DatabaseSync, project: string, ids: readonly stri
 export function getCheck(db: DatabaseSync, project: string, id: string) {
   const { registrations, byId } = catalogView(db, catalogProjects(db, project));
   const check = registrations.get(id);
-  if (!check) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist among the checks this project can use', { check: id });
+  if (!check) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist among the checks this project can use', { check: id },
+    { reason: { kind: 'check_does_not_exist' } });
   // Global registrations have their own list. Project registrations appear only when they are effective.
   const effective = check.project === null ? undefined : byId(id);
   return checkReadResult(db, check, effective);
@@ -76,7 +78,8 @@ export function getCheck(db: DatabaseSync, project: string, id: string) {
 
 /** Read the exact registration named in prose, independent of a selected project's effective catalog. */
 export function getReferencedCheck(db: DatabaseSync, caller: Caller, id: string) {
-  const missing = () => new Problem(PROBLEM_CODE.notFound, 'Check does not exist', { check: id });
+  const missing = () => new Problem(PROBLEM_CODE.notFound, 'Check does not exist', { check: id },
+    { reason: { kind: 'check_does_not_exist' } });
   const owner = db.prepare(`SELECT e.project_task_id, p.external_id, p.title
     FROM check_catalog_events e LEFT JOIN tasks p ON p.id=e.project_task_id AND p.kind='project' AND p.lifecycle<>'deleted'
     WHERE e.entry=? ORDER BY e.seq LIMIT 1`).get(id);
@@ -127,7 +130,8 @@ export function validateCheckMethod(definition: { how: string; command?: string 
 
 function assertFolder(folders: ReadonlyMap<string, Folder>, path: string): void {
   if (path && !folders.has(path))
-    throw new Problem(PROBLEM_CODE.notFound, 'Create the folder and describe when it is needed before adding checks', { path });
+    throw new Problem(PROBLEM_CODE.notFound, 'Create the folder and describe when it is needed before adding checks', { path },
+      { reason: { kind: 'check_folder_does_not_exist' } });
 }
 
 export function requireCatalogFolder(db: DatabaseSync, project: string, path: string): void {
@@ -202,7 +206,7 @@ function catalogChange(db: DatabaseSync, input: {
     // Folder events keep the same history shape: their catalog event carries the folder's path and when.
     state.lastHistorySeq = recordCheckHistory(db, {
       eventSeq: seq, previousSeq: previousSeq === 0 ? null : previousSeq, entry, eventKind: event.kind,
-      scope, at: Date.parse(at), actor, task: caller.kind === 'run' ? caller.taskId : null, reasonId: currentReason,
+      scope, at: Date.parse(at), actor, reasonId: currentReason,
     });
     return entry;
   } };
@@ -396,7 +400,8 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
         // A project check of its own comes to follow the global check, keeping its wording as how it verifies it.
         if (input.check !== undefined && input.to !== undefined) {
           const source = entries.get(input.check);
-          if (source?.scope.id !== project.id) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist in the selected project', { check: input.check });
+          if (source?.scope.id !== project.id) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist in the selected project', { check: input.check },
+            { reason: { kind: 'check_does_not_exist' } });
           entry = promote(db, change, project, { checks: [input.check], to: input.to,
             fit: [`${input.check}@${source.revision}=${input.method.howText!}`] }, caller);
           if (t) record = { title: t('server:checklistHistory.globalLinked', { entry }), description: entry };
@@ -416,7 +421,8 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
       }
       case 'deleted': case 'unfollowed': case 'changed': {
         if (!target || target.scope !== scope || !(target.definition || target.link))
-          throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist in the selected project', { check: input.check });
+          throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist in the selected project', { check: input.check },
+            { reason: { kind: 'check_does_not_exist' } });
         if (input.kind !== 'changed') {
           entry = remove(db, change, target, input.kind);
           break;
@@ -549,13 +555,15 @@ export function appendRestoredChecks(db: DatabaseSync, input: {
   for (const { entry, scope, snapshot } of input.checks) {
     const problem = catalog.problem(scope, entry, snapshot);
     if (problem !== null)
-      throw new Problem(PROBLEM_CODE.conflict, 'This check cannot be restored safely', { check: entry, reason: problem });
+      throw new Problem(PROBLEM_CODE.conflict, 'This check cannot be restored safely', { check: entry, reason: problem },
+        { reason: { kind: 'check_restore_refused' } });
 
     if (snapshot.link || snapshot.definition) {
       const key = JSON.stringify([scope.id, snapshot.link?.global ?? wording(snapshot.definition!.text)]);
       const used = snapshot.link ? links : names;
       if (used.has(key))
-        throw new Problem(PROBLEM_CODE.conflict, 'The selected checks cannot be restored together', { check: entry });
+        throw new Problem(PROBLEM_CODE.conflict, 'The selected checks cannot be restored together', { check: entry },
+          { reason: { kind: 'checks_restore_conflict' } });
       used.add(key);
     }
   }
