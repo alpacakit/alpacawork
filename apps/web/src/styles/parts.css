@@ -369,17 +369,23 @@
       var(--light-half) calc(50% + 28px), var(--light-edge) calc(50% + 55px), transparent calc(50% + 78px));
     --light-reach: calc(50% + 128px);
     --light-strength: 0.78;
-    /* On a light ground what is lit takes on more colour: paler, it would fade into the ground. */
-    --light-ink: var(--working);
-    --light-lift: 1.1;
-    --light-ground: color-mix(in oklab, var(--working) 9%, transparent);
-    --light-glow: color-mix(in oklab, var(--working) 85%, transparent);
+    /* On a light ground the light is white between two faint shades, which let it be seen, and what it lights pales. */
+    --light-slate: color-mix(in oklab, var(--working) 30%, var(--ink));
+    --light-shade: color-mix(in oklab, var(--light-slate) 15%, white);
+    --light-ground: linear-gradient(132deg, var(--light-shade) calc(50% - 52px), white calc(50% - 20px), white calc(50% + 20px), var(--light-shade) calc(50% + 52px));
+    --light-ink: color-mix(in oklab, var(--light-slate) 42%, white);
+    --light-bars: color-mix(in oklab, var(--working) 34%, white);
+    --light-lift: 1.2;
+    --light-glow: white;
     border-radius: inherit;
     text-shadow: 0 0 7px var(--light-glow);
   }
   [data-theme="dark"] [data-passing-light="line"] {
+    --light-ground: color-mix(in oklab, var(--working) 9%, transparent);
     --light-ink: color-mix(in oklab, var(--working) 45%, white);
+    --light-bars: var(--light-ink);
     --light-lift: 1.45;
+    --light-glow: color-mix(in oklab, var(--working) 85%, transparent);
   }
   /* The name is cut to its box, which would square off its glow: the box is given room for it, and takes no more place. */
   [data-passing-light="line"] [data-disclosure-name] { padding: --spacing(2); margin: --spacing(-2); }

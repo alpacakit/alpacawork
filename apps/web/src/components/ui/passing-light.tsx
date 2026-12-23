@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * A soft light going over what a box shows, from left to right, twice each work beat (lib/work-beat.ts). What is there
- * stays as it is; the light is a brighter copy of it (`children`; `inert`: not read out, found or selected) seen through
+ * stays as it is; the light is a lit copy of it (`children`; `inert`: not read out, found or selected) seen through
  * a soft-edged window. The window slides over and the copy slides back by as much, so the copy stands still on what it
  * copies and only transforms move: the compositor draws it, with no layout or paint while it goes. The copy is laid out
  * as a line with the box's own padding and gap; the box is positioned. Under reduced motion there is no light.
@@ -18,7 +18,7 @@ export function LightOver({ children, line = false, on = true }: { children: Rea
   return <span aria-hidden inert data-passing-light={line ? "line" : "words"} className={cn("pointer-events-none absolute gap-[inherit] px-[inherit]",
     line ? "inset-0 overflow-clip" : "inset-x-0 -inset-y-[0.5em] overflow-x-clip",
     "transition-[opacity,display] transition-discrete duration-(--motion-base) motion-reduce:hidden", on ? "opacity-(--light-strength) starting:opacity-0" : "hidden opacity-0")}>
-    <span className={cn(whole, "bg-(--light-ground) [mask-image:var(--light-shape)]", line ? "animate-passing-light-line" : "animate-passing-light")}>
+    <span className={cn(whole, "[background:var(--light-ground)] [mask-image:var(--light-shape)]", line ? "animate-passing-light-line" : "animate-passing-light")}>
       <span className={cn(whole, "flex min-w-0 items-center text-(--light-ink) [&_*]:text-(--light-ink)", line ? "animate-passing-light-words-line" : "animate-passing-light-words")}>{children}</span>
     </span>
   </span>;

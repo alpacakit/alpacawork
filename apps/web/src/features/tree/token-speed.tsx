@@ -239,7 +239,7 @@ function MinuteBars({ reading: { bars, scale }, className, chart, ...slot }: {
       {bars.map((value, i) => {
         if (!value) return null;
         const top = Math.max(2, Math.round((value / scale) * BARS_HEIGHT));
-        return <rect key={i} data-bar x={i * 4} y={BARS_HEIGHT - top} width={3} height={top} className="fill-working in-data-passing-light:fill-(--light-ink) in-data-passing-light:[fill-opacity:1]" fillOpacity={i === bars.length - 1 ? 1 : 0.45} />;
+        return <rect key={i} data-bar x={i * 4} y={BARS_HEIGHT - top} width={3} height={top} className="fill-working in-data-passing-light:fill-(--light-bars) in-data-passing-light:[fill-opacity:1]" fillOpacity={i === bars.length - 1 ? 1 : 0.45} />;
       })}
     </svg>
   </CapCentred>;
