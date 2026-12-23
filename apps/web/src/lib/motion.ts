@@ -147,6 +147,9 @@ export function syncStartTimes(animations: readonly Animation[], baseStart?: CSS
   }
 }
 
+/** How long `move` has been drawn, in ms, up to now. The page's own reading stops at its last frame, while the compositor goes on. */
+export const elapsed = ({ startTime, currentTime }: Animation) => startTime === null ? Number(currentTime ?? 0) : performance.now() - Number(startTime);
+
 /**
  * Single compositor-FLIP primitive for 1D vertical glides (shared by list motion, folds, framed boxes, and content
  * rooms). Defaults to animating from `translateY(fromY)` back to `"none"`, or to `translateY(to)` when provided.
@@ -343,7 +346,6 @@ export function glideFlowAround(
     scrollRoot?: HTMLElement | null;
     siblingId?: string;
     surfaceId?: string;
-    startTime?: CSSNumberish | null;
     /** The move is one of several a surface may hold at once, laid out at their ends together: its edge goes to the sum. */
     adds?: boolean;
   },
@@ -451,7 +453,6 @@ export function glideFlowAround(
     surfaceCleanups.push(edge.stop);
   }
 
-  if (options.startTime !== undefined && options.startTime !== null) syncStartTimes(animations, options.startTime);
   const cleanup = () => {
     for (const stop of surfaceCleanups) stop();
   };

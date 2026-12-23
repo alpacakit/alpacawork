@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { duration, easing, reducedMotion } from "@/lib/motion";
+import { duration, easing, elapsed, reducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { afterDrawn } from "@/lib/scroll-hub";
+import { afterDrawn, takeOver } from "@/lib/scroll-hub";
 import { onFoldSettled } from "./fold-motion";
 
 export type HandOver = {
@@ -87,12 +87,11 @@ type Fade = { running: boolean; go: (opening: boolean) => void; drop: () => void
 
 /** `opened` is told once the body stands open and the line is to be taken away. */
 function dissolve(line: HTMLElement, body: HTMLElement, opened: () => void): Fade {
-  let opens = false, going = false, moves: Animation[] = [], asked = 0, unwait: (() => void) | null = null;
-  const begin = () => {
+  let opens = false, going = false, moves: Animation[] = [], unwait: (() => void) | null = null;
+  const begin = (lead = 0) => {
     unwait = null;
     going = opens;
-    moves = cross(line, body, opens, moves, asked);
-    asked = performance.now();
+    moves = cross(line, body, opens, moves, lead);
   };
   // Settled closed, nothing of the fade outlives the fold. Settled open, the line keeps its fade until it is taken away:
   // let go any sooner, it would be drawn once more over the open body.
@@ -114,7 +113,7 @@ function dissolve(line: HTMLElement, body: HTMLElement, opened: () => void): Fad
       if (opening === going) return;
       // The compositor carries the fade on while the page draws the press, which for a long body takes many frames. What
       // is read before that is out of date by the time it shows, so it turns on the frame after, from what is on screen.
-      unwait = afterDrawn(begin);
+      unwait = afterDrawn(begin, moves);
     },
     drop: () => {
       fade.running = false;
@@ -130,16 +129,20 @@ function dissolve(line: HTMLElement, body: HTMLElement, opened: () => void): Fad
 
 /**
  * Fades `line` and `body` over: words drawn alike into each other, both moving by the distance between them so they stay
- * on one place; words that differ one after the other, each where it stands. It goes on from what `last`, the fade it
- * turns back (`asked` for then), draws. Returns the line's move, then the body's.
+ * on one place; words that differ one after the other, each where it stands. It draws `last`, the fade it turns back,
+ * on for `lead` ms and turns from there. Returns the line's move, then the body's.
  */
-function cross(line: HTMLElement, body: HTMLElement, opening: boolean, last: Animation[], asked: number): Animation[] {
-  const drawn = last.length > 0 && [line, body].map((part, n) => {
-    // The page's own reading stops at its last frame, while the compositor goes on drawing.
-    last[n]!.currentTime = performance.now() - Number(last[n]!.startTime ?? asked);
+function cross(line: HTMLElement, body: HTMLElement, opening: boolean, last: Animation[], lead: number): Animation[] {
+  const now = performance.now(), gone = last.map(elapsed);
+  // One that has ended draws nothing more.
+  const ahead = last.some((move, n) => gone[n]! < Number(move.effect?.getComputedTiming().endTime ?? Infinity)) ? lead : 0;
+  const steps = Math.round(ahead / 16);
+  const paths = last.length > 0 && [line, body].map((part, n) => Array.from({ length: steps + 1 }, (_, step): Keyframe => {
+    last[n]!.currentTime = gone[n]! + (steps && ahead * step / steps);
     const { opacity, transform } = getComputedStyle(part);
     return { opacity, transform };
-  });
+  }));
+  const drawn = paths && paths.map(path => path.pop()!);
   for (const move of last) move.cancel();
   const said = words(line), taking = words(body), alike = !!said && !!taking && drawnAlike(said, taking);
   const apart = alike ? taking.lines[0]!.top - said.lines[0]!.top : 0;
@@ -155,11 +158,16 @@ function cross(line: HTMLElement, body: HTMLElement, opening: boolean, last: Ani
   // holds never stands empty. Each half of a turn runs the fold's own curve whole: neither goes in a blink, and the line
   // is faint by the time what is under it comes up.
   const curve = easing(turns ? "unfold" : opening ? "out" : "in-out");
-  const timing: KeyframeAnimationOptions = { duration: duration(opening && !turns ? "base" : "unfold"), fill: "forwards" };
-  const go = (part: HTMLElement, from: Keyframe, to: Keyframe, half: Keyframe) =>
-    part.animate([{ ...from, easing: curve }, ...(turns ? [{ ...half, offset: 0.5, easing: curve }] : []), to], timing);
-  return [go(line, lineFrom!, lineTo!, opening ? lineTo! : lineFrom!),
-    go(body, bodyFrom!, bodyTo!, opening ? bodyFrom! : bodyTo!)];
+  const lasts = duration(opening && !turns ? "base" : "unfold"), whole = ahead + lasts;
+  const go = (n: number, part: HTMLElement, from: Keyframe, to: Keyframe, half: Keyframe) => {
+    const before = paths ? paths[n]!.map((frame, step) => ({ ...frame, offset: ahead * step / steps / whole })) : [];
+    return part.animate([...before, { ...from, offset: ahead / whole, easing: ahead ? easing("in-out") : curve },
+      ...(turns ? [{ ...half, offset: (ahead + lasts / 2) / whole, easing: curve }] : []), to], { duration: whole, fill: "forwards" });
+  };
+  const moves = [go(0, line, lineFrom!, lineTo!, opening ? lineTo! : lineFrom!),
+    go(1, body, bodyFrom!, bodyTo!, opening ? bodyFrom! : bodyTo!)];
+  if (ahead) takeOver(moves, now, ahead);
+  return moves;
 }
 
 type Line = { left: number; right: number; top: number; bottom: number };

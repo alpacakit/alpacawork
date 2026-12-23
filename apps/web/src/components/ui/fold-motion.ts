@@ -5,13 +5,14 @@ import {
   firstFlowInView,
   flowView,
   FOLD_CLIP_ID,
+  elapsed,
   glideFlowAround,
   reducedMotion,
   syncStartTimes,
   trackOwnHeight,
   type FlowSiblingGlide,
 } from "@/lib/motion";
-import { scheduleFrame } from "@/lib/scroll-hub";
+import { scheduleFrame, TAKE_OVER_MS, takeOver } from "@/lib/scroll-hub";
 
 const FOLD_HELD_ID = "fold-held";
 const FOLD_SIBLING_ID = "fold-sibling";
@@ -19,8 +20,6 @@ const FOLD_SURFACE_ID = "fold-surface";
 
 const SHORT = 160;
 const LONG = 640;
-/** How long, in ms, a move that takes over from another going the same way draws that one on (`goOn`). */
-const LEAD = 80;
 
 export type FoldAnchorHost = {
   /** The row currently held stationary in this scrollport, if any. */
@@ -44,7 +43,7 @@ export type FoldAnchorHost = {
 };
 
 type Ease = (x: number) => number;
-type FoldRecord = { from: number; to: number; at: number; time: number; ease: Ease };
+type FoldRecord = { from: number; to: number; time: number; ease: Ease };
 type FoldSession = {
   body: HTMLElement;
   animations: Animation[];
@@ -183,28 +182,17 @@ export function onFoldFrame(scope: Element | null | undefined, listener: FoldLis
 /**
  * Height in px a disclosure body is drawn at: where its move has got, from the move's own time, while one is under way;
  * otherwise its laid-out height. The move is read from its time, not from where its clip is laid out: what the body holds
- * may have grown or shrunk since the last frame was drawn, and a move the compositor has started is drawn on before the
- * page is told when it started.
+ * may have grown or shrunk since the last frame was drawn.
  */
 export function currentFoldHeight(body: HTMLElement): number {
   const session = activeFolds.get(body);
   const record = lastRecord.get(body);
   if (!session || session.finished || !record) return body.getBoundingClientRect().height;
-  return heightAt(record, elapsed(session, record));
+  return heightAt(record, elapsed(session.clipAnimation));
 }
 
 /** The height `record`'s move draws `ms` into it. */
 const heightAt = ({ from, to, time, ease }: FoldRecord, ms: number) => Math.max(0, from + (to - from) * ease(ms / time));
-
-/**
- * How long a fold has been moving, in ms, up to now. The page's own reading stops at its last frame, while the compositor
- * goes on drawing when the page is busy; a move whose start the compositor has not yet reported is taken from when it
- * was asked for.
- */
-function elapsed(session: FoldSession, record: FoldRecord): number {
-  const start = session.clipAnimation.startTime;
-  return performance.now() - (start === null ? record.at : Number(start));
-}
 
 /** Cancels any active fold session on `body` and removes its in-flight compositor animations. */
 export function cancelFold(body: HTMLElement): void {
@@ -290,10 +278,11 @@ export function startFold({
   body,
   clip,
   held,
-  from,
+  from: drawn,
   to,
   contentShift = 0,
   over = 0,
+  lead = TAKE_OVER_MS,
   carries = false,
   finalHeight,
 }: {
@@ -302,6 +291,8 @@ export function startFold({
   held: HTMLElement;
   from: number;
   to: number;
+  /** How long, in ms, it goes on along the move it takes over from (`afterDrawn`). */
+  lead?: number;
   /** How far in px the scroller went back as a close started, taken off its content's place (`scrollBack`). */
   contentShift?: number;
   /** While it moves, how far in px `body` is drawn up over what stands above it (a line it folds back into, `useHandOver`). */
@@ -315,7 +306,9 @@ export function startFold({
   const prevRecord = lastRecord.get(body);
   const moving = prevSession && !prevSession.finished ? prevSession : null;
   const now = performance.now();
-  const last = moving && prevRecord ? { record: prevRecord, ms: elapsed(moving, prevRecord) } : null;
+  const last = moving && prevRecord ? drawOn(prevRecord, elapsed(moving.clipAnimation), drawn, to, lead) : null;
+  // The height it has furthest from `to`: turned back, the move it takes over from still goes a little further.
+  const from = last ? last.start : drawn;
 
   prevSession?.cancel();
 
@@ -344,7 +337,7 @@ export function startFold({
   const laidOut = grows ? to : from;
   body.style.height = `${laidOut}px`;
   if (over) body.style.marginTop = `${-over}px`;
-  trackOwnHeight(body, from);
+  trackOwnHeight(body, drawn);
   if (grows) anchor?.host.onHeightCommit();
   // Where the body's edge is drawn against its laid-out bottom, at the start and at the end. A close kept to what is
   // seen starts there: the part of its move below the screen is not drawn, so its edge starts at the screen's bottom.
@@ -358,12 +351,8 @@ export function startFold({
     anchor?.host.onHeightCommit();
     return null;
   }
-  // Going on the way it went, it draws the last move on first: the compositor carries that one on until this one is drawn,
-  // some frames later under a long body, so whenever that is, this one stands where the last one does.
-  const drawnOn = last && goOn(last.record, last.ms, laidOut + edge.from, laidOut + edge.to);
-  const time = drawnOn?.time ?? unfoldTime(distance, duration("unfold"), duration("slow"));
-  const curve = drawnOn?.curve ?? easing("unfold");
-  const ease = drawnOn?.ease ?? easeOf(curve);
+  const { time, curve, ease } = last ? goOn(last, laidOut + edge.from, laidOut + edge.to)
+    : { time: unfoldTime(distance, duration("unfold"), duration("slow")), curve: easing("unfold"), ease: easeOf(easing("unfold")) };
 
   const clipFrames: Keyframe[] = [edge.from, edge.to].map(y => ({ transform: `translate3d(0px, ${y}px, 0px)` }));
   const heldFrames: Keyframe[] = [edge.from, edge.to].map(y => ({ transform: `translate3d(0px, ${-y - contentShift}px, 0px)` }));
@@ -372,7 +361,6 @@ export function startFold({
   const options: KeyframeAnimationOptions = { duration: time, easing: curve, fill };
 
   const clipAnimation = clip.animate(clipFrames, { ...options, id: FOLD_CLIP_ID });
-  if (drawnOn) clipAnimation.startTime = now;
   const heldAnimation = held.animate(heldFrames, { ...options, id: FOLD_HELD_ID });
   const flow = glideFlowAround(body, edge, {
     duration: time,
@@ -384,14 +372,14 @@ export function startFold({
     scrollRoot,
     siblingId: FOLD_SIBLING_ID,
     surfaceId: FOLD_SURFACE_ID,
-    startTime: clipAnimation.startTime,
     adds: true,
   });
   const animations: Animation[] = [clipAnimation, heldAnimation, ...flow.animations];
   const siblingGlides = flow.siblingGlides;
-  syncStartTimes(animations, clipAnimation.startTime);
+  if (last?.path.length) takeOver(animations, now, lead);
+  else syncStartTimes(animations);
 
-  const record = { from: laidOut + edge.from, to: laidOut + edge.to, at: now, time, ease };
+  const record = { from: laidOut + edge.from, to: laidOut + edge.to, time, ease };
   lastRecord.set(body, record);
 
   const session: FoldSession = {
@@ -501,30 +489,44 @@ function easeOf(curve: string): Ease {
   };
 }
 
+/** How often, in ms, a move that takes over from another is drawn from its heights rather than a curve. */
+const STEP = 8;
+
+/** A move taken over: the heights it goes on to draw, one a STEP, where it is `turn`ed from, and its speed there in px a ms. */
+type DrawnOn = { path: number[]; start: number; turn: number; speed: number };
+
 /**
- * The move from `from`, where `last` stands `ms` into it, on to `to`: along `last` for `LEAD` ms, then to `to` from there
- * at the speed it has by then. Null where `last` was not going that way.
+ * What `last`, `ms` into its move and drawn at `drawn`, goes on to draw for `lead` ms, no further than `to`. One
+ * that has ended draws nothing more. `start`: the height of these furthest from `to`.
  */
-function goOn(last: FoldRecord, ms: number, from: number, to: number): { time: number; curve: string; ease: Ease } | null {
-  const way = Math.sign(to - from);
-  const carried = (at: number) => way * Math.min(way * heightAt(last, ms + at), way * to);
-  if (way * (carried(1) - carried(0)) <= 0) return null;
-  const turn = carried(LEAD), left = Math.abs(to - turn);
+function drawOn(last: FoldRecord, ms: number, drawn: number, to: number, lead: number): DrawnOn {
+  const shift = drawn - heightAt(last, ms), side = Math.sign(to - drawn);
+  const at = (later: number) => {
+    const height = heightAt(last, ms + later) + shift;
+    return side * height > side * to ? to : height;
+  };
+  const steps = ms < last.time ? Math.round(lead / STEP) : 0;
+  const path = Array.from({ length: steps }, (_, n) => at(n * STEP)), turn = at(steps * STEP);
+  const way = side || Math.sign(drawn - turn);
+  return { path, turn, speed: at(steps * STEP + 1) - turn, start: way * Math.min(way * drawn, way * turn, ...path.map(height => way * height)) };
+}
+
+/** The move from `from` to `to` along `last`, then on to `to` from where that one is turned: at the speed it has there if it goes that way, else from rest. */
+function goOn(last: DrawnOn, from: number, to: number): { time: number; curve: string; ease: Ease } {
+  // How far along from `from` to `to`; a close kept to what is seen (`below`) stands at `from` until its edge comes there.
+  const along = (height: number) => from === to ? 0 : Math.min(1, Math.max(0, (height - from) / (to - from)));
+  const turned = along(last.turn), left = (1 - turned) * Math.abs(to - from);
   const rest = unfoldTime(left, duration("unfold"), duration("slow"));
-  const speed = way * (turn - carried(LEAD - 1));
-  const [x1 = 0, , x2 = 1, y2 = 1] = bezier(easing("unfold")) ?? [];
-  const after = easeOf(`cubic-bezier(${x1}, ${left ? Math.min(1, x1 * speed * rest / left) : 0}, ${x2}, ${y2})`);
-  const time = LEAD + rest, steps = Math.ceil(time / 8);
-  const points = Array.from({ length: steps + 1 }, (_, n) => {
-    const at = n / steps * time;
-    const height = at < LEAD ? carried(at) : turn + (to - turn) * after((at - LEAD) / rest);
-    return n === steps ? 1 : Math.max(0, (height - from) / (to - from));
-  });
+  const unfold = easing("unfold"), [x1, , x2, y2] = bezier(unfold) ?? [];
+  const slope = left ? last.speed * Math.sign(to - from) * rest / left : 0;
+  const after = easeOf(x1 !== undefined ? `cubic-bezier(${x1}, ${Math.min(1, Math.max(0, x1 * slope))}, ${x2}, ${y2})` : unfold);
+  const steps = Math.ceil(rest / STEP);
+  const points = [...last.path.map(along), ...Array.from({ length: steps + 1 }, (_, n) => turned + (1 - turned) * after(n / steps))];
   return {
-    time,
+    time: (points.length - 1) * STEP,
     curve: `linear(${points.map(point => point.toFixed(4)).join(", ")})`,
     ease: x => {
-      const at = Math.min(1, Math.max(0, x)) * steps, n = Math.min(steps - 1, Math.floor(at));
+      const at = Math.min(1, Math.max(0, x)) * (points.length - 1), n = Math.min(points.length - 2, Math.floor(at));
       return points[n]! + (points[n + 1]! - points[n]!) * (at - n);
     },
   };

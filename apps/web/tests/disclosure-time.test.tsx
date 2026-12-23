@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { DisclosureBody, registerFoldAnchor } from "@/components/ui/disclosure";
 import { HandedLine, useHandOver } from "@/components/ui/hand-over";
 import { glideFlowAround } from "@/lib/motion";
-import { flushFrame } from "@/lib/scroll-hub";
+import { flushFrame, scheduleFrame, takeOver } from "@/lib/scroll-hub";
 
 type RecordedAnimation = {
   target: HTMLElement;
@@ -14,7 +14,7 @@ type RecordedAnimation = {
 };
 
 /** Stubs Element.animate and Element.getAnimations so compositor fold tests run through the real WAAPI lifecycle. */
-function installWaapiHarness(now = () => 0, { pending = false, lag = 0 } = {}) {
+function installWaapiHarness(now = () => 0, { starts = 0, lag = 0 } = {}) {
   const active = new Map<Element, Set<Animation>>();
   const recorded: RecordedAnimation[] = [];
 
@@ -24,8 +24,8 @@ function installWaapiHarness(now = () => 0, { pending = false, lag = 0 } = {}) {
     options?: number | KeyframeAnimationOptions,
   ) {
     const opts: KeyframeAnimationOptions = typeof options === "number" ? { duration: options } : { ...options };
-    const startAt = now();
-    let state: AnimationPlayState = "running", moved: CSSNumberish | null = null;
+    const startAt = now() + starts;
+    let state: AnimationPlayState = "running", moved: CSSNumberish | null = null, told: CSSNumberish | null = null;
     let resolveFinished!: () => void;
     let rejectFinished!: (reason?: unknown) => void;
     const finished = new Promise<void>((resolve, reject) => {
@@ -38,10 +38,11 @@ function installWaapiHarness(now = () => 0, { pending = false, lag = 0 } = {}) {
     const remove = () => { active.get(this)?.delete(animation); };
     const animation = {
       id: opts.id ?? "",
-      // Pending, the page has not been told when the compositor started it, and reads it at its first frame.
-      startTime: pending ? null : startAt,
+      // The compositor starts it `starts` ms after it was asked for, unless it is told when it started.
+      get startTime() { return told ?? (now() < startAt ? null : startAt); },
+      set startTime(time) { told = time; },
       // The page reads a move at its last frame (`lag` ms ago), while the compositor goes on drawing.
-      get currentTime() { return moved ?? (pending ? 0 : Math.max(0, now() - lag - startAt)); },
+      get currentTime() { return moved ?? Math.max(0, now() - lag - startAt); },
       set currentTime(time) { moved = time; },
       get playState() { return state; },
       finished,
@@ -125,11 +126,11 @@ function carried(entry: RecordedAnimation, now: number): number {
 }
 
 // Rows drawn only once in sight, or words measured for their cut, make the body taller after the press: the move goes
-// on to that height from where it is drawn, instead of stopping short of it and jumping there once it ends. The page is
-// told when the compositor started the move only later, and reads it at its first frame until then.
+// on to that height from where it is drawn, instead of stopping short of it and jumping there once it ends. Drawn a while
+// after it was asked for, the move is taken from when it started: taken from the press, the rows below leapt ahead.
 test("unfolding, a disclosure goes on to its body's height as that height changes on the way", () => {
   let now = 0, height = 100;
-  const { recorded } = installWaapiHarness(() => now, { pending: true });
+  const { recorded } = installWaapiHarness(() => now, { starts: 80 });
   let resized = () => {};
   vi.stubGlobal("ResizeObserver", class { constructor(tell: () => void) { resized = tell; } observe() {} unobserve() {} disconnect() {} });
   vi.spyOn(performance, "now").mockImplementation(() => now);
@@ -148,12 +149,15 @@ test("unfolding, a disclosure goes on to its body's height as that height change
   expect(clipMoves()).toHaveLength(1);
   expect(verticalSpan(clipMoves()[0]!)).toEqual({ startY: -100, endY: 0, distance: 100 });
 
-  // Drawn part of the way down by the compositor as the body grows by 160.
-  now = Number(clipMoves()[0]!.options.duration) * 0.4;
-  const drawn = 100 * carried(clipMoves()[0]!, now);
+  // The body grows by 160 before the move is on the screen: it is sent on once that has started.
+  now = 60;
   height = 260;
   expect(body.getBoundingClientRect().height).toBe(100);
   act(() => { resized(); drawFrame(); });
+  expect(clipMoves()).toHaveLength(1);
+  now = 80 + Number(clipMoves()[0]!.options.duration) * 0.4;
+  const drawn = 100 * carried(clipMoves()[0]!, now - 80);
+  act(() => flushFrame());
   expect(body.getBoundingClientRect().height).toBe(260);
   expect(clipMoves()).toHaveLength(2);
   const { startY, endY } = verticalSpan(clipMoves()[1]!);
@@ -162,8 +166,51 @@ test("unfolding, a disclosure goes on to its body's height as that height change
   // The last move is drawn on until this one is, some frames later: whenever that is, this one stands where that one does.
   expect(clipMoves()[1]!.animation.startTime).toBe(now);
   for (const late of [16, 40, 72]) {
-    expect(startY + (endY - startY) * carried(clipMoves()[1]!, late)).toBeCloseTo(100 * carried(clipMoves()[0]!, now + late) - 260, 0);
+    expect(startY + (endY - startY) * carried(clipMoves()[1]!, late)).toBeCloseTo(100 * carried(clipMoves()[0]!, now - 80 + late) - 260, 0);
   }
+});
+
+// Pressed again on the way, the compositor carries the last move on until the turned one is drawn: a turned one that
+// starts back at once shows up behind it, and the row below jumps.
+test("turned back on the way, a disclosure goes on as it went until the turned move is drawn", () => {
+  let now = 0;
+  const { recorded } = installWaapiHarness(() => now);
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => 600);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return new DOMRect(0, 0, 300, this.style.height ? Number.parseFloat(this.style.height) : 600);
+  });
+  const shown = (open: boolean) => <DisclosureBody open={open}><p>rows</p></DisclosureBody>;
+  const view = render(shown(false));
+  view.rerender(shown(true));
+  now = 60;
+  view.rerender(shown(false));
+  act(drawFrame);
+  const [opening, closing] = recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip"));
+  const { startY, endY } = verticalSpan(closing!);
+  const laidOut = -endY;
+  for (const late of [0, 40, 80]) {
+    expect(laidOut + startY + (endY - startY) * carried(closing!, late)).toBeCloseTo(600 * carried(opening!, now + late), 0);
+  }
+  expect(endY).toBeLessThan(startY);
+});
+
+// On a slow phone one frame may take longer than the turn: its time ran out before it showed, and the row jumped open.
+test("a turn put together too slowly to be seen starts once it shows", async () => {
+  let now = 1000;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const turn = async (work: number) => {
+    const move = { playState: "running", startTime: null, currentTime: null, play: vi.fn() };
+    scheduleFrame({}, "write", () => { takeOver([move as unknown as Animation], now, 100); now += work; });
+    flushFrame();
+    await Promise.resolve();
+    return move;
+  };
+  expect(await turn(60)).toMatchObject({ startTime: 1000 });
+  const late = await turn(300);
+  expect(late).toMatchObject({ startTime: null, currentTime: 100 });
+  expect(late.play).toHaveBeenCalled();
 });
 
 // Unfolding, rows giving way to shorter ones (laid out once in sight): the move goes on from where it was drawn rather
@@ -549,8 +596,8 @@ test("a handed line dissolves into the body that unfolds from its room, by compo
   (line() as HTMLElement).style.opacity = "0.4";
   const turned = await vi.waitFor(() => recorded.find(entry => entry.target === line() && "opacity" in entry.frames[0]!)
     ?? expect.fail("the fade has not turned"));
-  // Read where the compositor has got to by now, not at the page's last frame.
-  expect(Number(closing.animation.currentTime)).toBeGreaterThan(0);
+  // It draws the last fade on first, as the compositor does until this one shows: started back at once, it would jump.
+  expect(Number(closing.animation.currentTime)).toBeGreaterThan(Number(turned.animation.startTime) + 60);
   expect(turned.frames[0]!.opacity).toBe("0.4");
   expect(folds()).toHaveLength(1);
   await act(async () => { folds()[0]!.finish(); await Promise.resolve(); });

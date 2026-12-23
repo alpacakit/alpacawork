@@ -107,9 +107,10 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
     const box = body.current, innerClip = clip.current, inside = held.current;
     if (!open || !box || !innerClip || !inside || typeof ResizeObserver === "undefined") return;
     restWidth.current = null;
-    const grow = () => {
+    const grow = (lead: number) => {
       cancelGrowth.current = null;
-      const from = currentFoldHeight(box), to = whole();
+      // Measured first: the move goes on while a long body is laid out.
+      const to = whole(), from = currentFoldHeight(box);
       target.current = to;
       // Already drawn at or past it (its body shrank to where the move had got): stop open at its natural height.
       if (to <= from + 1) {
@@ -119,7 +120,7 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
         steady.current = to;
         return;
       }
-      const session = startFold({ body: box, clip: innerClip, held: inside, from, to, finalHeight: "" });
+      const session = startFold({ body: box, clip: innerClip, held: inside, from, to, lead, finalHeight: "" });
       if (!session) target.current = null;
     };
     const follow = () => {
@@ -131,7 +132,7 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
         if (cancelTurn.current || cancelGrowth.current || target.current !== null && Math.abs(to - target.current) < 1) return;
         // What came in is drawn first, as a press is (below): the move goes on meanwhile.
         holdFold(box);
-        cancelGrowth.current = afterDrawn(grow);
+        cancelGrowth.current = afterDrawn(grow, foldMoves(box));
         return;
       }
       // Open and settled, what it holds can still change height later: pictures decoding, a lazy block arriving, a
@@ -202,15 +203,14 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
       return;
     }
     const turned = isFolding(box) && !reducedMotion();
-    const turn = () => {
+    const turn = (lead?: number) => {
       cancelTurn.current = null;
       shown.current = open;
-      // From where it is drawn, a move turned back on the way included.
-      const drawnHeight = currentFoldHeight(box);
       const back = open ? 0 : scrollBack?.(box) ?? 0;
       const line = takes?.room() ?? 0;
-      const from = (drawnHeight || (open ? line : 0)) - back;
       const to = open ? whole() : preview + line;
+      // From where it is drawn, a move turned back on the way included, by the time all is measured.
+      const from = (currentFoldHeight(box) || (open ? line : 0)) - back;
       const finalHeight = open ? "" : folded;
       target.current = to;
       const session = startFold({
@@ -222,6 +222,7 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
         contentShift: back,
         over: open ? 0 : line,
         carries: line > 0,
+        lead,
         finalHeight,
       });
       if (session && line && !turned) takes?.start(box, open);
@@ -240,7 +241,7 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
     const line = takes?.room() ?? 0;
     if (line) takes?.start(box, open);
     holdFold(box, open ? 0 : line);
-    cancelTurn.current = afterDrawn(turn);
+    cancelTurn.current = afterDrawn(turn, foldMoves(box));
     // `scrollBack` is read as the close starts; a new function is not a turn.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, least, release]);
