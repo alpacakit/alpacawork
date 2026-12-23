@@ -1,4 +1,5 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode, type Ref } from "react";
+import { findScrollContainer } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { DiffSpan } from "../diff/diff-types";
 
@@ -46,14 +47,23 @@ const PART_LINES = 100;
 /** A part laid out stays so. Until then its height is a guess (one line a row, less than folded lines take). */
 const layOut = (part: HTMLElement) => { if (!part.style.contentVisibility) part.style.contentVisibility = "visible"; };
 /**
- * Lays out, at once, every part in `area` that starts above `bottom` (px from the top of its content). A position in px
- * means a line only against real heights: whoever puts a scroll position back calls this first.
+ * Lays out, at once, every part in `area` that starts less than `below` px under its top edge, and keeps what stands at
+ * that edge there: a part above it takes more room than was guessed, and not every browser scrolls to make up for that
+ * (scroll anchoring). A position in px means a line only against real heights: whoever puts one back calls this first.
  */
-export function layOutLines(area: HTMLElement, bottom: number) {
-  for (const part of area.querySelectorAll<HTMLElement>("[data-line-part]")) {
-    if (part.getBoundingClientRect().top - area.getBoundingClientRect().top + area.scrollTop >= bottom) return;
+export function layOutLines(area: HTMLElement, below: number) {
+  const parts = [...area.querySelectorAll<HTMLElement>("[data-line-part]")];
+  const top = area.getBoundingClientRect().top;
+  const held = parts.find(part => part.getBoundingClientRect().bottom > top);
+  // With every part above the edge, what stands there follows the last one.
+  const edge = () => held ? held.getBoundingClientRect().top : parts.at(-1)?.getBoundingClientRect().bottom ?? 0;
+  const was = edge();
+  for (const part of parts) {
+    if (part.getBoundingClientRect().top - (edge() - was) - top >= below) break;
     layOut(part);
   }
+  const moved = edge() - was;
+  if (moved) area.scrollTop += moved;
 }
 
 /**
@@ -93,15 +103,20 @@ export function LineRows({
   const parts = useRef<(HTMLDivElement | null)[]>([]);
   useEffect(() => {
     if (!partCount) return;
+    const area = findScrollContainer(parts.current[0]!)!;
+    const unlaid = () => parts.current.slice(0, partCount).find(part => part && !part.style.contentVisibility);
+    // A reader who moves past what is laid out gets all of it up to what they see, at once.
+    const reach = () => { if (unlaid()) layOutLines(area, area.clientHeight); };
     const next = () => {
-      const part = parts.current.slice(0, partCount).find(part => part && !part.style.contentVisibility);
+      const part = unlaid();
       if (!part) return;
-      layOut(part);
+      layOutLines(area, part.getBoundingClientRect().top - area.getBoundingClientRect().top + 1);
       frame = requestAnimationFrame(next);
     };
     // Two frames first: the run's first paint holds only the first part.
     let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(next); });
-    return () => cancelAnimationFrame(frame);
+    area.addEventListener("scroll", reach);
+    return () => { cancelAnimationFrame(frame); area.removeEventListener("scroll", reach); };
   }, [rows, partCount]);
   const drawn = (row: Line | Band) => {
     if (row.kind === "band") {

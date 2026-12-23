@@ -47,7 +47,7 @@ export function useViewerScroll({ initial, note }: ReturnType<typeof useViewerRe
     function restore() {
       if (!area || !placing) return;
       for (const child of area.children) sizes?.observe(child);
-      layOutLines(area, top + area.clientHeight);
+      layOutLines(area, top - area.scrollTop + area.clientHeight);
       area.scrollTop = top;
       if (Math.abs(area.scrollTop - top) <= 1) settle();
     }
