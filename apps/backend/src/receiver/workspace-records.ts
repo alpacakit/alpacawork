@@ -821,6 +821,12 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const settings = readAgentsSettings(this.root);
     return deepFreeze({ environment: readControlEnvironment(this.root, settings), settings: held(this.config?.settings, seatSettings(settings, automaticLimits(db))) });
   }
+  /** The configuration after scoped settings were saved: they decide only its automatic limits, so config.yaml is not read again. */
+  private withAutomaticLimits(db: DatabaseSync) {
+    if (!this.config || this.observations.configuration) return this.configuration(db);
+    const { environment, settings } = this.config;
+    return deepFreeze({ environment, settings: held(settings, { ...settings, automaticLimits: automaticLimits(db) }) });
+  }
   private readonly unassembled = new Set<TaskId>();
   // A related task may be read before its assembly. Consume that read when its turn comes.
   private readonly awaitingAssembly = new Map<TaskId, TaskBundle>();
@@ -1515,7 +1521,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
           next.definitions = definition ? next.definitions.set(key.id, definition) : next.definitions.delete(key.id);
         }
         if (key.kind === 'project_field') projectFacts = next.readSchema(db, key.id) || projectFacts;
-        if (key.kind === 'config' || key.kind === 'scoped_settings') next.config = next.configuration(db);
+        if (key.kind === 'config') next.config = next.configuration(db);
+        if (key.kind === 'scoped_settings') next.config = next.withAutomaticLimits(db);
         if (key.kind === 'input') inputIds.add(key.id);
         if (key.kind === 'attempt') {
           const number = /^R?\d+$/.test(key.id) ? Number(key.id.replace(/^R/, '')) : null;
