@@ -376,7 +376,7 @@ const EMPTY_WIDGETS: Widget[] = [];
 /** Everything the cards are made from, read for the opened task. */
 export function useWidgets({ task, detail, index, lists, deliverables, deliverableEntities, deliverablesLoading }: OpenTaskData) {
   const { id } = task;
-  const { turns, checklist: checks, checksLoading, turnsLoading, failure, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = useTaskTurnChecks(id);
+  const { turns, checklist: checks, historyLoading, checksLoading, turnsLoading, failure, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = useTaskTurnChecks(id);
   const offline = useConnection((state) => state.offline);
   // The checks are listed by turn: until the turns are here they have no list to stand in. Without turns to come, they are listed plainly.
   const turnsAwaited = turnsLoading && !failure && !offline;
@@ -389,7 +389,7 @@ export function useWidgets({ task, detail, index, lists, deliverables, deliverab
     [cachedAutomations],
   );
   // History says which figures are current: read before it, they would be read again.
-  const { query: stats, ready: hasStats } = useTaskRunStats(id, "self", !checksLoading);
+  const { query: stats, ready: hasStats } = useTaskRunStats(id, "self", !historyLoading);
   const hasTurns = turns.length > 0 || hasOlderTurns;
 
   const widgets = useMemo(
@@ -543,57 +543,50 @@ type ReadySnapshot = {
   loadingOlderTurns: boolean;
 };
 
-function TaskRightPanel({ data, placement, desk }: { data: OpenTaskData; placement: RightPlacement; desk?: DeskRight }) {
-  const { task, detail, shelves, index, lists } = data;
-  const { widgets, loading, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = useWidgets(data);
-  const { t } = useTranslation("ui");
-  // Keep the last complete set inert until the shared loading delay elapses, adjusting state during render so ready updates commit once.
-  // The rail's icons keep their places while the task is read, without the figures of the task left (WidgetStrip's `busy`).
-  const waited = useWaited(loading);
+/**
+ * What the Overview shows while a task is read, wherever it stands: another task's last complete cards until the shared
+ * loading delay elapses, then none (its skeleton); the same task's stay until the next complete set. State is adjusted
+ * during render so ready updates commit once.
+ */
+export function useShownOverview(data: OpenTaskData, read: ReturnType<typeof useWidgets>) {
+  const { task, detail, detailStopped, shelves, index, lists } = data;
+  const { widgets, loading, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = read;
+  const offline = useConnection((state) => state.offline);
+  // Where the rest is not on its way, what is here is all there is to show.
+  const complete = !loading || (widgets.length > 0 && (offline || detailStopped));
   const loadOlder = useCallback(() => { void loadOlderTurns(); }, [loadOlderTurns]);
   const ready = useMemo(
-    () => (loading ? null : { task, detail, shelves, index, lists, widgets, checklist, turns, hasOlderTurns, loadOlderTurns: loadOlder, loadingOlderTurns }),
-    [loading, task, detail, shelves, index, lists, widgets, checklist, turns, hasOlderTurns, loadOlder, loadingOlderTurns],
+    () => (complete ? { task, detail, shelves, index, lists, widgets, checklist, turns, hasOlderTurns, loadOlderTurns: loadOlder, loadingOlderTurns } : null),
+    [complete, task, detail, shelves, index, lists, widgets, checklist, turns, hasOlderTurns, loadOlder, loadingOlderTurns],
   );
   const [held, setHeld] = useState<ReadySnapshot | null>(ready);
   if (ready !== null && held !== ready) setHeld(ready);
-  else if (data.detailStopped && held !== null) setHeld(null);
-  const shown = waited ? null : ready ?? held;
+  else if (ready === null && detailStopped && held !== null) setHeld(null);
+  const busy = ready === null && held !== null && held.task.id !== task.id;
+  const waited = useWaited(busy);
+  return { shown: ready ?? (waited ? null : held), held, busy };
+}
 
+/** The Overview's cards, their skeleton before any are here, or the line that says there are none. */
+export function OverviewCards({ shown, arrived, phone }: { shown: ReadySnapshot | null; arrived: Arrived; phone?: boolean }) {
+  const { t } = useTranslation("ui");
+  if (!shown) return phone ? <>
+    <div data-phone-skeleton><RegionSkeleton shape="overviewPrimary" /></div>
+    <div data-phone-skeleton><RegionSkeleton shape="overviewSecondary" /></div>
+  </> : <>
+    <div data-inbox-widget-skeleton="primary"><RegionSkeleton shape="overviewPrimary" /></div>
+    <div data-inbox-widget-skeleton="secondary"><RegionSkeleton shape="overviewSecondary" /></div>
+  </>;
+  if (!hasRightContent(shown.widgets, shown.detail)) return <p className={cn(EMPTY_NOTE, phone && "px-0")}>{t("inbox.widgets.nothing")}</p>;
+  return <TurnWordsScope><Widgets key={shown.task.id} {...shown} arrived={arrived} phone={phone} /></TurnWordsScope>;
+}
+
+function TaskRightPanel({ data, placement, desk }: { data: OpenTaskData; placement: RightPlacement; desk?: DeskRight }) {
+  const { shown, held, busy } = useShownOverview(data, useWidgets(data));
+  // The rail's icons keep their places while the task is read, without the figures of the task left (WidgetStrip's `busy`).
   return (
-    <RightPanel
-      placement={placement}
-      arrivalsTask={shown?.task}
-      widgets={held?.widgets ?? EMPTY_WIDGETS}
-      busy={loading && held !== null}
-      desk={desk}
-    >
-      {({ arrived }) => !shown ? (
-        <>
-          <div data-inbox-widget-skeleton="primary"><RegionSkeleton shape="overviewPrimary" /></div>
-          <div data-inbox-widget-skeleton="secondary"><RegionSkeleton shape="overviewSecondary" /></div>
-        </>
-      ) : !hasRightContent(shown.widgets, shown.detail) ? (
-        <p className={EMPTY_NOTE}>{t("inbox.widgets.nothing")}</p>
-      ) : (
-        <TurnWordsScope>
-          <Widgets
-            key={shown.task.id}
-            task={shown.task}
-            detail={shown.detail}
-            shelves={shown.shelves}
-            index={shown.index}
-            lists={shown.lists}
-            widgets={shown.widgets}
-            checklist={shown.checklist}
-            turns={shown.turns}
-            hasOlderTurns={shown.hasOlderTurns}
-            loadOlderTurns={shown.loadOlderTurns}
-            loadingOlderTurns={shown.loadingOlderTurns}
-            arrived={arrived}
-          />
-        </TurnWordsScope>
-      )}
+    <RightPanel placement={placement} arrivalsTask={shown?.task} widgets={held?.widgets ?? EMPTY_WIDGETS} busy={busy} desk={desk}>
+      {({ arrived }) => <OverviewCards shown={shown} arrived={arrived} />}
     </RightPanel>
   );
 }

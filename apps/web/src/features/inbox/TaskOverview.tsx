@@ -1,13 +1,8 @@
-import { useCallback, type RefObject } from "react";
+import type { RefObject } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
-import { cn } from "@/lib/utils";
-import { useTranslation } from "react-i18next";
-import { RegionSkeleton } from "@/components/ui/skeleton";
-import { useConnection } from "@/data/connection";
 import type { Task } from "@/data/types";
-import { TurnWordsScope } from "@/features/reader/turns/task-facts";
-import { hasRightContent, useWidgets, Widgets, type Arrived, type OpenTaskData } from "./RightPanel";
+import { OverviewCards, useShownOverview, useWidgets, type Arrived, type OpenTaskData } from "./RightPanel";
 import { useSideTaskData } from "./side-shared";
 
 const neverArrived: Arrived = () => false;
@@ -31,39 +26,8 @@ export function TaskOverviewView({ data, read, phone = false, foldFlow }: {
   foldFlow?: RefObject<HTMLDivElement | null>;
 }) {
   const scroller = useComposedRefs<HTMLDivElement>(foldFlow, measureScrollGutter);
-  const { t } = useTranslation("ui");
-  const { widgets, checklist, loading, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = read;
-  const offline = useConnection((state) => state.offline);
-  // The cards come in together: one drawn ahead is pushed down by those above it. Where the rest is not on its way, what is here shows.
-  const awaited = loading && !(widgets.length > 0 && (offline || data.detailStopped));
-  const loadOlder = useCallback(() => { void loadOlderTurns(); }, [loadOlderTurns]);
-  return <TurnWordsScope>
-    <div ref={scroller} data-widget-right className="pane-side scroll-gutter-bleed" aria-busy={loading}>
-      {awaited ? (
-        phone ? <>
-          <div data-phone-skeleton><RegionSkeleton shape="overviewPrimary" /></div>
-          <div data-phone-skeleton><RegionSkeleton shape="overviewSecondary" /></div>
-        </> : <>
-          <div data-inbox-widget-skeleton="primary"><RegionSkeleton shape="overviewPrimary" /></div>
-          <div data-inbox-widget-skeleton="secondary"><RegionSkeleton shape="overviewSecondary" /></div>
-        </>
-      ) : !hasRightContent(widgets, data.detail) ? <p className={cn("m-0 py-4 text-sm text-soft", !phone && "px-pane")}>{t("inbox.widgets.nothing")}</p>
-        : <Widgets
-          key={data.task.id}
-          task={data.task}
-          detail={data.detail}
-          shelves={data.shelves}
-          index={data.index}
-          lists={data.lists}
-          widgets={widgets}
-          checklist={checklist}
-          turns={turns}
-          hasOlderTurns={hasOlderTurns}
-          loadOlderTurns={loadOlder}
-          loadingOlderTurns={loadingOlderTurns}
-          arrived={neverArrived}
-          phone={phone}
-        />}
-    </div>
-  </TurnWordsScope>;
+  const { shown, busy } = useShownOverview(data, read);
+  return <div ref={scroller} data-widget-right className="pane-side scroll-gutter-bleed" aria-busy={read.loading} inert={busy}>
+    <OverviewCards shown={shown} arrived={neverArrived} phone={phone} />
+  </div>;
 }

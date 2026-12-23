@@ -216,9 +216,9 @@ test("switching tasks keeps the rail's icons in place without the figures of the
   await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
   expect(rail()).toHaveLength(icons);
 
-  // A Task that cannot be read is no longer on its way: nothing of the Task left stays.
+  // A Task that cannot be read is no longer on its way: nothing of the Task left stays, only what is here of its own (its figures).
   refuse(new Response(JSON.stringify({ error: { code: "forbidden", message: "no" } }), { status: 403, headers: { "content-type": "application/json" } }));
-  await vi.waitFor(() => expect(rail()).toHaveLength(0));
+  await vi.waitFor(() => expect(rail().map((icon) => icon.querySelector("[data-icon]")?.getAttribute("data-icon"))).toEqual(["activity"]));
   vi.restoreAllMocks();
 });
 
@@ -259,6 +259,40 @@ test("switching tasks keeps the overview shown until the next task's turns and f
   expect(listed()).toBe("T1");
   act(() => { queryClient.setQueryData(["history-run-stats", root, "T2", "self"], noFigures("f1")); });
   await vi.waitFor(() => expect(listed()).toBe("T2"));
+  vi.restoreAllMocks();
+});
+
+test("phone Overview keeps its cards while the task open gets its first check, and while the next task is read", async () => {
+  const both = tree({ tasks: [dto({ id: "T1", title: "First", body: "First context" }), dto({ id: "T2", title: "Second", body: "Second context" })] });
+  const index = indexOf(both), { root } = index;
+  seedViews(both);
+  seedHistory(both);
+  seedAutomations(screenData(both), listOf([]));
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  const store = createWorkspaceStore(toWorkspaceData(index));
+  const phone = (id: string) => (
+    <QueryClientProvider client={queryClient}>
+      <WorkspaceContext value={store}>
+        <TooltipProvider>
+          <PhoneDetails task={store.getState().tasks.find((item) => item.id === id)!} open panel={null} onChange={() => {}} foldFlow={createRef<HTMLDivElement>()} />
+        </TooltipProvider>
+      </WorkspaceContext>
+    </QueryClientProvider>
+  );
+  const { container, rerender } = render(phone("T1"));
+  const context = container.querySelector('[data-inbox-widget="context"]');
+  expect(context).toBeTruthy();
+
+  // The check itself is still being read, for longer than the wait after which another task's cards give way.
+  queryClient.setQueryData(["task-history", root, "T1"], (held: { pages: object[] }) => ({ ...held, pages: [{ ...held.pages[0], checklist: "c1" }] }));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+  expect(container.querySelector('[data-inbox-widget="context"]')).toBe(context);
+  expect(container.querySelector("[data-widget-right]")?.hasAttribute("inert")).toBe(false);
+
+  queryClient.removeQueries({ queryKey: ["history-turn-index", root, "T2"] });
+  rerender(phone("T2"));
+  expect(container.querySelector('[data-inbox-widget="context"]')).toBe(context);
+  expect(container.querySelector("[data-widget-right]")?.hasAttribute("inert")).toBe(true);
   vi.restoreAllMocks();
 });
 
