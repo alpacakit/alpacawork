@@ -257,6 +257,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, inTab, taskTr
       allEntries={entries}
       onSelectEntry={selectRelatedEntry}
       onRequestRestore={(request, anchor) => setRestoreState({ request, anchor })}
+      ofTask={!!taskTree}
       onOpenView={onOpenView}
     />
   );
@@ -621,6 +622,7 @@ function ChangeHistoryRow({
   allEntries,
   onSelectEntry,
   onRequestRestore,
+  ofTask,
   onOpenView,
 }: {
   entry: HistoryEntry;
@@ -631,6 +633,7 @@ function ChangeHistoryRow({
   allEntries: readonly HistoryEntry[];
   onSelectEntry: (seq: number) => void;
   onRequestRestore: (request: HistoryRestoreInput, anchor: HistoryEntry) => void;
+  ofTask: boolean;
   onOpenView: (view: string) => void;
 }) {
   return (
@@ -650,6 +653,7 @@ function ChangeHistoryRow({
           allEntries={allEntries}
           onSelectEntry={onSelectEntry}
           onRequestRestore={onRequestRestore}
+          ofTask={ofTask}
           onOpenView={onOpenView}
         />
       </DisclosureBody>
@@ -661,7 +665,7 @@ function ChangeHistoryRow({
 function OpenedRow({ entry, allEntries, ...actions }: {
   entry: HistoryEntry;
   allEntries: readonly HistoryEntry[];
-} & Pick<ComponentProps<typeof ChangeHistoryRowDetail>, "onSelectEntry" | "onRequestRestore" | "onOpenView">) {
+} & Pick<ComponentProps<typeof ChangeHistoryRowDetail>, "onSelectEntry" | "onRequestRestore" | "ofTask" | "onOpenView">) {
   const related = useMemo(() => relatedTaskEntries(allEntries, entry), [allEntries, entry]);
   return <ChangeHistoryRowDetail entry={entry} relatedEntries={related} {...actions} />;
 }

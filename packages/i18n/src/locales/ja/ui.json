@@ -497,6 +497,7 @@
       "splitDown": "同じ列の下に分けて置く",
       "reopen_other": "{{name}}を開き直す（{{count}}件）",
       "showHidden_other": "隠れているタブ{{count}}件。最も近いタブまで移動",
+      "tucked_other": "隠れているタブ{{count}}件",
       "dropHere": "ここに並べる",
       "dropUp": "上に分けて置く",
       "dropDown": "下に分けて置く",
@@ -518,10 +519,11 @@
       "add": "タブを追加",
       "shown": "表示中",
       "count_other": "{{count}}件",
-      "taskCount_other": "このタスク {{count}}件",
+      "taskCount_other": "このタスクと配下 {{count}}件",
       "scope": {
         "label": "表示する範囲",
         "task": "このタスク",
+        "tree": "このタスクと配下",
         "all": "すべて"
       },
       "wholeApp": "アプリ全体"

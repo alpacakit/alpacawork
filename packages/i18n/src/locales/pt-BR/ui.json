@@ -524,8 +524,11 @@
       "reopen_one": "Reabrir {{name}} ({{count}} aba)",
       "reopen_other": "Reabrir {{name}} ({{count}} abas)",
       "showHidden_one": "{{count}} aba oculta. Ir para a mais próxima",
+      "tucked_one": "{{count}} aba oculta",
       "showHidden_other": "{{count}} abas ocultas. Ir para a mais próxima",
+      "tucked_other": "{{count}} abas ocultas",
       "showHidden_many": "{{count}} abas ocultas. Ir para a mais próxima",
+      "tucked_many": "{{count}} abas ocultas",
       "dropHere": "Colocar aqui",
       "dropUp": "Dividir acima",
       "dropDown": "Dividir abaixo",
@@ -550,12 +553,13 @@
       "count_one": "{{count}} item",
       "count_many": "{{count}} itens",
       "count_other": "{{count}} itens",
-      "taskCount_one": "Esta tarefa: {{count}}",
-      "taskCount_many": "Esta tarefa: {{count}}",
-      "taskCount_other": "Esta tarefa: {{count}}",
+      "taskCount_one": "Esta tarefa e abaixo: {{count}}",
+      "taskCount_many": "Esta tarefa e abaixo: {{count}}",
+      "taskCount_other": "Esta tarefa e abaixo: {{count}}",
       "scope": {
         "label": "Mostrar",
         "task": "Esta tarefa",
+        "tree": "Esta tarefa e abaixo",
         "all": "Tudo"
       },
       "wholeApp": "Todo o aplicativo"

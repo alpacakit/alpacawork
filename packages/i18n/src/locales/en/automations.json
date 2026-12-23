@@ -315,7 +315,7 @@
     "didNothing": "None",
     "empty": "No runs yet",
     "error": "Error",
-    "failed": "Could not load history",
+    "failed": "Could not load the automation's runs",
     "folded_one": " ({{count}} time)",
     "folded_other": " ({{count}} times)",
     "input": {
@@ -402,7 +402,7 @@
     "dayStopped_other": "{{count}} stopped",
     "filterCount_one": "{{label}} {{count}}",
     "filterCount_other": "{{label}} {{count}}",
-    "emptyTask": "No automations ran for this task"
+    "emptyTask": "No automations ran for this task or the tasks below it"
   },
   "schedule": {
     "custom": "At set times ({{cron}})",

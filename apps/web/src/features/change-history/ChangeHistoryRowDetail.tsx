@@ -36,12 +36,15 @@ export function ChangeHistoryRowDetail({
   relatedEntries,
   onSelectEntry,
   onRequestRestore,
+  ofTask,
   onOpenView,
 }: {
   entry: HistoryEntry;
   relatedEntries: readonly HistoryEntry[];
   onSelectEntry: (seq: number) => void;
   onRequestRestore: (request: HistoryRestoreInput, anchor: HistoryEntry) => void;
+  /** Listed among one task's changes: restoring to a point, which undoes other tasks' changes too, is left to the whole list. */
+  ofTask: boolean;
   /** Opens what the change is about, by its address in the viewer. */
   onOpenView: (view: string) => void;
 }) {
@@ -108,6 +111,7 @@ export function ChangeHistoryRowDetail({
     }
   };
 
+  const canRestorePoint = detail.canRestorePoint && !ofTask;
   const canOpenTarget =
     (entry.target.kind === "check" && Boolean(projectForCheck) && !isFolderEntry) ||
     entry.target.kind === "automation" ||
@@ -248,7 +252,7 @@ export function ChangeHistoryRowDetail({
         </div>
       )}
 
-      {(detail.canUndo || detail.canRestorePoint || git?.url || canOpenTarget) && (
+      {(detail.canUndo || canRestorePoint || git?.url || canOpenTarget) && (
         <div className="flex flex-wrap items-center gap-2">
           {detail.canUndo && (
             <Button
@@ -260,7 +264,7 @@ export function ChangeHistoryRowDetail({
               {t("detail.restoreUndo")}
             </Button>
           )}
-          {detail.canRestorePoint && (
+          {canRestorePoint && (
             <Button
               type="button"
               variant="outline"

@@ -497,6 +497,7 @@
       "splitDown": "在同列下方拆分",
       "reopen_other": "重新打开{{name}}（{{count}} 个标签页）",
       "showHidden_other": "有 {{count}} 个隐藏标签页。滚动到最近的标签页",
+      "tucked_other": "{{count}} 个隐藏标签页",
       "dropHere": "放在这里",
       "dropUp": "在上方拆分",
       "dropDown": "在下方拆分",
@@ -518,10 +519,11 @@
       "add": "添加标签页",
       "shown": "已打开",
       "count_other": "{{count}} 项",
-      "taskCount_other": "此任务 {{count}} 项",
+      "taskCount_other": "此任务及子任务 {{count}} 项",
       "scope": {
         "label": "显示范围",
         "task": "此任务",
+        "tree": "此任务及子任务",
         "all": "全部"
       },
       "wholeApp": "整个应用"

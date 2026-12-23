@@ -165,12 +165,12 @@ function openItem(
     const reader = useViewStore.getState();
     const task = taskToOpen(reader);
     if (task) reader.openTask(task, { reader: true, pane, leaveFace: true });
-    if (narrow && opening.maximize) {
+    if (narrow) {
       const host = storedReaderTask(reader);
       if (host && tabFromView(host, reader.reader.pane, reader.view, reader.filePath?.path, "phone")) {
         setPhoneTabOpener(host, tab.id);
       }
-      expandMobileSheetIfNarrow();
+      if (opening.maximize) expandMobileSheetIfNarrow();
     }
     if (view) reader.setView(view, pane);
     else reader.setReaderPane(pane);

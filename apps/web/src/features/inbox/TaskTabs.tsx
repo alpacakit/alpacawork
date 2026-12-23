@@ -292,8 +292,8 @@ export function PresentedItemTab({ refOfTab, describe, ...props }: Omit<Paramete
 }
 
 /** A desk column's tab: it draws closer in a bar with no room for every name, moves to make room for a tab being
- *  dragged (the only thing it animates), and lays no ground while it is the place a dragged tab left (center.css). */
-const DESK_TAB = "in-data-desk-compact:px-1 transition-transform duration-(--motion-base) data-active:transition-transform [&:not([data-active]):active]:duration-(--motion-base) motion-reduce:transition-none motion-reduce:data-active:transition-none data-desk-dragging:bg-transparent!";
+ *  dragged (the only thing it animates), leaves a bar with no room for it even so, and lays no ground while it is the place a dragged tab left (center.css). */
+const DESK_TAB = "data-desk-tucked:hidden in-data-desk-compact:px-1 transition-transform duration-(--motion-base) data-active:transition-transform [&:not([data-active]):active]:duration-(--motion-base) motion-reduce:transition-none motion-reduce:data-active:transition-none data-desk-dragging:bg-transparent!";
 
 /** One opened item's tab: its face shows the item, its × closes it. */
 export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibleName, tip = name, active, onPick, onClose, desktopId, fresh, tabProps, inStrip }: {

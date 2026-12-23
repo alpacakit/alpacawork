@@ -9,7 +9,7 @@ export function AppScopeSwitch({ task, kind, all, count }: {
 }) {
   const { t } = useTranslation("ui");
   const { note } = useViewerReading();
-  const mine = t("inbox.tabs.scope.task");
+  const mine = t("inbox.tabs.scope.tree");
   return <Seg label={t("inbox.tabs.scope.label")} items={[count === undefined ? ["task", mine] : ["task", mine, count], ["all", t("inbox.tabs.scope.all")]]} value={all ? "all" : "task"}
     onChange={next => {
       // The other list is read from its top.

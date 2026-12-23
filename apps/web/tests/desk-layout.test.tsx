@@ -5,7 +5,7 @@ import { closeTab, defaultAnalysisLayout, defaultLayout, emptyTabs, moveTab, ope
 import { analysisDeskLayout, deskLayout } from "@/features/inbox/desk-preferences";
 import { activateDeskTab, closeDeskTab, deskModel, moveDeskTab, resetDeskLayout, showDesk, toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
 import { ANALYSIS_DESK } from "@/features/inbox/analysis-desk-address";
-import { useCompactDeskTabs } from "@/features/inbox/DeskWorkspace";
+import { tabsToTuck, useCompactDeskTabs } from "@/features/inbox/DeskWorkspace";
 import { useTabPresentation } from "@/features/inbox/TaskTabs";
 import { analysisHome, normalizeDrill } from "@/features/analysis/place";
 import { openDeliverableFromCheck, openInboxCheck, openInboxDeliverable, openInboxDeliverableDiff, openInboxOverview, openReaderFile } from "@/features/inbox/state";
@@ -769,4 +769,15 @@ test("a tab row whose padding shrinks with compaction keeps one form for one wid
   expect(bar.hasAttribute("data-desk-compact")).toBe(true);
   report();
   expect(bar.hasAttribute("data-desk-compact")).toBe(true);
+});
+
+test("a crowded row tucks tabs away from its end and keeps the selected one", () => {
+  const row = (selected: string) => ["a", "b", "c", "d"].map(id => ({ id, width: id === selected ? 100 : 30, selected: id === selected }));
+
+  expect(tabsToTuck(row("d"), 190, 30)).toEqual([]);
+  // +N takes room of its own, so two tabs give theirs up.
+  expect(tabsToTuck(row("d"), 170, 30)).toEqual(["b", "c"]);
+  expect(tabsToTuck(row("a"), 170, 30)).toEqual(["c", "d"]);
+  // Nothing but the selected tab is left when even it has no room.
+  expect(tabsToTuck(row("b"), 40, 30)).toEqual(["a", "c", "d"]);
 });

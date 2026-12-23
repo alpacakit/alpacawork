@@ -1,11 +1,13 @@
 import { act } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
-import { setPhoneTabOpener, usePhoneTabs } from "@/features/inbox/phone-tabs";
+import { afterEach, expect, test, vi } from "vitest";
+import { usePhoneTabs } from "@/features/inbox/phone-tabs";
+import { openInboxAutomationRun } from "@/features/inbox/state";
 import { returnToTasks } from "@/features/inbox/task-face";
 import { tabId, type InboxTab } from "@/features/inbox/tab-kinds";
 import { useViewStore } from "@/state/view-store";
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   history.replaceState(null, "", "/");
   usePhoneTabs.setState(usePhoneTabs.getInitialState());
   useViewStore.setState(useViewStore.getInitialState());
@@ -14,15 +16,16 @@ afterEach(() => {
 const tab = (ref: object) => ({ ...ref, id: tabId(ref as InboxTab), lastUsed: 0 }) as InboxTab;
 
 test("on the phone the next task keeps the shared tabs, and in place of an item shows the tab it was opened from", () => {
+  vi.stubGlobal("matchMedia", (media: string) => ({ matches: true, media, addEventListener() {}, removeEventListener() {} }));
   const { turnTo, show } = usePhoneTabs.getState();
   turnTo("T1");
   show("T1", tab({ kind: "app-changes", all: true }));
   show("T1", tab({ kind: "files" }));
   show("T1", tab({ kind: "stats" }));
-  setPhoneTabOpener("T1", "files");
   show("T1", tab({ kind: "files" }));
-  setPhoneTabOpener("T1", "deliverable:D1");
-  show("T1", tab({ kind: "deliverable", deliverableId: "D1" }));
+  act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "files" }));
+  act(() => openInboxAutomationRun("T1", "A1", 5));
+  show("T1", tab({ kind: "automation", automationId: "A1", runNumber: 5 }));
 
   turnTo("T2");
   const { T2 } = usePhoneTabs.getState().tasks;
@@ -31,7 +34,7 @@ test("on the phone the next task keeps the shared tabs, and in place of an item 
   expect(T2?.active.id).toBe("files");
 
   turnTo("T1");
-  expect(usePhoneTabs.getState().tasks.T1?.tabs.map(item => item.id)).toContain("deliverable:D1");
+  expect(usePhoneTabs.getState().tasks.T1?.tabs.map(item => item.id)).toContain("automation:A1");
 });
 
 test("coming back to the tasks from another face shows the task, its tab and the list last seen", () => {
