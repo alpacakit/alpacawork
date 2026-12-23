@@ -769,6 +769,7 @@ export function clipFramedBox(
     fromRadius: string;
     toRadius: string;
     duration: number;
+    delay?: number;
     easing: string;
     fill?: FillMode;
     id?: string;
@@ -826,6 +827,7 @@ export function clipFramedBox(
   const timing: KeyframeAnimationOptions = {
     ...(options.id ? { id: options.id } : {}),
     duration: options.duration,
+    delay: options.delay,
     easing: options.easing,
     fill: options.fill,
   };
@@ -1207,8 +1209,8 @@ const after = (box: Element) => [...box.parentElement?.children ?? []].slice([..
   .flatMap(item => getComputedStyle(item).display === "contents" ? [...item.children] : [item]).filter(item => item instanceof HTMLElement);
 /**
  * A box in a line whose words change (`words`), and so its width: its frame, when it has one, and what stands after it
- * glide from where they were as the words change (sweep): out early to have room for longer words, in late, once the
- * longer ones are gone.
+ * glide from where they were: out as the words change (sweep), early to have room for longer ones; in only as the
+ * sweep leaves the end of the longer ones, so nothing said is ever outside the frame.
  * The box is laid out once, at its new width; where things were is read as the change is drawn (as useRowsMove reads its
  * rows). Reduced motion: they stand in their new places at once.
  */
@@ -1225,7 +1227,8 @@ export function useWidthMove(box: RefObject<HTMLElement | null>, words: string) 
     // A frame still on its way starts from as wide as it is seen, not from where it was going.
     const seen = visualClipShape(element)?.rect.width ?? was.box.width;
     if (!now.width || Math.abs(now.width - seen) < 1) return;
-    const timing = { duration: duration("sweep"), easing: easing(now.width > seen ? "out" : "in"), fill: "backwards" as const };
+    const timing = { fill: "backwards" as const, ...now.width > seen ? { duration: duration("sweep"), easing: easing("out") }
+      : { delay: duration("sweep") - duration("fast"), duration: duration("unfold"), easing: easing("in-out") } };
     const radius = getComputedStyle(element).borderRadius;
     // Only its width is what changed here: a line on its way elsewhere is moved by what moves it.
     clipFramedBox(element, { left: now.left, top: now.top, width: seen, height: now.height }, now, { ...timing, fromRadius: radius, toRadius: radius });

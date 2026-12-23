@@ -64,9 +64,9 @@
    Swap    a place in a line saying one thing after another (the folded conversation's line): one soft edge goes over the
            place from its start to its end in --motion-sweep ease-sweep, with a light on it; behind it stands what the
            line says now, ahead of it what it said. Each letter is one or the other but for the edge's few, so the words
-           never lie over each other nor dim. A frame round the line, and what stands after it, glide to the new width
-           in the same time: ease-out to a wider one and ease-in to a narrower, so the words are inside it while they
-           are seen. Every part of the line changes this one way, and a part that says the same stays still. Reduced
+           never lie over each other nor dim. A frame round the line, and what stands after it, glide to a wider
+           one in the same time with ease-out, and to a narrower one over --motion-unfold ease-in-out from --motion-fast
+           before the edge is through, so the words are inside it while they are seen. Every part of the line changes this one way, and a part that says the same stays still. Reduced
            motion: they cross-fade over fast (lib/motion.ts sweep, useWidthMove; components/ui/swap.tsx)
    Still copy  what a move takes off the page as its picture stands at the end of the body child it came from (`#root`
                or a popup's holder, else `body` with that child's shell too), among boxless `display: contents` shells
