@@ -1,4 +1,5 @@
 import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { DisclosureBody } from '@/components/ui/disclosure';
 import { useTranslation } from 'react-i18next';
 import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, defaultAgentOrder } from '@alpacawork/contract/agent-adapters';
 import { AgentMark } from '@/components/ui/agent-mark';
@@ -127,7 +128,7 @@ function AgentSettingsCard({ agent, onChange, onRemove, issues, nextId, environm
     </SettingOpenRow>
     {/* What an opened agent holds is a list of its own rows, set in under its name: its lines start further in than
         the line that parts it from the next agent. */}
-    {expanded && <SettingList id={`${id}-body`} className="ms-6">
+    <DisclosureBody id={`${id}-body`} open={expanded} release><SettingList className="ms-6">
       {adapter && <p className="row-inset m-0 py-2"><a href={AGENT_ADAPTERS[adapter].referenceUrl} target="_blank" rel="noopener noreferrer"
         aria-label={t('agentSettings.reference', { adapter })} className="inline-link text-sm">{t('agentSettings.referenceLink', { adapter })}</a></p>}
       <AgentExecutableRow agent={agent} onChange={onChange} issues={issues} />
@@ -141,7 +142,7 @@ function AgentSettingsCard({ agent, onChange, onRemove, issues, nextId, environm
       {onRemove && <div className="row-inset flex flex-wrap gap-2 py-3">
         <Button type="button" variant="outline" className="text-error" onClick={onRemove}>{t('agentSettings.remove', { name: agent.name })}</Button>
       </div>}
-    </SettingList>}
+    </SettingList></DisclosureBody>
     {issues.filter(issue => issue.field === 'name' || issue.field === 'adapter' || issue.field === 'enabled' || issue.field === 'without').map((issue, index) => <FieldError key={index} className="row-inset">{agentDraftIssueText(issue, t, agent)}</FieldError>)}
     {!expanded && issues.some(issue => issue.rowId || issue.field === 'start' || issue.field === 'resume' || issue.field === 'base' || issue.field === 'env' || issue.field === 'command') &&
       <FieldError className="row-inset pb-2"><Button type="button" variant="ref" onClick={() => setExpanded(true)}>{t('agentSettings.openErrors')}</Button></FieldError>}

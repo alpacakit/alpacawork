@@ -4,7 +4,7 @@ import { parse, stringify } from 'yaml';
 import type { Page } from '@playwright/test';
 import { writeFixtureConfig } from './fixture-writes.ts';
 import { fixtureAgentSetting, installAgentStub } from '../tests/helpers/agent-stub.ts';
-import { test, expect, open, openCoordinator } from './fixtures.ts';
+import { test, expect, open, openCoordinator, settleMotion } from './fixtures.ts';
 
 // The agent is the claude adapter run through a local stub on the test's own PATH: it reports the --model it was given.
 const fake = new URL('../tests/fixtures/fake-coordinator-agent.mjs', import.meta.url).pathname;
@@ -160,6 +160,8 @@ test.describe('AI stack controls on a phone', () => {
 
     await page.setViewportSize({ width: 320, height: 844 });
     await page.getByRole('button', { name: 'Edit “Coordinator AI”', exact: true }).click();
+    // The order unfolds: what is pressed below is measured where it comes to rest.
+    await settleMotion(page);
     const row = page.locator('[data-ai-stack="coordinator"] [data-ai-stack-row="codex"]');
     const model = row.getByLabel('Primary: Model');
     const choice = row.locator('[data-ai-stack-choice="model"]');
