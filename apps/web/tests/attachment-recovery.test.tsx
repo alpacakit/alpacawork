@@ -328,3 +328,38 @@ test('a restore refusal whose retirement cannot persist keeps the disk evidence 
   const fresh = new Headers(fetcher.mock.calls[2]![1]?.headers); expect(fresh.get('X-Alpacawork-Op-Id')).not.toBe(oldId); expect(fresh.get('X-Alpacawork-Restore-Id')).toBe(current);
   expect(sessionStorage.getItem(pin)).toBe(oldPin);
 });
+
+test("files keep the order they were picked in, however their uploads end", async () => {
+  const draft = `${key}-order`;
+  seed({}, draft);
+  const sent = new Map<string, () => void>();
+  vi.stubGlobal("XMLHttpRequest", class {
+    upload = { onprogress: null };
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    onabort: (() => void) | null = null;
+    status = 200;
+    responseText = "";
+    private name = "";
+    open(_method: string, url: string) { this.name = new URL(url, "http://task.invalid").searchParams.get("name")!; }
+    setRequestHeader() {}
+    send() {
+      sent.set(this.name, () => {
+        const saved = `attachments/${requestId}/${this.name}`;
+        this.responseText = JSON.stringify({ path: saved, absolutePath: `/api/tasks/T1/file?path=${encodeURIComponent(saved)}`, size: 4 });
+        this.onload?.();
+      });
+    }
+  });
+  render(<Files draft={draft} />);
+  fireEvent.change(document.querySelector<HTMLInputElement>('input[type="file"]')!,
+    { target: { files: ["a.txt", "b.txt", "c.txt"].map(name => new File(["note"], name)) } });
+  const shown = () => [...document.querySelectorAll("[data-attachment]")].map(card => card.getAttribute("data-attachment"));
+  const kept = () => JSON.parse(useDraftStore.getState().entries[draft]!.values.attachments ?? "[]").map((file: { name: string }) => file.name);
+  for (const name of ["c.txt", "a.txt", "b.txt"]) {
+    await waitFor(() => expect(sent.has(name)).toBe(true));
+    await act(async () => { sent.get(name)!(); });
+    expect(shown()).toEqual(["a.txt", "b.txt", "c.txt"]);
+  }
+  await waitFor(() => expect(kept()).toEqual(["a.txt", "b.txt", "c.txt"]));
+});
