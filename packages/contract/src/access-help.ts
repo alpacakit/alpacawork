@@ -166,8 +166,8 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
     ['deliverable.' + name, [{ label: 'Write a task deliverable', action: { name: 'deliverable.write' } }]])),
   ...Object.fromEntries(['add', 'exclude', 'reopen', 'link'].map(name =>
     ['task checklist.' + name, [{ label: 'Manage the task checklist', action: { name: 'checklist.manage' } }]])),
-  ...Object.fromEntries(['ok', 'ng', 'test'].map(name =>
-    ['task checklist.' + name, [{ label: 'Send a result', action: { name: 'checklist.result' } }]])),
+  ...Object.fromEntries(['start', 'ok', 'ng', 'test'].map(name =>
+    ['task checklist.' + name, [{ label: name === 'start' ? 'Record the start of a check' : 'Send a result', action: { name: 'checklist.result' } }]])),
   'snippet.list': [{ label: 'List or search snippets', action: { name: 'snippet.list' } }],
   'snippet.get': [{ label: 'Read the full text of snippets', action: { name: 'snippet.read' } }],
   'snippet.set': [{ label: 'Add a snippet', action: { name: 'snippet.add' } },

@@ -116,6 +116,8 @@ export type TurnCheckEntry = {
   sender: CheckSender | null;
   latestAt: string | null;
   latestSeq: number;
+  /** How long its results in the span took to reach: null when none has a recorded time, undefined without a result. */
+  tookMs: number | null | undefined;
 };
 
 /**
@@ -135,6 +137,8 @@ export type TurnChecks = {
   addedCount: number;
   targetCount: number;
   total: number;
+  /** The recorded times of its active checks together; null when none is recorded. */
+  tookMs: number | null;
 };
 
 function standingWithin(item: Item, bound: number, inclusive: boolean): Event | null {
@@ -145,6 +149,19 @@ function standingWithin(item: Item, bound: number, inclusive: boolean): Event | 
     if (!event.uncounted) found = event;
   }
   return found;
+}
+
+/** The recorded times together; null when none is recorded. */
+export function totalMs(times: Iterable<number | null | undefined>): number | null {
+  let total: number | null = null;
+  for (const ms of times) if (typeof ms === "number") total = (total ?? 0) + ms;
+  return total;
+}
+
+/** How long the results among these events took to reach, as `TurnCheckEntry.tookMs` says it. */
+function resultsTook(events: readonly Event[]): number | null | undefined {
+  const sent = events.filter((event): event is Sent => !event.uncounted && (event.kind === "ok" || event.kind === "ng"));
+  return sent.length ? totalMs(sent.map(event => event.tookMs)) : undefined;
 }
 
 const withinEnd = (at: number, end: number, inclusive: boolean) => inclusive ? at <= end : at < end;
@@ -207,6 +224,7 @@ export function turnChecks(list: TaskChecklistView, span: TurnCheckSpan): TurnCh
       sender: senderForEvent(result?.event ?? null, list.senders),
       latestAt: endEvent.at,
       latestSeq: endEvent.seq,
+      tookMs: resultsTook(inSpan),
     };
 
     if (wasAddedHere) {
@@ -248,6 +266,7 @@ export function turnChecks(list: TaskChecklistView, span: TurnCheckSpan): TurnCh
     addedCount: added.length,
     targetCount: target.length,
     total: active.length,
+    tookMs: totalMs(active.map(entry => entry.tookMs)),
   };
 }
 
@@ -393,6 +412,28 @@ export function tries(item: Item): Try[] {
     else if (event.kind === "ok" || event.kind === "ng") found.push({ event, n: found.length + 1, round });
   }
   return found;
+}
+
+export type CheckTime = { item: Item; ms: number; turns: { number: number; ms: number }[]; earlierMs: number };
+/**
+ * How long each check took over the Task, longest first, and by turn; `earlierMs` is what the loaded turns do not hold.
+ * `unrecorded` are the checks with results but no recorded time. Null when no check has a recorded time.
+ */
+export function checkTimes(list: TaskChecklistView, turns: readonly TurnBoundary[]): { total: number; checks: CheckTime[]; unrecorded: Item[] } | null {
+  const checks: CheckTime[] = [], unrecorded: Item[] = [];
+  const indexed = buildTurnCheckIndex(list, turns).turns;
+  for (const group of list.groups) for (const item of group.items) {
+    const ms = item.status === "excluded" ? undefined : resultsTook(item.events);
+    if (ms === undefined) continue;
+    if (ms === null) { unrecorded.push(item); continue; }
+    const byTurn = indexed.flatMap(turn => {
+      const took = turn.checks.active.find(entry => entry.item.id === item.id)?.tookMs;
+      return typeof took === "number" ? [{ number: turn.number, ms: took }] : [];
+    });
+    checks.push({ item, ms, turns: byTurn, earlierMs: ms - (totalMs(byTurn.map(turn => turn.ms)) ?? 0) });
+  }
+  const total = totalMs(checks.map(check => check.ms));
+  return total === null ? null : { total, checks: checks.sort((a, b) => b.ms - a.ms), unrecorded };
 }
 
 /** The event in effect on an item at `at` (inclusive; now, without it): its last one then that counted. */

@@ -491,7 +491,7 @@ export function CheckStage({
                       <dt>{t("turns.checklist.howLabel")}</dt>
                       <dd><CheckVerification check={checklistItem} t={t} /></dd>
                       <CheckSourceMeta item={checklistItem} scope={projectId ? { task: target.task, project: projectId } : null} t={t} />
-                      {activeRun && <TurnWordsScope><RunWorkMetaRows run={activeRun} /></TurnWordsScope>}
+                      {activeRun && <TurnWordsScope><RunWorkMetaRows run={activeRun} timeNote={t("turns.checklist.workTimeNote")} /></TurnWordsScope>}
                     </SummaryGrid>
                     {!!activeEntry && !!activeRunId && timelineRead.isError && (
                       <ReadFailure className="mb-2" error={timelineRead.error} what={t("turns.checklist.timeline.unread")} retry={() => timelineRead.refetch()} />

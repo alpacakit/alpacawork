@@ -558,6 +558,8 @@
       "unresumable": " (could not continue the previous one)"
     },
     "checklist": {
+      "workTimeNote": "Also includes work other than checks",
+      "took": "Time spent checking",
       "follows": "Follows global {{check}}",
       "how": {
         "review": "Review by another AI",
@@ -832,6 +834,7 @@
       "to": "Request sent to {{task}}"
     },
     "stats": {
+      "checksUnrecorded": "No time recorded:",
       "cacheRead": "Cache read",
       "cacheWrite": "Cache write",
       "ended": "Work time and Run counts include active Runs. Tokens, skills, and MCP count finished Runs only.",

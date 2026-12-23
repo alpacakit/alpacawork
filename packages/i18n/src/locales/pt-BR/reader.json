@@ -582,6 +582,8 @@
       "unresumable": " (a anterior não podia continuar)"
     },
     "checklist": {
+      "workTimeNote": "Inclui também outros trabalhos",
+      "took": "Tempo gasto nas verificações",
       "follows": "Segue a verificação global {{check}}",
       "how": {
         "review": "Revisão por outra IA",
@@ -874,6 +876,7 @@
       "to": "Solicitação enviada para {{task}}"
     },
     "stats": {
+      "checksUnrecorded": "Sem tempo registrado:",
       "cacheRead": "Leitura de cache",
       "cacheWrite": "Gravação de cache",
       "ended": "O tempo de trabalho e a contagem de execuções incluem execuções em andamento. Tokens, skills e MCP contam apenas as concluídas.",
