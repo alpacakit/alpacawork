@@ -20,11 +20,14 @@ export function runDelivery(db: DatabaseSync, key: { uuid: string; number: numbe
 /** Whether `r`, joined to its automation's `automation_results` row `s` (absent: the defaults), is still unopened. */
 const UNREAD = `r.delivery IN ('list','urgent') AND r.number>coalesce(s.read_run,0)`;
 
-/** What the automations tab shows for each automation: its latest result, and how many the person has not opened. */
+/**
+ * What the automations tab shows for each automation: its latest result, and how many the person has not opened.
+ * Without statistics SQLite would walk every run by primary key to find the latest result, so the index is named.
+ */
 export function automationResults(db: DatabaseSync, uuids: string, scope: ReturnType<typeof bundleRunScope>): Map<string, AutomationResults> {
   const rows = db.prepare(`WITH listed AS (
       SELECT a.id,coalesce(s.choice,'urgent') AS choice,
-        CASE WHEN coalesce(s.choice,'urgent')<>'history' THEN (SELECT r.number FROM automation_runs r
+        CASE WHEN coalesce(s.choice,'urgent')<>'history' THEN (SELECT r.number FROM automation_runs r INDEXED BY automation_run_delivery
           WHERE r.automation_id=a.id AND r.delivery IS NOT NULL AND ${scope.owned('r')} ORDER BY r.number DESC LIMIT 1) END AS latest,
         CASE WHEN coalesce(s.choice,'urgent')<>'history' THEN (SELECT count(*) FROM automation_runs r
           WHERE r.automation_id=a.id AND ${UNREAD} AND ${scope.owned('r')}) ELSE 0 END AS unread

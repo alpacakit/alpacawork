@@ -596,9 +596,9 @@ function recentBundleActions(db: DatabaseSync, uuids: string, now: Date, read: R
     (SELECT o.at FROM automation_operations o WHERE o.automation_id=i.value AND o.name='tasks.comment'
       AND o.preview_id IS NULL AND o.trial=0 AND o.outcome='done' AND o.at BETWEEN ? AND ?
       AND ${read.evidence('o')} ORDER BY o.at DESC LIMIT 1) AS comment_at,
-    (SELECT r.finished_at FROM automation_runs r WHERE r.automation_id=i.value AND r.delivery IN ('list','urgent')
-      AND r.finished_at BETWEEN ? AND ? AND ${read.owned('r')} ORDER BY r.number DESC LIMIT 1) AS report_at
-    FROM json_each(?) i`).all(read.params, since, end, since, end, uuids);
+    (SELECT r.finished_at FROM automation_runs r INDEXED BY automation_run_delivery
+      WHERE r.automation_id=i.value AND r.delivery IN ('list','urgent') AND ${read.owned('r')} ORDER BY r.number DESC LIMIT 1) AS report_at
+    FROM json_each(?) i`).all(read.params, since, end, uuids);
   for (const row of rows) actions.set(String(row.uuid), row);
   return actions;
 }
