@@ -41,9 +41,10 @@ export const usePhoneTabs = create<PhoneTabStore>((set) => ({
   }),
 }));
 
-export function setPhoneTabOpener(task: string, id: string) {
+/** An open tab keeps the one it was first opened from, as on the desk, unless it now takes the whole screen from another. */
+export function setPhoneTabOpener(task: string, id: string, maximized: boolean) {
   const tabs = usePhoneTabs.getState().tasks[task];
-  if (tabs && tabs.active.id !== id) tabs.openers.set(id, tabs.active.id);
+  if (tabs && tabs.active.id !== id && (maximized || !tabs.openers.has(id))) tabs.openers.set(id, tabs.active.id);
 }
 
 /** Updates a kept tab's address without opening or selecting the tab. */

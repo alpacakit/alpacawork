@@ -168,7 +168,7 @@ function openItem(
     if (narrow) {
       const host = storedReaderTask(reader);
       if (host && tabFromView(host, reader.reader.pane, reader.view, reader.filePath?.path, "phone")) {
-        setPhoneTabOpener(host, tab.id);
+        setPhoneTabOpener(host, tab.id, opening.maximize);
       }
       if (opening.maximize) expandMobileSheetIfNarrow();
     }

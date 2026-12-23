@@ -6,6 +6,7 @@ import { startI18n } from "@alpacawork/i18n";
 import { queryClient } from "../src/data/query-client";
 import { WorkspaceContext, createWorkspaceStore } from "../src/data/workspace-store";
 import { formatClock } from "../src/domain/time";
+import { TaskChangesTab } from "@/features/change-history/TaskChangesTab";
 import { ChangeHistoryFace } from "../src/features/change-history/ChangeHistoryFace";
 import { restoreAttemptKey } from "../src/features/change-history/data";
 import { openItemChangeHistory } from "../src/features/change-history/open";
@@ -166,6 +167,18 @@ function MountedFace() {
 }
 
 describe("ChangeHistoryFace screen behavior", () => {
+  test("a task's changes offer undoing one, not restoring to a point, which would undo other tasks' changes", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      return jsonResponse(url.includes("/api/change-history/105") ? detailsBySeq[105] : { entries: sampleEntries.slice(0, 1), nextBefore: null });
+    });
+    render(<TestWorkspace data={makeWorkspace()}><TaskChangesTab task="T1" all={false} /></TestWorkspace>);
+    await waitFor(() => expect(document.querySelector('[data-change-row-toggle="105"]')).toBeTruthy());
+    fireEvent.click(document.querySelector('[data-change-row-toggle="105"]')!);
+    await waitFor(() => expect(document.querySelector('[data-change-restore-undo="105"]')).toBeTruthy());
+    expect(document.querySelector("[data-change-restore-point]")).toBeNull();
+  });
+
   test("renders 4 kinds, folds today's minor changes, paginates past day by 6, and loads next server page", async () => {
     const firstPage: HistoryList = { entries: sampleEntries.slice(0, 10), nextBefore: 85 };
     const secondPage: HistoryList = { entries: sampleEntries.slice(10), nextBefore: null };
