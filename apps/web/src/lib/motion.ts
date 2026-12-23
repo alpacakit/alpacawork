@@ -769,7 +769,6 @@ export function clipFramedBox(
     fromRadius: string;
     toRadius: string;
     duration: number;
-    delay?: number;
     easing: string;
     fill?: FillMode;
     id?: string;
@@ -827,7 +826,6 @@ export function clipFramedBox(
   const timing: KeyframeAnimationOptions = {
     ...(options.id ? { id: options.id } : {}),
     duration: options.duration,
-    ...(options.delay ? { delay: options.delay } : {}),
     easing: options.easing,
     fill: options.fill,
   };
@@ -1150,24 +1148,21 @@ export function useRowsMove(list: RefObject<HTMLElement | null>, keys: string) {
   }, [keys]);
 }
 
-/** How what a line says next comes, once what stood there has gone (over --motion-fast): the two are never drawn over each other. */
-const comes = (): KeyframeAnimationOptions & { duration: number; delay: number; easing: string; fill: FillMode } =>
-  ({ duration: duration("base"), delay: duration("fast"), easing: easing("out"), fill: "backwards" });
+/** How a line turns over from one thing it says to the next (motion.css, Swap): all of it in one time and curve. */
+const turnsOver = () => ({ duration: duration("base"), easing: easing("in-out") });
 /**
- * One thing taking another's place in a line (components/ui/swap.tsx): what stood there goes up and out, from however it
- * is drawn now, then what it says next comes up into the place. Either may be missing. Returns the move that takes
- * `going` away, null when nothing is seen to go.
+ * One thing taking another's place in a line (components/ui/swap.tsx): the two cross-fade where they stand, `going` from
+ * as clearly as it is drawn now. Either may be missing. Returns the fade that takes `going` away, null when nothing is
+ * seen to go.
  */
 export function swap(going: HTMLElement | null, coming: HTMLElement | null): Animation | null {
-  const shift = distance("shift");
   let end: Animation | null = null;
   if (canAnimate(going)) {
-    const { opacity, translate } = getComputedStyle(going);
+    const { opacity } = getComputedStyle(going);
     going.getAnimations().forEach(move => move.cancel());
-    end = going.animate([{ opacity, ...shift && { translate } }, { opacity: 0, ...shift && { translate: `0 ${-shift}px` } }],
-      { duration: duration("fast"), easing: easing("in"), fill: "forwards" });
+    end = going.animate([{ opacity }, { opacity: 0 }], { ...turnsOver(), fill: "forwards" });
   }
-  if (canAnimate(coming)) coming.animate([{ opacity: 0, ...shift && { translate: `0 ${shift}px` } }, { opacity: 1, ...shift && { translate: "0 0" } }], comes());
+  if (canAnimate(coming)) coming.animate([{ opacity: 0 }, { opacity: 1 }], turnsOver());
   return end;
 }
 /** What stands after `box` in its line, one by one (a boxless holder's items as its own). */
@@ -1175,7 +1170,7 @@ const after = (box: Element) => [...box.parentElement?.children ?? []].slice([..
   .flatMap(item => getComputedStyle(item).display === "contents" ? [...item.children] : [item]).filter(item => item instanceof HTMLElement);
 /**
  * A box in a line whose words change (`words`), and so its width: its frame, when it has one, and what stands after it
- * glide from where they were: out at once to make room for longer words, in only once what stood there has gone (swap).
+ * glide from where they were as the words cross-fade (swap).
  * The box is laid out once, at its new width; where things were is read as the change is drawn (as useRowsMove reads its
  * rows). Reduced motion: they stand in their new places at once.
  */
@@ -1190,9 +1185,7 @@ export function useWidthMove(box: RefObject<HTMLElement | null>, words: string) 
     if (!was?.box.width || !canAnimate(element) || reducedMotion()) return;
     const now = element.getBoundingClientRect();
     if (!now.width || Math.abs(now.width - was.box.width) < 1) return;
-    // From the frame as it is drawn now, which may still be on its way from the words before.
-    const seen = visualClipShape(element)?.rect.width ?? was.box.width, timing = { ...comes(), ...now.width > seen && { delay: 0 } };
-    const radius = getComputedStyle(element).borderRadius;
+    const timing = { ...turnsOver(), fill: "backwards" as const }, radius = getComputedStyle(element).borderRadius;
     // Only its width is what changed here: a line on its way elsewhere is moved by what moves it.
     clipFramedBox(element, { left: now.left, top: now.top, width: was.box.width, height: now.height }, now, { ...timing, fromRadius: radius, toRadius: radius });
     for (const item of after(element)) {

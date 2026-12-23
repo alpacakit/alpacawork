@@ -14,12 +14,13 @@ test("a place in a line says only what stands there now, and what it said before
   rerender(<Swap name="read">Reading 2s</Swap>);
   expect(line.textContent).toContain("Command");
   expect(readWords(line)).toBe("Reading 2s");
-  // Said only while the first is going: what comes is the latest, and the first is still what goes.
+  // Another while the first is still going: each goes as it stood, the one that stood last as the same element.
+  const reading = line.lastElementChild;
   rerender(<Swap name="wait">Waiting</Swap>);
-  rerender(<Swap name="read">Reading 2s</Swap>);
-  expect(line.textContent).toBe("Command 1sReading 2s");
+  expect([...line.children].map(said => said.textContent)).toEqual(["Command 2s", "Reading 2s", "Waiting"]);
+  expect(line.children[1]).toBe(reading);
   await act(async () => {});
-  expect(line.textContent).toBe("Reading 2s");
+  expect(line.textContent).toBe("Waiting");
   // Nothing more to say leaves the place empty.
   rerender(<Swap name="">{null}</Swap>);
   await act(async () => {});

@@ -2,42 +2,44 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { swap } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
-/** What stands in the place, under the name it was drawn with. */
-type Standing = { name: string; children: ReactNode };
-/** `left` is on the screen: the place itself may move as the line is laid out for what it says now. */
-type Going = Standing & { left: number; width: number };
+/** `turn`: which one it was. `left` is on the screen: the place itself may move as the line is laid out for what it says now. */
+type Going = { turn: number; children: ReactNode; left: number; width: number };
 
 /**
  * A place in a line that says one thing after another (motion.css, Swap). While `name` stays, what it holds updates where
- * it is; once `name` changes, what stood there goes and what it says now comes into its place. An empty `name` is an
- * empty place. What stands there first just stands.
+ * it is; once `name` changes, what stood there fades as what it says now takes its place. An empty `name` is an empty
+ * place. What stands there first just stands.
  * What goes stays drawn where and as wide as it was until it has gone, for the eye alone (`inert`, hidden from assistive
  * technology), and takes no room: the line is laid out for what it says now. A digit more, as a count in it goes on, fits.
+ * It is the same element going as stood there, so one still coming in goes from as clearly as it is seen.
  */
-export function Swap({ name, children, className }: Standing & { className?: string }) {
-  const place = useRef<HTMLSpanElement>(null), going = useRef<HTMLSpanElement>(null), coming = useRef<HTMLSpanElement>(null);
-  const [{ turn, now, gone }, set] = useState<{ turn: number; now: Standing; gone: Going | null }>({ turn: 0, now: { name, children }, gone: null });
-  // While the last thing said is still going, nothing has come yet: what comes is simply the latest, so what is said only
-  // for a moment is never seen to come and go.
-  if (now.name !== name && gone) set({ turn, now: { name, children }, gone });
-  // Where it stood is read as the change is drawn, before the line is laid out anew.
-  else if (now.name !== name) {
-    const was = coming.current?.getBoundingClientRect();
-    set({ turn: turn + 1, now: { name, children }, gone: now.name && was ? { ...now, left: was.left, width: was.width } : null });
+export function Swap({ name, children, className }: { name: string; children: ReactNode; className?: string }) {
+  const place = useRef<HTMLSpanElement>(null), standing = useRef<HTMLSpanElement>(null), drawn = useRef(children);
+  const [{ turn, now, gone }, set] = useState<{ turn: number; now: string; gone: Going[] }>({ turn: 0, now: name, gone: [] });
+  if (now !== name) {
+    // Where it stood is read as the change is drawn, before the line is laid out anew.
+    const was = now && standing.current?.getBoundingClientRect();
+    set({ turn: turn + 1, now: name, gone: was ? [...gone, { turn, children: drawn.current, left: was.left, width: was.width }] : gone });
   }
+  // What goes is drawn before what stands there, in order.
+  const leaving = (index: number) => place.current?.children[index] as HTMLElement;
   useLayoutEffect(() => {
-    if (gone && going.current && place.current) going.current.style.left = `${gone.left - place.current.getBoundingClientRect().left}px`;
+    drawn.current = children;
+    if (!gone.length) return;
+    const { left } = place.current!.getBoundingClientRect();
+    gone.forEach((one, index) => { leaving(index).style.left = `${one.left - left}px`; });
   });
   useLayoutEffect(() => {
     if (!turn) return;
-    const gone = () => set(state => state.turn === turn && state.gone ? { ...state, gone: null } : state);
-    const end = swap(going.current, coming.current);
-    if (end) void end.finished.then(gone, () => {});
-    else gone();
+    const last = gone.at(-1)?.turn === turn - 1 ? leaving(gone.length - 1) : null;
+    const left = () => set(state => ({ ...state, gone: state.gone.filter(one => one.turn !== turn - 1) }));
+    const end = swap(last, standing.current);
+    if (end) void end.finished.then(left, () => {});
+    else if (last) left();
   }, [turn]);
   return <span ref={place} className={cn("relative flex items-center empty:hidden", className)}>
-    {gone && <span key={turn - 1} ref={going} inert aria-hidden data-swap-going className="pointer-events-none absolute flex items-center"
-      style={{ width: `calc(${gone.width}px + 1ch)` }}>{gone.children}</span>}
-    {name && <span key={turn} ref={coming} className="flex min-w-0 items-center">{children}</span>}
+    {[...gone.map(one => <span key={one.turn} inert aria-hidden data-swap-going className="pointer-events-none absolute flex items-center"
+      style={{ width: `calc(${one.width}px + 1ch)` }}>{one.children}</span>),
+    name && <span key={turn} ref={standing} className="flex min-w-0 items-center">{children}</span>]}
   </span>;
 }
