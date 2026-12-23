@@ -6,6 +6,7 @@ import { startI18n } from "@alpacawork/i18n";
 import { queryClient } from "../src/data/query-client";
 import { WorkspaceContext, createWorkspaceStore } from "../src/data/workspace-store";
 import { formatClock } from "../src/domain/time";
+import { TaskChangesTab } from "@/features/change-history/TaskChangesTab";
 import { ChangeHistoryFace } from "../src/features/change-history/ChangeHistoryFace";
 import { restoreAttemptKey } from "../src/features/change-history/data";
 import { openItemChangeHistory } from "../src/features/change-history/open";
@@ -61,6 +62,7 @@ const sampleEntries: HistoryEntry[] = [
     action: "updated",
     actor: "user",
     task: "T1",
+    taskTitle: null,
     minor: false,
   },
   {
@@ -72,6 +74,7 @@ const sampleEntries: HistoryEntry[] = [
     action: "updated",
     actor: "user",
     task: "T1",
+    taskTitle: null,
     minor: true,
   },
   {
@@ -83,27 +86,29 @@ const sampleEntries: HistoryEntry[] = [
     action: "updated",
     actor: "user",
     task: null,
+    taskTitle: null,
     minor: true,
   },
   {
     seq: 102,
     at: nowOffset(3, 0),
-    target: { kind: "git", id: "PR#315" },
+    target: { kind: "git", id: "https://github.com/alpacakit/alpacawork/pull/315" },
     project: "P1",
     title: "Add change history API",
     action: "merged",
     actor: "user",
     task: "T1",
+    taskTitle: null,
     minor: false,
   },
-  ...Array.from({ length: 8 }, (_, index): HistoryEntry => ({
+  ...Array.from({ length: 22 }, (_, index): HistoryEntry => ({
     seq: 90 - index,
     at: new Date(
       new Date().getFullYear(),
       new Date().getMonth(),
       new Date().getDate() - 1,
-      18 - index,
-      0,
+      18,
+      59 - index,
       0,
     ).getTime(),
     target: { kind: "check", id: `K${30 + index}` },
@@ -112,6 +117,7 @@ const sampleEntries: HistoryEntry[] = [
     action: "updated",
     actor: "user",
     task: null,
+    taskTitle: null,
     minor: false,
   })),
 ];
@@ -138,7 +144,6 @@ const detailsBySeq: Record<number, HistoryDetail> = {
     canRestorePoint: true,
     git: {
       type: "pr",
-      ref: "PR #315",
       url: "https://github.com/alpacakit/alpacawork/pull/315",
       status: "merged",
       deliverable: "D42",
@@ -166,7 +171,19 @@ function MountedFace() {
 }
 
 describe("ChangeHistoryFace screen behavior", () => {
-  test("renders 4 kinds, folds today's minor changes, paginates past day by 6, and loads next server page", async () => {
+  test("a task's changes offer undoing one, not restoring to a point, which would undo other tasks' changes", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      return jsonResponse(url.includes("/api/change-history/105") ? detailsBySeq[105] : { entries: sampleEntries.slice(0, 1), nextBefore: null });
+    });
+    render(<TestWorkspace data={makeWorkspace()}><TaskChangesTab task="T1" all={false} /></TestWorkspace>);
+    await waitFor(() => expect(document.querySelector('[data-change-row-toggle="105"]')).toBeTruthy());
+    fireEvent.click(document.querySelector('[data-change-row-toggle="105"]')!);
+    await waitFor(() => expect(document.querySelector('[data-change-restore-undo="105"]')).toBeTruthy());
+    expect(document.querySelector("[data-change-restore-point]")).toBeNull();
+  });
+
+  test("renders 4 kinds, folds today's minor changes, paginates a long past day, and loads next server page", async () => {
     const firstPage: HistoryList = { entries: sampleEntries.slice(0, 10), nextBefore: 85 };
     const secondPage: HistoryList = { entries: sampleEntries.slice(10), nextBefore: null };
     const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
@@ -222,7 +239,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(externalLink?.href).toBe("https://github.com/alpacakit/alpacawork/pull/315");
     expect(document.querySelector('[data-change-open-target="102"]')).toBeTruthy();
 
-    // Past day is collapsed initially; opening it loads the trailing server page (nextBefore=85) and paginates 6 items.
+    // Past day is collapsed initially; opening it loads the trailing server page (nextBefore=85) and shows 20 lines at a time.
     const dayToggle = document.querySelector<HTMLButtonElement>("[data-change-day-toggle]")!;
     expect(dayToggle.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(dayToggle);
@@ -230,10 +247,62 @@ describe("ChangeHistoryFace screen behavior", () => {
       expect(fetcher.mock.calls.some(([call]) => String(call).includes("before=85"))).toBe(true),
     );
     const pastSection = dayToggle.closest("section")!;
-    expect(pastSection.querySelectorAll("[data-change-row]")).toHaveLength(6);
+    expect(pastSection.querySelectorAll("[data-change-row]")).toHaveLength(20);
     const olderBtn = pastSection.querySelector<HTMLButtonElement>("[data-change-day-older]")!;
     fireEvent.click(olderBtn);
     await waitFor(() => expect(pastSection.querySelectorAll("[data-change-row]")).toHaveLength(2));
+  });
+
+  test("a filter on one day reads that day to its end, one on a kind stops at the page it was given", async () => {
+    const past = sampleEntries.slice(4);
+    const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("before=")) return jsonResponse({ entries: past.slice(6), nextBefore: null });
+      return jsonResponse({ entries: past.slice(0, 6), nextBefore: past[5]!.seq });
+    });
+    render(
+      <TestWorkspace data={makeWorkspace()}>
+        <MountedFace />
+      </TestWorkspace>,
+    );
+    const readOn = () => fetcher.mock.calls.some(([call]) => String(call).includes("before="));
+    await waitFor(() => expect(document.querySelector("[data-change-load-more]")).toBeTruthy());
+    fireEvent.change(document.querySelector("[data-change-kind-filter]")!, { target: { value: "check" } });
+    await waitFor(() => expect(document.querySelectorAll("[data-change-row]")).toHaveLength(6));
+    expect(readOn()).toBe(false);
+    fireEvent.change(document.querySelector("[data-change-day-filter]")!, { target: { value: "yesterday" } });
+    await waitFor(() => expect(readOn()).toBe(true));
+    await waitFor(() => expect(document.querySelectorAll("[data-change-row]")).toHaveLength(20));
+    expect(document.querySelector("[data-change-load-more]")).toBeNull();
+  });
+
+  test("a related change of another day opens in sight", async () => {
+    const [today, yesterday] = [sampleEntries[3]!, sampleEntries[4]!].map((entry) => ({ ...entry, task: "T1" }));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("/api/change-history?")) return jsonResponse({ entries: [today, yesterday], nextBefore: null });
+      return jsonResponse({ ...detailsBySeq[102], entry: today });
+    });
+    // The open row has been read past, so its head stands above the list; the day after it still shows.
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.matches("[data-change-timeline-scroll]")) return new DOMRect(0, 0, 400, 500);
+      const row = this.closest("[data-change-row]")?.getAttribute("data-change-row");
+      if (row === "102") return new DOMRect(0, -300, 400, 600);
+      return row === "90" ? new DOMRect(0, 1000, 400, 40) : new DOMRect(0, 300, 400, 40);
+    });
+    render(
+      <TestWorkspace data={makeWorkspace()}>
+        <MountedFace />
+      </TestWorkspace>,
+    );
+    await waitFor(() => expect(document.querySelector('[data-change-row-toggle="102"]')).toBeTruthy());
+    fireEvent.click(document.querySelector('[data-change-row-toggle="102"]')!);
+    await waitFor(() => expect(document.querySelector('[data-change-related-entry="90"]')).toBeTruthy());
+    const area = document.querySelector("[data-change-timeline-scroll]")!;
+    expect(area.scrollTop).toBe(0);
+    fireEvent.click(document.querySelector('[data-change-related-entry="90"]')!);
+    await waitFor(() => expect(document.querySelector('[data-change-row-toggle="90"][aria-expanded="true"]')).toBeTruthy());
+    expect(area.scrollTop).toBeGreaterThan(900);
   });
 
   test("opens detail tabs while preserving timeline search query, expanded row, and DOM surface", async () => {
@@ -636,6 +705,7 @@ describe("ChangeHistoryFace screen behavior", () => {
           action: "created",
           actor: "user",
           task: "T1",
+          taskTitle: null,
           minor: false,
         },
       ];
@@ -646,7 +716,6 @@ describe("ChangeHistoryFace screen behavior", () => {
         canRestorePoint: true,
         git: {
           type: "pr",
-          ref: "https://github.com/alpacakit/alpacawork/pull/315",
           url: "https://github.com/alpacakit/alpacawork/pull/315",
           status: "unknown",
           deliverable: "D42",
@@ -736,7 +805,6 @@ describe("ChangeHistoryFace screen behavior", () => {
       await waitFor(() => expect(document.querySelector('[data-change-row-toggle="102"]')).toBeTruthy());
       fireEvent.click(document.querySelector('[data-change-row-toggle="102"]')!);
       await waitFor(() => expect(document.querySelector('[data-change-detail="102"]')).toBeTruthy());
-      expect(document.querySelector('[data-change-detail="102"] [data-change-git-ref]')).toBeNull();
       expect(document.querySelector('[data-change-detail="102"]')?.textContent).not.toContain("Status unknown");
       expect(document.querySelector('[data-change-detail="102"]')?.textContent).not.toContain("No field-level diff");
 
@@ -909,12 +977,12 @@ describe("ChangeHistoryFace screen behavior", () => {
     const at = nowOffset(0, 0);
     const modelKey = { kind: "order" as const, project: "P1", coordinator: false, work: "W4", target: null };
     const customEntries: HistoryEntry[] = [
-      { seq: 201, at, target: { kind: "check", id: "K18" }, project: "P1", title: "Check A", action: "updated", actor: "user", task: null, minor: false },
-      { seq: 202, at: at - 1000, target: { kind: "project-policy", id: "P1" }, project: "P1", title: "Project Alpha", action: "restored", actor: "user", task: null, minor: false },
-      { seq: 203, at: at - 2000, target: { kind: "check", id: "K19" }, project: "P1", title: "Restricted check", action: "updated", actor: "user", task: null, minor: false },
-      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Release review", action: "updated", actor: "user", task: null, minor: false },
-      { seq: 205, at: at - 4000, target: { kind: "check", id: "K20" }, project: "P1", title: "Legacy check", action: "updated", actor: "user", task: null, minor: false },
-      { seq: 206, at: at - 5000, target: { kind: "check", id: "/guides" }, project: "P1", title: "Guides folder", action: "updated", actor: "user", task: null, minor: false },
+      { seq: 201, at, target: { kind: "check", id: "K18" }, project: "P1", title: "Check A", action: "updated", actor: "user", task: null, taskTitle: null, minor: false },
+      { seq: 202, at: at - 1000, target: { kind: "project-policy", id: "P1" }, project: "P1", title: "Project Alpha", action: "restored", actor: "user", task: null, taskTitle: null, minor: false },
+      { seq: 203, at: at - 2000, target: { kind: "check", id: "K19" }, project: "P1", title: "Restricted check", action: "updated", actor: "user", task: null, taskTitle: null, minor: false },
+      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Release review", action: "updated", actor: "user", task: null, taskTitle: null, minor: false },
+      { seq: 205, at: at - 4000, target: { kind: "check", id: "K20" }, project: "P1", title: "Legacy check", action: "updated", actor: "user", task: null, taskTitle: null, minor: false },
+      { seq: 206, at: at - 5000, target: { kind: "check", id: "/guides" }, project: "P1", title: "Guides folder", action: "updated", actor: "user", task: null, taskTitle: null, minor: false },
     ];
     const customDetails: Record<number, HistoryDetail> = {
       201: {

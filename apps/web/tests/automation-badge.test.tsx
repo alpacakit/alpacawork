@@ -1,11 +1,14 @@
+import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { badged, closed, edited, observed, offered, unbadged } from '../src/features/coordinator/editor/lifecycle';
-import { aboutAutomation, automationIn, documentSchema, inlines, draftDocument, emptyDocument, serialize, taskLabel, taskReferencesIn, type Document, type Inline } from '../src/features/coordinator/editor/document';
+import { aboutAutomation, automationIn, documentSchema, inlines, draftDocument, emptyDocument, sentBadge, serialize, taskLabel, taskReferencesIn, type Document, type Inline } from '../src/features/coordinator/editor/document';
+import { AutomationLabelText } from '../src/features/coordinator/LabelFace';
 import { splitMessage } from '../src/features/coordinator/editor/wire';
+import { startI18n } from '@alpacawork/i18n';
 import { taskTokens } from '@alpacawork/contract/coordinator';
 
 // An automation's badge names what a message is about, apart from its Tasks: at most one real automation ID.
-const morning = { id: 'A2106', name: 'Daily） T12 reminder' } as const;
+const morning = { id: 'A2106', name: 'Daily） T12 reminder', run: null } as const;
 const fresh = () => ({ doc: JSON.stringify(emptyDocument()), phase: 'prepared', requestId: 'r0' });
 const words = (text: string, ...prefix: Inline[]): Document => ({ type: 'doc', content: [{ type: 'paragraph', content: [...prefix, { type: 'text', text }] }] });
 
@@ -75,7 +78,7 @@ test("opening and closing an automation uses the same panel/project lifecycle as
   const onTask = observed(fresh(), { panel: task, project })!;
   const afterCloseTask = closed(onTask, 'T5')!;
   const onAuto = observed(afterCloseTask, { panel: auto, project })!;
-  expect(automationIn(draftDocument(onAuto))).toEqual({ id: 'A1', name: 'Daily digest' });
+  expect(automationIn(draftDocument(onAuto))).toEqual({ id: 'A1', name: 'Daily digest', run: null });
   expect(onAuto.seen).toBe('A1');
   expect(onAuto.seenProject).toBe('P1');
   // Closing the automation clears its badge and allows the project behind it to seed again.
@@ -88,4 +91,31 @@ test("opening and closing an automation uses the same panel/project lifecycle as
   expect(closed(writing, 'A1')).toBeNull();
   const switched = observed(writing, { panel: { kind: 'automation', id: 'A2', title: 'Other' }, project })!;
   expect(automationIn(draftDocument(switched))?.id).toBe('A1');
+});
+
+test("a result opened in an automation is what the message is about, until it is closed or the person has written", () => {
+  const automation = { kind: 'automation' as const, id: 'A1' as const, title: 'Daily digest' };
+  const result = { ...automation, run: { number: 12, at: '2026-01-08T00:00:00.000Z' } };
+  const project = null;
+  const onAbout = observed(fresh(), { panel: automation, project })!;
+  expect(sentBadge(draftDocument(onAbout))).toEqual({ automation: 'A1' });
+  const onResult = observed(onAbout, { panel: result, project })!;
+  expect(sentBadge(draftDocument(onResult))).toEqual({ automation: 'A1', automationRun: 12 });
+  // The words name the automation alone, as its number: the result goes beside them.
+  expect(serialize(draftDocument(onResult))).toBe('A1');
+  expect(sentBadge(draftDocument(observed(onResult, { panel: automation, project })!))).toEqual({ automation: 'A1' });
+  const writing = edited(onResult, current => ({ ...current, content: [{ type: 'paragraph', content: [...current.content[0]!.content ?? [], { type: 'text', text: 'look into it' }] }] }))!.values;
+  expect(sentBadge(draftDocument(observed(writing, { panel: automation, project })!))).toEqual({ automation: 'A1', automationRun: 12 });
+});
+
+test("only a sent message's own badge is drawn as the result's, not a number in its words", () => {
+  const at = '2026-01-08T00:00:00.000Z';
+  const parts = splitMessage('Unlike A8, A7 compare with A7', new Set(), new Map(), new Map([['A7', 'Digest']]), { automation: 'A7', at }).filter(part => part.kind === 'automation');
+  expect(parts.map(part => part.runAt)).toEqual([undefined, at, undefined]);
+});
+
+test('the badges of two results of one day tell them apart', async () => {
+  await startI18n();
+  const drawn = (runAt: string) => renderToStaticMarkup(<AutomationLabelText id="A7" name="Digest" runAt={runAt} />);
+  expect(drawn('2026-01-08T03:00:00.000Z')).not.toBe(drawn('2026-01-08T03:15:00.000Z'));
 });

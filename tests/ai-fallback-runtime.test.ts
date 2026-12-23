@@ -438,6 +438,14 @@ test('coordinator fallback renders the selected skills for each replacement with
   const replacement = h.store.read().find(run => isCoordinatorRun(run) && run.requestId === id && run.attempt === 1)!;
   assert.equal(replacement?.agent, 'codex');
   assert.equal(replacement.state, 'queued');
+  // What the first turn wrote on a Task stays with the message while its replacement waits.
+  const task = seedFixtureTask(h.root, h.taskId, 'Made by the first turn');
+  const record = randomUUID();
+  h.store.connection.prepare(`INSERT INTO task_log(id,task_id,ordinal,entry) SELECT ?,l.task_id,l.ordinal+1,json_set(l.entry,'$.id',?,'$.actor',json(?))
+    FROM task_log l JOIN tasks k ON k.id=l.task_id WHERE k.external_id=? ORDER BY l.ordinal DESC LIMIT 1`)
+    .run(record, record, JSON.stringify({ kind: 'main', provider: 'screen', conversationId: conversation.read().id, message: id }), task.id);
+  const waiting = conversation.read().turns.find(turn => turn.id === id)!;
+  assert.deepEqual([waiting.status, waiting.written?.map(write => write.task)], ['queued', [task.id]]);
   const prompt = () => String(h.store.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(runNumber(replacement.id))?.prompt);
   assert.ok(prompt().includes('Use $preview and $review'));
   // Before it starts, another conversation's turn on Codex ends at its limit.

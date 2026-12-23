@@ -6,8 +6,8 @@ import type { Task } from "@/data/types";
 import { readerHasTask } from "@/data/queries";
 import { useWorkspaceStore } from "@/data/workspace-store";
 import { readScheduler } from "@/data/read-scheduler";
-import { duration, easing, reducedMotion, rise } from "@/lib/motion";
-import { untilLeaving } from "./departure";
+import { duration, easing, reducedMotion } from "@/lib/motion";
+import { untilShown } from "./departure";
 import { useViewStore } from "@/state/view-store";
 import { closeReaderStep } from "@/state/history-step";
 import { leaveAnsweredCard, moveOn, movingOn, submittedAnswers, takeCompletionAnimation, turnToCard, useSitting, type Answer, type Departure } from "./next-question";
@@ -93,7 +93,7 @@ export function useReaderReads() {
  * After the last card has flown, the answered card says every question was answered: a ring cut into one
  * piece per answered task fills piece by piece, a tick draws itself inside and the ring settles with a small overshoot;
  * then how many tasks ended with each kind of answer (each task once, by the answer given to it last; together they
- * are the ring's pieces), and Close, which has the focus so Enter closes. It starts as the flying card is half gone (after its stamp's hold), so it is seen. With reduced motion it only fades in.
+ * are the ring's pieces), and Close, which has the focus so Enter closes. The words stand from the start, so that the stamp lies over them out of focus as over any next card; the ring starts once the stamp has gone and this shows from under its cover, so it is seen. With reduced motion nothing in it moves.
  */
 /** The completion surface and the region it covers must share this one visibility decision. */
 export function useEmptyDeck(taskId: string | undefined) {
@@ -128,11 +128,11 @@ function AllAnswered({ taskId, answers }: { taskId: string; answers: Departure[]
   const shelf = useSitting(state => state.shelf);
   const pieces = answers.length <= PIECES ? answers.length : 1;
   const gap = pieces > 1 ? 7 : 0, piece = ROUND / pieces - gap;
-  const ring = useRef<SVGSVGElement>(null), tick = useRef<SVGPathElement>(null), words = useRef<HTMLDivElement>(null), close = useRef<HTMLButtonElement>(null);
+  const ring = useRef<SVGSVGElement>(null), tick = useRef<SVGPathElement>(null);
   useLayoutEffect(() => {
     if (!takeCompletionAnimation(taskId)) return;
-    const start = untilLeaving() + duration("fling") / 2;
-    if (reducedMotion()) { for (const element of [ring.current, words.current, close.current]) rise(element, start); return; }
+    const start = untilShown();
+    if (reducedMotion()) return;
     // The pieces fill one after another, fast apart at most, the last one done within two slow lengths: many answers do
     // not make it longer.
     const step = pieces > 1 ? Math.min(duration("fast"), (duration("slow") * 2 - duration("base")) / (pieces - 1)) : 0;
@@ -142,8 +142,6 @@ function AllAnswered({ taskId, answers }: { taskId: string; answers: Departure[]
     const full = start + (pieces - 1) * step + duration("base");
     tick.current?.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: duration("base"), delay: full, easing: easing("out"), fill: "both" });
     ring.current?.animate([{ scale: 1 }, { scale: 1.08 }, { scale: 1 }], { duration: duration("slow"), delay: full, easing: easing("pop") });
-    rise(words.current, full + duration("fast"));
-    rise(close.current, full + duration("fast") * 2);
   }, [taskId, pieces, piece]);
   const said = { send: t("nextQuestion.kind.send"), done: t("nextQuestion.kind.done"), stop: t("nextQuestion.kind.stop"), hold: t("nextQuestion.kind.hold") };
   const totals: Record<Answer, number> = { send: 0, done: 0, stop: 0, hold: 0 };
@@ -160,12 +158,12 @@ function AllAnswered({ taskId, answers }: { taskId: string; answers: Departure[]
         <path ref={tick} d="M42 61 l12 12 l25 -27" pathLength={1} fill="none" stroke="var(--done)" strokeWidth={RING.width}
           strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1" />
       </svg>
-      <div ref={words}>
+      <div>
         <p className="m-0 text-xl font-semibold text-ink">{t(shelf === "held" ? "nextQuestion.allAnsweredHeld" : "nextQuestion.allAnswered")}</p>
         <p data-answered-count className="mt-type-close mb-0 text-sm text-muted tabular-nums">
           {counts.map(([kind, n]) => t("nextQuestion.countPart", { word: said[kind], n })).join(" · ")}</p>
       </div>
-      <Button ref={close} autoFocus className="min-h-control-lg px-8 narrow:min-h-11" onClick={closeReaderStep}>{t("nextQuestion.close")}</Button>
+      <Button autoFocus className="min-h-control-lg px-8 narrow:min-h-11" onClick={closeReaderStep}>{t("nextQuestion.close")}</Button>
     </div>
   );
 }

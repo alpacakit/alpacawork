@@ -707,11 +707,13 @@ checklistPlaceTest('the phone checklist wraps long text and Escape closes the ta
   await expectStageWrapped('A check set aside');
 
   await page.setViewportSize({ width: 390, height: 844 });
-  // The first Escape dismisses the tab sheet over the reader; the second closes the reader and returns to the task's row.
+  // Each Escape closes one layer: the tab sheet, the overview it was opened from, then the reader, back to the task's row.
   await page.keyboard.press('Escape');
   await expect(stage).toHaveCount(0);
-  await expect(reader).toBeVisible();
+  await expect(detailsTab).toHaveAttribute('aria-current', 'page');
   expect(new URL(page.url()).searchParams.get('view')).toBeNull();
+  await page.keyboard.press('Escape');
+  await expect(detailsTab).not.toHaveAttribute('aria-current', 'page');
   await page.keyboard.press('Escape');
   await expect(sourceTask).toBeFocused();
   await expect(reader).toHaveCount(0);

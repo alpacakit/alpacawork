@@ -45,7 +45,6 @@
     "conversationChanged": "会話が切り替わりました",
     "coordinatorAiChanged": "コーディネーター AI が変更されたため、送信を中止しました。スキルを確認して再送信してください",
     "copyAnswer": "返答をコピー",
-    "created": "作成しました",
     "deliveryRefused": "エージェントが受け取れなかったため、列で待っています。",
     "done": "タスクを完了",
     "draft": "下書き",
@@ -82,6 +81,8 @@
     "foldHint": "会話を閉じる（Esc）",
     "goToReply": "元の返答へ",
     "handoff": {
+      "changed": "{{task}} を更新",
+      "created": "{{task}} を作成",
       "none": "タスクへの指示なし",
       "openTask": "タスクを開く",
       "openTaskNamed": "{{task}} のタスクを開く",
@@ -309,6 +310,8 @@
     "placeholder": "作業の依頼も設定の変更も、すべてここで",
     "placeholderAutomation": "{{id}} の変更や質問を入力（例：実行時刻を8時半に変えて）",
     "placeholderAutomations": "自動化の作成・変更を指示（例：毎朝9時に確認待ちのタスクをまとめて報告する自動化を作成して）",
+    "placeholderResult": "続きを頼む・聞く",
+    "resultOf": "{{time}} の結果",
     "placeholderContinue": "指示で続きから進みます",
     "placeholderFolded": "依頼はすべてここから",
     "placeholderProject": "このプロジェクト関連の指示・質問",
@@ -497,6 +500,7 @@
       "splitDown": "同じ列の下に分けて置く",
       "reopen_other": "{{name}}を開き直す（{{count}}件）",
       "showHidden_other": "隠れているタブ{{count}}件。最も近いタブまで移動",
+      "tucked_other": "隠れているタブ{{count}}件",
       "dropHere": "ここに並べる",
       "dropUp": "上に分けて置く",
       "dropDown": "下に分けて置く",
@@ -514,7 +518,18 @@
       "historyUpdated": "履歴に新着",
       "close": "{{name}}を閉じる",
       "checklistTab": "チェック履歴",
-      "emptyCheck": "チェック項目が見つかりません"
+      "emptyCheck": "チェック項目が見つかりません",
+      "add": "タブを追加",
+      "shown": "表示中",
+      "count_other": "{{count}}件",
+      "taskCount_other": "このタスクと配下 {{count}}件",
+      "scope": {
+        "label": "表示する範囲",
+        "task": "このタスク",
+        "tree": "このタスクと配下",
+        "all": "すべて"
+      },
+      "wholeApp": "アプリ全体"
     },
     "page": {
       "stats": "統計",

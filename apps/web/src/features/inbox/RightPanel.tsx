@@ -892,7 +892,7 @@ function FilesEntryButton({ taskId, phone }: { taskId: string; phone?: boolean }
       className="flex w-full cursor-pointer items-center text-left"
     >
       <Icon name="folder" data-widget-caption-icon />
-      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{t("entries.files")}</span>
+      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{t("files.otherFiles")}</span>
       <Icon name="right" data-widget-caption-icon />
     </button>
   );

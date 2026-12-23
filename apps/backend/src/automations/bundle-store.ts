@@ -127,7 +127,8 @@ const automationFrom = 'FROM automations a LEFT JOIN tasks p ON p.id=a.project_t
 const automationRows = `SELECT a.*,p.external_id AS project ${automationFrom}`;
 export function readBundleAutomation(db: DatabaseSync, id: string, scope: string | null = null): BundleAutomation {
   const row = db.prepare(automationRows + ' WHERE a.external_id=? AND (? IS NULL OR p.external_id=? OR a.project_task_id IS NULL)').get(id, scope, scope);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation does not exist');
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation does not exist', undefined,
+    { reason: { kind: 'automation_does_not_exist' } });
   return decodeAutomation(row);
 }
 
@@ -162,8 +163,10 @@ export function activeBundlePrograms(db: DatabaseSync) {
 }
 
 function assertEditable(automation: BundleAutomation, expectedHash: string): void {
-  if (automation.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation was deleted');
-  if (expectedHash !== automation.hash) throw new Problem(PROBLEM_CODE.conflict, 'Automation changed; read it again', { hash: automation.hash });
+  if (automation.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation was deleted', undefined,
+    { reason: { kind: 'automation_does_not_exist' } });
+  if (expectedHash !== automation.hash) throw new Problem(PROBLEM_CODE.conflict, 'Automation changed; read it again', { hash: automation.hash },
+    { reason: { kind: 'automation_changed' } });
 }
 
 export function editableBundleAutomation(db: DatabaseSync, id: string, hash: string): BundleAutomation {
@@ -184,7 +187,8 @@ function insertVersion(db: DatabaseSync, uuid: string, bundle: PreparedAutomatio
 export function bundleVersion(db: DatabaseSync, uuid: string, digest: string): SavedVersion {
   const row = db.prepare(`SELECT v.*,b.files,b.contract_version FROM automation_versions v
     JOIN automation_bundles b USING(digest) WHERE v.automation_id=? AND v.digest=?`).get(uuid, digest);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation version does not exist');
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation version does not exist', undefined,
+    { reason: { kind: 'automation_version_does_not_exist' } });
   return { digest, contractVersion: Number(row.contract_version), savedAt: String(row.saved_at), savedBy: JSON.parse(String(row.saved_by)),
     files: automationBundleSchema.parse(JSON.parse(String(row.files))),
     config: JSON.parse(String(row.config)) as AutomationConfig & { timezone: string },
@@ -197,7 +201,8 @@ export function bundleTrialSettings(db: DatabaseSync, uuid: string, digest: stri
   const row = db.prepare(`SELECT config -> '$.on' AS event,config ->> '$.timezone' AS timezone,
     config ->> '$.limits.perDay' AS per_day,parts,direct_fetch
     FROM automation_versions v WHERE automation_id=? AND digest=?`).get(uuid, digest);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation version does not exist');
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation version does not exist', undefined,
+    { reason: { kind: 'automation_version_does_not_exist' } });
   const config = {
     on: JSON.parse(String(row.event)) as AutomationConfig['on'],
     timezone: String(row.timezone), limits: { perDay: Number(row.per_day) },
@@ -216,13 +221,15 @@ export function isCurrentAutomationContract(contractVersion: number): boolean {
 }
 
 export function assertCurrentAutomationContract(contractVersion: number): void {
-  if (!isCurrentAutomationContract(contractVersion)) throw new Problem(PROBLEM_CODE.conflict, CONTRACT_CHANGED_MESSAGE);
+  if (!isCurrentAutomationContract(contractVersion)) throw new Problem(PROBLEM_CODE.conflict, CONTRACT_CHANGED_MESSAGE, undefined,
+    { reason: { kind: 'automation_contract_changed' } });
 }
 
 export function bundleRunnableVersion(db: DatabaseSync, uuid: string, digest: string): RunnableAutomationVersion {
   const row = db.prepare(`SELECT v.config,b.files,b.contract_version FROM automation_versions v JOIN automation_bundles b ON b.digest=v.digest
     WHERE v.automation_id=? AND v.digest=?`).get(uuid, digest);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation version does not exist');
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation version does not exist', undefined,
+    { reason: { kind: 'automation_version_does_not_exist' } });
   assertCurrentAutomationContract(Number(row.contract_version));
   return { digest, config: JSON.parse(String(row.config)), files: automationBundleSchema.parse(JSON.parse(String(row.files))) };
 }
@@ -691,7 +698,8 @@ function bundleEnableRefusal(db: DatabaseSync, root: string, automation: BundleA
   try {
     assertCurrentAutomationContract(version.contractVersion);
     if (version.config.limits.until && automationLocalDay(version.config.timezone, now) > version.config.limits.until)
-      return new Problem(PROBLEM_CODE.conflict, 'The automation has expired');
+      return new Problem(PROBLEM_CODE.conflict, 'The automation has expired', undefined,
+        { reason: { kind: 'automation_expired' } });
     if (automation.builtin && version.savedBy.kind === 'system') {
       checkBuiltinAi(root, version.config, version.aiUses);
     } else {
@@ -785,13 +793,16 @@ export function restoreBundleAutomation(db: DatabaseSync, id: string,
   target: Pick<BundleSettings, 'name' | 'latest' | 'deleted'>, actor: { kind: 'human' }, at: string, reasonId: number | null): number {
   const current = readBundleAutomation(db, id);
   if (target.deleted) {
-    if (current.builtin) throw new Problem(PROBLEM_CODE.conflict, 'A built-in automation cannot be removed');
-    if (current.live !== null) throw new Problem(PROBLEM_CODE.conflict, 'Turn off the automation before removing it');
+    if (current.builtin) throw new Problem(PROBLEM_CODE.conflict, 'A built-in automation cannot be removed', undefined,
+      { reason: { kind: 'automation_builtin_delete' } });
+    if (current.live !== null) throw new Problem(PROBLEM_CODE.conflict, 'Turn off the automation before removing it', undefined,
+      { reason: { kind: 'automation_delete_while_on' } });
   }
   const values = { ...current, ...target };
   if (target.deleted || current.deleted) Object.assign(values, stoppedBundleSettings(null));
   const { historySeq } = writeBundleSettings(db, current, values, { kind: 'restored', actor, at, reason: { reasonId } });
-  if (historySeq === null) throw new Problem(PROBLEM_CODE.conflict, 'The automation settings did not change');
+  if (historySeq === null) throw new Problem(PROBLEM_CODE.conflict, 'The automation settings did not change', undefined,
+    { reason: { kind: 'restore_already_current' } });
   return historySeq;
 }
 
@@ -799,11 +810,13 @@ export function bundleHookChange(db: DatabaseSync, automation: BundleAutomation,
   seed: string, actor: BundleReviewer, at: string) {
   const has = db.prepare('SELECT 1 FROM automation_secrets WHERE automation_id=?').get(automation.uuid);
   if (operation === 'create' && has) return automation;
-  if (operation !== 'create' && !has) throw new Problem(PROBLEM_CODE.notFound, 'HTTP hook does not exist');
+  if (operation !== 'create' && !has) throw new Problem(PROBLEM_CODE.notFound, 'HTTP hook does not exist', undefined,
+    { reason: { kind: 'automation_hook_does_not_exist' } });
   if (operation === 'delete') db.prepare('DELETE FROM automation_secrets WHERE automation_id=?').run(automation.uuid);
   else {
     const version = bundleVersion(db, automation.uuid, automation.latest);
-    if (automationEvents[version.config.on.event].source !== 'signal') throw new Problem(PROBLEM_CODE.conflict, 'Only a signal automation can have an HTTP hook');
+    if (automationEvents[version.config.on.event].source !== 'signal') throw new Problem(PROBLEM_CODE.conflict, 'Only a signal automation can have an HTTP hook', undefined,
+      { reason: { kind: 'automation_hook_signal_only' } });
     db.prepare(`INSERT INTO automation_secrets VALUES (?,?) ON CONFLICT(automation_id) DO UPDATE SET hook_token=excluded.hook_token`)
       .run(automation.uuid, seed);
   }

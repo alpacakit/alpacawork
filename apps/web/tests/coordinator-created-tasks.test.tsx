@@ -1,12 +1,12 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { TestCoordinatorCard } from "./coordinator-card-fixture";
 import { servedTurn, setConversationState, SERVED, snapshotJson } from "./conversation-fixture";
 import { useConversation } from "../src/features/coordinator/coordinator";
 import { opening } from "../src/features/coordinator/read-boundary";
 import type { CoordinatorTurn } from "../src/data/coordinator";
-import { TestWorkspace, dto, homeFixture, logEntry, run, screenData, tree } from "./fixtures";
+import { TestWorkspace, dto, logEntry, screenData, tree } from "./fixtures";
 
 const at = "2026-10-19T08:00:00.000Z";
 const turn = (id: string, extra: Partial<CoordinatorTurn>) => servedTurn("conversation-1", { id, at, ask: id, attachments: [],
@@ -17,33 +17,75 @@ const made = (id: string, message: string, extra: Parameters<typeof dto>[0] = {}
 beforeAll(() => startI18n());
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); setConversationState(useConversation.getInitialState()); });
 
-test("a message lists the Tasks it made until it is answered, each with how it stands", () => {
+const wrote = (task: string, kind: "created" | "request_accepted", words?: string) => ({ task, record: `${task}-${kind}`, kind, toState: null, ...words ? { words } : {} });
+
+test("a message shows a slip for each Task it has told something while it works, and keeps the same slips under its answer", () => {
   vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(new Response(snapshotJson(useConversation.getState().conversation)))));
-  const data = screenData(tree({ tasks: [made("T1", "ask"), made("T2", "added", { state: "doing" }), made("T3", "earlier"),
-    dto({ id: "T4", title: "Title of T4", log: [logEntry({ at })] })],
-    home: homeFixture([{ taskId: "T1", section: "todo" }, { taskId: "T2", section: "doing" }]),
-    runs: [run("R1", { taskId: "T2", state: "running", endedAt: null })], runningRuns: { T2: 1 } }));
-  const working = data.tasks.find(task => task.id === "T2")!;
-  working.rowFacts = { ...working.rowFacts, status: { kind: "running", since: Date.parse(at) } };
-  const show = (status: CoordinatorTurn["status"]) => {
-    const turns = [turn("ask", { status, ...(status === "succeeded" && { answer: "Done.", answeredAt: at, result: { writes: [], refused: [], automations: [] } }) }),
-      turn("added", { status: "joined", into: "ask" })];
+  const data = screenData(tree({ tasks: [made("T1", "ask"), made("T2", "added"), made("T3", "earlier")] }));
+  const mine = [wrote("T1", "created")], theirs = [wrote("T2", "created"), wrote("T2", "request_accepted", "Fix the margin.")];
+  const show = (status: CoordinatorTurn["status"], ours = mine) => {
+    const receipt = (writes: typeof mine) => status === "running" ? { written: writes } : { result: { writes, refused: [], automations: [] } };
+    const turns = [turn("ask", { status, ...(status === "succeeded" && { answer: "Done.", answeredAt: at }), ...receipt(ours) }),
+      turn("added", { status: "joined", into: "ask", ...receipt(theirs) })];
     setConversationState({ conversation: { id: "conversation-1", nextLaunch: { agent: "claude", values: {} }, ...SERVED, busy: status === "running", admitted: {}, cancelled: [], turns },
       open: true, expanded: true, opening: opening(turns) });
   };
-  const rows = () => [...document.querySelectorAll<HTMLElement>('[data-coordinator-message="ask"] [data-created-task]')];
+  const list = () => document.querySelector<HTMLElement>('[data-coordinator-message="ask"] [data-coordinator-handoff]')!;
+  const rows = () => [...list().querySelectorAll<HTMLElement>("[data-handoff]")];
+  const says = () => rows().map(row => row.querySelector("[data-handoff-open-task]")!.previousElementSibling!.textContent + "|" + row.querySelector("[data-handoff-open-task]")!.textContent);
+  const gliding = () => list().querySelectorAll(".motion-safe\\:animate-plane-glide").length;
+  const sent = (task: string) => i18n.t("reader:turns.slip.to", { task });
   show("running");
   render(<TestWorkspace data={data}><TestCoordinatorCard /></TestWorkspace>);
-  expect(rows().map(row => row.dataset.createdTask)).toEqual(["T1", "T2"]);
-  expect(rows()[0]!.textContent).toContain(i18n.t("ui:coordinatorCard.created"));
-  expect(rows()[1]!.textContent).toContain(i18n.t("ui:state.doing"));
-  cleanup();
-  show("failed");
-  render(<TestWorkspace data={data}><TestCoordinatorCard /></TestWorkspace>);
-  expect(rows()).toHaveLength(2);
-  cleanup();
-  show("succeeded");
-  render(<TestWorkspace data={data}><TestCoordinatorCard /></TestWorkspace>);
-  expect(rows()).toEqual([]);
-  expect(document.querySelector("[data-coordinator-handoff]")).toBeTruthy();
+  // T1 is only created so far: nothing has been sent to it yet.
+  expect(says()).toEqual([`${sent("T2")}|Title of T2`]);
+  fireEvent.click(rows()[0]!.querySelector("[aria-expanded]")!);
+  expect(list().textContent).toContain("Fix the margin.");
+  const slip = rows()[0]!;
+  act(() => show("running", [...mine, wrote("T1", "request_accepted", "Print it.")]));
+  expect(says()).toEqual([`${sent("T1")}|Title of T1`, `${sent("T2")}|Title of T2`]);
+  expect(gliding()).toBe(2);
+  act(() => show("succeeded", [...mine, wrote("T1", "request_accepted", "Print it.")]));
+  expect(rows()[1]).toBe(slip);
+  expect(slip.querySelector("[aria-expanded]")!.getAttribute("aria-expanded")).toBe("true");
+  expect(list().compareDocumentPosition(document.querySelector("[data-ask-answer]")!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+  expect(gliding()).toBe(0);
+});
+
+test("words coming in at work move the slips under them, never the work's line; standing on as the answer they move nothing", () => {
+  vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(new Response(snapshotJson(useConversation.getState().conversation)))));
+  // Laid out: the words 100px tall, over the slips.
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(() => document.querySelector("[data-working-words], [data-ask-answer]") ? 100 : 0);
+  vi.stubGlobal("DOMMatrixReadOnly", class { m42 = 0; });
+  const moved: [Element, Keyframe][] = [], own = (name: string) => Object.getOwnPropertyDescriptor(Element.prototype, name), native = { animate: own("animate"), getAnimations: own("getAnimations") };
+  Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [] });
+  Object.defineProperty(Element.prototype, "animate", { configurable: true, writable: true, value(this: Element, frames: Keyframe[]) {
+    moved.push([this, frames[0]!]);
+    return { id: "", cancel() {}, finished: new Promise(() => {}), addEventListener() {} };
+  } });
+  try {
+    const base = screenData(tree({ tasks: [made("T1", "ask")] }));
+    const working = (words: string | null) => ({ ...base, info: { ...base.info, coordinatorWork: { conversation: "conversation-1", turn: "ask", run: "R1", name: null, latestStep: null, stepEvents: 0, stepsStarted: 0, words } } });
+    const writes = [wrote("T1", "request_accepted", "Print it.")];
+    const show = (extra: Partial<CoordinatorTurn>) => {
+      const turns = [turn("ask", extra)];
+      setConversationState({ conversation: { id: "conversation-1", nextLaunch: { agent: "claude", values: {} }, ...SERVED, busy: extra.status !== "succeeded", admitted: {}, cancelled: [], turns },
+        open: true, expanded: true, opening: opening(turns) });
+    };
+    const page = (words: string | null) => <TestWorkspace data={working(words)}><TestCoordinatorCard /></TestWorkspace>;
+    show({ written: writes });
+    const view = render(page(null));
+    const slips = document.querySelector("[data-coordinator-handoff]")!;
+    moved.length = 0;
+    view.rerender(page("Done."));
+    const words = document.querySelector("[data-working-words]")!.parentElement!;
+    expect(moved).toEqual([[slips, { transform: "translateY(-100px)" }], [words, { clipPath: "inset(0px 0px 100px 0px)" }], [words, { opacity: 0 }]]);
+    moved.length = 0;
+    act(() => show({ status: "succeeded", answer: "Done.", answeredAt: at, result: { writes, refused: [], automations: [] } }));
+    expect(document.querySelector("[data-ask-answer]")!.parentElement).toBe(words);
+    expect(moved.filter(([element]) => element === slips || element === words)).toEqual([]);
+  } finally {
+    for (const [name, had] of Object.entries(native)) if (had) Object.defineProperty(Element.prototype, name, had); else Reflect.deleteProperty(Element.prototype, name);
+    vi.restoreAllMocks();
+  }
 });

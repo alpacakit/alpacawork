@@ -95,7 +95,7 @@ type View = {
    * `intent`: a press's meaning (reader-send); `answers`: the questions a draft's choices answer. The server decides
    * which AI the turn starts with (the conversation's `nextLaunch`).
    */
-  ask: (input: { conversationId: string; id: string; text: string; automation?: string; skills?: string[]; attachments: string[];
+  ask: (input: { conversationId: string; id: string; text: string; automation?: string; automationRun?: number; skills?: string[]; attachments: string[];
     intent?: CoordinatorIntent; answers?: CoordinatorAnswers; replyTo?: string | null; retryOf?: string }, basis?: WriteBasis, keepalive?: boolean) => Promise<boolean>;
   messageAction: (action: "withdraw" | "send-now", id: string) => Promise<void>;
   clear: () => Promise<void>;
@@ -281,13 +281,14 @@ export function withLearnt(conversation: CoordinatorSnapshot['conversation'], kn
 }
 /**
  * Statuses are kept while a send of this page's still waits to be settled by them: once its record is settled (drawn,
- * withdrawn, refused), nothing reads its status again, so it is let go rather than kept for every send of the session.
+ * withdrawn, refused) and its attempt has ended (its press draws it until then, shown.tsx), nothing reads its status
+ * again, so it is let go rather than kept for every send of the session.
  */
 function keepLearntFor(root: string) {
   const known = useConversationUi.getState().learnt;
   if (!known) return;
   const open = new Set(outgoing(useDraftStore.getState().entries, root, known.conversationId).map(item => item.requestId));
-  const ids = Object.keys(known.statuses), kept = ids.filter(id => open.has(id));
+  const ids = Object.keys(known.statuses), kept = ids.filter(id => open.has(id) || isLive(outgoingKey(root, id), 'ask'));
   if (kept.length === ids.length) return;
   useConversationUi.setState({ learnt: kept.length ? { conversationId: known.conversationId,
     statuses: Object.fromEntries(kept.map(id => [id, known.statuses[id]!])) } : null });

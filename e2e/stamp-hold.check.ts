@@ -88,7 +88,7 @@ test("presses and keys during the hold do not reach the next card hidden under t
   await shown(page).click();
   await page.keyboard.press("h");
   await expect(shown(page)).toHaveText(ids[3]!);
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(210);
   await page.mouse.click(middle.x + middle.width / 2, middle.y + middle.height / 2);
   await gone(page);
   await expect(shown(page)).toHaveText(ids[3]!);

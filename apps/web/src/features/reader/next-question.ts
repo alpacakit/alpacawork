@@ -74,6 +74,8 @@ type Sitting = {
   outcomeKey: string;
   /** The current home-list order on this shelf, projected without a separate sort. */
   order: string[];
+  /** Those of `order` not answered yet. */
+  waiting: string[];
   /** An admitted operation and the list order it saw, before its row can move or leave. */
   sent: { card: ReaderCard; answer: Answer; order: readonly string[] } | null;
   /** An empty bundle reached by this person's send, with one animation to consume. Never restored from server state. */
@@ -88,7 +90,7 @@ type Sitting = {
   shelf: Shelf;
 };
 
-const idle: Sitting = { outcomeKey: JSON.stringify([]), departures: {}, order: [], sent: null, emptied: null, retired: null, cardVersion: 0, card: null, shelf: "review" };
+const idle: Sitting = { outcomeKey: JSON.stringify([]), departures: {}, order: [], waiting: [], sent: null, emptied: null, retired: null, cardVersion: 0, card: null, shelf: "review" };
 export const useSitting = create<Sitting>(() => idle);
 
 /**
@@ -126,11 +128,11 @@ export function showCard(card: ReaderCard | null, shelf: Shelf | null, byHand: b
     const ids = waiting.map(([id]) => id);
     const renewed = new Set(waiting.filter(([id, turn]) => state.departures[id] && state.departures[id].turn !== turn).map(([id]) => id));
     const retired = new Set(submitted);
-    const outstanding = waiting.some(([id]) => !retired.has(id));
+    const left = ids.filter(id => !retired.has(id));
     const departures = Object.fromEntries(Object.entries(state.departures).filter(([id, each]) => !renewed.has(id)
       && (!returned(each) || waiting.some(([task, turn]) => task === id && turn === each.turn))));
-    const ends = outstanding || card && changed && state.emptied?.taskId === card.taskId;
-    return { ...state, card, shelf: next, order: ids, departures,
+    const ends = left.length > 0 || card && changed && state.emptied?.taskId === card.taskId;
+    return { ...state, card, shelf: next, order: ids, waiting: left, departures,
       ...(state.sent && renewed.has(state.sent.card.taskId) ? { sent: null } : {}),
       ...(ends && state.emptied ? roundEnded() : {}) };
   });
@@ -144,6 +146,9 @@ export function showCard(card: ReaderCard | null, shelf: Shelf | null, byHand: b
  */
 const roundEnded = (): Pick<Sitting, "emptied" | "departures"> => ({ emptied: null, departures: {} });
 export const leaveAnsweredCard = () => useSitting.setState(state => state.emptied ? roundEnded() : state);
+
+/** Whether another card comes once this one is answered; with none, the reader says every question was answered. */
+export const hasNext = (taskId: string) => useSitting.getState().waiting.some(id => id !== taskId);
 
 /** `card` is the card on screen now: the reader is open on its task, and it is the opening the reader last handed out. */
 export function onScreen(card: ReaderCard | null, taskId: string): card is ReaderCard {
@@ -199,7 +204,7 @@ export function acceptedInReader(card: ReaderCard | null, taskId: string, ball: 
   if (!shown && !useViewStore.getState().reader.open) return false;
   if (!shown) { useSitting.setState(state => ({ departures: { ...state.departures, [taskId]: departure } })); return false; }
   cancelWorkAfterSend();
-  const flight = flyAway(departure.answer, ({ send: i18n.t("reader:nextQuestion.sent"), done: i18n.t("reader:nextQuestion.done"), stop: i18n.t("reader:nextQuestion.stopped"), hold: i18n.t("reader:nextQuestion.held") })[departure.answer], departure.release);
+  const flight = flyAway(departure.answer, ({ send: i18n.t("reader:nextQuestion.sent"), done: i18n.t("reader:nextQuestion.done"), stop: i18n.t("reader:nextQuestion.stopped"), hold: i18n.t("reader:nextQuestion.held") })[departure.answer], hasNext(taskId), departure.release);
   stamped = flight && { departure, flight };
   useSitting.setState(state => ({ departures: { ...state.departures, [taskId]: departure }, sent: { card, answer: departure.answer, order: state.order } }));
   projectDepartures();

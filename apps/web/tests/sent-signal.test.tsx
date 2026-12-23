@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { answerOnItsWay, messageTasks, reachedTasks } from "../src/domain/handed-over";
-import { sendSignal, signalPlace, spokenFrom } from "../src/features/inbox/send-signal";
+import { sendSignal, signalPlace } from "../src/features/inbox/send-signal";
 import type { Task } from "../src/data/types";
 
 test("a message reaches the tasks it answers, presses, labels or writes of, and the one made for it, each once", () => {
@@ -33,15 +33,6 @@ afterEach(() => {
   document.body.innerHTML = "";
   delete (document as Partial<Document>).elementFromPoint;
   delete (document as Partial<Document>).getAnimations;
-});
-
-test("in the open conversation a task just made is spoken of from its own line, while that line is in sight", () => {
-  document.body.innerHTML = '<div data-coordinator-panel><p data-created-task="T1"></p><p data-created-task="T2"></p><textarea data-one-input></textarea></div>';
-  const line = document.querySelector('[data-created-task="T2"]')!;
-  line.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 20 }) as DOMRect;
-  expect(spokenFrom("T2")).toBe(document.querySelector("textarea"));
-  document.elementFromPoint = () => line;
-  expect(spokenFrom("T2")).toBe(line);
 });
 
 test("words for a task in the folded rest of In progress arrive at the button over it", () => {

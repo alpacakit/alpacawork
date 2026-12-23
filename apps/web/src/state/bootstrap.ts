@@ -14,7 +14,7 @@ import { readState, resources, shelvedReadDetail } from "@/data/resources";
 import type { TaskDetail, WorkspaceInfo } from "@/data/types";
 import { homeTaskSection, taskAtAddress, withinProject, type TaskIndex } from "@/domain/tasks";
 import { fileShelves, folderSheet, isFolderPath, isMedia, pathExists, sheetOfFile } from "@/domain/task-files";
-import { faceOf, fileOpeningInReader, isNarrow, keptSummary, openingPane, readerOn, storedReaderAddress, screenNavigation, subscribeNarrow, useViewStore, type Navigation, type ReaderPane } from "./view-store";
+import { faceOf, fileOpeningInReader, isNarrow, keptSummary, openingPane, readerOn, storedReaderAddress, screenNavigation, subscribeNarrow, TASK_LISTS, useViewStore, type Navigation, type ReaderPane } from "./view-store";
 import { currentEntry, isStep, isTurnSequenceNavigation, stepEntry, writeStep } from "./history-step";
 import { carryReaderPosition, noteReaderPlace, readerHistoryPosition, takeFollowedReference, whileShowingEntry } from "./reader-position";
 import { rememberNavigation, resumeLanding, type Resume } from "./resume";
@@ -97,7 +97,7 @@ function validImage(value: string | null, pane: ReaderPane, path: string | null,
 /** Resources that open over History, some only for the task they name. */
 function usesTaskPane(target: ViewerTarget | null, task: string | null): boolean {
   if (!target || !task) return false;
-  if (target.kind === "checklist" || target.kind === "turns") return target.task === task;
+  if (target.kind === "checklist" || target.kind === "turns" || target.kind === "changes" || target.kind === "automations") return target.task === task;
   return target.kind === "deliverable" || target.kind === "deliverable-diff" || target.kind === "deliverable-html" || target.kind === "automation" || target.kind === "check-catalog";
 }
 
@@ -222,7 +222,7 @@ export function readNavigation(url: URL, index: TaskIndex, root: string, project
   const summary = !!shown && (urlValue("summary", url) === "1"
     || (!faceDesk && keptSummary(from?.summary, { event: target.event, history: target.pane === "task" && !view })));
   return { project, task, taskAddress, pane, path, summary,
-    list: urlValue(TASK_LIST_KEY, url) === "other" ? "other" : "inbox",
+    list: TASK_LISTS.find(list => list === urlValue(TASK_LIST_KEY, url)) ?? "inbox",
     image: shown ? validImage(image, pane, path, detail) : null,
     view: validView(view, shown, pane),
     event: shown && pane === "task" ? target.event : null,
@@ -255,7 +255,7 @@ export function writeNavigation(url: URL, navigation: Navigation): URL {
   if (task && navigation.summary) setUrlValue("summary", "1", url);
   if (task && navigation.path) setUrlValue("path", navigation.path, url);
   if (navigation.query) setUrlValue("q", navigation.query, url);
-  if (navigation.list === "other") setUrlValue(TASK_LIST_KEY, "other", url);
+  if (navigation.list !== "inbox") setUrlValue(TASK_LIST_KEY, navigation.list, url);
   if (task && navigation.image) setUrlValue("image", navigation.image, url);
   if (task && navigation.view) setUrlValue("view", navigation.view, url);
   if (task && navigation.pane === "task" && navigation.event) setUrlValue("event", navigation.event, url);

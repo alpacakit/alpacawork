@@ -457,7 +457,7 @@ test('a request heading is its first line across the supported languages', () =>
 });
 
 test('reply headings still distinguish verification from the result', () => {
-  assert.equal(reportWords('案を点検しました。編集はしていません。\n\n## 案の穴（重い順）\n\n**1. 一から作ろうとしている**\n- どこで').words, '案の穴（重い順）：一から作ろうとしている');
+  assert.equal(reportWords('案を点検しました。編集はしていません。\n\n## 案の穴（重い順）\n\n**1. 一から作ろうとしている**\n- どこで').words, '案の穴（重い順）: 一から作ろうとしている');
   assert.equal(reportWords('## Summary\nI verified the fixture.\nThe history opens in one read.').words, 'The history opens in one read.');
 });
 

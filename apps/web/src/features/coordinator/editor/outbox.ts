@@ -15,7 +15,7 @@ import type { CoordinatorConversation } from '@/data/coordinator';
 import type { Task } from '@/data/types';
 import { attachmentLocation, attachmentsOf, attachmentsToCopy } from '@/domain/attachments';
 import { coordinatorFileUrl } from '@alpacawork/contract';
-import { automationBadgeTargetSchema } from '@alpacawork/contract/automation';
+import { automationBadgeRunSchema, automationBadgeTargetSchema } from '@alpacawork/contract/automation';
 import { draftDocument, emptyDocument, hasContent, filterDocument, inlines, markReaderOperation, replyIn, automationIn, aboutAutomation, taskReferencesIn, type Document } from './document';
 import { messageTasks } from '@/domain/handed-over';
 import { composing, restored, submitted } from './lifecycle';
@@ -46,7 +46,7 @@ import { clearingConversation } from '../press';
  */
 type Stage = 'queued' | 'checking' | 'posted' | 'accepted' | 'refused';
 const fixedSchema = z.object({ conversationId: z.string(), text: z.string(),
-  automation: automationBadgeTargetSchema.optional(),
+  automation: automationBadgeTargetSchema.optional(), automationRun: automationBadgeRunSchema.optional(),
   skills: z.array(z.string()).optional(), attachments: z.array(z.string()), intent: coordinatorIntentSchema.optional(),
   answers: coordinatorAnswersInputSchema.optional(), replyTo: z.string().nullable().optional() });
 export type Fixed = z.infer<typeof fixedSchema>;
@@ -692,7 +692,7 @@ export function beginWithdrawal(root: string, requestId: string, conversation?: 
     if (turn && turn.status !== 'queued') return null;
     // A server row has no recoverable original document. Retain only this withdrawal's intent; never resend it.
     const fixed: Fixed = { conversationId: conversation.id, text: turn?.ask ?? '', attachments: turn?.attachments ?? [],
-      ...turn?.automation ? { automation: turn.automation } : {}, ...turn?.replyTo ? { replyTo: turn.replyTo.id } : {} };
+      ...turn?.automation ? { automation: turn.automation } : {}, ...turn?.automationRun ? { automationRun: turn.automationRun } : {}, ...turn?.replyTo ? { replyTo: turn.replyTo.id } : {} };
     entry = { status: 'editing', values: { requestId, doc: JSON.stringify(emptyDocument()), submitted: JSON.stringify(fixed), stage: 'posted', at: turn?.at ?? new Date().toISOString() } };
   }
   const queuedAtServe = entry.values.stage === 'accepted' && conversation?.turns.some(turn => turn.id === requestId && turn.status === 'queued');

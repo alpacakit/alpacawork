@@ -95,7 +95,9 @@ function takingInputRun(db: DatabaseSync, conversation: Conversation, active = a
 function launchText(id: string, message: CoordinatorMessage, body: string, files: readonly (readonly [string, string])[], reply: string) {
   const before = [reply, `Request ID of this input: ${id}. Add --source-request ${id} to the records of what you do for this input, and if this exchange is about any tasks, link it to all of them with \`alpacawork coordinator message set --message ${id} --tasks <IDs>\` before you end the reply.`].filter(Boolean).join('\n');
   const after = [
-    message.automation === undefined ? '' : `Automation badge: ${message.automation} (the person's words are about this automation).`,
+    message.automation === undefined ? '' : message.automationRun === undefined
+      ? `Automation badge: ${message.automation} (the person's words are about this automation).`
+      : `Automation badge: ${message.automation} run ${message.automationRun} (the person's words are about this run's result; read it with \`alpacawork automation run get --automation ${message.automation} --number ${message.automationRun}\`).`,
     message.intent === null ? '' : `Screen action: ${JSON.stringify(message.intent)}`,
     message.answers === undefined ? '' : `Questions being answered: ${JSON.stringify(message.answers)}`,
     ...files.map(([name, file]) => `![${name}](${file})`)].filter(Boolean).join('\n');
@@ -198,7 +200,8 @@ export class CoordinatorConversation {
       const conversation = opened(db, conversationId);
       const saved = replayCoordinatorReset(db, conversationId, operation);
       if (!saved && coordinatorBusy(db, store, conversationId))
-        throw new Problem(PROBLEM_CODE.coordinatorBusy, 'The coordinator can be reset after its reply');
+        throw new Problem(PROBLEM_CODE.coordinatorBusy, 'The coordinator can be reset after its reply', undefined,
+          { reason: { kind: 'coordinator_reset_waits_for_reply' } });
       const reset = saved ?? reserveCoordinatorReset(db, conversationId, { kind: 'asked' }, new Date().toISOString(), operation);
       return { conversation: this.project(db, store, conversation), reset };
     });

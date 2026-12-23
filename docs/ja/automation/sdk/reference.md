@@ -195,7 +195,8 @@ for (const message of ctx.messages) {
 | `count` | `number` | まとまった回数（通常 `1`、同じ理由のスキップなどがまとまると増える） |
 | `reasonKind`・`reason` | `string \| null` | `skipped`・`stopped`・`failed` および停止処理中（`state: 'running'`・`phase: 'stopping'`）の理由の種類と説明 |
 | `condition` | `{ run: boolean; reason: string } \| null` | `condition` 関数の判定結果 |
-| `summary`・`notify` | `string \| null` / `boolean` | `run` が返した要約と通知フラグ |
+| `summary`・`notify` | `string \| null` / `boolean` | `run` が返した要約と急ぎの指定 |
+| `delivery` | `'list' \| 'urgent' \| 'task' \| null` | 結果の届き方。`list` は「自動化」タブ、`urgent` は「自動化」タブと通知、`task` は確認待ちのタスク、`null` は「履歴」タブだけ |
 | `error` | `AutomationRunError \| null` | `failed` 時の詳細（`code`・`message`・`file`・`line`。下述） |
 | `tasks` | `{ id: string; title: string; state: TaskState \| null }[]` | この回で作成または依頼したタスクの要約 |
 | `httpStatus` | `number \| null` | この回で失敗として記録された送信先操作（`destinations.get`・`destinations.send`）の HTTP ステータス（該当なし、または応答記録がなければ `null`） |

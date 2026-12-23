@@ -40,8 +40,9 @@ export function commitUrl(repo: string | null | undefined, ref: string): string 
   return repository ? `https://github.com/${repository}/commit/${sha}` : null;
 }
 
+/** The short SHA, which reads the same in every language; the row it stands in says it is a commit. */
 export function commitTitle(ref: string): string {
-  return `コミット ${ref.toLowerCase().slice(0, 7)}`;
+  return ref.toLowerCase().slice(0, 7);
 }
 
 /** A canonical GitHub pull-request link with its readable title, or null for any other value. */

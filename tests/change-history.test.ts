@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { ControlStore } from '@alpacawork/db';
+import { RunStore } from '@alpacawork/runs';
 import { PROBLEM_CODE } from '@alpacawork/core';
 import { historyRestoreApplySchema } from '@alpacawork/contract';
 import {
@@ -20,6 +22,8 @@ import { writeTaskValues } from './helpers/task-values.ts';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { saveChangeReason, systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
+import { createFixtureRun } from './helpers/run-fixture.ts';
+import { taskFlow } from './task-flow.fixture.ts';
 
 const human = { kind: 'human' } as const;
 const caller = { kind: 'human' } as const;
@@ -142,6 +146,26 @@ test('project policy point restore applies only the selected setting and protect
   assert.equal(JSON.parse(String(currentValue!.value)), 'Point B');
 });
 
+test('the changes of a task are those its agents and those of the tasks below it made', async t => {
+  const flow = await taskFlow(t);
+  const store = new ControlStore(flow.root);
+  t.after(() => store.close());
+  const parent = await flow.task('Parent task'), child = await flow.task('Child task', { parentId: parent.id });
+  const other = await flow.task('Other task');
+  const made: number[] = [];
+  for (const { id, placementId } of [parent, child, other]) {
+    made.push(store.write(db => {
+      const at = new Date().toISOString();
+      const reasonId = saveChangeReason(db, { at: Date.parse(at), actor: 'run', kind: 'project-policy', reason: 'Synthetic' });
+      return writeTaskValues(db, flow.project, { project_policy: `Policy of ${id}` }, at, null,
+        { changeReason: () => reasonId, actor: { kind: 'placement', placementId } })!;
+    }));
+  }
+  const of = (taskTree: string) => store.read(db => listChangeHistory(db, { taskTree })).entries.map(entry => entry.seq);
+  assert.deepEqual(of(parent.id), [made[1], made[0]]);
+  assert.deepEqual(of(child.id), [made[1]]);
+});
+
 test('check definitions keep their version chain across edits, undo, and restore without touching verdicts', async t => {
   const { root, project, task } = workspace(t);
   const folder = await writeCatalog(root, project, 0, { kind: 'folder', path: 'Quality', when: 'Before release', reason: 'Add Quality folder' }, human, caller, 'op-folder');
@@ -158,8 +182,14 @@ test('check definitions keep their version chain across edits, undo, and restore
     db.prepare(`INSERT INTO checklist_events(seq,task_id,item,kind,at,detail) VALUES (1,?,1,'ok','2026-12-19T00:00:00.000Z',?)`)
       .run(uuid, JSON.stringify({ text: 'Existing verdict' }));
   });
+  const runs = new RunStore(root, { busyTimeoutMs: 0 });
+  t.after(() => runs.close());
+  const run = runs.write(tx => createFixtureRun(runs, tx, { task: task.id, placementId: 'fixture-check-placement',
+    requestId: randomUUID(), agent: 'codex', role: 'owner', resumes: null, continues: false, session: null, caller: null,
+    cwd: root, launch: { adapter: 'codex', env: [], argv: ['unused'], path: '/bin', values: {} } }, 'Synthetic run'));
   const changed = await writeCatalog(root, project, added.revision, { kind: 'changed', check: checkId,
-    definition: { pass: 'No horizontal scroll at 375px and 390px', how: 'review' }, reason: 'Clarify check wording' }, human, caller, 'op-change');
+    definition: { pass: 'No horizontal scroll at 375px and 390px', how: 'review' }, reason: 'Clarify check wording' }, human,
+    { kind: 'run', taskId: task.id, runId: run.id }, 'op-change');
   assert.equal(changed.entry, checkId);
   const list = store.read(db => listChangeHistory(db, { project, kind: 'check' }));
   assert.equal(list.entries.length, 3);
@@ -174,6 +204,8 @@ test('check definitions keep their version chain across edits, undo, and restore
 
   const plan = store.read(db => planChangeRestore(db, { seq: updated.seq, mode: 'undo' }));
   assert.equal(plan.items[0]!.status, 'ready');
+  // Renaming the change's task meanwhile changes no setting, so the plan still holds.
+  store.write(db => db.prepare('UPDATE tasks SET title=? WHERE external_id=?').run('Renamed meanwhile', task.id));
   withControlWrite(root, tx => applyChangeRestore(tx, {
     seq: plan.request.seq, mode: plan.request.mode, token: plan.token, reason: 'Restore policy in test',
     items: [{ seq: plan.items[0]!.entry.seq, expected: plan.items[0]!.expected }],

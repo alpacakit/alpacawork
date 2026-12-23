@@ -95,7 +95,8 @@
     "comparePrevious": "Anterior (Versión {{n}})",
     "compareInitial": "Inicial (Versión 1)",
     "subjects": "Entregables revisados",
-    "thumbnails": "Miniaturas"
+    "thumbnails": "Miniaturas",
+    "none": "No hay entregables"
   },
   "answer": {
     "chosen": "Elegida",
@@ -206,7 +207,6 @@
   },
   "entries": {
     "dependencies": "Dependencias",
-    "files": "Archivos",
     "history": "Historial"
   },
   "family": {
@@ -870,10 +870,10 @@
     },
     "skills": "Skills",
     "slip": {
-      "answer": "Respuesta enviada a {{task}}",
-      "ownAnswer": "Respuesta enviada al responsable",
-      "ownTo": "Solicitud enviada al responsable",
-      "to": "Solicitud enviada a {{task}}"
+      "answer": "Respuesta a {{task}}",
+      "ownAnswer": "Respuesta al responsable",
+      "ownTo": "Solicitud al responsable",
+      "to": "Solicitud a {{task}}"
     },
     "stats": {
       "checksUnrecorded": "Sin tiempo registrado:",

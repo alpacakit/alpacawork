@@ -18,7 +18,7 @@
    dim (under a sheet or a menu) · dim-dialog (under a dialog) · picked (an
    answer chosen) and picked-hover · found (a search hit) · well (also the side of a diff side by side that a
    change has nothing on) ·
-   placeholder (a part still reading) · tab-shown (the ground under the tab shown) · stamp (behind the answered stamp) ·
+   placeholder (a part still reading) · tab-shown (the ground under the tab shown) ·
    strain (when the host was hard
    pressed) · usage (what a host line or bar has taken, under its line) · progress-track (under the feed's progress line and an upload's ring, in its colour) · mention (a row the coordinator
    names) · pale (the white over a picture still on its way, in either theme) and pale-ink (the ring drawn on it) ·
@@ -30,7 +30,7 @@
    letter as --code-light and --code-dark (CodeBlock.tsx); every one is 4.5:1 or more on the code's ground and on
    both rows'.
    A shadow is one name: float (`shadow-float`), on what lies over something else (a window, a sheet, the
-   coordinator's conversation, its input and one line, Done, a menu, a popover, a hover card, an edit box, a stamp,
+   coordinator's conversation, its input and one line, Done, a menu, a popover, a hover card, an edit box,
    a card behind the reader, the pull's mark, a switch's knob), never on what lies in its own place in the page.
    It is the person's own value (0 2px 6px 2px, rgb(60 64 67 / 0.1)) in shade; Tailwind's own named steps are
    removed, so `shadow-md` makes no CSS. In the dark shade is black at 30%: the same step down in lightness on a
@@ -122,10 +122,20 @@
   --working: oklch(48% 0.125 245);
   --done: oklch(47% 0.115 158);
   --stopped: oklch(50% 0.11 350);
+  /* A stamp's lines while it is drawn, one color for each way of answering. */
   --stamp-done: oklch(50% 0.095 165);
   --stamp-send: oklch(50% 0.13 258);
   --stamp-hold: oklch(48% 0.03 260);
   --stamp-stop: oklch(52% 0.12 28);
+  /* A stamp's disc, once it is done, and the glyph on it. */
+  --stamp-done-disc: oklch(50% 0.11 160);
+  --stamp-send-disc: oklch(50% 0.14 258);
+  --stamp-hold-disc: oklch(45% 0.035 260);
+  --stamp-stop-disc: oklch(50% 0.14 28);
+  --on-stamp: oklch(99.8% 0.001 260);
+  /* Behind the reader's card while one gives way to the next: the ground, and the next card's edge on it. */
+  --behind-card: oklch(89% 0.008 262);
+  --behind-edge: oklch(0% 0 0 / 7%);
   --error: oklch(50.5% 0.19 27);
   --todo: oklch(48.5% 0.025 260);
   /* Sent back: the orange of what waits on you, as the analysis counts fixes; its mark and words tell it apart. Its own
@@ -176,7 +186,6 @@
   /* A switch that is off: its outline and knob a mid grey, 3:1 on white, so it does not read as on. */
   --control-off: oklch(60% 0.016 265);
   --scrim: #000;
-  --stamp: var(--sheet);
   /* The column of the day pointed at, through every chart of the analysis: plain to find again at a glance. */
   --day-band: color-mix(in oklab, var(--ink) 10%, transparent);
   /* The analysis's series (features/analysis): models in a fixed order of five hues and a grey for the rest, told apart
@@ -264,6 +273,12 @@
   --stamp-send: oklch(79% 0.09 255);
   --stamp-hold: oklch(80% 0.03 260);
   --stamp-stop: oklch(77% 0.085 30);
+  --stamp-done-disc: oklch(56% 0.115 160);
+  --stamp-send-disc: oklch(55% 0.14 258);
+  --stamp-hold-disc: oklch(50% 0.035 260);
+  --stamp-stop-disc: oklch(54% 0.14 28);
+  --behind-card: oklch(10% 0.01 262);
+  --behind-edge: oklch(100% 0 0 / 13%);
   --error: oklch(71% 0.16 25);
   --todo: oklch(76% 0.02 260);
   --sent-back: oklch(78% 0.13 70);
@@ -293,8 +308,6 @@
   --work-line: oklch(42% 0.034 255);
   --control-off: var(--soft);
   --scrim: #000;
-  /* Opaque raised paper stays within sRGB; the existing theme owns it. */
-  --stamp: var(--raised);
   --day-band: color-mix(in oklab, var(--ink) 14%, transparent);
   --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500; --series-5: #d55181;
   --series-other: oklch(52% 0.01 260);
@@ -410,6 +423,12 @@
   --color-stamp-send: var(--stamp-send);
   --color-stamp-hold: var(--stamp-hold);
   --color-stamp-stop: var(--stamp-stop);
+  --color-stamp-done-disc: var(--stamp-done-disc);
+  --color-stamp-send-disc: var(--stamp-send-disc);
+  --color-stamp-hold-disc: var(--stamp-hold-disc);
+  --color-stamp-stop-disc: var(--stamp-stop-disc);
+  --color-on-stamp: var(--on-stamp);
+  --color-behind-card: var(--behind-card);
   --color-error: var(--error);
   --color-todo: var(--todo);
   --color-changed: var(--changed);
@@ -491,8 +510,6 @@
   --color-pale-ink: color-mix(in oklab, var(--scrim) 85%, transparent);
   /* The focus ring's colour as a class: the edge a field darkens with (`border-ring`), a ring a part draws itself. */
   --color-ring: var(--focus-ring);
-  /* Stamp paper changes with the theme; its semantic inks come from done/muted. */
-  --color-stamp: var(--stamp);
 
   /* Han characters are drawn in the forms of the page's language: --font-han is set by the page's lang (base.css). */
   --font-sans: -apple-system, BlinkMacSystemFont, var(--font-han), sans-serif;
@@ -536,8 +553,8 @@
                     xl    20 / 28  the detail's title on a computer, the
                                    analysis's headings and a row's number
                                    (18 / 26 on a phone)
-                    seal 16 / 16 · +0.04em  the word in a card's stamp
-                         (Send, Hold, Sent …), one line in its pill
+                    seal 28 / 34 · +0.06em  the word under a card's stamp
+                         (Send, Hold, Sent …), on one line
                     display 28–36 / 1.25 · -0.01em  the welcome heading
                          of an empty project (26px on a phone)
                     display-compact 30 / 1.25 · -0.01em  the setup heading
@@ -624,9 +641,9 @@
   --text-xl: 1.25rem;
   --text-xl--line-height: calc(28 / 20);
   --text-xl--letter-spacing: 0em;
-  --text-seal: 1rem;
-  --text-seal--line-height: 1;
-  --text-seal--letter-spacing: 0.04em;
+  --text-seal: 1.75rem;
+  --text-seal--line-height: calc(34 / 28);
+  --text-seal--letter-spacing: 0.06em;
   --text-display: clamp(1.75rem, 2.6vw, 2.25rem);
   --text-display--line-height: calc(5 / 4);
   --text-display--letter-spacing: -0.01em;

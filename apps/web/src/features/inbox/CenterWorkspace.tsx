@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { historyCursor } from "@alpacawork/contract";
 import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
+import { ListPager } from "@/features/reader/ReaderHeader";
 import { TaskReadingLine } from "@/features/reader/TaskReadingLine";
 import { useViewStore } from "@/state/view-store";
 import { useOpenTaskCore } from "./side-shared";
@@ -12,7 +13,7 @@ import { InboxReader } from "./InboxReader";
 import { InboxRightPanel } from "./RightPanel";
 import { columnOf, type Entry } from "./desk-layout";
 import { activateDeskTab, DeskTabsContext, useAddressedDeskTab } from "./desk-tabs";
-import { isItemTab, tabAddress, tabOwner } from "./tab-kinds";
+import { isItemTab, tabAddress, tabOwner, type Slot } from "./tab-kinds";
 import { useInboxStore } from "./state";
 import type { RightPlacement } from "./column-width";
 
@@ -31,14 +32,14 @@ export const InboxDesk = memo(function InboxDesk({ placement, ...shape }: {
   const historyHasNew = useHistoryArrival(taskId, history.shown, taskHistory);
   const [sourceByTab, setSource] = useState<Record<string, boolean>>({});
   const changeSource = useCallback((id: string, next: boolean) => setSource(prev => ({ ...prev, [id]: next })), []);
-  const paint = (active: Entry) => {
+  const paint = (active: Entry, at: Slot) => {
     if (active.ref.kind === "history") return { body: <div className={deskColumnClass} ref={history.place} /> };
     if (active.ref.kind === "overview") return { body: <div className={deskColumnClass} ref={overview.place} /> };
     if (!task || !isItemTab(active.ref)) return { body: null };
     const item = active.ref;
     const owner = tabOwner(task.id, item);
     return {
-      badge: <DeskTaskId id={owner} />,
+      badge: <><DeskTaskId id={owner} />{columnOf(at) === "center" && owner === task.id && <ListPager id={owner} />}</>,
       reading: <TaskReadingLine key={task.id} taskId={task.id} pane={tabAddress(task.id, item).pane} />,
       body: <OpenTaskTabBody task={task.id} project={task.projectId}
         files={item.kind === "files" ? detail : undefined} context={item.kind === "context" ? detail : undefined}

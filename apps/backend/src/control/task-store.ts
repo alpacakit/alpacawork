@@ -18,6 +18,7 @@ import type { BranchTask } from '@alpacawork/contract/branch';
 import type { TaskWriter } from './task-transition.js';
 import type { RoutingTask } from './routing-facts.js';
 import { linkRecord } from '../coordinator/message-tasks.js';
+import { touchFollowedResult } from '../automations/result-follow-ups.js';
 import { awaitsClosure } from './return-rules.js';
 import type { RoutingReadContext, RoutingReadSteps } from './routing-read-work.js';
 import { controlReadContext, type ControlReadContext } from './read-context.js';
@@ -134,6 +135,14 @@ const scoped = (project: string | undefined): { where: string; parameters: strin
   project === undefined ? { where: '', parameters: [] } : { where: `WHERE ${PROJECT_READ}`, parameters: [project] };
 const TASK_METADATA_COLUMNS = `t.id,t.kind,t.number,t.external_id,t.parent_id,t.project_task_id,t.title,
   t.lifecycle,t.base_state,t.hold,t.state,t.user_requested,t.settings,t.analysis_subject,t.revision,t.created_at,t.updated_at`;
+
+/** The IDs of the named tasks and of every task below them. */
+export function taskTreeIds(db: DatabaseSync, ids: readonly string[]): string[] {
+  return db.prepare(`WITH RECURSIVE branch(id,external_id) AS (
+    SELECT id,external_id FROM tasks WHERE external_id IN (SELECT value FROM json_each(?))
+    UNION SELECT t.id,t.external_id FROM tasks t JOIN branch b ON t.parent_id=b.id
+  ) SELECT external_id FROM branch`).all(JSON.stringify(ids)).map(row => String(row.external_id));
+}
 
 /** The projects above `project`, nearest first. */
 export function projectsAbove(db: DatabaseSync, project: string): string[] {
@@ -552,6 +561,7 @@ function insertLogs(db: DatabaseSync, taskUuid: string, previousLength: number, 
     const text = texts.get(entry.id);
     if (text !== undefined) db.prepare('INSERT INTO log_texts(log_id,text) VALUES (?,?)').run(entry.id, text);
   }
+  if (nextOrdinal === 0n && added[0]) touchFollowedResult(db, added[0]);
 }
 
 export class ControlTaskStore {

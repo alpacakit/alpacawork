@@ -54,7 +54,6 @@
     "cwd": "工作目录",
     "fields": "字段",
     "status": "状态",
-    "ref": "引用",
     "branch": "分支",
     "files": "文件",
     "version": "版本",
@@ -84,8 +83,8 @@
   "day": {
     "todayWithDate": "今天（{{date}}）",
     "yesterdayWithDate": "昨天（{{date}}）",
-    "count_other": "{{count}} 项变更",
-    "countMore_other": "{{count}}+ 项变更"
+    "count_other": "{{count}} 项",
+    "countMore_other": "{{count}}+ 项"
   },
   "minor": {
     "summary_other": "细微变更 {{count}} 项"
@@ -129,7 +128,8 @@
     "title": "尚无变更记录",
     "body": "检查、自动化、项目策略、模型表和 Git 引用的变更将按时间顺序显示在这里。",
     "filteredTitle": "没有符合条件的变更",
-    "filteredBody": "请尝试清除或调整搜索关键词、类型或日期筛选。"
+    "filteredBody": "请尝试清除或调整搜索关键词、类型或日期筛选。",
+    "task": "此任务及子任务尚无变更记录"
   },
   "detail": {
     "failed": "无法加载变更详情",
@@ -139,8 +139,8 @@
     "liveVersion": "运行版本：{{version}}",
     "task": "任务",
     "affectedProjects": "受影响的项目：{{projects}}",
-    "affected": "受影响的项目",
-    "relatedTitle_other": "同一任务中的关联变更（{{count}} 项）",
+    "affected": "影响范围",
+    "relatedTitle_other": "同一任务中的关联记录（{{count}} 项）",
     "reason": "更改原因",
     "systemReason": "系统已更新此设置",
     "systemReasons": {
@@ -167,7 +167,9 @@
     "openDeliverable": "打开交付物",
     "openGeneralSettings": "打开常规设置",
     "openOnGitHub": "在 GitHub 中打开",
-    "openOnHost": "在 {{host}} 中打开"
+    "openOnHost": "在 {{host}} 中打开",
+    "gitRefs": "该任务的 PR 和提交",
+    "at": "时间"
   },
   "diff": {
     "empty": "（无）",
@@ -225,5 +227,9 @@
       "liveOnly": "仅运行版本发生了变化。请打开自动化以停用或切换版本。",
       "removeLiveAutomation": "此自动化正在运行，无法通过恢复删除。请先打开自动化将其停用。"
     }
+  },
+  "git": {
+    "pulls_other": "{{count}} 个 PR",
+    "commits_other": "{{count}} 个提交"
   }
 }

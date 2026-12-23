@@ -45,7 +45,6 @@
     "conversationChanged": "The conversation changed",
     "coordinatorAiChanged": "Not sent: the coordinator AI changed. Check the skills, then send again.",
     "copyAnswer": "Copy reply",
-    "created": "Created",
     "deliveryRefused": "The agent could not take the message. It remains queued.",
     "done": "Complete task",
     "draft": "Draft",
@@ -85,6 +84,8 @@
     "foldHint": "Close the conversation (Esc)",
     "goToReply": "Go to the original reply",
     "handoff": {
+      "changed": "{{task}} updated",
+      "created": "{{task}} created",
       "none": "No instruction to a task",
       "openTask": "Open task",
       "openTaskNamed": "Open task {{task}}",
@@ -321,6 +322,8 @@
     "placeholder": "Ask for work or settings changes here",
     "placeholderAutomation": "Instructions or questions for {{id}} (e.g., change the schedule to 8:30)",
     "placeholderAutomations": "Describe an automation to create or edit (e.g., create an automation to report tasks awaiting review every morning at 9)",
+    "placeholderResult": "Follow up or ask",
+    "resultOf": "{{time}} result",
     "placeholderContinue": "Send instructions to continue from where it stopped",
     "placeholderFolded": "Ask for anything here",
     "placeholderProject": "Instructions or questions about this project",
@@ -511,7 +514,9 @@
       "reopen_one": "Reopen {{name}} ({{count}} tab)",
       "reopen_other": "Reopen {{name}} ({{count}} tabs)",
       "showHidden_one": "{{count}} hidden tab. Scroll to the nearest tab",
+      "tucked_one": "{{count}} hidden tab",
       "showHidden_other": "{{count}} hidden tabs. Scroll to the nearest tab",
+      "tucked_other": "{{count}} hidden tabs",
       "dropHere": "Place here",
       "dropUp": "Split above",
       "dropDown": "Split below",
@@ -529,7 +534,20 @@
       "historyUpdated": "New in History",
       "close": "Close {{name}}",
       "checklistTab": "Check history",
-      "emptyCheck": "Check item not found"
+      "emptyCheck": "Check item not found",
+      "add": "Add tab",
+      "shown": "Open",
+      "count_one": "{{count}} item",
+      "count_other": "{{count}} items",
+      "taskCount_one": "This task and below: {{count}}",
+      "taskCount_other": "This task and below: {{count}}",
+      "scope": {
+        "label": "Show",
+        "task": "This task",
+        "tree": "This task and below",
+        "all": "All"
+      },
+      "wholeApp": "Whole app"
     },
     "page": {
       "stats": "Stats",

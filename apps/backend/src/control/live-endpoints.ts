@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { latestUserRequests, admissionFacts, returnCauseIds, UNFINISHED_SQL } from '@alpacawork/runs';
 
 import { controlReadContext } from './read-context.js';
+import { taskTreeIds } from './task-store.js';
 
 /** Each seat's admissions are shared at one read point, even as the requested scope grows. */
 function admissions(db: DatabaseSync, seats: readonly string[]) {
@@ -56,10 +57,7 @@ function readLiveRequestIds(db: DatabaseSync, seats: readonly string[], extra: r
 }
 
 export function liveEndpoints(db: DatabaseSync, ids: readonly string[], descendants: boolean): string[] {
-  const selected = descendants ? db.prepare(`WITH RECURSIVE branch(id,external_id) AS (
-    SELECT id,external_id FROM tasks WHERE external_id IN (SELECT value FROM json_each(?))
-    UNION SELECT t.id,t.external_id FROM tasks t JOIN branch b ON t.parent_id=b.id
-  ) SELECT external_id FROM branch`).all(JSON.stringify(ids)).map(row => String(row.external_id)) : [...ids];
+  const selected = descendants ? taskTreeIds(db, ids) : [...ids];
   const ancestry = (seeds: readonly string[]) => db.prepare(`WITH RECURSIVE up(id,external_id,parent_id) AS (
     SELECT id,external_id,parent_id FROM tasks WHERE external_id IN (SELECT value FROM json_each(?))
     UNION SELECT t.id,t.external_id,t.parent_id FROM tasks t JOIN up ON t.id=up.parent_id

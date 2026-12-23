@@ -91,7 +91,8 @@ export function installCoordinatorRoutes(api: Hono, root: string, generation: st
     const area = query.get('area');
     if (area !== null && area !== 'answers') throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid coordinator file area', undefined, { reason: { kind: 'invalid_coordinator_file_area' } });
     const download = query.get('download');
-    if (download !== null && download !== '1') throw new Problem(PROBLEM_CODE.invalidInput, 'download=1 reads the original file');
+    if (download !== null && download !== '1') throw new Problem(PROBLEM_CODE.invalidInput, 'download=1 reads the original file', undefined,
+      { reason: { kind: 'request_parameters_invalid' } });
     const options = fileRequestOptions(c.req.raw, query);
     const respond = (file: OpenedFile) => fileOpenedResponse(name, file, MAX_FILE_BYTES, options);
     return area === 'answers'

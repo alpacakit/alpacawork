@@ -469,10 +469,12 @@ export class BundleRuntime {
         ![...this.previewAbort.values()].some(row => row.automation === automation.uuid));
     });
     while (!this.stopping && !hasSlot()) {
-      if (Date.now() >= deadline) throw new Problem(PROBLEM_CODE.busy, 'No automation execution slot became available in time');
+      if (Date.now() >= deadline) throw new Problem(PROBLEM_CODE.busy, 'No automation execution slot became available in time', undefined,
+        { reason: { kind: 'automation_slot_unavailable' } });
       await pause(100);
     }
-    if (this.stopping) throw new Problem(PROBLEM_CODE.unavailable, 'The workspace is closing');
+    if (this.stopping) throw new Problem(PROBLEM_CODE.unavailable, 'The workspace is closing', undefined,
+      { reason: { kind: 'server_closing' } });
     const uuid = randomUUID(), stop = new AbortController(), token = randomBytes(32).toString('hex');
     const generation = restoreId(this.root);
     const attempt = { tokenDigest: digest(token), generation, by, phase: 'condition' };
@@ -485,7 +487,8 @@ export class BundleRuntime {
       const { projectUuid, operationProject } = await this.write(db => {
         if (trial && automation) {
           const current = readBundleAutomation(db, automation.id);
-          if (current.deleted || current.latest !== version.digest) throw new Problem(PROBLEM_CODE.conflict, 'Automation version changed');
+          if (current.deleted || current.latest !== version.digest) throw new Problem(PROBLEM_CODE.conflict, 'Automation version changed', undefined,
+            { reason: { kind: 'automation_changed' } });
         }
         const projectUuid = project === null ? null : bundleProject(db, project);
         db.prepare('INSERT INTO automation_previews(id,project_task_id,automation_id,digest,event,attempt,at) VALUES (?,?,?,?,?,?,?)')
@@ -522,7 +525,8 @@ export class BundleRuntime {
         operate,
       }, stop.signal, undefined, clock);
       await this.closeGrant(uuid);
-      if (!result.stopped) throw new Problem(PROBLEM_CODE.conflict, 'Waiting to confirm the preview stopped');
+      if (!result.stopped) throw new Problem(PROBLEM_CODE.conflict, 'Waiting to confirm the preview stopped', undefined,
+        { reason: { kind: 'automation_preview_stopping' } });
       const preview = await this.write(db => {
         const outcome = result.outcome, decision = outcome?.condition;
         const state = result.timedOut ? 'failed' : outcome?.state ?? 'failed';
@@ -574,7 +578,8 @@ export class BundleRuntime {
         return full;
       });
       if (!trial && executeRun && preview.condition?.run === false)
-        throw new Problem(PROBLEM_CODE.conflict, 'The condition declined the event', preview);
+        throw new Problem(PROBLEM_CODE.conflict, 'The condition declined the event', preview,
+          { reason: { kind: 'automation_condition_declined' } });
       return preview;
     } finally {
       await this.closeGrant(uuid);
@@ -587,9 +592,11 @@ export class BundleRuntime {
 
 export function stopBundleRun(db: DatabaseSync, automation: BundleAutomation, requestedNumber: number, version: number, now: Date) {
   const row = bundleRunRow(db, { uuid: automation.uuid, number: requestedNumber });
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist');
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist', undefined,
+    { reason: { kind: 'automation_run_does_not_exist' } });
   const number = Number(row.number);
-  if (row.version !== version || row.finished_at !== null) throw new Problem(PROBLEM_CODE.conflict, 'The run changed; read it again');
+  if (row.version !== version || row.finished_at !== null) throw new Problem(PROBLEM_CODE.conflict, 'The run changed; read it again', undefined,
+    { reason: { kind: 'automation_run_changed' } });
   if (row.phase === 'stopping') return null;
   if (!row.attempt) return settleBundleRun(db, automation, number, now, cancelledRun(false));
   requestBundleStop(db, automation, now, number);

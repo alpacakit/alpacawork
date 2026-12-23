@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { touch } from '@alpacawork/db';
 import { resumeStatusSchema, type TimedLimit } from '@alpacawork/contract';
 import { isTaskRun, runNumber } from '@alpacawork/contract/run';
 import type { RunId } from '@alpacawork/contract/fields';
@@ -65,6 +66,7 @@ export function acceptDueResume(store: RunStore, now: number): void {
       const row = db.prepare('SELECT run_no FROM run_attempts WHERE attempt_id=? AND resume_due_at=?').get(attempt, deadline);
       if (!row) return;
       db.prepare('UPDATE run_attempts SET resume_due_at=NULL WHERE attempt_id=?').run(attempt);
+      touch(db, { kind: 'attempt', id: attempt });
       try {
         const source = tx.runtimeGet(`R${row.run_no}`);
         if (!source || !isTaskRun(source)) return;
@@ -84,8 +86,10 @@ export function acceptDueResume(store: RunStore, now: number): void {
   } catch (error) {
     if (!admissionFault) throw error;
     console.error(`Automatic resume admission failed for attempt ${attempt}`, error);
-    store.write(() => store.connection.prepare('UPDATE run_attempts SET resume_due_at=NULL WHERE attempt_id=? AND resume_due_at=?')
-      .run(attempt, deadline));
+    store.write(() => {
+      if (store.connection.prepare('UPDATE run_attempts SET resume_due_at=NULL WHERE attempt_id=? AND resume_due_at=?')
+        .run(attempt, deadline).changes) touch(store.connection, { kind: 'attempt', id: attempt });
+    });
   }
 }
 
