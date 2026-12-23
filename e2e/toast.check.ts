@@ -11,7 +11,7 @@ test('a form validates locally and closes on admission, then shows its refused d
   await open(page, runtime, '?agent=1');
   await page.locator('[data-project-trigger]').click();
   await page.locator('[data-project-new]').click();
-  const dialog = page.getByRole('dialog', { name: 'New project', exact: true });
+  const dialog = page.getByRole('region', { name: 'New project', exact: true });
   await dialog.getByRole('button', { name: 'Create', exact: true }).click();
   const field = dialog.locator('#project-new-name');
   await expect(field).toHaveAttribute('aria-invalid', 'true');

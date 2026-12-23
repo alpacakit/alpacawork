@@ -5,7 +5,7 @@ import { coordinatorModelScope, ModelRules, modelPickInputs } from './control/mo
 import { attachmentLimit } from './agents-settings.js';
 import { prepareBlob } from './control/deliverable-blobs.js';
 import { getCheck, getReferencedCheck, listChecks, writeCatalog, type CatalogWrite } from './control/check-catalog.js';
-import { readChecklist, writeChecklist, writeChecklistLink } from './control/checklist-commands.js';
+import { readChecklist, startChecks, writeChecklist, writeChecklistLink } from './control/checklist-commands.js';
 import { withCoordinatorTaskBudget } from './automations/automation-task-records.js';
 import { bundleCommands, operateProblem } from './automations/bundle-commands.js';
 import { requestSdkTask, resolveExternalTaskAi, stopSdkTask } from './automations/automation-task.js';
@@ -531,6 +531,14 @@ export const checklistCommands = {
   'task/checklist/add': checklistCommand('task/checklist/add'),
   'task/checklist/exclude': checklistCommand('task/checklist/exclude'),
   'task/checklist/reopen': checklistCommand('task/checklist/reopen'),
+  'task/checklist/start': {
+    replayFromRun: true,
+    act: (input, { caller }) => ({ action: { name: 'checklist.result' }, task: reportedTask(input, caller) }),
+    run: (root, input, context) => {
+      const caller = checklistCaller(context);
+      return startChecks(root, reportedTask(input, caller), input.items, caller);
+    },
+  },
   'task/checklist/ok': checklistCommand('task/checklist/ok'),
   'task/checklist/ng': checklistCommand('task/checklist/ng'),
   'task/checklist/test': checklistCommand('task/checklist/test'),

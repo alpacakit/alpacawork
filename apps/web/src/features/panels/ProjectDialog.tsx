@@ -18,28 +18,25 @@ import { ProjectSettings } from "./ProjectSettings";
 import { SettingsDraftNavigation } from "./settings-leave";
 import { SETTING_HEADING } from "@/components/settings/SettingSection";
 import { cn } from "@/lib/utils";
-import { useSettingsFrame } from "./SettingsFrame";
+import { SettingsBar, SettingsBody, SettingsFooter } from "./SettingsFrame";
 import type { Project } from "./use-project-save";
 
 /**
- * A project's settings, the one dialog it is made and changed in (the header's project menu): Create project when no
+ * A project's settings, the one place it is made and changed in (the header's project menu): Create project when no
  * `project` is given, else that project's settings.
  */
 export function ProjectDialog() {
-  const { Root } = useSettingsFrame();
   const opening = useDialogStore(state => state.dialog);
   if (opening?.kind !== "project") return null;
-  return <Root>{opening.project === undefined
+  return opening.project === undefined
     ? <CreateProject key={opening.request} />
     : <SettingsDraftNavigation kind="project" key={`${opening.project}:${opening.request}`}>
         <EditProject id={opening.project} />
-      </SettingsDraftNavigation>}
-  </Root>;
+      </SettingsDraftNavigation>;
 }
 
 /** One project's settings; each project is a draft of its own, read afresh. */
 function EditProject({ id }: { id: string }) {
-  const { Footer } = useSettingsFrame();
   const projects = useProjects();
   const root = useWorkspaceInfo(info => info.root);
   const [actions, setActions] = useState<HTMLDivElement | null>(null);
@@ -56,7 +53,7 @@ function EditProject({ id }: { id: string }) {
   const onArchived = () => completion.current?.check();
   // A project not listed is looked up among the archived ones: its settings come back once it is restored.
   if (!project) return <ShelvedProject id={id} />;
-  return <ProjectLayout project={project} asks actions={<Footer ref={setActions} />}>
+  return <ProjectLayout project={project} asks actions={<SettingsFooter ref={setActions} />}>
     <ProjectSettings key={project.id} project={project} projects={projects} actions={actions} onArchived={onArchived} />
   </ProjectLayout>;
 }
@@ -64,11 +61,9 @@ function EditProject({ id }: { id: string }) {
 function ProjectLayout({ project, asks, actions, children }: {
   project?: Pick<Project, "id" | "title" | "color">; asks?: boolean; actions?: ReactNode; children: ReactNode;
 }) {
-  const { Bar, Body } = useSettingsFrame();
-  const heading = project && <ProjectHeading project={project} />;
   return <>
-    <Bar title={heading} />
-    <Body heading={heading} examples={asks}>{children}</Body>
+    <SettingsBar />
+    <SettingsBody heading={project && <ProjectHeading project={project} />} examples={asks}>{children}</SettingsBody>
     {actions}
   </>;
 }
@@ -101,7 +96,7 @@ function ShelvedProject({ id }: { id: string }) {
   </ProjectLayout>;
 }
 
-/** The dialog's title: the project's tile, its name and its ID with a copy mark. */
+/** The page's title: the project's tile, its name and its ID with a copy mark. */
 function ProjectHeading({ project }: { project: Pick<Project, "id" | "title" | "color"> }) {
   const { t } = useTranslation("panels");
   return <span className="flex min-w-0 items-center gap-2" data-project-heading>

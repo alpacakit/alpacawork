@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { useServerSettings, useTaskIndex } from "@/data/queries";
 import { useWorkspaceSelector } from "@/data/workspace-store";
-import { agentTheme } from "@/domain/agent-mark";
+import { agentKind, agentLetters, agentTheme } from "@/domain/agent-mark";
 import { reachedTasks, type Reach } from "@/domain/handed-over";
 import { sameValue } from "@/domain/history-rows";
 import { pathTo, stateSince } from "@/domain/tasks";
@@ -14,6 +14,7 @@ import { flash } from "@/lib/motion";
 import { announceArrival, clearArrival, trackedArrival, useTrackedArrival } from "@/state/chat-arrival";
 import { useViewStore } from "@/state/view-store";
 import { inSight, sendSignal, signalPlace, spokenFrom } from "./send-signal";
+import { startLight } from "./start-light";
 
 /** How long after its message has ended a start is still taken as what that message asked for. */
 const RECENT = 60_000;
@@ -76,7 +77,8 @@ export function useChatArrivals(list: RefObject<HTMLElement | null>, sections: R
     return signalPlace(list.current, task, doing.some(row => row.task.id === task) ? open ? "doing" : "folded"
       : waiting.some(row => row.task.id === task) ? "waiting" : "other");
   };
-  const themeOf = (agent: string) => agentTheme(agent, latest.current.settings?.agents?.[agent]?.adapter);
+  const adapterOf = (agent: string) => latest.current.settings?.agents?.[agent]?.adapter;
+  const themeOf = (agent: string) => agentTheme(agent, adapterOf(agent));
   /** Where a task was at work as it left: its row, or the nearest above that listed its work, or the folded heading or rest. */
   const stoodAt = (task: string) => {
     const root = list.current;
@@ -105,7 +107,7 @@ export function useChatArrivals(list: RefObject<HTMLElement | null>, sections: R
       each.unsaid = false;
       if (!each.arrived) return;
       const at = placeOf(each.task);
-      if (at) flash(at, themeOf(agent), true);
+      if (at) startLight(at, themeOf(agent), agentKind(agent, adapterOf(agent)) ?? agentLetters(agent));
     } else if (messages.some(message => message.id === each.message) || tasks.find(task => task.id === each.task)?.rowFacts.status?.kind === "queued") {
       each.until = Date.now() + RECENT;
       return;

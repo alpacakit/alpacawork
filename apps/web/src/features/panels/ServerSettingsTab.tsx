@@ -1,4 +1,4 @@
-import { useSettingsFrame } from "./SettingsFrame";
+import { SettingsFooter } from "./SettingsFrame";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { Controller, FormProvider, useFormContext, useFormState, useWatch, type FieldPath } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -247,7 +247,6 @@ export function ServerDraftProvider({ show, children }: {
 /** One action row for the server draft, shown with either of its editors. */
 export function ServerDraftFooter() {
   const { t } = useTranslation("panels");
-  const { Footer } = useSettingsFrame();
   const { form, actions, reload, recovery, saveNotice, save, discard, ready } = useServerDraft();
   const { isDirty, isSubmitting, isSubmitSuccessful, errors, dirtyFields } = useFormState({ control: form.control });
   const hasIssues = errors.root?.server || recovery?.unconfirmed || recovery?.failure;
@@ -263,7 +262,7 @@ export function ServerDraftFooter() {
   else if (!unconfirmed && isDirty) status = changed.length
     ? t("settings.status.dirtyIn", { places: changed.map(placeName).join(t("settings.status.placeSeparator")) }) : t("settings.status.dirty");
   else if (!recovery) status = t("settings.status.saved");
-  return <Footer data-settings-foot>
+  return <SettingsFooter data-settings-foot>
     <SettingsActions status={status} issues={(hasIssues || saveNotice) && <>
       {/* Announced by the refusal's own alert where there is one. */}
       {saveNotice && <FieldHint role={errors.root?.server ? undefined : "status"}>{saveNotice}</FieldHint>}
@@ -273,7 +272,7 @@ export function ServerDraftFooter() {
       <Button type="button" variant="outline" disabled={!actions.discard} onClick={discard}>{t("settings.discard")}</Button>
       <SubmitButton form={form} disabled={!actions.save} label={t("settings.server.save")} onClick={save} />
     </SettingsActions>
-  </Footer>;
+  </SettingsFooter>;
 }
 
 /**

@@ -9,7 +9,7 @@ import { defineLazyModule, lazyModuleFailure } from "@/lib/lazy-module";
 import { defineLazySurface, LazyFailureView, preloadOnIntent } from "@/lib/lazy-surface";
 
 import { settingsDialogSurface } from "@/features/panels/lazy";
-import { DialogHost } from "@/features/shell/DialogHost";
+import { SettingsHost } from "@/features/shell/DialogHost";
 import { useDialogStore } from "@/state/dialog-store";
 import { screenData, TestWorkspace, tree } from "./fixtures";
 
@@ -305,7 +305,7 @@ describe("defineLazySurface", () => {
 });
 
 it("names the settings and lets them be closed while their code is still loading", async () => {
-  render(<TestWorkspace data={screenData(tree())}><DialogHost placement="face" /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(tree())}><SettingsHost /></TestWorkspace>);
   act(() => useDialogStore.getState().open("settings"));
   expect(settingsDialogSurface.loaded()).toBe(false);
   expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();

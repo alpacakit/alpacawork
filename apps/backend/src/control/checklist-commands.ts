@@ -133,6 +133,40 @@ function reviewPinsForRun(db: DatabaseSync, run: string, item: string): CheckPin
   });
 }
 
+/** Records that the Run begins checking the items now. A start sent again before a result replaces the earlier one. */
+export function startChecks(root: string, taskId: string, ids: readonly string[], caller: Extract<Caller, { kind: 'run' }>) {
+  return withControlWrite(root, (_tx, db) => {
+    const { uuid } = checklistTask(db, taskId, true);
+    const items = checklistItems(eventsOf(db, uuid)), startedAt = now(), chosen = [...new Set(ids)];
+    for (const id of chosen) {
+      const item = requireItem(items, id);
+      if (item.status === 'excluded') throw new Problem(PROBLEM_CODE.conflict, 'An excluded item cannot be checked', { item: id });
+      if (item.how === 'test')
+        throw new Problem(PROBLEM_CODE.invalidInput, 'task checklist test times a test item itself', { item: id });
+      db.prepare(`INSERT INTO checklist_starts(task_id,item,run_id,at) VALUES (?,?,?,?)
+        ON CONFLICT(task_id,item,run_id) DO UPDATE SET at=excluded.at`).run(uuid, checklistNumber(id), runNumber(caller.runId), startedAt);
+    }
+    return { task: taskId, items: chosen, startedAt };
+  });
+}
+
+/**
+ * When the check behind a result began: the test's own start, the start the Run recorded, or, for an item a review
+ * request named, when that request reached the Run. A check never reaches back past the item's previous event, so a
+ * recorded start is used once and a reviewer's second result on an item counts only the time since the first.
+ */
+function checkStart(db: DatabaseSync, uuid: string, run: string, item: number, trial: { startedAt: string } | undefined,
+  previousAt: string): string | undefined {
+  if (trial) return trial.startedAt;
+  const recorded = db.prepare('SELECT at FROM checklist_starts WHERE task_id=? AND item=? AND run_id=?').get(uuid, item, runNumber(run));
+  if (recorded && Date.parse(String(recorded.at)) >= Date.parse(previousAt)) return String(recorded.at);
+  const review = db.prepare('SELECT q.submitted_at AS at FROM checklist_reviews r JOIN requests q ON q.id=r.request_id WHERE r.request_id=? AND r.item=?');
+  const request = receivedRequests(db, run).map(each => review.get(each.id!, item)).find(row => row !== undefined);
+  const launched = db.prepare("SELECT json_extract(record,'$.started_at') AS at FROM runs WHERE id=?").get(runNumber(run))?.at;
+  if (!request || !launched) return undefined;
+  return [String(request.at), String(launched), previousAt].reduce((late, at) => Date.parse(at) > Date.parse(late) ? at : late);
+}
+
 export function readChecklist(db: DatabaseSync, task: string, item?: string, caller?: Caller) {
   const { uuid } = checklistTask(db, task);
   const events = eventsOf(db, uuid, item === undefined ? undefined : checklistNumber(item));
@@ -337,7 +371,9 @@ export function writeChecklist(root: string, taskId: string, change: Change, act
       if (item.status === 'excluded') throw new Problem(PROBLEM_CODE.conflict, 'An excluded item cannot be reopened');
       event = { ...identity, kind: 'reopened', detail: current };
     } else {
-      event = { ...identity, ...resultFor(db, caller, item, change, api) };
+      const { kind, detail } = resultFor(db, caller, item, change, api);
+      const startedAt = checkStart(db, task.uuid, run, identity.item, detail.trial, events.filter(event => event.item === identity.item).at(-1)!.at);
+      event = { ...identity, kind, detail: { ...detail, ...(startedAt !== undefined && { startedAt }) } };
     }
     const warnings = change.kind === 'ok' ? okVersionWarnings(db, folded, identity.item, change.input.saw ?? []) : [];
     const seq = appendChecklistEvent(db, task.uuid, event);

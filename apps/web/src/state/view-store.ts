@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { fileOpening } from "@/domain/task-files";
 import { navigate } from "@/lib/history";
-import { settingsFaceKind, useDialogStore } from "./dialog-store";
+import { settingsSurfaceKind, useDialogStore } from "./dialog-store";
 import { markRead } from "./read-store";
 import { useHistoryEvent } from "./history-event";
 import { automationsMoved, type AutomationPane, type AutomationsPlace, type OpenAutomation } from "@/features/automations/place";
@@ -233,12 +233,12 @@ function visibleReader(state: FaceReader, covered: boolean): CurrentReader {
 
 /** The selection shown beside the current face. A covered reader keeps its own place in the store. */
 export function currentReader() {
-  const covered = settingsFaceKind(useDialogStore.getState().dialog, isNarrow()) !== null;
+  const covered = settingsSurfaceKind(useDialogStore.getState().dialog) !== null;
   return visibleReader(useViewStore.getState(), covered);
 }
 
 /**
- * One subscription over the view, the dialog and the width, so a part redraws only when what it selects changes, not
+ * One subscription over the view and the dialog, so a part redraws only when what it selects changes, not
  * whenever the reader is covered or uncovered. `select` returns a primitive.
  */
 export function useCurrentReader<T extends string | number | boolean | null>(select: (reader: CurrentReader) => T): T {
@@ -248,8 +248,7 @@ export function useCurrentReader<T extends string | number | boolean | null>(sel
 export function subscribeCurrentReader(onChange: () => void) {
   const fromView = useViewStore.subscribe(onChange);
   const fromDialog = useDialogStore.subscribe(onChange);
-  const fromWidth = subscribeNarrow(onChange);
-  return () => { fromView(); fromDialog(); fromWidth(); };
+  return () => { fromView(); fromDialog(); };
 }
 
 /** Return to the list row that opened the reader, or its regular task control. */
@@ -304,10 +303,10 @@ function intent<A extends unknown[]>(change: (...args: A) => void, bound: boolea
   return (...args: A) => navigate(() => change(...args), { bound: typeof bound === "boolean" ? bound : bound(...args) });
 }
 
-/** Replacing the right-hand face is a leave, even when it was opened without a modal. */
+/** Moving to another face or task leaves the settings, which ask first about unsaved changes. */
 export function leaveSettingsFace(move: () => void) {
   const dialogs = useDialogStore.getState();
-  if (settingsFaceKind(dialogs.dialog, isNarrow())) dialogs.close(move);
+  if (settingsSurfaceKind(dialogs.dialog)) dialogs.close(move);
   else move();
 }
 
