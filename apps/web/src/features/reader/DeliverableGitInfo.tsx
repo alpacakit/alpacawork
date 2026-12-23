@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
-import { RegionSkeleton } from "@/components/ui/skeleton";
 import { openInboxDeliverableDiff } from "../inbox/state";
 import { useDeliverableRead } from "./deliverable-data";
 import { gitReference, type StoredPart } from "./deliverable-git";
@@ -32,7 +31,6 @@ export function DeliverableGitInfo({ id, task, version, parts, base }: {
   return (
     <>
       {base !== undefined && compared.isError && <ReadFailure error={compared.error} retry={() => compared.refetch()} />}
-      {base !== undefined && compared.isPending && <RegionSkeleton shape="text" />}
       {(["pr", "commit"] as const).map(kind => {
         const matching = links.filter(link => link.reference.kind === kind);
         return matching.length > 0 && (

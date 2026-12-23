@@ -1300,7 +1300,7 @@ function ScanFileRow({
       data-active={active || undefined}
       aria-current={active ? "true" : undefined}
       onClick={onClick}
-      className="flex w-full min-w-0 cursor-pointer items-center gap-2 text-left"
+      className="flex min-w-0 cursor-pointer items-center gap-2 text-left"
     >
       {media ? (
         <span className="block size-4 flex-none overflow-hidden rounded-mark border border-line bg-well">
@@ -1578,7 +1578,7 @@ const DeliverableEntityRow = memo(function DeliverableEntityRow({
         data-active={active || undefined}
         aria-current={active ? "true" : undefined}
         onClick={() => openInboxDeliverable(taskId, item.id, past ? { version: number! } : undefined)}
-        className="flex w-full min-w-0 cursor-pointer items-center gap-2 text-left"
+        className="flex min-w-0 cursor-pointer items-center gap-2 text-left"
       >
         <span className={ROW_THUMB}>
           {hasThumb ? (
@@ -1690,7 +1690,7 @@ function CheckRow({
         data-in-tab={inTab || undefined}
         aria-current={active ? "true" : undefined}
         onClick={onOpen}
-        className="flex w-full min-w-0 cursor-pointer items-start gap-2 text-left"
+        className="flex min-w-0 cursor-pointer items-start gap-2 text-left"
       >
         {item.status === "ok" || item.status === "ng" ? (
           <span className={FIRST_LINE_MARK}><VerdictSquare kind={item.status} /></span>
@@ -1751,7 +1751,7 @@ function MadeRow({ taskId, name, automationId, runNumber, onOpen }: {
   return (
     <li>
       <button type="button" data-inbox-scan-row data-active={active || undefined} aria-current={active ? "true" : undefined} onClick={onOpen}
-        className="flex w-full min-w-0 cursor-pointer items-center gap-2 text-left">
+        className="flex min-w-0 cursor-pointer items-center gap-2 text-left">
         <span data-widget-meta className="flex-none">{ta("origin.chip")}</span>
         <span data-widget-row-title className="min-w-0 flex-1 truncate text-ink">{name}</span>
       </button>
@@ -1774,7 +1774,7 @@ function AutomationRunRow({ taskId, run, name, fresh, onOpen }: {
         data-active={active || undefined}
         aria-current={active ? "true" : undefined}
         onClick={onOpen}
-        className="flex w-full min-w-0 cursor-pointer items-center gap-2 text-left"
+        className="flex min-w-0 cursor-pointer items-center gap-2 text-left"
       >
         <span data-widget-row-title className={cn("min-w-0 flex-1 truncate text-ink", !active && fresh && "font-medium")}>{name}</span>
         {fresh && <FreshMark />}

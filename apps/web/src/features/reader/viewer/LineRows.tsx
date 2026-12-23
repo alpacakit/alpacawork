@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode, Ref } from "react";
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode, type Ref } from "react";
 import { cn } from "@/lib/utils";
 import type { DiffSpan } from "../diff/diff-types";
 
@@ -38,6 +38,15 @@ const BAND_INTERACTIVE = cn(
 
 export type DiffSigns = "gutter" | "patch";
 
+/** A long run of lines is drawn in parts of this many, so the parts off screen are not styled or laid out until near. */
+const PART_LINES = 100;
+/**
+ * The height each part of a run was last drawn at, by the run's letters. A part not drawn yet counts one line a row,
+ * less than folded lines take; a page come back to needs the heights it was left with to keep its reading position.
+ */
+const drawnHeights = new Map<string, readonly number[]>();
+const KEPT_RUNS = 20;
+
 /**
  * Lines fold at the frame's edge by default. Numbers and gutter signs are excluded from selection.
  * Patch signs are selectable ASCII prefixes, in the same grid cell as the text so they copy on the same line.
@@ -50,6 +59,7 @@ export function LineRows({
   hideNumbersOnNarrow = false,
   frame,
   className,
+  letters,
 }: {
   rows: readonly (Line | Band)[];
   signs?: DiffSigns;
@@ -60,6 +70,8 @@ export function LineRows({
   hideNumbersOnNarrow?: boolean;
   frame?: Ref<HTMLDivElement>;
   className?: string;
+  /** The text the rows draw, which names this run when it is drawn again. */
+  letters?: string;
 }) {
   const lines = rows.filter((row): row is Line => row.kind === "line");
   const columns = lines[0]?.numbers.length ?? 1;
@@ -69,56 +81,85 @@ export function LineRows({
   const gutter = signs === "gutter";
   const patch = signs === "patch";
   const signFor = (count: number) => gutter ? (count === 0 ? " calc(var(--pad) + 2ch)" : " 2ch") : "";
+  // Unfolded lines keep their own widest letters, so only folded ones, all under one column template, can be parted.
+  const parted = wrap && lines.length === rows.length && rows.length > PART_LINES;
+  const partCount = parted ? Math.ceil(rows.length / PART_LINES) : 0;
+  const parts = useRef<(HTMLDivElement | null)[]>([]);
+  useLayoutEffect(() => {
+    if (!partCount || letters === undefined) return;
+    const drawnParts = parts.current;
+    return () => {
+      const heights = drawnParts.slice(0, partCount).map(part => part?.offsetHeight ?? 0);
+      // A run taken out of sight before it leaves has no heights to tell.
+      if (!heights.every(Boolean)) return;
+      drawnHeights.delete(letters);
+      drawnHeights.set(letters, heights);
+      if (drawnHeights.size > KEPT_RUNS) drawnHeights.delete(drawnHeights.keys().next().value!);
+    };
+  }, [letters, partCount]);
+  const kept = letters === undefined ? undefined : drawnHeights.get(letters);
+  const drawn = (row: Line | Band) => {
+    if (row.kind === "band") {
+      return row.onClick ? (
+        <button
+          key={row.id}
+          type="button"
+          data-line-band=""
+          data-line-band-id={row.id}
+          onClick={row.onClick}
+          className={BAND_INTERACTIVE}
+        >
+          {row.content}
+        </button>
+      ) : (
+        <div key={row.id} data-line-band="" className={BAND_LINE}>{row.content}</div>
+      );
+    }
+    const { tone } = row;
+    const diffTone = tone === "add" || tone === "del" ? tone : undefined;
+    const signColour = tone === "add" ? "text-done" : tone === "del" ? "text-error" : tone === "change" ? "text-muted" : undefined;
+    return <div
+      key={row.id}
+      tabIndex={row.focusable ? -1 : undefined}
+      data-line={tone ?? "ctx"}
+      data-line-id={row.id}
+      data-diff-flagged={row.flag}
+      className={cn(
+        "col-span-full grid min-h-[1lh] grid-cols-subgrid",
+        row.flag ? cn(FLAG_GROUND[row.flag], FLAG_EDGE[row.flag]) : tone === "raw" ? "text-aside" : diffTone && GROUND[diffTone],
+        row.focusable && "focus-inset",
+      )}
+    >
+      {tone !== "raw" && <>
+        {row.numbers.map((number, i) => <span key={i} className={cn(NUMBER, "py-(--row-py)", diffTone && EDGE[diffTone], i < columns - narrowColumns && "narrow:hidden")}>{number}</span>)}
+        {gutter && <span aria-hidden="true" className={cn("select-none py-(--row-py) text-center font-mono", columns === 0 ? "ps-(--pad)" : narrowColumns === 0 && "narrow:ps-(--pad)", diffTone && EDGE[diffTone],
+          signColour)}>{tone && SIGN[tone]}</span>}
+      </>}
+      <span className={cn("min-w-0 py-(--row-py) pe-(--pad)", tone === "raw" ? "col-span-full ps-(--pad)" : !columns && !gutter ? "ps-(--pad)" : patch && columns > 0 && "ps-2",
+        wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre")}>
+        {patch && diffTone && <span className={signColour}>{diffTone === "del" ? "-" : "+"}</span>}
+        {/* An empty grid cell contributes no line break to a selection. */}
+        {patch && !tone && row.text === "" ? <br /> : row.text}
+      </span>
+    </div>;
+  };
   // The first column reaches from the frame's edge: its widest number starts at the room the viewer's head and headings
   // keep at the left (--pad, the surface's words' line), so a line's number lines up under the title; the others are a number and its room apart.
   return <div ref={frame} data-line-rows="" style={{ "--digits": `${String(widest).length}ch`,
     "--wide": `${numbers(columns)}${signFor(columns)} 1fr`, "--narrow": `${numbers(narrowColumns)}${signFor(narrowColumns)} 1fr` } as CSSProperties}
     className={cn("grid grid-cols-(--wide) font-mono text-sm [--pad:var(--pane-inset,--spacing(4))] [--row-py:0px] narrow:grid-cols-(--narrow)", !wrap && "w-max min-w-full", className)}>
-    {rows.map(row => {
-      if (row.kind === "band") {
-        return row.onClick ? (
-          <button
-            key={row.id}
-            type="button"
-            data-line-band=""
-            data-line-band-id={row.id}
-            onClick={row.onClick}
-            className={BAND_INTERACTIVE}
-          >
-            {row.content}
-          </button>
-        ) : (
-          <div key={row.id} data-line-band="" className={BAND_LINE}>{row.content}</div>
-        );
-      }
-      const { tone } = row;
-      const diffTone = tone === "add" || tone === "del" ? tone : undefined;
-      const signColour = tone === "add" ? "text-done" : tone === "del" ? "text-error" : tone === "change" ? "text-muted" : undefined;
-      return <div
-        key={row.id}
-        tabIndex={row.focusable ? -1 : undefined}
-        data-line={tone ?? "ctx"}
-        data-line-id={row.id}
-        data-diff-flagged={row.flag}
-        className={cn(
-          "col-span-full grid min-h-[1lh] grid-cols-subgrid",
-          row.flag ? cn(FLAG_GROUND[row.flag], FLAG_EDGE[row.flag]) : tone === "raw" ? "text-aside" : diffTone && GROUND[diffTone],
-          row.focusable && "focus-inset",
-        )}
-      >
-        {tone !== "raw" && <>
-          {row.numbers.map((number, i) => <span key={i} className={cn(NUMBER, "py-(--row-py)", diffTone && EDGE[diffTone], i < columns - narrowColumns && "narrow:hidden")}>{number}</span>)}
-          {gutter && <span aria-hidden="true" className={cn("select-none py-(--row-py) text-center font-mono", columns === 0 ? "ps-(--pad)" : narrowColumns === 0 && "narrow:ps-(--pad)", diffTone && EDGE[diffTone],
-            signColour)}>{tone && SIGN[tone]}</span>}
-        </>}
-        <span className={cn("min-w-0 py-(--row-py) pe-(--pad)", tone === "raw" ? "col-span-full ps-(--pad)" : !columns && !gutter ? "ps-(--pad)" : patch && columns > 0 && "ps-2",
-          wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre")}>
-          {patch && diffTone && <span className={signColour}>{diffTone === "del" ? "-" : "+"}</span>}
-          {/* An empty grid cell contributes no line break to a selection. */}
-          {patch && !tone && row.text === "" ? <br /> : row.text}
-        </span>
-      </div>;
-    })}
+    {parted
+      ? Array.from({ length: partCount }, (_, at) => {
+          const part = rows.slice(at * PART_LINES, (at + 1) * PART_LINES);
+          return <div key={part[0]!.id} ref={element => { parts.current[at] = element; }}
+            style={{ "--height": kept?.length === partCount ? `${kept[at]}px` : `${part.length}lh` } as CSSProperties}
+            // The first run is always drawn: a panel that is still rising would otherwise show its top lines a frame late.
+            className={cn("col-span-full grid min-w-0 grid-cols-(--wide) narrow:grid-cols-(--narrow)",
+              at > 0 && "[contain-intrinsic-block-size:auto_var(--height)] [content-visibility:auto]")}>
+            {part.map(drawn)}
+          </div>;
+        })
+      : rows.map(drawn)}
   </div>;
 }
 

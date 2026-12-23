@@ -460,6 +460,7 @@ export function DeliverablePartCompare({
   compareWhole,
   preferWholeCompare = false,
   compareBaseOptions,
+  chosenBase,
   onCompareBaseChange,
   showSource = false,
   split,
@@ -489,6 +490,8 @@ export function DeliverablePartCompare({
   compareWhole?: boolean;
   preferWholeCompare?: boolean;
   compareBaseOptions?: CompareBaseOptions | null;
+  /** The base last chosen, which the controls show while `fromVersion` still draws the one before. */
+  chosenBase?: number | null;
   onCompareBaseChange?: (baseVersion: number) => void;
   showSource?: boolean;
   /** Controlled split state (managed by DeliverableStage's top bar); omitted in inline frames. */
@@ -662,7 +665,7 @@ export function DeliverablePartCompare({
                   type="button"
                   variant="quiet"
                   data-compare-base-previous=""
-                  aria-pressed={fromVersion === compareBaseOptions.previous}
+                  aria-pressed={(chosenBase ?? fromVersion) === compareBaseOptions.previous}
                   onClick={() => onCompareBaseChange(compareBaseOptions.previous)}
                   className={STAGE_TOGGLE}
                 >
@@ -672,7 +675,7 @@ export function DeliverablePartCompare({
                   type="button"
                   variant="quiet"
                   data-compare-base-initial=""
-                  aria-pressed={fromVersion === compareBaseOptions.initial}
+                  aria-pressed={(chosenBase ?? fromVersion) === compareBaseOptions.initial}
                   onClick={() => onCompareBaseChange(compareBaseOptions.initial)}
                   className={STAGE_TOGGLE}
                 >
@@ -684,7 +687,7 @@ export function DeliverablePartCompare({
               <NativeSelect
                 data-compare-base-select=""
                 aria-label={t("deliverable.compareAgainst")}
-                value={fromVersion}
+                value={chosenBase ?? fromVersion}
                 onChange={event => onCompareBaseChange(Number(event.target.value))}
                 className="text-sm tabular-nums text-ink"
               >

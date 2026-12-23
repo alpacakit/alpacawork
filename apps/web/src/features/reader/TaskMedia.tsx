@@ -73,6 +73,9 @@ function TaskVideoSource({ src, className, frameClassName, controls = true, view
   const [failed, setFailed] = useState(false);
   // Until the video's own size is here, an empty poster of the size it is known to have keeps its room.
   const [room, setRoom] = useState(() => viewer ? undefined : mediaSize(src));
+  // With no size to keep, the player would stand as a small box and then grow. It says so until it has its size, or
+  // until the browser stops loading without one, so that it can still be pressed.
+  const [unsized, setUnsized] = useState(() => !viewer && !mediaSize(src));
   const [look, setLook] = useState(initialLook);
   const [busy, setBusy] = useState(false);
   // What a press on the video comes to when it fails is said as the app says any failure, in the video's window.
@@ -216,15 +219,17 @@ function TaskVideoSource({ src, className, frameClassName, controls = true, view
   const setSpeed = (speed: number) => change(element => { element.playbackRate = speed; shareSpeed(element); });
   const player = <video ref={setVideo} data-task-video data-video-fullscreen={viewer && busy ? "" : undefined}
     src={`${src}#t=0.001`} controls={viewer ? busy : controls} playsInline preload="metadata"
-    poster={room && emptyPicture(room)} className={className} {...props} onPlay={event => { pauseTaskMedia(event.currentTarget); onPlay?.(event); }}
+    data-unsized={unsized ? "" : undefined} poster={room && emptyPicture(room)} className={className} {...props} onPlay={event => { pauseTaskMedia(event.currentTarget); onPlay?.(event); }}
     onLoadedMetadata={event => {
       noteMediaSize(src, event.currentTarget.videoWidth, event.currentTarget.videoHeight);
       setRoom(undefined);
+      setUnsized(false);
       if (viewer && Number.isFinite(restoreAt)) change(media => { media.currentTime = Math.max(0, Number.isFinite(media.duration) ? Math.min(restoreAt, media.duration) : restoreAt); });
       onLoadedMetadata?.(event);
       refresh();
     }}
     onClick={event => { if (viewer && !busy) void toggle(); onClick?.(event); }}
+    onSuspend={() => setUnsized(false)}
     onError={event => { setFailed(true); onError?.(event); }} />;
   if (!viewer) return controls
     ? <span data-video-frame className={cn("relative block w-fit max-w-full", frameClassName)}>{player}
@@ -348,7 +353,7 @@ export function ExpandableTaskVideo({
 }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   return (
-    <span className="relative block w-fit max-w-full">
+    <span className="relative block w-fit max-w-full has-data-unsized:opacity-0">
       <TaskVideo src={src} aria-label={label} onError={onError} className={className} />
       {onExpand && (
         <ExpandVideo
