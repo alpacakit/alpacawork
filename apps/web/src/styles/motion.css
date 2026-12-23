@@ -7,6 +7,7 @@
            --motion-base 200ms  appears or moves within its place: a row, a report, a popover, a dialog, the reader
            --motion-unfold 240ms  a short disclosure
            --motion-slow 320ms  crosses the screen: a sheet from the bottom, a toast
+           --motion-sweep 420ms one line turning from what it said to what it says now (Swap)
            --motion-tint 2000ms "this changed here": a row or a report tinted, holding, then fading
            --motion-flash 900ms a sent message reaching its task: the frame round it lights and goes
            --motion-travel 700ms words on their way between the conversation and a task
@@ -60,12 +61,13 @@
            not move), and its grip fades in where the edge lands (lib/motion.ts `glideTop`)
    Light    what moves on its own moves only what the compositor draws (transform, translate, scale, opacity, clip-path),
            so it goes on smoothly while script runs and lays nothing out each frame; a size is set once, where it lands
-   Swap    a place in a line saying one thing after another (the folded conversation's line): what stood there and what
-           it says now cross-fade in place over base in-out, one as clear as the other is faint, so the line never dims
-           or blinks. A frame round the line, and what stands after it, glide to the new width in the same time:
-           ease-out to a wider one and ease-in to a narrower, so the words are inside it while they are seen.
-           Every part of the line changes this one way, and a part that says the same stays still
-           (lib/motion.ts swap, useWidthMove; components/ui/swap.tsx)
+   Swap    a place in a line saying one thing after another (the folded conversation's line): one soft edge goes over the
+           place from its start to its end in --motion-sweep ease-sweep, with a light on it; behind it stands what the
+           line says now, ahead of it what it said. Each letter is one or the other but for the edge's few, so the words
+           never lie over each other nor dim. A frame round the line, and what stands after it, glide to the new width
+           in the same time: ease-out to a wider one and ease-in to a narrower, so the words are inside it while they
+           are seen. Every part of the line changes this one way, and a part that says the same stays still. Reduced
+           motion: they cross-fade over fast (lib/motion.ts sweep, useWidthMove; components/ui/swap.tsx)
    Still copy  what a move takes off the page as its picture stands at the end of the body child it came from (`#root`
                or a popup's holder, else `body` with that child's shell too), among boxless `display: contents` shells
                of the ancestors between it and that place, so the page's selectors match and its inherited values pass
@@ -93,6 +95,7 @@
   --motion-base: 200ms;
   --motion-unfold: 240ms;
   --motion-slow: 320ms;
+  --motion-sweep: 420ms;
   --motion-tint: 2000ms;
   --motion-flash: 900ms;
   --motion-travel: 700ms;
@@ -106,6 +109,7 @@
      out a theme curve no class names. */
   --ease-stamp: cubic-bezier(0.3, 2.1, 0.5, 1);
   --ease-fling: cubic-bezier(0.4, 0, 0.7, 0.4);
+  --ease-sweep: cubic-bezier(0.4, 0.1, 0.4, 0.95);
   --ease-move: cubic-bezier(0.3, 0, 0, 1);
   /* A disclosure's height (components/ui/disclosure.tsx): also only script reads it. */
   --ease-unfold: cubic-bezier(0.25, 0.35, 0.5, 1);

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type DependencyList, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type DependencyList, type RefObject } from "react";
 import { STYLE_ATTRIBUTES_META, extractStyleAttributes } from "./style-attributes";
 import { pickVisibleCandidates } from "./visible-rows";
 
@@ -6,8 +6,8 @@ import { pickVisibleCandidates } from "./visible-rows";
  * The motion rules for what script moves: the same steps and curves styles.css names, read from it, so a Web
  * Animation and a class are timed alike and reduced motion changes both in one place.
  */
-type Step = "fast" | "base" | "slow" | "unfold" | "tint" | "flash" | "travel" | "read" | "stamp" | "stamp-rest" | "fling" | "beat" | "notice";
-type Curve = "out" | "in" | "in-out" | "pop" | "stamp" | "fling" | "move" | "unfold";
+type Step = "fast" | "base" | "sweep" | "slow" | "unfold" | "tint" | "flash" | "travel" | "read" | "stamp" | "stamp-rest" | "fling" | "beat" | "notice";
+type Curve = "out" | "sweep" | "in" | "in-out" | "pop" | "stamp" | "fling" | "move" | "unfold";
 
 /**
  * The sheet's values, each read once until reduced motion is switched: reading one works out the page's style, and an
@@ -1148,30 +1148,67 @@ export function useRowsMove(list: RefObject<HTMLElement | null>, keys: string) {
   }, [keys]);
 }
 
-/** How the words of a line turn over from one thing it says to the next (motion.css, Swap). */
-const turnsOver = () => ({ duration: duration("base"), easing: easing("in-out") });
+/** How long, and by which curve, a line turns from one thing it says to the next (motion.css, Swap). */
+const turnsOver = () => ({ duration: duration("sweep"), easing: easing("sweep") });
+/** How far the edge of a sweep fades (px): about three letters, so no letter is cut through. */
+const SOFT = 40;
+/** How far the light trails behind that edge (px): brightest just behind it, so the words settle as it leaves them. */
+const TRAIL = 180;
 /**
- * One thing taking another's place in a line (components/ui/swap.tsx): the two cross-fade where they stand, `going` from
- * as clearly as it is drawn now. Either may be missing. Returns the fade that takes `going` away, null when nothing is
- * seen to go.
+ * Slides `image`, `width` px wide, over `element` from `from` to `to` px: the element is seen only where it is opaque.
+ * A mask's place is painted, not composited: one short line, once for each thing it says, and nothing is laid out.
  */
-export function swap(going: HTMLElement | null, coming: HTMLElement | null): Animation | null {
-  let end: Animation | null = null;
-  if (canAnimate(going)) {
-    const { opacity } = getComputedStyle(going);
-    going.getAnimations().forEach(move => move.cancel());
-    end = going.animate([{ opacity }, { opacity: 0 }], { ...turnsOver(), fill: "forwards" });
+const wipe = (element: HTMLElement, image: string, width: number, from: number, to: number) => element.animate(
+  [from, to].map(at => ({ maskImage: image, maskRepeat: "no-repeat", maskSize: `${width}px 100%`, maskPosition: `${at}px 0` })), { ...turnsOver(), fill: "both" });
+/**
+ * One thing taking another's place in a line (components/ui/swap.tsx): one soft edge goes over the place from its start
+ * to its end; `coming` is seen behind it and `going` ahead of it, and `light`, a brighter copy of what comes, where the
+ * edge has just been. Any may be missing. Reduced motion: the two cross-fade where they stand.
+ * Resolves once it is over; null when nothing is seen to move.
+ */
+export function sweep(going: HTMLElement | null, coming: HTMLElement | null, light: HTMLElement | null): Promise<unknown> | null {
+  const out = canAnimate(going) ? going : null, into = canAnimate(coming) ? coming : null;
+  if (!out && !into) return null;
+  let moves: (Animation | undefined)[];
+  if (reducedMotion()) {
+    const fade = { duration: duration("fast"), easing: easing("in-out"), fill: "both" as const };
+    moves = [out?.animate([{ opacity: 1 }, { opacity: 0 }], fade), into?.animate([{ opacity: 0 }, { opacity: 1 }], fade)];
+  } else {
+    const goes = out?.getBoundingClientRect().width ?? 0, comes = into?.getBoundingClientRect().width ?? 0, way = Math.max(goes, comes) + SOFT;
+    moves = [
+      out && wipe(out, `linear-gradient(90deg, transparent, black ${SOFT}px)`, SOFT + goes + way, -SOFT, way - SOFT),
+      into && wipe(into, `linear-gradient(90deg, black calc(100% - ${SOFT}px), transparent)`, way + comes + SOFT, -way - comes - SOFT, -comes - SOFT),
+      light && wipe(light, `linear-gradient(90deg, transparent, black ${TRAIL - SOFT}px, transparent)`, TRAIL, -TRAIL, way),
+    ].map(move => move ?? undefined);
   }
-  if (canAnimate(coming)) coming.animate([{ opacity: 0 }, { opacity: 1 }], turnsOver());
-  return end;
+  // What came is whole by then: it is left without a mask, free to grow.
+  return Promise.all(moves.map(move => move?.finished)).then(() => { moves[1]?.cancel(); });
+}
+/**
+ * What a line says, turned over one thing at a time: something new is said once it has stood a moment (fast) and the
+ * line is done turning to what it says (a sweep), so what only passes by is never said and no two turns lie over each
+ * other. While `name` stays, what is said updates at once.
+ */
+export function useOneAtATime<T>(said: T, name: string): T {
+  const [drawn, draw] = useState(name), last = useRef(said), turned = useRef(Number.NEGATIVE_INFINITY);
+  useLayoutEffect(() => { if (drawn === name) last.current = said; });
+  useLayoutEffect(() => {
+    if (drawn === name) return;
+    // Nothing is seen to turn: nothing to wait for.
+    if (reducedMotion() || !canAnimate(document.documentElement)) { draw(name); return; }
+    const timer = setTimeout(() => { turned.current = performance.now(); draw(name); },
+      Math.max(duration("fast"), turned.current + duration("sweep") - performance.now()));
+    return () => clearTimeout(timer);
+  }, [drawn, name]);
+  return drawn === name ? said : last.current;
 }
 /** What stands after `box` in its line, one by one (a boxless holder's items as its own). */
 const after = (box: Element) => [...box.parentElement?.children ?? []].slice([...box.parentElement?.children ?? []].indexOf(box) + 1)
   .flatMap(item => getComputedStyle(item).display === "contents" ? [...item.children] : [item]).filter(item => item instanceof HTMLElement);
 /**
  * A box in a line whose words change (`words`), and so its width: its frame, when it has one, and what stands after it
- * glide from where they were as the words cross-fade (swap): out early to have room for longer words, in late, once the
- * longer ones are faint.
+ * glide from where they were as the words change (sweep): out early to have room for longer words, in late, once the
+ * longer ones are gone.
  * The box is laid out once, at its new width; where things were is read as the change is drawn (as useRowsMove reads its
  * rows). Reduced motion: they stand in their new places at once.
  */
@@ -1185,11 +1222,13 @@ export function useWidthMove(box: RefObject<HTMLElement | null>, words: string) 
     before.current = null;
     if (!was?.box.width || !canAnimate(element) || reducedMotion()) return;
     const now = element.getBoundingClientRect();
-    if (!now.width || Math.abs(now.width - was.box.width) < 1) return;
-    const timing = { duration: duration("base"), easing: easing(now.width > was.box.width ? "out" : "in"), fill: "backwards" as const };
+    // A frame still on its way starts from as wide as it is seen, not from where it was going.
+    const seen = visualClipShape(element)?.rect.width ?? was.box.width;
+    if (!now.width || Math.abs(now.width - seen) < 1) return;
+    const timing = { duration: duration("sweep"), easing: easing(now.width > seen ? "out" : "in"), fill: "backwards" as const };
     const radius = getComputedStyle(element).borderRadius;
     // Only its width is what changed here: a line on its way elsewhere is moved by what moves it.
-    clipFramedBox(element, { left: now.left, top: now.top, width: was.box.width, height: now.height }, now, { ...timing, fromRadius: radius, toRadius: radius });
+    clipFramedBox(element, { left: now.left, top: now.top, width: seen, height: now.height }, now, { ...timing, fromRadius: radius, toRadius: radius });
     for (const item of after(element)) {
       const from = was.items.get(item), to = item.getBoundingClientRect(), by = from ? from.left - was.box.left - (to.left - now.left) : 0;
       if (from?.width && to.width && Math.abs(by) >= 1) item.animate([{ translate: `${by}px 0` }, { translate: "0 0" }], { ...timing, composite: "add" });

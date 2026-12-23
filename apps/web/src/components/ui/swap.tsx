@@ -1,25 +1,35 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { swap } from "@/lib/motion";
+import { sweep } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 /** `turn`: which one it was. `left` is on the screen: the place itself may move as the line is laid out for what it says now. */
 type Going = { turn: number; children: ReactNode; left: number; width: number };
+/** Taller than the words' box, which is only as high as their capitals: a sweep shows what stands over and under it too. */
+const ROW = "flex min-w-0 items-center py-2";
+
+/** One thing said. It comes in by the inner box and goes by the one around it, so it may do both. `lit`: a brighter copy over it, while it comes in. */
+function Said({ children, lit }: { children: ReactNode; lit: boolean }) {
+  return <span className={cn(ROW, "relative")}>
+    {children}
+    {lit && <span aria-hidden inert data-swap-light className={cn(ROW, "pointer-events-none absolute inset-0 text-ink [&_*]:text-ink")}>{children}</span>}
+  </span>;
+}
 
 /**
  * A place in a line that says one thing after another (motion.css, Swap). While `name` stays, what it holds updates where
- * it is; once `name` changes, what stood there fades as what it says now takes its place. An empty `name` is an empty
- * place. What stands there first just stands.
+ * it is; once `name` changes, a light goes over the place from its start to its end, and what it says now stands behind
+ * it. An empty `name` is an empty place. What stands there first just stands.
  * What goes stays drawn where and as wide as it was until it has gone, for the eye alone (`inert`, hidden from assistive
  * technology), and takes no room: the line is laid out for what it says now. A digit more, as a count in it goes on, fits.
- * It is the same element going as stood there, so one still coming in goes from as clearly as it is seen.
+ * It is the same element going as stood there, so one still coming in goes on coming in as it goes.
  */
 export function Swap({ name, children, className }: { name: string; children: ReactNode; className?: string }) {
   const place = useRef<HTMLSpanElement>(null), standing = useRef<HTMLSpanElement>(null), drawn = useRef(children);
-  const [{ turn, now, gone }, set] = useState<{ turn: number; now: string; gone: Going[] }>({ turn: 0, now: name, gone: [] });
+  const [{ turn, now, gone, turning }, set] = useState<{ turn: number; now: string; gone: Going[]; turning: boolean }>({ turn: 0, now: name, gone: [], turning: false });
   if (now !== name) {
     // Where it stood is read as the change is drawn, before the line is laid out anew.
     const was = now && standing.current?.getBoundingClientRect();
-    set({ turn: turn + 1, now: name, gone: was ? [...gone, { turn, children: drawn.current, left: was.left, width: was.width }] : gone });
+    set({ turn: turn + 1, now: name, gone: was ? [...gone, { turn, children: drawn.current, left: was.left, width: was.width }] : gone, turning: true });
   }
   // What goes is drawn before what stands there, in order.
   const leaving = (index: number) => place.current?.children[index] as HTMLElement;
@@ -32,14 +42,15 @@ export function Swap({ name, children, className }: { name: string; children: Re
   useLayoutEffect(() => {
     if (!turn) return;
     const last = gone.at(-1)?.turn === turn - 1 ? leaving(gone.length - 1) : null;
-    const left = () => set(state => ({ ...state, gone: state.gone.filter(one => one.turn !== turn - 1) }));
-    const end = swap(last, standing.current);
-    if (end) void end.finished.then(left, () => {});
-    else if (last) left();
+    const over = () => set(state => ({ ...state, gone: state.gone.filter(one => one.turn !== turn - 1), turning: state.turn !== turn && state.turning }));
+    const coming = (standing.current?.firstElementChild ?? null) as HTMLElement | null;
+    const end = sweep(last, coming, coming?.querySelector<HTMLElement>(":scope > [data-swap-light]") ?? null);
+    if (end) void end.then(over, () => {});
+    else over();
   }, [turn]);
   return <span ref={place} className={cn("relative flex items-center empty:hidden", className)}>
     {[...gone.map(one => <span key={one.turn} inert aria-hidden data-swap-going className="pointer-events-none absolute flex items-center"
-      style={{ width: `calc(${one.width}px + 1ch)` }}>{one.children}</span>),
-    name && <span key={turn} ref={standing} className="flex min-w-0 items-center">{children}</span>]}
+      style={{ width: `calc(${one.width}px + 1ch)` }}><Said lit={false}>{one.children}</Said></span>),
+    name && <span key={turn} ref={standing} className="flex min-w-0 items-center"><Said lit={turning}>{children}</Said></span>]}
   </span>;
 }

@@ -19,7 +19,7 @@ import type { TFunction } from "i18next";
 import { Swap } from "@/components/ui/swap";
 import { PassingLight } from "@/components/ui/passing-light";
 import { cn } from "@/lib/utils";
-import { useWidthMove } from "@/lib/motion";
+import { useOneAtATime, useWidthMove } from "@/lib/motion";
 import { useConversation } from "./coordinator";
 import { useShownConversation, type SentTurn, type Shown } from "./shown";
 import { firstSentence } from "./foot";
@@ -115,7 +115,7 @@ const MARK = "size-3 flex-none justify-center";
 const POINT = "size-2 flex-none rounded-full";
 
 /** What the line says now: its state, its mark by name, and its words, by a name that changes only when they do. */
-type Said = { state: string; mark: string; drawn: ReactNode; words: string; children: ReactNode };
+type Said = { state: string; mark: string; drawn: ReactNode; words: string; children: ReactNode; soon?: ReturnType<typeof useSoon> };
 /** A task just created or started is said for a moment in place of the words alone: how the conversation stands is still its mark's to say. */
 function useSaid(): Said {
   const standing = useStanding(), soon = useSoon();
@@ -130,7 +130,7 @@ function useStanding(): Said {
   const { running, said, unread, saying, since, waiting } = useLastWords();
   const soon = useSoon();
   const plain = (words: string, className = "text-muted") => ({ words, children: <span className={cn("min-w-0 cap-truncate", className)}>{words}</span> });
-  if (soon) return { state: "waiting", mark: `soon ${soon.id}`, drawn: <SoonRing until={soon.due} className="size-3" />,
+  if (soon) return { soon, state: "waiting", mark: `soon ${soon.id}`, drawn: <SoonRing until={soon.due} className="size-3" />,
     words: t("coordinatorCard.soon"), children: <span role="status" className="min-w-0 cap-truncate text-muted">{t("coordinatorCard.soon")}</span> };
   if (running) return { state: "running", mark: "working", drawn: <i aria-hidden="true" className={cn(POINT, "bg-working motion-safe:animate-pulse")} />, words: saying,
     children: <span className="flex min-w-0 items-center gap-1 text-muted">
@@ -153,12 +153,13 @@ function useStanding(): Said {
  * takes the message back: the rest of the pill, the space before that word included, opens the conversation as at any
  * other time. Short of room, its words give way and the word that takes it back stays whole; nothing that only waits
  * stands beside it (useSoon).
- * It is one line whatever it says: its mark, its words and that word each change in place, all in the one way (Swap).
+ * It is one line whatever it says: its mark, its words and that word each change in place, all in the one way
+ * (Swap) and at one time, and the line turns to one thing before the next (useOneAtATime).
  */
 export function LastWordsPill({ style }: { style: CSSProperties }) {
   const { t } = useTranslation("ui");
-  const { state, mark, drawn, words, children } = useSaid();
-  const soon = useSoon();
+  const said = useSaid();
+  const { state, mark, drawn, words, children, soon } = useOneAtATime(said, `${said.mark} ${said.words}`);
   const pill = useRef<HTMLDivElement>(null);
   const root = useConversation(state => state.root);
   const mine = latestOutgoing(useShownConversation().local);

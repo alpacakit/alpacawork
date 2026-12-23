@@ -8,6 +8,7 @@ import { resources } from "../src/data/resources";
 import { messageTasks, withHandedOver } from "../src/domain/handed-over";
 import { LastWordsPill } from "../src/features/coordinator/LastWords";
 import { readWords } from "./read-words";
+import { stillScreen } from "./still-screen";
 import { ShownConversationProvider } from "../src/features/coordinator/shown";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { LeftColumn } from "../src/features/inbox/LeftColumn";
@@ -70,6 +71,7 @@ test("a row's summary is the server's: its children finished of all", () => {
 });
 
 test("the folded heading announces only a new screen coordinator task and follows it into work", () => {
+  stillScreen();
   vi.useFakeTimers();
   const style = document.documentElement.style;
   style.setProperty("--motion-notice", "5000ms");
@@ -123,6 +125,7 @@ test("the folded heading announces only a new screen coordinator task and follow
 });
 
 test("a start is told once the task stands in progress, not while its row is still where it is leaving from", () => {
+  stillScreen();
   nothingInSight();
   converse();
   const list = (section: "todo" | "doing", running = false) => <TestWorkspace data={screenData(tree({ tasks: [dto({ id: "T1", title: "Margins" })],

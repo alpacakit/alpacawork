@@ -1,6 +1,7 @@
-import { act, render } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { act, render, renderHook } from "@testing-library/react";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { Swap } from "@/components/ui/swap";
+import { useOneAtATime } from "@/lib/motion";
 import { readWords } from "./read-words";
 
 test("a place in a line says only what stands there now, and what it said before is gone once it has left", async () => {
@@ -17,7 +18,7 @@ test("a place in a line says only what stands there now, and what it said before
   // Another while the first is still going: each goes as it stood, the one that stood last as the same element.
   const reading = line.lastElementChild;
   rerender(<Swap name="wait">Waiting</Swap>);
-  expect([...line.children].map(said => said.textContent)).toEqual(["Command 2s", "Reading 2s", "Waiting"]);
+  expect([...line.children].map(readWords)).toEqual(["Command 2s", "Reading 2s", "Waiting"]);
   expect(line.children[1]).toBe(reading);
   await act(async () => {});
   expect(line.textContent).toBe("Waiting");
@@ -25,4 +26,18 @@ test("a place in a line says only what stands there now, and what it said before
   rerender(<Swap name="">{null}</Swap>);
   await act(async () => {});
   expect(line.childNodes).toHaveLength(0);
+});
+
+test("a line turns to one thing at a time: what only passes by is not said, and what stays is said once the line is done turning", () => {
+  vi.useFakeTimers();
+  onTestFinished(() => { vi.useRealTimers(); });
+  const { result, rerender } = renderHook(({ said }) => useOneAtATime(said, said.split(" ")[0]!), { initialProps: { said: "soon" } });
+  const say = (said: string, ms: number) => { rerender({ said }); act(() => { vi.advanceTimersByTime(ms); }); return result.current; };
+  expect(say("queued", 50)).toBe("soon");
+  expect(say("sending", 119)).toBe("soon");
+  expect(say("sending", 1)).toBe("sending");
+  // Still turning to that: the next waits for its end.
+  expect(say("command 1s", 200)).toBe("sending");
+  expect(say("command 2s", 220)).toBe("command 2s");
+  expect(say("command 3s", 0)).toBe("command 3s");
 });

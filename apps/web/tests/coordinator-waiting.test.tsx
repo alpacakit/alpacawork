@@ -17,6 +17,7 @@ import { textDocument } from '../src/features/coordinator/editor/document';
 import { useUndoOffers } from '../src/data/undo-offers';
 import { endSendGrace } from '../src/data/send-grace';
 import { TestWorkspace } from './fixtures';
+import { stillScreen } from './still-screen';
 
 const turn = (extra: Partial<CoordinatorTurn> = {}): CoordinatorTurn => servedTurn('waiting-test', { id: 'first', at: new Date().toISOString(), ask: 'One instruction',
   attachments: [], status: 'queued', waiting: false, answer: null, answeredAt: null, seen: false, error: null, result: null, ...extra });
@@ -113,6 +114,7 @@ test('a failed message sent again is drawn once, as the one sent in its place, u
 });
 
 test('the folded pill and message say waiting before dispatch, then sending only after begin', () => {
+  stillScreen();
   const root = '/fixture', cid = 'waiting-test', id = crypto.randomUUID(), key = draftKey(root, 'coordinator', cid);
   setConversationState({ root, expanded: false, conversation: conversation() });
   window.__ALPACAWORK_WRITE_GRACE_MS__ = 5000;

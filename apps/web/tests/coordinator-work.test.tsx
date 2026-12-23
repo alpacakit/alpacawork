@@ -8,6 +8,7 @@ import { useConnection } from '../src/data/connection';
 import { useActivityText } from '../src/features/people/labels';
 import { screenData, TestWorkspace } from './fixtures';
 import { readWords } from './read-words';
+import { stillScreen } from './still-screen';
 import { setConversationState, SERVED, servedTurn } from './conversation-fixture';
 import type { CoordinatorTurn } from '../src/data/coordinator';
 
@@ -19,6 +20,7 @@ const turn: CoordinatorTurn = servedTurn('conversation', { id: 'turn', at: new D
   waiting: false, answer: null, answeredAt: null, seen: false, error: null, result: null });
 
 test('every place shows one paced work name and the seconds since sending: held 2 s from the DOM, latest after, released at once', () => {
+  stillScreen();
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   vi.setSystemTime(0);
   const conversation = { id: 'conversation', nextLaunch: { agent: 'fake', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [turn] };
@@ -85,7 +87,7 @@ test('every place shows one paced work name and the seconds since sending: held 
   // Answered, the running line goes (as its places draw it only while running) and the pill says the answer.
   act(() => setConversationState({ conversation: { ...conversation, turns: [{ ...turn, status: 'succeeded', answer: 'Done.', answeredAt: turn.at }] } }));
   view.rerender(page(at({ name: 'file' }), false));
-  expect(screen.getByText('Done.')).toBeTruthy();
+  expect(screen.getByText('Done.', { ignore: '[inert] *' })).toBeTruthy();
   act(() => { vi.advanceTimersByTime(3_000); });
   expect(screen.queryByText(/\d+s$/, { ignore: '[inert] *' })).toBeNull();
   vi.useRealTimers();
