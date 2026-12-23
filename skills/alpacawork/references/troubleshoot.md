@@ -22,7 +22,13 @@ The `alpacawork-backend` typed on the server machine belongs to the version inst
 
 To stop and start the server that setup registered, use `alpacawork stop` and `alpacawork start`, or `systemctl --user stop alpacawork.service` and `systemctl --user start alpacawork.service` on Linux, or `launchctl bootout gui/$(id -u)/alpacawork.service` and `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/alpacawork.service.plist` on macOS. Do not find the process by name and kill it.
 
-On WSL2, the server runs only while Ubuntu is running, and Windows does not start Ubuntu when the user signs in (the last item of ["On Windows (WSL2)" in Setup](setup.md#on-windows-wsl2)). When the screen does not open, the user runs `wsl --list --running` in PowerShell before opening Ubuntu; it lists Ubuntu only while Ubuntu is running. If Ubuntu is not listed, the user opens it, keeps that window open, and opens the screen again. If the screen then opens, setup is not run again; tell the user to keep one Ubuntu window open while they use alpacawork, and check the tasks that were being worked on ("A task does not move" below). If Ubuntu was listed, or the screen still does not open, look for the cause in the rest of this file. If nobody looked before Ubuntu was opened again (starting a conversation inside Ubuntu opens it), the cause of the earlier failure is undetermined, even when the server answers now. Say so, and have the user run the PowerShell check first if it happens again.
+On WSL2, the server runs only while Ubuntu is running, and Windows does not start Ubuntu when the user signs in (the last item of ["On Windows (WSL2)" in Setup](setup.md#on-windows-wsl2)). When the screen does not open:
+
+1. Before opening Ubuntu, the user runs `wsl --list --running` in PowerShell. It lists Ubuntu only while Ubuntu is running.
+2. If Ubuntu is not listed, the user opens it, keeps that window open, and opens the screen again. If the screen then opens, setup is not run again; tell the user to keep one Ubuntu window open while they use alpacawork, and check the tasks that were being worked on ("A task does not move" below).
+3. If Ubuntu was listed, or the screen still does not open, look for the cause in the rest of this file.
+
+If nobody looked before Ubuntu was opened again (starting a conversation inside Ubuntu opens it), the cause of the earlier failure is undetermined, even when the server answers now. Say so, and have the user run the PowerShell check first if it happens again.
 
 ## A task does not move
 
@@ -46,7 +52,16 @@ This is the order in which the coordinator itself stops Runs before maintenance 
    - its task has already reported done (`baseState` `done`): a request would put it back to work.
 
    To each of the others, send a `task request` saying that the task is on hold for the maintenance and asking it to stop as ["Responsibilities" in Owner](owner.md#responsibilities) says for a pause. Give no `--selected`, `--ai-stack`, `--new-conversation` or `--compact`, so that the request joins the work in progress. Its Run stays `queued` until the agent finishes the command it is running, which can take several minutes, and then shows `joined`; do not stop either Run for that.
-5. Stop with `run stop`, children before their parent: the `running` member Runs (`role` `worker`; only the owner instructs a member, and a held owner cannot), the `running` owner Runs step 4 sent nothing to, and the `needs_review` Runs that cannot end by themselves (find out why first, as for any Run that needs review). Stopping a Run also stops the Runs under it (`parentRun`), so leave for step 6 a Run with an asked owner still `running` under it. Leave your own Run (`ALPACAWORK_RUN`), the Runs above it and `coordinator` Runs, which end with their reply. A stopped Run keeps its conversation, and the next request to that agent continues it; what is lost is the step in progress, and a test it was running has no result.
+5. Stop these with `run stop`, children before their parent:
+   - the `running` member Runs (`role` `worker`; only the owner instructs a member, and a held owner cannot);
+   - the `running` owner Runs step 4 sent nothing to;
+   - the `needs_review` Runs that cannot end by themselves (find out why first, as for any Run that needs review).
+
+   Do not stop these now:
+   - a Run with an asked owner still `running` under it: stopping a Run also stops the Runs under it (`parentRun`), so leave it for step 6;
+   - your own Run (`ALPACAWORK_RUN`), the Runs above it and `coordinator` Runs, which end with their reply.
+
+   A stopped Run keeps its conversation, and the next request to that agent continues it; what is lost is the step in progress, and a test it was running has no result.
 6. Before the maintenance, wait for the `stopRequested` Runs and the asked owners to end, then stop the Runs left in step 5, and confirm with `run list` that only your own Run, the Runs above it and `coordinator` Runs remain. If the user wants an asked owner stopped sooner, stop its request's Run first if it is still `queued`, then the working Run, then the Runs left for it. Send no new requests and take nothing off hold meanwhile. If an update still reports Runs, see `run list -h`.
 7. Afterwards, take off hold, from the upper tasks down, only the holds placed for the maintenance (read each held task's hold record with `task get --task <ID> --log <count>`; [Hold](lifecycle.md#hold)). Ask each owner whose task does not continue by itself (its Run was stopped, or it ended without a report while on hold) to continue, except a task that has an open question of its own, awaits review or has reported done (as in step 4): a request would withdraw its question or review, or put it back to work. Treat the results of stopped tests as missing and verify reruns separately.
 
