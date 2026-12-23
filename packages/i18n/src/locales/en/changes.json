@@ -243,5 +243,7 @@
     "pulls_other": "{{count}} PRs",
     "commits_one": "{{count}} commit",
     "commits_other": "{{count}} commits"
-  }
+  },
+  "entryLine": "{{action}}: {{target}}",
+  "entryLineKindOnly": "{{action}}: {{target}}"
 }

@@ -1,4 +1,5 @@
 import { historyVersion, turnResources } from "../src/data/turns";
+import { changeHistorySummaryRead } from "../src/features/change-history/data";
 import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
 import { planRead,completeReadDemand } from '../src/data/read-demand';
 import { setConversationState } from './conversation-fixture';
@@ -358,6 +359,9 @@ export function seedHistory(value: Served) {
     // Its figures, unless the test gave a History to read them from.
     const figures = turnResources.stats(value.root, task.id, "self", version).queryKey;
     if (!value.history?.[task.id] && !queryClient.getQueryData(figures)) queryClient.setQueryData(figures, noFigures(`history:${version}`));
+    // Its changes, none, as of the History version the index names.
+    const changes = changeHistorySummaryRead(value.root, { taskTree: task.id }).queryKey;
+    if (!queryClient.getQueryData(changes)) queryClient.setQueryData(changes, { lines: 0, git: 0, latest: [], of: version });
   }
 }
 /** The read marks of `tasks` and of the fixture's project, which is never news. */

@@ -299,7 +299,8 @@
   "pane": {
     "about": "Overview",
     "code": "Code",
-    "log": "History"
+    "log": "History",
+    "changes": "Changes"
   },
   "reason": {
     "consecutive_failures": "Failed 3 times in a row.",
@@ -725,5 +726,16 @@
     "title_one": "AI calls from all automations together reached the daily limit ({{count}}).",
     "title_other": "AI calls from all automations together reached the daily limit ({{count}}).",
     "body": "Automations cannot call AI until {{time}}. Automations that do not use AI, and AI working on tasks, keep running."
+  },
+  "changes": {
+    "made": "Changes made",
+    "settings": "Settings changes",
+    "run": "Changes from run #{{number}}",
+    "allRuns": "Show all runs",
+    "emptyMade": "No changes by the tasks this automation created",
+    "emptyRun": "No changes by the tasks this run created",
+    "emptySettings": "No settings changes",
+    "ofRun_one": "{{count}} change from this run",
+    "ofRun_other": "{{count}} changes from this run"
   }
 }

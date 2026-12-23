@@ -1,7 +1,9 @@
 import { z } from 'zod';
+import { automationIdSchema } from '@alpacawork/raw/automation';
 import { projectIdSchema, taskIdSchema } from './fields.js';
 import { modelRuleKeySchema } from './model-rules.js';
 import { changeReasonInputSchema, historyReasonSchema } from './change-reason.js';
+import { validTimeZone } from './personal-settings.js';
 
 export const changeHistoryKindSchema = z.enum(['check', 'automation', 'automation-approval', 'project-policy', 'model-rule', 'git']);
 export type ChangeHistoryKind = z.infer<typeof changeHistoryKindSchema>;
@@ -13,19 +15,53 @@ export const historyTargetSchema = z.object({
   id: z.string().min(1),
 });
 
-export const historyListInputSchema = z.strictObject({
-  project: projectIdSchema.optional(),
+/** What a read is about: one item's changes, or those made for a set of tasks. */
+const historyScopeShape = {
   kind: changeHistoryKindSchema.optional(),
   target: z.string().min(1).max(300).optional(),
   /** Changes made for this task or for any task below it. */
   taskTree: taskIdSchema.optional(),
+  /** Changes made for a task this automation created, or for any task below one. */
+  madeBy: automationIdSchema.optional(),
+  /** Narrows `madeBy` to the tasks one of its runs created. */
+  madeByRun: z.number().int().positive().optional(),
+};
+
+const historyScopeSchema = z.object(historyScopeShape);
+export type ChangeHistoryScope = z.input<typeof historyScopeSchema>;
+export const CHANGE_HISTORY_SCOPE_KEYS = historyScopeSchema.keyof().options;
+
+const runNamesItsAutomation = (input: { madeBy?: string; madeByRun?: number }) =>
+  input.madeByRun === undefined || input.madeBy !== undefined;
+const RUN_WITHOUT_AUTOMATION = { path: ['madeByRun'], message: 'A run is named with its automation' };
+
+export const historyListInputSchema = z.strictObject({
+  project: projectIdSchema.optional(),
+  ...historyScopeShape,
   q: z.string().trim().max(200).optional(),
   from: z.number().int().optional(),
   to: z.number().int().optional(),
   before: sequence.optional(),
   limit: z.number().int().min(1).max(100).default(50),
 }).refine(input => input.from === undefined || input.to === undefined || input.from < input.to,
-  { path: ['to'], message: 'The end must follow the start' });
+  { path: ['to'], message: 'The end must follow the start' })
+  .refine(runNamesItsAutomation, RUN_WITHOUT_AUTOMATION);
+
+export const historySummaryInputSchema = z.strictObject({
+  ...historyScopeShape,
+  /** The reader's: the day a line belongs to is theirs. */
+  timeZone: z.string().refine(validTimeZone, 'Expected an IANA time zone'),
+}).refine(runNamesItsAutomation, RUN_WITHOUT_AUTOMATION);
+
+/** A Git entry's target is a commit's SHA or a pull request's address. */
+export const isCommitRef = (targetId: string) => /^[a-f0-9]{7,64}$/i.test(targetId);
+/** The same for one commit recorded once whole and once, by a Run that knew no more, in short. */
+export const gitTargetKey = (targetId: string) => isCommitRef(targetId) ? targetId.slice(0, 7) : targetId;
+/**
+ * Which line of the list a Git entry belongs to within one day: its task's pull requests and commits make one, and a
+ * reference recorded for no task makes its own.
+ */
+export const gitLineKey = (task: string | null | undefined, targetId: string) => task ?? gitTargetKey(targetId);
 
 export const historyEntrySchema = z.object({
   seq: sequence,
@@ -44,6 +80,16 @@ export const historyEntrySchema = z.object({
 export const historyListSchema = z.object({
   entries: z.array(historyEntrySchema),
   nextBefore: sequence.nullable(),
+});
+
+/** How much a scope holds, for a way into its list. */
+export const historySummarySchema = z.object({
+  /** As many as the scope's list has lines: a task's Git work of a day is one. */
+  lines: z.number().int().nonnegative(),
+  /** How many pull requests and commits it holds, each once. */
+  git: z.number().int().nonnegative(),
+  /** The newest of the others. */
+  latest: z.array(historyEntrySchema),
 });
 
 export const historyValueSchema = z.object({
@@ -110,6 +156,8 @@ export const historyRestoreResultSchema = z.object({ restored: z.array(sequence)
 
 export type HistoryListInput = z.infer<typeof historyListInputSchema>;
 export type HistoryList = z.infer<typeof historyListSchema>;
+export type HistorySummaryInput = z.infer<typeof historySummaryInputSchema>;
+export type HistorySummary = z.infer<typeof historySummarySchema>;
 export type HistoryEntry = z.infer<typeof historyEntrySchema>;
 export type HistoryReason = z.infer<typeof historyReasonSchema>;
 export type HistoryDetail = z.infer<typeof historyDetailSchema>;

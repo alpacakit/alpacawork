@@ -17,7 +17,7 @@ import { TaskId } from "@/components/ui/task-id";
 import { Tag } from "@/components/ui/tag";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { Seg, TAB, TAB_ROW, TabMarker } from "@/components/ui/tabs";
+import { Seg, TAB, TAB_ROW, TabLabel, TabMarker } from "@/components/ui/tabs";
 import { SheetScrollRoom } from "@/components/ui/bottom-sheet";
 import { inlineNodes, nodeWords } from "@/domain/markdown";
 import { groupOf, nameMark } from "@/domain/automations";
@@ -53,7 +53,6 @@ import { Fact, IntentLine, RunRow } from "./RunParts";
 import type { AutomationPane } from "./place";
 import type { Automation, Doc, Run, Version } from "./shape";
 import { aiName, aiPills, builtinAbout, limitItems, reasonText, runWeight, statsDurationText, whenNotes, whenText } from "./words";
-import { EntryFace } from "@/features/reader/EntryFace";
 import { ReaderTitle } from "@/features/reader/ReaderTitle";
 import { DiffBlock } from "@/features/reader/diff/DiffBlock";
 import { DiffPieces } from "@/features/reader/diff/DiffPieces";
@@ -68,7 +67,7 @@ import { addsAccess, AutomationToggle, missingDestination, needsBefore } from ".
 import { RunDays } from "./RunDays";
 import { ResultChoice } from "./ResultChoice";
 import { useStickyHeads } from "@/features/reader/sticky-heads";
-import { openItemChangeHistory } from "@/features/change-history/open";
+import { ChangesPane } from "./ChangesPane";
 import { HEAD_ROW, ENTRY_ROW } from "@/components/ui/reading";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 
@@ -143,6 +142,14 @@ function Opened({ automation, pane, setPane, phone, inTab, onDeleted }: {
   const [reading, setReading] = useState<string | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  /** The run whose changes were asked for; choosing a tab goes back to all of them. */
+  const [changesRun, setChangesRun] = useState<number | null>(null);
+  const choosePane = (next: AutomationPane) => { setChangesRun(null); setPane(next); };
+  const showRunChanges = (number: number) => {
+    setChangesRun(number);
+    setPane("changes");
+    body.current?.closest("[data-sheet-scroll]")?.scrollTo?.({ top: 0 });
+  };
   const [focusDestination, setFocusDestination] = useState(false);
   const pressed = useViewStore(readerOpenedByPress);
   const focusBeforeOn = useFocusBeforeOn(state => state === automation.id);
@@ -175,11 +182,13 @@ function Opened({ automation, pane, setPane, phone, inTab, onDeleted }: {
       <ReaderTitle id={automation.id} title={automation.name} titleRef={title} />
       <AutomationMetaTags automation={automation} beforeOn={beforeOn} onRead={read}
         banded={pane === "about" && (beforeOn || !!automation.live)} />
-      <PaneTabs pane={pane} setPane={setPane} />
+      <PaneTabs pane={pane} setPane={choosePane} />
     </div>
     {!inTab && <AutomationActions phone={phone} onTry={() => setTrying(true)} />}
     <div ref={body} className={COLUMN.body}>
-      {pane === "log" ? <LogPane automation={automation} /> : pane === "code" ? <CodePane key={automation.id} automation={automation} /> : <>
+      {pane === "log" ? <LogPane automation={automation} onShowChanges={showRunChanges} />
+        : pane === "code" ? <CodePane key={automation.id} automation={automation} />
+        : pane === "changes" ? <ChangesPane id={automation.id} run={changesRun} onAllRuns={() => setChangesRun(null)} /> : <>
         {attention?.band && <FailedBand automation={automation} attention={attention} setPane={setPane} />}
         {automation.disabledReason === "ai_unavailable" && <Message data-automation-builtin-off tone="info" size="band"
           className="mb-4" title={t("reason.builtinAiUnavailable")} description={t("builtin.configureAi")}
@@ -215,15 +224,14 @@ function AutomationMetaTags({ automation, beforeOn, banded, onRead }: { automati
   </div>;
 }
 
-const PANES = { about: "file", log: "history", code: "code" } as const;
+const PANES = ["about", "log", "code", "changes"] as const satisfies readonly AutomationPane[];
 function PaneTabs({ pane, setPane }: { pane: AutomationPane; setPane: (pane: AutomationPane) => void }) {
   const { t } = useTranslation("automations");
   return <div role="group" data-reader-entries aria-label={t("list.views")} className={cn(TAB_ROW, ENTRY_ROW)}>
     <TabMarker place current='[aria-current="page"]' />
-    {(["about", "log", "code"] as const).map(each => <button key={each} type="button" data-automation-pane={each}
+    {PANES.map(each => <button key={each} type="button" data-automation-pane={each}
       aria-current={pane === each ? "page" : undefined} onClick={() => { if (pane !== each) setPane(each); }} className={TAB}>
-      <EntryFace icon={PANES[each]} iconClassName={each === "about" ? "-mx-0.5" : undefined}
-        label={t(`pane.${each}`)} />
+      <TabLabel>{t(`pane.${each}`)}</TabLabel>
     </button>)}
   </div>;
 }
@@ -522,13 +530,6 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: {
     <EditApprovalSection automation={automation} />
     <MadeTasksSection automationId={automation.id} />
     <ProgramSpecs docs={docs} />
-    <div className={SECTION}>
-      <Button type="button" variant="quiet" size="note" data-automation-change-history className="touch-target -ms-2 [--touch-room-y:--spacing(4)]"
-        onClick={() => openItemChangeHistory({ kind: "automation", target: automation.id, project: automation.project })}>
-        <Icon name="history" className="size-3.5" />
-        <span>{t("changes:openItemHistory")}</span>
-      </Button>
-    </div>
     {!automation.builtin && <DeleteSection automation={automation} onDeleted={onDeleted} />}
   </div>;
 }
@@ -671,7 +672,7 @@ function ProgramSpecs({ docs }: { docs: Version["docs"] }) {
 
 type LogFilter = "ran" | "failed" | "all";
 
-function LogPane({ automation }: { automation: Automation }) {
+function LogPane({ automation, onShowChanges }: { automation: Automation; onShowChanges: (run: number) => void }) {
   const { t } = useTranslation("automations");
   const runs = useAutomationRuns(automation.id);
   useReadResults(automation);
@@ -708,7 +709,7 @@ function LogPane({ automation }: { automation: Automation }) {
       : !runs.data ? <PendingRegion pending shape="reports" />
       : !all.length ? <Message tone="empty" size="line" title={t("runs.empty")} />
       : !shown.length ? <Message tone="empty" size="line" title={t("runs.emptyFiltered")} />
-      : <RunDays runs={shown} row={run => <RunRow automation={automation.id} run={run} facts={facts} autoOpen={target === run.number} />} />}
+      : <RunDays runs={shown} row={run => <RunRow automation={automation.id} run={run} facts={facts} autoOpen={target === run.number} onShowChanges={onShowChanges} />} />}
   </div>;
 }
 
