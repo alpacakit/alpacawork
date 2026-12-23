@@ -118,6 +118,13 @@ export function scheduleFrame(key: object, phase: ScrollPhase, task: () => void)
   };
 }
 
+/** Runs `task` on the frame after what is being drawn now is on the screen. Returns a way to call it off. */
+export function afterDrawn(task: () => void): () => void {
+  const key = {};
+  let cancel = scheduleFrame(key, "write", () => { cancel = scheduleFrame(key, "write", task); });
+  return () => cancel();
+}
+
 export function subscribeScroll(
   source: ScrollSource,
   listener: ScrollListener,

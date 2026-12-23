@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { duration, easing, reducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { scheduleFrame } from "@/lib/scroll-hub";
+import { afterDrawn } from "@/lib/scroll-hub";
 import { onFoldSettled } from "./fold-motion";
 
 export type HandOver = {
@@ -82,17 +82,18 @@ type Fade = { running: boolean; go: (opening: boolean) => void; drop: () => void
 
 /** `opened` is told once the body stands open and the line is to be taken away. */
 function dissolve(line: HTMLElement, body: HTMLElement, opened: () => void): Fade {
-  let opens = false, moves: Animation[] = [], unwait: (() => void) | null = null;
+  let opens = false, going = false, moves: Animation[] = [], unwait: (() => void) | null = null;
   const begin = () => {
     unwait = null;
+    going = opens;
     moves = cross(line, body, opens, moves);
   };
   // Settled closed, nothing of the fade outlives the fold. Settled open, the line keeps its fade until it is taken away:
   // let go any sooner, it would be drawn once more over the open body.
   const unsubscribe = onFoldSettled(body, settled => {
-    if (settled !== body) return;
+    // Waiting to turn, the fold that settles is the one it turns back from.
+    if (settled !== body || unwait) return;
     if (!opens) { fade.drop(); return; }
-    if (unwait) { unwait(); begin(); }
     fade.running = false;
     unsubscribe();
     moves.pop()?.cancel();
@@ -103,10 +104,12 @@ function dissolve(line: HTMLElement, body: HTMLElement, opened: () => void): Fad
     go: opening => {
       opens = opening;
       unwait?.();
+      unwait = null;
       if (!moves.length) { begin(); return; }
+      if (opening === going) return;
       // The compositor carries the fade on while the page draws the press, which for a long body takes many frames. What
       // is read before that is out of date by the time it shows, so it turns on the frame after, from what is on screen.
-      unwait = scheduleFrame(fade, "write", () => { unwait = scheduleFrame(fade, "write", begin); });
+      unwait = afterDrawn(begin);
     },
     drop: () => {
       fade.running = false;

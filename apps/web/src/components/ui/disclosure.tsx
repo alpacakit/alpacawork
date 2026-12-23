@@ -18,6 +18,7 @@ import {
 } from "./fold-motion";
 import type { HandOver } from "./hand-over";
 import { reducedMotion } from "@/lib/motion";
+import { afterDrawn } from "@/lib/scroll-hub";
 import { cn } from "@/lib/utils";
 
 export { isDisclosureMoving, onArrival, onFoldFrame, onFoldSettled, registerFoldAnchor, syncFoldsToPinnedRow, unfoldTime };
@@ -49,8 +50,9 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
   const body = useRef<HTMLDivElement>(null), clip = useRef<HTMLDivElement>(null), held = useRef<HTMLDivElement>(null);
   const shown = useRef(open);
   const target = useRef<number | null>(null);
-  const cancelRelease = useRef<(() => void) | null>(null);
+  const cancelRelease = useRef<(() => void) | null>(null), cancelTurn = useRef<(() => void) | null>(null);
   useEffect(() => () => {
+    cancelTurn.current?.();
     cancelRelease.current?.();
     cancelRelease.current = null;
     if (body.current) cancelFold(body.current);
@@ -149,8 +151,9 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
     if (!box || !innerClip || !inside) return;
     const preview = typeof least === "function" ? least() : least ?? 0;
     const folded = `${preview}px`;
-    const moving = shown.current !== open;
-    shown.current = open;
+    const moving = shown.current !== open, waited = cancelTurn.current;
+    waited?.();
+    cancelTurn.current = null;
     if (open || !release) {
       cancelRelease.current?.();
       cancelRelease.current = null;
@@ -158,6 +161,8 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
     // Not turned: folded, it keeps to what it still shows, at once (first measured, or its words changed), as words in
     // a row change; a fold under way goes on to it. Open, it follows its body.
     if (!moving) {
+      // Turned twice before the first turn was taken: the move under way already goes there.
+      if (waited) { if (takes?.room()) keepPlace(box, takes, open); return; }
       if (open || box.style.height === folded) return;
       if (box.style.height === "") { box.style.height = folded; return; }
       if (isDisclosureMoving(box)) {
@@ -169,40 +174,50 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
       box.style.height = folded;
       return;
     }
-    // From where it is drawn, a move turned back on the way included.
-    const drawnHeight = currentFoldHeight(box);
-    const back = open ? 0 : scrollBack?.(box) ?? 0;
-    const line = takes?.room() ?? 0;
-    const from = (drawnHeight || (open ? line : 0)) - back;
-    const to = open ? whole() : preview + line;
-    const finalHeight = open ? "" : folded;
-    target.current = to;
-    const scheduleRelease = !open && release;
-    const session = startFold({
-      body: box,
-      clip: innerClip,
-      held: inside,
-      from,
-      to,
-      contentShift: back,
-      over: open ? 0 : line,
-      carries: line > 0,
-      finalHeight,
-    });
-    if (session && line) takes?.start(box, open);
-    if (!session) {
-      target.current = null;
-      steady.current = open ? to : null;
-      if (scheduleRelease) setSeen(false);
-      return;
-    }
-    if (scheduleRelease) {
-      cancelRelease.current?.();
-      cancelRelease.current = waitToRelease(box, () => {
-        cancelRelease.current = null;
-        if (!shown.current) setSeen(false);
+    const turned = isFolding(box) && !reducedMotion();
+    const turn = () => {
+      cancelTurn.current = null;
+      shown.current = open;
+      // From where it is drawn, a move turned back on the way included.
+      const drawnHeight = currentFoldHeight(box);
+      const back = open ? 0 : scrollBack?.(box) ?? 0;
+      const line = takes?.room() ?? 0;
+      const from = (drawnHeight || (open ? line : 0)) - back;
+      const to = open ? whole() : preview + line;
+      const finalHeight = open ? "" : folded;
+      target.current = to;
+      const scheduleRelease = !open && release;
+      const session = startFold({
+        body: box,
+        clip: innerClip,
+        held: inside,
+        from,
+        to,
+        contentShift: back,
+        over: open ? 0 : line,
+        carries: line > 0,
+        finalHeight,
       });
-    }
+      if (session && line && !turned) takes?.start(box, open);
+      if (!session) {
+        target.current = null;
+        steady.current = open ? to : null;
+        if (scheduleRelease) setSeen(false);
+        return;
+      }
+      if (scheduleRelease) {
+        cancelRelease.current?.();
+        cancelRelease.current = waitToRelease(box, () => {
+          cancelRelease.current = null;
+          if (!shown.current) setSeen(false);
+        });
+      }
+    };
+    if (!turned) { turn(); return; }
+    // The compositor carries the move on while the page draws the press, which for a long body takes many frames: it
+    // turns once that is drawn, from where it stands on the screen by then.
+    if (takes?.room()) keepPlace(box, takes, open);
+    cancelTurn.current = afterDrawn(turn);
     // `scrollBack` is read as the close starts; a new function is not a turn.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, least, release]);
@@ -216,6 +231,12 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
       <div ref={held} className="flow-root">{open || seen || peeks || eager ? children : null}</div>
     </div>
   </div>;
+}
+
+/** The line takes its room, or gives it up, as the press is drawn: `box` stays where it stands until its move turns. */
+function keepPlace(box: HTMLElement, takes: HandOver, open: boolean) {
+  box.style.marginTop = open ? "" : `${-takes.room()}px`;
+  takes.start(box, open);
 }
 
 /**
