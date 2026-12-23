@@ -304,7 +304,7 @@
     "didNothing": "なし",
     "empty": "実行履歴はありません",
     "error": "エラー",
-    "failed": "履歴を読み込めませんでした",
+    "failed": "自動化の実行履歴を読み込めませんでした",
     "folded_other": "（{{count}}回）",
     "input": {
       "failed": "参考データを読み込めませんでした",
@@ -381,6 +381,7 @@
     "dayRunning_other": "実行中 {{count}}",
     "dayStopped_other": "停止 {{count}}",
     "filterCount_other": "{{label}} {{count}}",
+    "emptyTask": "このタスクと配下で動いた自動化はありません",
     "details": "実行の詳細"
   },
   "schedule": {

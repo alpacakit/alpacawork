@@ -304,7 +304,7 @@
     "didNothing": "无",
     "empty": "暂无运行记录",
     "error": "错误",
-    "failed": "无法加载历史",
+    "failed": "无法加载自动化的运行历史",
     "folded_other": "（{{count}} 次）",
     "input": {
       "failed": "无法加载参考数据",
@@ -381,6 +381,7 @@
     "dayRunning_other": "运行中 {{count}}",
     "dayStopped_other": "已停止 {{count}}",
     "filterCount_other": "{{label}} {{count}}",
+    "emptyTask": "此任务及子任务没有运行过自动化",
     "details": "执行详情"
   },
   "schedule": {

@@ -524,8 +524,11 @@
       "reopen_one": "Volver a abrir {{name}} ({{count}} pestaña)",
       "reopen_other": "Volver a abrir {{name}} ({{count}} pestañas)",
       "showHidden_one": "{{count}} pestaña oculta. Ir a la más cercana",
+      "tucked_one": "{{count}} pestaña oculta",
       "showHidden_other": "{{count}} pestañas ocultas. Ir a la más cercana",
+      "tucked_other": "{{count}} pestañas ocultas",
       "showHidden_many": "{{count}} pestañas ocultas. Ir a la más cercana",
+      "tucked_many": "{{count}} pestañas ocultas",
       "dropHere": "Colocar aquí",
       "dropUp": "Dividir arriba",
       "dropDown": "Dividir abajo",
@@ -544,7 +547,22 @@
       "close": "Cerrar {{name}}",
       "checklistTab": "Historial de comprobación",
       "emptyCheck": "No se encontró el elemento",
-      "reopen_many": "Volver a abrir {{name}} ({{count}} pestañas)"
+      "reopen_many": "Volver a abrir {{name}} ({{count}} pestañas)",
+      "add": "Añadir pestaña",
+      "shown": "Abierta",
+      "count_one": "{{count}} elemento",
+      "count_many": "{{count}} elementos",
+      "count_other": "{{count}} elementos",
+      "taskCount_one": "Esta tarea e inferiores: {{count}}",
+      "taskCount_many": "Esta tarea e inferiores: {{count}}",
+      "taskCount_other": "Esta tarea e inferiores: {{count}}",
+      "scope": {
+        "label": "Mostrar",
+        "task": "Esta tarea",
+        "tree": "Esta tarea e inferiores",
+        "all": "Todo"
+      },
+      "wholeApp": "Toda la aplicación"
     },
     "page": {
       "stats": "Estadísticas",

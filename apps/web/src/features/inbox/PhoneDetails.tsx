@@ -8,6 +8,7 @@ import { useViewStore } from "@/state/view-store";
 import { EntryFace } from "../reader/EntryFace";
 import type { ReaderInline } from "../reader/Reader";
 import { useInboxTabEscape } from "./TaskTabs";
+import { AddTab } from "./AddTab";
 import { PhoneItemPanels } from "./PhoneItemPanels";
 import { usePhonePanel, usePhoneTabs } from "./phone-tabs";
 import { cardLabel, stripButtonLabel } from "./RightPanel";
@@ -28,7 +29,9 @@ export function usePhoneReaderInline(): ReaderInline {
   const foldFlow = useRef<HTMLDivElement>(null);
   const panel = usePhonePanel();
   useLayoutEffect(() => {
-    if (open && selected && panel) usePhoneTabs.getState().show(selected, panel);
+    if (!open || !selected) return;
+    usePhoneTabs.getState().turnTo(selected);
+    if (panel) usePhoneTabs.getState().show(selected, panel);
   }, [open, selected, panel]);
   const detailsOpen = open && summary && !!selected;
   const place = detailsOpen ? "details" : null;
@@ -126,6 +129,7 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading }:
           onClick={() => { if (!open) onChange(true); }}>
           <EntryFace icon="sidebar" label={t("inbox.side")} />
         </button>
+        <AddTab task={task.id} />
         {history && summaryItems.length > 0 ? (
           <span
             data-phone-summary

@@ -206,7 +206,7 @@ function catalogChange(db: DatabaseSync, input: {
     // Folder events keep the same history shape: their catalog event carries the folder's path and when.
     state.lastHistorySeq = recordCheckHistory(db, {
       eventSeq: seq, previousSeq: previousSeq === 0 ? null : previousSeq, entry, eventKind: event.kind,
-      scope, at: Date.parse(at), actor, task: caller.kind === 'run' ? caller.taskId : null, reasonId: currentReason,
+      scope, at: Date.parse(at), actor, reasonId: currentReason,
     });
     return entry;
   } };

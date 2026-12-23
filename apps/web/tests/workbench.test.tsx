@@ -94,12 +94,12 @@ test("the right column offers Files when a task has work files and no deliverabl
   // No deliverable card: the only way to the files is the entry that stands in its place.
   expect(screen.queryByRole("button", { name: /^Deliverables/ })).toBeNull();
   fireEvent.pointerOver(document.querySelector("[data-inbox-right-strip]")!, { pointerType: "mouse" });
-  fireEvent.click(await screen.findByRole("button", { name: "Files" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Other files" }));
 
   // Files opens as an ordinary center tab: selected beside History, and its row carries the chosen mark.
   expect(useViewStore.getState().reader).toMatchObject({ open: true, pane: "files" });
   expect(new URLSearchParams(location.search).get("tab")).toBe("files");
-  expect(screen.getByRole("tab", { name: "Files", selected: true })).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "Deliverables", selected: true })).toBeTruthy();
   expect(screen.getByRole("tab", { name: "History", selected: false })).toBeTruthy();
   expect(document.querySelector('[data-inbox-widget="files"][data-active]')).toBeTruthy();
   // The tab's body is the center's content, as History is, so the reader's own button styles apply inside it too.

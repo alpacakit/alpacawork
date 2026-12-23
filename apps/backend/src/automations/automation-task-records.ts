@@ -25,6 +25,20 @@ export const taskRequestForRun = (alias: string, automation: string, number: str
   `AND json_extract(${alias}.author,'$.automationId')=${automation} ` +
   `AND json_extract(${alias}.author,'$.runNumber')=${number}`;
 
+/** Filter for the live runs that these tasks' events started, that made one of them, or that asked one for work. */
+export const automationRunsOnTasks = (alias: string, tasks: readonly string[]): [string, string] => [
+  `${alias}.mode='live' AND (${alias}.automation_id,${alias}.number) IN (
+    WITH tree(external_id) AS (SELECT value FROM json_each(?))
+    SELECT e.automation_id,e.number FROM tree JOIN automation_runs e ON e.task_id=tree.external_id AND e.mode='live'
+    UNION SELECT a.id,json_extract(l.entry,'$.origin.runNumber')
+      FROM tree JOIN tasks t ON t.external_id=tree.external_id
+      JOIN task_log l ON l.task_id=t.id AND l.ordinal=0 AND json_extract(l.entry,'$.actor.kind')='automation'
+      JOIN automations a ON a.external_id=json_extract(l.entry,'$.origin.automationId')
+    UNION SELECT a.id,json_extract(q.author,'$.runNumber')
+      FROM tree JOIN requests q ON q.task_id=tree.external_id AND json_extract(q.author,'$.kind')='automation'
+      JOIN automations a ON a.external_id=json_extract(q.author,'$.automationId')
+  )`, JSON.stringify(tasks)];
+
 /**
  * Single authoritative check for whether touching or creating tasks fits within `limits.tasksPerRun`.
  * Re-requesting an already-counted task in the same run costs 0 additional slots.

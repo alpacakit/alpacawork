@@ -140,8 +140,9 @@ type EntryInput = {
   project: string | null;
   title: string;
   action: HistoryEntry['action'];
-  actor: string | null;
-  task: string | null;
+  actor: unknown;
+  /** The task the change belongs to when that is not the task of the agent that made it. */
+  task?: string | null;
   minor?: boolean;
   beforeCheckSeq?: number | null;
   afterCheckSeq?: number | null;
@@ -156,6 +157,12 @@ type EntryInput = {
   afterApprovalVersionId?: number;
 };
 
+/** The task an agent made a change in; a change by a person or by the coordinator belongs to none. */
+function taskOfActor(db: DatabaseSync, actor: unknown): string | null {
+  const { placementId } = (actor ?? {}) as { placementId?: string };
+  return placementId === undefined ? null : String(db.prepare('SELECT task_id FROM placements WHERE id=?').get(placementId)!.task_id);
+}
+
 function insertHistoryEntry(db: DatabaseSync, input: EntryInput): number {
   const git = input.gitSource;
   const [run, branch, deliverableVersion, part] = !git ? [null, null, null, null]
@@ -165,7 +172,8 @@ function insertHistoryEntry(db: DatabaseSync, input: EntryInput): number {
     before_model_version_id,after_model_version_id,before_approval_version_id,after_approval_version_id,
     deliverable_version_id,deliverable_part,run_id,git_branch)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
-    Math.trunc(input.at), input.kind, input.targetId, input.project, input.title, input.action, input.actor, input.task,
+    Math.trunc(input.at), input.kind, input.targetId, input.project, input.title, input.action,
+    normalizeHistoryActor(input.actor), input.task ?? taskOfActor(db, input.actor),
     input.minor ? 1 : 0, input.beforeCheckSeq ?? null, input.afterCheckSeq ?? null,
     input.beforeVersionId ?? null, input.afterVersionId ?? null, input.taskVersionId ?? null,
     input.reasonId ?? null,
@@ -183,12 +191,11 @@ export function recordProjectPolicyHistory(db: DatabaseSync, input: {
   at: number;
   actor: unknown;
   action: 'created' | 'removed' | 'updated' | 'restored';
-  task?: string | null;
   minor?: boolean;
 }): number {
   return insertHistoryEntry(db, {
     at: input.at, kind: 'project-policy', targetId: input.project, project: input.project,
-    title: input.projectTitle, action: input.action, actor: normalizeHistoryActor(input.actor), task: input.task ?? null,
+    title: input.projectTitle, action: input.action, actor: input.actor,
     minor: input.minor ?? false, taskVersionId: input.versionId, reasonId: input.reasonId,
   });
 }
@@ -224,7 +231,7 @@ export function recordAutomationHistory(db: DatabaseSync, input: {
   return insertHistoryEntry(db, {
     at: input.at, kind: 'automation', targetId: after.id, project: after.project,
     title: after.deleted ? before?.name ?? after.name : after.name,
-    action: input.action, actor: normalizeHistoryActor(input.actor), task: null,
+    action: input.action, actor: input.actor,
     beforeVersionId, afterVersionId: storeAutomationStateVersion(db, after),
     reasonId: typeof input.reasonId === 'function' ? input.reasonId() : input.reasonId,
   });
@@ -250,7 +257,7 @@ export function recordAutomationApprovalHistory(db: DatabaseSync, input: {
   const afterApprovalVersionId = storeApprovalVersion(db, input.targetId, input.after);
   return insertHistoryEntry(db, {
     at: input.at, kind: 'automation-approval', targetId: input.targetId, project: input.project,
-    title: input.title, action: 'updated', actor: normalizeHistoryActor(input.actor), task: null,
+    title: input.title, action: 'updated', actor: input.actor,
     beforeApprovalVersionId, afterApprovalVersionId, reasonId: input.reasonId,
   });
 }
@@ -269,12 +276,11 @@ export function recordCheckHistory(db: DatabaseSync, input: {
   scope: Scope;
   at: number;
   actor: unknown;
-  task: string | null;
   reasonId: number | null;
 }): number {
   const common = {
     at: input.at, kind: 'check' as const, targetId: input.entry, project: input.scope.id,
-    actor: normalizeHistoryActor(input.actor), task: input.task, reasonId: input.reasonId,
+    actor: input.actor, reasonId: input.reasonId,
     beforeCheckSeq: input.previousSeq, afterCheckSeq: input.eventSeq,
   };
   if (input.eventKind === 'folder') {
@@ -308,7 +314,7 @@ export function recordModelRuleHistory(db: DatabaseSync, input: {
 }): number {
   return insertHistoryEntry(db, {
     at: input.at, kind: 'model-rule', targetId: input.targetId, project: input.project,
-    title: input.title, action: input.action, actor: normalizeHistoryActor(input.actor), task: null,
+    title: input.title, action: input.action, actor: input.actor,
     reasonId: input.reasonId, beforeModelVersionId: input.beforeVersionId, afterModelVersionId: input.afterVersionId,
   });
 }
@@ -334,6 +340,6 @@ export function recordGitReference(db: DatabaseSync, input: {
   insertHistoryEntry(db, {
     at: input.at, kind: 'git', targetId: ref, project: input.project,
     title: input.type === 'commit' ? commitTitle(ref) : pullRequestReference(ref).title,
-    action, actor: normalizeHistoryActor(input.actor), task: input.task, gitSource: source,
+    action, actor: input.actor, task: input.task, gitSource: source,
   });
 }

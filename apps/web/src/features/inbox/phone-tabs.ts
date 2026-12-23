@@ -2,16 +2,18 @@ import { useMemo } from "react";
 import { create } from "zustand";
 import { updateChangeHistory } from "@/features/change-history/open";
 import { historyLinkView } from "@/features/change-history/tabs";
-import type { DeliverableView } from "@/domain/viewer-target";
 import { navigate } from "@/lib/history";
 import { closeChangeHistoryView, closePhonePanel, type ViewerPosition } from "@/state/history-step";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
-import { tabAddress, tabFromView, tabId, type InboxTab, type ItemKind, type TabRef } from "./tab-kinds";
+import { carriedTab, nextTabId, tabAddress, tabFromView, tabId, takeOverTabs, type InboxTab, type ItemKind, type TabRef } from "./tab-kinds";
 
 type PhoneTabs = { tabs: InboxTab[]; active: InboxTab; openers: Map<string, string>; positions: Map<string, ViewerPosition> };
 type PhoneTabStore = {
   tasks: Partial<Record<string, PhoneTabs>>;
   show: (task: string, tab: InboxTab) => void;
+  /** The task last read, whose shared tabs the next one takes over. */
+  last?: string;
+  turnTo: (task: string) => void;
 };
 
 /** Open tabs belong to the task for this workspace session. The URL only selects the visible resource. */
@@ -26,11 +28,23 @@ export const usePhoneTabs = create<PhoneTabStore>((set) => ({
       : [...tabs, tab];
     return { tasks: { ...state.tasks, [task]: { tabs: next, active: tab, openers: open?.openers ?? new Map(), positions: open?.positions ?? new Map() } } };
   }),
+  turnTo: (task) => set(({ last, tasks }) => {
+    if (last === task) return { last };
+    const before = last ? tasks[last] : undefined, own = tasks[task];
+    const tabs = takeOverTabs(before?.tabs ?? [], own?.tabs ?? [], tab => tab, ({ id, lastUsed, ...ref }, own): InboxTab =>
+      ({ ...carriedTab(ref as TabRef<ItemKind>, own) as TabRef<ItemKind>, id, lastUsed }));
+    const wanted = before && nextTabId(before.active, before.openers.get(before.active.id));
+    const active = tabs.find(tab => tab.id === wanted) ?? tabs.find(tab => tab.id === own?.active.id) ?? tabs[0];
+    const { [task]: _own, ...others } = tasks;
+    return { last: task, tasks: active
+      ? { ...others, [task]: { tabs, active, openers: own?.openers ?? new Map(), positions: own?.positions ?? new Map() } } : others };
+  }),
 }));
 
-export function setPhoneTabOpener(task: string, id: string) {
+/** An open tab keeps the one it was first opened from, as on the desk, unless it now takes the whole screen from another. */
+export function setPhoneTabOpener(task: string, id: string, maximized: boolean) {
   const tabs = usePhoneTabs.getState().tasks[task];
-  if (tabs && tabs.active.id !== id) tabs.openers.set(id, tabs.active.id);
+  if (tabs && tabs.active.id !== id && (maximized || !tabs.openers.has(id))) tabs.openers.set(id, tabs.active.id);
 }
 
 /** Updates a kept tab's address without opening or selecting the tab. */
@@ -89,14 +103,14 @@ function isOpenContext(task: string) {
   return task === "changes" ? !!state.changes && !storedReaderTask(state) : storedReaderTask(state) === task;
 }
 
-/** Change the visible deliverable address without leaving its tab or adding a browser step. */
-export function changePhoneDeliverableView(task: string, id: string, changes: DeliverableView) {
+/** Change what the visible tab shows without leaving it or adding a browser step. */
+export function changePhoneTab<K extends ItemKind>(task: string, tab: TabRef<K>, changes: Partial<TabRef<K>>) {
   navigate(() => {
     if (!isOpenContext(task)) return;
     const active = usePhoneTabs.getState().tasks[task]?.active;
-    if (active?.kind !== "deliverable" || active.deliverableId !== id) return;
+    if (active?.id !== tabId(tab)) return;
 
-    const next = { ...active, ...changes };
+    const next = { ...active, ...changes } as InboxTab;
     if (tabAddress(task, active).view === tabAddress(task, next).view) return;
     updatePhoneTab(task, next);
     select(task, next);

@@ -26,7 +26,6 @@ import {
   targetOpenIcon,
 } from "./format";
 import { isRestoreConflict } from "./grouping";
-import { openChangeHistoryDetailTab } from "./open";
 
 type PlanItem = HistoryRestorePlan["items"][number];
 
@@ -38,11 +37,13 @@ export function RestoreDrawer({
   request,
   anchorEntry,
   onClose,
+  onOpenView,
   onRestored,
 }: {
   request: HistoryRestoreInput | null;
   anchorEntry: HistoryEntry | null;
   onClose: () => void;
+  onOpenView: (view: string) => void;
   onRestored: (restoredSeqs: number[]) => void;
 }) {
   const { t, i18n } = useTranslation("changes");
@@ -96,7 +97,7 @@ export function RestoreDrawer({
 
   const openAutomation = (entry: HistoryEntry) => {
     onClose();
-    openChangeHistoryDetailTab(automationRunAddress(entry.target.id));
+    onOpenView(automationRunAddress(entry.target.id));
   };
 
   const toggleItem = (seq: number) => {

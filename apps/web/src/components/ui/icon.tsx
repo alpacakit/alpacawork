@@ -219,6 +219,8 @@ const paths = {
   arrowUp: <path d="M12 19V6M7 11l5-5 5 5" />,
   arrowDown: <path d="M12 5v13M7 13l5 5 5-5" />,
   /* A History row's place on its rail: one plain dot for every record, its colour whose turn it is after it (TimelineMark). */
+  changes: <><circle cx="7" cy="5.5" r="2" /><circle cx="17" cy="15.5" r="2" /><path d="M7 7.5v12M7 10c0 3.5 3 5.5 8 5.5" /></>,
+  list: <path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" />,
   dot: <circle cx="12" cy="12" r="4.5" fill="currentColor" stroke="none" />,
   /* Who a History row was between, by kind (ReportFeed's PartyTag): the open Task as its rail with the mark on it, and a
      Task above it, under it or beside it as the one of two that is filled. */
