@@ -86,6 +86,12 @@ export function useAutomationCalendar(start: string | undefined, end: string | u
   });
 }
 
+/** Moves when what an automation or the tasks it created changed may hold something new. */
+export function useAutomationChangeVersion(id: string) {
+  const version = useWorkspaceInfo(info => info.automationsVersion);
+  return `${version} ${useMadeTasks(id)}`;
+}
+
 /** The latest runs of one automation, newest first. */
 export function useAutomationRuns(id: string) {
   const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
@@ -98,8 +104,7 @@ export function useAutomationRuns(id: string) {
  * The changes of a scope that belongs to one automation: read again when the automation or a task it created moves.
  */
 export function useAutomationChangeSummary(id: string, scope: ChangeHistoryScope) {
-  const version = useWorkspaceInfo(info => info.automationsVersion);
-  return useChangeHistorySummary(scope, `${version} ${useMadeTasks(id)}`);
+  return useChangeHistorySummary(scope, useAutomationChangeVersion(id));
 }
 
 const readRuns = (id: string, limit: number, signal: AbortSignal) =>

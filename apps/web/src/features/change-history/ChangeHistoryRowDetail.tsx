@@ -41,6 +41,7 @@ export function ChangeHistoryRowDetail({
   onRequestRestore,
   scoped,
   onOpenView,
+  shownAutomation,
 }: {
   entry: HistoryEntry;
   /** The pull requests and commits of a Git line, the shown one among them. */
@@ -52,6 +53,8 @@ export function ChangeHistoryRowDetail({
   scoped: boolean;
   /** Opens what the change is about, by its address in the viewer. */
   onOpenView: (view: string) => void;
+  /** The automation already open around the list. */
+  shownAutomation?: string;
 }) {
   const { t } = useTranslation("changes");
   const detailQuery = useChangeHistoryDetail(entry.seq, true);
@@ -119,7 +122,7 @@ export function ChangeHistoryRowDetail({
   const canRestorePoint = detail.canRestorePoint && !scoped;
   const canOpenTarget =
     (entry.target.kind === "check" && Boolean(projectForCheck) && !isFolderEntry) ||
-    entry.target.kind === "automation" ||
+    (entry.target.kind === "automation" && entry.target.id !== shownAutomation) ||
     entry.target.kind === "project-policy" ||
     entry.target.kind === "automation-approval" ||
     entry.target.kind === "model-rule" ||

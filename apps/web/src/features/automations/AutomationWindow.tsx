@@ -188,7 +188,7 @@ function Opened({ automation, pane, setPane, phone, inTab, onDeleted }: {
     <div ref={body} className={COLUMN.body}>
       {pane === "log" ? <LogPane automation={automation} onShowChanges={showRunChanges} />
         : pane === "code" ? <CodePane key={automation.id} automation={automation} />
-        : pane === "changes" ? <ChangesPane id={automation.id} run={changesRun} onAllRuns={() => setChangesRun(null)} inTab={inTab} /> : <>
+        : pane === "changes" ? <ChangesPane id={automation.id} run={changesRun} onAllRuns={() => setChangesRun(null)} /> : <>
         {attention?.band && <FailedBand automation={automation} attention={attention} setPane={setPane} />}
         {automation.disabledReason === "ai_unavailable" && <Message data-automation-builtin-off tone="info" size="band"
           className="mb-4" title={t("reason.builtinAiUnavailable")} description={t("builtin.configureAi")}

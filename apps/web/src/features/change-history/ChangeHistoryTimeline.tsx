@@ -31,12 +31,14 @@ const FILTER_SELECT = "w-40 min-w-0 text-sm narrow:w-auto narrow:flex-1 narrow:b
  * The changes by day, newest first, with what narrows them. The Change History face draws it whole; a tab beside a task
  * (`inTab`) offers the search alone, and with `taskTree` lists the few changes of that task and the tasks below it.
  */
-export function ChangeHistoryTimeline({ place, update, onOpenView, inTab, taskTree, head }: {
+export function ChangeHistoryTimeline({ place, update, onOpenView, inTab, taskTree, version, head }: {
   place: ChangeHistoryPlace;
   update: (patch: Partial<ChangeHistoryPlace>) => void;
   onOpenView: (view: string) => void;
   inTab?: boolean;
   taskTree?: string;
+  /** Moves when the listed task may have changed something new. */
+  version?: string;
   /** What stands over the filters. */
   head?: ReactNode;
 }) {
@@ -67,7 +69,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, inTab, taskTr
     target: place.target,
     q: place.q,
     day: place.day,
-  });
+  }, version);
 
   const entries = listQuery.entries;
   const dayGroups = useMemo(() => groupEntriesByDay(entries), [entries]);

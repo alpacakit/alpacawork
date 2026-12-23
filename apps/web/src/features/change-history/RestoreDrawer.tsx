@@ -40,12 +40,15 @@ export function RestoreDrawer({
   anchorEntry,
   onClose,
   onOpenView,
+  shownAutomation,
   onRestored,
 }: {
   request: HistoryRestoreInput | null;
   anchorEntry: HistoryEntry | null;
   onClose: () => void;
   onOpenView: (view: string) => void;
+  /** The automation already open around the drawer. */
+  shownAutomation?: string;
   onRestored: (restoredSeqs: number[]) => void;
 }) {
   const { t, i18n } = useTranslation("changes");
@@ -154,7 +157,7 @@ export function RestoreDrawer({
       checked={selectedSeqs.has(item.entry.seq)}
       onToggle={() => toggleItem(item.entry.seq)}
       projectNames={projectNames}
-      onOpenAutomation={openAutomation}
+      onOpenAutomation={item.entry.target.id === shownAutomation ? undefined : openAutomation}
     />
   );
 
@@ -345,7 +348,7 @@ function RestoreItemRow({
   checked: boolean;
   onToggle: () => void;
   projectNames: ReadonlyMap<string, string>;
-  onOpenAutomation: (entry: HistoryEntry) => void;
+  onOpenAutomation?: (entry: HistoryEntry) => void;
 }) {
   const { t, i18n } = useTranslation("changes");
   const selectable = item.status === "ready";
@@ -467,7 +470,7 @@ function RestoreItemRow({
             </p>
           )}
 
-          {(liveOnly || blockedLiveRemoval) && (
+          {(liveOnly || blockedLiveRemoval) && onOpenAutomation && (
             <Button
               type="button"
               variant="quiet"

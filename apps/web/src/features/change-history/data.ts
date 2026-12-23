@@ -11,7 +11,7 @@ import {
   type HistoryRestoreInput,
 } from "@alpacawork/contract";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { ApiError, continuingMutationHeaders, mutationHeaders, retryOf } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
 import { useProjects, useWorkspaceInfo } from "@/data/queries";
@@ -72,9 +72,10 @@ export function changeHistoryListPath(
 
 /**
  * Fetches descending pages of change history entries using cursor pagination (`before`),
- * deduplicating by `seq` across pages so live updates cannot duplicate rows.
+ * deduplicating by `seq` across pages so live updates cannot duplicate rows. When `version` moves, the pages read so
+ * far are read again, so the list keeps up with a count read for the same version.
  */
-export function useChangeHistoryList(filters: ChangeHistoryQueryFilters) {
+export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version?: string) {
   const root = useWorkspaceInfo((info) => info.root);
   const query = useInfiniteQuery({
     queryKey: [
@@ -92,6 +93,14 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters) {
     queryFn: ({ pageParam, signal }): Promise<HistoryList> =>
       api.request(changeHistoryListPath(filters, pageParam), historyListSchema, signal),
   });
+
+  const versionRead = useRef(version);
+  const { refetch } = query;
+  useEffect(() => {
+    const before = versionRead.current;
+    versionRead.current = version;
+    if (before !== undefined && before !== version) void refetch();
+  }, [version, refetch]);
 
   const entries = useMemo(() => {
     const seen = new Set<number>();

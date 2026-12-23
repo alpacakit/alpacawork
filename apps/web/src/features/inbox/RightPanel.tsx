@@ -208,8 +208,8 @@ function childShares(progress: { done: number; total: number }, going: readonly 
 
 /**
  * The one place that decides which cards show and what each lists, in the fixed order the user judges a task:
- * did the checks pass, what came out, where it sits among its parent and children, what its start
- * waits for. A card with nothing in it is left out.
+ * did the checks pass, what came out, what it changed, where it sits among its parent and children,
+ * what its start waits for. A card with nothing in it is left out.
  */
 export function widgetsOf(facts: WidgetFacts): Widget[] {
   const { task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, changes, hasStats, hasTurns } = facts;
@@ -1329,7 +1329,7 @@ function ScanFileRow({
       data-active={active || undefined}
       aria-current={active ? "true" : undefined}
       onClick={onClick}
-      className="flex w-full min-w-0 cursor-pointer items-center gap-2 text-left"
+      className="flex min-w-0 cursor-pointer items-center gap-2 text-left"
     >
       {media ? (
         <span className="block size-4 flex-none overflow-hidden rounded-mark border border-line bg-well">
@@ -1618,7 +1618,7 @@ const DeliverableEntityRow = memo(function DeliverableEntityRow({
         data-active={active || undefined}
         aria-current={active ? "true" : undefined}
         onClick={() => openInboxDeliverable(taskId, item.id, past ? { version: number! } : undefined)}
-        className="flex w-full min-w-0 cursor-pointer items-center gap-2 text-left"
+        className="flex min-w-0 cursor-pointer items-center gap-2 text-left"
       >
         <span className={ROW_THUMB}>
           {hasThumb ? (
@@ -1791,7 +1791,7 @@ function MadeRow({ taskId, name, automationId, runNumber, onOpen }: {
   return (
     <li>
       <button type="button" data-inbox-scan-row data-active={active || undefined} aria-current={active ? "true" : undefined} onClick={onOpen}
-        className="flex w-full min-w-0 cursor-pointer items-center gap-2 text-left">
+        className="flex min-w-0 cursor-pointer items-center gap-2 text-left">
         <span data-widget-meta className="flex-none">{ta("origin.chip")}</span>
         <span data-widget-row-title className="min-w-0 flex-1 truncate text-ink">{name}</span>
       </button>
@@ -1814,7 +1814,7 @@ function AutomationRunRow({ taskId, run, name, fresh, onOpen }: {
         data-active={active || undefined}
         aria-current={active ? "true" : undefined}
         onClick={onOpen}
-        className="flex w-full min-w-0 cursor-pointer items-center gap-2 text-left"
+        className="flex min-w-0 cursor-pointer items-center gap-2 text-left"
       >
         <span data-widget-row-title className={cn("min-w-0 flex-1 truncate text-ink", !active && fresh && "font-medium")}>{name}</span>
         {fresh && <FreshMark />}
@@ -1833,7 +1833,7 @@ function ChangeRow({ entry, fresh, onOpen }: { entry: HistoryEntry; fresh: boole
   const projectNames = useProjectNames();
   return (
     <li>
-      <button type="button" data-inbox-scan-row onClick={onOpen} className="flex w-full min-w-0 cursor-pointer items-center gap-2 text-left">
+      <button type="button" data-inbox-scan-row onClick={onOpen} className="flex min-w-0 cursor-pointer items-center gap-2 text-left">
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span data-widget-row-title className={cn("min-w-0 truncate text-ink", fresh && "font-medium")}>
             {historyEntryTitle(entry, t, projectNames)}
@@ -1854,7 +1854,7 @@ function ChangeGitRow({ count, fresh, onOpen }: { count: number; fresh: boolean;
   const { t } = useTranslation("ui");
   return (
     <li>
-      <button type="button" data-inbox-scan-row onClick={onOpen} className="flex w-full min-w-0 cursor-pointer items-center gap-2 text-left">
+      <button type="button" data-inbox-scan-row onClick={onOpen} className="flex min-w-0 cursor-pointer items-center gap-2 text-left">
         <span data-widget-row-title className={cn("min-w-0 flex-1 truncate text-ink", fresh && "font-medium")}>
           {t("inbox.widgets.changes.git", { count })}
         </span>

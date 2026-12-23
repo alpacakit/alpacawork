@@ -6,9 +6,7 @@ import { Seg } from "@/components/ui/tabs";
 import { ChangeHistoryList } from "@/features/change-history/ChangeHistoryList";
 import { useChangeHistoryList, type ChangeHistoryScope } from "@/features/change-history/data";
 import { openChangeHistoryDetailTab } from "@/features/change-history/open";
-import { openInboxView } from "@/features/inbox/state";
-import { useViewStore } from "@/state/view-store";
-import { useAutomationChangeSummary } from "./data";
+import { useAutomationChangeSummary, useAutomationChangeVersion } from "./data";
 
 type Part = "made" | "settings";
 
@@ -16,8 +14,8 @@ type Part = "made" | "settings";
  * The changes behind one automation: those of the tasks it created, and those of its own settings. With `run`, those of
  * the tasks one run created.
  */
-export function ChangesPane({ id, run, onAllRuns, inTab }: {
-  id: string; run: number | null; onAllRuns: () => void; inTab: boolean;
+export function ChangesPane({ id, run, onAllRuns }: {
+  id: string; run: number | null; onAllRuns: () => void;
 }) {
   const { t } = useTranslation("automations");
   const [picked, setPicked] = useState<Part | null>(null);
@@ -30,7 +28,7 @@ export function ChangesPane({ id, run, onAllRuns, inTab }: {
         <Button variant="ref" size="note" data-automation-changes-all onClick={onAllRuns}
           className="touch-target [--touch-room-y:--spacing(4)]">{t("changes.allRuns")}</Button>
       </div>
-      <Changes key={run} scope={{ madeBy: id, madeByRun: run }} inTab={inTab} showTask empty={t("changes.emptyRun")} />
+      <Changes key={run} automation={id} scope={{ madeBy: id, madeByRun: run }} showTask empty={t("changes.emptyRun")} />
     </div>;
   }
   const error = made.error ?? settings.error;
@@ -44,16 +42,18 @@ export function ChangesPane({ id, run, onAllRuns, inTab }: {
     <Seg label={t("pane.changes")} value={part} onChange={setPicked} className="mb-2"
       items={[["made", t("changes.made"), made.data.total], ["settings", t("changes.settings"), settings.data.total]]} />
     {part === "made"
-      ? <Changes key="made" scope={{ madeBy: id }} inTab={inTab} showTask empty={t("changes.emptyMade")} />
-      : <Changes key="settings" scope={{ kind: "automation", target: id }} inTab={inTab} empty={t("changes.emptySettings")} />}
+      ? <Changes key="made" automation={id} scope={{ madeBy: id }} showTask empty={t("changes.emptyMade")} />
+      : <Changes key="settings" automation={id} scope={{ kind: "automation", target: id }} empty={t("changes.emptySettings")} />}
   </div>;
 }
 
-function Changes({ scope, inTab, showTask, empty }: { scope: ChangeHistoryScope; inTab: boolean; showTask?: boolean; empty: string }) {
-  const listQuery = useChangeHistoryList(scope);
+function Changes({ automation, scope, showTask, empty }: {
+  automation: string; scope: ChangeHistoryScope; showTask?: boolean; empty: string;
+}) {
+  const listQuery = useChangeHistoryList(scope, useAutomationChangeVersion(automation));
   const [expanded, setExpanded] = useState<number | null>(null);
+  // No task stands beside this window, so what a change points at opens in the change history.
   return <ChangeHistoryList listQuery={listQuery} expandedSeq={expanded} onExpand={seq => setExpanded(seq ?? null)}
-    // Beside a task, what a change points at opens beside it; elsewhere it opens in the change history.
-    onOpenView={view => inTab ? openInboxView(useViewStore.getState().selected!, view) : openChangeHistoryDetailTab(view)}
+    onOpenView={openChangeHistoryDetailTab} shownAutomation={automation}
     narrowed scoped showTask={showTask} empty={{ title: empty }} />;
 }

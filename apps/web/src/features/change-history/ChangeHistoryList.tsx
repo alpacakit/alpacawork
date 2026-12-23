@@ -47,11 +47,13 @@ function topInSight(area: HTMLElement | null, row: HTMLElement | null): number |
  * The changes of one read by day, newest first, each opening in place. It is drawn inside the surface that scrolls it
  * (`data-sheet-scroll` or `data-list-scroll`).
  */
-export function ChangeHistoryList({ listQuery, expandedSeq, onExpand, onOpenView, narrowed, scoped, showTask, oneDay = false, empty }: {
+export function ChangeHistoryList({ listQuery, expandedSeq, onExpand, onOpenView, shownAutomation, narrowed, scoped, showTask, oneDay = false, empty }: {
   listQuery: ReturnType<typeof useChangeHistoryList>;
   expandedSeq: number | null;
   onExpand: (seq: number | undefined) => void;
   onOpenView: (view: string) => void;
+  /** The automation whose window holds the list: nothing in it offers to open that one. */
+  shownAutomation?: string;
   /** Few enough to stand open: what a filter or a scope leaves. */
   narrowed: boolean;
   /** Listed within a task's or an automation's changes, not the whole history. */
@@ -217,6 +219,7 @@ export function ChangeHistoryList({ listQuery, expandedSeq, onExpand, onOpenView
       scoped={scoped}
       showTask={showTask}
       onOpenView={onOpenView}
+      shownAutomation={shownAutomation}
     />
   );
 
@@ -396,6 +399,7 @@ export function ChangeHistoryList({ listQuery, expandedSeq, onExpand, onOpenView
         anchorEntry={restoreState?.anchor ?? null}
         onClose={() => setRestoreState(null)}
         onOpenView={onOpenView}
+        shownAutomation={shownAutomation}
         onRestored={() => {
           void listQuery.refetch();
         }}
@@ -414,6 +418,7 @@ function ChangeHistoryRow({
   scoped,
   showTask,
   onOpenView,
+  shownAutomation,
 }: {
   line: HistoryLine;
   /** The entry shown under the line while it is open: its own, or another of its task's references. */
@@ -425,6 +430,7 @@ function ChangeHistoryRow({
   scoped: boolean;
   showTask?: boolean;
   onOpenView: (view: string) => void;
+  shownAutomation?: string;
 }) {
   const { entry } = line;
   const expanded = openSeq !== null;
@@ -453,6 +459,7 @@ function ChangeHistoryRow({
           onRequestRestore={onRequestRestore}
           scoped={scoped}
           onOpenView={onOpenView}
+          shownAutomation={shownAutomation}
         />
       </DisclosureBody>
     </div>
@@ -464,7 +471,7 @@ function OpenedRow({ entry, line, allEntries, ...actions }: {
   entry: HistoryEntry;
   line: HistoryLine;
   allEntries: readonly HistoryEntry[];
-} & Pick<ComponentProps<typeof ChangeHistoryRowDetail>, "onSelectEntry" | "onRequestRestore" | "scoped" | "onOpenView">) {
+} & Pick<ComponentProps<typeof ChangeHistoryRowDetail>, "onSelectEntry" | "onRequestRestore" | "scoped" | "onOpenView" | "shownAutomation">) {
   const related = useMemo(() => relatedTaskEntries(allEntries, line), [allEntries, line]);
   return <ChangeHistoryRowDetail entry={entry} refs={line.refs} relatedEntries={related} {...actions} />;
 }
