@@ -115,7 +115,7 @@ test('a slow browser clock still pauses for one hour from real server time', asy
 test('notification menu opens settings and controls persist threshold and quiet hours over real HTTP', async () => {
   const h = await fixture(); await openPresence(); action('Notification settings…');
   expect(useDialogStore.getState().dialog).toMatchObject({ kind: 'settings', tab: 'notifications', focus: 'notifications' }); h.showSettings();
-  expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy();
+  expect(screen.getByRole('region', { name: 'Settings' })).toBeTruthy();
   const away = screen.getByLabelText('Idle time before away') as HTMLSelectElement;
   const from = screen.getByLabelText('Start time') as HTMLSelectElement;
   await waitFor(() => expect(away.disabled).toBe(false));

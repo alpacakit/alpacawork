@@ -3,7 +3,7 @@ import { Dialog, DialogBody, DialogContent, DialogHeading } from "@/components/u
 import { useDialogBack, useDialogStore } from "@/state/dialog-store";
 
 /**
- * The frame for modal settings and diagnostics: the one modal
+ * The frame for diagnostics: the one modal
  * dialog with its title row and description, closed by the close button, Esc
  * or a click outside.
  */

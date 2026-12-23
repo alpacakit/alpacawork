@@ -54,11 +54,10 @@ import { TaskReadingLine } from "./TaskReadingLine";
 import { TaskSetupNotice, TaskSetupQuestionContext, TurnReason } from "./TurnReason";
 import { EmptyDeck, ReaderOperationStatus, useDeckEmptied, useMoveOn, useReaderReads } from "./NextQuestion";
 import { ReaderCardContext, useReaderShelf, useShowCard, useSitting, type ReaderCard, type Shelf } from "./next-question";
-import { BottomSheetFrame, SheetScrollRoom } from "@/components/ui/bottom-sheet";
+import { SheetScrollRoom } from "@/components/ui/bottom-sheet";
 import { PreservedSurface } from "@/components/ui/preserved-surface";
-import { usePageFlag } from "@/features/inbox/inbox-page";
 import { useHistoryShowing, useInboxStore } from "@/features/inbox/state";
-import { SHEET_SURFACE, SheetControlContext, StandingGrip, useCloseOnPressBehind, useSheetControl, useTaskSheet } from "./TaskSheet";
+import { SHEET_SURFACE, StandingGrip, TaskSheet, useSheetControl } from "./TaskSheet";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 
 export type ReaderMode = "sheet" | "embedded";
@@ -497,24 +496,11 @@ function AwaitedSurface({ address, mode }: { address: string; mode: ReaderMode }
   </aside>;
 }
 
-/**
- * The phone's reader stands in a sheet (TaskSheet): the same sheet at every height, whole only when pulled to the top.
- * A finger sliding it away, or a press on nothing behind it, closes it as × does. On a wider screen the frame is no box
- * of its own, so the window is the same element at every width.
- */
+/** The phone's reader stands in the page's sheet. On a wider screen the window is the same element, with no sheet round it. */
 function ReaderFrame({ sheet, whole, children }: { sheet: boolean; whole: boolean; children: ReactNode }) {
-  usePageFlag("data-page-reader-sheet", sheet);
   const setWhole = useViewStore((state) => state.setReaderWhole);
   const rising = useViewStore(readerOpenedByPress);
-  const control = useTaskSheet({ whole, onWhole: setWhole, onAway: closeReaderStep, rising, on: sheet });
-  useCloseOnPressBehind(sheet && !whole, control.frame, closeReaderStep);
-  const sheetControl = useMemo(
-    () => (sheet ? { frame: control.frame, grip: control.grip, toggleWhole: control.toggleWhole, whole } : null),
-    [sheet, control.frame, control.grip, control.toggleWhole, whole],
-  );
-  return <SheetControlContext value={sheetControl}>
-    <BottomSheetFrame ref={control.frame} whole={whole} on={sheet} style={sheet ? { zIndex: 20, maxHeight: "calc(100dvh - var(--bar-h, 0px))" } : undefined}>{children}</BottomSheetFrame>
-  </SheetControlContext>;
+  return <TaskSheet on={sheet} whole={whole} onWhole={setWhole} onClose={closeReaderStep} rising={rising}>{children}</TaskSheet>;
 }
 
 export function readerBox(mode: ReaderMode) {

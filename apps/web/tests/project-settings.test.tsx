@@ -7,7 +7,7 @@ import { adapterCatalog, DEFAULT_LIMITS, DEFAULT_SCHEMA, PROJECT_SCHEMA } from "
 import type { ControlTaskDTO } from "@alpacawork/contract/control";
 import { ProjectDialog } from "./settings-fixture";
 import { ProjectStep } from "../src/features/setup/ProjectStep";
-import { DialogHost } from "../src/features/shell/DialogHost";
+import { SettingsHost } from "../src/features/shell/DialogHost";
 import { ProjectMenu } from "../src/features/chrome/ProjectMenu";
 import { Toaster } from "../src/components/ui/toaster";
 import { intentKey, useWriteIntentStore } from "../src/data/write-intent";
@@ -374,7 +374,7 @@ test("fields are moved and taken out in place, a system field cannot be, and the
 test("settings include a separate Models tab, AI holds nothing of a project, and the gear reopens the last tab", async () => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url: unknown) =>
     String(url).includes("/api/commands/config/get") ? answer(serverSettings()) : refusal(404));
-  render(<TestWorkspace data={screenData(tree())}><DialogHost /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(tree())}><SettingsHost /></TestWorkspace>);
   act(() => useDialogStore.getState().open("settings", { tab: "ai" }));
   const tabs = await screen.findAllByRole("tab");
   expect(tabs.map((tab) => tab.textContent)).toEqual(["AI", "Models", "Snippets", "Recommended skills", "Notifications", "Projects", "General", "Phone", "Resources", "Update"]);
@@ -392,19 +392,19 @@ test("settings include a separate Models tab, AI holds nothing of a project, and
 
 test("a project opened from Settings' Projects goes back to that list with Back; × closes both; opened on its own it has no Back", async () => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async () => refusal(404));
-  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><DialogHost /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><SettingsHost /></TestWorkspace>);
   act(() => useDialogStore.getState().open("settings", { tab: "projects" }));
   fireEvent.click(await screen.findByRole("button", { name: /default/ }));
   await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: PROJECT_TASK }));
-  fireEvent.click(await screen.findByRole("button", { name: "Back" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
   expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "projects" });
   expect(await screen.findByRole("tab", { name: "Projects", selected: true })).toBeTruthy();
   fireEvent.click(await screen.findByRole("button", { name: /default/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Close" }));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("region")).toBeNull());
   act(() => useDialogStore.getState().openProject(PROJECT_TASK));
   await screen.findByRole("button", { name: "Close" });
-  expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+  expect(document.querySelector("[data-dialog-back]")).toBeNull();
 });
 
 test("the name menu opens the settings of the project in view", async () => {
