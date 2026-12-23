@@ -19,7 +19,6 @@ import { useOverdueCount } from "@/features/people/labels";
 import { ListScroll } from "@/features/shell/ListScroll";
 import { drawnTaskIds, useListNavigationSource } from "@/features/tree/list-navigation";
 import {
-  type Listed,
   openListedTask,
   PageTail,
   sectionName,
@@ -31,12 +30,14 @@ import { PullMark, usePullToRefresh } from "@/features/tree/pull-refresh";
 import { type Day, FIRST_DOING, useDayWords } from "@/features/tree/section-fold";
 import { DisclosureButton, DisclosureLabel, SectionHead } from "@/features/tree/SectionHead";
 import { ShelvedRow } from "@/features/tree/ShelvedRow";
+import { type Listed, waitingKey } from "@/features/tree/waiting";
 import { HeadingAgents, HeadingTokenSpeed, useOutputLive } from "@/features/tree/token-speed";
 import { useWidthBucket } from "@/lib/element-width";
 import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { type TaskList, useViewStore } from "@/state/view-store";
 import { HeadingArrival, useChatArrivals } from "./ChatArrival";
+import { TaskGroupRow } from "./TaskGroupRow";
 import { TaskRow } from "./TaskRow";
 
 /** Layout tier derived from the list's own width. */
@@ -82,7 +83,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
 
   const stacked = widthTier === "stacked";
 
-  const { home, index, closedCounts, reviewDays, openSections, toggleSection, bySection, finished, finishedRead } =
+  const { home, index, closedCounts, reviewDays, openRows, toggleRow, openSections, toggleSection, bySection, finished, finishedRead } =
     useListedTasks(mode);
   const scrollRoot = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
@@ -108,7 +109,8 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
     if (mode === "other") {
       for (const section of visibleOthers) if (openSections[section]) nodes.push(...bySection[section]);
     } else {
-      for (const day of reviewDays) nodes.push(...day.rows);
+      // A folded row's tasks too: going on to one of them opens it, so none that waits is passed over.
+      for (const day of reviewDays) nodes.push(...day.rows.flat());
     }
     return { ids: drawnTaskIds({ nodes }), open: openListedTask };
   }, [mode, visibleOthers, openSections, bySection, reviewDays, results.days]);
@@ -181,6 +183,8 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
                 stacked={stacked}
                 waitingCount={waitingCount}
                 days={reviewDays}
+                openRows={openRows}
+                onToggleRow={toggleRow}
               />
             )}
           </div>
@@ -321,10 +325,14 @@ function InboxView({
   stacked,
   waitingCount,
   days,
+  openRows,
+  onToggleRow,
 }: {
   stacked: boolean;
   waitingCount: number;
-  days: readonly Day<Listed>[];
+  days: readonly Day<Listed[]>[];
+  openRows: ReadonlySet<string>;
+  onToggleRow: (key: string) => void;
 }) {
   const { t: tt } = useTranslation("tree");
   // A lone day's count would only repeat the mode bar's.
@@ -342,8 +350,17 @@ function InboxView({
       ) : (
         days.map((day) => (
           <Fragment key={day.key}>
-            <DayLine day={day} count={showDayCounts ? day.rows.length : undefined} />
-            <TaskRows rows={day.rows} section="review" dated={false} />
+            <DayLine day={day} count={showDayCounts ? day.rows.flat().length : undefined} />
+            <ul data-inbox-rows="review" className="flex list-none flex-col gap-0.5 p-0">
+              {day.rows.map((tasks) => {
+                const [{ task, row }] = tasks as [Listed, ...Listed[]];
+                if (tasks.length === 1) return <TaskRow key={task.id} task={task} row={row} dated={false} section="review" />;
+                const key = waitingKey(task);
+                return <TaskGroupRow key={key} id={key} tasks={tasks} dated={day.at === null} open={openRows.has(key)} onToggle={onToggleRow}>
+                  <TaskRows rows={tasks} section="review" dated={false} grouped />
+                </TaskGroupRow>;
+              })}
+            </ul>
           </Fragment>
         ))
       )}
@@ -445,9 +462,10 @@ type TaskRowsProps = {
   rows: readonly Listed[];
   section: TaskSection;
   dated: boolean;
+  grouped?: boolean;
 };
 
-function TaskRows({ rows, section, dated }: TaskRowsProps) {
+function TaskRows({ rows, section, dated, grouped }: TaskRowsProps) {
   return (
     <ul data-inbox-rows={section} className="flex list-none flex-col gap-0.5 p-0">
       {rows.map(({ task, row }) => (
@@ -457,6 +475,7 @@ function TaskRows({ rows, section, dated }: TaskRowsProps) {
           row={row}
           dated={!row && dated}
           section={section}
+          grouped={grouped}
         />
       ))}
     </ul>

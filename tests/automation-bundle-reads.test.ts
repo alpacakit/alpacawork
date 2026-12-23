@@ -11,6 +11,7 @@ import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle
 import {
   appendBundleSignal, bundleAutomationView, enqueueBundleRun, pruneBundleHistory, settleBundleRun,
 } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
+import { workspaceDay } from '@alpacawork/backend/test-dist/automations/bundle-operation-ledger.js';
 import { bundleNowWrite } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
 import {
   bundleLifecycle, createBundleAutomation, prepareAutomationVersion, readBundleAutomation, type BundleAutomation,
@@ -324,7 +325,7 @@ test('the directory checkpoint returns changed rows and deletions, with a full r
   const original = read();
   assert.ok(original.cursor);
   assert.deepEqual(original.automations.map(automation => automation.id), [first.id, second.id]);
-  assert.deepEqual(read(original.cursor), { automations: [], removed: [], cursor: original.cursor });
+  assert.deepEqual(read(original.cursor), { automations: [], aiLimit: null, removed: [], cursor: original.cursor });
 
   await write(db => {
     admit(db, first, 'recorded', '2026-01-08T03:00:00Z');
@@ -510,6 +511,27 @@ test('a result is listed until opened, and only an urgent one the person has not
   await write(db => settleBundleRun(db, readBundleAutomation(db, id), number, when(at), { state: 'done', notify: true }));
   assert.equal(delivery(number), 'urgent');
   assert.deepEqual(read().results.latest?.tasks, [{ id: made.id, title: 'To review', state: 'todo' }]);
+});
+
+test('the list says the workspace has used up its AI calls for the day, also to a reader who asks only for what changed', async t => {
+  const { root, write } = await fixture(t);
+  const journal = keepControlChanges(root);
+  t.after(journal.close);
+  const context = { actor: human, caller: () => human };
+  const list = (cursor?: string) => automationProgramListResultSchema.parse(bundleCommands['automation/list'].run(root, { cursor }, context));
+  const at = new Date();
+  const call = (from: number, to: number) => write(db => {
+    const add = db.prepare(`INSERT INTO automation_operations(id,ordinal,name,at,local_day,workspace_day,outcome,call_id)
+      VALUES (?,1,'agent.run',?,?,?,'done',?)`);
+    for (let n = from; n <= to; n++) add.run(`call-${n}`, at.toISOString(), workspaceDay(at), workspaceDay(at), `call-${n}`);
+  });
+  await call(1, 199);
+  const before = list();
+  assert.equal(before.aiLimit, null);
+  await call(200, 200);
+  const { aiLimit } = list(before.cursor);
+  assert.equal(aiLimit?.calls, 200);
+  assert.equal(workspaceDay(when(aiLimit!.until)) > workspaceDay(at), true);
 });
 
 test('a task created from a follow-up on a result is news of the automation and listed with that result, to a reader of the task\'s project', async t => {

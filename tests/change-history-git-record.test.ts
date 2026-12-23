@@ -12,7 +12,7 @@ import type { HistoryDetail } from '@alpacawork/contract';
 import { formatReportDiff } from '@alpacawork/contract/report-diff';
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
-import { listChangeHistory, readChangeHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
+import { listChangeHistory, readChangeHistory, summarizeChangeHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
 import { prepareVersion } from '@alpacawork/backend/test-dist/control/deliverable-versions.js';
 import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { runGitObservations } from '@alpacawork/backend/test-dist/runs/git-evidence.js';
@@ -202,16 +202,21 @@ test('Run Git history records observed occurrences once from Runs, independent o
     commits: [{ step: 1, sha: 'abcdef1234567', branch: 'feature/history' }],
     prs: [{ step: 2, url: prUrl, action: 'created' as const }, { step: 3, url: prUrl, action: 'merged' as const }],
   };
-  const observations = runGitObservations(produced, step => step === 1 ? '2026-12-19T06:05:10.000Z'
+  const observations = runGitObservations(produced, step => step === 1 ? '2026-12-18T23:00:00.000Z'
     : step === 2 ? '2026-12-19T06:05:20.000Z' : '2026-12-19T06:05:30.000Z');
   const batch = [{ runId: first, observations }];
   store.write(db => recordRunGitHistory(db, batch));
   store.write(db => recordRunGitHistory(db, batch));
   const entries = store.read(db => listGit(db, project)).entries;
   assert.equal(entries.length, 3);
+  // A way into a task's changes counts them as one line a task and day of the reader's calendar, and each commit and
+  // pull request once. The commit is a day earlier in UTC than the pull request, and the same day in Tokyo.
+  const summary = (timeZone: string) => store.read(db => summarizeChangeHistory(db, { taskTree: task.id, timeZone }));
+  assert.deepEqual(summary('UTC'), { lines: 2, git: 2, latest: [] });
+  assert.deepEqual(summary('Asia/Tokyo'), { lines: 1, git: 2, latest: [] });
   const details = entries.map(entry => store.read(db => readChangeHistory(db, entry.seq, () => true)));
   const commit = details.find(detail => detail.git?.type === 'commit')!;
-  assert.equal(commit.entry.at, Date.parse('2026-12-19T06:05:10.000Z'));
+  assert.equal(commit.entry.at, Date.parse('2026-12-18T23:00:00.000Z'));
   assert.equal(commit.entry.action, 'committed');
   assert.equal(commit.entry.project, project);
   assert.equal(commit.entry.task, task.id);

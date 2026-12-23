@@ -43,6 +43,24 @@ export function useSections(target: Section | undefined) {
   return { openSections, toggleSection };
 }
 
+/** Which waiting rows holding several tasks are open: none until pressed, and the one (`row`) holding the task being read. */
+export function useOpenWaitingRows(row: string | undefined, task: string | null) {
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const [last, setLast] = useState<string>();
+  // Told by the task too: going on to another one in a row folded by hand shows it.
+  const target = row && `${row} ${task}`;
+  if (target !== last) {
+    setLast(target);
+    if (row && !open.has(row)) setOpen(new Set(open).add(row));
+  }
+  const toggle = (key: string) => setOpen(current => {
+    const next = new Set(current);
+    if (!next.delete(key)) next.add(key);
+    return next;
+  });
+  return { openRows: open, toggleRow: toggle };
+}
+
 const OLD_DAYS = 7;
 
 /** One day, its rows latest first. `at`: its start, the same whichever rows it holds; null for the old days, which stand together. */

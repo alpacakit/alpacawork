@@ -18,6 +18,7 @@ import { useTask, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
 import { isAgentView } from "@/lib/agent-view";
 import { useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task } from "@/data/types";
+import { useChangeHistorySummary, type ChangeHistoryScope } from "@/features/change-history/data";
 import { useViewStore } from "@/state/view-store";
 import { listRowFromAutomation, toAutomation, toPreview, toRunDetail, toRunSummary } from "./adapt";
 import type { Automation, AutomationList, Run } from "./shape";
@@ -85,6 +86,12 @@ export function useAutomationCalendar(start: string | undefined, end: string | u
   });
 }
 
+/** Moves when what an automation or the tasks it created changed may hold something new. */
+export function useAutomationChangeVersion(id: string) {
+  const version = useWorkspaceInfo(info => info.automationsVersion);
+  return `${version} ${useMadeTasks(id)}`;
+}
+
 /** The latest runs of one automation, newest first. */
 export function useAutomationRuns(id: string) {
   const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
@@ -93,6 +100,13 @@ export function useAutomationRuns(id: string) {
     placeholderData: (previous, query) => query?.queryKey[2] === id ? previous : undefined,
     queryFn: ({ signal }) => readRuns(id, RUNS_SHOWN, signal) });
 }
+/**
+ * The changes of a scope that belongs to one automation: read again when the automation or a task it created moves.
+ */
+export function useAutomationChangeSummary(id: string, scope: ChangeHistoryScope) {
+  return useChangeHistorySummary(scope, useAutomationChangeVersion(id));
+}
+
 const readRuns = (id: string, limit: number, signal: AbortSignal) =>
   api.request(`${commandRoute("automation/run/list")}?automation=${encodeURIComponent(id)}&limit=${limit}`, automationProgramRunsViewSchema, signal)
     .then(answer => answer.runs.map(run => toRunSummary(id, run)));

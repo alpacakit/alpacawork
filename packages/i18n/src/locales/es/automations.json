@@ -310,7 +310,8 @@
   "pane": {
     "about": "Info",
     "code": "Código",
-    "log": "Historial"
+    "log": "Historial",
+    "changes": "Cambios"
   },
   "reason": {
     "consecutive_failures": "Falló 3 veces seguidas.",
@@ -602,6 +603,13 @@
     "otherCount_many": "{{count}} pendientes",
     "otherCount_one": "{{count}} pendiente",
     "otherCount_other": "{{count}} pendientes",
+    "questionCount_many": "{{count}} preguntas",
+    "questionCount_one": "{{count}} pregunta",
+    "questionCount_other": "{{count}} preguntas",
+    "reviewCount_many": "{{count}} por revisar",
+    "reviewCount_one": "{{count}} por revisar",
+    "reviewCount_other": "{{count}} por revisar",
+    "aiLimit": "Límite diario de IA alcanzado (hasta {{time}})",
     "openList": "Abrir lista"
   },
   "filter": {
@@ -746,5 +754,23 @@
     "unread_other": "{{count}} sin leer",
     "unreadMark": "Sin leer",
     "empty": "Aún no hay resultados. Cuando una automatización devuelva un informe o pida una tarea que debas revisar, aparecerá aquí."
+  },
+  "aiLimit": {
+    "title_many": "Las llamadas a la IA de todas las automatizaciones juntas alcanzaron el límite diario ({{count}}).",
+    "title_one": "Las llamadas a la IA de todas las automatizaciones juntas alcanzaron el límite diario ({{count}}).",
+    "title_other": "Las llamadas a la IA de todas las automatizaciones juntas alcanzaron el límite diario ({{count}}).",
+    "body": "Las automatizaciones no pueden llamar a la IA hasta el {{time}}. Las automatizaciones que no usan IA y la IA que trabaja en las tareas siguen funcionando."
+  },
+  "changes": {
+    "made": "Realizados",
+    "settings": "De ajustes",
+    "run": "Cambios de la ejecución n.º {{number}}",
+    "allRuns": "Ver todas las ejecuciones",
+    "emptyMade": "No hay cambios de las tareas que creó esta automatización",
+    "emptyRun": "No hay cambios de las tareas que creó esta ejecución",
+    "emptySettings": "No hay cambios de ajustes",
+    "ofRun_one": "{{count}} cambio de esta ejecución",
+    "ofRun_many": "{{count}} cambios de esta ejecución",
+    "ofRun_other": "{{count}} cambios de esta ejecución"
   }
 }

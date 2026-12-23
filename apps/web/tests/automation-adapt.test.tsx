@@ -8,13 +8,14 @@ import { automation, serverPreview } from "./automation-fixture";
 
 test("directory deltas retain unchanged rows and remove deleted rows without aggregate counts", () => {
   const automations = ["A1", "A2", "A3"].map(id => listRowFromAutomation(automation({ id })));
-  const previous = { automations, cursor: "first" };
-  const zero = toList({ automations: [], removed: [], cursor: "zero" }, previous);
+  const previous = { automations, aiLimit: null, cursor: "first" };
+  const aiLimit = { calls: 200, until: "2026-11-28T00:00:00.000Z" };
+  const zero = toList({ automations: [], aiLimit, removed: [], cursor: "zero" }, previous);
   expect(zero.automations).toBe(automations);
-  expect(zero.cursor).toBe("zero");
+  expect([zero.cursor, zero.aiLimit]).toEqual(["zero", aiLimit]);
   const { next: _next, attention: _attention, latest, ...row } = automations[0]!;
   const version = { ...latest, when: { ...latest.when, where: {} } };
-  const changed = toList({ automations: [{ ...row, latest: version, live: version, nextAt: null, attention: [], name: "Changed" }],
+  const changed = toList({ automations: [{ ...row, latest: version, live: version, nextAt: null, attention: [], name: "Changed" }], aiLimit: null,
     removed: ["A2"], cursor: "next" }, zero);
   expect(changed.automations.map(({ id, name }) => [id, name])).toEqual([["A1", "Changed"], ["A3", "Morning"]]);
 });

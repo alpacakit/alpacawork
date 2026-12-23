@@ -1,12 +1,16 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { Hono } from 'hono';
 import { z } from 'zod';
-import { historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema } from '@alpacawork/contract';
+import {
+  historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema,
+} from '@alpacawork/contract';
 import { ControlStore } from '@alpacawork/db';
 import { parseInput } from '@alpacawork/core';
 import { SCREEN } from '../entries.js';
 import { authorize, canReadHistoryScope, type Caller } from '../control/authorize.js';
-import { applyChangeRestore, listChangeHistory, planChangeRestore, readChangeHistory } from '../control/change-history.js';
+import {
+  applyChangeRestore, listChangeHistory, planChangeRestore, readChangeHistory, summarizeChangeHistory,
+} from '../control/change-history.js';
 import { operationFingerprint, withControlTransaction } from '../control/task-transition.js';
 import type { Mutate } from './lifecycle.js';
 import { jsonHeaders, requireOperationId } from './request-scope.js';
@@ -15,11 +19,16 @@ const wholeNumber = z.string().regex(/^-?\d+$/).transform(Number).pipe(z.number(
 const sequence = wholeNumber.pipe(z.number().positive());
 const querySchema = z.strictObject({
   ...historyListInputSchema.shape,
+  madeByRun: sequence.optional(),
   from: wholeNumber.optional(),
   to: wholeNumber.optional(),
   before: sequence.optional(),
   limit: sequence.optional(),
 }).pipe(historyListInputSchema);
+const summaryQuerySchema = z.strictObject({
+  ...historySummaryInputSchema.shape,
+  madeByRun: sequence.optional(),
+}).pipe(historySummaryInputSchema);
 const headers = { ...jsonHeaders, 'Cache-Control': 'no-store' };
 const prefix = '/api/change-history';
 
@@ -43,6 +52,10 @@ export function installChangeHistoryRoutes(api: Hono, options: {
 
   api.get(prefix, c => {
     const result = readForScreen(c.req.raw, db => listChangeHistory(db, parseInput(querySchema, c.req.query())));
+    return c.json(result, 200, headers);
+  });
+  api.get(`${prefix}/summary`, c => {
+    const result = readForScreen(c.req.raw, db => summarizeChangeHistory(db, parseInput(summaryQuerySchema, c.req.query())));
     return c.json(result, 200, headers);
   });
   api.get(`${prefix}/:seq`, c => {

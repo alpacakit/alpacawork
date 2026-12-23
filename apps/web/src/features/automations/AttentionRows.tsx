@@ -8,15 +8,18 @@ import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
 import { automationAttention } from "./attention";
 import { AttentionLabel, AutomationMark, BuiltinMark, ROW_COVER } from "./AutomationMark";
-import { useAutomationsAttention, useAutomationsInView } from "./home-data";
+import { useAiLimit, useLimitUntil, useAutomationsAttention, useAutomationsInView } from "./home-data";
 import { automationsFaceSurface, automationWindowSurface } from "./lazy";
 import { openAutomation, openAutomationsList } from "./open";
 
 /**
  * How many rows automations contribute to the home's waiting section: 0 when none ask for attention,
- * or 1 compact row (either the single automation itself, or a summary row when multiple need attention).
+ * or 1 compact row (either the single automation itself, or a summary row for several, or for what holds up all of them).
  */
-export const useHomeAttention = () => (useAutomationsAttention().length > 0 ? 1 : 0);
+export function useHomeAttention() {
+  const asking = useAutomationsAttention().length > 0, limited = useAiLimit() !== null;
+  return asking || limited ? 1 : 0;
+}
 
 // Shaped and inset as the task rows under it, with the room a day heading keeps after a list.
 const HOME_ROWS = "m-0 mb-6 list-none p-0";
@@ -26,6 +29,7 @@ export function AutomationAttentionRows({ stacked = false }: { stacked?: boolean
   const { t } = useTranslation("automations");
   const { automations, failed: readError, retry } = useAutomationsInView();
   const open = useViewStore(state => state.automation?.id ?? null);
+  const limit = useAiLimit(), limitUntil = useLimitUntil(limit);
   const metaId = useId();
   if (!automations) {
     const lazyFailure = lazyModuleFailure(readError);
@@ -40,10 +44,10 @@ export function AutomationAttentionRows({ stacked = false }: { stacked?: boolean
     const attention = automationAttention(automation);
     return attention ? [{ automation, attention }] : [];
   });
-  if (!items.length) return null;
+  if (!items.length && !limit) return null;
 
-  // When exactly one automation asks for attention, open it directly over the home list.
-  if (items.length === 1) {
+  // When exactly one automation asks for attention and nothing else is to be said, open it directly over the home list.
+  if (items.length === 1 && !limit) {
     const { automation, attention } = items[0]!;
     const current = open === automation.id;
     const id = <TaskId id={automation.id} className="flex-none text-xs text-muted tabular-nums" />;
@@ -76,7 +80,7 @@ export function AutomationAttentionRows({ stacked = false }: { stacked?: boolean
     </ul>;
   }
 
-  // Multiple automations asking for attention collapse to one summary row so waiting tasks stay in view.
+  // Several automations asking for attention, and the AI limit holding up all of them, make one summary row so waiting tasks stay in view.
   const failed = items.filter(({ attention }) => attention.display.color === "text-error").length;
   const awaiting = items.filter(({ attention }) => attention.display.label === "mark.awaiting").length;
   const other = items.length - failed - awaiting;
@@ -88,14 +92,15 @@ export function AutomationAttentionRows({ stacked = false }: { stacked?: boolean
 
   return <ul data-home-automations className={HOME_ROWS}>
     <li data-home-automation-summary className={cn(HOME_ROW, "hover:bg-hover")}>
-      <div className="relative flex min-h-(--control) w-full min-w-0 items-center gap-2 px-pane narrow:min-h-11 narrow:py-2">
-        <button type="button" data-home-automations-open {...preloadOnIntent(automationsFaceSurface)} onClick={openAutomationsList}
+      <div className="flex min-h-(--control) w-full min-w-0 items-center gap-2 px-pane narrow:min-h-11 narrow:py-2">
+        <button type="button" data-home-automations-open aria-describedby={limit ? metaId : undefined} {...preloadOnIntent(automationsFaceSurface)} onClick={openAutomationsList}
           className={cn("flex min-w-0 items-center gap-1.5 text-start", ROW_COVER)}>
           <span className="truncate text-base">{t("list.title")}</span>
         </button>
         <span className="min-w-0 truncate text-sm tabular-nums">{summary}</span>
         <span className="ms-auto flex flex-none items-center gap-0.5 text-xs text-muted">{t("home.openList")}<Icon name="right" className="size-3.5" /></span>
       </div>
+      {limit && <p id={metaId} data-home-ai-limit className="m-0 -mt-1 truncate px-pane pb-2 text-xs font-medium text-error">{t("home.aiLimit", { time: limitUntil })}</p>}
     </li>
   </ul>;
 }

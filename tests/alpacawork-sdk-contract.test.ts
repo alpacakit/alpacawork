@@ -123,7 +123,7 @@ function command(operation: AutomationOperation): ParsedCommand {
 }
 
 const responses: Record<AutomationOperation, unknown> = {
-  list: command('list').output.parse({ automations: [entry] }),
+  list: command('list').output.parse({ automations: [entry], aiLimit: null }),
   get: command('get').output.parse({ automation: view }),
   signal: automationSignalResultSchema.parse(signal),
   runList: command('runList').output.parse({ runs: [summary], nextCursor: null }),

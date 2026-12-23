@@ -2,7 +2,7 @@ import { FreshBadge, NewDot } from "@/components/ui/new-mark";
 import { createPortal } from "react-dom";
 import { memo, useCallback, useContext, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { deliverablePartPath, totalTokenCounters, type ChecklistSummary, type ChecklistVerdictVersionRef, type TaskChecklistView } from "@alpacawork/contract";
+import { deliverablePartPath, totalTokenCounters, type ChecklistSummary, type ChecklistVerdictVersionRef, type HistoryEntry, type HistorySummary, type TaskChecklistView } from "@alpacawork/contract";
 import { isFinished } from "@alpacawork/contract/branch";
 import { DisclosureBody, DisclosureChevron, MoreLine } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -20,6 +20,8 @@ import { WORK_FOLDER, baseName, folderOf, isMedia, type FileShelves, type TaskFi
 import { childProgress, childrenOf, type TaskIndex } from "@/domain/tasks";
 import { formatLogTime } from "@/domain/time";
 import { tokenText } from "@/domain/tokens";
+import { useProjectNames, useTaskChangeSummary } from "@/features/change-history/data";
+import { historyEntrySummary, historyEntryTitle } from "@/features/change-history/format";
 import { useCachedAutomationList, useTaskAutomationRuns } from "@/features/automations/home-data";
 import { outcomeWord } from "@/features/automations/home-data";
 import { ROW_THUMB } from "@/features/reader/deliverable-look";
@@ -49,6 +51,7 @@ import { DeliverableTurnList } from "./DeliverableTurnList";
 import { tabOwner, type TabRef } from "./tab-kinds";
 import {
   openInboxAutomationRun,
+  openInboxChanges,
   openInboxCheck,
   openInboxDeliverable,
   openInboxFile,
@@ -71,6 +74,8 @@ type Item =
   | { kind: "check"; key: string; item: CheckItem; path: string | null }
   | { kind: "deliverable"; key: string; item: DeliverableSummary }
   | { kind: "file"; key: string; file: TaskFile; label: string }
+  | { kind: "change"; key: string; entry: HistoryEntry }
+  | { kind: "changes-git"; key: string; count: number }
   | { kind: "made"; key: string; automationId: string; runNumber?: number; name: string }
   | { kind: "run"; key: string; run: AutomationRun; name: string }
   | { kind: "task"; key: string; task: RelatedTask; role: DependencyRole }
@@ -134,6 +139,7 @@ export type WidgetFacts = {
   deliverableEntities?: readonly DeliverableSummary[];
   automationRuns: readonly AutomationRun[] | undefined;
   automationNames: ReadonlyMap<string, string>;
+  changes?: HistorySummary;
   hasStats: boolean;
   hasTurns?: boolean;
 };
@@ -202,11 +208,11 @@ function childShares(progress: { done: number; total: number }, going: readonly 
 
 /**
  * The one place that decides which cards show and what each lists, in the fixed order the user judges a task:
- * did the checks pass, what came out, where it sits among its parent and children, what its start
- * waits for. A card with nothing in it is left out.
+ * did the checks pass, what came out, what it changed, where it sits among its parent and children,
+ * what its start waits for. A card with nothing in it is left out.
  */
 export function widgetsOf(facts: WidgetFacts): Widget[] {
-  const { task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, hasStats, hasTurns } = facts;
+  const { task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, changes, hasStats, hasTurns } = facts;
   const list: Widget[] = [];
 
   if (checklist && (countChecks(checklist.summary) > 0 || (task.kind === "task" && !!hasTurns))) {
@@ -264,6 +270,22 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
         gist: { lines: gistLines(newest, () => false, 1) },
         signature: signatureOf(newest, (entry) => (entry.kind === "file" ? (entry.file.revision ?? entry.file.at) : "")),
       }),
+    );
+  }
+
+  // Settings changes are named; the commits and pull requests are only counted.
+  if (changes && changes.lines > 0) {
+    const items: Item[] = [
+      ...changes.latest.map((entry): Item => ({ kind: "change", key: `change:${entry.seq}`, entry })),
+      ...(changes.git > 0 ? [{ kind: "changes-git" as const, key: "changes-git", count: changes.git }] : []),
+    ];
+    list.push(
+      widget("changes", "changes", items, {
+        count: changes.lines,
+        brief: { value: capCount(changes.lines) },
+        gist: { lines: gistLines(items, () => false, GIST_NAMED) },
+        signature: signatureOf(items, (entry) => (entry.kind === "changes-git" ? String(entry.count) : "")),
+      }, items.length),
     );
   }
 
@@ -411,10 +433,11 @@ export function useWidgets({ task, detail, detailStopped, shelves, index, lists,
   // History says which figures are current: read before it, they would be read again.
   const { query: stats, ready: hasStats } = useTaskRunStats(id, "self", !historyLoading);
   const hasTurns = turns.length > 0 || hasOlderTurns;
+  const changes = useTaskChangeSummary(id, !historyLoading);
 
   const widgets = useMemo(
-    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, hasStats, hasTurns }),
-    [task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, hasStats, hasTurns],
+    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, changes: changes.data, hasStats, hasTurns }),
+    [task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, changes.data, hasStats, hasTurns],
   );
   const loadOlderTurns = useCallback(() => { void fetchOlderTurns(); }, [fetchOlderTurns]);
   const content = useMemo(
@@ -422,7 +445,7 @@ export function useWidgets({ task, detail, detailStopped, shelves, index, lists,
     [task, detail, shelves, index, lists, widgets, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns],
   );
   const detailLoading = !detail || detail.id !== id;
-  const loading = detailLoading || checksLoading || turnsAwaited || deliverablesLoading || automationQuery.isLoading || stats.isLoading;
+  const loading = detailLoading || checksLoading || turnsAwaited || deliverablesLoading || automationQuery.isLoading || changes.isLoading || stats.isLoading;
   return {
     content,
     loading,
@@ -640,6 +663,8 @@ export function cardLabel(key: InboxSectionKey, t: Words) {
       return t("inbox.widgets.card.stats");
     case "context":
       return t("inbox.widgets.card.context");
+    case "changes":
+      return t("inbox.view.changes");
   }
 }
 
@@ -1153,6 +1178,10 @@ function ListWidgetCard({ taskId, card, label, arrived, phone }: { taskId: strin
           onOpen={() => openInboxAutomationRun(taskId, item.run.automationId, item.run.number)} />;
       case "task":
         return <RelatedRow key={item.key} task={item.task} role={item.role} />;
+      case "change":
+        return <ChangeRow key={item.key} entry={item.entry} fresh={isFresh} onOpen={() => openInboxChanges(taskId)} />;
+      case "changes-git":
+        return <ChangeGitRow key={item.key} count={item.count} fresh={isFresh} onOpen={() => openInboxChanges(taskId)} />;
       default:
         return null;
     }
@@ -1453,6 +1482,8 @@ function GistBody({ gist }: { gist: Gist }) {
 function GistLine({ item, quiet }: Gist["lines"][number]) {
   const { t, i18n } = useTranslation("ui");
   const { t: ta } = useTranslation("automations");
+  const { t: tc } = useTranslation("changes");
+  const projectNames = useProjectNames();
   // A record that asks for attention carries the failed verdict's mark; a task says it by its own look.
   const marked = (calm: ReactNode) => (quiet ? calm : <VerdictSquare kind="ng" size="sm" />);
   const icon = (name: IconName, tone = "text-muted") => <Icon name={name} className={tone} />;
@@ -1496,6 +1527,15 @@ function GistLine({ item, quiet }: Gist["lines"][number]) {
           {time(item.run.at)}
         </>
       );
+      break;
+    case "change":
+      mark = icon("changes");
+      name = historyEntryTitle(item.entry, tc, projectNames);
+      end = time(new Date(item.entry.at).toISOString());
+      break;
+    case "changes-git":
+      mark = icon("code");
+      name = t("inbox.widgets.changes.git", { count: item.count });
       break;
     case "task":
     case "relative":
@@ -1782,6 +1822,44 @@ function AutomationRunRow({ taskId, run, name, fresh, onOpen }: {
           {outcomeWord(ta, run)}
         </span>
         <span data-widget-meta className="flex-none tabular-nums">{formatLogTime(run.at, i18n.language)}</span>
+      </button>
+    </li>
+  );
+}
+
+/** One settings change: what was changed by its name, then how and when. Pressed, it opens the task's change history. */
+function ChangeRow({ entry, fresh, onOpen }: { entry: HistoryEntry; fresh: boolean; onOpen: () => void }) {
+  const { t, i18n } = useTranslation("changes");
+  const projectNames = useProjectNames();
+  return (
+    <li>
+      <button type="button" data-inbox-scan-row onClick={onOpen} className="flex min-w-0 cursor-pointer items-center gap-2 text-left">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span data-widget-row-title className={cn("min-w-0 truncate text-ink", fresh && "font-medium")}>
+            {historyEntryTitle(entry, t, projectNames)}
+          </span>
+          <span data-widget-meta className="truncate tabular-nums">
+            {historyEntrySummary(entry, t)} · {formatLogTime(new Date(entry.at).toISOString(), i18n.language)}
+          </span>
+        </span>
+        {fresh && <FreshMark />}
+        <Icon name="right" className="size-3 flex-none text-muted" />
+      </button>
+    </li>
+  );
+}
+
+/** The commits and pull requests of the task, counted on one line. */
+function ChangeGitRow({ count, fresh, onOpen }: { count: number; fresh: boolean; onOpen: () => void }) {
+  const { t } = useTranslation("ui");
+  return (
+    <li>
+      <button type="button" data-inbox-scan-row onClick={onOpen} className="flex min-w-0 cursor-pointer items-center gap-2 text-left">
+        <span data-widget-row-title className={cn("min-w-0 flex-1 truncate text-ink", fresh && "font-medium")}>
+          {t("inbox.widgets.changes.git", { count })}
+        </span>
+        {fresh && <FreshMark />}
+        <Icon name="right" className="size-3 flex-none text-muted" />
       </button>
     </li>
   );

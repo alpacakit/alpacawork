@@ -36,7 +36,6 @@ import { EMPTY_CHECKLIST } from "@/features/reader/turns/turn-checks";
 import { filesBeyondRows,showsFilesEntry,stripButtonLabel,widgetsOf,type WidgetFacts } from "@/features/inbox/RightPanel";
 import { deliverablesOf } from "@/features/inbox/side-shared";
 import { TooltipProvider } from "@/features/inbox/ui/tooltip";
-import { latestFirst } from "@/features/tree/waiting";
 import { HomeTaskList } from "@/features/inbox/HomeTaskList";
 import { ListPager } from "@/features/reader/ReaderHeader";
 import { ListNavigationProvider } from "@/features/tree/list-navigation";
@@ -260,12 +259,6 @@ test("double-clicking the conversation height edge returns it to the first heigh
     localStorage.removeItem(key);
     localStorage.removeItem("alpacawork.inbox.chatHeightSmaller");
   }
-});
-
-test("what waits for the person is one list, latest first, whichever kind each row is", () => {
-  const stopped = [{ id: "T4", at: 40 }, { id: "T1", at: 10 }];
-  const toJudge = [{ id: "T3", at: 30 }, { id: "T2", at: 10 }];
-  expect(latestFirst([stopped, toJudge], (row) => row.at).map((row) => row.id)).toEqual(["T4", "T3", "T1", "T2"]);
 });
 
 test("a native title shows as the inbox's tip while pointed at, and the element gets it back after", () => {
