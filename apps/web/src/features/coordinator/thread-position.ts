@@ -65,7 +65,8 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     let localIds = new Set(localNow.current.map(turn => turn.id));
     let rememberedTop = area.scrollTop;
     let rememberedHeight = area.scrollHeight, rememberedRoom = area.clientHeight, rememberedWidth = area.clientWidth;
-    let anchor: { block: HTMLElement; offset: number; text?: { range: Range; offset: number } } | null = null;
+    // `short`: how much lower than `offset` the block is drawn, held at an end too near to keep it there.
+    let anchor: { block: HTMLElement; offset: number; short?: number; text?: { range: Range; offset: number } } | null = null;
     const oldAnchoring = area.style.overflowAnchor, oldPadding = body.style.paddingBottom;
     let bottomRoom = 0, unfoldRoom = 0;
     // What following the end keeps at the top (the last thing said) and where it was laid out when last noted.
@@ -124,10 +125,11 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     };
     // The browser holds the reading at the end when what is below shrinks under it: that is not the reader's move, so
     // where it was read (and whether it followed the end) stays, and grown back, the same line is read where it was.
-    const held = () => { const end = area.scrollHeight - area.clientHeight; return rememberedTop > end + 0.5 && Math.abs(area.scrollTop - end) < 1; };
+    // The end is the laid-out one: what is under may already be drawn moved from where it stood (makeRoomForWords).
+    const held = () => { const end = extent() - area.clientHeight; return rememberedTop > end + 0.5 && area.scrollTop > end - 1 && area.scrollTop < rememberedTop; };
     const movedByReader = () => area.scrollTop !== rememberedTop && !held();
     // Held there, only where it stands is new; what is read and whether it follows are kept.
-    const noteHeld = () => { rememberedTop = area.scrollTop; rememberedHeight = area.scrollHeight; rememberedRoom = area.clientHeight; rememberedWidth = area.clientWidth; markAway(); };
+    const noteHeld = () => { rememberedTop = area.scrollTop; rememberedHeight = extent(); rememberedRoom = area.clientHeight; rememberedWidth = area.clientWidth; markAway(); };
     // The last thing the person said: an opening puts it at the top, and following the end goes no further than that,
     // so an answer that comes in long is read from its start, under what it answers.
     const lastSaid = () => {
@@ -143,7 +145,7 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     const note = () => {
       takeBackRoom();
       rememberedTop = area.scrollTop;
-      rememberedHeight = area.scrollHeight; rememberedRoom = area.clientHeight; rememberedWidth = area.clientWidth;
+      rememberedHeight = extent(); rememberedRoom = area.clientHeight; rememberedWidth = area.clientWidth;
       // What is owed to the end keeps it followed: the growth it waits for took it further than "at the end".
       following = !stayOnQuestion && (atEnd() || owed);
       markAway();
@@ -194,7 +196,7 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
         remember();
         return;
       }
-      const sized = area.scrollHeight !== rememberedHeight || area.clientHeight !== rememberedRoom;
+      const sized = extent() !== rememberedHeight || area.clientHeight !== rememberedRoom;
       // Following the end with nothing kept, a change that moves nothing and sizes nothing (a second ticking by) asks nothing.
       if (following && !anchor && !sized && !owed) return;
       // A disclosure moving in the thread (a turn's work, pressed by the person) is not new words to follow: what is read
@@ -209,14 +211,15 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
         // they were and they shake under the edge.
         const from = area.scrollTop, said = lastSaid(), above = said && followed?.said === said ? topIn(said) - followed.top : 0;
         const resized = area.clientHeight !== rememberedRoom || area.clientWidth !== rememberedWidth;
-        const grown = area.scrollHeight - rememberedHeight - above > 0 || resized || owed;
+        const grown = extent() - rememberedHeight - above > 0 || resized || owed;
         // In the person's hand, what grew is owed rather than followed: what they read stays where it is (as far as what
         // came in above moved it), and the end is followed once they let go.
         const waits = grown && !resized && inHand();
         owed = waits;
         if (waits) settleLater();
         area.scrollTop = grown && !waits ? Math.max(from + above, followTop()) : from + above;
-        if (!resized) glideReading(body, area.scrollTop - from - above);
+        // From where it was last read: what shrank under the end, the browser has already pulled it back by.
+        if (!resized) glideReading(body, area.scrollTop - rememberedTop - above);
       }
       else if (anchor && body.contains(anchor.block)) {
         const text = anchor.text;
@@ -224,12 +227,17 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
           ? textAt(text.range, anchor.block) - text.offset : at(anchor.block) - anchor.offset;
         const wanted = area.scrollTop + shift;
         if (shift !== 0) area.scrollTop = wanted;
+        // What the end lets go of, or gives back, moves on screen: it glides there, unless a pane or a disclosure is
+        // drawing that movement itself.
+        const short = Math.max(0, wanted - area.scrollTop);
+        if (area.clientHeight === rememberedRoom && !unfolding()) glideReading(body, (anchor.short ?? 0) - short);
+        anchor.short = short;
         // Kept where it was, the same words are still at the top: only where it stands is new (and where their block
         // now is, should the words be lost later). Held short of that (the
         // area could not scroll so far), what is at its top is looked for again.
         if (Math.abs(area.scrollTop - wanted) < 1) { anchor.offset = at(anchor.block); note(); if (!following) return; }
         // Held short of it at the end, the words stay what is read, to be read where they were once there is room.
-        else if (wanted > area.scrollTop && Math.abs(area.scrollTop - (area.scrollHeight - area.clientHeight)) < 1) { noteHeld(); return; }
+        else if (wanted > area.scrollTop && area.scrollTop > extent() - area.clientHeight - 1) { noteHeld(); return; }
       }
       remember();
     };
