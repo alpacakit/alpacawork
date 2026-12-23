@@ -51,9 +51,9 @@ export const historyValueSchema = z.object({
   afterSavedAt: z.iso.datetime().optional(),
 });
 
+/** A Git entry's target ID is the commit's SHA or the pull request's address. */
 export const historyGitSchema = z.object({
   type: z.enum(['commit', 'pr']),
-  ref: z.string(),
   url: z.url({ protocol: /^https?$/ }).nullable(),
   status: z.enum(['merged', 'open', 'closed', 'unknown']),
   deliverable: z.string().optional(),

@@ -10,8 +10,12 @@ import { cn } from "@/lib/utils";
 
 type Offer = typeof SKILL_OFFERS[number];
 
+/** Skills with more to say than the line that is read to choose them. */
+const MORE = ["agent-browser", "alpacawork-betterquality", "alpacawork-modelpickoptimizer"] as const satisfies readonly Offer["name"][];
+export const hasMore = (name: Offer["name"]): name is typeof MORE[number] => (MORE as readonly string[]).includes(name);
+
 /**
- * One offered skill, as setup and Settings both show it: what it changes, then how, then which skill and where it
+ * One offered skill, as setup shows it: what it changes, then how, then which skill and where it
  * comes from (the name means little before it is used). `state` stands at the end of the heading's line, dropping under
  * it where the heading leaves no room (a phone); `marked` shows the recommended mark (setup, where it urges a tick).
  */
@@ -42,19 +46,17 @@ export function SkillOfferTitle({ offer, state, marked = false }: { offer: Offer
  * itself, so no line ends on a mark; at a line's start the mark falls outside what is shown (the margin kept round the
  * line is a link's focus ring, and ends short of the mark).
  */
-const PARTS = "flex flex-wrap items-baseline gap-x-3 [clip-path:inset(-4px)]";
+export const PARTS = "flex flex-wrap items-baseline gap-x-3 [clip-path:inset(-4px)]";
 export const PARTED = "relative before:absolute before:right-full before:w-3 before:text-center before:content-['·']";
 
 /**
- * What a skill changes, and its small print: which skill, where from, and `detail` (Settings' versions, parts of the
- * same line) on one line that wraps. A skill that drives a command says it also puts a tool on the PC and links its
- * guide (what it needs, where the command comes from, how to remove it).
+ * What a skill changes, and its small print: which skill and where from, on one line that wraps, then its tool.
  */
-export function SkillOfferAbout({ offer, detail }: { offer: Offer; detail?: React.ReactNode }) {
-  const { t, i18n } = useTranslation("setup");
-  const tool = "tool" in offer ? offer.tool : null;
+function SkillOfferAbout({ offer }: { offer: Offer }) {
+  const { t } = useTranslation("setup");
   return <>
-    <span className="mt-type-close block text-sm text-muted [word-break:auto-phrase]">{t(`skills.items.${offer.name}.what`)}</span>
+    <span className="mt-type-close block text-sm text-muted [word-break:auto-phrase]">{t(`skills.items.${offer.name}.what`)}
+      {hasMore(offer.name) && <span className="block">{t(`skills.items.${offer.name}.more`)}</span>}</span>
     <span className="mt-type-block block text-xs text-soft">
       <span className={PARTS}>
         <code className="font-mono [overflow-wrap:anywhere]">{offer.name}</code>
@@ -62,12 +64,17 @@ export function SkillOfferAbout({ offer, detail }: { offer: Offer; detail?: Reac
         {offer.from.kind === "repo" && <span className={cn(PARTED, "[word-break:auto-phrase]")}>
           <Trans t={t} i18nKey="skills.from.repo" values={{ repo: offer.from.repo }}
             components={{ repo: <a className="inline-link" href={`https://github.com/${offer.from.repo}`} target="_blank" rel="noreferrer" /> }} /></span>}
-        {detail}
       </span>
-      {tool && <span className="flex flex-wrap items-baseline gap-x-2">
-        <span className="[word-break:auto-phrase]">{t("skills.from.tool")}</span>
-        <a className="inline-link" href={documentUrl(uiLocaleOrDefault(i18n.language), tool.guide)} target="_blank" rel="noreferrer">{t("skills.guide")}</a>
-      </span>}
+      <SkillToolNote offer={offer} />
     </span>
   </>;
+}
+
+/** A skill that drives a command also puts a tool on the PC: that it does, and its guide (what it needs, where the command comes from, how to remove it). */
+export function SkillToolNote({ offer }: { offer: Offer }) {
+  const { t, i18n } = useTranslation("setup");
+  return "tool" in offer && <span className="flex flex-wrap items-baseline gap-x-2">
+    <span className="[word-break:auto-phrase]">{t("skills.from.tool")}</span>
+    <a className="inline-link" href={documentUrl(uiLocaleOrDefault(i18n.language), offer.tool.guide)} target="_blank" rel="noreferrer">{t("skills.guide")}</a>
+  </span>;
 }
