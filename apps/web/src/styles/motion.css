@@ -109,6 +109,7 @@
   /* Curves only script reads live here, not in @theme: Tailwind leaves out a theme curve no class names. The next card's
      rise is a critically damped spring: it starts softly, never overshoots and settles long. */
   --ease-rise: linear(0, 0.0399, 0.1308, 0.2424, 0.357, 0.4651, 0.5617, 0.6454, 0.7161, 0.7747, 0.8226, 0.8614, 0.8925, 0.9172, 0.9367, 0.9521, 0.9641, 0.9735, 0.9807, 0.9863, 0.9907, 0.994, 0.9965, 0.9985, 1);
+  --ease-fling: cubic-bezier(0.4, 0, 0.7, 0.4);
   --ease-move: cubic-bezier(0.3, 0, 0, 1);
   /* A disclosure's height (components/ui/disclosure.tsx): also only script reads it. */
   --ease-unfold: cubic-bezier(0.25, 0.35, 0.5, 1);

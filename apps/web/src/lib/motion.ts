@@ -7,7 +7,7 @@ import { pickVisibleCandidates } from "./visible-rows";
  * Animation and a class are timed alike and reduced motion changes both in one place.
  */
 type Step = "fast" | "base" | "slow" | "unfold" | "tint" | "flash" | "travel" | "read" | "stamp" | "fling" | "rise" | "beat" | "notice";
-type Curve = "out" | "in" | "in-out" | "pop" | "rise" | "move" | "unfold";
+type Curve = "out" | "in" | "in-out" | "pop" | "fling" | "rise" | "move" | "unfold";
 
 /**
  * The sheet's values, each read once until reduced motion is switched: reading one works out the page's style, and an
