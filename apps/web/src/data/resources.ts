@@ -237,11 +237,12 @@ export const resources = {
   }),
   /** Each agent's executable and sign-in status. It runs the agents' own checks (a second or more), so it is read apart
    * from config.yaml and arrives after it. The server bounds those checks; this read waits past that bound, and a failed
-   * one is not asked again (each ask runs every check once more). */
+   * one is not asked again (each ask runs every check once more). The last answer is kept for the page's life, so it
+   * stands while the next check runs. */
   agentStatus: (root: string) => queryOptions({
     queryKey: ["agent-status", root] as const,
     queryFn: ({ signal }) => api.runWithin(commandRoute('config/inspect'), serverInspectionSchema, {}, AGENT_CHECK_READ_MS, signal),
-    staleTime: 0, retry: false,
+    staleTime: 0, gcTime: Infinity, retry: false,
   }),
   /** The version of a typed executable path. */
   agentExecutable: (root: string, adapter: string, command: string) => queryOptions({

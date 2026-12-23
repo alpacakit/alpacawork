@@ -31,8 +31,21 @@ test('a model added in the settings is kept, offered when asking, and given to t
   { tasks: [{ agent: 'fake', values: {} }], coordinator: [{ agent: 'fake', values: {} }] });
   await open(page, runtime);
 
+  // The list waits for the first check of this PC, so what the check finds moves no row that was already drawn.
+  let release!: () => void;
+  const checked = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/commands/config/inspect', async route => { await checked; await route.continue(); }, { times: 1 });
+  await page.locator('[data-project-trigger]').click();
+  await page.locator('[data-bar-menu-settings]').click();
+  await page.getByRole('tab', { name: 'AI', exact: true }).click();
+  const settings = page.getByRole('region', { name: 'Settings', exact: true });
+  await expect(settings.locator('[data-skeleton="settingRows"]')).toBeVisible();
+  await expect(settings.locator('[data-agent-name]')).toHaveCount(0);
+  release();
+
   // A model the adapter does not know is the person's to add: saved, and there after the screen is read again.
-  let agent = await openAgent(page);
+  await page.getByRole('button', { name: 'Expand fake' }).click();
+  let agent = page.locator('[data-agent-name="fake"]');
   const agy = () => page.locator('[data-agent-name="agy"]').getByRole('switch');
   await expect(agy()).not.toBeChecked();
   const cards = page.getByRole('region', { name: 'Settings', exact: true }).locator('[data-agent-name]');
