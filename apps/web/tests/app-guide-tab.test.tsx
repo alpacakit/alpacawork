@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { AppGuideTab } from "../src/features/panels/AppGuideTab";
 
-const query = vi.hoisted(() => ({ data: undefined as undefined | { status: "serving" | "unverified"; publicUrl: string | null; localUrl: string | null },
+type Answer = { status: "serving" | "unverified"; publicUrl: string | null; localUrl: string | null };
+const query = vi.hoisted(() => ({ data: undefined as undefined | Answer, last: undefined as undefined | Answer,
   isPending: false, isError: false, refetch: vi.fn() }));
 vi.mock("../src/data/mobile-access", () => ({ useMobileAccess: () => query }));
 const clip = vi.hoisted(() => ({ texts: [] as string[] }));
@@ -13,7 +14,7 @@ vi.mock("../src/lib/clipboard", () => ({
 }));
 beforeAll(() => startI18n());
 beforeEach(async () => { await i18n.changeLanguage("en"); clip.texts = []; Object.assign(query, {
-  data: { status: "serving", publicUrl: null, localUrl: "http://127.0.0.1:5682/" }, isPending: false, isError: false }); query.refetch.mockClear(); });
+  data: { status: "serving", publicUrl: null, localUrl: "http://127.0.0.1:5682/" }, last: undefined, isPending: false, isError: false }); query.refetch.mockClear(); });
 afterEach(cleanup);
 
 const part = (name: string) => screen.getByRole("region", { name });
@@ -57,4 +58,13 @@ test("while the URL is being checked, the steps stay and no QR is drawn", () => 
   expect(within(phone).getByRole("status")).toBeTruthy();
   expect(within(phone).getAllByRole("listitem")).toHaveLength(5);
   expect(within(phone).queryByRole("img")).toBeNull();
+});
+
+test("while the URL is read again, the steps keep their shape and the last code cannot be used", () => {
+  query.data = undefined; query.last = { status: "serving", publicUrl: "https://pc.example.ts.net:8443/", localUrl: null };
+  render(<AppGuideTab />);
+  const phone = part("Use from your phone");
+  expect(within(phone).queryByRole("status")).toBeNull();
+  expect(prompt()).toBeNull();
+  expect(document.querySelector("[data-mobile-url]")!.classList.contains("invisible")).toBe(true);
 });

@@ -44,7 +44,7 @@ import { SettingRow } from '@/components/settings/SettingRow';
 import { SETTING_HEADING } from '@/components/settings/SettingSection';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
-import { RegionSkeleton } from '@/components/ui/skeleton';
+import { Bar, RegionSkeleton } from '@/components/ui/skeleton';
 import { Tag } from '@/components/ui/tag';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { menuRow } from '@/components/ui/menu-rows';
@@ -511,10 +511,18 @@ export function ModelSettings({ actions, saved, onSaved, focus, request }: {
         void query.refetch();
         void server.refetch();
       }} />;
-  // The frames the tab opens with: the scope, the coordinator's row, then the works under their heading.
-  if (!editor || !profiles) return <div className="grid gap-8">
-    <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={1} /></SettingPlaceholder>
-    <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={1} /></SettingPlaceholder>
+  // The frames the tab opens with: the scope, the coordinator's row, then the works under their heading. The first two
+  // are the rows themselves with their words, their values still to come, so the heading under them stays where it is.
+  if (!editor || !profiles) return <div className="grid min-w-0 gap-8 [--model-value-width:max(10.5rem,40cqi)] @container/model-table">
+    <SettingList>
+      <SettingRow id="model-scope" layout="drop" label={t('models.scope')} hint={t('models.globalHint')}>
+        <Bar className="h-(--control) w-72 max-w-full @max-[32rem]/setting-list:w-full" />
+      </SettingRow>
+    </SettingList>
+    <SettingList>
+      <ModelRow title={t('agentSettings.coordinatorStack.title')} description={t('models.coordinatorHint')}
+        order={<div className="py-2 text-sm" aria-busy="true"><Bar className="h-lh w-40 max-w-full" /><Bar className="h-lh w-28 max-w-full" /></div>} />
+    </SettingList>
     <div>
       <h2 className={cn('m-0', SETTING_HEADING)}>{t('models.works')}</h2>
       <SettingPlaceholder className="mt-2"><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>

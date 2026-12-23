@@ -2,15 +2,18 @@ import type { ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { SettingFailure } from "@/components/settings/SettingReadFailure";
 import { SettingList } from "@/components/settings/SettingList";
+import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { SettingSection } from "@/components/settings/SettingSection";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { FieldHint } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
+import { PendingRegion } from "@/components/ui/loadable";
 import { Pre } from "@/components/ui/pre";
 import { QrCode } from "@/components/ui/qr-code";
 import { textClip } from "@/lib/clipboard";
 import { useMobileAccess } from "@/data/mobile-access";
+import { cn } from "@/lib/utils";
 
 /** The command a person runs when they set the URL up without an AI; its placeholder is the same in every language. */
 const PUBLIC_HOST_COMMAND = "alpacawork setup --yes --public-host <host>";
@@ -22,8 +25,12 @@ const PUBLIC_HOST_COMMAND = "alpacawork setup --yes --public-host <host>";
 export function AppGuideTab() {
   const { t } = useTranslation("panels");
   const connection = useMobileAccess();
-  const serving = !connection.isError && connection.data?.status === "serving" ? connection.data : null;
+  // Each opening reads the URL again: the steps keep the shape of the last answer meanwhile, and are first drawn once
+  // there is one, so nothing below them moves when it comes.
+  const answer = connection.isError ? undefined : connection.data ?? connection.last;
+  const serving = answer?.status === "serving" ? answer : null;
   const publicUrl = serving?.publicUrl;
+  if (connection.isLoading) return <SettingPlaceholder><PendingRegion pending shape="settingRows" /></SettingPlaceholder>;
   return <div data-app-guide>
     <SettingSection id="app-guide-phone" title={t("settings.apps.phoneTitle")} note={t("settings.apps.phoneLead")} spaced>
       <SettingList as="ol">
@@ -31,11 +38,11 @@ export function AppGuideTab() {
           <FieldHint>{t("settings.apps.vpnBody")}</FieldHint>
         </Step>
         <Step number={2} title={t("settings.apps.askTitle")} end={publicUrl && <Ready />}>
-          {!publicUrl && <GetUrl connection={connection} />}
+          {!publicUrl && <GetUrl connection={connection} answer={answer} />}
         </Step>
         <Step number={3} title={t("settings.apps.scanTitle")}>
           {serving && <FieldHint>{t(publicUrl ? "settings.apps.scanBody" : "settings.apps.scanLater")}</FieldHint>}
-          {publicUrl && <Scan url={publicUrl} />}
+          {publicUrl && <Scan url={publicUrl} current={!!connection.data} />}
         </Step>
         <Step number={4} title={t("settings.apps.installTitle")}>
           {/* Both stay shown, since the PC reading this cannot tell which phone the reader holds. */}
@@ -63,11 +70,11 @@ function Ready() {
 }
 
 /** An AI on the PC makes the URL from one pasted instruction; the way without an AI is folded under it. */
-function GetUrl({ connection }: { connection: ReturnType<typeof useMobileAccess> }) {
+function GetUrl({ connection, answer }: { connection: ReturnType<typeof useMobileAccess>; answer: ReturnType<typeof useMobileAccess>["data"] }) {
   const { t } = useTranslation("panels");
   // The server may already have a URL: how to get one is shown only once it is known to have none.
-  if (connection.isPending || connection.isFetching) return <FieldHint role="status">{t("settings.apps.checking")}</FieldHint>;
-  if (connection.isError || connection.data?.status !== "serving") return <SettingFailure what={t("settings.apps.readError")} retry={() => void connection.refetch()} />;
+  if (!answer && (connection.isPending || connection.isFetching)) return <FieldHint role="status">{t("settings.apps.checking")}</FieldHint>;
+  if (answer?.status !== "serving") return <SettingFailure what={t("settings.apps.readError")} retry={() => void connection.refetch()} />;
   const prompt = t("settings.apps.askPrompt");
   return <div>
     <FieldHint>{t("settings.apps.askBody")}</FieldHint>
@@ -82,9 +89,10 @@ function GetUrl({ connection }: { connection: ReturnType<typeof useMobileAccess>
   </div>;
 }
 
-function Scan({ url }: { url: string }) {
+/** While the URL is read again the code and the link keep their room, unseen and out of reach. */
+function Scan({ url, current }: { url: string; current: boolean }) {
   const { t } = useTranslation("panels");
-  return <div data-mobile-url className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+  return <div data-mobile-url className={cn("mt-2 flex flex-wrap items-center gap-x-4 gap-y-2", !current && "invisible")}>
     <QrCode value={url} label={t("settings.apps.qrLabel")} className="size-36" />
     <div className="flex min-w-0 items-center gap-1 text-sm">
       <a href={url} target="_blank" rel="noreferrer" className="min-w-0 [overflow-wrap:anywhere]">{url}</a>
