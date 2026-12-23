@@ -29,8 +29,8 @@ export function startLight(place: HTMLElement, colour: string): void {
 }
 
 const SVG = "http://www.w3.org/2000/svg";
-function shape(parent: Element, name: string, attributes: Record<string, string | number>) {
-  const element = parent.appendChild(document.createElementNS(SVG, name));
+function shape(name: string, attributes: Record<string, string | number>) {
+  const element = document.createElementNS(SVG, name);
   for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, String(value));
   return element;
 }
@@ -47,17 +47,25 @@ function gather({ row, light, mark, colour }: Lit, arriving: boolean) {
   const slow = duration("slow"), run = slow * 1.4, hop = duration("fast");
   const begins = Math.max(0, duration("read") - Number(light.currentTime ?? 0)), leaves = begins + run, lands = leaves + hop / 2;
   const speed = row.querySelector("[data-row-running-runs] ~ [data-token-speed]"), chart = row.querySelector("[data-minute-bars]");
-  const empty = !!chart && !chart.querySelector("[data-bar]");
   // Every place is read before anything is drawn over the row.
-  const box = row.getBoundingClientRect(), at = mark.getBoundingClientRect();
+  const box = row.getBoundingClientRect(), at = mark.getBoundingClientRect(), floor = chart && !chart.querySelector("[data-bar]") ? chart.getBoundingClientRect() : null;
   const x = at.left - box.left + at.width / 2, y = at.top - box.top + at.height / 2;
   const { width, height } = box, foot = height - 0.5, r = CORNER, arc = `A${r - 0.5},${r - 0.5} 0 0`;
 
-  const sky = document.createElementNS(SVG, "svg");
+  // All of it is one layer over the row, so nothing is put into what the row itself draws. What moves by transform is a
+  // box of its own there: a shape moved inside a drawing would be laid out again on every frame.
+  const sky = document.createElement("span");
   sky.dataset.signalGather = "";
   sky.setAttribute("aria-hidden", "true");
   sky.style.color = colour;
-  const drawn: Element[] = [sky], moves: Animation[] = [];
+  const lines = sky.appendChild(shape("svg", {}));
+  const part = (name: string, left: number, top: number, width: number, height: number) => {
+    const element = sky.appendChild(document.createElement("i"));
+    element.dataset.light = name;
+    Object.assign(element.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
+    return element;
+  };
+  const moves: Animation[] = [];
   const move = (element: Element, frames: Keyframe[], timing: KeyframeAnimationOptions) => { moves.push(element.animate(frames, timing)); };
 
   // Two lights leave the corner the words came in by and meet under the mark. They are the one thing here the compositor
@@ -65,20 +73,17 @@ function gather({ row, light, mark, colour }: Lit, arriving: boolean) {
   for (const path of [
     `M${r},.5 H${width - r} ${arc} 1 ${width - 0.5},${r} V${height - r} ${arc} 1 ${width - r},${foot} H${x}`,
     `M${r},.5 ${arc} 0 .5,${r} V${height - r} ${arc} 0 ${r},${foot} H${x}`,
-  ]) for (const [part, dash] of [["tail", 110], ["head", 38]] as const) {
-    const line = shape(sky, "path", { d: path, "data-light": part, pathLength: 1000 });
+  ]) for (const [light, dash] of [["tail", 110], ["head", 38]] as const) {
+    const line = lines.appendChild(shape("path", { d: path, "data-light": light, pathLength: 1000 }));
     const length = dash / (2 * width) * 1000;
     line.style.strokeDasharray = `${length} 2000`;
     move(line, [{ strokeDashoffset: length, opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.92 },
       { strokeDashoffset: -998, opacity: 0 }], { delay: begins, duration: run, easing: easing("fling") });
   }
   // Met, they leave the frame as one point, up into the mark.
-  move(shape(sky, "circle", { cx: x, cy: foot, r: 2.6, "data-light": "head" }), [{ opacity: 1, transform: "none" }, { opacity: 1, transform: `translateY(${y - foot}px)` }],
+  move(part("point", x - 2.5, foot - 2.5, 5, 5), [{ opacity: 1, transform: "none" }, { opacity: 1, transform: `translateY(${y - foot}px)` }],
     { delay: leaves - hop / 4, duration: hop, easing: easing("out") });
-  const ring = shape(sky, "circle", { cx: x, cy: y, r: 7, "data-light": "ring" });
-  ring.style.transformOrigin = `${x}px ${y}px`;
-  move(ring, [{ opacity: 0.75, transform: "scale(.7)" }, { opacity: 0, transform: "scale(2.6)" }], { delay: lands, duration: slow * 1.5, easing: easing("out") });
-  row.append(sky);
+  move(part("ring", x - 7.5, y - 7.5, 15, 15), [{ opacity: 0.75, transform: "scale(.7)" }, { opacity: 0, transform: "scale(2.6)" }], { delay: lands, duration: slow * 1.5, easing: easing("out") });
 
   // The frame's own light goes over the same time: what is left of its way out, from where it stands lit, is run faster.
   const going = setTimeout(() => {
@@ -96,18 +101,15 @@ function gather({ row, light, mark, colour }: Lit, arriving: boolean) {
   // The light runs on, the way the row is read: the rate, then along the chart's floor.
   const on = lands + hop;
   if (arriving && speed) move(speed, [{ opacity: 0 }, { opacity: 1 }], { delay: on, duration: hop, fill: "backwards" });
-  if (empty) {
-    const floor = chart.querySelector("rect");
-    if (arriving && floor) move(floor, [{ transform: "scaleX(0)" }, { transform: "none" }], { delay: on + hop / 2, duration: slow, easing: easing("out"), fill: "backwards" });
-    const wave = shape(chart, "g", { "data-signal-wave": "" });
-    wave.style.color = colour;
-    drawn.push(wave);
-    WAVE.forEach((lift, i) => move(shape(wave, "rect", { x: i * 4, y: 9 - lift, width: 3, height: lift }),
+  if (floor) {
+    if (arriving) move(chart!, [{ transform: "scaleX(0)" }, { transform: "none" }], { delay: on + hop / 2, duration: slow, easing: easing("out"), fill: "backwards" });
+    WAVE.forEach((lift, i) => move(part("bar", floor.left - box.left + i * 4, floor.bottom - box.top - lift, 3, lift),
       [{ opacity: 0.9, transform: "scaleY(0)", easing: easing("out") }, { opacity: 0.9, transform: "none", offset: 0.4, easing: easing("in-out") }, { opacity: 0.5, transform: "scaleY(0)" }],
       { delay: on + hop / 2 + i * WAVE_STEP, duration: slow }));
   }
+  row.append(sky);
 
-  const clear = () => { clearTimeout(going); drawn.forEach(element => element.remove()); };
+  const clear = () => { clearTimeout(going); sky.remove(); };
   void Promise.allSettled(moves.map(animation => animation.finished)).then(clear);
   // Lit again, or taken away, before it has gone.
   light.finished.catch(() => { moves.forEach(animation => animation.cancel()); clear(); });

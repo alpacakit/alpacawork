@@ -12,7 +12,7 @@ test("the light waits for the agent's mark to be drawn, then gathers into it and
   Element.prototype.animate = vi.fn(() => ({ currentTime: 0, cancel() {}, finished: over })) as unknown as Element["animate"];
   document.body.innerHTML = "<ul><li></li></ul>";
   const row = document.querySelector("li")!;
-  const drawn = () => ["ring", "gather", "wave"].filter(part => row.querySelector(`[data-signal-${part}]`));
+  const drawn = () => ["ring", "gather"].filter(part => row.querySelector(`[data-signal-${part}]`));
   startLight(row, "red");
   await settled();
   expect(drawn()).toEqual(["ring"]);
@@ -20,7 +20,7 @@ test("the light waits for the agent's mark to be drawn, then gathers into it and
   const figures = '<span data-row-running-runs=""><i data-agent-mark=""></i></span><span data-token-speed="">0</span><svg data-minute-bars=""><rect></rect></svg>';
   row.insertAdjacentHTML("beforeend", figures);
   await settled();
-  expect(drawn()).toEqual(["ring", "gather", "wave"]);
+  expect(drawn()).toEqual(["ring", "gather"]);
 
   end();
   await settled();

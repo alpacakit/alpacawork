@@ -18,7 +18,7 @@ import { HelpTip } from "@/components/ui/tip";
 import type { Task } from "@/data/types";
 import { useWorkspaceSelector, useWorkspaceStore, type WorkspaceData } from "@/data/workspace-store";
 import { runningRunsSaid } from "@/domain/row-status";
-import { growBar, riseNumber } from "@/lib/motion";
+import { growChart, riseNumber } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 /** The one second clock the speed cells share, in Unix seconds as the ledgers count; it runs only while a cell shows on a visible page. */
@@ -229,7 +229,7 @@ function MinuteBars({ reading: { bars, scale }, className, chart, ...slot }: {
   reading: Reading; className?: string; chart?: Ref<SVGSVGElement>;
 } & Record<`data-${string}`, boolean>) {
   return <CapCentred {...slot} aria-hidden="true" className={cn("w-(--layout-col-bars)", className)}>
-    <svg ref={chart} data-minute-bars width={BARS_WIDTH} height={BARS_HEIGHT} viewBox={`0 0 ${BARS_WIDTH} ${BARS_HEIGHT}`} className="flex-none">
+    <svg ref={chart} data-minute-bars width={BARS_WIDTH} height={BARS_HEIGHT} viewBox={`0 0 ${BARS_WIDTH} ${BARS_HEIGHT}`} className="flex-none origin-bottom-left">
       <rect x={0} y={BARS_HEIGHT - 1} width={BARS_WIDTH - 1} height={1} className="fill-working" fillOpacity={0.25} />
       {bars.map((value, i) => {
         if (!value) return null;
@@ -268,7 +268,7 @@ export function RowSpeedBars({ task }: { task: Task }) {
   const chart = useRef<SVGSVGElement>(null), before = useRef(silent);
   // The first bar on an empty chart rises from its floor; later ones stand as they are.
   useLayoutEffect(() => {
-    if (before.current && silent === false) growBar([...chart.current?.querySelectorAll("[data-bar]") ?? []].at(-1) ?? null);
+    if (before.current && silent === false) growChart(chart.current);
     before.current = silent;
   }, [silent]);
   return speed && <span title={speed.title} className="relative z-1 flex flex-none items-baseline">

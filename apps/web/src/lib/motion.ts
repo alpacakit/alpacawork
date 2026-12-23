@@ -1123,12 +1123,10 @@ export function riseNumber(element: Element, from: number, to: number, say: (now
   return () => cancelAnimationFrame(frame);
 }
 
-/** A chart's bar rising from its foot, for the first of an empty chart; with reduced motion it stands at once. */
-export function growBar(bar: Element | null) {
-  if (!canAnimate(bar) || reducedMotion()) return;
-  bar.style.transformBox = "fill-box";
-  bar.style.transformOrigin = "bottom";
-  bar.animate([{ transform: "scaleY(0)" }, { transform: "none" }], { duration: duration("slow"), easing: easing("pop") });
+/** A chart's first bar rising from its foot: the drawing itself is scaled, as a bar moved inside it would lay it out again on every frame. */
+export function growChart(chart: Element | null) {
+  if (!canAnimate(chart) || reducedMotion()) return;
+  chart.animate([{ transform: "scaleY(.1)" }, { transform: "none" }], { duration: duration("slow"), easing: easing("pop") });
 }
 
 /**
