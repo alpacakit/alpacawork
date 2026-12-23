@@ -151,6 +151,22 @@ test('a separate conversation window reads through its own input and document', 
 
 const endGap = (page: Page) => scroller(page).evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight);
 
+test('the input growing under a reply read to its end keeps the end in sight', async ({ page, runtime }) => {
+  await seed(page, runtime, 2, [2]);
+  await openCoordinator(page); await settleMotion(page);
+  // Read to the end by hand, as the reader does: the wheel is what the position takes as their own move.
+  const box = (await scroller(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 20_000);
+  await expect.poll(() => endGap(page)).toBeLessThan(2);
+  const room = () => scroller(page).evaluate(element => element.clientHeight);
+  const before = await room();
+  await page.locator('[data-one-input]').click();
+  for (let line = 0; line < 5; line++) await page.keyboard.press('Shift+Enter');
+  await expect.poll(room).toBeLessThan(before - 40);
+  await expect.poll(() => endGap(page)).toBeLessThan(2);
+});
+
 test.describe('explicit sends and incoming answers share the reading position', () => {
   test.use({ fixedTime: false, writeGraceMs: 5000 });
   // The phone's sheet alone takes its room through React (CoordinatorCard's setFootSize); the position's owner has no width.
