@@ -979,6 +979,7 @@
   "viewer": {
     "collapsePanel": "Contraer panel",
     "binary": "No es un archivo de texto, así que no se puede abrir",
+    "browser": "Navegador",
     "cannotOpen": "Este archivo no se puede abrir",
     "close": "Cerrar (Esc)",
     "copy": "Copiar",
@@ -989,6 +990,7 @@
     "inGitFolder": "Está dentro de la carpeta propia de git, así que no se puede abrir",
     "label": "Diferencias y archivos",
     "missing": "No existe ese archivo",
+    "openInBrowser": "Abrir en el navegador",
     "outside": "Está fuera de la carpeta de trabajo registrada para el proyecto, así que no se puede abrir",
     "rendered": "Con formato",
     "shared": "Comparte su contenido con otra ubicación, así que no se puede abrir",

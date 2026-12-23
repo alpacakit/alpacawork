@@ -9,7 +9,7 @@ function taskRelativePath(href: string): string | null {
   return segments.every(segment => segment && segment !== '.' && segment !== '..') ? href : null;
 }
 /**
- * A reference a report may embed with ![purpose](path) (EMBEDS: an image, video, audio or diff): its Task-relative path and
+ * A reference a report may embed with ![purpose](path) (EMBEDS: an image, video, audio, diff or HTML page): its Task-relative path and
  * the kind the writer checks and the screen draws it as. Null for a path outside the Task folder or a file no embed.
  */
 export function reportEmbed(href: string): { path: string; kind: ReportFileKind } | null {

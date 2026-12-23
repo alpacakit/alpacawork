@@ -925,6 +925,7 @@
   "viewer": {
     "collapsePanel": "Collapse panel",
     "binary": "Not a text file, so it cannot be opened",
+    "browser": "Browser",
     "cannotOpen": "This file cannot be opened",
     "close": "Close (Esc)",
     "copy": "Copy",
@@ -935,6 +936,7 @@
     "inGitFolder": "Inside git's own folder, so it cannot be opened",
     "label": "Diff and files",
     "missing": "No such file",
+    "openInBrowser": "Open in browser",
     "outside": "Outside the project's registered working folder, so it cannot be opened",
     "rendered": "Rendered",
     "shared": "Shares its contents with another location, so it cannot be opened",

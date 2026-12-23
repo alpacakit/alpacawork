@@ -28,13 +28,14 @@ test('filename policy unifies embeds, MIME types and streaming without treating 
     ['sound.mp3', 'audio', 'audio/mpeg'], ['sound.m4a', 'audio', 'audio/mp4'], ['sound.aac', 'audio', 'audio/aac'],
     ['sound.wav', 'audio', 'audio/wav'], ['sound.flac', 'audio', 'audio/flac'], ['sound.ogg', 'audio', 'audio/ogg'],
     ['sound.opus', 'audio', 'audio/ogg'], ['patch.diff', 'diff', 'text/plain; charset=utf-8'],
+    ['page.html', 'html', 'text/plain; charset=utf-8'],
   ] as const) {
     assert.equal(fileKind(name), kind, name);
     assert.equal(fileMediaType(name), type, name);
     assert.deepEqual(reportEmbed(name), { path: name, kind });
     assert.equal(fileStreams(name), kind === 'image' || kind === 'video' || kind === 'audio', name);
   }
-  for (const name of ['file.svg', 'file.html', 'file.ts', 'file.heic', 'file.tiff', 'file.jxl', 'file.mkv', 'file.avi', 'file.gif.exe', 'file.gif/notes'])
+  for (const name of ['file.svg', 'file.ts', 'file.heic', 'file.tiff', 'file.jxl', 'file.mkv', 'file.avi', 'file.gif.exe', 'file.gif/notes'])
     assert.equal(fileKind(name), null, name);
   assert.equal(fileFormat('dir.with.gif/no-extension'), null);
   const extensions = FILE_FORMATS.flatMap(format => [...format.extensions]);

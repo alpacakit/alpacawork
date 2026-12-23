@@ -979,6 +979,7 @@
   "viewer": {
     "collapsePanel": "Recolher painel",
     "binary": "Não é um arquivo de texto, por isso não pode ser aberto",
+    "browser": "Navegador",
     "cannotOpen": "Este arquivo não pode ser aberto",
     "close": "Fechar (Esc)",
     "copy": "Copiar",
@@ -989,6 +990,7 @@
     "inGitFolder": "Fica dentro da pasta do próprio git, por isso não pode ser aberto",
     "label": "Diff e arquivos",
     "missing": "Arquivo não encontrado",
+    "openInBrowser": "Abrir no navegador",
     "outside": "Fica fora da pasta de trabalho registrada no projeto, por isso não pode ser aberto",
     "rendered": "Formatado",
     "shared": "Compartilha o conteúdo com outro local, por isso não pode ser aberto",

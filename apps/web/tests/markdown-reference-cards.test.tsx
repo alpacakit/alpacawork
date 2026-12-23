@@ -42,13 +42,13 @@ function Bootstrap() { useUrlBootstrap(); return null; }
 
 beforeAll(() => {
   // These fixtures render the label's text inline. jsdom has no layout-based innerText.
-  Object.defineProperty(HTMLButtonElement.prototype, "innerText", {
+  Object.defineProperty(HTMLElement.prototype, "innerText", {
     configurable: true,
-    get(this: HTMLButtonElement) { return this.textContent; },
+    get(this: HTMLElement) { return this.textContent; },
   });
   return startI18n();
 });
-afterAll(() => { Reflect.deleteProperty(HTMLButtonElement.prototype, "innerText"); });
+afterAll(() => { Reflect.deleteProperty(HTMLElement.prototype, "innerText"); });
 afterEach(() => {
   cleanup();
   queryClient.removeQueries({ queryKey: ["deliverables"] });
