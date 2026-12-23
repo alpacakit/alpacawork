@@ -90,7 +90,8 @@ function ScopedChoiceRow({ settingKey, hint, choices, resolved, projects, draft,
 
 /**
  * A limit of a project: the scope above's, or a number of its own, typed beside the choice. The box stands only for
- * a number of its own, so 0 typed here is never read as "not decided".
+ * a number of its own, so 0 typed here is never read as "not decided". The choice gives its room to the number
+ * once the project decides: on one line where the row is wide, above the number where it is narrow.
  */
 function ScopedLimitRow({ settingKey, resolved, projects, draft, onChange }: ProjectRows & { settingKey: ScopedLimitKey }) {
   const { t } = useTranslation("panels");
@@ -99,9 +100,10 @@ function ScopedLimitRow({ settingKey, resolved, projects, draft, onChange }: Pro
   const unreadable = typed !== null && readScopedLimit(settingKey, typed) === null;
   return <SettingRow id={mode} label={name(settingKey)} hint={t(`settings.scoped.hint.${key}`)} layout="drop"
     error={unreadable ? t(`settings.scoped.problem.${key}`) : undefined}>
-    <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 @max-[32rem]/setting-list:justify-start">
+    <div className="flex min-w-0 items-center justify-end gap-2 @max-[32rem]/setting-list:flex-wrap @max-[32rem]/setting-list:justify-start">
       <NativeSelect id={mode} variant="field" data-scoped-setting={settingKey} data-scoped-own={typed !== null || undefined}
-        className={cn("w-auto min-w-0 flex-auto", typed === null ? FOLLOW : OWN)} value={typed === null ? "" : "own"}
+        className={cn("w-auto min-w-0", typed === null ? ["flex-auto", FOLLOW] : ["flex-initial @max-[32rem]/setting-list:basis-full", OWN])}
+        value={typed === null ? "" : "own"}
         onChange={(event) => onChange({ ...draft,
           [settingKey]: event.target.value === "" ? null : String(resolved[settingKey]?.inherited?.value ?? scopedSettingDefaults[settingKey]) })}>
         <option value="">{follow(settingKey)}</option>
