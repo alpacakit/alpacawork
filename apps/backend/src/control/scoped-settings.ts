@@ -91,11 +91,11 @@ export function resolveScopedSetting<Key extends ScopedSettingKey>(db: DatabaseS
  */
 export function scopedSettingsOfTasks(db: DatabaseSync, tasks: readonly string[]): Map<string, ScopedSettingValues> {
   const global = globalScope(db), byProject = new Map<string, ScopedSettingValues>();
-  const projectOf = db.prepare('SELECT coalesce(project_task_id, id) AS project FROM tasks WHERE external_id=?');
+  const projects = new Map(db.prepare(`SELECT external_id, coalesce(project_task_id, id) AS project FROM tasks
+    WHERE external_id IN (SELECT value FROM json_each(?))`).all(JSON.stringify(tasks)).map(row => [String(row.external_id), String(row.project)]));
   return new Map(tasks.map(task => {
-    const row = projectOf.get(task);
-    if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task }, { reason: { kind: 'task_does_not_exist' } });
-    const project = String(row.project);
+    const project = projects.get(task);
+    if (project === undefined) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task }, { reason: { kind: 'task_does_not_exist' } });
     let values = byProject.get(project);
     if (!values) {
       const settings = resolveScopes(global, projectScopes(db, project));
@@ -111,7 +111,7 @@ export const scopedSettingsOfTask = (db: DatabaseSync, task: string): ScopedSett
 export function automaticLimits(db: DatabaseSync): AutomaticLimits {
   const projects: Record<string, number> = {};
   for (const row of db.prepare(`SELECT t.external_id, s.automatic_per_placement FROM scoped_settings s
-    JOIN tasks t ON t.id=s.project_task_id WHERE s.automatic_per_placement IS NOT NULL ORDER BY t.external_id`).all())
+    JOIN tasks t ON t.id=s.project_task_id WHERE s.automatic_per_placement IS NOT NULL`).all())
     projects[String(row.external_id)] = Number(row.automatic_per_placement);
   return { global: globalScope(db).values['limits.automatic_per_placement'] ?? scopedSettingDefaults['limits.automatic_per_placement'], projects };
 }
