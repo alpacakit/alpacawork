@@ -18,7 +18,7 @@ import { buildPushPayload } from '@block65/webcrypto-web-push';
 import { digestBytes, hasCode, platform, PROBLEM_CODE, Problem, faultReason } from '@alpacawork/core';
 import { META_DIRECTORY } from '@alpacawork/raw';
 import { endpointAllowed, pushPayloadSchema, notificationSubscriptionSchema, userTurn, type Ball, type NotificationSubscription, type PushDevice, type PushPayload, type PushSubscriptionInput, type SettingValues } from '@alpacawork/contract';
-import { noticeStateSchema } from '@alpacawork/contract';
+import { noticeStateSchema, type ScopedSettingKey } from '@alpacawork/contract';
 import { isFinished } from '@alpacawork/contract/branch';
 import { serverText, type ServerLocale, type ServerText } from '@alpacawork/i18n/server';
 import { defaultUiLocale, uiLocaleOrDefault } from '@alpacawork/core/ui-language';
@@ -190,12 +190,16 @@ const noticeWords = (t: ServerText): Record<NoticeReason, { body: string; short:
   done: { body: t('server:push.reason.done.body'), short: t('server:push.reason.done.short') },
   stopped: { body: t('server:push.reason.stopped.body'), short: t('server:push.reason.stopped.short') },
 });
-/** Only newly observed Task notices selected in the workspace's personal notification settings. */
-export function deriveHeldEvents(seen: ReadonlySet<string>, holding: Iterable<readonly [string, HeldNotice]>, settings: SettingValues): Derived[] {
+/** The notice kinds a project can turn on or off; a failure notifies as a follow-up. */
+export type PushKind = Extract<ScopedSettingKey, `push.${string}`>;
+/** What decides a Task notice: the language it is written in and whether the Task's project notifies of that kind. */
+export type PushSettings = { language: SettingValues['language']; notifies(task: string, kind: PushKind): boolean };
+/** Only newly observed Task notices of a kind the Task's project notifies of. */
+export function deriveHeldEvents(seen: ReadonlySet<string>, holding: Iterable<readonly [string, HeldNotice]>, settings: PushSettings): Derived[] {
   const events: Derived[] = [];
   const t = serverText(uiLocaleOrDefault(settings.language));
   for (const [key, { task, state, reason, at: occurredAt, reportTitle, logCount }] of holding) {
-    if (seen.has(key) || settings[state === 'error' ? 'push.followup' : `push.${state}`] !== true) continue;
+    if (seen.has(key) || !settings.notifies(task.id, state === 'error' ? 'push.followup' : `push.${state}`)) continue;
     const label = noticeWords(t)[reason].body;
     events.push({ key, urgency: state === 'done' ? 'normal' : 'high', occurredAt, logCount,
       payload: { title: titleOf(task), body: reportTitle ? t('server:push.withReport', { label, reportTitle }) : label,
@@ -352,7 +356,7 @@ export class PushStore {
    * The first successful Task read establishes a baseline. Later reads record
    * selected notices, including one that began while serve was down.
    */
-  observe(tasks: Tasks, balls: Balls, settings: SettingValues, now = Date.now()): Promise<Derived[]> {
+  observe(tasks: Tasks, balls: Balls, settings: PushSettings, now = Date.now()): Promise<Derived[]> {
     this.ensureOpen();
     const holding = holdingKeys(tasks, balls);
     // Full reads are the startup/test adapter; production sends only changed tasks.
@@ -364,12 +368,12 @@ export class PushStore {
     });
   }
   /** Replace just these tasks' current keys. An empty map removes a task, including its seen keys. */
-  observeChanged(changes: ReadonlyMap<string, ReadonlyMap<string, HeldNotice>>, settings: SettingValues, now = Date.now()): Promise<Derived[]> {
+  observeChanged(changes: ReadonlyMap<string, ReadonlyMap<string, HeldNotice>>, settings: PushSettings, now = Date.now()): Promise<Derived[]> {
     this.ensureOpen();
     const captured = new Map([...changes].map(([id, keys]) => [id, new Map(keys)]));
     return this.enqueue(() => this.observeChanges(captured, settings, now));
   }
-  private async observeChanges(changes: ReadonlyMap<string, ReadonlyMap<string, HeldNotice>>, settings: SettingValues, now: number): Promise<Derived[]> {
+  private async observeChanges(changes: ReadonlyMap<string, ReadonlyMap<string, HeldNotice>>, settings: PushSettings, now: number): Promise<Derived[]> {
     const derived = this.seen.has(INITIALIZED)
       ? deriveHeldEvents(this.seen, (function* () { for (const keys of changes.values()) yield* keys; })(), settings)
       : [];

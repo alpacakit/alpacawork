@@ -100,7 +100,7 @@ test('FileJournal diagnoses old prepared intent, missing reference, orphan stage
  writeFileSync(join(meta,'file-stage-'+randomUUID()),'orphan-stage');writeFileSync(join(meta,'file-tomb-'+randomUUID()),'orphan-tomb');
  const control=new ControlStore(h.root);control.write(db=>db.prepare("INSERT OR REPLACE INTO task_values(task_id,field_id,value) SELECT id,'notes',? FROM tasks WHERE external_id=?").run(JSON.stringify('![missing](attachments/request/missing.png)'),task));control.close();
  const runs=new RunStore(h.root,{busyTimeoutMs:1000});
- let launch;try{launch=runs.write(tx=>reserveAttempt(runs,tx,tx.runtimeGet('R1')!,resolve('apps/backend/test-dist/run-manager.js'),{run_minutes:1,coordinator_run_minutes:1}));}finally{runs.close();}
+ let launch;try{launch=runs.write(tx=>reserveAttempt(runs,tx,tx.runtimeGet('R1')!,resolve('apps/backend/test-dist/run-manager.js'),{ coordinator_run_minutes:1}));}finally{runs.close();}
  const spool=executionFolder(h.root,'R1',launch.attemptId),oldOutput=new EventJournal(spool,identityOf(launch));
  oldOutput.append('claimed',{managerPid:process.pid,managerStarted:'synthetic-start',bootId:bootIdentity()});
  const outputPath=join(spool,'events','000000000001.json'),outputDigest=fileHash(outputPath);

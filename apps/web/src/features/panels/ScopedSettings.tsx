@@ -1,0 +1,255 @@
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { scopedSettingDefaults, type ScopedSettingChanges, type ScopedSettingKey, type ScopedSettingValue,
+  type ScopedSettingsResult } from "@alpacawork/contract";
+import { ChangeReasonDialog } from "@/components/settings/ChangeReasonDialog";
+import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
+import { SettingReadFailure } from "@/components/settings/SettingReadFailure";
+import { SettingRow } from "@/components/settings/SettingRow";
+import { SettingSection } from "@/components/settings/SettingSection";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { RegionSkeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import { useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
+import { SCOPED_LIMIT_KEYS, SCOPED_PUSH_KEYS, readScopedLimit, saveScopedSettings, useScopedSettings, type ScopedLimitKey } from "@/data/scoped-settings";
+import type { WorkspaceInfo } from "@/data/types";
+import { followLabel } from "@/features/automations/approval-data";
+import { problemText } from "@/features/forms/problem-text";
+import { cn } from "@/lib/utils";
+import type { ScopedDraft } from "./settings-draft";
+
+type Projects = WorkspaceInfo["projects"];
+type Resolved = ScopedSettingsResult["settings"];
+const PUSH_LABEL = {
+  "push.review": "settings.personal.pushReview", "push.question": "settings.personal.pushQuestion",
+  "push.followup": "settings.personal.pushFollowup", "push.done": "settings.personal.pushDone",
+  "push.stopped": "settings.personal.pushStopped",
+} as const;
+const APPROVAL = "automations.edit_approval";
+/** The name of a limit's key in the words' table (`settings.scoped.*.<name>`). */
+const limitName = (key: ScopedLimitKey) => key.slice("limits.".length);
+/** The field of a setting in a project's settings, for the eye to be taken to it. */
+export const scopedFieldId = (key: ScopedSettingKey) => `project-${key.replaceAll(".", "-")}`;
+/** A setting's name as its row says it. */
+export function useScopedSettingName() {
+  const { t } = useTranslation(["panels", "automations"]);
+  return (key: ScopedSettingKey) => key === APPROVAL ? t("automations:approval.projectLabel")
+    : key in PUSH_LABEL ? t(`panels:${PUSH_LABEL[key as keyof typeof PUSH_LABEL]}`)
+    : t(`panels:settings.scoped.limit.${limitName(key as ScopedLimitKey)}`);
+}
+
+/**
+ * How a field shows whose value it holds. The project's own: the field's ground and rule lean to the working blue.
+ * Taken from the scope above: a quiet field. The rule keeps its width either way.
+ */
+const OWN = "border-own-line bg-own-ground font-medium hover:border-own-line-lit";
+const FOLLOW = "border-line bg-transparent text-soft hover:text-muted";
+
+/** A value as the first choice names it ("Same as all projects (On)"). */
+function useShownValue() {
+  const { t } = useTranslation(["panels", "automations"]);
+  return (key: ScopedSettingKey, value: ScopedSettingValue) => {
+    if (typeof value === "boolean") return t(value ? "panels:settings.scoped.on" : "panels:settings.scoped.off");
+    if (typeof value === "string") return t(`automations:approval.${value}`);
+    const name = limitName(key as ScopedLimitKey);
+    return name === "run_minutes" && value === 0 ? t("panels:settings.scoped.shown.unlimited") : t(`panels:settings.scoped.shown.${name}`, { value });
+  };
+}
+/** What applies when the project decides nothing: the scope above's value and whose it is. */
+function useFollowChoice(resolved: Resolved, projects: Projects) {
+  const { t } = useTranslation("automations");
+  const shown = useShownValue();
+  return (key: ScopedSettingKey) => {
+    const above = resolved[key]?.inherited;
+    return followLabel(t, above?.source ?? null, projects, shown(key, above?.value ?? scopedSettingDefaults[key]));
+  };
+}
+
+type ProjectRows = { resolved: Resolved; projects: Projects; draft: ScopedDraft; onChange: (next: ScopedDraft) => void };
+
+/** One setting of a project as a single select: what the scope above decides, then the values it can decide itself. */
+function ScopedChoiceRow({ settingKey, hint, choices, resolved, projects, draft, onChange }: ProjectRows & {
+  settingKey: Exclude<ScopedSettingKey, ScopedLimitKey>; hint?: string; choices: readonly (readonly [string, string])[];
+}) {
+  const name = useScopedSettingName(), follow = useFollowChoice(resolved, projects);
+  const id = scopedFieldId(settingKey), own = draft[settingKey];
+  return <SettingRow id={id} label={name(settingKey)} hint={hint} layout="field">
+    <NativeSelect id={id} variant="field" data-scoped-setting={settingKey} data-scoped-own={own !== null || undefined}
+      className={cn("w-full", own === null ? FOLLOW : OWN)} value={own === null ? "" : String(own)}
+      onChange={(event) => {
+        const picked = event.target.value;
+        onChange({ ...draft, [settingKey]: picked === "" ? null : typeof scopedSettingDefaults[settingKey] === "boolean" ? picked === "true" : picked });
+      }}>
+      <option value="">{follow(settingKey)}</option>
+      {choices.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+    </NativeSelect>
+  </SettingRow>;
+}
+
+/**
+ * A limit of a project: the scope above's, or a number of its own, typed beside the choice. The box stands only for
+ * a number of its own, so 0 typed here is never read as "not decided".
+ */
+function ScopedLimitRow({ settingKey, resolved, projects, draft, onChange }: ProjectRows & { settingKey: ScopedLimitKey }) {
+  const { t } = useTranslation("panels");
+  const name = useScopedSettingName(), follow = useFollowChoice(resolved, projects);
+  const id = scopedFieldId(settingKey), mode = `${id}-mode`, typed = draft[settingKey], key = limitName(settingKey);
+  const unreadable = typed !== null && readScopedLimit(settingKey, typed) === null;
+  return <SettingRow id={mode} label={name(settingKey)} hint={t(`settings.scoped.hint.${key}`)} layout="drop"
+    error={unreadable ? t(`settings.scoped.problem.${key}`) : undefined}>
+    <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 @max-[32rem]/setting-list:justify-start">
+      <NativeSelect id={mode} variant="field" data-scoped-setting={settingKey} data-scoped-own={typed !== null || undefined}
+        className={cn("w-auto min-w-0 flex-auto", typed === null ? FOLLOW : OWN)} value={typed === null ? "" : "own"}
+        onChange={(event) => onChange({ ...draft,
+          [settingKey]: event.target.value === "" ? null : String(resolved[settingKey]?.inherited?.value ?? scopedSettingDefaults[settingKey]) })}>
+        <option value="">{follow(settingKey)}</option>
+        <option value="own">{t("settings.scoped.own")}</option>
+      </NativeSelect>
+      {typed !== null && <>
+        <Input id={id} type="number" min={0} step={settingKey === "limits.run_minutes" ? "any" : 1}
+          inputMode={settingKey === "limits.run_minutes" ? "decimal" : "numeric"} aria-label={name(settingKey)} aria-invalid={unreadable}
+          className={cn("w-24 flex-none text-right tabular-nums", !unreadable && OWN)} value={typed}
+          onChange={(event) => onChange({ ...draft, [settingKey]: event.target.value })} />
+        <span className="flex-none text-sm text-soft">{t(`settings.scoped.unit.${key}`)}</span>
+      </>}
+    </div>
+  </SettingRow>;
+}
+
+/** A project's Notifications: what its tasks tell the person of, each as the workspace decides or as it decides. */
+export function ProjectNotificationRows(props: ProjectRows) {
+  const { t } = useTranslation("panels");
+  const choices = [["true", t("settings.scoped.on")], ["false", t("settings.scoped.off")]] as const;
+  return <SettingSection id="project-notification-events" title={t("settings.personal.pushEvents")}>
+    {SCOPED_PUSH_KEYS.map((key) => <ScopedChoiceRow key={key} settingKey={key} choices={choices} {...props} />)}
+  </SettingSection>;
+}
+
+/** A project's Behavior: whether a new version of an automation waits for the person, then the limits of its Runs. */
+export function ProjectBehaviorRows(props: ProjectRows) {
+  const { t } = useTranslation(["panels", "automations"]);
+  return <>
+    <SettingSection id="project-behavior-automation" title={t("panels:settings.scoped.automation")}>
+      <ScopedChoiceRow settingKey={APPROVAL} hint={t("automations:approval.projectHint")}
+        choices={[["manual", t("automations:approval.manual")], ["auto", t("automations:approval.auto")]]} {...props} />
+    </SettingSection>
+    <SettingSection id="project-behavior-runs" title={t("panels:settings.scoped.runs")}>
+      {SCOPED_LIMIT_KEYS.map((key) => <ScopedLimitRow key={key} settingKey={key} {...props} />)}
+    </SettingSection>
+  </>;
+}
+
+/**
+ * The workspace's own values, each saved as it is changed, against the revision last read. One save runs at a time:
+ * the rows wait for it, so the next is sent with the revision it answered.
+ */
+function useWorkspaceScoped() {
+  const client = useQueryClient();
+  const root = useWorkspaceInfo((info) => info.root);
+  const query = useScopedSettings(null);
+  const denied = useWriteDisabled();
+  const save = useMutation({
+    mutationFn: ({ values, reason }: { values: ScopedSettingChanges; reason?: string }) =>
+      saveScopedSettings(client, root, { project: null, expectedRevision: query.data!.revision, values, reason }, crypto.randomUUID()),
+    // Refused for a change made elsewhere: what is shown is read again.
+    onError: () => void query.refetch(),
+  });
+  /** The value in effect, or the one being saved while its save runs. */
+  const shown = <Key extends ScopedSettingKey>(key: Key) => {
+    const sending = save.isPending ? save.variables.values[key] : undefined;
+    return (sending ?? query.data?.settings[key]?.effective ?? scopedSettingDefaults[key]) as (typeof scopedSettingDefaults)[Key];
+  };
+  return { query, save, shown, locked: denied || save.isPending || !query.data };
+}
+type WorkspaceScoped = ReturnType<typeof useWorkspaceScoped>;
+
+function ScopedReadState({ scoped, rows }: { scoped: WorkspaceScoped; rows: number }) {
+  const { t } = useTranslation("panels");
+  if (scoped.query.isError && !scoped.query.data)
+    return <SettingReadFailure what={t("settings.scoped.readFailed")} error={scoped.query.error} retry={() => void scoped.query.refetch()} />;
+  return <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={rows} /></SettingPlaceholder>;
+}
+
+/** Settings' Notifications: what every project's tasks tell the person of, unless the project decides otherwise. */
+export function WorkspacePushRows() {
+  const { t } = useTranslation("panels");
+  const scoped = useWorkspaceScoped();
+  if (!scoped.query.data) return <ScopedReadState scoped={scoped} rows={SCOPED_PUSH_KEYS.length} />;
+  return <>{SCOPED_PUSH_KEYS.map((key) => {
+    const id = `setting-${key.replace(".", "-")}`, label = t(PUSH_LABEL[key]);
+    const saving = scoped.save.isPending && key in scoped.save.variables.values;
+    return <SettingRow key={key} id={id} label={label} status={saving ? t("settings.personal.saving") : undefined}>
+      <Switch id={id} aria-label={label} checked={scoped.shown(key)} disabled={scoped.locked}
+        onCheckedChange={(value) => scoped.save.mutate({ values: { [key]: value } })} />
+    </SettingRow>;
+  })}</>;
+}
+
+/**
+ * Settings' General, Behavior: the three settings a project can decide in place of these. Each is saved as it is
+ * changed: the switch once its change is confirmed with a reason, a number as its box is left or Enter is pressed.
+ */
+export function WorkspaceBehaviorRows() {
+  const scoped = useWorkspaceScoped();
+  if (!scoped.query.data) return <ScopedReadState scoped={scoped} rows={3} />;
+  return <>
+    <WorkspaceApprovalRow scoped={scoped} />
+    {SCOPED_LIMIT_KEYS.map((key) => <WorkspaceLimitRow key={`${key}:${scoped.shown(key)}`} settingKey={key} scoped={scoped} />)}
+  </>;
+}
+
+/** Whether a new version of an automation waits for the person, for every project; a change asks for its reason. */
+function WorkspaceApprovalRow({ scoped }: { scoped: WorkspaceScoped }) {
+  const { t } = useTranslation(["panels", "automations"]);
+  const { save } = scoped;
+  const [pending, setPending] = useState<"manual" | "auto" | null>(null);
+  const current = scoped.query.data?.settings[APPROVAL]?.effective ?? "manual";
+  const label = t("automations:approval.globalLabel");
+  return <SettingRow id="setting-automation-edit-approval" label={label} hint={t("automations:approval.globalHint")}
+    status={save.isPending && APPROVAL in save.variables.values ? t("panels:settings.personal.saving") : undefined}>
+    <span data-global-automation-approval={current}>
+      <Switch id="setting-automation-edit-approval" aria-label={label} checked={current === "manual"} disabled={scoped.locked}
+        onCheckedChange={(on) => {
+          const next = on ? "manual" : "auto";
+          if (next === current) return;
+          save.reset();
+          setPending(next);
+        }} />
+    </span>
+    {pending && <ChangeReasonDialog
+      title={t("automations:approval.globalDialogTitle")}
+      description={<p className="m-0 text-sm text-muted">{t(`automations:approval.${current}`)} → {t(`automations:approval.${pending}`)}</p>}
+      confirmLabel={t("automations:approval.dialogConfirm")} cancelLabel={t("automations:cancel")}
+      pending={save.isPending} error={save.isError ? problemText(save.error) : undefined}
+      dialogData={{ "data-global-automation-approval-confirm": pending }}
+      confirmData={{ "data-global-automation-approval-confirm-yes": "" }}
+      onCancel={() => { save.reset(); setPending(null); }}
+      onConfirm={(reason) => save.mutate({ values: { [APPROVAL]: pending }, reason }, { onSuccess: () => setPending(null) })} />}
+  </SettingRow>;
+}
+
+/** A limit for every project. What is typed and cannot be read is not saved, and the row says so. */
+function WorkspaceLimitRow({ settingKey, scoped }: { settingKey: ScopedLimitKey; scoped: WorkspaceScoped }) {
+  const { t } = useTranslation("panels");
+  const name = useScopedSettingName();
+  const saved = scoped.shown(settingKey), key = limitName(settingKey), id = `setting-${key.replaceAll("_", "-")}`;
+  const [typed, setTyped] = useState(String(saved));
+  const [refused, setRefused] = useState(false);
+  const commit = () => {
+    const value = readScopedLimit(settingKey, typed);
+    setRefused(value === null);
+    if (value !== null && value !== saved) scoped.save.mutate({ values: { [settingKey]: value } });
+  };
+  return <SettingRow id={id} label={name(settingKey)}
+    hint={t(`settings.scoped.workspaceHint.${key}`, { value: scopedSettingDefaults[settingKey] })}
+    status={scoped.save.isPending && settingKey in scoped.save.variables.values ? t("settings.personal.saving") : undefined}
+    error={refused ? t("settings.scoped.notSaved", { problem: t(`settings.scoped.problem.${key}`) }) : undefined}>
+    <Input id={id} type="number" min={0} step={settingKey === "limits.run_minutes" ? "any" : 1}
+      inputMode={settingKey === "limits.run_minutes" ? "decimal" : "numeric"} aria-invalid={refused} disabled={scoped.locked}
+      className="w-24 text-right tabular-nums" value={typed} data-workspace-limit={settingKey}
+      onChange={(event) => { setTyped(event.target.value); if (readScopedLimit(settingKey, event.target.value) !== null) setRefused(false); }}
+      onBlur={commit} onKeyDown={(event) => { if (event.key === "Enter") commit(); }} />
+  </SettingRow>;
+}

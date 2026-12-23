@@ -30,7 +30,7 @@ import { parseInput } from '@alpacawork/core';
 import { commandPath, commandPrefix } from './command-path.js';
 import { errorEntrySchema, problemReasonSchema } from './problem.js';
 import type { JsonValue } from './json-value.js';
-import { personalSettingsResponseSchema } from './personal-settings.js';
+import { SCOPED_SETTING_KEYS, scopedSettingsGetInput, scopedSettingsResultSchema, scopedSettingsSetInput, settingsResultSchema } from './scoped-settings.js';
 import { SNIPPET_LIMITS, SNIPPET_MARK, SNIPPET_PLACEHOLDER, snippetDeleteInput, snippetGetInput, snippetListInput,
   snippetListResponseSchema, snippetSetInput, snippetsResponseSchema } from './snippets.js';
 import { RESOLUTION_REASONS, RETURN_OUTCOMES } from './return-outcomes.js';
@@ -45,7 +45,7 @@ import {
   automationSignalResultSchema, automationRunInput, automationTargetInput,
 } from './automation.js';
 import {
-  automationApprovalResultSchema, automationApprovalSetResultSchema,
+  automationApprovalSetResultSchema,
   automationBundleSchema, automationCalendarSchema, automationDeclarationsSchema, automationDestinationListSchema, automationProgramInputs, automationProgramListResultSchema, jsonInput, jsonRecord, jsonValue,
   automationProgramPreviewResultSchema, automationTrialCandidatesResultSchema, automationTrialCandidateDisplaySchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
   automationProgramRunsViewSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationVersionsResultSchema,
@@ -64,7 +64,7 @@ import {
   dependencySetInput, dependencyClearInput, taskReturnsInput, taskValuesInput, taskListInput, taskGetInput, taskCreateInput, taskUpdateInput, taskReportInput,
   taskRequestInput, taskAnswerInput, taskDecideInput, taskCommentInput, taskMoveInput, taskLifecycleInput, agentAssignInput,
   agentHandoverInput, agentReleaseInput, runGetInput, runListInput, runStepsInput, singleRunInput, runStopInput,
-  fieldSetInput, configSetShape, emptyInput, personSettingsSetShape, fieldGetInput, fieldDeleteInput, fieldUseInput, coordinatorMessageSetInput, coordinatorMessageSetRules,
+  fieldSetInput, configSetShape, emptyInput, personSettingsSetShape, settingsGetInput, fieldGetInput, fieldDeleteInput, fieldUseInput, coordinatorMessageSetInput, coordinatorMessageSetRules,
   fieldUseRules, taskGetIncludes, type InputRule,
   ANSWER_DECISIONS, ruleHelp, taskListRules, taskCreateRules, taskUpdateRules, taskReportRules, taskRequestRules, agentAssignRules, validTaskFileName,
 } from './inputs.js';
@@ -130,7 +130,8 @@ const groups: Readonly<Record<string, string>> = {
   checklist: 'Checks to reuse in Tasks\' checklists: a project\'s own, and the global ones every project can use. A Task\'s own checklist and its OK and NG: task checklist',
   'checklist folder': 'Folders that sort the checks to reuse',
   snippet: 'Saved instructions the user calls in the input',
-  settings: 'Display, notification and reply-language settings (one set per server)',
+  settings: 'Display, notification, reply-language and run-limit settings; the ones a project can decide for itself take --project',
+  'scoped-settings': 'The settings a project can decide for itself',
   workspace: 'Workspace operations',
   operation: 'What a write saved, by its op-id',
   sdk: 'External SDK task and run operations',
@@ -201,6 +202,11 @@ const agentsHelp = 'agents: enabled profiles fill both AI stacks after their con
 const settingsHelp = `language: the screen's language (${uiLocales.join(', ')}). ai.language: the language the AI replies to the user in, ` +
   'a BCP 47 tag such as ja-JP, or null while none is chosen; the screen does not show it. ' +
   'The others are the screen\'s theme and notification choices, as settings get lists them.';
+
+/** The settings under `scoped`: decided workspace-wide, and by a project for itself and the projects below it. */
+const scopedSettingsHelp = `scoped lists ${SCOPED_SETTING_KEYS.join(', ')} with the value in effect and the scope that decides it. ` +
+  'With --project, null as the value hands the decision back to the project above or the workspace. ' +
+  'A change applies from the next Run, automatic request, notification and saved automation edit.';
 
 /** The snippets, as the screen's Settings and the input's ; list show them. */
 const snippetHelp = `A snippet is a text the user calls in the input by typing ${SNIPPET_MARK} and its key, or the start of its text when it has no key; the text goes into the input as it is. ` +
@@ -617,14 +623,11 @@ const definitions = {
   'automation/enable': command('write', 'Enable the latest version of an automation', automationProgramInputs.enable,
     [automationId, text('expectedHash', 'Current hash returned by automation get'), automationReason],
     { output: automationProgramViewResultSchema }),
-  'automation/approval/get': command('read', 'Read the global or project automation edit approval setting', automationProgramInputs.approvalGet,
-    [automationUnder],
-    { output: automationApprovalResultSchema }),
-  'automation/approval/set': command('write', 'Choose how edited versions of automations are applied (global, project, or individual)', automationProgramInputs.approvalSet,
-    [automationId, automationUnder, text('expectedHash', 'Current hash returned by automation get (required with --automation)'),
-      text('approval', 'manual (a person enables edits), auto (saved edits apply while running), or inherit (use parent setting; project or automation only)'),
+  'automation/approval/set': command('write', 'Choose how edited versions of one automation are applied', automationProgramInputs.approvalSet,
+    [automationId, text('expectedHash', 'Current hash returned by automation get'),
+      text('approval', 'manual (a person enables edits), auto (saved edits apply while running), or inherit (use the project\'s or workspace\'s setting)'),
       automationReason],
-    { output: automationApprovalSetResultSchema }),
+    { output: automationApprovalSetResultSchema, help: help('The workspace-wide and project settings are automations.edit_approval in settings get and settings set.') }),
   'automation/result/set': command('write', 'Choose how an automation tells its results', automationProgramInputs.resultSet,
     [automationId, text('choice', 'urgent (list results and notify the urgent ones), list (list only), or history (run history only)')],
     { output: automationProgramViewResultSchema }),
@@ -971,15 +974,26 @@ const definitions = {
   ], { output: serverSettingsSchema, help: help(agentsHelp,
     'Saved choices are checked independently of list availability. Model and off entries absent from the current list stay as written.',
     'A new request or conversation uses the saved agents; a Run already accepted keeps the launch it was accepted with.') }),
-  'settings/get': command('read', 'Read the shared settings and their revision', emptyInput, [],
-    { output: personalSettingsResponseSchema, help: help(settingsHelp) }),
-  'settings/set': command('write', 'Save one shared setting', personSettingsSetShape, [
+  'settings/get': command('read', 'Read the shared settings and the settings a project can decide', settingsGetInput,
+    [text('project', 'Project whose values to read under scoped (workspace-wide when omitted)')],
+    { output: settingsResultSchema, help: help(settingsHelp, scopedSettingsHelp) }),
+  'settings/set': command('write', 'Save one setting', personSettingsSetShape, [
     text('key', 'Setting key, as settings get lists it'),
-    text('value', 'New value: text, true, false, or null', { jsonScalar: true }),
-    text('expectedRevision', 'Current settings revision (settings get)'),
+    text('value', 'New value: text, a number, true, false, or null', { jsonScalar: true }),
+    text('expectedRevision', 'Current revision: revision for the person\'s own settings, scoped.revision for a key listed under scoped'),
     text('timeZone', 'Browser time zone'),
-  ], { output: personalSettingsResponseSchema, help: help(settingsHelp,
+    text('project', 'Project to decide the value for (a key under scoped; workspace-wide when omitted)'),
+    text('reason', 'Why automations.edit_approval is changed (up to 1,000 characters)'),
+  ], { output: settingsResultSchema, help: help(settingsHelp, scopedSettingsHelp,
     'The values the server keeps itself (push.mutedUntil, push.quietResumedUntil) are refused. The screen shows a saved change at once.') }),
+  'scoped-settings/get': command('read', 'Read the settings a project can decide, workspace-wide or for one project', scopedSettingsGetInput,
+    [text('project', 'Project to read (workspace-wide when omitted)')], { cli: false, output: scopedSettingsResultSchema }),
+  'scoped-settings/set': command('write', 'Save settings a project can decide, workspace-wide or for one project', scopedSettingsSetInput,
+    [text('project', 'Project to decide the values for (workspace-wide when omitted)'),
+      number('expectedRevision', 'Revision read with scoped-settings get', { allowZero: true }),
+      json('values', 'Settings to change by key; null hands a decision back to the scope above'),
+      text('reason', 'Why automations.edit_approval is changed (up to 1,000 characters)')],
+    { cli: false, output: scopedSettingsResultSchema }),
   'checklist/list': command('read', 'List or search the checks a project can use: its own, its ancestors\' and the global ones', checkListInput,
     [checkProject, text('under', 'Folder to open'), text('text', 'Case-insensitive substring in a check\'s text or "when", or a folder\'s path or "when"'),
       text('scope', 'Only checks registered in one scope: global or project')], { output: checkListResultSchema }),

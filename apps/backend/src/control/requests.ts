@@ -11,7 +11,7 @@ import { assertRunReservation } from '../release/journal.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import { Problem, PROBLEM_CODE, type ProblemCode, type ProblemReason } from '@alpacawork/core';
-import { aiStackPrefixSchema, requestModelPickSchema, currentReview, isSeatContinuation, reviewTarget, startsEstimateRound, type ChecklistWarning, type ResumeTarget } from '@alpacawork/contract';
+import { aiStackPrefixSchema, automaticLimitFor, requestModelPickSchema, currentReview, isSeatContinuation, reviewTarget, startsEstimateRound, type ChecklistWarning, type ResumeTarget } from '@alpacawork/contract';
 import { coordinatorIntentSchema } from '@alpacawork/contract/coordinator';
 import { DELIVERY_STATE, requestReceiptSchema, requestInputSchema,
   type RequestInput, type RequestReceipt } from '@alpacawork/contract/control';
@@ -41,6 +41,7 @@ import { initialPlacementValues } from './placement-launch-values.js';
 import { fixedRequestAiPlan, requestAiPlan } from './request-ai.js';
 import { modelPickInputs } from './model-rules.js';
 import { deliverable, isServerRequest, seatFactsOf, seatSettings, seatSourceOf } from './wake.js';
+import { automaticLimits } from './scoped-settings.js';
 import { autoResumeRefusal, checkStop, currentResumeStop, resumeEligibility, resumeProblem } from './resume-stop.js';
 
 /** Single authoritative rule: a placement whose head Run needs review or hit conversation_busy blocks new requests. */
@@ -246,7 +247,7 @@ export class RequestService {
               reject(PROBLEM_CODE.handoffPending, 'Return destination changed', { kind: 'return_destination_changed' }, task.hash, placement.revision, null);
             // The router chose the wake at its own read point; the seat's facts now decide it again, and which returns go.
             const seat = seatFactsOf(seatSourceOf(snapshot.tasks, { ...runSnapshot,
-              records: tx.returnRuns(project, snapshot.tasks.map(task => task.id)) }, seatSettings(settings)), task.id);
+              records: tx.returnRuns(project, snapshot.tasks.map(task => task.id)) }, seatSettings(settings, automaticLimits(db))), task.id);
             const wake = deliverable(seat, seat.pending);
             if (wake.block) reject(PROBLEM_CODE.conflict, `Return seat cannot resume: ${wake.block.code}`, wake.block.human && wake.block.problemReason ? wake.block.problemReason : { kind: 'return_seat_cannot_resume', wakeBlockCode: String(wake.block.code) }, task.hash, placement.revision, null);
             if (!isDeepStrictEqual(new Set(wake.rows.map(row => row.id)), new Set(context.returnIds)))
@@ -319,7 +320,7 @@ export class RequestService {
           // A placement's Request and a seat's own continuation are automatic: they count toward the placement's limit.
           if (fromPlacement || context.purpose !== 'instruction') {
             const ancestry = [task, ...new TaskTree(snapshot.tasks).ancestors(task.id)].map(item => item.id);
-            if (automaticLimitReached(runSnapshot.requests, placement.id, ancestry, limits.automatic_per_placement))
+            if (automaticLimitReached(runSnapshot.requests, placement.id, ancestry, automaticLimitFor(automaticLimits(db), ancestry)))
               refuse(PROBLEM_CODE.automaticLimit, 'Automatic requests reached the placement limit', { kind: 'automatic_requests_reached_placement_limit' });
           }
           if (conversationRequiresReview(head))

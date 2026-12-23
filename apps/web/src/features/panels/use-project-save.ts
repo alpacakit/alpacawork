@@ -6,17 +6,17 @@ import { retryOf } from "@/data/client";
 import { rowWriteBasis, workspaceWriteBasis, type WriteBasis } from "@/data/connection";
 import { useTask, useTaskView, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
 import { saveSchema, useTaskSchema } from "@/data/fields";
-import { saveAutomationApproval, useAutomationApproval } from "@/features/automations/approval-data";
+import { saveScopedSettings, useScopedSettings } from "@/data/scoped-settings";
 import type { WorkspaceInfo } from "@/data/types";
 import { intentKey, useWriteIntent } from "@/data/write-intent";
 import { useAnswerGuard } from "@/features/forms/answer-guard";
 import { useServerForm } from "@/features/forms/server-form";
-import { draftAfterResend, draftValues, projectChange, projectDraftSchema, projectPolicyChanged, saveProject, schemaChanged, type ProjectDraft, type ProjectUpdate } from "./settings-draft";
+import { draftAfterResend, draftValues, projectChange, projectDraftSchema, projectPolicyChanged, saveProject, schemaChanged, scopedChanges, scopedDraft, unreadableLimits, type ProjectDraft, type ProjectUpdate } from "./settings-draft";
 import { settingsWrites } from "./settings-writes";
 
 export type Project = WorkspaceInfo["projects"][number];
-/** What the draft was last read or saved as, and the project Task's hash a save expects. */
-type Base = { hash: string; draft: ProjectDraft };
+/** What the draft was last read or saved as, the project Task's hash a save expects, and the revision of the settings it decides itself. */
+type Base = { hash: string; revision: number; draft: ProjectDraft };
 
 /**
  * A project's settings as a draft to save: what it starts from, what a save writes, and what a lost or refused save
@@ -24,10 +24,11 @@ type Base = { hash: string; draft: ProjectDraft };
  *
  * Saving writes, each only when it changed: config.yaml's code location first (it leaves the Task's hash as it was
  * read), then the project's own fields (field use, so a field just added takes its value), then the Task once
- * (title, colour, its own values that changed). Each says its own failure, so one may be saved while another is not.
+ * (title, colour, its own values that changed), then the settings it decides in place of the workspace's (`scoped`:
+ * read and written only where they are shown). Each says its own failure, so one may be saved while another is not.
  */
-export function useProjectSave(project: Project, options?: { includeApproval?: boolean }) {
-  const includeApproval = options?.includeApproval ?? false;
+export function useProjectSave(project: Project, options?: { scoped?: boolean }) {
+  const includeScoped = options?.scoped ?? false;
   const { t } = useTranslation("panels");
   const client = useQueryClient();
   const root = useWorkspaceInfo((info) => info.root);
@@ -36,7 +37,7 @@ export function useProjectSave(project: Project, options?: { includeApproval?: b
   const { detail, query } = useTaskView(task);
   // The fields the project's Tasks use (field get at the project): its own values (summary, policy) are not among them.
   const tasksSchema = useTaskSchema(project.id);
-  const approvalQuery = useAutomationApproval(project.id, includeApproval);
+  const scopedQuery = useScopedSettings(project.id, includeScoped);
   const [base, setBase] = useState<Base | null>(null);
   const [reason, setReason] = useState("");
   const send = (input: ProjectUpdate, opId: string, basis?: WriteBasis) => saveProject(client, input, opId, basis);
@@ -49,7 +50,8 @@ export function useProjectSave(project: Project, options?: { includeApproval?: b
       if (base === null || writeDisabled || writes.busy) return false;
       const answer = capture();
       const was = base.draft, sent = { ...valid, title: valid.title.trim(), alias: valid.alias.trim(), cwd: valid.cwd.trim() };
-      const approvalChanged = includeApproval && sent.editApproval !== was.editApproval;
+      if (unreadableLimits(sent.scoped).length) return false;
+      const scoped = includeScoped ? scopedChanges(was.scoped, sent.scoped) : {};
       const change = projectChange(was, sent, reason);
       // The location goes first: it writes config.yaml only, so the Task keeps the hash both writes were read with.
       let saved: Base = base, placeFailure: { error: unknown } | null = null;
@@ -59,7 +61,7 @@ export function useProjectSave(project: Project, options?: { includeApproval?: b
         try {
           const task = await writing;
           if (!answer.sameDraft()) return;
-          saved = { hash: task.hash, draft: { ...saved.draft, cwd: sent.cwd } };
+          saved = { ...saved, hash: task.hash, draft: { ...saved.draft, cwd: sent.cwd } };
         } catch (error) {
           if (!answer.sameDraft()) return;
           placeFailure = { error };
@@ -70,7 +72,7 @@ export function useProjectSave(project: Project, options?: { includeApproval?: b
           // The fields before the values: a value of a field just added is written against the schema that has it.
           const written = await saveSchema(client, root, { task: project.id, fields: sent.ownFields ? sent.fields : null, expectedTaskHash: saved.hash }, crypto.randomUUID());
           if (!answer.sameDraft()) return;
-          saved = { hash: written.task.hash, draft: { ...saved.draft, fields: sent.fields, ownFields: sent.ownFields } };
+          saved = { ...saved, hash: written.task.hash, draft: { ...saved.draft, fields: sent.fields, ownFields: sent.ownFields } };
         }
         if (Object.keys(change).length) {
           // The location publishes a row with the expected hash. A schema save may advance the hash before the feed.
@@ -80,12 +82,13 @@ export function useProjectSave(project: Project, options?: { includeApproval?: b
           if (writing === undefined) { keep(saved, valid); return false; }
           const task = await writing;
           if (!answer.sameDraft()) return;
-          saved = { hash: task.hash, draft: { ...sent, cwd: saved.draft.cwd, fields: saved.draft.fields, ownFields: saved.draft.ownFields, editApproval: saved.draft.editApproval } };
+          saved = { ...saved, hash: task.hash, draft: { ...sent, cwd: saved.draft.cwd, fields: saved.draft.fields, ownFields: saved.draft.ownFields, scoped: saved.draft.scoped } };
         }
-        if (approvalChanged) {
-          await saveAutomationApproval(client, root, { under: project.id, approval: sent.editApproval, reason: reason.trim() }, crypto.randomUUID());
+        if (Object.keys(scoped).length) {
+          const written = await saveScopedSettings(client, root, { project: project.id, expectedRevision: saved.revision, values: scoped,
+            reason: "automations.edit_approval" in scoped ? reason : undefined }, crypto.randomUUID());
           if (!answer.sameDraft()) return;
-          saved = { ...saved, draft: { ...saved.draft, editApproval: sent.editApproval } };
+          saved = { ...saved, revision: written.revision, draft: { ...saved.draft, scoped: sent.scoped } };
         }
       } catch (error) {
         if (!answer.sameDraft()) return;
@@ -120,15 +123,15 @@ export function useProjectSave(project: Project, options?: { includeApproval?: b
   }, []);
   useEffect(() => {
     const schema = tasksSchema.data;
-    const approvalReady = !includeApproval || Boolean(approvalQuery.data && !approvalQuery.isFetching);
-    if (base !== null || !read || query.isFetching || !detail?.settings || !schema || tasksSchema.isFetching || !approvalReady) return;
+    const scopedReady = !includeScoped || Boolean(scopedQuery.data && !scopedQuery.isFetching);
+    if (base !== null || !read || query.isFetching || !detail?.settings || !schema || tasksSchema.isFetching || !scopedReady) return;
     const start: ProjectDraft = { title: detail.title, alias: detail.settings.alias ?? "", color: detail.settings.color, cwd: project.cwd ?? "",
       fields: [...schema.fields], ownFields: schema.from === project.id,
-      editApproval: includeApproval ? (approvalQuery.data?.editApproval.setting ?? "inherit") : "inherit",
+      scoped: scopedDraft(includeScoped ? scopedQuery.data?.settings : undefined),
       ...draftValues(detail.values.values) };
     form.reset(start);
-    setBase({ hash: detail.hash, draft: start });
-  }, [base, read, query.isFetching, detail, tasksSchema.data, tasksSchema.isFetching, includeApproval, approvalQuery.data, approvalQuery.isFetching, project.cwd, form]);
+    setBase({ hash: detail.hash, revision: scopedQuery.data?.revision ?? 0, draft: start });
+  }, [base, read, query.isFetching, detail, tasksSchema.data, tasksSchema.isFetching, includeScoped, scopedQuery.data, scopedQuery.isFetching, project.cwd, form]);
 
   /**
    * Load the latest. A save whose answer was lost is sent again first, as the same operation, and what it answers is
@@ -140,7 +143,7 @@ export function useProjectSave(project: Project, options?: { includeApproval?: b
     const answer = capture(), typed = form.getValues();
     let next = base, reasonSaved = false;
     const checked = writes.unconfirmed ? await writes.check(form, (sent, task) => {
-      next = { hash: task.hash, draft: draftAfterResend(next.draft, sent) };
+      next = { ...next, hash: task.hash, draft: draftAfterResend(next.draft, sent) };
       if (sent.values && "project_policy" in sent.values) reasonSaved = true;
     }) : undefined;
     if (checked === "retained" || !answer.sameOpening()) return;
@@ -150,12 +153,12 @@ export function useProjectSave(project: Project, options?: { includeApproval?: b
       if (reasonSaved) setReason("");
       return;
     }
-    // The draft starts again from all reads: the Task, the fields its Tasks use, and (when shown) automation approval.
-    await Promise.all([query.refetch(), tasksSchema.refetch(), ...(includeApproval ? [approvalQuery.refetch()] : [])]);
+    // The draft starts again from all reads: the Task, the fields its Tasks use, and (when shown) the settings it decides.
+    await Promise.all([query.refetch(), tasksSchema.refetch(), ...(includeScoped ? [scopedQuery.refetch()] : [])]);
     if (!answer.sameOpening()) return;
     setReason("");
     setBase(null);
   };
   const { pending, busy, unproven, unconfirmed, blocked } = writes;
-  return { form, base, task, query, tasksSchema, approvalQuery, pending, busy, writeDisabled, reread, unproven, unconfirmed, blocked, reason, setReason };
+  return { form, base, task, query, tasksSchema, scopedQuery, pending, busy, writeDisabled, reread, unproven, unconfirmed, blocked, reason, setReason };
 }

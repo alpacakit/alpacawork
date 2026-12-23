@@ -590,7 +590,7 @@ test('folder observations, Request ordering and personal count facts all read th
   const files = new Map<string, RunFileRecord>();
   const fileVersions = new Map<string, string>();
   const config = { environment: { root: h.root, profiles: [], attachmentBytes: 1024, writable: true, errors: [] },
-    settings: { profiles: new Set(['synthetic']), automaticLimit: 3 } };
+    settings: { profiles: new Set(['synthetic']), automaticLimits: { global: 3, projects: {} } } };
   const observations = { runFiles: (run: { id: string }) => files.get(run.id) ?? { activity: null, errorCause: undefined },
     fileVersion: (task: string) => fileVersions.get(task) ?? '', configuration: () => config };
   const before = emptyWorkspaceRecords(h.root, observations).load(h.db, pv(1), h.observer.marks());

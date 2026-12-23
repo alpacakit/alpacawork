@@ -35,6 +35,7 @@ import { readAgentsSettings } from '../agents-settings.js';
 import { readControlEnvironment } from '../control/tree.js';
 import { ProjectShelf } from '../control/project-shelf.js';
 import { seatSettings } from '../control/wake.js';
+import { automaticLimits } from '../control/scoped-settings.js';
 import { recordVersionOf } from './projection-contract.js';
 import type { CoordinatorRunFact, DatabaseChangeKind, KeyOwner, MessageRow, ProofOwnerIndex, ProofPartName, RecordsChange, RecordsReader, RunFileRecord, TaskBundle, TaskId, TaskRecordPart, TaskRecordParts, TaskSummary, TaskSummaryFacts, WorkspaceRecords } from './projection-contract.js';
 import { ancestorsOf, parentOf, projectOf, schemaOf, scopesOf, subtreeOf } from './task-tree.js';
@@ -341,7 +342,7 @@ const edgeRows: readonly EdgeRows[] = [
   { kind: 'dialogue', indexes: [], retainIdentity: true },
   { kind: 'field_def', indexes: [], retainIdentity: true },
   { kind: 'automation', indexes: [], retainIdentity: true },
-  { kind: 'automation_approval', indexes: [], retainIdentity: true },
+  { kind: 'scoped_settings', indexes: [], retainIdentity: true },
   { kind: 'automation_run', indexes: [], retainIdentity: true },
   { kind: 'automation_signal', indexes: [], retainIdentity: true },
   { kind: 'conversation', indexes: [], retainIdentity: true },
@@ -812,13 +813,13 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       return undefined;
     }
   }
-  private configuration() {
+  private configuration(db: DatabaseSync) {
     if (this.observations.configuration) {
       const observed = structuredClone(this.observations.configuration());
       return deepFreeze({ environment: observed.environment, settings: held(this.config?.settings, observed.settings) });
     }
     const settings = readAgentsSettings(this.root);
-    return deepFreeze({ environment: readControlEnvironment(this.root, settings), settings: held(this.config?.settings, seatSettings(settings)) });
+    return deepFreeze({ environment: readControlEnvironment(this.root, settings), settings: held(this.config?.settings, seatSettings(settings, automaticLimits(db))) });
   }
   private readonly unassembled = new Set<TaskId>();
   // A related task may be read before its assembly. Consume that read when its turn comes.
@@ -835,7 +836,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       marks,
       shipped: controlSchemaFingerprint(db) === shippedControlSchemaFingerprint(),
     };
-    next.config = next.configuration();
+    next.config = next.configuration(db);
     for (const id of next.observations.tallies?.() ?? []) next.tallies = next.tallies.set(id, true);
     const store = new RunStore(this.root, { busyTimeoutMs: 0 }, true, db);
     try {
@@ -1342,7 +1343,11 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       // Their projected readers are invalidated through schemaUsers/fieldUsers in affected().
       return { owners: extraOwners, reads: [], runs: [], fence: 'all' as const };
     }
-    if (key.kind === 'automation' || key.kind === 'automation_approval' || key.kind === 'automation_run' || key.kind === 'automation_signal' || key.kind === 'person' || key.kind === 'tally')
+    if (key.kind === 'scoped_settings') {
+      // Every seat reads the automatic limits through the settings; no Task bundle holds them.
+      return { owners: empty, reads: [], runs: [], fence: 'all' as const };
+    }
+    if (key.kind === 'automation' || key.kind === 'automation_run' || key.kind === 'automation_signal' || key.kind === 'person' || key.kind === 'tally')
       return { owners: empty, reads: [], runs: [], fence: 'targets' as const };
 
     const identity = this.resolveIdentity(db, key), { before, after } = identity;
@@ -1509,7 +1514,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
           next.definitions = definition ? next.definitions.set(key.id, definition) : next.definitions.delete(key.id);
         }
         if (key.kind === 'project_field') projectFacts = next.readSchema(db, key.id) || projectFacts;
-        if (key.kind === 'config') next.config = next.configuration();
+        if (key.kind === 'config' || key.kind === 'scoped_settings') next.config = next.configuration(db);
         if (key.kind === 'input') inputIds.add(key.id);
         if (key.kind === 'attempt') {
           const number = /^R?\d+$/.test(key.id) ? Number(key.id.replace(/^R/, '')) : null;

@@ -70,12 +70,13 @@ export const detachedReleaseSwitchJournalPath = (releasesDir: string) => join(re
 export const RECREATED_ROOT_ENTRIES: ReadonlySet<string> = new Set([
   '.alpacawork',
   'serve.pid',
+  // Written again without the limits that moved into the database (scoped-settings-v020.ts).
+  'config.yaml',
 ]);
 
 export const KNOWN_MOVED_ROOT_ENTRIES: ReadonlySet<string> = new Set([
   'tasks',
   'projects',
-  'config.yaml',
   '.automations',
   '.claude',
 ]);
@@ -159,7 +160,7 @@ export function classifyWorkspaceEntries(workspace: string): EntryClassification
 
 /**
  * Safety guard before any recursive deletion of a staging directory (`.next-0.2.0`).
- * Refuses if any moved-by-rename entry (such as `tasks/`, `.alpacawork/runs/`, `config.yaml`, `host.sqlite`)
+ * Refuses if any moved-by-rename entry (such as `tasks/`, `.alpacawork/runs/`, `host.sqlite`)
  * is currently located inside `dir`, preventing permanent loss after an interrupted swap.
  */
 export function assertNoMovedEntriesIn(dir: string, operation: string): void {

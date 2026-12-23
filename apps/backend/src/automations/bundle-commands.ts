@@ -31,8 +31,8 @@ import {
   bundleHookChange, bundleLifecycle, bundleMissingDestinations, bundleProject, bundleRunnableVersion,
   bundleTrialSettings, bundleVersion, bundleVersionSummaries, bundleVersionView, createBundleAutomation,
   editableBundleAutomation, listBundleAutomations, prepareAutomationVersion, readBundleAutomation,
-  resolveAutomationEditApproval, resolveGlobalEditApproval, resolveProjectEditApproval, saveBundleAutomation,
-  setBundleEditApproval, setBundleScopeEditApproval, type BundleAutomation,
+  resolveAutomationEditApproval, saveBundleAutomation,
+  setBundleEditApproval, type BundleAutomation,
 } from './bundle-store.js';
 import { readHookUrl } from './hooks.js';
 import { parseDestination, safeSigningKey } from './http-config.js';
@@ -280,16 +280,6 @@ export const bundleCommands = {
       return bundleCalendar(db, input, readScope, new Date());
     }),
   },
-  'automation/approval/get': {
-    run: (root, input, context) => bundleNowRead(root, db => {
-      const { readScope } = authorize(db, caller(context), { name: 'automation.approval.get' }, { task: input.under ?? null, quote: null });
-      if (input.under !== undefined) {
-        if (readScope !== null && readScope !== input.under) throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist');
-        return { project: input.under, editApproval: resolveProjectEditApproval(db, input.under) };
-      }
-      return { project: null, editApproval: resolveGlobalEditApproval(db) };
-    }),
-  },
   'automation/run/list': {
     run: (root, input, context) => bundleNowRead(root, db => {
       const { readScope } = authorize(db, caller(context), { name: 'automation.run.list' }, { task: null, quote: null });
@@ -438,18 +428,13 @@ export const bundleCommands = {
     run: (root, input, context) => bundleNowWrite(root, db => {
       const now = new Date(), at = now.toISOString();
       const reason = validateChangeReason(caller(context), input.reason);
-      if (input.automation !== undefined) {
-        const updated = setBundleEditApproval(db, editableBundleAutomation(db, input.automation, input.expectedHash!),
-          input.approval === 'inherit' ? null : input.approval, reason, actor(context), at);
-        return {
-          project: updated.project,
-          editApproval: resolveAutomationEditApproval(db, updated),
-          automation: bundleAutomationView(db, root, updated, now, includeSource(context)),
-        };
-      }
-      const project = input.under ?? null;
-      const editApproval = setBundleScopeEditApproval(db, project, input.approval, reason, actor(context), at);
-      return { project, editApproval, automation: null };
+      const updated = setBundleEditApproval(db, editableBundleAutomation(db, input.automation, input.expectedHash),
+        input.approval === 'inherit' ? null : input.approval, reason, actor(context), at);
+      return {
+        project: updated.project,
+        editApproval: resolveAutomationEditApproval(db, updated),
+        automation: bundleAutomationView(db, root, updated, now, includeSource(context)),
+      };
     }),
   },
   'automation/result/set': {

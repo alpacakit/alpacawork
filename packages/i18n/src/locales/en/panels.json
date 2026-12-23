@@ -394,7 +394,17 @@
     "summaryEmpty": "Left empty, the coordinator writes it with the next request",
     "summaryHint": "One sentence on what this project is for. The coordinator reads it to choose where a request goes, and agents read it when they work here.",
     "title": "New project",
-    "inheritedError": "Could not read “{{title}}”."
+    "inheritedError": "Could not read “{{title}}”.",
+    "tabs": {
+      "basic": "Basics",
+      "models": "Models",
+      "notifications": "Notifications",
+      "behavior": "Behavior"
+    },
+    "scoped": {
+      "fix": "Fix “{{name}}” in {{tab}} to save",
+      "fixHere": "Fix “{{name}}” to save"
+    }
   },
   "push": {
     "unsupportedDesktop": "Notifications are unavailable on this PC.",
@@ -533,8 +543,10 @@
     "general": {
       "display": "Display",
       "guide": "Guides",
-      "data": "Automation and data",
-      "server": "This server"
+      "data": "Data",
+      "server": "This server",
+      "behavior": "Behavior",
+      "behaviorNote": "Changes are saved automatically and become the default for all projects. Each project can change them under its settings › Behavior."
     },
     "global": {
       "readError": "Could not load project settings."
@@ -599,7 +611,9 @@
       "saving": "Saving…",
       "theme": "Theme",
       "themeHelp": "System follows this device’s appearance",
-      "timeZone": "Time zone"
+      "timeZone": "Time zone",
+      "pushEventsNote": "Defaults for all projects. Each project can change them under its settings › Notifications.",
+      "pushThisPc": "This machine"
     },
     "scope": {
       "server": "Changes to the display language or theme are saved automatically and apply to everyone on this server."
@@ -633,7 +647,6 @@
       },
       "limit": {
         "attachment_mib": "Max size per attachment (MiB)",
-        "automatic_per_placement": "Max automatic requests to one agent on a task",
         "children_per_run": "Max requests per run",
         "context_compaction_floor_percent": "Max context window share for compaction floor (%)",
         "context_compaction_floor_tokens": "Conversation compaction floor (tokens)",
@@ -643,8 +656,7 @@
         "coordinator_command_seconds": "Coordinator AI command limit (seconds)",
         "coordinator_run_minutes": "Coordinator AI run limit (minutes)",
         "depth": "Max request depth",
-        "parallel": "Max concurrent runs",
-        "run_minutes": "Time limit per run (minutes)"
+        "parallel": "Max concurrent runs"
       },
       "limits": "Run limits",
       "problem": {
@@ -653,7 +665,6 @@
       },
       "readError": "Cannot read config.yaml. Edit the file manually.",
       "reload": "Load the latest",
-      "runMinutesHint": "0 means no limit · default {{value}}",
       "save": "Save",
       "saveUnconfirmed": "The save result could not be confirmed. Checking it will save the same changes if they have not been applied.",
       "saveUnproven": "The save result could not be checked. Copy any text you still need before closing these settings.",
@@ -767,7 +778,41 @@
       "models": "Models"
     },
     "title": "Settings",
-    "up": "Up"
+    "up": "Up",
+    "scoped": {
+      "on": "On",
+      "off": "Off",
+      "own": "Set for this project",
+      "automation": "Automations",
+      "runs": "Task runs",
+      "readFailed": "Could not load these settings",
+      "notSaved": "{{problem}} (not saved)",
+      "limit": {
+        "run_minutes": "Time limit per run of a task’s AI (minutes)",
+        "automatic_per_placement": "Max automatic requests to one agent on a task"
+      },
+      "hint": {
+        "run_minutes": "0 means no limit · decimals allowed",
+        "automatic_per_placement": "0 stops automatic requests"
+      },
+      "workspaceHint": {
+        "run_minutes": "0 means no limit · decimals allowed · default {{value}}",
+        "automatic_per_placement": "0 stops automatic requests · default {{value}}"
+      },
+      "problem": {
+        "run_minutes": "Enter a number of at least 0",
+        "automatic_per_placement": "Enter a whole number of at least 0"
+      },
+      "unit": {
+        "run_minutes": "min",
+        "automatic_per_placement": "requests"
+      },
+      "shown": {
+        "run_minutes": "{{value}} min",
+        "automatic_per_placement": "{{value}} requests",
+        "unlimited": "no limit"
+      }
+    }
   },
   "telemetry": {
     "blocked": {
@@ -978,8 +1023,6 @@
   },
   "models": {
     "global": "Global",
-    "globalHint": "Shared by all projects. Override only what you want to change in each project.",
-    "projectHint": "Only the items you change apply to this project and its subprojects.",
     "default": "Default",
     "defaultHint": "Used when work has no order of its own, or none of its candidates are available.",
     "coordinatorHint": "Takes requests from the input box, discusses progress, and assigns tasks.",
@@ -1051,7 +1094,6 @@
     "expired": "Expired. The standard settings apply again.",
     "missingTarget": "Check this target in the list of checks.",
     "replacing": "Saving replaces the active temporary or trial settings.",
-    "scope": "Settings scope",
     "filter": "Name or purpose",
     "noMatch": "No matching rows.",
     "addChild": "Add row inside",
@@ -1136,6 +1178,7 @@
     "versionCount_other": "{{count}} versions",
     "olderVersions_one": "Show {{count}} older version",
     "olderVersions_other": "Show {{count}} older versions",
-    "lead": "Model changes apply when you save."
+    "lead": "Defaults for all projects. Each project can change them under its settings › Models.",
+    "projectLead": "Only the items you change apply to this project and its subprojects. Changes on this tab are saved separately from the other tabs."
   }
 }

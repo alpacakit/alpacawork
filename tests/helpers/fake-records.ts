@@ -117,7 +117,7 @@ export function records(bundles: readonly TaskBundle[], extras: Extras = {}): Re
     coordinatorRun: () => undefined,
     catalog: () => new Map(),
     schemaOf: () => ({ fields: [], from: null }),
-    seatSettings: () => ({ profiles: new Set(['fake']), automaticLimit: 20 }),
+    seatSettings: () => ({ profiles: new Set(['fake']), automaticLimits: { global: 20, projects: {} } }),
     // Treat every fixture project as listed for scoped searches.
     shelf: () => ({ listed: new Set([...byId.keys()].filter(id => kind(id) === 'project')) }) as unknown as ReturnType<RecordsReader['shelf']>,
     environment: () => ({ root: '/workspace', profiles: [], attachmentBytes: 0, errors: [], writable: true }),

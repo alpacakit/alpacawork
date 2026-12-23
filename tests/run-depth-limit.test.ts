@@ -13,7 +13,7 @@ import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements
 import { RequestService, type RequestContext } from '@alpacawork/backend/test-dist/control/requests.js';
 import { RunStore, depth } from '@alpacawork/runs';
 
-const config = stringify({ "limits":{"automatic_per_placement":20}, agents: { "fake": fixtureAgentSetting('codex') } });
+const config = stringify({ agents: { "fake": fixtureAgentSetting('codex') } });
 
 async function fixture(t: TestContext) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'run-depth-')));

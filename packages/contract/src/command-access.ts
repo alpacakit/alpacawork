@@ -83,7 +83,7 @@ export type Action =
   | { name: 'automation.types' | 'automation.get' | 'automation.list' | 'automation.calendar' | 'automation.run.list' | 'automation.run.get' |
       'automation.save' | 'automation.pull' | 'automation.versions' | 'automation.rename' | 'automation.destination.list' |
       'automation.preview' | 'automation.try' |
-      'automation.new' | 'automation.enable' | 'automation.approval.get' | 'automation.approval.set' |
+      'automation.new' | 'automation.enable' | 'automation.approval.set' |
       'automation.result.set' | 'automation.result.read' |
       'automation.restore' | 'automation.delete' | 'automation.signal' | 'automation.input' | 'automation.run.now' | 'automation.run.stop' |
       'automation.destination.set' | 'automation.destination.set.from_request' | 'automation.hook.new' | 'automation.hook.rotate' | 'automation.hook.delete' | 'automation.hook.get' }
@@ -129,6 +129,11 @@ export type Action =
   | { name: 'update.review' | 'update.confirm' | 'update.cancel' | 'update.automatic' | 'update.check' }
   /** settings get and settings set: the person's own settings, the screen's and the AI's reply language. */
   | { name: 'settings.read' | 'settings.set' }
+  /**
+   * The settings a project can decide for itself, workspace-wide or for the project acted on. The definitions in
+   * scoped-settings narrow each one further: which a Run reads, and which only a person changes.
+   */
+  | { name: 'scoped-settings.read' | 'scoped-settings.set' | 'scoped-settings.set.person' }
   /** snippet list, get, set and delete: the texts the person calls in the input. */
   | { name: 'snippet.list' | 'snippet.read' | 'snippet.add' | 'snippet.set' }
   | { name: 'check.register' | 'check.manage' | 'checklist.manage' | 'checklist.result' }
@@ -175,8 +180,7 @@ export const ACTIONS = {
   'automation.try': { grants: [['human']] },
   'automation.new': { grants: [['user']] },
   'automation.enable': { grants: [['human']] },
-  'automation.approval.get': { grants: [['run'], ['automation_ai'], ['user']], whileHeld: true },
-  /** Who decides whether saved edits need a person or apply automatically at any scope: only a person, never an edit's author or the coordinator. */
+  /** Who decides whether one automation's saved edits need a person: only a person, never an edit's author or the coordinator. */
   'automation.approval.set': { grants: [['human']] },
   'automation.result.set': { grants: [['user']] },
   /** Only the person opening a result reads it. */
@@ -276,6 +280,11 @@ export const ACTIONS = {
    */
   'settings.read': { grants: [['user']] },
   'settings.set': { grants: [['user']] },
+  /** A Run reads the settings that decide its own work (its limits, how automation edits apply), in its own project. */
+  'scoped-settings.read': { grants: [['run'], ['automation_ai'], ['user']], whileHeld: true },
+  'scoped-settings.set': { grants: [['user']] },
+  /** Whether saved automation edits need a person is decided only by a person, never by an edit's author or the coordinator. */
+  'scoped-settings.set.person': { grants: [['human']] },
   'check.register': { grants: [['user'], ['responsible', 'same_project']] },
   'check.manage': { grants: [['user']] },
   'checklist.manage': { grants: [['own']] },

@@ -130,15 +130,13 @@ Use this procedure only with approved production data to rehearse a migration in
    Once steps 3 and 4 succeed, production is no longer needed for the rehearsal. Restart it right away with `alpacawork start` and confirm with `alpacawork status`.
 
 6. **Configure, migrate, and serve the rehearsal off the production VPN address.**
-   - Create `/absolute/private-rehearsal/config.yaml` with no enabled agents and automatic wakes turned off:
+   - Create `/absolute/private-rehearsal/config.yaml` with no enabled agents:
 
    ```yaml
-   limits:
-     automatic_per_placement: 0
    agents: {}
    ```
 
-   These two lines are a complete config. Only profiles explicitly listed under `agents:` exist (omitted built-in profiles are not enabled by default), so `agents: {}` disables every agent profile.
+   This line is a complete config. Only profiles explicitly listed under `agents:` exist (omitted built-in profiles are not enabled by default), so `agents: {}` disables every agent profile.
    - From the target checkout built in step 1, check the copy first. In the JSON output, `unfinishedRuns` must be `[]`:
 
    ```sh
@@ -153,7 +151,13 @@ Use this procedure only with approved production data to rehearse a migration in
    node apps/backend/dist/backend.js --workspace /absolute/private-rehearsal workspace serve --port 0
    ```
 
-   Tasks awaiting review do not wake agents on their own, and `agents: {}` with `automatic_per_placement: 0` prevents any new or automatic AI launch once served.
+   Between the two commands, turn automatic requests off in the migrated copy (the workspace's limit becomes 0 and every project's own limit is cleared):
+
+   ```sh
+   node scripts/dev-fixtures/fixture.ts stop-automatic --root /absolute/private-rehearsal
+   ```
+
+   Tasks awaiting review do not wake agents on their own, and `agents: {}` with the automatic requests turned off prevents any new or automatic AI launch once served.
    Passing `--port 0` and omitting `--public-host` (without registering it in `tailscale serve`) binds only to a free loopback port on `127.0.0.1` and keeps the rehearsal off the production VPN address; `workspace serve` prints the chosen URL (`{"url":"http://127.0.0.1:<port>",...}`) to stdout in that terminal. Because `workspace serve` loads `${XDG_CONFIG_HOME:-~/.config}/alpacawork/env` on startup, set `XDG_CONFIG_HOME` to an empty temporary directory when starting `serve` if you also want to keep API keys in that file out of the rehearsal process.
 
 7. **Clean up after the rehearsal.**

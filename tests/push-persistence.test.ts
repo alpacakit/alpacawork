@@ -4,13 +4,14 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { defaultSettings, type Ball } from '@alpacawork/contract';
+import type { Ball } from '@alpacawork/contract';
+import { pushSettings } from './helpers/push-events.ts';
 import { holdingKeys, PushStore, type Derived, type PushFileWriter, type PushSender } from '@alpacawork/backend/test-dist/receiver/push.js';
 
 type Task = Parameters<typeof holdingKeys>[0][number];
 const at = '2026-10-14T00:00:00Z', now = Date.parse(at);
-const settings = defaultSettings();
-const off = { ...settings, 'push.review': false };
+const settings = pushSettings();
+const off = pushSettings('en', { 'push.review': false });
 const subscription = { endpoint: 'https://fcm.googleapis.com/fcm/send/device', keys: { p256dh: 'key', auth: 'auth' } };
 const task = (id: string, state: Task['state'] = 'waiting', parentId = 'P1'): Task => ({
   id, kind: 'task', parentId, title: id, state, lifecycle: 'active', userRequested: true,

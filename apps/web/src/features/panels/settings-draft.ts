@@ -2,9 +2,10 @@ import { detailWriteBasis, type WriteBasis } from "@/data/connection";
 import type { QueryClient } from "@tanstack/react-query";
 import { stringify } from "yaml";
 import { z } from "zod";
-import { DEFAULT_FIELDS, MAX_PROJECT_ALIAS_LENGTH, PROJECT_POLICY, PROJECT_SUMMARY, hardLimit, projectColorSchema, titleSchema,
-  type ModelRuleEdit, type ServerSettings, type ValuesPatch } from "@alpacawork/contract";
-import { automationApprovalSettingInputSchema } from "@alpacawork/contract/automation-program";
+import { DEFAULT_FIELDS, MAX_PROJECT_ALIAS_LENGTH, PROJECT_POLICY, PROJECT_SUMMARY, SCOPED_SETTING_KEYS, hardLimit, projectColorSchema, titleSchema,
+  type ModelRuleEdit, type ScopedSettingChanges, type ScopedSettingKey, type ScopedSettingValues, type ScopedSettingsResult, type ServerSettings,
+  type ValuesPatch } from "@alpacawork/contract";
+import { SCOPED_LIMIT_KEYS, readScopedLimit, type ScopedLimitKey } from "@/data/scoped-settings";
 import { readServerAgents, serverAgentDraftSchema, stackKind, STACK_FIELDS } from './server-agent-draft';
 import { readStack, syncAiStacks, writeStack } from './ai-stack-draft';
 import { taskWriteResultSchema, type ControlTaskHeadDTO } from "@alpacawork/contract/control";
@@ -60,12 +61,38 @@ const aliasSchema = z.string().superRefine((value, context) => {
     context.addIssue({ code: "custom", message: `At most ${MAX_PROJECT_ALIAS_LENGTH} characters`, params: { kind: "too_long", maximum: MAX_PROJECT_ALIAS_LENGTH } });
 });
 /**
+ * The settings a project decides for itself, as its draft holds them: null follows the scope above, and a limit is
+ * the text typed for it, which may not be a number yet.
+ */
+export type ScopedDraft = { [Key in ScopedSettingKey]: Key extends ScopedLimitKey ? string | null : ScopedSettingValues[Key] | null };
+const isLimit = (key: ScopedSettingKey): key is ScopedLimitKey => (SCOPED_LIMIT_KEYS as readonly string[]).includes(key);
+/** The draft of what one scope decides itself; with nothing read, a scope that decides nothing. */
+export function scopedDraft(settings?: ScopedSettingsResult["settings"]): ScopedDraft {
+  return Object.fromEntries(SCOPED_SETTING_KEYS.map((key) => {
+    const own = settings?.[key]?.setting ?? null;
+    return [key, own !== null && isLimit(key) ? String(own) : own];
+  })) as ScopedDraft;
+}
+/** The limits whose text is not a value the setting takes: a draft holding one cannot be saved. */
+export const unreadableLimits = (draft: ScopedDraft) =>
+  SCOPED_LIMIT_KEYS.filter((key) => draft[key] !== null && readScopedLimit(key, draft[key]) === null);
+/** What a save changes among the settings the project decides: each only when it differs; null hands it back. */
+export function scopedChanges(was: ScopedDraft, sent: ScopedDraft): ScopedSettingChanges {
+  const value = (draft: ScopedDraft, key: ScopedSettingKey) => {
+    const typed = draft[key];
+    return typed !== null && isLimit(key) ? readScopedLimit(key, typed as string) : typed;
+  };
+  return Object.fromEntries(SCOPED_SETTING_KEYS.filter((key) => value(was, key) !== value(sent, key))
+    .map((key) => [key, value(sent, key)])) as ScopedSettingChanges;
+}
+/**
  * A project's settings as one draft: its Task's title, optional short alias and colour, its code location on this PC, the fields its Tasks
- * use in order (`ownFields` false: inherited from above, as `fields` shows them) and its own values (summary, policy) as typed.
+ * use in order (`ownFields` false: inherited from above, as `fields` shows them), its own values (summary, policy) as typed,
+ * and the settings it decides for itself in place of the workspace's.
  */
 export const projectDraftSchema = z.object({ title: titleSchema, alias: aliasSchema, color: projectColorSchema, cwd: z.string(),
   fields: z.array(z.string()), ownFields: z.boolean(), summary: summarySchema, policy: z.string(),
-  editApproval: automationApprovalSettingInputSchema });
+  scoped: z.custom<ScopedDraft>((value) => typeof value === "object" && value !== null) });
 export type ProjectDraft = z.infer<typeof projectDraftSchema>;
 /** The project's own values as a draft holds them, from the values its Task was read with. */
 export function draftValues(values: Readonly<Record<string, unknown>>): Pick<ProjectDraft, ProjectValueKey> {

@@ -11,14 +11,37 @@ import { PROBLEM_CODE, Problem, parseInput } from '@alpacawork/core';
 import { z } from 'zod';
 import { noticeReadSchema, snippetMarkInput } from '@alpacawork/contract';
 import { readProjectShelf } from '../control/project-shelf.js';
+import { readScopedSettings, scopedSettingsWriteAction, writeScopedSettings } from '../control/scoped-settings.js';
+import { validateChangeReason } from '../control/change-history-record.js';
+import { withControlWrite } from '../control/task-transition.js';
+import type { Action } from '../control/authorize.js';
+import { isScopedSettingKey, scopedSettings, type ScopedSettingChanges } from '@alpacawork/contract';
 import { addedByAi } from '../control/added-by-ai.js';
-import { SCREEN, authorizeRead, foldersNode, initNode, requireAdmin, requireCaller, requireRoot, taskCommands, checklistCommands, withAct, withRequestLimit,
+import { SCREEN, authorizeRead, foldersNode, initNode, readControl, requireActor, requireAdmin, requireCaller, requireRoot, taskCommands, checklistCommands, withAct, withRequestLimit,
   type JsonCommandName, type ServerCommand, type Context as TaskContext } from '../entries.js';
 import { type HostMonitor } from '../host/monitor.js';
 import type { AgentLimitsMonitor } from '../agents/limits.js';
 import { maintenance } from '../maintenance.js';
 import { ProjectedPages } from './index-pages.js';
 const pageReads = new ProjectedPages();
+
+/** Whether the caller may read what an action guards, where a refusal only leaves that part out of the answer. */
+function mayRead(root: string, context: TaskContext, action: Action): boolean {
+  try { authorizeRead(root, context, action, null); return true; }
+  catch (error) { if (error instanceof Problem && error.code === PROBLEM_CODE.forbidden) return false; throw error; }
+}
+
+/** One save of a scope's settings and the scope as the caller reads it afterwards, in one write. */
+function saveScopedSettings(root: string, context: TaskContext,
+  input: { project?: string; expectedRevision: number; values: ScopedSettingChanges; reason?: unknown }) {
+  const caller = requireCaller(context), actor = requireActor(context);
+  return withControlWrite(root, (_tx, db) => {
+    const recorded = scopedSettings.some(definition => definition.history && input.values[definition.key] !== undefined);
+    writeScopedSettings(db, { project: input.project ?? null, expectedRevision: input.expectedRevision, changes: input.values,
+      reason: recorded ? validateChangeReason(caller, input.reason) : null, actor, at: new Date().toISOString() });
+    return readScopedSettings(db, caller, input.project);
+  });
+}
 import { createFirstRunState, createNoticeState, createPersonSettings, createSnippets } from './person-state.js';
 import { firstRunNodes } from './first-run-entries.js';
 import type { FirstRunSkills } from '../installation/first-run-skills.js';
@@ -447,21 +470,38 @@ const implementations = {
   'workspace/url': {
     run: root => workspaceUrl(root),
   },
+  // The person's own settings for whoever speaks for the user, and under `scoped` the settings a project can decide.
   'settings/get': {
-    run: (root, _input, context) => {
-      authorizeRead(root, context, { name: 'settings.read' }, null);
-      return context.personSettings!.get();
+    run: (root, input, context) => {
+      const scoped = readControl(root, db => readScopedSettings(db, requireCaller(context), input.project));
+      return { ...(mayRead(root, context, { name: 'settings.read' }) ? context.personSettings!.get() : {}), scoped };
     },
   },
   'settings/set': {
-    act: () => ({ action: { name: 'settings.set' }, task: null }),
-    run: async (_root, input, context) => {
+    act: input => {
       const values = parseInput(personSettingsSetInput, input);
+      return isScopedSettingKey(values.key)
+        ? { action: scopedSettingsWriteAction({ [values.key]: values.value }), task: values.project ?? null }
+        : { action: { name: 'settings.set' }, task: null };
+    },
+    run: async (root, input, context) => {
+      const values = parseInput(personSettingsSetInput, input);
+      if (isScopedSettingKey(values.key)) return {
+        scoped: saveScopedSettings(root, context, { project: values.project, expectedRevision: Number(values.expectedRevision),
+          values: { [values.key]: values.value }, reason: values.reason }),
+      };
       const result = await context.personSettings!.set(values.key, values.value, values.expectedRevision, values.timeZone);
       if (values.key === 'language') context.installBuiltins?.();
       context.personChanged?.('settings', result.revision);
       return result;
     },
+  },
+  'scoped-settings/get': {
+    run: (root, input, context) => readControl(root, db => readScopedSettings(db, requireCaller(context), input.project)),
+  },
+  'scoped-settings/set': {
+    act: input => ({ action: scopedSettingsWriteAction(input.values), task: input.project ?? null }),
+    run: (root, input, context) => saveScopedSettings(root, context, input),
   },
   'snippet/list': {
     run: (root, input, context) => {

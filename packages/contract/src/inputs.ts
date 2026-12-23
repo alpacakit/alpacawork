@@ -18,6 +18,7 @@ import { runFileKindSchema } from './control-contract.js';
 import { changeReasonInputSchema } from './change-reason.js';
 import { FIELD_TYPES, fieldIdSchema, valuesInputSchema } from './task-schema.js';
 import { notificationSubscriptionSchema } from './push-contract.js';
+import { isScopedSettingKey, readScopedSettingValue, scopedSetting, scopedSettingsGetInput, scopedSettingsSetInput } from './scoped-settings.js';
 import { noticeStateSchema, pauseChoices, personalSettings, readSettingValue, validSetting, validSettingWrite, validTimeZone } from './personal-settings.js';
 
 const nonempty = z.string().min(1);
@@ -343,11 +344,25 @@ export const taskFinishedInput = z.object({ parent: z.union([taskIdSchema, z.lit
   after: z.string().min(1).max(1024).optional(), limit: pageLimit.optional() });
 export const taskShelvedInput = z.object({ scope: projectScope,
   after: z.string().min(1).max(1024).optional(), limit: pageLimit.optional() });
-export const personSettingsSetShape = z.object({ key: nonempty, value: z.union([z.string(), z.boolean(), z.null()]),
-  expectedRevision: nonempty, timeZone: z.string().optional() });
+export const settingsGetInput = scopedSettingsGetInput;
+export const personSettingsSetShape = z.object({ key: nonempty, value: z.union([z.string(), z.boolean(), z.number(), z.null()]),
+  expectedRevision: nonempty, timeZone: z.string().optional(),
+  project: scopedSettingsGetInput.shape.project, reason: scopedSettingsSetInput.shape.reason });
 /** A setting's value is read by its kind first (`readSettingValue`): the command line's `true`, `null` or `ja-jp`. */
-export const personSettingsSetInput = personSettingsSetShape.transform(value =>
-  ({ ...value, value: readSettingValue(personalSettings, value.key, value.value) as string | boolean | null })).superRefine((value, context) => {
+export const personSettingsSetInput = personSettingsSetShape.transform(value => ({ ...value, value: isScopedSettingKey(value.key)
+  ? readScopedSettingValue(value.key, value.value) as string | boolean | number | null
+  : readSettingValue(personalSettings, value.key, value.value) as string | boolean | number | null })).superRefine((value, context) => {
+  if (isScopedSettingKey(value.key)) {
+    // A scope's row has its own revision, a count of its saves.
+    if (!/^(0|[1-9]\d*)$/.test(value.expectedRevision) || !Number.isSafeInteger(Number(value.expectedRevision)))
+      issue(context, 'expectedRevision', 'invalid_revision', 'Use the revision settings get shows under scoped');
+    if (!scopedSetting(value.key).value.nullable().safeParse(value.value).success)
+      issue(context, 'value', 'invalid_setting', 'Invalid setting value');
+    if (value.timeZone !== undefined) issue(context, 'timeZone', 'incompatible', 'timeZone applies to the person\'s own settings');
+    return;
+  }
+  if (value.project !== undefined) issue(context, 'project', 'incompatible', 'This setting is workspace-wide');
+  if (value.reason !== undefined) issue(context, 'reason', 'incompatible', 'This setting keeps no change reason');
   if (!personalSettings.some(setting => setting.key === value.key))
     issue(context, 'key', 'unknown_setting', 'Unknown personal setting');
   else if (!validSettingWrite(personalSettings, value.key, value.value))

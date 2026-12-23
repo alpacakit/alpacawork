@@ -377,7 +377,7 @@ function LimitFields() {
       const max = (LIMIT_MAXIMUM as Partial<Record<typeof limitName, number>>)[limitName] ?? null;
       const range = { min: LIMIT_MINIMUM[limitName], max, value: DEFAULT_LIMITS[limitName] };
       return <SettingRow key={limitName} id={id} label={t(`settings.server.limit.${limitName}`)}
-        hint={t(unavailable ? "settings.server.commandSecondsUnavailable" : limitName === "coordinator_command_seconds" ? "settings.server.commandSecondsHint" : limitName === "run_minutes" ? "settings.server.runMinutesHint" : limitName === "attachment_mib" ? "settings.server.attachmentHint"
+        hint={t(unavailable ? "settings.server.commandSecondsUnavailable" : limitName === "coordinator_command_seconds" ? "settings.server.commandSecondsHint" : limitName === "attachment_mib" ? "settings.server.attachmentHint"
           : "settings.server.defaultHint", range)}
         error={issue ? range.max === null ? t("settings.server.problem.minimum", { value: range.min })
           : t("settings.server.problem.range", range) : undefined}>

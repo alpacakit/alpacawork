@@ -6,9 +6,9 @@ import { request } from 'node:http';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { endpointAllowed, holdingKeys, pushReevaluationTasks, PushStore, type PushSender } from '@alpacawork/backend/test-dist/receiver/push.js';
-import { deriveEvents } from './helpers/push-events.ts';
-import { defaultSettings, DESKTOP_PUSH_HEADER, pushDevicesSchema, type Ball, type PushPayload } from '@alpacawork/contract';
+import { endpointAllowed, holdingKeys, pushReevaluationTasks, PushStore, type PushKind, type PushSender } from '@alpacawork/backend/test-dist/receiver/push.js';
+import { deriveEvents, pushSettings } from './helpers/push-events.ts';
+import { DESKTOP_PUSH_HEADER, pushDevicesSchema, type Ball, type PushPayload } from '@alpacawork/contract';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { createPersonSettings } from '@alpacawork/backend/test-dist/receiver/person-state.js';
 import { initializeWorkspace } from '@alpacawork/backend/test-dist/control/initialize.js';
@@ -44,7 +44,7 @@ const noticeFixture = (reason: UserBall['reason'] | 'done' | 'stopped', id: stri
 };
 
 describe('Task notices', () => {
-  const settings = { ...defaultSettings(), language: 'en' };
+  const settings = pushSettings('en');
   const at = '2026-10-14T00:00:00Z';
   test('the user\'s ball is the notice: its kind from one table of reasons, its key the ball\'s', () => {
     const waiting = task('T2', 'waiting', [record('L1', '2026-10-13T00:00:00Z', 'todo'), record('L2', at, 'waiting', 'Please review'),
@@ -63,7 +63,7 @@ describe('Task notices', () => {
         [[`T2:${ball.key}`, 'T2 Task T2', body, '/?task=T2', 'high', at]], ball.reason);
     }
     // Each kind is chosen by its own setting: a failure with the follow-ups.
-    const off = (key: string) => ({ ...settings, [key]: false });
+    const off = (key: PushKind) => pushSettings('en', { [key]: false });
     for (const [ball, setting] of [[userBall('review', 'L2', at), 'push.review'], [userBall('question', 'LQ', at), 'push.question'],
       [userBall('limit', 'limit:RET1', at), 'push.followup'], [userBall('unconfirmed', 'uncertain:RET2', at), 'push.followup'],
       [userBall('blocked', 'too_deep:RET3', at), 'push.followup'], [userBall('failed', 'L2', at), 'push.followup']] as const)
@@ -77,7 +77,7 @@ describe('Task notices', () => {
   test('a finished Task is noticed only as a row of the home list, under the entry that finished it', () => {
     const finished = (state: 'done' | 'stopped', fields: Partial<Task> = {}) => task('T2', state, [record('L1', '2026-10-13T00:00:00Z', 'todo'),
       record('L2', at, 'doing'), record('L3', at, state), record('L4', at, state, 'Said again')], fields);
-    const done = { ...settings, 'push.done': true };
+    const done = pushSettings('en', { 'push.done': true });
     assert.deepEqual(deriveEvents(new Set(), [finished('done')], {}, settings), [], 'done is off by default');
     // Repeated reports in the finished state are not a new end.
     assert.deepEqual(deriveEvents(new Set(), [finished('done')], {}, done).map(event =>
@@ -160,7 +160,7 @@ describe('serve', () => {
     } });
     try {
       const at = '2026-10-14T00:00:00Z', now = Date.parse(at);
-      const settings = { ...defaultSettings(), language: 'ja' };
+      const settings = pushSettings('ja');
       await store.subscribe(subscription(), 'Phone');
       await store.observe([], {}, settings, now);
       const fixture = noticeFixture('review', 'T2', at, '報告の題 / Report title');
@@ -175,7 +175,7 @@ describe('serve', () => {
     let store = await PushStore.open(root, { subject: 'https://localhost', sender: async () => ({ status: 201 }) });
     try {
       const at = '2026-10-14T00:00:00Z', now = Date.parse(at);
-      const settings = { ...defaultSettings(), language: 'ja' };
+      const settings = pushSettings('ja');
       await store.subscribe(subscription(), 'Phone');
       await store.observe([], {}, settings, now);
       const fixtures = ['T2', 'T3'].map(id => noticeFixture('failed', id, at, '報告の題 / Report title'));
@@ -205,7 +205,7 @@ describe('serve', () => {
     const fixture = noticeFixture('review', 'T2', '2026-10-14T00:00:00Z', '');
     fixture.task.title = '長'.repeat(100);
     for (const language of ['en', 'fr', null]) {
-      const events = deriveEvents(new Set(), [fixture.task], fixture.balls, { ...defaultSettings(), language });
+      const events = deriveEvents(new Set(), [fixture.task], fixture.balls, pushSettings(language));
       assert.equal(events[0]!.payload.body, 'Please review');
       assert.equal(events[0]!.payload.title, 'T2 ' + '長'.repeat(76) + '…');
     }
@@ -213,7 +213,7 @@ describe('serve', () => {
 
   test('a summary with Task context removed while another device sends falls back to titles alone', async () => {
     const delivered: PushPayload[] = [];
-    const at = '2026-10-14T00:00:00Z', now = Date.parse(at), settings = defaultSettings();
+    const at = '2026-10-14T00:00:00Z', now = Date.parse(at), settings = pushSettings();
     const store = await PushStore.open(root, { subject: 'https://localhost', sender: async (_device, payload) => {
       delivered.push(payload);
       if (delivered.length === 1) await store.observe([], {}, settings, now);
@@ -239,7 +239,7 @@ describe('serve', () => {
     } });
     try {
       const at = '2026-10-14T00:00:00Z', now = Date.parse(at);
-      const settings = { ...defaultSettings(), language: 'ja' };
+      const settings = pushSettings('ja');
       await store.subscribe(subscription(), 'Phone');
       await store.observe([], {}, settings, now);
       const fixtures = Array.from({ length: 5 }, (_, index) => noticeFixture('review', `T${index + 2}`, at, 'Not in summary'));
@@ -259,7 +259,7 @@ describe('serve', () => {
       // A short mixed summary exposes the complete host line, which total clipping hid above.
       const later = now + 60_000;
       const next = noticeFixture('done', 'T9', new Date(later).toISOString(), null);
-      await store.observe([next.task], {}, { ...settings, 'push.done': true }, later);
+      await store.observe([next.task], {}, pushSettings('ja', { 'push.done': true }), later);
       const nextHost = { ...hostPayload, tag: `host:${later}` };
       store.holdHost(nextHost.tag);
       await store.record({ key: nextHost.tag, payload: nextHost, urgency: 'high', occurredAt: new Date(later).toISOString() }, later);
@@ -281,14 +281,14 @@ describe('serve', () => {
     await store.subscribe(subscription(), 'Phone');
     const waiting = reviewTask('T2', 'L2'), later = reviewTask('T3', 'L3');
     const balls = { T2: userBall('review', 'L2', '2026-10-14T00:00:00Z'), T3: userBall('review', 'L3', '2026-10-14T00:00:00Z') };
-    assert.deepEqual(await store.observe([waiting], balls, defaultSettings(), now), [], 'what holds at the first read is the baseline');
-    assert.deepEqual((await store.observe([waiting, later], balls, defaultSettings(), now)).map(event => event.key), ['T3:L3']);
+    assert.deepEqual(await store.observe([waiting], balls, pushSettings(), now), [], 'what holds at the first read is the baseline');
+    assert.deepEqual((await store.observe([waiting, later], balls, pushSettings(), now)).map(event => event.key), ['T3:L3']);
     await store.close();
     store = await PushStore.open(root, { subject: 'https://localhost', sender });
-    assert.deepEqual(await store.observe([waiting, later], balls, defaultSettings(), now), [], 'the seen keys survive a restart');
+    assert.deepEqual(await store.observe([waiting, later], balls, pushSettings(), now), [], 'the seen keys survive a restart');
     // Done is off by default: one seen while it is off is not sent once it is on; one that ends after that is.
-    assert.deepEqual(await store.observe([waiting, later, finished('T4')], balls, defaultSettings(), now), []);
-    const done = { ...defaultSettings(), 'push.done': true };
+    assert.deepEqual(await store.observe([waiting, later, finished('T4')], balls, pushSettings(), now), []);
+    const done = pushSettings('en', { 'push.done': true });
     assert.deepEqual(await store.observe([waiting, later, finished('T4')], balls, done, now), []);
     assert.deepEqual((await store.observe([waiting, later, finished('T4'), finished('T5')], balls, done, now)).map(event => event.key),
       ['T5:LT5']);
@@ -305,10 +305,10 @@ describe('serve', () => {
     const waiting = reviewTask('T2', 'L2');
     const held = { ...waiting, state: 'held' as const, log: [...waiting.log, { ...record('L3', '2026-10-14T00:01:00Z', 'held'), fromState: 'waiting' as const }] };
     const back = { ...held, state: 'waiting' as const, log: [...held.log, { ...record('L4', '2026-10-14T00:02:00Z', 'waiting'), fromState: 'held' as const }] };
-    await store.observe([], {}, defaultSettings(), now);
-    assert.deepEqual((await store.observe([waiting], balls, defaultSettings(), now)).map(event => event.key), ['T2:L2']);
-    assert.deepEqual(await store.observe([held], balls, defaultSettings(), now + 60_000), []);
-    assert.deepEqual(await store.observe([back], balls, defaultSettings(), now + 120_000), []);
+    await store.observe([], {}, pushSettings(), now);
+    assert.deepEqual((await store.observe([waiting], balls, pushSettings(), now)).map(event => event.key), ['T2:L2']);
+    assert.deepEqual(await store.observe([held], balls, pushSettings(), now + 60_000), []);
+    assert.deepEqual(await store.observe([back], balls, pushSettings(), now + 120_000), []);
     assert.deepEqual(pushFile().events.map(event => event.key), ['T2:L2']);
     await store.close();
   });
@@ -326,7 +326,7 @@ describe('serve', () => {
     });
     try {
       await store.subscribe({ kind: 'desktop', token }, 'Desktop');
-      const settings = defaultSettings();
+      const settings = pushSettings();
       await store.observe([], {}, settings, now);
       const fixture = noticeFixture('question', 'T2', new Date(now).toISOString(), null);
       await store.observe([fixture.task], fixture.balls, settings, now);
@@ -351,7 +351,7 @@ describe('serve', () => {
     });
     try {
       const { id } = await store.subscribe({ kind: 'desktop', token: 'b'.repeat(64) }, 'Desktop');
-      const settings = defaultSettings();
+      const settings = pushSettings();
       await store.observe([], {}, settings, now);
       const first = noticeFixture('question', 'T2', new Date(now).toISOString(), null);
       const second = noticeFixture('question', 'T3', new Date(now + 10).toISOString(), null);
@@ -375,7 +375,7 @@ describe('serve', () => {
     const store = await PushStore.open(root, { subject: 'https://localhost', desktopConnection: () => connection });
     try {
       await store.subscribe({ kind: 'desktop', token: 'c'.repeat(64) }, 'Desktop');
-      const settings = defaultSettings();
+      const settings = pushSettings();
       await store.observe([], {}, settings, now);
       const fixture = noticeFixture('question', 'T2', new Date(now).toISOString(), null);
       await store.observe([fixture.task], fixture.balls, settings, now);
@@ -404,14 +404,14 @@ describe('serve', () => {
     const balls = { T2: userBall('review', 'L2', '2026-10-14T00:00:00Z'), T3: userBall('review', 'L3', '2026-10-14T00:00:00Z') };
     let store = await PushStore.open(root, { subject: 'https://localhost', sender: send });
     await store.subscribe(subscription(), 'Phone');
-    await store.observe([], {}, defaultSettings());
-    await store.observe([one, two], balls, defaultSettings(), Date.parse('2026-10-14T00:00:00Z'));
+    await store.observe([], {}, pushSettings());
+    await store.observe([one, two], balls, pushSettings(), Date.parse('2026-10-14T00:00:00Z'));
     await store.tick(Date.parse('2026-10-14T00:00:01Z'), { state: 'present', until: null });
     assert.equal(delivered.length, 0);
     assert.ok(pushFile().events.every(event => event.pending));
     await store.close();
     store = await PushStore.open(root, { subject: 'https://localhost', sender: send });
-    await store.observe([one, two], balls, defaultSettings());
+    await store.observe([one, two], balls, pushSettings());
     await store.tick(Date.parse('2026-10-14T00:01:00Z'), { state: 'away', until: null });
     assert.equal(delivered.length, 1);
     assert.equal(delivered[0]!.title, '2 updates');
@@ -419,7 +419,7 @@ describe('serve', () => {
     assert.ok(pushFile().events.every(event => !event.pending));
 
     const three = reviewTask('T4', 'L4', '2026-10-14T00:02:00Z');
-    await store.observe([one, two, three], { ...balls, T4: userBall('review', 'L4', '2026-10-14T00:02:00Z') }, defaultSettings(), Date.parse('2026-10-14T00:02:00Z'));
+    await store.observe([one, two, three], { ...balls, T4: userBall('review', 'L4', '2026-10-14T00:02:00Z') }, pushSettings(), Date.parse('2026-10-14T00:02:00Z'));
     await store.tick(Date.parse('2026-10-14T00:02:01Z'), { state: 'muted', until: '2026-10-14T01:00:00Z' });
     const read = { version: 4 as const, checkpoint: { at: '2026-10-14T00:00:00Z', tasks: {} },
       reads: { T4: { log: three.log.length, state: 'waiting' as const, body: '', turnKey: 'L4' } } };
@@ -428,7 +428,7 @@ describe('serve', () => {
     const four = reviewTask('T5', 'L5', '2026-10-14T01:02:00Z');
     await store.observe([one, two, three, four], { ...balls,
       T4: userBall('review', 'L4', '2026-10-14T00:02:00Z'),
-      T5: userBall('review', 'L5', '2026-10-14T01:02:00Z') }, defaultSettings(), Date.parse('2026-10-14T01:02:00Z'));
+      T5: userBall('review', 'L5', '2026-10-14T01:02:00Z') }, pushSettings(), Date.parse('2026-10-14T01:02:00Z'));
     await store.tick(Date.parse('2026-10-14T01:03:00Z'), { state: 'muted', until: '2026-10-15T01:03:00Z' });
     await store.tick(Date.parse('2026-10-15T01:03:01Z'), { state: 'away', until: null });
     assert.equal(delivered.length, 1, 'a held event older than 24 hours is not sent');
@@ -442,10 +442,10 @@ describe('serve', () => {
     await store.subscribe(subscription(), 'Phone');
     const review = { T2: userBall('review', 'L1', '2026-10-14T00:00:00Z') };
     const now = Date.parse('2026-10-14T00:00:00Z');
-    await store.observe([], {}, defaultSettings());
-    await store.observe([reviewTask('T2', 'L1')], review, defaultSettings(), now);
+    await store.observe([], {}, pushSettings());
+    await store.observe([reviewTask('T2', 'L1')], review, pushSettings(), now);
     await store.tick(now, { state: 'muted', until: new Date(now + 60_000).toISOString() });
-    await store.observe([task('T2', 'done', [record('L2', '2026-10-14T00:00:00Z', 'done')])], {}, defaultSettings(), now + 60_000);
+    await store.observe([task('T2', 'done', [record('L2', '2026-10-14T00:00:00Z', 'done')])], {}, pushSettings(), now + 60_000);
     await store.tick(now + 60_000, { state: 'away', until: null });
     assert.deepEqual(delivered, []);
     assert.ok(Object.values(pushFile().events[0]!.deliveries)[0]!.closed_at);
@@ -458,12 +458,12 @@ describe('serve', () => {
     const happened = Date.parse('2026-10-14T00:00:00Z');
     let store = await PushStore.open(root, { subject: 'https://localhost', sender: send });
     await store.subscribe(subscription(), 'Phone');
-    await store.observe([], {}, defaultSettings(), happened);
+    await store.observe([], {}, pushSettings(), happened);
     await store.close();
     store = await PushStore.open(root, { subject: 'https://localhost', sender: send });
     const balls = { T2: userBall('review', 'L1', new Date(happened).toISOString()) };
     const found = happened + 25 * 60 * 60_000;
-    await store.observe([reviewTask('T2', 'L1', new Date(happened).toISOString())], balls, defaultSettings(), found);
+    await store.observe([reviewTask('T2', 'L1', new Date(happened).toISOString())], balls, pushSettings(), found);
     await store.tick(found, { state: 'away', until: null });
     assert.deepEqual(delivered, []);
     assert.equal(pushFile().events[0]!.created_at, new Date(happened).toISOString());
@@ -485,7 +485,7 @@ describe('serve', () => {
     // Each ball came to the user when its Task went to review: the push's time is the ball's.
     const balls = (ids: string[]) => Object.fromEntries(ids.map(id =>
       [id, userBall('review', `L${id}`, new Date(id === 'T2' ? old : fresh).toISOString())]));
-    const settings = { ...defaultSettings(), language: 'ja' };
+    const settings = pushSettings('ja');
     await store.observe([], {}, settings);
     await store.observe([waiting('T2', old)], balls(['T2']), settings, old);
     await store.tick(old, { state: 'present', until: null });

@@ -1,4 +1,5 @@
 import { seedModelRoots } from './helpers/model-rules-fixture.ts';
+import { setScopedSettings } from './helpers/scoped-settings.ts';
 import { fixtureAgentSetting, installAgentStub } from './helpers/agent-stub.ts';
 import { reconcileCompletedRunFiles } from '@alpacawork/backend/test-dist/runs/gc.js';
 import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-importer.js';
@@ -56,20 +57,22 @@ export function receipts(root: string): Receipt[] {
   return readdirSync(dir).flatMap(name => { try { return [JSON.parse(readFileSync(join(dir, name), 'utf8'))]; } catch { return []; } });
 }
 const readOrManager=(path:string)=>{try{return readFileSync(path,'utf8').slice(-5000)}catch{return null}};
-export async function setup(t: TestContext, limits: Partial<AgentsSettings['limits']> = {}) {
+/** `limits` are config.yaml's; `run_minutes` is the workspace's limit on one Task Run, which the database keeps. */
+export async function setup(t: TestContext, { run_minutes, ...limits }: Partial<AgentsSettings['limits']> & { run_minutes?: number } = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-b2-')));
   const { taskId, ownerPlacementId, memberPlacementId, memberPlacementIds } = await initializeRuntimeParticipants(root);
   const store = new RunStore(root, { busyTimeoutMs: 3000 });
   const path = installAgentStub(root, 'claude', [process.execPath, fake, '--root', root, '--format', 'claude']);
   installAgentStub(root, 'alpacawork-agent', [process.execPath, fake, '--root', root, '--format', 'codex']);
   const config = {
-    limits: { parallel: 4, run_minutes: 0, ...limits },
+    limits: { parallel: 4, ...limits },
     agents: {
       plain: fixtureAgentSetting('codex'), claude: fixtureAgentSetting('claude'),
       codex: fixtureAgentSetting('codex'), own: fixtureAgentSetting('codex'), missing: fixtureAgentSetting('codex'),
     },
   };
   writeFileSync(join(root, 'config.yaml'), stringify(config, { aliasDuplicateObjects: false }));
+  if (run_minutes) setScopedSettings(root, { 'limits.run_minutes': run_minutes });
   seedModelRoots(store.connection, { coordinator: [{ agent: 'plain' }] });
   // A minimal serve projection pump: managers publish facts instead of opening this database.
   let projectionPaused = false;

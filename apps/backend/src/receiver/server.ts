@@ -1,3 +1,4 @@
+import { scopedSettingsOfTask } from '../control/scoped-settings.js';
 import { hasDueResume } from '../control/auto-resume.js';
 import { defaultAiStack } from '../control/model-rules.js';
 import { publicReceipt } from '../deliverable-entries.js';
@@ -612,7 +613,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
       if (!frame || frame.records.environment().errors.length) return;
       const pending = [...pushPending], ids = pending.map(([id]) => id), changed = new Map<string, Map<string, HeldNotice>>();
       for (const id of ids) changed.set(id, projection.notices(id));
-      await push.observeChanged(changed, latestSettings, Date.now());
+      // Each Task notifies as its own project decides.
+      const noticed = ids.filter(id => changed.get(id)!.size > 0);
+      const decided = new Map(noticed.length ? readControl(db => noticed.map(id => [id, scopedSettingsOfTask(db, id)] as const)) : []);
+      await push.observeChanged(changed, { language: latestSettings.language ?? null, notifies: (task, kind) => decided.get(task)?.[kind] === true }, Date.now());
       for (const [id, version] of pending) if (pushPending.get(id) === version) pushPending.delete(id);
       pushObservationError = false;
     }).catch(error => {

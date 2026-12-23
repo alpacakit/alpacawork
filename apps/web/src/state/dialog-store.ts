@@ -3,6 +3,10 @@ import type { ReaderCard } from "@/features/reader/next-question";
 
 /** The settings' tabs; Resources can be opened from its banner and its push, Projects from the archive notices. */
 export type SettingsTab = "ai" | "models" | "snippets" | "skills" | "notifications" | "projects" | "general" | "apps" | "host" | "update";
+/** The tabs of one project's settings. Basic, Notifications and Behavior are one draft; Models saves on its own. */
+export type ProjectTab = "basic" | "models" | "notifications" | "behavior";
+/** A tab of the dialog that is open, as a draft names the tabs it spans. */
+export type DraftTab = SettingsTab | ProjectTab;
 /** A part of the settings an opening brings into view and focuses: Notifications, the tasks' AI or the input's AI (AI). */
 export type SettingsFocus = "notifications" | "tasksAi" | "coordinatorAi";
 
@@ -67,7 +71,7 @@ const behindOf = (state: Pick<DialogState, "dialog" | "behind">, next: OpenDialo
 };
 const show = (state: Pick<DialogState, "dialog" | "behind">, next: OpenDialog) => ({ dialog: next, behind: behindOf(state, next) });
 
-type LeaveGuard = (leave: () => void, tab?: SettingsTab) => void;
+type LeaveGuard = (leave: () => void, tab?: DraftTab) => void;
 type DialogKind = OpenDialog["kind"];
 const leaveGuards = new Map<DialogKind, LeaveGuard>();
 
@@ -81,7 +85,8 @@ export const useDialogStore = create<DialogState>((set, get) => {
   const leaveDialog = (leave: () => void, next?: OpenDialog) => {
     const { dialog } = get();
     const guard = dialog && leaveGuards.get(dialog.kind);
-    if (guard) guard(leave, next?.kind === "settings" ? next.tab : undefined);
+    // A tab is named only for a move inside the open dialog: another dialog leaves every draft of this one.
+    if (guard) guard(leave, next?.kind === "settings" && dialog.kind === "settings" ? next.tab : undefined);
     else leave();
   };
   const openDialog = (next: OpenDialog) => leaveDialog(() => set(state => show(state, next)), next);

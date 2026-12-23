@@ -1359,6 +1359,10 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
     db.close();
   }
 
+  // 0.1.15 kept the workspace-wide notification choices and two limits in files.
+  writeFileSync(join(workspace, 'config.yaml'), '# kept comment\nlimits:\n  run_minutes: 45\n  automatic_per_placement: 20\n  parallel_runs: 3\nagents: {}\n');
+  writeFileSync(join(workspace, '.alpacawork', 'personal-settings.json'), JSON.stringify({ value: { 'push.done': true, 'push.review': true, theme: 'dark' } }));
+
   // 1. Copy & Verify using the default v020DataTransform.
   const copy = await runMigrateCopy({ workspace, env });
   assert.equal(copy.manifest.transformId, v020DataTransform.id);
@@ -1396,6 +1400,10 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
     assert.equal(nextDb.prepare('SELECT sequence FROM automation_event_tail').get()!.sequence, 1);
     assert.equal(nextDb.prepare('SELECT event_sequence FROM automation_cursor').get()!.event_sequence, 1);
     assert.equal(nextDb.prepare('SELECT count(*) AS n FROM __drizzle_migrations').get()!.n, packagedMigrations('control').length);
+    // The values that differ from the product default move into the workspace-wide row; config.yaml loses the two limits.
+    const scoped = nextDb.prepare("SELECT * FROM scoped_settings WHERE scope='global'").get()!;
+    assert.deepEqual([scoped.run_minutes, scoped.automatic_per_placement, scoped.push_done, scoped.push_review], [45, null, 1, null]);
+    assert.equal(readFileSync(join(nextWorkspacePath(workspace), 'config.yaml'), 'utf8'), '# kept comment\nlimits:\n  parallel_runs: 3\nagents: {}\n');
     assert.deepEqual(nextDb.prepare('PRAGMA foreign_key_check').all(), []);
 
     // 8 deliverable tables exist & contents match (including converted composite/nested values).

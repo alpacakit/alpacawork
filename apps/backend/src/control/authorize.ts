@@ -91,7 +91,7 @@ export function canReadHistoryScope(db: DatabaseSync, caller: Caller, scope: His
       return readScope === null || scope.project === null || scope.project === readScope;
     }
     if (scope.kind === 'automation-approval') {
-      const { readScope } = authorize(db, caller, { name: 'automation.approval.get' }, { task: scope.project, quote: null });
+      const { readScope } = authorize(db, caller, { name: 'scoped-settings.read' }, { task: scope.project, quote: null });
       return readScope === null || scope.project === null || scope.project === readScope;
     }
     if (scope.project === null) authorize(db, caller, { name: 'task.list' }, { task: null, quote: null });

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { pass, fixture } from './return-repro.fixture.ts';
 test('700 worker returns wake their seat once within 160 KiB, naming the rest by the command that reads them', async (t) => {
-    const h = await fixture(t, 20);
+    const h = await fixture(t);
     const first = await h.human(h.T.id, h.OT.revision);
     h.start(first.runId);
     // A real Request opens the seat's wait cycle, which the recorded ones join.

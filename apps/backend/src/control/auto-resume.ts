@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { touch } from '@alpacawork/db';
-import { resumeStatusSchema, type TimedLimit } from '@alpacawork/contract';
+import { automaticLimitFor, resumeStatusSchema, type TimedLimit } from '@alpacawork/contract';
+import { automaticLimits } from './scoped-settings.js';
 import { isTaskRun, runNumber } from '@alpacawork/contract/run';
 import type { RunId } from '@alpacawork/contract/fields';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { automaticLimitReached, RunStore } from '@alpacawork/runs';
-import { readAgentsSettings } from '../agents-settings.js';
 import { RequestService } from './requests.js';
 import { TaskRepository } from './task-store.js';
 import { autoResumeRefusal, checkStop, currentResumeStop, resumeEligibility, resumeReasonOf, stopHead } from './resume-stop.js';
@@ -109,11 +109,9 @@ export function resumeStatus(root: string, db: DatabaseSync, taskId: string) {
       const refused = checkStop(db, stopHead(tx, stop), stop, stop.target) ??
         autoResumeRefusal(root, db, resumeEligibility(root, db, stop), stop.target);
       if (refused) return resumeStatusSchema.parse({ autoResume: null });
-      const settings = readAgentsSettings(root);
-      if (!settings.ok) return resumeStatusSchema.parse({ autoResume: null });
       const ancestry = tasks.ancestry(taskId).map(task => task.id);
       const atLimit = automaticLimitReached(tx.requests(undefined, ancestry), stop.source.placementId, ancestry,
-        settings.config.limits.automatic_per_placement);
+        automaticLimitFor(automaticLimits(db), ancestry));
       return resumeStatusSchema.parse({ autoResume: atLimit ? null : { kind: 'scheduled', at: String(row.resume_due_at) } });
     });
   } finally { store.close(); }

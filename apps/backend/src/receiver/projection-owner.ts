@@ -665,7 +665,7 @@ export class ProjectionOwner {
     const finishedMarksPv = full || marksDayChanged || finishedMarksChanged(before!.records, records, taskEdits, marksDay, this.marksCalendar)
       ? pv : before!.meta.finishedMarksPv;
     // The automations are not Tasks: any write of one, of an approval setting, or of a run, moves their one version.
-    const automationsVersion = full || keys.some(key => key.kind === 'automation' || key.kind === 'automation_approval' || key.kind === 'automation_run') ? String(through) : before!.meta.automationsVersion;
+    const automationsVersion = full || keys.some(key => key.kind === 'automation' || key.kind === 'scoped_settings' || key.kind === 'automation_run') ? String(through) : before!.meta.automationsVersion;
     const migrationVerify = personal.migrationVerify === true;
     const meta: ProjectionMeta = { ...environment, writable: environment.writable && !migrationVerify, migrationVerify,
       finishedMarksPv, projects, projectShelfVersion: records.shelf().revision, automationsVersion, staleIds: [...taskFailures.keys()],

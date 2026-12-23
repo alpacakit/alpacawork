@@ -34,7 +34,7 @@ const keyOf: Record<string, (row: Row, db: DatabaseSync) => ChangeKey | ChangeKe
   verdict_versions: versionKey,
   version_addresses: versionKey,
   automations: r => ({ kind: 'automation', id: String(r.external_id) }),
-  automation_approval_settings: r => ({ kind: 'automation_approval', id: String(r.scope) }),
+  scoped_settings: r => ({ kind: 'scoped_settings', id: String(r.scope) }),
   automation_versions: (r, db) => automationKey(db, r.automation_id!),
   automation_destinations: destinationKeys,
   automation_destination_secrets: destinationKeys,

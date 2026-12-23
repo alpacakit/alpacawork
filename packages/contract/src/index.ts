@@ -24,6 +24,7 @@ export * from './history-conversation.js';
 export * from './history-turns.js';
 export * from './request-heading.js';
 export * from './personal-settings.js';
+export * from './scoped-settings.js';
 export * from './snippets.js';
 export * from './update-status.js';
 export * from './presence.js';

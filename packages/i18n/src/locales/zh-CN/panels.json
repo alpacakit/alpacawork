@@ -387,7 +387,17 @@
     "summaryEmpty": "留空时，协调员会在下次请求时写好",
     "summaryHint": "用一句话说明这个项目做什么。协调员选择请求放在哪里时会读它，智能体在这里工作时也会读它。",
     "title": "新建项目",
-    "inheritedError": "无法读取“{{title}}”。"
+    "inheritedError": "无法读取“{{title}}”。",
+    "tabs": {
+      "basic": "基本",
+      "models": "模型",
+      "notifications": "通知",
+      "behavior": "行为"
+    },
+    "scoped": {
+      "fix": "修改“{{tab}}”中的“{{name}}”后即可保存",
+      "fixHere": "修改“{{name}}”后即可保存"
+    }
   },
   "push": {
     "unsupportedDesktop": "这台电脑无法接收通知。",
@@ -526,8 +536,10 @@
     "general": {
       "display": "显示",
       "guide": "使用指南",
-      "data": "自动化与数据",
-      "server": "此服务器"
+      "data": "数据",
+      "server": "此服务器",
+      "behavior": "行为",
+      "behaviorNote": "更改会自动保存，并成为所有项目的默认设置。可在各项目的设置 › 行为中单独更改。"
     },
     "global": {
       "readError": "无法读取项目设置。"
@@ -592,7 +604,9 @@
       "saving": "正在保存…",
       "theme": "主题",
       "themeHelp": "“跟随系统”会采用此设备的外观设置",
-      "timeZone": "时区"
+      "timeZone": "时区",
+      "pushEventsNote": "这是所有项目的默认设置。可在各项目的设置 › 通知中单独更改。",
+      "pushThisPc": "此主机"
     },
     "scope": {
       "server": "界面语言或主题的更改会自动保存，并对使用此服务器的所有人生效。"
@@ -626,7 +640,6 @@
       },
       "limit": {
         "attachment_mib": "单个附件大小上限（MiB）",
-        "automatic_per_placement": "同一任务中对同一智能体的最大自动委托数",
         "children_per_run": "每次运行的最大委托数",
         "context_compaction_floor_percent": "压缩下限可用的上下文上限比例（%）",
         "context_compaction_floor_tokens": "对话压缩阈值下限（令牌数）",
@@ -636,8 +649,7 @@
         "coordinator_command_seconds": "协调员 AI 命令时限（秒）",
         "coordinator_run_minutes": "协调员 AI 运行时限（分钟）",
         "depth": "最大委托层级",
-        "parallel": "最大并发运行数",
-        "run_minutes": "每次运行时限（分钟）"
+        "parallel": "最大并发运行数"
       },
       "limits": "运行上限",
       "problem": {
@@ -646,7 +658,6 @@
       },
       "readError": "无法读取 config.yaml。请手动修正。",
       "reload": "加载最新内容",
-      "runMinutesHint": "0 表示不限 · 默认 {{value}}",
       "save": "保存",
       "saveUnconfirmed": "无法确认保存结果。确认时，若更改尚未应用，将保存相同的更改。",
       "saveUnproven": "无法核实保存结果。关闭设置前，请复制仍需要的内容。",
@@ -757,7 +768,41 @@
       "models": "模型"
     },
     "title": "设置",
-    "up": "上移"
+    "up": "上移",
+    "scoped": {
+      "on": "开启",
+      "off": "关闭",
+      "own": "单独设置",
+      "automation": "自动化",
+      "runs": "任务运行",
+      "readFailed": "无法读取设置",
+      "notSaved": "{{problem}}（未保存）",
+      "limit": {
+        "run_minutes": "任务负责 AI 每次运行时限（分钟）",
+        "automatic_per_placement": "同一任务中对同一智能体的最大自动委托数"
+      },
+      "hint": {
+        "run_minutes": "0 表示不限 · 可填小数",
+        "automatic_per_placement": "0 表示停止自动委托"
+      },
+      "workspaceHint": {
+        "run_minutes": "0 表示不限 · 可填小数 · 默认 {{value}}",
+        "automatic_per_placement": "0 表示停止自动委托 · 默认 {{value}}"
+      },
+      "problem": {
+        "run_minutes": "请填写不小于 0 的数值",
+        "automatic_per_placement": "请填写不小于 0 的整数"
+      },
+      "unit": {
+        "run_minutes": "分钟",
+        "automatic_per_placement": "次"
+      },
+      "shown": {
+        "run_minutes": "{{value}} 分钟",
+        "automatic_per_placement": "{{value}} 次",
+        "unlimited": "不限"
+      }
+    }
   },
   "telemetry": {
     "blocked": {
@@ -962,8 +1007,6 @@
   },
   "models": {
     "global": "全局",
-    "globalHint": "所有项目的通用设置。仅在需要调整的项目中覆盖对应项即可。",
-    "projectHint": "仅所更改的项适用于本项目及其子项目。",
     "default": "默认",
     "defaultHint": "用于未单独指定的工作，或候选项均不可用时。",
     "coordinatorHint": "接收输入框中的请求、讨论进度并分配任务。",
@@ -1035,7 +1078,6 @@
     "expired": "已到期，已恢复常规设置。",
     "missingTarget": "请在检查列表中确认此项。",
     "replacing": "保存后将替换当前的限时或试用设置。",
-    "scope": "设置范围",
     "filter": "按名称或用途筛选",
     "noMatch": "没有匹配的行。",
     "addChild": "添加子行",
@@ -1116,6 +1158,7 @@
     "excludedCount_other": "不使用的 AI：{{count}} 个",
     "versionCount_other": "{{count}} 个版本",
     "olderVersions_other": "显示更早的 {{count}} 个版本",
-    "lead": "保存后，模型的更改才会生效。"
+    "lead": "这是所有项目的默认设置。可在各项目的设置 › 模型中单独更改。",
+    "projectLead": "仅所更改的项适用于本项目及其子项目。此标签页的更改与其他标签页分开保存。"
   }
 }

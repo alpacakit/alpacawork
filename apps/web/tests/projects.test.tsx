@@ -22,6 +22,7 @@ import type { TaskProjectedPageDTO } from "@alpacawork/contract/control";
 import { indexKey,resources,showWrittenTask } from "../src/data/resources";
 import { ProjectDialog } from "./settings-fixture";
 import { RowProjectTile } from "../src/features/tree/RowProjectTile";
+import { scopedAnswer } from "./scoped-fixture";
 /** `field get` as the server answers a project: the fields its Tasks use (the default ones here). */
 const schemaOfTasks = (url: URL) => ({ task: url.searchParams.get("task"), from: null, fields: [...DEFAULT_SCHEMA], version: "v".repeat(64), schema: {} });
 
@@ -175,7 +176,7 @@ test("a project whose parent project is archived (not listed) stands at the top,
     const url = new URL(String(input), "http://screen");
     const answer = url.pathname === "/api/task/view" ? viewsOf(value).find((view) => view.task.id === url.searchParams.get("task"))
       : url.pathname === "/api/commands/field/get" ? schemaOfTasks(url) : url.pathname === "/api/commands/field/list" ? fieldList()
-      : url.pathname === "/api/commands/automation/approval/get" ? { project: url.searchParams.get("under"), editApproval: { setting: null, effective: "manual", source: { kind: "global" }, inherited: { value: "manual", source: { kind: "global" } } } }
+      : url.pathname === "/api/commands/scoped-settings/get" ? scopedAnswer(url.searchParams.get("project"))
       : { hash: "b".repeat(64), agentsText: "agents: {}\n", agents: {}, catalog: [], limits: { ...DEFAULT_LIMITS } };
     return new Response(JSON.stringify(answer), { headers: { "Content-Type": "application/json" } });
   });

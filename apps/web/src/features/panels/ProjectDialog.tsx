@@ -12,10 +12,12 @@ import { projectArchiveIntentKey } from "@/features/archive/archive-operations";
 import { useArchiveCatalog } from "@/features/archive/use-archive-catalog";
 import { afterSave } from "@/features/forms/drafts";
 import { textClip } from "@/lib/clipboard";
-import { useDialogStore } from "@/state/dialog-store";
+import { useDialogStore, type ProjectTab } from "@/state/dialog-store";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ModelSettings } from "./ModelSettings";
 import { CreateProject } from "./CreateProject";
 import { ProjectSettings } from "./ProjectSettings";
-import { SettingsDraftNavigation } from "./settings-leave";
+import { SettingsDraftNavigation, useSettingsLeave } from "./settings-leave";
 import { SETTING_HEADING } from "@/components/settings/SettingSection";
 import { cn } from "@/lib/utils";
 import { SettingsBar, SettingsBody, SettingsFooter } from "./SettingsFrame";
@@ -35,11 +37,23 @@ export function ProjectDialog() {
       </SettingsDraftNavigation>;
 }
 
-/** One project's settings; each project is a draft of its own, read afresh. */
+const PROJECT_TABS = ["basic", "models", "notifications", "behavior"] as const satisfies readonly ProjectTab[];
+
+/**
+ * One project's settings in four tabs; each project is a draft of its own, read afresh. Basic, Notifications and
+ * Behavior are one draft with one save; Models is the workspace's model table held to this project, with its own
+ * save, so a move between it and the others asks before unsaved changes are left.
+ */
 function EditProject({ id }: { id: string }) {
+  const { t, i18n } = useTranslation("panels");
   const projects = useProjects();
   const root = useWorkspaceInfo(info => info.root);
+  const navigation = useSettingsLeave()!;
+  const [tab, setTab] = useState<ProjectTab>("basic");
+  const show = (next: ProjectTab) => { if (next !== tab) navigation.leave(() => setTab(next), next); };
   const [actions, setActions] = useState<HTMLDivElement | null>(null);
+  const [modelActions, setModelActions] = useState<HTMLDivElement | null>(null);
+  const [modelsSaved, setModelsSaved] = useState(false);
   const project = projects.find((each) => each.id === id);
   // Archived, the dialog is done: it goes back to what it was opened from (Settings' Projects, the project now marked
   // there), or closes when it was opened on its own.
@@ -53,18 +67,27 @@ function EditProject({ id }: { id: string }) {
   const onArchived = () => completion.current?.check();
   // A project not listed is looked up among the archived ones: its settings come back once it is restored.
   if (!project) return <ShelvedProject id={id} />;
-  return <ProjectLayout project={project} asks actions={<SettingsFooter ref={setActions} />}>
-    <ProjectSettings key={project.id} project={project} projects={projects} actions={actions} onArchived={onArchived} />
-  </ProjectLayout>;
+  return <Tabs value={tab} activationMode="manual" className="min-h-0 flex-1" onValueChange={value => show(value as ProjectTab)}>
+    <SettingsBar>
+      <TabsList key={i18n.resolvedLanguage} aria-label={t("project.settingsTitle")} className="min-w-0 flex-auto gap-0.5 border-b-0 py-1">
+        {PROJECT_TABS.map(value => <TabsTrigger key={value} value={value}>{t(`project.tabs.${value}`)}</TabsTrigger>)}
+      </TabsList>
+    </SettingsBar>
+    <SettingsBody heading={<ProjectHeading project={project} />} examples>
+      <ProjectSettings key={project.id} project={project} projects={projects} actions={actions} tab={tab} onTab={show} onArchived={onArchived} />
+      <TabsContent value="models">
+        <FieldHint className="mt-0 mb-6 [word-break:auto-phrase]">{t("models.projectLead")}</FieldHint>
+        <ModelSettings project={project.id} actions={modelActions} saved={modelsSaved} onSaved={setModelsSaved} />
+      </TabsContent>
+    </SettingsBody>
+    {tab === "models" ? <SettingsFooter ref={setModelActions} data-settings-foot /> : <SettingsFooter ref={setActions} />}
+  </Tabs>;
 }
 
-function ProjectLayout({ project, asks, actions, children }: {
-  project?: Pick<Project, "id" | "title" | "color">; asks?: boolean; actions?: ReactNode; children: ReactNode;
-}) {
+function ProjectLayout({ project, children }: { project?: Pick<Project, "id" | "title" | "color">; children: ReactNode }) {
   return <>
     <SettingsBar />
-    <SettingsBody heading={project && <ProjectHeading project={project} />} examples={asks}>{children}</SettingsBody>
-    {actions}
+    <SettingsBody heading={project && <ProjectHeading project={project} />}>{children}</SettingsBody>
   </>;
 }
 

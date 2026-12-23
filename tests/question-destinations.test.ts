@@ -14,9 +14,9 @@ import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-r
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { readControlTree } from './helpers/control-tree.ts';
 import { readWorkspaceProjection } from './helpers/workspace-projection.ts';
-import { deriveEvents } from './helpers/push-events.ts';
+import { deriveEvents, pushSettings } from './helpers/push-events.ts';
 import { taskProjectedViewSchema } from '@alpacawork/contract/control';
-import { defaultSettings, taskTurnsSchema } from '@alpacawork/contract';
+import { taskTurnsSchema } from '@alpacawork/contract';
 import { analysisFindingsViewSchema, analysisTraceViewSchema, analysisTurnsListSchema, analysisTurnDetailSchema, analysisUnitValuesSchema } from '@alpacawork/contract/analysis';
 import { AnalysisTurnReader } from '@alpacawork/backend/test-dist/analysis/turn-reads.js';
 import { POLL_INTERVAL_MS } from '@alpacawork/backend/test-dist/poll-interval.js';
@@ -418,7 +418,7 @@ test('open human questions and reviews stay local; a direct parent sees the ques
   assert.deepEqual((await h.view(h.top.id)).userQuestions,[]);
   assert.deepEqual((await h.view(h.leaf.id)).userQuestions?.map(q=>q.id),[q]);
   const tree=await h.refresh();
-  assert.ok(deriveEvents(new Set(),tree.tasks,tree.balls,{...defaultSettings(),'push.question':true})
+  assert.ok(deriveEvents(new Set(),tree.tasks,tree.balls,pushSettings())
     .some(e=>e.payload.url===`/?task=${h.leaf.id}`));
   const history = async (id: string) => (await h.history(id)).events;
   assert.ok(!(await history(h.child.id)).some(e=>e.id===q));

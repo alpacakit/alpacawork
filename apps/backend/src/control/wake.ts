@@ -8,7 +8,7 @@ import { questionSnapshot, questionReturnApplicableBy } from './question-rules.j
  * or a seat's failure again.
  */
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { DEFAULT_LIMITS, type ReturnOutcome } from '@alpacawork/contract';
+import { automaticLimitFor, type AutomaticLimits, type ReturnOutcome } from '@alpacawork/contract';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import type { RunId } from '@alpacawork/contract/fields';
 import { compareRunIds, type ReadRunRecord, type RunState } from '@alpacawork/contract/run';
@@ -86,7 +86,7 @@ export interface SeatSource {
   openSent(taskId: string): readonly StoredRequestFacts[];
   /** The agent profiles the workspace configures, and how many automatic wakes a placement takes. */
   readonly profiles: ReadonlySet<string>;
-  readonly automaticLimit: number;
+  readonly automaticLimits: AutomaticLimits;
 }
 
 /**
@@ -140,14 +140,14 @@ export function rowsByTask<Row>(rows: readonly Row[], taskOf: (row: Row) => stri
   return groups;
 }
 
-type SeatSettings = Pick<SeatSource, 'profiles' | 'automaticLimit'>;
+type SeatSettings = Pick<SeatSource, 'profiles' | 'automaticLimits'>;
 /**
- * What the workspace's agents settings give every seat: the profiles it configures and the automatic limit. A broken
- * config.yaml configures no profile and keeps the default limit, so a snapshot's seats and a write's agree.
+ * What the workspace's settings give every seat: the profiles config.yaml configures and the automatic limits the
+ * workspace and its projects decide (automaticLimits). A broken config.yaml configures no profile.
  */
-export const seatSettings = (settings: AgentsSettingsResult): SeatSettings => ({
+export const seatSettings = (settings: AgentsSettingsResult, automaticLimits: AutomaticLimits): SeatSettings => ({
   profiles: new Set(settings.ok ? enabledAgents(settings.config.agents).map(([key]) => key) : []),
-  automaticLimit: (settings.ok ? settings.config.limits : DEFAULT_LIMITS).automatic_per_placement,
+  automaticLimits,
 });
 
 /**
@@ -227,7 +227,7 @@ function seatSource(tasks: readonly TaskDecisionFacts[], responsible: ReadonlyMa
     returnsTo: id => returnsTo.get(id) ?? [],
     requests, automatic: automaticIndex(requests), facts,
     openSent: taskId => (sent ??= openRequestsBySeat(requests, facts)).get(taskId) ?? [],
-    profiles: settings.profiles, automaticLimit: settings.automaticLimit,
+    profiles: settings.profiles, automaticLimits: settings.automaticLimits,
   };
 }
 
@@ -266,7 +266,7 @@ export function seatFactsOf(source: SeatSource, taskId: string): SeatFacts {
     head: head ? headOf(source, head) : null,
     profileAvailable: !placement || source.profiles.has(head?.agent ?? placement.profileKey),
     automaticLimitReached: !!placement &&
-      source.automatic.reached(placement.id, source.ancestry(taskId), source.automaticLimit),
+      source.automatic.reached(placement.id, source.ancestry(taskId), automaticLimitFor(source.automaticLimits, source.ancestry(taskId))),
     uncertain: rows.filter(row => returnDisposition(row) === 'in_flight' && unknown(row)),
     openRequests: source.openSent(taskId).length,
     pending: rows.filter(row => returnDisposition(row) === 'pending'),

@@ -8,7 +8,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
 import { settle } from '@alpacawork/backend/test-dist/runs/scheduler.js';
 import { openQuestions } from '@alpacawork/raw';
-import { config, cli, pass, fixture, userBall } from './return-repro.fixture.ts';
+import { cli, pass, fixture, userBall } from './return-repro.fixture.ts';
+import { setScopedSettings } from './helpers/scoped-settings.ts';
 import { cliRun } from './helpers/http-cli.ts';
 import { POLL_INTERVAL_MS } from '@alpacawork/backend/test-dist/poll-interval.js';
 test('case 31: a directly requested child selects a human question, and its done closes into no seat', async (t) => {
@@ -86,7 +87,7 @@ test('§2.4/#35 U2: a continuation that failed to launch is not relaunched; the 
     assert.equal(await userBall(h.root, h.T.id), null);
 });
 test('a continuation stopped after its agent took its returns fails its Task; the user\'s next request carries them', async (t) => {
-    const h = await fixture(t, 20, true);
+    const h = await fixture(t, true);
     const first = await h.human(h.T.id, h.OT.revision);
     h.start(first.runId);
     const work = await h.agent(h.T.id, h.WT.id, h.WT.revision, first.runId);
@@ -137,7 +138,7 @@ test('F6: a missing profile exposes an undeliverable worker return to the person
     const worker = await h.agent(h.T.id, h.WT.id, h.WT.revision, owner.runId);
     h.start(worker.runId);
     h.end(owner.runId);
-    writeFileSync(join(h.root, 'config.yaml'), 'limits:\n  parallel: 1\n  automatic_per_placement: 20\nagents: {}\n');
+    writeFileSync(join(h.root, 'config.yaml'), 'limits:\n  parallel: 1\nagents: {}\n');
     h.end(worker.runId);
     const result = (await pass(h.root));
     assert.deepEqual(result.acceptedRequestIds, []);
@@ -250,7 +251,7 @@ test('the automatic limit stops an urgent note as the user\'s turn, and the user
     h.start(child.runId);
     h.end(parent.runId);
     await h.urgent(child.runId, h.C.id);
-    writeFileSync(join(h.root, 'config.yaml'), config(0));
+    setScopedSettings(h.root, { 'limits.automatic_per_placement': 0 });
     const result = (await pass(h.root));
     assert.deepEqual(result.acceptedRequestIds, [], 'design 5.3: the limit stops an urgent note too');
     assert.deepEqual(result.held, [{ taskId: h.T.id, reason: 'automatic_limit' }]);
@@ -268,7 +269,7 @@ test('serve leaves a held return alone while nothing changes and routes it on th
     const first = await h.human(h.T.id, h.OT.revision);
     h.start(first.runId);
     const work = await h.agent(h.T.id, h.WT.id, h.WT.revision, first.runId);
-    writeFileSync(join(h.root, 'config.yaml'), config(0));
+    setScopedSettings(h.root, { 'limits.automatic_per_placement': 0 });
     h.start(work.runId);
     h.end(first.runId);
     h.end(work.runId);
@@ -296,7 +297,7 @@ test('serve leaves a held return alone while nothing changes and routes it on th
         assert.ok(quiet > 0, 'the first pass routed');
         await advance(25);
         assert.equal(routes, quiet, 'a held return is not routed again without a change');
-        writeFileSync(join(h.root, 'config.yaml'), config(20));
+        setScopedSettings(h.root, { 'limits.automatic_per_placement': 20 });
         const freed = () => h.store.readRequests().some(item => item.taskId === h.T.id && item.purpose === 'return_continuation');
         for (let second = 0; second < 20 && !freed(); second++)
             await advance(1);

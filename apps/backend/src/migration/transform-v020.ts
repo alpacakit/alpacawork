@@ -34,6 +34,7 @@ import {
   type TransformVerifyContext,
 } from './types.js';
 import { loadV020BaselineSchema, recordV020MigrationHistory } from './v020-schema.js';
+import { verifyMigratedScopedSettings, writeLegacyScopedSettings, writeMigratedConfig } from './scoped-settings-v020.js';
 
 const REMOVED_LEGACY_FIELDS = new Set(['artifact', 'pr']);
 const SKIPPED_DERIVED_TABLES = new Set(['__drizzle_migrations', 'analysis_run_skills', 'run_git_observations']);
@@ -1506,6 +1507,7 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
     recordV020MigrationHistory(target, schema, migratedAt);
     target.exec('PRAGMA foreign_keys = ON;');
     migrateDatabaseConnection(target, 'control');
+    writeLegacyScopedSettings(target, context.sourceWorkspace, migratedAt);
 
     // Phase E: verify foreign keys and integrity, then flush WAL cleanly before atomic swap.
     const fkViolations = target.prepare('PRAGMA foreign_key_check').all();
@@ -1540,6 +1542,7 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
     rmSync(`${tempTargetDbPath}${suffix}`, { force: true });
   }
   renameSync(tempTargetDbPath, stagedBackupDbPath);
+  writeMigratedConfig(context.sourceWorkspace, context.targetWorkspace);
 
   return summary;
 }
@@ -1649,6 +1652,9 @@ function verifyTransformedV020Database(context: TransformVerifyContext): { ok: b
         failures.push(`analysis_run_skills should be omitted on migration, found ${derivedRows} row(s)`);
       }
     }
+
+    // 9. The settings 0.1.x kept in files are in the workspace-wide row, and config.yaml no longer names them.
+    failures.push(...verifyMigratedScopedSettings(db, context.sourceWorkspace, context.targetWorkspace));
   } finally {
     db.close();
   }

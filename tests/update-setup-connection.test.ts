@@ -1,4 +1,5 @@
 import { installSetupSystemctl } from './helpers/setup-systemctl.ts';
+import { setScopedSettings } from './helpers/scoped-settings.ts';
 import {backendBundleWith,fixturePlatformEntry,fixtureUpdateRuntime,prependBackendInstrumentation} from './helpers/backend-bundle.ts';
 import {backendUnitLibrary} from './helpers/backend-unit-library.ts';
 /** Real public setup -> recorded service3 -> a real changed distribution, over formal HTTP. */
@@ -70,7 +71,7 @@ test('public setup3 naturally discovers and updates changed skill bytes, retries
   delete env.XDG_RUNTIME_DIR; delete env.SUDO_UID; delete env.SUDO_USER;
   const original = createOriginal({ ...profiles.small, seed: 'setup-update3' }, join(root, 'cache')).root;
   const workspace = join(home, 'alpacawork'); copyWorkspace(original, workspace);
-  writeFileSync(join(workspace,'config.yaml'),readFileSync(join(workspace,'config.yaml'),'utf8')+'limits:\n  automatic_per_placement: 0\n');
+  setScopedSettings(workspace, { 'limits.automatic_per_placement': 0 });
   const releases = join(home, '.local/share/alpacawork/releases'), source = fixtureSource(resolve('.')), pkg = join(root, 'package');
   let registry: ReturnType<typeof createServer> | undefined;
   t.after(async () => {
