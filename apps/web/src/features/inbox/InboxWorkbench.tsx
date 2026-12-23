@@ -81,7 +81,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
             </>
           )}
         </PreservedSurface>
-        {settingsOpen && <DialogHost placement="face" />}
+        {ready && settingsOpen && <DialogHost placement="face" />}
       </main>
 
       {!settingsOpen && dialogs}
