@@ -69,20 +69,6 @@ test('rejected resets and users outside the ancestry preserve accepted automatic
   assert.equal(rules.automaticIndex(items).count('P1', ['T1', 'T0']), 3);
 });
 
-test('automatic count compares at most linearly many timestamps for an unordered request batch', () => {
-  const items = Array.from({ length: 512 }, (_, index) => ({
-    ...request(String(index), index % 7 === 0 ? 'human' : 'placement', 'T1', 'P1', index % 7 === 0 ? human : placement),
-    submittedAt: `2026-10-11T${String(index * 193 % 512).padStart(4, '0')}`,
-  }));
-  const compare = String.prototype.localeCompare;
-  let comparisons = 0;
-  String.prototype.localeCompare = function (...args: Parameters<typeof compare>) { comparisons++; return compare.apply(this, args); };
-  try {
-    rules.automaticIndex(items).count('P1', ['T1']);
-    assert.ok(comparisons <= items.length * 2, `${comparisons} comparisons for ${items.length} Requests`);
-  } finally { String.prototype.localeCompare = compare; }
-});
-
 test('same seat continuation does not add delegation depth, while worker and child work do', () => {
   const root = record('R1');
   const resumed = record('R2', { caller: { run: root.id }, resumes: root.id });

@@ -10,7 +10,8 @@ import { SMALL_MARK } from "./CodeBlock";
 import { MermaidImage } from "./MermaidImage";
 import { DiffBlock } from "./diff/DiffBlock";
 import { readDiffCommand } from "@alpacawork/contract/report-diff";
-import { DiffSummaryCard, type DiffSource } from "./diff/DiffSummary";
+import { DiffSummaryCard } from "./diff/DiffSummary";
+import { HtmlFileFrame } from "./files/HtmlFileFrame";
 
 /**
  * How the screen draws each kind of Markdown the contract's EMBEDS table names (markdown-embeds.ts): one part per kind,
@@ -68,9 +69,12 @@ function Diagram({ medium, space, plain, figureClassName, captionClassName, gall
  * `standsFor` reads the code block right above it that the piece stands in for: the lines the piece shows in its place
  * (`standing`), or null to leave that block as it is.
  */
+export type EmbedSource = { owner: string; path: string; alt: string };
+/** `space` is the room above the piece; `after`, the room a frame keeps before the words under it (none where the body ends). */
+type OwnParagraph = { space: string; after?: string; standing: readonly string[] };
 type FilePart = {
   inSentence: "media" | "link";
-  ownParagraph?: (sources: DiffSource[], at: { space: string; standing: readonly string[] }) => ReactNode;
+  ownParagraph?: (sources: EmbedSource[], at: OwnParagraph) => ReactNode;
   standsFor?: (code: string) => string[] | null;
 };
 export const FILE_PARTS: { [K in FileKind]: FilePart } = {
@@ -80,6 +84,9 @@ export const FILE_PARTS: { [K in FileKind]: FilePart } = {
   diff: { inSentence: "link",
     ownParagraph: (sources, { space, standing }) => <DiffSummaryCard sources={sources} commands={standing} className={space} />,
     standsFor: diffCommands },
+  html: { inSentence: "link",
+    ownParagraph: (sources, { space, after }) => sources.map(({ owner, path, alt }, i) =>
+      <HtmlFileFrame key={i} owner={owner} path={path} caption={alt} className={cn(space, i === sources.length - 1 && after)} />) },
 };
 
 /**

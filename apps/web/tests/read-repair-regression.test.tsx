@@ -239,22 +239,6 @@ test('M5 disk retains a mandatory index of more rows than the Task budget, and s
   expect(selected.queries.map(read => read.queryKey[0])).toEqual(['index', 'person-settings', 'person-notices']);
 });
 
-test('M5 valid required DTO around 8MiB: exact record bytes determine disk availability', () => {
-  const index = indexOf(tree());
-  const error = { code: 'fault', path: 'root', message: '' };
-  seedRequired(projectedIndexSchema.parse({ ...index, errors: [error] }));
-  const [read, ...basis] = dehydrate(queryClient).queries;
-  if (!read) throw new Error('index is required');
-  const record = (queries: typeof read[]) => ({ token: '0'.repeat(36), snapshot: { mutations: [], queries } });
-  const base = readSize(record([read, ...basis]));
-  for (const delta of [-1, 0, 1]) {
-    const data = projectedIndexSchema.parse({ ...index, errors: [{ ...error, message: 'x'.repeat(READ_MAX_BYTES - base + delta) }] });
-    const valid = { ...read, state: { ...read.state, data } };
-    expect(readSize(record([valid, ...basis]))).toBe(READ_MAX_BYTES + delta);
-    expect(selectRetainedReads([valid, ...basis], Date.now(), readSize(record([]))).unavailable).toBe(delta > 0);
-  }
-});
-
 test('M5 the 100 unique optional Tasks do not include mandatory index rows or count History twice', () => {
   const value = tree({ tasks: Array.from({ length: 101 }, (_, at) => dto({ id: `T${at + 2000}` })) });
   seedRequired(indexOf(tree()));

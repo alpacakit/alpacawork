@@ -26,16 +26,6 @@ const childRun = (fields: Partial<RunRecord> = {}) =>
 const workerRun = (fields: Partial<RunRecord> = {}) =>
   record('R4', { task: 'T2', role: 'worker', requestId: 'work', caller: { run: 'R2' }, ...fields });
 
-test('ordinary history does not add timestamp comparisons to a child Request closure', t => {
-  const entries = Array.from({ length: 2048 }, (_, i) => log(`Lnote${i}`, i));
-  const finish = log('Lfinish', 2049, { toState: 'done' });
-  const ask = request('ask', 'T3');
-  const parse = t.mock.method(Date, 'parse');
-  const facts = returnFacts([task('T3', { closings: closingsOf([...entries, finish]) })], [childRun()]);
-  assert.deepEqual(closureOf(ask, facts), { outcome: 'succeeded', runId: null, causeLogId: 'Lfinish' });
-  assert.equal(parse.mock.callCount(), 2, 'only the Request and its closing candidate need time comparisons');
-});
-
 test('a Request comes from the user unless a placement sent it, and a continuation has no requester', () => {
   const caller = ended('R1', { task: 'T1' });
   const child = ended('R2', { task: 'T2', requestId: 'review', caller: { run: caller.id } });

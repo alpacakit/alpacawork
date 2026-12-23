@@ -22,5 +22,5 @@ export function setSheetShare(share: number) {
   sheetShare.set(clampShare(share));
 }
 
-/** How much of the list's scrollport the current task sheet covers. */
-export const useSheetCover = create<{ height: number }>(() => ({ height: 0 }));
+/** How much of the list's scrollport the current sheet covers, and whether it stands whole over the list. */
+export const useSheetCover = create<{ height: number; whole: boolean }>(() => ({ height: 0, whole: false }));

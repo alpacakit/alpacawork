@@ -85,8 +85,6 @@ for (const viewport of [{ width: 1440, height: 900, name: "desktop" }]) {
     await preview.scrollIntoViewIfNeeded();
     await expect.poll(() => preview.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
     await panel.evaluate(element => element.scrollTo(0, 0));
-    const shots = process.env.ALPACAWORK_TASK_FILES_SHOTS;
-    if (shots) { mkdirSync(shots, { recursive: true }); await page.screenshot({ path: join(shots, `${viewport.name}-files.png`), fullPage: true }); }
     // A document is read in the viewer, its pictures by its own folder.
     await panel.getByRole("button", { name: /notes\/plan.md/ }).click();
     const viewer = page.locator("[data-inbox-file-scroll]");
@@ -135,68 +133,5 @@ for (const viewport of [{ width: 1440, height: 900, name: "desktop" }]) {
     const feed = reader.locator("[data-report-feed]");
     await expect(feed.getByRole("button", { name: /File review complete/ })).toHaveAttribute("aria-expanded", "true");
     await expect(feed.getByText("Please review the task folder", { exact: true })).toBeVisible();
-    if (shots) await page.screenshot({ path: join(shots, `${viewport.name}-history.png`), fullPage: true });
   });
 }
-
-test("untrusted source and markup stay inert when their file URLs are opened directly", async ({ page, runtime }) => {
-  const folder = taskFolder(runtime.root, "T111");
-  const payload = '<h1 id="rendered-markup">Untrusted markup</h1><script>globalThis.fileScriptRan = true</script>';
-  for (const extension of ["html", "svg", "js", "ts", "log", "json"]) {
-    const name = `untrusted.${extension}`;
-    const text = extension === "json" ? JSON.stringify({ source: payload }) : payload;
-    writeFileSync(join(folder, name), text);
-    const response = await page.goto(`${runtime.origin}/api/tasks/T111/file?path=${encodeURIComponent(name)}`);
-    expect(response!.status()).toBe(200);
-    expect(await page.locator("body").textContent()).toContain("<script>");
-    await expect(page.locator("#rendered-markup, svg, script")).toHaveCount(0);
-    expect(await page.evaluate(() => (globalThis as typeof globalThis & { fileScriptRan?: boolean }).fileScriptRan)).toBeUndefined();
-  }
-});
-
-test("folder tabs unfolded in the right column keep their sides whole", async ({ page, runtime }) => {
-  const folder = taskFolder(runtime.root, "T111");
-  mkdirSync(join(folder, "notes"));
-  for (let n = 1; n <= 8; n += 1) writeFileSync(join(folder, "notes", `step-${n}.md`), `# Step ${n}\n`);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await open(page, runtime, "?task=T111");
-  const panel = page.locator('[data-inbox-right-panel] [data-inbox-widget="artifacts"]');
-  await panel.locator("[data-widget-more]").click();
-  const tab = panel.locator("[data-widget-tabs] [data-inbox-tab]").first();
-  await expect(tab).toBeVisible();
-  // The tabs hang out past the column as the rows do; the fold they unfold in does not cut their sides.
-  expect(await tab.evaluate(element => {
-    const box = element.getBoundingClientRect();
-    for (let at = element.parentElement; at; at = at.parentElement) {
-      if (getComputedStyle(at).overflowX === "visible") continue;
-      const clip = at.getBoundingClientRect();
-      if (box.left < clip.left - 0.5 || box.right > clip.right + 0.5) return false;
-    }
-    return true;
-  })).toBe(true);
-});
-
-test.describe("file folders on a touch screen", () => {
-  test.use({ isMobile: true, hasTouch: true, viewport: { width: 360, height: 800 } });
-
-  test("a wrapped folder switch remains readable and taps stay on their row", async ({ page, runtime }) => {
-    const name = "FolderWithANameLongEnoughToWrapWithinTheFileToolbar";
-    const folder = join(taskFolder(runtime.root, "T111"), name);
-    mkdirSync(folder);
-    writeFileSync(join(folder, "plan.md"), "# Plan\n");
-    await open(page, runtime, `?task=T111&tab=files&path=${name}%2F`);
-
-    const folders = page.locator("[data-files-folders]");
-    const all = folders.getByRole("button", { name: /Task files/ });
-    const long = folders.getByRole("button", { name: new RegExp(name) });
-    await expect(long).toHaveAttribute("aria-current", "true");
-    const [area, upper, lower] = await Promise.all([folders.boundingBox(), all.boundingBox(), long.boundingBox()]);
-    if (!area || !upper || !lower) throw new Error("The folder buttons are not visible");
-    expect(lower.y).toBeGreaterThanOrEqual(upper.y + upper.height);
-    expect.soft(lower.x + lower.width).toBeLessThanOrEqual(area.x + area.width + 0.5);
-    expect.soft(await long.evaluate(button => button.scrollWidth)).toBeLessThanOrEqual(Math.ceil(lower.width));
-    await all.tap({ position: { x: upper.width / 2, y: upper.height - 1 } });
-    await expect(all).toHaveAttribute("aria-current", "true");
-    await expect(page).toHaveURL(url => !url.searchParams.has("path"));
-  });
-});

@@ -52,8 +52,9 @@ test('the receivers refuse mismatched or missing CLI contracts before reads, com
   server = await startServer(root, 0);
   const store = new ControlStore(root, { busyTimeoutMs: 1000 }, true);
   t.after(() => store.close());
+  // The server moves its automation cursor by itself after it starts; no request writes it.
   const snapshot = () => store.read(db => Object.fromEntries(
-    db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all()
+    db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name<>'automation_cursor' ORDER BY name").all()
       .map(row => [String(row.name), db.prepare(`SELECT * FROM "${row.name}"`).all()])));
   const before = snapshot();
   const paths = [`/api/commands/task/get?task=${task.id}`, `/api/commands/task/get?task=${task.id}&include=files`,

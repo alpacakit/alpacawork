@@ -132,6 +132,23 @@
     text-decoration-color: var(--ink);
   }
 }
+/* The mark after a link's words (OpensHereMark), in their size and quiet as the `↗` of an address that leaves the
+   screen. A word joiner keeps it on the last letter's line; written here, it stays out of the link's own text. */
+@utility link-mark {
+  white-space: nowrap;
+  &::before {
+    content: "\2060";
+  }
+  & > svg {
+    display: inline-block;
+    width: 0.85em;
+    height: 0.85em;
+    margin-inline: 0.2em 0.15em;
+    color: var(--muted);
+    vertical-align: -0.08em;
+    stroke-width: 2;
+  }
+}
 /* A label in a line of text: a zero-width character of its own, in the text's size, starts its place and stands
    on the text's baseline as a word does, and the label is centred on that character's box, so it meets the text and
    the caret in their middle whatever the font's metrics, also after a wrap. `align-middle` (the font's x-height) set
@@ -331,6 +348,49 @@
     [data-roles-flow], [data-roles-flow-line]::after { animation: none !important; opacity: 1; }
     [data-roles-flow-dot] { animation: none !important; opacity: 0; }
   }
+}
+
+/* The light passing over what is at work (components/ui/passing-light.tsx): its shape across, how far it goes from the
+   middle of what it covers to be off it, how bright it is and what it turns things to. It moves by motion.css. */
+@layer components {
+  [data-passing-light="words"] {
+    --light-shape: linear-gradient(90deg, transparent 25%, black, transparent 75%);
+    --light-reach: 75%;
+    --light-strength: 0.5;
+    --light-ink: var(--ink);
+    --light-ground: transparent;
+  }
+  /* A band as wide on a phone as on a computer, its top leaning the way it goes; the reach is half the band and half of what the
+     slant adds on the tallest line, past the line's edge. */
+  [data-passing-light="line"] {
+    --light-half: color-mix(in oklab, black 50%, transparent);
+    --light-edge: color-mix(in oklab, black 10%, transparent);
+    --light-shape: linear-gradient(132deg, transparent calc(50% - 78px), var(--light-edge) calc(50% - 55px), var(--light-half) calc(50% - 28px), black,
+      var(--light-half) calc(50% + 28px), var(--light-edge) calc(50% + 55px), transparent calc(50% + 78px));
+    --light-reach: calc(50% + 128px);
+    --light-strength: 0.78;
+    /* On a light ground the light is white between two faint shades, which let it be seen, and what it lights pales. */
+    --light-slate: color-mix(in oklab, var(--working) 30%, var(--ink));
+    --light-shade: color-mix(in oklab, var(--light-slate) 15%, white);
+    --light-ground: linear-gradient(132deg, var(--light-shade) calc(50% - 52px), white calc(50% - 20px), white calc(50% + 20px), var(--light-shade) calc(50% + 52px));
+    --light-ink: color-mix(in oklab, var(--light-slate) 42%, white);
+    --light-bars: color-mix(in oklab, var(--working) 34%, white);
+    --light-lift: 1.2;
+    --light-glow: white;
+    border-radius: inherit;
+    text-shadow: 0 0 7px var(--light-glow);
+  }
+  [data-theme="dark"] [data-passing-light="line"] {
+    --light-ground: color-mix(in oklab, var(--working) 9%, transparent);
+    --light-ink: color-mix(in oklab, var(--working) 45%, white);
+    --light-bars: var(--light-ink);
+    --light-lift: 1.45;
+    --light-glow: color-mix(in oklab, var(--working) 85%, transparent);
+  }
+  /* The name is cut to its box, which would square off its glow: the box is given room for it, and takes no more place. */
+  [data-passing-light="line"] [data-disclosure-name] { padding: --spacing(2); margin: --spacing(-2); }
+  [data-passing-light="line"] [data-heading-agents] { text-shadow: none; }
+  [data-passing-light="line"] [data-agent-mark] { filter: brightness(var(--light-lift)) drop-shadow(0 0 3px var(--agent-theme, var(--light-glow))); }
 }
 
 /* Where a resize edge stands along its window and the pointer it shows. Component-layer defaults, so a place that

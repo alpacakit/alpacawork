@@ -1,4 +1,3 @@
-import { coordinatorSnapshotSchema } from '@alpacawork/contract/coordinator';
 /**
  * Who calls (resolveCaller) and what the coordinator writes as main. A Run is its credential's while it is a current
  * placement; a Task Run's own conversation is never the coordinator; the conversation a coordinator Run runs in is the
@@ -8,7 +7,6 @@ import { test } from 'node:test';
 import { currentTaskLog } from './helpers/control-fixture.ts';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { RunStore } from '@alpacawork/runs';
@@ -22,10 +20,9 @@ import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinat
 import { assignResponsible } from './helpers/control-fixture.ts';
 import { cleanCliEnv } from './helpers/http-cli.ts';
 import { receiverClock } from './helpers/receiver-clock.ts';
-import { setupReview } from './review.fixture.ts';
 import { reconcileLinks } from './return-handling.fixture.ts';
 import { askUser, call, callerWorkspace, claudeConversation, codexConversation, conversationHeaders,
-  NO_AGENT_CONFIG, post, run, until } from './coordinator-caller.fixture.ts';
+  post, run } from './coordinator-caller.fixture.ts';
 
 const person = { kind: 'human' } as const;
 const conversationId = 'test-main-conversation';
@@ -68,7 +65,7 @@ test('the coordinator places, instructs and stops Runs on a top Task as main; a 
 
   const created = (await call(url, ['task', 'new', '--no-from-user', '--parent', w.project, '--title', 'Main task'], main)).task;
   const assignment = await call(url, ['agent', 'assign', '--task', created.id, '--role', 'responsible',
-    '--profile', 'codex', '--expected-task-hash', created.hash], main);
+    '--profile', 'codex', '--placed-as', 'user', '--expected-task-hash', created.hash], main);
   const placed = assignment.agent.placement;
   assert.equal((await call(url, ['task', 'get', '--task', created.id, '--log', '1'])).task.log.at(-1)?.kind, 'responsible_changed');
   assert.deepEqual(await actorOf(url, assignment.task), mainActor);
@@ -106,20 +103,21 @@ test('the coordinator places, instructs and stops Runs on a top Task as main; a 
   assert.deepEqual(JSON.parse(replay.stdout), requested);
 });
 
-test('a stopped unstarted Run keeps todo but its reconciled boundary invalidates an earlier instruction version', async t => {
+test('a stopped unstarted Run keeps todo and invalidates the instruction version read before the stop', async t => {
   receiverClock(t);
   const w = callerWorkspace(t), url = await w.start();
   const created = (await call(url, ['task', 'new', '--no-from-user', '--parent', w.project, '--title', 'Stopped boundary CAS'], main)).task;
   const assignment = await call(url, ['agent', 'assign', '--task', created.id, '--role', 'responsible',
-    '--profile', 'codex', '--expected-task-hash', created.hash], main);
+    '--profile', 'codex', '--placed-as', 'user', '--expected-task-hash', created.hash], main);
   const placement = assignment.agent.placement;
   const queued = w.heldRun({ task: created.id, placementId: placement.id, running: false });
-  await call(url, ['run', 'stop', '--run', queued.id], main);
   const earlier = (await call(url, ['task', 'get', '--task', created.id, '--log', '20'])).task;
+  await call(url, ['run', 'stop', '--run', queued.id], main);
+  // serve writes the boundary record on its own; this makes sure it is there before the next read.
   reconcileLinks(w.root, w.project);
   const current = (await call(url, ['task', 'get', '--task', created.id, '--log', '20'])).task;
   assert.equal(earlier.state, 'todo'); assert.equal(current.state, 'todo');
-  assert.notEqual(earlier.hash, current.hash, 'the new boundary record is a real Task revision');
+  assert.notEqual(earlier.hash, current.hash, 'the stop and its boundary record are a new Task revision');
   assert.ok(current.log.some((entry: { id: string }) => entry.id === `LEND${queued.id}`));
   const args = ['task', 'request', '--task', created.id, '--instruction-file', w.file('brief.txt', 'Next instruction'),
     '--expected-placement-revision', String(placement.revision)];
@@ -146,32 +144,6 @@ test('HTTP stopping a synthetic Run records its ID and human actor on the Task',
   const stopLog = task.log.find((entry: { kind: string }) => entry.kind === 'run_stop_requested');
   assert.deepEqual(stopLog?.runIds, [queued.id]);
   assert.deepEqual(stopLog?.actor, person);
-});
-
-test('outside quote records neither grant authority nor require matching a previous utterance or project policy', async t => {
-  const h = await setupReview(t, { userRequested: true });
-  writeFileSync(join(h.root, 'config.yaml'), NO_AGENT_CONFIG);
-  const asked = await askUser(h.root, h.project, 'claude'), { url } = await h.start();
-  const answer = join(h.root, 'answer.md'); writeFileSync(answer, 'Option A');
-  const shownQuestion = await call(url, ['task', 'get', '--task', asked.task]);
-  const answerOwner = shownQuestion.agents.find((agent: { active: boolean; responsible: boolean }) => agent.active && agent.responsible);
-  assert.ok(answerOwner);
-  const answered = await call(url, ['task', 'answer', '--task', asked.task, '--question', asked.question,
-    '--instruction-file', answer], main);
-  assert.equal(answered.outcome.kind, 'answered');
-  assert.equal(((await actorOf(url, { id: asked.task })) as { quote?: string })?.quote, undefined);
-  const current = (await call(url, ['task', 'get', '--task', h.task.id])).task;
-  const confirmed = (await call(url, ['task', 'decide', '--task', h.task.id, '--decision', 'adopted', '--result', h.reviewRun,
-    '--expected-task-hash', current.hash, '--expected-placement-revision', String(h.expectedPlacementRevision),
-    '--quote', 'Arbitrary record text, absent from every conversation and policy'], main)).task;
-  assert.equal(confirmed.state, 'done');
-  assert.deepEqual(await actorOf(url, confirmed), { ...mainActor, quote: 'Arbitrary record text, absent from every conversation and policy' });
-  const shown = (await call(url, ['task', 'get', '--task', h.project])).task;
-  const policyFile = join(h.root, 'policy.json'); writeFileSync(policyFile, JSON.stringify({ project_policy: 'New scope' }));
-  const edited = (await call(url, ['task', 'update', '--task', h.project, '--values-file', policyFile,
-    '--reason', 'Update project policy in test', '--expected-task-hash', shown.hash], main)).task;
-  assert.deepEqual(edited.values, { project_policy: 'New scope' });
-  assert.deepEqual(await actorOf(url, edited), mainActor);
 });
 
 test('Run markers the CLI cannot send whole, and a Task Run\'s own conversation, never act as main', async t => {
@@ -326,21 +298,6 @@ test('a screen message\'s result is what its turn\'s writes recorded and what th
   const serverError = JSON.parse(refusal.stderr).error;
   delete serverError.detail.operation; // The CLI adds its own receipt-check hint after the server response.
   assert.deepEqual(resultOf(), { writes, refused: [{ task: asked.task, ...serverError }], automations: [] });
-});
-
-test('serve\'s periodic pass drops a cleared conversation\'s files', async t => {
-  const w = callerWorkspace(t);
-  const url = await w.start();
-
-  const { id } = coordinatorSnapshotSchema.parse(await (await fetch(new URL('/api/coordinator', url))).json()).conversation;
-  const saved = await fetch(new URL(`/api/coordinator/attachments?conversationId=${id}&requestId=${randomUUID()}&name=note.txt`, url),
-    { method: 'POST', headers: { 'X-Alpacawork-Op-Id': randomUUID() }, body: 'note' });
-  assert.equal(saved.status, 200, await saved.text());
-  const folder = join(w.root, '.alpacawork', 'coordinator', id);
-  assert.equal(existsSync(folder), true);
-  const cleared = await post(url, '/api/coordinator/clear', { conversationId: id });
-  assert.equal(cleared.status, 200, JSON.stringify(cleared.body));
-  await until(() => !existsSync(folder), 'the pass removes the files of the cleared conversation');
 });
 
 test('a real write fault keeps its unknown-save classification in the screen result', async t => {

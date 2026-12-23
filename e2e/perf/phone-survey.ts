@@ -264,20 +264,20 @@ try {
       await custom(`project-select-${i}`,()=>tap(page.locator('[data-project-item=P1]')),`!document.querySelector('[data-project-item]') && new URL(location.href).searchParams.get('project')==='P1' && !!document.querySelector('[data-inbox-task-list]')`);
       await tap(page.locator("[data-bar-menu-trigger]"));
       const gear=page.locator("[data-bar-menu-settings]");
-      await custom(`settings-open-${i}`,()=>tap(gear),`!!document.querySelector('[role=dialog]') && !!document.querySelector('[role=tab]')`);
+      await custom(`settings-open-${i}`,()=>tap(gear),`!!document.querySelector('[data-settings-column]') && !!document.querySelector('[role=tab]')`);
       // The AI panel stays mounted while hidden. Find its tab through the stack it edits, even with the save row
       // outside the panel, so comparisons with earlier builds still take the same route.
       const stack = '[role="tabpanel"] [data-ai-stack="tasks"]';
       await page.waitForSelector(stack, { state: 'attached' });
       const draft = await page.locator(stack).evaluate(element => {
         const panel = element.closest('[role="tabpanel"]')!;
-        return [...document.querySelectorAll('[role="dialog"] [role="tab"]')].findIndex(tab => tab.getAttribute('aria-controls') === panel.id);
+        return [...document.querySelectorAll('[data-settings-column] [role="tab"]')].findIndex(tab => tab.getAttribute('aria-controls') === panel.id);
       });
       if(draft<0) throw new Error('No tab for the settings draft');
-      const tabs=page.locator('[role=dialog] [role=tab]'); await tap(tabs.nth(draft===0?1:0)); await settle();
-      await custom(`settings-draft-tab-${i}`,()=>tap(tabs.nth(draft)),`[...document.querySelectorAll('[role=dialog] [role=tab]')][${draft}]?.getAttribute('aria-selected')==='true' && !!document.querySelector('[data-settings-foot]')?.checkVisibility()`);
+      const tabs=page.locator('[data-settings-column] [role=tab]'); await tap(tabs.nth(draft===0?1:0)); await settle();
+      await custom(`settings-draft-tab-${i}`,()=>tap(tabs.nth(draft)),`[...document.querySelectorAll('[data-settings-column] [role=tab]')][${draft}]?.getAttribute('aria-selected')==='true' && !!document.querySelector('[data-settings-foot]')?.checkVisibility()`);
       await page.screenshot({path:join(out,`settings-${i}.png`)});
-      await custom(`settings-close-${i}`,()=>page.keyboard.press('Escape'),`!document.querySelector('[role=dialog]')`);
+      await custom(`settings-close-${i}`,()=>page.keyboard.press('Escape'),`!document.querySelector('[data-settings-column]')`);
       await tap(page.locator('[data-inbox-mode-bar] [data-seg="other"]'));
       const done=page.locator('[data-section=done] button'); await done.scrollIntoViewIfNeeded();await settle();
       const finishedRow = '[data-inbox-section=done] [data-row]';

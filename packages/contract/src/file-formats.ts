@@ -1,5 +1,5 @@
 /** Filename classification is a presentation and safe-response policy, never proof of the file's contents. */
-export type FileMediaKind = 'image' | 'video' | 'audio' | 'diff';
+export type FileMediaKind = 'image' | 'video' | 'audio' | 'diff' | 'html';
 export type FileFormat = {
   readonly id: string;
   readonly extensions: readonly string[];
@@ -29,11 +29,12 @@ export const FILE_FORMATS: readonly FileFormat[] = [
   { id: 'flac', extensions: ['flac'], kind: 'audio', contentType: 'audio/flac' },
   { id: 'ogg', extensions: ['ogg', 'oga', 'opus'], kind: 'audio', contentType: 'audio/ogg' },
   { id: 'diff', extensions: ['diff', 'patch'], kind: 'diff', contentType: text },
+  { id: 'html', extensions: ['html'], kind: 'html', contentType: text },
   { id: 'json', extensions: ['json'], kind: null, contentType: 'application/json; charset=utf-8' },
   { id: 'csv', extensions: ['csv'], kind: null, contentType: 'text/csv; charset=utf-8' },
   { id: 'tsv', extensions: ['tsv'], kind: null, contentType: 'text/tab-separated-values; charset=utf-8' },
   { id: 'text', extensions: ('txt md markdown mdx log ts tsx mts cts js jsx mjs cjs jsonl ndjson yaml yml toml ini conf ' +
-    'html htm xhtml xml svg css scss less py rb go rs java c cc cpp h hpp sh bash sql').split(' '), kind: null, contentType: text },
+    'htm xhtml xml svg css scss less py rb go rs java c cc cpp h hpp sh bash sql').split(' '), kind: null, contentType: text },
 ];
 
 const byExtension = new Map(FILE_FORMATS.flatMap(format => format.extensions.map(extension => [extension, format] as const)));

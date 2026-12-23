@@ -48,12 +48,14 @@ export function startWorkBeat(doc: Document = document) {
     phase = "resting";
     after(duration("beat"), next);
   };
-  // A sign that appears during a beat joins it where the others are.
+  // A sign that appears during a beat joins it where the others are; one whose motion is over by then waits for the
+  // next beat, as playing it past its end would start it over.
   doc.addEventListener("animationstart", event => {
     if (phase !== "moving" || !AT_WORK.has((event as AnimationEvent).animationName)) return;
+    const passed = Date.now() - began;
     for (const animation of atWork(doc)) if (animation.playState !== "running") {
-      animation.currentTime = Date.now() - began;
-      animation.play();
+      animation.currentTime = passed;
+      if (passed < Number(animation.effect?.getComputedTiming().endTime)) animation.play();
     }
   });
   doc.defaultView?.addEventListener("focus", () => { if (phase === "waiting") next(); });

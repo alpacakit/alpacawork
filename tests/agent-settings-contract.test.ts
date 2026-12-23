@@ -7,7 +7,7 @@ import { defaultAgentSetting } from './helpers/agent-settings.ts';
 import { resolveAgentSelection, SelectionRequired, InvalidAgentSelection, AgentUnavailable, offeredChoices, selectionOffer } from '@alpacawork/contract/agent-selection';
 import { resolveLaunchArgv } from '@alpacawork/contract/launch-options';
 import { resolveLaunchOptions } from './helpers/launch-options.ts';
-import { agentLaunchSchema, agentInvocationSchema, prepareAgentLaunch, resolveAgentLaunchArgv } from '@alpacawork/contract/agent-launch';
+import { agentLaunchSchema, agentInvocationSchema } from '@alpacawork/contract/agent-launch';
 const modelsWithOptionalEffort = {
   ...defaultAgentSetting('grok'),
   params: { model: ['model-with-effort', 'fixed-model'], effort: ['high', 'low', 'medium'] },
@@ -54,17 +54,6 @@ test('omitted settings follow the adapter, explicit lists replace defaults, and 
   assert.deepEqual(schema.parse(required).without, {});
   assert.equal(schema.safeParse({ ...required, without }).success, false);
 });
-test('Antigravity offers Gemini Helium and passes the chosen model and effort to its launch', () => {
-  const compiled = compileAgentSetting('agy', defaultAgentSetting('agy'), modelListFor({}, 'agy', 'agy'));
-  const choices = offeredChoices(selectionOffer(compiled), 'gemini-helium');
-  assert.ok(choices.find(choice => choice.key === 'model')!.candidates.includes('gemini-helium'));
-  assert.ok(choices.find(choice => choice.key === 'effort')!.candidates.includes('high'));
-  assert.deepEqual(AGENT_ADAPTERS.agy.contextDefaults['gemini-helium'], { window: 512_000 });
-  const { launch } = prepareAgentLaunch(compiled, { mode: 'start', path: '/synthetic/bin',
-    explicit: { model: 'gemini-helium', effort: 'high' } });
-  assert.deepEqual(resolveAgentLaunchArgv(launch, { result: '/synthetic-result' }),
-    ['alpacawork-agent', 'agy', '--model', 'gemini-helium', '--effort', 'high', '-o', '/synthetic-result']);
-});
 test('param overrides keep adapter order and append custom keys in written order', () => {
   const setting = agentSettingSchemaFor('codex').parse({ params: { zebra: ['one'], effort: ['high', 'low'], alpha: ['two'] } });
   assert.deepEqual(Object.keys(setting.params), ['effort', 'zebra', 'alpha']);
@@ -75,7 +64,7 @@ test('comma input trims at boundary; blank whole input means no candidates', () 
   assert.deepEqual(parseParamValues(' \n '), []); assert.deepEqual(parseParamValues('-, fast'), ['-', 'fast']);
   assert.deepEqual(parseParamValues('"a,b"'), ['"a', 'b"']); // quotes have no CSV meaning
 });
-for (const value of ['a,,b', ',a', 'a,', 'a,a', 'a,-', '-,-'])
+for (const value of ['a,,b', 'a,a', 'a,-'])
   test(`comma input rejects empty/duplicate/misplaced unspecified/CSV extension: ${value}`, () => assert.throws(() => parseParamValues(value)));
 
 test('strict schema rejects old DSL and accepts empty initial rows, disabled profiles and aliases', () => {

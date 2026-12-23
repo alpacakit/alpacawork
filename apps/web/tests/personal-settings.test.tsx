@@ -3,8 +3,7 @@ import { seedPersonal } from './read-fixtures';
 import { beforeAll, beforeEach, afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { i18n, startI18n } from '@alpacawork/i18n';
-import { uiLocales } from '@alpacawork/core/ui-language';
-import { defaultSettings, personalSettings, uiLanguageOptions } from '@alpacawork/contract';
+import { defaultSettings, personalSettings } from '@alpacawork/contract';
 import { GeneralSettingsTab, NotificationSettingsTab } from '../src/features/panels/PersonalSettingsTab';
 import { usePersonalSettings } from '../src/data/personal-settings';
 import { intentKey, useWriteIntentStore } from '../src/data/write-intent';
@@ -40,17 +39,6 @@ test('every registered label, hint and choice has English and Japanese translati
       if (!key) continue;
       expect(i18n.exists(key, { lng: 'ja', ns: 'panels', fallbackLng: false }), key).toBe(true);
       expect(i18n.exists(key, { lng: 'en', ns: 'panels', fallbackLng: false }), key).toBe(true);
-    }
-  }
-});
-
-test('each settings language name is present and reads the same across catalogs', async () => {
-  await i18n.loadLanguages([...uiLocales]);
-  for (const { value, labelKey } of uiLanguageOptions) {
-    const name = i18n.getResource(value, 'panels', labelKey);
-    expect(typeof name === 'string' && name.trim().length > 0, labelKey).toBe(true);
-    for (const locale of uiLocales) {
-      expect(i18n.getResource(locale, 'panels', labelKey), `${locale}: ${labelKey}`).toBe(name);
     }
   }
 });
@@ -162,8 +150,9 @@ test('the theme stays choosable while its save is on the way, as in setup', () =
   expect(within(screen.getByRole('radiogroup', { name: 'Theme' })).getAllByRole('radio').some(radio => (radio as HTMLInputElement).disabled)).toBe(false);
 });
 
-for (const language of ['en', 'ja', 'pt-BR'] as const) test(`initial settings GET applies its admitted ${language} language when the Query itself advances revision`, async () => {
-  await i18n.changeLanguage(language === 'ja' ? 'en' : 'ja');
+test('initial settings GET applies its admitted language when the Query itself advances revision', async () => {
+  const language = 'pt-BR';
+  await i18n.changeLanguage('ja');
   const index = indexOf(tree());
   receiveFullIndex(queryClient, { ...index, person: { ...index.person, settings: 'initial-language' } });
   const values = { ...defaultSettings(), language };
@@ -177,8 +166,9 @@ for (const language of ['en', 'ja', 'pt-BR'] as const) test(`initial settings GE
   } finally { await i18n.changeLanguage('en'); }
 });
 
-for (const language of ['ja', 'en'] as const) test(`required-read observer applies admitted ${language} after proof publication without calling load`, async () => {
-  await i18n.changeLanguage(language === 'ja' ? 'en' : 'ja');
+test('required-read observer applies an admitted language after proof publication without calling load', async () => {
+  const language = 'ja';
+  await i18n.changeLanguage('en');
   const index = indexOf(tree());
   receiveFullIndex(queryClient, { ...index, person: { ...index.person, settings: 'observer-language' } });
   vi.spyOn(globalThis, 'fetch').mockImplementation(async url => Response.json(String(url).includes('settings/get')

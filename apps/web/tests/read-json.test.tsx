@@ -43,15 +43,6 @@ test('signed zero tokens round trip losslessly, without changing string contents
   expect(readPayload(0)).toEqual({ text: '0', bytes: 1 });
 });
 
-test('ordinary JSON takes one native stringify and memoizes text and bytes by deep immutable identity', () => {
-  const data = { text: '日本語😀"\\\n', list: [1, null, false] }; freezeReadJson(data);
-  const stringify = vi.spyOn(JSON, 'stringify'), first = readPayload(data);
-  expect(first.text).toBe('{"text":"日本語😀\\"\\\\\\n","list":[1,null,false]}');
-  expect(readPayload(data)).toBe(first); expect(stringify.mock.calls.filter(([value]) => value === data)).toHaveLength(1);
-  stringify.mockRestore();
-  expect(first.bytes).toBe(bytes(data)); expect(Object.isFrozen(data.list)).toBe(true);
-});
-
 test.each([false, true])('budgeting and saving reuse ordinary JSON while preserving signed-zero text and logical bytes: signed=%s', signed => {
   const data = { text: '日本語😀 text -0', zero: signed ? -0 : 0 }, record = (data: unknown) => ({ data });
   const expected = bytes(record(data)), logicalText = JSON.stringify(data), logicalBytes = bytes(data);

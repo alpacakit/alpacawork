@@ -278,7 +278,7 @@ function NestedMenuInSurfaceHarness({ kind }: { kind: "dialog" | "drawer" | "she
   );
 }
 
-test.each(["dialog", "drawer", "sheet"] as const)(
+test.each(["dialog", "sheet"] as const)(
   "a popover opened inside a %s dismisses when another spot inside the same surface is clicked",
   async (kind) => {
     if (kind === "sheet") narrow = true;

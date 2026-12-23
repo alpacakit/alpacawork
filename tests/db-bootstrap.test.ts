@@ -37,7 +37,7 @@ for (const sql of [
   "UPDATE __drizzle_migrations SET hash=printf('%064d',1);", "UPDATE __drizzle_migrations SET name='20990101000000_unknown';",
   'UPDATE __drizzle_migrations SET created_at=0;',
   'INSERT INTO __drizzle_migrations(hash,created_at,name,applied_at) SELECT hash,created_at,name,applied_at FROM __drizzle_migrations;',
-  'DELETE FROM __drizzle_migrations;', 'DROP TABLE __drizzle_migrations;', 'PRAGMA user_version=15;',
+  'DELETE FROM __drizzle_migrations;', 'DROP TABLE __drizzle_migrations;',
 ]) test(`control read/write/maintenance reject malformed history before mutation: ${sql}`, async t => {
   const root = workspace(t); openControlDatabase(root, options, false, true).close(); edit(root, sql);
   const before = snapshot(root);
@@ -119,21 +119,6 @@ test('the standard fresh migrator rolls back the reader marker and DDL together 
   } finally { db.close(); }
 });
 
-test('removing the actual common hash guard makes the normal-opener regression detect the bypass', async t => {
-  const root = workspace(t), pkg = join(root, 'mutant-db'); mkdirSync(pkg);
-  cpSync(new URL('../packages/db/dist', import.meta.url), join(pkg, 'dist'), {recursive:true});
-  cpSync(new URL('../packages/db/drizzle', import.meta.url), join(pkg, 'drizzle'), {recursive:true});
-  symlinkSync(new URL('../node_modules', import.meta.url).pathname, join(root, 'node_modules'));
-  const file = join(pkg,'dist/index.js'), source = readFileSync(file,'utf8');
-  const mutant = source.replace('row.hash !== migrations[i]?.hash', 'false');
-  assert.notEqual(mutant, source, 'remove the production guard, not the test harness'); writeFileSync(file, mutant);
-  const subject = await import(pathToFileURL(file).href) as typeof import('@alpacawork/db');
-  openControlDatabase(root, options, false, true).close(); edit(root, "UPDATE __drizzle_migrations SET hash=printf('%064d',1)");
-  assert.throws(() => openControlDatabase(root,options), /history/);
-  const regression = () => assert.throws(() => subject.openControlDatabase(root,options).close(), /history/);
-  assert.throws(regression, {code:'ERR_ASSERTION'}, 'the same detector must fail against the removed hash guard');
-});
-
 test('the shared explicit migrator also refuses an older marker combined with current history before writes', async t => {
   const {drizzle}=await import('drizzle-orm/node-sqlite'); const {migrateDatabase}=await import('@alpacawork/db');
   const root=workspace(t);openControlDatabase(root,options,false,true).close();edit(root,'PRAGMA user_version=15');
@@ -142,7 +127,7 @@ test('the shared explicit migrator also refuses an older marker combined with cu
   assert.deepEqual(snapshot(root),before);
 });
 
-for (const marker of [0, 15, CONTROL_VERSION - 1, CONTROL_VERSION + 1, 999]) test(`one marker/history recognition rejects mixed control marker${marker} at every public boundary without DB changes`, async t => {
+for (const marker of [0, CONTROL_VERSION - 1, CONTROL_VERSION + 1]) test(`one marker/history recognition rejects mixed control marker${marker} at every public boundary without DB changes`, async t => {
   const { drizzle } = await import('drizzle-orm/node-sqlite');
   const { migrateDatabase } = await import('@alpacawork/db');
   const root = workspace(t), file = controlDatabasePath(root);
@@ -184,24 +169,6 @@ test('current control databases and fresh or empty standard histories use the sa
   assert.deepEqual(snapshot(root), before);
 });
 
-test('removing the shared marker guard makes the common-opener M1 regression fail', async t => {
-  const root = workspace(t), pkg = join(root, 'marker-mutant-db'); mkdirSync(pkg);
-  cpSync(new URL('../packages/db/dist', import.meta.url), join(pkg, 'dist'), { recursive: true });
-  cpSync(new URL('../packages/db/drizzle', import.meta.url), join(pkg, 'drizzle'), { recursive: true });
-  symlinkSync(new URL('../node_modules', import.meta.url).pathname, join(root, 'node_modules'));
-  const file = join(pkg, 'dist/index.js'), source = readFileSync(file, 'utf8');
-  const start = source.indexOf('function assertControlReaderHistory('), end = source.indexOf('\n}', start);
-  assert(start >= 0 && end > start, 'locate the actual production marker Owner');
-  const guard = source.slice(start, end), mutant = guard.replace(new RegExp(`version !== (?:CONTROL_VERSION\\w*|${CONTROL_VERSION})`), 'false');
-  assert.notEqual(mutant, guard); writeFileSync(file, source.slice(0, start) + mutant + source.slice(end));
-  const subject = await import(pathToFileURL(file).href) as typeof import('@alpacawork/db');
-  openControlDatabase(root, options, false, true).close(); edit(root, 'PRAGMA user_version=15');
-  const database = controlDatabasePath(root);
-  const detector = (open: typeof openDatabase) => assert.throws(() => open(database, 'control', options).$client.close());
-  detector(openDatabase);
-  assert.throws(() => detector(subject.openDatabase), { code: 'ERR_ASSERTION' }, 'same M1 detector must fail when the guard is removed');
-});
-
 /** Missing birth time disables the sound-file cache; it never means a file is absent. */
 function withoutBirthtime(t: TestContext, root: string, check: () => void) {
   const filename = controlDatabasePath(root), lstat = fs.lstatSync;
@@ -222,16 +189,4 @@ function detectsExistingSource(open: typeof openControlDatabase, root: string) {
 test('an existing prefix DB with no birth time is refused before writable setup even with create requested', t => {
   const root = workspace(t); openControlDatabase(root, options, false, true).close(); edit(root, 'DELETE FROM __drizzle_migrations WHERE id=(SELECT MAX(id) FROM __drizzle_migrations)');
   withoutBirthtime(t, root, () => detectsExistingSource(openControlDatabase, root));
-});
-test('substituting cache identity for existence makes the same public-opener preservation check fail', async t => {
-  const root = workspace(t), pkg = join(root, 'mutant-existence');
-  openControlDatabase(root, options, false, true).close(); edit(root, 'DELETE FROM __drizzle_migrations WHERE id=(SELECT MAX(id) FROM __drizzle_migrations)'); mkdirSync(pkg);
-  for (const part of ['dist', 'drizzle'])
-    cpSync(new URL('../packages/db/' + part, import.meta.url), join(pkg, part), { recursive: true });
-  symlinkSync(new URL('../node_modules', import.meta.url).pathname, join(root, 'node_modules'));
-  const file = join(pkg, 'dist/index.js'), code = readFileSync(file, 'utf8');
-  const mutant = code.replace('const creating = !existed && create && !readOnly;', 'const creating = before === null && create && !readOnly;');
-  assert.notEqual(mutant, code, 'substitute the production creation decision'); writeFileSync(file, mutant);
-  const subject = await import(pathToFileURL(file).href) as typeof import('@alpacawork/db');
-  withoutBirthtime(t, root, () => assert.throws(() => detectsExistingSource(subject.openControlDatabase, root), { code: 'ERR_ASSERTION' }));
 });

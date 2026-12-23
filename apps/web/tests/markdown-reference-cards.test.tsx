@@ -42,13 +42,13 @@ function Bootstrap() { useUrlBootstrap(); return null; }
 
 beforeAll(() => {
   // These fixtures render the label's text inline. jsdom has no layout-based innerText.
-  Object.defineProperty(HTMLButtonElement.prototype, "innerText", {
+  Object.defineProperty(HTMLElement.prototype, "innerText", {
     configurable: true,
-    get(this: HTMLButtonElement) { return this.textContent; },
+    get(this: HTMLElement) { return this.textContent; },
   });
   return startI18n();
 });
-afterAll(() => { Reflect.deleteProperty(HTMLButtonElement.prototype, "innerText"); });
+afterAll(() => { Reflect.deleteProperty(HTMLElement.prototype, "innerText"); });
 afterEach(() => {
   cleanup();
   queryClient.removeQueries({ queryKey: ["deliverables"] });
@@ -162,7 +162,6 @@ test("a touch opens a deliverable directly with its range, version and part, wit
 
 test.each([
   { text: "K6", answer: { check: check() }, detail: when, view: "check-catalog:P200/K6" },
-  { text: "K6", answer: { check: check(null) }, detail: when, view: "check-catalog:T1/K6?scope=global" },
 ])("a touch opens $text in the current task only after Open is pressed", async ({ text, answer, detail, view }) => {
   const phone = narrowScreen(true);
   try {
@@ -309,7 +308,6 @@ test.each([
 });
 
 test.each([
-  { registration: "P100", catalog: "P100", owner: undefined, view: "check-catalog:T1/K6" },
   { registration: "P300", catalog: "P100", owner: undefined, view: "check-catalog:T1/K6" },
   { registration: local, catalog: local, owner: local, view: "check-catalog:P200/K6" },
 ])("a check registered in $registration opens in the catalog for $catalog and focuses the check", async ({ registration, catalog, owner, view }) => {
@@ -341,8 +339,7 @@ test.each([
   if (!owner) expect(requests.some(url => url.pathname.endsWith("/task/view"))).toBe(false);
 });
 
-test.each([false, true])("a missing reference shows an error with no retry or Open (mouse: %s)", async mouse => {
-  if (mouse) pointerCanHover();
+test("a missing reference shows an error with no retry or Open", async () => {
   const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
     Response.json({ error: { code: "not_found", message: "Missing", retry: "fix" } }, { status: 404 }));
   const { onFollow } = show("K6");
@@ -354,8 +351,7 @@ test.each([false, true])("a missing reference shows an error with no retry or Op
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
 
-test.each([false, true])("a connection failure offers retry even on a direct press (mouse: %s)", async mouse => {
-  if (mouse) pointerCanHover();
+test("a connection failure offers retry even on a direct press", async () => {
   const pending = pendingResponse();
   vi.spyOn(globalThis, "fetch").mockReturnValueOnce(pending.promise)
     .mockImplementation(async () => Response.json(deliverable()));

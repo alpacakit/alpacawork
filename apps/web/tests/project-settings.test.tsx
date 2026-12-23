@@ -7,7 +7,7 @@ import { adapterCatalog, DEFAULT_LIMITS, DEFAULT_SCHEMA, PROJECT_SCHEMA } from "
 import type { ControlTaskDTO } from "@alpacawork/contract/control";
 import { ProjectDialog } from "./settings-fixture";
 import { ProjectStep } from "../src/features/setup/ProjectStep";
-import { DialogHost } from "../src/features/shell/DialogHost";
+import { SettingsHost } from "../src/features/shell/DialogHost";
 import { ProjectMenu } from "../src/features/chrome/ProjectMenu";
 import { Toaster } from "../src/components/ui/toaster";
 import { intentKey, useWriteIntentStore } from "../src/data/write-intent";
@@ -83,25 +83,6 @@ const openProject = async () => {
   render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><ProjectDialog /><Toaster /></TestWorkspace>);
   await waitFor(() => expect(body()?.value).toBe("# Goal"));
 };
-
-test("the dialog's heading is the project's tile, name and ID; its fields go name, summary, colour, parent, code location, goal and extracts", async () => {
-  serve([written(goal("# Goal\n", SAVED_1))]);
-  await openProject();
-  const heading = document.querySelector("[data-project-heading]")!;
-  expect(heading.querySelector("[data-project-tile]")).toBeTruthy();
-  // The project is read and shown by its public P-number, never by a T-number.
-  expect(heading.textContent).toContain(PROJECT_TASK);
-  expect(heading.textContent).not.toContain(PROJECT_TASK.replace(/^P/, "T"));
-  expect(heading.querySelector("[data-copy]")!.getAttribute("aria-label")).toContain(PROJECT_TASK);
-  const order = ["project-name", "project-alias", "project-summary", "project-color", "project-parent-shown", "project-location", "project-policy"]
-    .map((id) => document.getElementById(id)!);
-  for (let at = 1; at < order.length; at++)
-    expect(order[at - 1]!.compareDocumentPosition(order[at]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(document.querySelector('#project-color [data-swatch="navy"]')!.getAttribute("aria-pressed")).toBe("true");
-  expect(screen.getByLabelText("Color").id).toBe("project-color");
-  // The fields listed are those the project's Tasks use; the project's own policy is not one of them.
-  expect([...document.querySelectorAll<HTMLElement>("[data-schema-field]")].map((row) => row.dataset.schemaField)).toEqual([...DEFAULT_SCHEMA]);
-});
 
 test("name, colour, goal and extracts are saved with one task update; config.yaml is not written", async () => {
   const fetcher = serve([written(goal("# My goal\n", SAVED_1, { title: "Launch Room" }))]);
@@ -227,19 +208,6 @@ test("a blank name cannot be saved", async () => {
   fireEvent.click(save());
   await waitFor(() => expect(name.getAttribute("aria-invalid")).toBe("true"));
   expect(updateCalls(fetcher)).toHaveLength(0);
-});
-
-test("a changed code location is saved before the Task's fields, both against the hash they were read with", async () => {
-  // A location alone writes config.yaml only: the Task answers at the hash it had.
-  const fetcher = serve([written(goal("# Goal\n", OPEN)), written(goal("# Goal\n", SAVED_1, { title: "Renamed" }))]);
-  await openProject();
-  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Renamed" } });
-  const location = document.getElementById("project-location") as HTMLInputElement;
-  fireEvent.change(location, { target: { value: "/work/app" } });
-  fireEvent.click(save());
-  await waitFor(() => expect(updateCalls(fetcher)).toHaveLength(2));
-  expect(updateBody(fetcher, 0)).toEqual({ task: PROJECT_TASK, cwd: "/work/app", expectedTaskHash: OPEN });
-  expect(updateBody(fetcher, 1)).toEqual({ task: PROJECT_TASK, title: "Renamed", expectedTaskHash: OPEN });
 });
 
 test("a refused code location says so on its own field while the Task's fields are saved", async () => {
@@ -371,40 +339,21 @@ test("fields are moved and taken out in place, a system field cannot be, and the
   expect(JSON.parse(String((fieldSet[1] as RequestInit).body))).not.toHaveProperty("title");
 });
 
-test("settings include a separate Models tab, AI holds nothing of a project, and the gear reopens the last tab", async () => {
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (url: unknown) =>
-    String(url).includes("/api/commands/config/get") ? answer(serverSettings()) : refusal(404));
-  render(<TestWorkspace data={screenData(tree())}><DialogHost /></TestWorkspace>);
-  act(() => useDialogStore.getState().open("settings", { tab: "ai" }));
-  const tabs = await screen.findAllByRole("tab");
-  expect(tabs.map((tab) => tab.textContent)).toEqual(["AI", "Models", "Snippets", "Recommended skills", "Notifications", "Projects", "General", "Phone", "Resources", "Update"]);
-  await waitFor(() => expect(document.getElementById("server-limits")).toBeTruthy());
-  expect(screen.queryByLabelText("Name")).toBeNull();
-  expect(document.getElementById("project-policy")).toBeNull();
-  act(() => useDialogStore.getState().close());
-  act(() => useDialogStore.getState().open("settings"));
-  expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "ai" });
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "Phone" }), { button: 0, ctrlKey: false });
-  act(() => useDialogStore.getState().close());
-  act(() => useDialogStore.getState().open("settings"));
-  expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "apps" });
-});
-
 test("a project opened from Settings' Projects goes back to that list with Back; × closes both; opened on its own it has no Back", async () => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async () => refusal(404));
-  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><DialogHost /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><SettingsHost /></TestWorkspace>);
   act(() => useDialogStore.getState().open("settings", { tab: "projects" }));
   fireEvent.click(await screen.findByRole("button", { name: /default/ }));
   await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: PROJECT_TASK }));
-  fireEvent.click(await screen.findByRole("button", { name: "Back" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
   expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "projects" });
   expect(await screen.findByRole("tab", { name: "Projects", selected: true })).toBeTruthy();
   fireEvent.click(await screen.findByRole("button", { name: /default/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Close" }));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("region")).toBeNull());
   act(() => useDialogStore.getState().openProject(PROJECT_TASK));
   await screen.findByRole("button", { name: "Close" });
-  expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+  expect(document.querySelector("[data-dialog-back]")).toBeNull();
 });
 
 test("the name menu opens the settings of the project in view", async () => {

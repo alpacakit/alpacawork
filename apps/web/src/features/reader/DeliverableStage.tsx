@@ -6,7 +6,7 @@ import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { originalUrl } from "@/data/task-file-url";
+import { originalUrl, pageUrl } from "@/data/task-file-url";
 import { baseName } from "@/domain/task-files";
 import { decodeText } from "@/domain/text-bytes";
 import { formatLogTime } from "@/domain/time";
@@ -37,7 +37,7 @@ import {
 } from "./deliverable-view";
 import { DeliverableItemList } from "./DeliverableItemList";
 import { DeliverableModeToggle } from "./DeliverableModeToggle";
-import { DeliverableOpenActions } from "./DeliverableOpenActions";
+import { FrameOpenActions } from "./FrameOpenActions";
 import {
   DeliverableChangeStack,
   DeliverablePartCompare,
@@ -275,8 +275,9 @@ export function DeliverableStage(props: DeliverableStageProps) {
       save: activePartUrl && activeFilePart
         ? { href: originalUrl(activePartUrl), name: baseName(activeFilePart.path ?? activeFilePart.label) }
         : null,
+      page: activePartUrl && activeFileKind === "html" ? pageUrl(activePartUrl) : null,
     }),
-    [activePartText, activePartUrl, activeFilePart],
+    [activePartText, activePartUrl, activeFilePart, activeFileKind],
   );
 
   const { stage, fitsRail } = useStageHistoryLayout(!!data && !(openShownTab && current));
@@ -464,7 +465,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
             {openHtml}
             <HeadTakes takes={takes} words={false} />
             {checkOverlay?.onOpenDeliverable && (
-              <DeliverableOpenActions name={data.deliverable.name}
+              <FrameOpenActions name={data.deliverable.name}
                 onOpenInTab={() => checkOverlay.onOpenDeliverable?.(opened)}
                 onOpenMaximized={() => checkOverlay.onOpenDeliverable?.({ ...opened, maximize: true })} />
             )}

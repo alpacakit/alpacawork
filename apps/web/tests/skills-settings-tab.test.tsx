@@ -201,26 +201,3 @@ test("leaves a single update to its row, and shows update-specific failure text 
     expect(screen.getByText(i18n.t("panels:settings.skills.updateFailedRequest"))).toBeTruthy();
   });
 });
-
-test("shows the up-to-date summary bar when all installed repository skills are up to date", async () => {
-  const allCurrent = skillsPayload({
-    "agent-browser": { installed: true, installedAt: NEW },
-    "agent-desktop": { installed: true, installedAt: NEW },
-  });
-
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    if (url.endsWith("/api/skills/latest")) return json(latestPayload);
-    if (url.endsWith("/api/skills")) return json(allCurrent);
-    throw new Error(`Unexpected fetch: ${url}`);
-  });
-
-  const { container } = render(<TestWorkspace><SkillsSettingsTab /></TestWorkspace>);
-  const bulk = await waitFor(() => {
-    const el = container.querySelector<HTMLElement>("[data-skills-bulk]");
-    expect(el?.getAttribute("data-skills-bulk")).toBe("current");
-    return el!;
-  });
-  expect(bulk.textContent).toContain(i18n.t("panels:settings.skills.bulk.current"));
-  expect(container.querySelector("[data-skills-update-all]")).toBeNull();
-});

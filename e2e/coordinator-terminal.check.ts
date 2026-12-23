@@ -175,7 +175,7 @@ for (const [mode, elsewhere] of [['live', false]] as ['live' | 'lost-reply', boo
       await page.locator('[data-ask-send]').click(); await saved;
       if (mode === 'lost-reply') {
         // The sender checks one GET before reporting unknown; it receives the captured pre-POST snapshot.
-        await expect(page.locator('[data-coordinator-local=unknown]')).toContainText("Couldn't confirm whether it arrived.");
+        await expect(page.locator('[data-coordinator-local=unknown]')).toContainText("Could not confirm whether it arrived.");
         answerOldReads = false;
       }
       expect(input.id).toBe(original.values.requestId);
@@ -250,8 +250,8 @@ for (const [mode, elsewhere] of [['live', false]] as ['live' | 'lost-reply', boo
       expect(settled.id).toBe(closed.id); expect(settled.turns.some((turn: any) => turn.id === input.id)).toBe(false);
       await page.reload(); await openCoordinator(page);
       await expect(field(page)).toContainText('Replacement input');
-      expect((await entries(page))[oldKey]).toEqual(kept);
       // Opening a retained draft starts a new editing edition; every payload value must stay intact.
+      expect((await entries(page))[oldKey]).toEqual({ ...kept, revision: expect.any(String) });
       expect((await entries(page))[inputKey(runtime, closed.id)]).toEqual({ ...fresh, revision: expect.any(String) });
       expect((await entries(page))[sentKey]).toBeUndefined();
       await capture('reloaded');
@@ -271,7 +271,7 @@ test.describe('pre-admission cancellation', () => {
       bodies.push(route.request().postDataJSON()); await route.abort('failed');
     });
     await page.locator('[data-ask-send]').click();
-    await expect(page.locator('[data-coordinator-local=unknown]')).toContainText("Couldn't confirm whether it arrived.");
+    await expect(page.locator('[data-coordinator-local=unknown]')).toContainText("Could not confirm whether it arrived.");
     expect(bodies).toHaveLength(1);
     const input = bodies[0];
     const before = (await (await page.request.get(runtime.origin + '/api/coordinator')).json()).conversation;

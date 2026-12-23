@@ -29,7 +29,8 @@ const reads = {
   requestBytes: (signal?: AbortSignal) => createApi().requestBytes('/x', 100, signal),
 };
 
-for (const [name, read] of Object.entries(reads)) for (const caller of [false, true]) for (const phase of ['before the answer began', 'with the body part of the way'])
+// Each way of reading once; the caller's signal is shared by all of them.
+for (const [name, caller] of [['request', false], ['requestText', true], ['requestBytes', false]] as const) for (const phase of ['before the answer began', 'with the body part of the way'])
   test(`${name}, ${caller ? 'with' : 'without'} a caller's signal: a deadline ${phase} is no answer, whatever the browser calls it`, async () => {
     const { pass } = deadlineHeld();
     vi.stubGlobal('fetch', vi.fn(async (_url: string, asked: Asked) => {
@@ -38,7 +39,7 @@ for (const [name, read] of Object.entries(reads)) for (const caller of [false, t
       return stalled(asked);
     }));
     if (phase.startsWith('before')) setTimeout(pass, 0);
-    const failure = await read(caller ? new AbortController().signal : undefined).catch(error => error as ApiError);
+    const failure = await reads[name](caller ? new AbortController().signal : undefined).catch(error => error as ApiError);
     expect(failure).toBeInstanceOf(DeadlinePassed);
     expect(failure).toMatchObject({ code: 'network_error', retry: 'later' });
     expect(readDeadlinePassed(failure)).toBe(true);

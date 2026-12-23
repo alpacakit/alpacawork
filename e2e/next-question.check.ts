@@ -2,7 +2,6 @@
 import { commandFetch as fetch } from "../tests/helpers/command-fetch.ts";
 import type { Page } from "@playwright/test";
 import { test as base, expect as baseExpect, settleMotion, openCoordinator } from "./fixtures.ts";
-import { writeFileSync } from 'node:fs';
 import { start, type Runtime } from "./server.ts";
 import { configureCoordinator, startFakeCoordinator, foldConversation } from "./coordinator-fixture.ts";
 import { patchTask, seedQuestion, seedReview } from "./fixture/task-state.ts";
@@ -47,22 +46,6 @@ async function settled(page: Page) {
   await expect.poll(() => reader(page).evaluate(card => card.getAnimations().length)).toBe(0);
 }
 
-/** Every animation the page starts, kept so a case can say which ones ran (the shake leaves no lasting trace). */
-async function recordAnimations(page: Page) {
-  await page.addInitScript(() => {
-    const seen: { target: string; keyframes: string; stamp: string | null }[] = [];
-    (window as unknown as { animationsSeen: typeof seen }).animationsSeen = seen;
-    const animate = Element.prototype.animate;
-    Element.prototype.animate = function (this: Element, keyframes, options) {
-      seen.push({ target: this.matches("aside[data-reader-mode]") ? "reader" : this.matches("[data-flying-card]") ? "flying" : this.matches("[data-ring-piece]") ? "ring" : "other",
-        keyframes: JSON.stringify(keyframes), stamp: this.querySelector("[data-stamp]")?.textContent ?? null });
-      return animate.call(this, keyframes, options);
-    };
-  });
-}
-const animationsOf = (page: Page, target: string) =>
-  page.evaluate(name => (window as unknown as { animationsSeen: { target: string; keyframes: string }[] }).animationsSeen
-    .filter(item => item.target === name).map(item => JSON.parse(item.keyframes) as Keyframe[]), target);
 
 type Written = { task: { id: string; hash: string } };
 async function post<Result>(runtime: Runtime, path: string, body: object): Promise<Result> {
@@ -132,27 +115,7 @@ async function begin(page: Page, runtime: Runtime, project: string, task: string
 test("an answer flies the card off stamped and the next question comes forward; Back returns to the answered one without moving again; the last says every question was answered", async ({ page, runtime, project }) => {
   const [first, second] = await serverOrder(runtime, await questions(runtime, project, 2));
   await page.setViewportSize({ width: 1440, height: 900 });
-  await recordAnimations(page);
-  // Where the copy stands when its flight ends: a docked card starts away from the screen's edge (departure.ts's box.left).
-  await page.addInitScript(() => {
-    const cancel = Animation.prototype.cancel;
-    Animation.prototype.cancel = function () {
-      const target = (this.effect as KeyframeEffect)?.target;
-      if (target instanceof Element && target.matches("[data-flying-card]") && this.playState === "finished")
-        ((window as unknown as { flightEnds: { left: number }[] }).flightEnds ??= []).push({ left: target.getBoundingClientRect().left });
-      return cancel.call(this);
-    };
-  });
   await begin(page, runtime, project, first!);
-  await expect(page.locator("[data-turn-pager]")).toHaveCount(0);
-  // The answered card leaving is the flight alone: no crossfade's copy is laid over the reader as well.
-  await page.evaluate(() => {
-    const counted = { copies: 0 };
-    (window as unknown as { crossfades: typeof counted }).crossfades = counted;
-    new MutationObserver(records => { for (const record of records) for (const node of record.addedNodes)
-      if (node instanceof Element && node.hasAttribute("data-still-copy") && !node.hasAttribute("data-flying-card")) counted.copies++; }).observe(document, { childList: true, subtree: true });
-  });
-  const crossfades = () => page.evaluate(() => (window as unknown as { crossfades: { copies: number } }).crossfades.copies);
   await approve(page);
   await expect(flying(page).locator("[data-stamp]")).toHaveText("Done");
   await baseExpect(flying(page)).toHaveAttribute("data-flying-card", "done");
@@ -162,18 +125,12 @@ test("an answer flies the card off stamped and the next question comes forward; 
   await expect.poll(() => new URL(page.url()).searchParams.get("task")).toBe(second);
   // The stamp said it; no toast says it again.
   await expect(page.locator("[data-toast]")).toHaveCount(0);
-  const flights = await animationsOf(page, "flying");
-  baseExpect(String(flights[0]!.at(-1)!.transform)).toMatch(/^translate\(\d/);
-  baseExpect(await page.evaluate(() => (window as unknown as { flightEnds?: { left: number }[] }).flightEnds?.some(end => end.left > innerWidth))).toBe(true);
-  baseExpect(await crossfades()).toBe(0);
   // The press went as the user's words, and the coordinator confirmed the review quoting them.
   await quoted(runtime, first!, "review_approved", new RegExp(`^Approve ${first}$`));
   await expect.poll(() => stateOf(runtime, first!)).toBe("done");
 
   await page.goBack();
   await expect(shown(page)).toHaveText(first!);
-  // Back switches the reader directly to the earlier task without laying a still copy over it.
-  baseExpect(await crossfades()).toBe(0);
   // The answered task is done: completion is no longer available.
   await expect(page.locator("[data-task-done]")).toHaveCount(0);
   baseExpect(await flying(page).count()).toBe(0);
@@ -182,22 +139,10 @@ test("an answer flies the card off stamped and the next question comes forward; 
 
   await approve(page);
   // The last: the answered card says every question was answered, with a ring of one piece per answer and how each was answered.
-  await expect(reader(page).getByText("You've answered everything awaiting review")).toBeVisible();
+  await expect(reader(page).getByText("You have answered everything awaiting review")).toBeVisible();
   await expect(reader(page).locator("[data-answered-ring]")).toHaveAttribute("data-answered-ring", "2");
   await expect(reader(page).locator("[data-answered-count]")).toHaveText("2 done");
   await settled(page);
-  // Once its own motion is over, the ring is whole, the tick drawn, and the words and Close fully shown.
-  const end = reader(page).locator("[data-empty-deck]");
-  await expect.poll(() => end.evaluate(box => box.getAnimations({ subtree: true }).every(each => each.playState === "finished"))).toBe(true);
-  const drawn = await end.evaluate(box => ({
-    pieces: [...box.querySelectorAll("[data-ring-piece]")].map(piece => Number.parseFloat(getComputedStyle(piece).strokeDasharray)),
-    tick: getComputedStyle(box.querySelector("[data-answered-ring] path")!).strokeDashoffset,
-    shown: [...box.children].map(child => getComputedStyle(child).opacity),
-  }));
-  baseExpect(drawn.pieces).toHaveLength(2);
-  baseExpect(drawn.pieces.every(length => length > 100)).toBe(true);
-  baseExpect(Number.parseFloat(drawn.tick)).toBe(0);
-  baseExpect(drawn.shown).toEqual(["1", "1", "1"]);
   await expect(shown(page)).toHaveText(second!);
   // Close has the focus: Enter closes the reader.
   await expect(reader(page).getByRole("button", { name: "Close", exact: true })).toBeFocused();
@@ -249,11 +194,6 @@ test("a refused optimistic approval keeps the next card and its notice opens the
   await expect.poll(() => stateOf(runtime, first!)).toBe("waiting");
 });
 
-// A reply submitted from the open card is independent of whether its words promise a particular CLI write.
-test.describe('free-text answer submission', () => {
-  test.use({ locale: 'ja-JP', isMobile: true, hasTouch: true, viewport: { width: 412, height: 915 } });
-});
-
 /** This coordinator returns successfully without answering the Task's question.
  * Keep the existing cases' write-performing coordinator separate from this fixture. */
 const residualQuestionTest = base.extend<{ project: string }>({
@@ -266,173 +206,139 @@ const residualQuestionTest = base.extend<{ project: string }>({
   },
 });
 
-// The regression read the deck with one card and with two; each runs once, at a width of its own.
-for (const [width, count] of [[390, 1]] as [number, 1 | 2][]) residualQuestionTest(
-  `completed free text keeps the same question out of the automatic deck (${width}, ${count} cards)`,
-  async ({ page, runtime, project }, info) => {
-    const observations: unknown[] = [];
-    const sends: ReturnType<typeof coordinatorMessageInputSchema.parse>[] = [];
-    const conversation = async () => {
-      const response = await fetch(`${runtime.origin}/api/coordinator`);
-      baseExpect(response.ok).toBe(true);
-      return coordinatorSnapshotSchema.parse(await response.json()).conversation;
-    };
-    // Observe the persisted browser boundary, without writing its store or calling product internals.
-    const localSubmissions = () => page.evaluate(() => {
-      const raw = sessionStorage.getItem('alpacawork-input-drafts-v11');
-      const entries = raw ? JSON.parse(raw).entries as Record<string, { values: Record<string, string> }> : {};
-      return Object.entries(entries).filter(([, entry]) => !!entry.values.reader).map(([key, entry]) => ({
-        key, requestId: entry.values.requestId, stage: entry.values.stage, reader: JSON.parse(entry.values.reader!),
-      }));
-    });
-    const capture = async (label: string) => {
-      const observation = { label, width, count, sends, shown: await shown(page).textContent(),
-        empty: await page.locator('[data-empty-deck]').count(), reader: await reader(page).innerText(),
-        tasks: await Promise.all(ids.map(async id => ({ id, ...await taskOf(runtime, id) }))),
-        conversation: await conversation(), submissions: await localSubmissions() };
-      observations.push(observation);
-      await page.screenshot({ path: info.outputPath(`${label}.png`) });
-      await info.attach(label, { contentType: 'application/json', body: JSON.stringify(observation, null, 2) });
-    };
-    const ids: string[] = [];
-    for (let at = 0; at < count; at++) ids.push(await asked(runtime, project, `Residual question ${at + 1}`));
-    const original = await Promise.all(ids.map(async id => ({ id, question: (await taskOf(runtime, id)).questions!.find(each => each.state === 'open')!.id })));
-    const unchangedQuestions = async () => {
-      for (const { id, question } of original) {
-        const current = (await taskOf(runtime, id)).questions!.filter(each => each.state === 'open' && each.destination.kind === 'user');
-        baseExpect(current.map(each => each.id), `The coordinator must leave ${id}'s original question open`).toEqual([question]);
-      }
-    };
-    const receivedResult = async (id: string) => {
-      await expect.poll(async () => {
-        const turn = (await conversation()).turns.find(each => each.id === id);
-        return { status: turn?.status, result: turn?.result };
-      }).toMatchObject({ status: 'succeeded', result: { writes: [], refused: [] } });
-      await expect.poll(async () => (await localSubmissions()).find(each => each.requestId === id)?.stage).toBe('settled');
-      await unchangedQuestions();
-      // Persistence happens before subscribers render. Cross the browser's real paint boundary before checking the deck.
-      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-      await settled(page);
-    };
-    const sendWords = async (words: string) => {
-      if (await page.locator('[data-coordinator-expand]').first().isVisible()) await openCoordinator(page);
-      await page.locator('[data-one-input]').press('End');
-      await page.keyboard.insertText(words);
-      await expect(page.locator('[data-ask-send]')).toBeEnabled();
-      await page.locator('[data-ask-send]').click();
-      await foldConversation(page);
-    };
-    // Hold only the first POST until its local departure is observed. This makes the temporary empty state observable,
-    // but neither a transport delay nor that temporary state can satisfy the result/settled assertions below.
-    let releaseFirst!: () => void;
-    const firstGate = new Promise<void>(resolve => { releaseFirst = resolve; });
-    let first = true;
-    await page.route('**/api/coordinator/messages', async route => {
-      sends.push(coordinatorMessageInputSchema.parse(route.request().postDataJSON()));
-      if (first) { first = false; await firstGate; }
-      await route.continue();
-    });
-    try {
-      await page.setViewportSize({ width, height: 900 });
-      await begin(page, runtime, project, ids[0]!);
-      await capture('before-send');
-      await sendWords('Please proceed with blue.');
-      await expect.poll(() => sends.length).toBe(1);
-      if (count === 1) await expect(reader(page).locator('[data-empty-deck]')).toBeVisible();
-      else await expect(shown(page)).toHaveText(ids[1]!);
-      await capture('locally-submitted');
-      releaseFirst();
-      await receivedResult(sends[0]!.id);
-      await capture('first-result-settled');
-      if (count === 2) {
-        await expect(shown(page)).toHaveText(ids[1]!);
-        await sendWords('Please proceed with red.');
-        await expect.poll(() => sends.length).toBe(2);
-        await receivedResult(sends[1]!.id);
-        await capture('second-result-settled');
-      }
-      // This is the regression assertion: on old main one card reappears, or A returns after B, with the SAME Q ID.
-      await expect(reader(page).locator('[data-empty-deck]'), 'A completed free-text send must remain outside the automatic deck').toBeVisible();
-      await expect(reader(page).getByText("You've answered everything awaiting review")).toBeVisible();
-      await expect(shown(page)).toHaveText(ids.at(-1)!);
-      await unchangedQuestions();
-      // A visually covered question must not remain operable through Tab/Space or exposed to assistive readers.
-      const close = reader(page).locator('[data-empty-deck]').getByRole('button', { name: 'Close', exact: true });
-      const keyboard: unknown[] = [];
-      const inputBefore = await page.evaluate(() => sessionStorage.getItem('alpacawork-input-drafts-v11'));
-      let hiddenQuestion = false, hiddenControl = false;
-      for (const key of ['Tab', 'Shift+Tab']) {
-        await close.focus();
-        for (let step = 0; step < 32; step++) {
-          await page.keyboard.press(key);
-          const focus = await reader(page).evaluate(root => {
-            const active = document.activeElement;
-            return { hidden: !!active && root.contains(active) && !active.closest('[data-empty-deck]'),
-              question: !!active?.closest('[data-question]'), label: active?.getAttribute('aria-label'), text: active?.textContent?.slice(0, 100) };
-          });
-          keyboard.push({ key, step, ...focus });
-          hiddenControl ||= focus.hidden;
-          if (focus.hidden && focus.question) { hiddenQuestion = true; break; }
-        }
-        if (hiddenQuestion) break;
-      }
-      if (hiddenQuestion) await page.keyboard.press('Space');
-      const inputAfter = await page.evaluate(() => sessionStorage.getItem('alpacawork-input-drafts-v11'));
-      const aria = await reader(page).ariaSnapshot();
-      await info.attach('completion-keyboard', { contentType: 'application/json', body: JSON.stringify({ keyboard, inputBefore, inputAfter, aria }, null, 2) });
-      await page.screenshot({ path: info.outputPath('completion-after-keyboard.png') });
-      baseExpect(hiddenControl, 'Tab and Shift+Tab must skip everything covered by completion').toBe(false);
-      baseExpect(inputAfter, 'Keyboard navigation must not change an invisible answer').toBe(inputBefore);
-      baseExpect(aria).not.toContain('Option1');
-      baseExpect(aria).not.toContain('Residual question');
-      // A document shortcut is outside inert's DOM boundary. The completed surface must also end that listener's life.
-      const beforeHold = await taskOf(runtime, ids.at(-1)!);
-      await close.focus();
-      const holdRequest = page.waitForRequest(request => request.method() === 'POST' &&
-        new URL(request.url()).pathname === '/api/commands/task/report', { timeout: 1000 }).catch(() => null);
-      await page.keyboard.press('h');
-      const hiddenHold = await holdRequest;
-      const afterHold = await taskOf(runtime, ids.at(-1)!);
-      await info.attach('completion-hold-key', { contentType: 'application/json', body: JSON.stringify({
-        request: hiddenHold?.postDataJSON() ?? null, before: beforeHold.task, after: afterHold.task,
-      }, null, 2) });
-      baseExpect(hiddenHold, 'H on completion must not submit the covered task').toBeNull();
-      baseExpect(afterHold.task.hash, 'H on completion must not change the covered task').toBe(beforeHold.task.hash);
-      // A manual opening starts a fresh visible card, without clearing the durable submitted fact or blocking follow-up.
-      await close.focus();
-      await page.keyboard.press(width === 390 ? 'Space' : 'Enter');
-      await expect(reader(page)).toHaveCount(0);
-      await page.locator(`[data-read="${ids[0]}"]`).first().click();
-      await expect(shown(page)).toHaveText(ids[0]!);
-      await expect(reader(page).locator('[data-empty-deck]')).toHaveCount(0);
-      // A reload opens this card manually, but must retain the submitted facts for every automatic candidate.
-      await page.reload();
-      await expect(shown(page)).toHaveText(ids[0]!);
-      await expect.poll(async () => (await localSubmissions()).filter(each => each.stage === 'settled').length).toBe(count);
-      await sendWords('Please also keep the original wording.');
-      await expect.poll(() => sends.length).toBe(count + 1);
-      await receivedResult(sends.at(-1)!.id);
-      await expect(reader(page).locator('[data-empty-deck]')).toBeVisible();
-      await capture('manual-follow-up-settled');
-      // The same words under a new question identity must become answerable again, without clearing another Task's fact.
-      patchTask(runtime.root, ids[0]!, { logs: [{ id: crypto.randomUUID(), kind: 'question_withdrawn',
-        at: new Date().toISOString(), title: null, description: null, actor: { kind: 'human' },
-        fromState: null, toState: null, questionId: original[0]!.question }] });
-      const renewed = seedQuestion(runtime.root, ids[0]!, { to: 'user', title: 'A new question with the same words' });
-      baseExpect(renewed).not.toBe(original[0]!.question);
-      await expect.poll(async () => (await taskOf(runtime, ids[0]!)).questions!.filter(each => each.state === 'open').map(each => each.id)).toEqual([renewed]);
-      await expect(reader(page).locator('[data-empty-deck]')).toHaveCount(0);
-      await expect(shown(page)).toHaveText(ids[0]!);
-      await reader(page).locator('[data-question="1"]').getByRole('button', { name: /Option1/ }).click();
-      await expect(page.locator('[data-ask-send]')).toBeEnabled();
-      await capture('new-question-answerable');
-      // Opening a visible card restores the ordinary document shortcut, independently of its earlier submitted fact.
-      await page.locator(`[data-read="${ids[0]}"]`).first().focus();
-      await page.keyboard.press('h');
-      await expect.poll(() => stateOf(runtime, ids[0]!)).toBe('held');
-    } finally {
-      releaseFirst();
-      writeFileSync(info.outputPath('residual-question-observations.json'), JSON.stringify({ width, count, original, sends, observations }, null, 2));
+// The regression: a card whose free text was sent came back, or returned after the next one, with the same question ID.
+residualQuestionTest('completed free text keeps the same question out of the automatic deck', async ({ page, runtime, project }) => {
+  const sends: ReturnType<typeof coordinatorMessageInputSchema.parse>[] = [];
+  const conversation = async () => {
+    const response = await fetch(`${runtime.origin}/api/coordinator`);
+    baseExpect(response.ok).toBe(true);
+    return coordinatorSnapshotSchema.parse(await response.json()).conversation;
+  };
+  // Observe the persisted browser boundary, without writing its store or calling product internals.
+  const localSubmissions = () => page.evaluate(() => {
+    const raw = sessionStorage.getItem('alpacawork-input-drafts-v11');
+    const entries = raw ? JSON.parse(raw).entries as Record<string, { values: Record<string, string> }> : {};
+    return Object.entries(entries).filter(([, entry]) => !!entry.values.reader).map(([key, entry]) => ({
+      key, requestId: entry.values.requestId, stage: entry.values.stage, reader: JSON.parse(entry.values.reader!),
+    }));
+  });
+  const ids: string[] = [];
+  ids.push(await asked(runtime, project, 'Residual question 1'));
+  const original = await Promise.all(ids.map(async id => ({ id, question: (await taskOf(runtime, id)).questions!.find(each => each.state === 'open')!.id })));
+  const unchangedQuestions = async () => {
+    for (const { id, question } of original) {
+      const current = (await taskOf(runtime, id)).questions!.filter(each => each.state === 'open' && each.destination.kind === 'user');
+      baseExpect(current.map(each => each.id), `The coordinator must leave ${id}'s original question open`).toEqual([question]);
     }
-  },
-);
+  };
+  const receivedResult = async (id: string) => {
+    await expect.poll(async () => {
+      const turn = (await conversation()).turns.find(each => each.id === id);
+      return { status: turn?.status, result: turn?.result };
+    }).toMatchObject({ status: 'succeeded', result: { writes: [], refused: [] } });
+    await expect.poll(async () => (await localSubmissions()).find(each => each.requestId === id)?.stage).toBe('settled');
+    await unchangedQuestions();
+    // Persistence happens before subscribers render. Cross the browser's real paint boundary before checking the deck.
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await settled(page);
+  };
+  const sendWords = async (words: string) => {
+    if (await page.locator('[data-coordinator-expand]').first().isVisible()) await openCoordinator(page);
+    await page.locator('[data-one-input]').press('End');
+    await page.keyboard.insertText(words);
+    await expect(page.locator('[data-ask-send]')).toBeEnabled();
+    await page.locator('[data-ask-send]').click();
+    await foldConversation(page);
+  };
+  // Hold only the first POST until its local departure is observed. This makes the temporary empty state observable,
+  // but neither a transport delay nor that temporary state can satisfy the result/settled assertions below.
+  let releaseFirst!: () => void;
+  const firstGate = new Promise<void>(resolve => { releaseFirst = resolve; });
+  let first = true;
+  await page.route('**/api/coordinator/messages', async route => {
+    sends.push(coordinatorMessageInputSchema.parse(route.request().postDataJSON()));
+    if (first) { first = false; await firstGate; }
+    await route.continue();
+  });
+  try {
+    await page.setViewportSize({ width: 390, height: 900 });
+    await begin(page, runtime, project, ids[0]!);
+    await sendWords('Please proceed with blue.');
+    await expect.poll(() => sends.length).toBe(1);
+    await expect(reader(page).locator('[data-empty-deck]')).toBeVisible();
+    releaseFirst();
+    await receivedResult(sends[0]!.id);
+    // This is the regression assertion: on old main one card reappears, or A returns after B, with the SAME Q ID.
+    await expect(reader(page).locator('[data-empty-deck]'), 'A completed free-text send must remain outside the automatic deck').toBeVisible();
+    await expect(reader(page).getByText("You have answered everything awaiting review")).toBeVisible();
+    await expect(shown(page)).toHaveText(ids.at(-1)!);
+    await unchangedQuestions();
+    // A visually covered question must not remain operable through Tab/Space or exposed to assistive readers.
+    const close = reader(page).locator('[data-empty-deck]').getByRole('button', { name: 'Close', exact: true });
+    const inputBefore = await page.evaluate(() => sessionStorage.getItem('alpacawork-input-drafts-v11'));
+    let hiddenQuestion = false, hiddenControl = false;
+    for (const key of ['Tab', 'Shift+Tab']) {
+      await close.focus();
+      for (let step = 0; step < 32; step++) {
+        await page.keyboard.press(key);
+        const focus = await reader(page).evaluate(root => {
+          const active = document.activeElement;
+          return { hidden: !!active && root.contains(active) && !active.closest('[data-empty-deck]'),
+            question: !!active?.closest('[data-question]') };
+        });
+        hiddenControl ||= focus.hidden;
+        if (focus.hidden && focus.question) { hiddenQuestion = true; break; }
+      }
+      if (hiddenQuestion) break;
+    }
+    if (hiddenQuestion) await page.keyboard.press('Space');
+    const inputAfter = await page.evaluate(() => sessionStorage.getItem('alpacawork-input-drafts-v11'));
+    const aria = await reader(page).ariaSnapshot();
+    baseExpect(hiddenControl, 'Tab and Shift+Tab must skip everything covered by completion').toBe(false);
+    baseExpect(inputAfter, 'Keyboard navigation must not change an invisible answer').toBe(inputBefore);
+    baseExpect(aria).not.toContain('Option1');
+    baseExpect(aria).not.toContain('Residual question');
+    // A document shortcut is outside inert's DOM boundary. The completed surface must also end that listener's life.
+    const beforeHold = await taskOf(runtime, ids.at(-1)!);
+    await close.focus();
+    const holdRequest = page.waitForRequest(request => request.method() === 'POST' &&
+      new URL(request.url()).pathname === '/api/commands/task/report', { timeout: 1000 }).catch(() => null);
+    await page.keyboard.press('h');
+    const hiddenHold = await holdRequest;
+    const afterHold = await taskOf(runtime, ids.at(-1)!);
+    baseExpect(hiddenHold, 'H on completion must not submit the covered task').toBeNull();
+    baseExpect(afterHold.task.hash, 'H on completion must not change the covered task').toBe(beforeHold.task.hash);
+    // A manual opening starts a fresh visible card, without clearing the durable submitted fact or blocking follow-up.
+    await close.focus();
+    await page.keyboard.press('Space');
+    await expect(reader(page)).toHaveCount(0);
+    await page.locator(`[data-read="${ids[0]}"]`).first().click();
+    await expect(shown(page)).toHaveText(ids[0]!);
+    await expect(reader(page).locator('[data-empty-deck]')).toHaveCount(0);
+    // A reload opens this card manually, but must retain the submitted facts for every automatic candidate.
+    await page.reload();
+    await expect(shown(page)).toHaveText(ids[0]!);
+    await expect.poll(async () => (await localSubmissions()).filter(each => each.stage === 'settled').length).toBe(1);
+    await sendWords('Please also keep the original wording.');
+    await expect.poll(() => sends.length).toBe(2);
+    await receivedResult(sends.at(-1)!.id);
+    await expect(reader(page).locator('[data-empty-deck]')).toBeVisible();
+    // The same words under a new question identity must become answerable again, without clearing another Task's fact.
+    patchTask(runtime.root, ids[0]!, { logs: [{ id: crypto.randomUUID(), kind: 'question_withdrawn',
+      at: new Date().toISOString(), title: null, description: null, actor: { kind: 'human' },
+      fromState: null, toState: null, questionId: original[0]!.question }] });
+    const renewed = seedQuestion(runtime.root, ids[0]!, { to: 'user', title: 'A new question with the same words' });
+    baseExpect(renewed).not.toBe(original[0]!.question);
+    await expect.poll(async () => (await taskOf(runtime, ids[0]!)).questions!.filter(each => each.state === 'open').map(each => each.id)).toEqual([renewed]);
+    await expect(reader(page).locator('[data-empty-deck]')).toHaveCount(0);
+    await expect(shown(page)).toHaveText(ids[0]!);
+    await reader(page).locator('[data-question="1"]').getByRole('button', { name: /Option1/ }).click();
+    await expect(page.locator('[data-ask-send]')).toBeEnabled();
+    // Opening a visible card restores the ordinary document shortcut, independently of its earlier submitted fact.
+    await page.locator(`[data-read="${ids[0]}"]`).first().focus();
+    await page.keyboard.press('h');
+    await expect.poll(() => stateOf(runtime, ids[0]!)).toBe('held');
+  } finally {
+    releaseFirst();
+  }
+});

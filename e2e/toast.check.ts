@@ -1,5 +1,4 @@
 import { test, expect, open } from './fixtures.ts';
-import { atTheTop } from './toast-position.ts';
 import { commandPost } from './command-post.ts';
 
 // One owner of toasts. What fails is said in the person's words as a toast, in the window it was done in, over
@@ -11,7 +10,7 @@ test('a form validates locally and closes on admission, then shows its refused d
   await open(page, runtime, '?agent=1');
   await page.locator('[data-project-trigger]').click();
   await page.locator('[data-project-new]').click();
-  const dialog = page.getByRole('dialog', { name: 'New project', exact: true });
+  const dialog = page.getByRole('region', { name: 'New project', exact: true });
   await dialog.getByRole('button', { name: 'Create', exact: true }).click();
   const field = dialog.locator('#project-new-name');
   await expect(field).toHaveAttribute('aria-invalid', 'true');
@@ -21,7 +20,6 @@ test('a form validates locally and closes on admission, then shows its refused d
   await dialog.getByRole('button', { name: 'Create', exact: true }).click();
   const toast = page.locator('[data-toast][data-kind=error]');
   await expect(toast).toContainText('Try again shortly.');
-  await atTheTop(toast);
   await expect(dialog).toBeHidden();
   await expect(toast).toHaveCount(1);
   // The saved form's words survive closing its one recovery notice.
@@ -31,15 +29,6 @@ test('a form validates locally and closes on admission, then shows its refused d
   await page.locator('[data-project-new]').click();
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('#project-new-name')).toHaveValue('見本');
-});
-
-// Exercise browser touch arbitration and real Web Animations on the shared card.
-test.describe('toast touch swipe', () => {
-  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
-});
-
-test.describe('toast swipe isolation', () => {
-  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 });
 
 test.describe('three-second unsent undo', () => {
@@ -63,7 +52,6 @@ test.describe('three-second unsent undo', () => {
     expect(posts).toHaveLength(0);
     await page.waitForTimeout(1000);
     expect(posts).toHaveLength(0);
-    await page.screenshot({path:test.info().outputPath('undo-grace.png')});
     expect((await sent).ok()).toBe(true);
     expect(posts).toHaveLength(1);
     expect(posts[0]!-pressed).toBeGreaterThanOrEqual(2900);

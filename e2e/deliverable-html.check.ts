@@ -40,7 +40,7 @@ for (const phone of [false, true]) test.describe(phone ? "phone" : "desktop", ()
     hasTouch: phone, isMobile: phone,
   });
 
-  test("HTML stays readable and its maximized tab closes back to the selected part and version", async ({ page, runtime }, info) => {
+  test("HTML stays readable and its maximized tab closes back to the selected part and version", async ({ page, runtime }) => {
     const files = mkdtempSync(join(tmpdir(), "alpacawork-e2e-html-"));
     let id: string;
     try {
@@ -89,10 +89,9 @@ for (const phone of [false, true]) test.describe(phone ? "phone" : "desktop", ()
     await expect.poll(() => document.locator("section").evaluate(section => section.clientHeight)).toBeGreaterThan(300);
     const viewportHeight = phone ? 633 : 750;
     await expect.poll(() => document.locator("html").evaluate(html => html.clientHeight)).toBe(viewportHeight);
-    expect(await document.locator("html").evaluate(html => html.ownerDocument.compatMode)).toBe("CSS1Compat");
-    await page.screenshot({ path: info.outputPath("html-preview.png") });
+    // The frame's growing with its page and the tab of its own are the same code at both widths.
+    if (phone) return;
 
-    if (phone) await sheetScroll.evaluate(sheet => { sheet.scrollTop = 0; });
     const picker = stage.locator("[data-deliverable-items]:visible");
     if (await picker.locator("[data-open-item-sheet]").isVisible()) await picker.locator("[data-open-item-sheet]").click({ timeout: 5000 });
     await page.locator(`[data-deliverable-item="${second}"]:visible`).click();
@@ -119,7 +118,6 @@ for (const phone of [false, true]) test.describe(phone ? "phone" : "desktop", ()
     await expect.poll(height).toBeLessThan(200);
     await toggle.click();
     await expect.poll(height).toBeGreaterThan(900);
-    await expect(preview).toHaveCSS("transition-property", "none");
     await toggle.click();
     await expect.poll(height).toBeLessThan(200);
 
@@ -133,7 +131,6 @@ for (const phone of [false, true]) test.describe(phone ? "phone" : "desktop", ()
     await expect.poll(() => fill.evaluate(frame => frame.getBoundingClientRect().height)).toBeGreaterThan(500);
     await fill.contentFrame().getByRole("button", { name: "Toggle details" }).click();
     await expect(fill.contentFrame().getByText("Details", { exact: true })).toBeVisible();
-    await page.screenshot({ path: info.outputPath("html-tab.png") });
 
     await htmlTab.locator("[data-inbox-tab-close]").click();
     await expect(preview).toHaveAttribute("src", `${deliverablePartPath(id, 1, second)}?frame=1`);

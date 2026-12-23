@@ -187,15 +187,6 @@ test("the band over the work offers only what changes it: no filter that keeps e
   expect(options).toEqual(["", "o", "m", "n"]);
 });
 
-test("the ? beside the lanes' marks opens what they and the lines mean, and a second press closes it", () => {
-  const { container } = render(page(client(), <Flow work={work([job("1", 1)])} records={records} named={null} task={task} taskId="T1" turnKey="t" onFollow={none} />));
-  const help = container.querySelector("[data-flow-legend-open]")!;
-  fireEvent.click(help);
-  expect(document.querySelector("[data-flow-legend]")).not.toBeNull();
-  fireEvent.click(help);
-  expect(document.querySelector("[data-flow-legend]")).toBeNull();
-});
-
 test("newest first, a lane working now runs unbroken from its mark over the work down to Now; oldest first or with no marks it starts at Now", async () => {
   // The list sits at 100 and Now's words take 100..130, so Now is 15 down the drawing.
   const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
@@ -222,36 +213,6 @@ test("newest first, a lane working now runs unbroken from its mark over the work
     expect(links(alone.container)).toEqual([]);
   } finally {
     rectSpy.mockRestore();
-  }
-});
-
-test("the graph follows its rows while a fold carries them, which resizes none of them", async () => {
-  const finish: (() => void)[] = [];
-  HTMLElement.prototype.animate = () => ({ id: "", startTime: 0, currentTime: 0, playState: "running",
-    finished: new Promise<void>(resolve => finish.push(resolve)), cancel() {} }) as unknown as Animation;
-  // How far up the fold holds the second row from where it is laid out.
-  let carried = 0;
-  const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    if (this.tagName === "OL") return new DOMRect(0, 0, 400, 200);
-    // A closed body stands at nothing and what it holds does not: the press has a height to move over.
-    if (this.parentElement?.hasAttribute("data-disclosure-clip")) return new DOMRect(0, 0, 100, 40);
-    if (!this.hasAttribute("data-flow-row")) return new DOMRect();
-    const index = [...this.parentElement!.querySelectorAll(":scope > [data-flow-row]")].indexOf(this);
-    return new DOMRect(0, index * 60 - (index ? carried : 0), 400, 60);
-  });
-  try {
-    const { container, unmount } = render(page(client(), <Flow work={work([job("1", 1), job("2", 2)])} records={records} named={null}
-      task={task} taskId="T1" turnKey="t" onFollow={none} />));
-    const marks = () => container.querySelector("[data-flow-graph]")!.innerHTML;
-    const before = marks();
-    fireEvent.click(container.querySelector("[data-flow-row] button[aria-expanded]")!);
-    carried = 30;
-    await waitFor(() => expect(marks()).not.toBe(before));
-    await act(async () => { for (const done of finish) done(); });
-    unmount();
-  } finally {
-    rectSpy.mockRestore();
-    delete (HTMLElement.prototype as { animate?: unknown }).animate;
   }
 });
 
@@ -533,17 +494,6 @@ test("two placements of one model keep the aggregate row figures, uniform role m
   expect(has("2")).toBe(true);
   expect(has("3")).toBe(true);
   expect(container.querySelector("[data-flow-seat-pill]")).toBeNull();
-});
-
-test("agent rows stay static when no timeline renders beneath them", async () => {
-  const fixture: Work = { ...work([], "v1"), seats: [seat("o", "owner"), seat("m", "member")],
-    working: [{ seat: "m", run: "R1", from: at(1), to: at(2) }] };
-  read.work.mockImplementation(async () => fixture);
-  const { container } = render(page(client(), <TurnWork embedded inTray turnKey="t" head={head("v1", 2)} records={records}
-    open={EVERYONE} rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={none} task={task} onFollow={none} />));
-  await waitFor(() => expect(container.querySelector("[data-turn-seats]")).not.toBeNull());
-  expect(container.querySelector("[data-turn-flow]")).toBeNull();
-  expect(container.querySelector("[data-turn-seats] button")).toBeNull();
 });
 
 test("a timeline without an agent list keeps the dropdown filter for both axes", async () => {

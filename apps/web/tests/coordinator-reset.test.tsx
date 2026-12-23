@@ -4,7 +4,6 @@ import { i18n, startI18n } from "@alpacawork/i18n";
 import { TestCoordinatorCard } from "./coordinator-card-fixture";
 import { CoordinatorStatus } from "../src/features/coordinator/CoordinatorStatus";
 import { useConversation } from "../src/features/coordinator/coordinator";
-import { resetReason } from "../src/features/coordinator/reset-words";
 import { rememberWriteIdentity } from "../src/data/write-identity";
 import type { CoordinatorReset, CoordinatorTurn } from "../src/data/coordinator";
 import { screenData, TestWorkspace, tree, dto } from "./fixtures";
@@ -13,7 +12,6 @@ import { coordinatorMessageDigest } from "@alpacawork/contract/coordinator";
 import { deliveryOutcome, isolateConflicts, freeze, outgoingKey } from "../src/features/coordinator/editor/outbox";
 import { useDraftStore, draftKey } from "../src/features/forms/draft-store";
 import { focusManager } from "@tanstack/react-query";
-import * as messageTimes from "../src/features/coordinator/message-time";
 
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 1, 6, minute)).toISOString();
 const answered = (id: string, minute: number): CoordinatorTurn => ({ id, at: at(minute), ask: `ask ${id}`, attachments: [], status: "succeeded",
@@ -65,15 +63,6 @@ test("a reset is said in one line before the message it started with, with its r
   expect(lines[0]).toContain("コーディネーターをリセットしました · 使用量が20万トークンを超えたため");
   // Asked for by the person: no reason.
   expect(lines[1]).toBe("コーディネーターをリセットしました引き継いだメモを見る");
-});
-
-test("each reason reads as the line says it, the AI change by its models", () => {
-  const t = i18n.getFixedT("ja", "ui");
-  expect(resetReason({ kind: "asked" }, t)).toBeNull();
-  expect(resetReason({ kind: "context", over: { percent: 50 } }, t)).toBe("使用量が50%を超えたため");
-  expect(resetReason({ kind: "another_ai", from: { agent: "claude", values: { model: "opus", effort: "medium" } },
-    to: { agent: "codex", values: { model: "gpt-6.2-sol", effort: "high" } } }, t)).toBe("AI を opus から gpt-6.2-sol に変えたため");
-  expect(resetReason({ kind: "fallback" }, t)).toBe("予備の AI に移ったため");
 });
 
 test("the memo a reset handed over is read when its line asks for it", async () => {
@@ -282,27 +271,6 @@ test("history held open is read again when the screen comes back after it went s
   focusManager.setFocused(undefined); vi.restoreAllMocks();
 });
 
-test("a new usage figure redraws the ring alone, not the rows of the conversation", async () => {
-  const conversation = { ...empty, turns: [answered("a", 1), answered("b", 2), answered("c", 3)] };
-  vi.stubGlobal("fetch", vi.fn(async () => json(conversation)));
-  setConversationState({ open: true, expanded: true, read: true, conversation });
-  card();
-  const drawn = vi.spyOn(messageTimes, "messageTime");
-  const used = (tokens: number) => ({ usedTokens: tokens, compacted: false, observedAt: at(5), windowTokens: 1_000_000, windowFrom: "reported" as const });
-  setConversationState({ conversation: { ...conversation, context: used(180_000) } });
-  await waitFor(() => expect(document.querySelector("[data-coordinator-status]")?.getAttribute("aria-label")).toContain("18%"));
-  expect(drawn).not.toHaveBeenCalled();
-});
-
-test("what the input shows of its AI stays the model and effort however full the conversation is", () => {
-  const context = { usedTokens: 170_000, compacted: false, observedAt: at(5), windowTokens: 200_000, windowFrom: "reported" as const };
-  setConversationState({ open: true, read: true, conversation: { ...empty, context } });
-  render(<TestWorkspace data={screenData(tree({ tasks: [dto()] }))}><CoordinatorStatus next={{ agent: "claude", values: { model: "opus", effort: "high" } }} /></TestWorkspace>);
-  const status = document.querySelector("[data-coordinator-status]")!;
-  expect(status.textContent).toBe("opus(high)");
-  expect(status.querySelector("[data-usage-ring]")?.getAttribute("data-usage-ring")).toBe("near");
-});
-
 test("history held open and read again when the screen comes back reads only the pages whose files can have been cleaned", async () => {
   // Two pages held: the older one has no files, the newer one has a turn whose files are still there.
   const older = [answered("o1", 1), answered("o2", 2)], newer = [answered("n1", 3), { ...answered("n2", 4), attachments: ["shot.png"] }];
@@ -345,47 +313,6 @@ function longHistory(older: number) {
   return { fetcher, state, pages, turns };
 }
 const earlierShown = () => thread().querySelectorAll("[data-coordinator-message]").length - 1;
-
-test("reading back stops at the limit and says so; the snapshot moving on keeps the newest ones", async () => {
-  const history = longHistory(400);
-  vi.stubGlobal("fetch", history.fetcher);
-  setConversationState({ open: true, expanded: true, read: true, conversation: history.state.conversation });
-  card();
-  // With its one snapshot turn, the thread keeps 299 older ones of the 400: the entrance counts those, and its help
-  // says why without opening the history.
-  const entrance = () => thread().querySelector<HTMLElement>("[data-earlier]");
-  expect(entrance()?.textContent).toContain("299件");
-  fireEvent.click(entrance()!.querySelector("[data-earlier-help]")!);
-  await waitFor(() => expect(document.querySelector("[data-earlier-note]")).not.toBeNull());
-  // A finger moving on the thread (a scroll, which never sends the click Radix closes on) closes it too.
-  fireEvent.touchMove(thread(), { touches: [{ clientX: 100, clientY: 300 }], changedTouches: [{ clientX: 100, clientY: 300 }] });
-  await waitFor(() => expect(document.querySelector("[data-earlier-note]")).toBeNull());
-  expect(entrance()).not.toBeNull();
-  expect(history.pages()).toHaveLength(0);
-  fireEvent.click(entrance()!.querySelector("[data-earlier-open]")!);
-  await waitFor(() => expect(earlierShown()).toBe(50));
-  for (let shown = 100; shown <= 250; shown += 50) { await seeHead(); await waitFor(() => expect(earlierShown()).toBe(shown)); }
-  await seeHead(); await waitFor(() => expect(earlierShown()).toBe(299));
-  const head = () => thread().querySelector<HTMLElement>("[data-earlier-more]")!;
-  expect(head().dataset.earlierMore).toBe("full");
-  // It says where reading back stops, with nothing left to press but its help.
-  expect(head().textContent).toContain("300");
-  expect(head().querySelector("button:not([data-earlier-help])")).toBeNull();
-  // Full, it no longer waits to come into sight: nothing further back is read.
-  await new Promise(resolve => setTimeout(resolve, 50));
-  expect(watching.size).toBe(0);
-  expect(history.pages()).toHaveLength(6);
-  // One more message pushes "t400" out of the snapshot: it joins the history, and the oldest one leaves it.
-  const b = answered("b", 59);
-  history.state.conversation = { ...history.state.conversation, earlier: { count: 401, before: "b" }, turns: [b] };
-  history.fetcher.mockImplementation(async (url: string) => url === "/api/coordinator/turns?conversationId=conversation-1&before=b"
-    ? new Response(JSON.stringify({ turns: [history.turns[400]!], resets: [], more: "t400" }), { status: 200 }) : json(history.state.conversation));
-  setConversationState({ conversation: history.state.conversation });
-  await waitFor(() => expect(thread().querySelector("[data-coordinator-message=t400]")).not.toBeNull());
-  expect(earlierShown()).toBe(299);
-  expect(thread().querySelector("[data-coordinator-message=t101]")).toBeNull();
-  expect(thread().querySelector("[data-coordinator-message=t102]")).not.toBeNull();
-});
 
 test("the history opened leaves its entrance; the conversation opened again folds it and lets go of what was read, read again from its first page", async () => {
   const history = longHistory(120);

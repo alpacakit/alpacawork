@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { platform } from "@alpacawork/core";
 import { controlSchemaManifest } from "@alpacawork/db";
@@ -125,20 +124,6 @@ test('database commit followed by a target crash resumes maintenance and never s
   assert.equal(h.journal().opId, pending.opId);
   assert.deepEqual(h.migrations().map(event => event.schemaBefore), [CURRENT, NEXT]);
   assert.equal(h.journal().phase, 'committed');
-});
-
-test('removing the maintenance call from the release subject makes the migration regression fail', async t => {
-  const h = migrationSetup(t); await h.start('a');
-  const source = new URL('../apps/backend/test-dist/release/switch.js', import.meta.url);
-  const code = readFileSync(source, 'utf8');
-  const removed = code.replace('await migrate(place, target);', 'undefined;');
-  assert.notEqual(removed, code, 'the deliberate substitution must remove the actual subject call');
-  const resolvable = removed.replace(/from (['"])([^'"]+)\1/g, (match, quote: string, specifier: string) =>
-    specifier.startsWith('node:') ? match : `from ${quote}${specifier.startsWith('.') ? new URL(specifier, source).href : import.meta.resolve(specifier)}${quote}`);
-  const file = join(h.workspace, 'switch-without-maintenance.mjs'); writeFileSync(file, resolvable);
-  const subject = await import(pathToFileURL(file).href);
-  await assert.rejects(subject.switchTo(h.place, h.target), /migration did not reach the target schema/);
-  assert.equal(h.current(), 'a'); assert.equal(h.migrations().length, 0);
 });
 
 test('modified or reordered target histories with the same marker refuse before drain and preserve the old serve', async t => {

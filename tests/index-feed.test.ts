@@ -71,7 +71,7 @@ test('search sends timestamps and sorts later records ahead of older running wor
   const app = await h.start();
   const unrelated = { ...tree.tasks.find(task => task.id === h.parent.id)!, id: 'T999', parentId: h.projectId,
     path: 'tasks/T999', title: 'Needle unrelated' };
-  const newerRun = { ...run, id: 'R1000', taskId: unrelated.id, startedAt: '2027-10-01T00:00:00.001Z' };
+  const newerRun = { ...run, id: 'R1000', taskId: unrelated.id, startedAt: '2027-10-01T00:00:00.002Z' };
   const quiet = { ...unrelated, id: 'T1000', path: 'tasks/T1000', log: unrelated.log.map(entry => ({ ...entry, at: '2027-10-01T12:00:00Z' })) };
   const needles = tree.tasks.map(task => task.kind === 'task' ? { ...task, title: `Needle ${task.id}` } : task);
   await h.project({ ...tree, tasks: [...needles, unrelated], runs: [...tree.runs, run, newerRun] });
@@ -80,7 +80,8 @@ test('search sends timestamps and sorts later records ahead of older running wor
   const result = taskProjectedSearchSchema.parse(await response.json());
   assert.ok(result.rows.every(row => Number.isSafeInteger(row.movedAt)));
   assert.deepEqual(result.rows.map(row => row.id), [unrelated.id, h.parent.id, h.child.id]);
-  assert.equal(result.rows[0]!.movedAt - result.rows[1]!.movedAt, 1, 'a millisecond survives JSON');
+  // Serve's own record of the child's Run start is a millisecond after that start, so compare the exact time.
+  assert.equal(result.rows[0]!.movedAt, Date.parse(newerRun.startedAt), 'a millisecond survives JSON');
   // A newer quiet record precedes running work, while a new child start lifts it and its parent.
   await h.project({ ...tree, tasks: [...needles, unrelated, quiet],
     runs: [...tree.runs, { ...run, id: 'R1001', startedAt: '2027-10-02T00:00:00.000Z' }, newerRun] });

@@ -9,6 +9,8 @@ import { messageTasks, withHandedOver } from "../src/domain/handed-over";
 import { intentKey, useWriteIntentStore } from "../src/data/write-intent";
 import { rememberSent, useSentHere } from "../src/features/coordinator/sent-here";
 import { LastWordsPill } from "../src/features/coordinator/LastWords";
+import { readWords } from "./read-words";
+import { stillScreen } from "./still-screen";
 import { ShownConversationProvider } from "../src/features/coordinator/shown";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { LeftColumn } from "../src/features/inbox/LeftColumn";
@@ -86,6 +88,7 @@ test("a row's summary is the server's: its children finished of all", () => {
 });
 
 test("the folded heading announces only a new screen coordinator task and follows it into work", () => {
+  stillScreen();
   vi.useFakeTimers();
   const style = document.documentElement.style;
   style.setProperty("--motion-notice", "5000ms");
@@ -123,22 +126,23 @@ test("the folded heading announces only a new screen coordinator task and follow
   const subject = pill().querySelector("bdi")!;
   expect(subject.textContent).toBe(title);
   expect(subject.classList.contains("truncate")).toBe(true);
-  expect(pill().textContent).toContain(i18n.t("tree:home.created", { title }));
-  expect(pill().textContent).toContain("T3");
+  expect(readWords(pill())).toContain(i18n.t("tree:home.created", { title }));
+  expect(readWords(pill())).toContain("T3");
   expect(heading(container, "doing")).toContain(i18n.t("tree:status.requesting"));
   // The conversation's notice passes; the heading keeps the title until the work has started.
   act(() => vi.advanceTimersByTime(5300));
-  expect(pill().textContent).not.toContain(title);
+  expect(readWords(pill())).not.toContain(title);
   expect(heading(container, "doing")).toContain(title);
   rerender(list(true));
   expect(heading(container, "doing")).toContain(title);
-  expect(pill().textContent).toContain(i18n.t("tree:home.started", { title }));
+  expect(readWords(pill())).toContain(i18n.t("tree:home.started", { title }));
   act(() => vi.advanceTimersByTime(5300));
   expect(heading(container, "doing")).not.toContain(title);
-  expect(pill().textContent).not.toContain(title);
+  expect(readWords(pill())).not.toContain(title);
 });
 
 test("a start is told once the task stands in progress, not while its row is still where it is leaving from", () => {
+  stillScreen();
   nothingInSight();
   converse();
   const list = (section: "todo" | "doing", running = false) => <TestWorkspace data={screenData(tree({ tasks: [dto({ id: "T1", title: "Margins" })],
@@ -276,7 +280,7 @@ test("the In progress heading counts agents by logo both when open and when fold
   queryClient.setQueryData(settings, before => before && { ...before,
     agents: { ...before.agents, "claude-chrome": resolveAgentSetting("claude", { adapter: "claude" }) } });
   const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
-  const counts = () => [...container.querySelectorAll('[data-section="doing"] [data-agent]')].map(mark =>
+  const counts = () => [...container.querySelectorAll('[data-section="doing"] [data-agent]:not([data-passing-light] *)')].map(mark =>
     [mark.querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark"), mark.textContent]);
   const expected = [["claude", "3"], ["codex", "2"]];
 
@@ -286,6 +290,24 @@ test("the In progress heading counts agents by logo both when open and when fold
   expect(rowsIn(container, "doing")).toEqual([]);
   expect(counts()).toEqual(expected);
   expect(container.querySelector('[data-section="doing"] [data-folded-speed]')).toBeTruthy();
+});
+
+test("a light goes over the In progress heading only while it is folded and its agents put out", () => {
+  const second = Math.floor(Date.now() / 1000);
+  const output = (lastActivityAt: number) => ({ at: new Date(lastActivityAt * 1000).toISOString(), kind: "output" as const, toolName: null, doing: null, note: null, context: null,
+    steps: [], output: { buckets: [[lastActivityAt, 40]] as [number, number][], lastActivityAt } });
+  const show = (activityAt: number) => {
+    const data = screenData(tree({ tasks: [dto({ id: "T1", state: "doing" })], home: homeFixture([{ taskId: "T1", section: "doing" }]), runningRuns: { T1: 1 },
+      runs: [run("R1", { taskId: "T1", state: "running", endedAt: null, activity: output(activityAt) })] }));
+    const { container, unmount } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
+    const heading = container.querySelector("[data-inbox-doing-toggle]")!, light = () => heading.querySelector("[data-passing-light]");
+    return { heading, light, unmount };
+  };
+  const putting = show(second);
+  if (putting.heading.getAttribute("aria-expanded") === "true") { expect(putting.light()).toBeNull(); fireEvent.click(putting.heading); }
+  expect(putting.light()?.classList.contains("hidden")).toBe(false);
+  putting.unmount();
+  expect(show(second - 30).light()?.classList.contains("hidden")).toBe(true);
 });
 
 test("the folded In progress heading counts only the agents working on the shown project's rows", () => {
@@ -299,7 +321,7 @@ test("the folded In progress heading counts only the agents working on the shown
   useViewStore.setState({ project: "P300" });
   const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
   fireEvent.click(container.querySelector('[data-section="doing"] button')!);
-  const totalAgents = () => [...container.querySelectorAll('[data-section="doing"] [data-agent]')].reduce(
+  const totalAgents = () => [...container.querySelectorAll('[data-section="doing"] [data-agent]:not([data-passing-light] *)')].reduce(
     (sum, mark) => sum + Number(mark.textContent || "1"), 0,
   );
   expect(totalAgents()).toBe(2);

@@ -13,7 +13,7 @@ async function projectDialog(page: Page) {
   // A pending result can stand over this menu on a narrow screen; the native keyboard entrance stays usable.
   await page.locator('[data-project-trigger]').press('Enter');
   await page.locator('[data-project-new]').press('Enter');
-  return page.getByRole('dialog', { name: 'New project', exact: true });
+  return page.getByRole('region', { name: 'New project', exact: true });
 }
 /** The parent the dialog starts with, and another it offers. */
 async function parents(dialog: Locator) {
@@ -60,7 +60,7 @@ for (const arrival of ['committed'] as ('not-arrived' | 'committed')[]) test(`an
   expect((await projectTitles(page, runtime)).includes('foo')).toBe(arrival === 'committed');
   // Closed, the fixed operation is checkable from its notification until reload reconciles it.
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(foo()).toContainText("if it hasn't arrived, it runs now");
+  await expect(foo()).toContainText("if it has not arrived, it runs now");
   await expect(foo().getByRole('button', { name: 'Close notification' })).toBeVisible();
   await foo().dispatchEvent('pointerdown', { pointerId: 1, clientX: 700, clientY: 600, isPrimary: true, button: 0 });
   await foo().dispatchEvent('pointermove', { pointerId: 1, clientX: 1000, clientY: 600, isPrimary: true });
@@ -89,7 +89,7 @@ for (const arrival of ['committed'] as ('not-arrived' | 'committed')[]) test(`an
   dialog = await projectDialog(page);
   await expect(dialog.locator('#project-new-name')).toHaveValue('bar');
   await dialog.getByRole('button', { name: 'Create', exact: true }).click();
-  await expect(page.locator('h1')).toHaveText('bar');
+  await expect(page.locator('h1[data-project-heading]')).toHaveText('bar');
   expect(sent).toHaveLength(3);
   expect(JSON.parse(sent[2]!.body!)).toMatchObject({ kind: 'project', title: 'bar' });
   expect(sent[2]!.id).not.toBe(sent[0]!.id);

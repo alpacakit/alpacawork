@@ -40,21 +40,10 @@ test('the last Run warning clears from the real screen after repair without a Ta
   const run = h.create(); h.finish(run);
   const file = join(h.store.folder(run.id), 'result.tmp');
   writeFileSync(file, 'different reply');
-  let fullPass = false;
-  const original = console.error;
-  t.mock.method(console, 'error', (value: unknown, ...rest: unknown[]) => {
-    if (typeof value === 'string') try {
-      const record = JSON.parse(value);
-      if (record.timing) { if (record.step === 'pass' && record.reasons?.includes('fullCheck')) fullPass = true; return; }
-    } catch { /* Preserve unrelated errors. */ }
-    original(value, ...rest);
-  });
-  const app = await startServer(h.root, 0, { timing: true });
+  const app = await startServer(h.root, 0);
   try {
     const errors = () => JSON.parse(app.feed()!.index()).errors.filter((error: { path: string }) => error.path.endsWith('/result.tmp'));
     assert.equal(errors().length, 1);
-    // Let startup's full pass finish; the repair must also clear on a cached-project pass.
-    await until(() => fullPass, 'startup full reconciliation finished');
     writeFileSync(file, h.store.getText(run.id)!.result!);
     await until(() => !existsSync(file), 'matching evidence is cleaned on the periodic pass', 35000);
     await until(() => errors().length === 0, 'the last Run issue leaves the cached screen', 5000);

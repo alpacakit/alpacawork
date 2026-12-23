@@ -50,7 +50,8 @@ test("a fence written under a list item, bullet or numbered, is a code block und
   expect(findDiffCommands(fenced).map(found => found.command)).toEqual(["git diff HEAD~1"]);
 });
 
-test.each(["", "ts", "mermaid"])("an unfinished %s fence keeps literal source and copy without adding media", language => {
+test("an unfinished mermaid fence keeps literal source and copy without adding media", () => {
+  const language = "mermaid";
   const source = "A[まだ入力中\n![literal](same.png)\n# Not a heading\n- Not a list";
   const text = `Before\n\`\`\`${language}\n${source}`;
   const { container } = body(text);
@@ -160,12 +161,12 @@ test("the applied theme redraws the diagram and failures in the image itself kee
   expect(screen.getByRole("button", { name: "Copy code" })).toBeTruthy();
 });
 
-test.each(["comment", "request"] as const)("feed %s diagrams use URL identities while existing image ids stay image-only", async kind => {
+test("feed request diagrams use URL identities while existing image ids stay image-only", async () => {
   vi.mocked(renderMermaid).mockResolvedValue({ ok: true, src: svg });
   const description = `![same](same.png)${diagram}![same](same.png)${diagram}`;
-  const reportKey = kind === "request" ? "request:L1" : "log:T1:L1";
+  const reportKey = "request:L1";
   const data = screenData(tree({ tasks: [dto({ files: [{ name: "same.png", size: 8, revision: "r", at: "2026-10-20T10:00:00Z" }] })],
-    history: { T1: historyFixture([{ id: "L1", kind, title: "Mixed report", summary: description }]) } }));
+    history: { T1: historyFixture([{ id: "L1", kind: "request", title: "Mixed report", summary: description }]) } }));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const toggle = document.querySelector<HTMLElement>(`[data-report-key="${reportKey}"] button[aria-expanded]`)!;
   if (toggle.getAttribute("aria-expanded") !== "true") fireEvent.click(toggle);

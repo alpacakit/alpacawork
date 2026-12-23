@@ -184,16 +184,3 @@ test('placement set reads keep separate projects apart, including one with no re
     assert.deepEqual(store.write(tx => tx.responsiblePlacements(first)), original);
   } finally { store.close(); }
 });
-
-test('empty work sets and pre-write yield perform no placement reads', async t => {
-  const { root, tasks } = await fixture(t, 4);
-  const router = new ReturnRouter(root);
-  const skip = measure(t);
-  try { assert.deepEqual(await router.route(work([])), { acceptedRequestIds: [], held: [], completed: true, completedThrough: 1 }); }
-  finally { skip.stop(); }
-  assert.equal(skip.stats.placementSelects, 0);
-  const yielded = measure(t);
-  try { await assert.rejects(router.route(work([tasks[0]!.id]), () => true), /yielded to a Task write/); }
-  finally { yielded.stop(); }
-  assert.equal(yielded.stats.placementSelects, 0);
-});

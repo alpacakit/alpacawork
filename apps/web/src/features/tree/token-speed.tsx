@@ -6,18 +6,19 @@
  * cells follow the clock: each reads the workspace once a second and re-renders only when what it shows has changed,
  * so a tick neither re-renders the rows nor changes any layout (every number sits in a fixed-width slot).
  */
-import { useLayoutEffect, useRef, useSyncExternalStore, type ComponentProps } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore, type ComponentProps, type CSSProperties, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { OUTPUT_BARS, runOutputSpeed, type RunOutputSpeed } from "@alpacawork/contract/run";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { useServerSettings } from "@/data/queries";
-import { agentKind } from "@/domain/agent-mark";
+import { agentKind, agentTheme } from "@/domain/agent-mark";
 import { Icon } from "@/components/ui/icon";
 import { CapCentred } from "@/components/ui/text-mark";
 import { HelpTip } from "@/components/ui/tip";
 import type { Task } from "@/data/types";
 import { useWorkspaceSelector, useWorkspaceStore, type WorkspaceData } from "@/data/workspace-store";
 import { runningRunsSaid } from "@/domain/row-status";
+import { growChart, riseNumber } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 /** The one second clock the speed cells share, in Unix seconds as the ledgers count; it runs only while a cell shows on a visible page. */
@@ -196,6 +197,11 @@ function readTotal(tops: readonly Task[], data: WorkspaceData, now: number): Rea
   return { rate, live, bars, scale: Math.max(50, ...bars) };
 }
 
+/** Whether the rows' agents are putting out anything now. */
+export function useOutputLive(tops: readonly Task[]): boolean {
+  return useSpeedSnapshot((data, now) => tops.some(task => rowSpeed(task, data, now)?.live), Object.is);
+}
+
 /**
  * One speed reading's frame, the same on a row and in the heading: its parts in a line on the words' baseline, the
  * rate's slot first and the bars' slot after it, so the heading's parts stand over the rows'.
@@ -209,11 +215,11 @@ function SpeedCell({ heading = false, className, ...props }: { heading?: boolean
  * The number in its right-aligned slot. In ink while output is counted now, and a step quieter while the latest rate
  * is held or at 0: on the light ground the soft grey, which keeps 7:1, as a faded ink there falls under it.
  */
-function Rate({ reading: { rate, live }, strong = false, title }: {
-  reading: Reading; strong?: boolean; title?: string;
+function Rate({ reading: { rate, live }, strong = false, title, figure }: {
+  reading: Reading; strong?: boolean; title?: string; figure?: Ref<HTMLSpanElement>;
 }) {
   return <span title={title} className="inline-flex min-w-(--layout-col-rate) flex-none items-baseline justify-end">
-    <span className={cn(!rate ? "text-soft dark:text-muted/50" : live ? "text-ink" : "text-soft dark:text-ink/55", strong && "font-medium")}>{formatRate(rate)}</span>
+    <span ref={figure} className={cn(!rate ? "text-soft dark:text-muted/50" : live ? "text-ink" : "text-soft dark:text-ink/55", strong && "font-medium")}>{formatRate(rate)}</span>
   </span>;
 }
 
@@ -221,21 +227,26 @@ function Rate({ reading: { rate, live }, strong = false, title }: {
 const BARS_WIDTH = 48, BARS_HEIGHT = 9;
 /**
  * The last minute as 12 five-second bars in the working colour (the row's time's): older ones faint, the latest full,
- * standing on one faint floor that is all a silent stretch shows. The drawing's middle is the middle of the capitals
+ * standing on one faint floor that is all a silent stretch shows. A light passing over them (LightOver) shows them all full, in its own colour. The drawing's middle is the middle of the capitals
  * beside it (CapCentred), as the agents' logos and the help mark are.
  */
-function MinuteBars({ reading: { bars, scale }, className, ...slot }: { reading: Reading; className?: string } & Record<`data-${string}`, boolean>) {
+function MinuteBars({ reading: { bars, scale }, className, chart, ...slot }: {
+  reading: Reading; className?: string; chart?: Ref<SVGSVGElement>;
+} & Record<`data-${string}`, boolean>) {
   return <CapCentred {...slot} aria-hidden="true" className={cn("w-(--layout-col-bars)", className)}>
-    <svg width={BARS_WIDTH} height={BARS_HEIGHT} viewBox={`0 0 ${BARS_WIDTH} ${BARS_HEIGHT}`} className="flex-none">
+    <svg ref={chart} data-minute-bars width={BARS_WIDTH} height={BARS_HEIGHT} viewBox={`0 0 ${BARS_WIDTH} ${BARS_HEIGHT}`} className="flex-none origin-bottom-left">
       <rect x={0} y={BARS_HEIGHT - 1} width={BARS_WIDTH - 1} height={1} className="fill-working" fillOpacity={0.25} />
       {bars.map((value, i) => {
         if (!value) return null;
         const top = Math.max(2, Math.round((value / scale) * BARS_HEIGHT));
-        return <rect key={i} x={i * 4} y={BARS_HEIGHT - top} width={3} height={top} className="fill-working" fillOpacity={i === bars.length - 1 ? 1 : 0.45} />;
+        return <rect key={i} data-bar x={i * 4} y={BARS_HEIGHT - top} width={3} height={top} className="fill-working in-data-passing-light:fill-(--light-bars) in-data-passing-light:[fill-opacity:1]" fillOpacity={i === bars.length - 1 ? 1 : 0.45} />;
       })}
     </svg>
   </CapCentred>;
 }
+
+/** Whether a row's output has only just begun: its latest bars are all it has. A row read late, as after a reload, also goes from 0 to its speed, but with the bars it had. */
+export const justBegun = (bars: readonly number[]) => bars.some(Boolean) && !bars.slice(0, -2).some(Boolean);
 
 /** What a working row's speed shows and says on a hover; null on a row with no agent running. */
 function useRowSpeed(task: Task) {
@@ -248,15 +259,30 @@ function useRowSpeed(task: Task) {
 
 /** A working row's rate. Its bars are their own part (RowSpeedBars), so a full row can leave them out. */
 export function RowTokenSpeed({ task }: { task: Task }) {
-  const speed = useRowSpeed(task);
-  return speed && <SpeedCell title={speed.title}><Rate reading={speed.reading} /></SpeedCell>;
+  const speed = useRowSpeed(task), rate = speed?.reading.rate, begun = !!speed && justBegun(speed.reading.bars);
+  const figure = useRef<HTMLSpanElement>(null), before = useRef(rate);
+  // The first output after 0 counts up; from then on the number says each second's rate as it is.
+  useLayoutEffect(() => {
+    const first = before.current === 0 && !!rate && begun, element = figure.current;
+    before.current = rate;
+    return first && element ? riseNumber(element, 0, rate, now => { element.textContent = formatRate(now); }) : undefined;
+  // Read as the rate changes, not as the bars move on under it.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rate]);
+  return speed && <SpeedCell title={speed.title}><Rate reading={speed.reading} figure={figure} /></SpeedCell>;
 }
 
 /** The last minute's bars of a working row, after its rate. */
 export function RowSpeedBars({ task }: { task: Task }) {
-  const speed = useRowSpeed(task);
+  const speed = useRowSpeed(task), silent = speed && !speed.reading.bars.some(Boolean), begun = !!speed && justBegun(speed.reading.bars);
+  const chart = useRef<SVGSVGElement>(null), before = useRef(silent);
+  // The first bar on an empty chart rises from its floor; later ones stand as they are.
+  useLayoutEffect(() => {
+    if (before.current && begun) growChart(chart.current);
+    before.current = silent;
+  }, [silent, begun]);
   return speed && <span title={speed.title} className="relative z-1 flex flex-none items-baseline">
-    <MinuteBars reading={speed.reading} />
+    <MinuteBars reading={speed.reading} chart={chart} />
   </span>;
 }
 
@@ -345,7 +371,8 @@ export function AgentCounts({ tasks }: { tasks: readonly Task[] }) {
   return <CapCentred data-agent-counts title={words}><span className="flex items-center gap-x-2 whitespace-nowrap tabular-nums">
     <span className="sr-only">{`${t("status.runningRuns", { count: total })}: ${words}`}</span>
     {/* A logo and its count share one middle: the count's box is trimmed to its figures, so their middle is the logo's. */}
-    {shown.map(([agent, count]) => <span key={agent ?? ""} data-agent aria-hidden="true" className="flex flex-none items-center gap-1">
+    {shown.map(([agent, count]) => <span key={agent ?? ""} data-agent aria-hidden="true" className="flex flex-none items-center gap-1"
+      style={{ "--agent-theme": agent === null ? undefined : agentTheme(agent, undefined) } as CSSProperties}>
       {agent === null ? <Icon name="runningRuns" className="size-[0.7em] text-muted" /> : <AgentMark name={agent} kind={agent} className="size-[1.05em]" />}
       {(count > 1 || agent === null) && <span className="font-medium text-muted dark:text-ink/70 cap-box">{count}</span>}
     </span>)}

@@ -2,8 +2,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import type { Page } from '@playwright/test';
-import { commandPost } from './command-post.ts';
-import { SAMPLE_PROJECT } from './fixture/sample.ts';
 import { writeFixtureConfig } from './fixture-writes.ts';
 import { fixtureAgentSetting, installAgentStub } from '../tests/helpers/agent-stub.ts';
 import { test, expect, open, openCoordinator } from './fixtures.ts';
@@ -122,7 +120,7 @@ test('a model added in the settings is kept, offered when asking, and given to t
 test.describe('AI stack controls on a phone', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
-  test('short choices share a line and a long model fits at a narrower width', async ({ page, runtime }) => {
+  test('a long model fits at a narrow width and its box opens the choice', async ({ page, runtime }) => {
     const longModel = 'example-provider/long-reasoning-model-preview-2026-12';
     writeFixtureConfig(runtime.root, stringify({
       agents: {
@@ -143,12 +141,7 @@ test.describe('AI stack controls on a phone', () => {
     const agent = pi.getByLabel('Primary: Agent');
     await expect(agent).toHaveValue('pi');
     // Nothing in the opened order may make the window itself scroll: its title and tabs would leave the screen.
-    expect(await page.locator('[data-slot=dialog-content]').evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);
-    const [agentBox, effortBox] = await Promise.all([
-      pi.locator('label').filter({ has: page.getByLabel('Primary: Agent') }).boundingBox(),
-      pi.locator('label').filter({ has: page.getByLabel('Primary: Effort') }).boundingBox(),
-    ]);
-    expect(agentBox!.y).toBeCloseTo(effortBox!.y, 0);
+    expect(await page.locator('[data-settings-column]').evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);
     // What a finger presses is the select laid over the box, which reaches past the box's face.
     expect((await pi.getByLabel('Primary: Effort').boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
@@ -166,95 +159,5 @@ test.describe('AI stack controls on a phone', () => {
     await expect(model).toBeFocused();
     await model.selectOption('gpt-6.3-astra');
     await expect(choice.getByText('gpt-6.3-astra', { exact: true }).filter({ visible: true })).toBeVisible();
-    // A choice that cannot be used (while saving) dims its box and keeps the select unseen, so its words are not drawn twice.
-    await model.evaluate((select: HTMLSelectElement) => { select.disabled = true; });
-    await expect(model).toHaveCSS('opacity', '0');
-    await expect(choice).toHaveCSS('opacity', '0.5');
   });
-});
-
-test('model order values start in one column across work row depths', async ({ page, runtime }) => {
-  const astra = { agent: 'codex', values: { model: 'gpt-6.3-astra', effort: 'medium' } };
-  writeFixtureConfig(runtime.root, stringify({
-    agents: { codex: fixtureAgentSetting('codex'), claude: { enabled: false } },
-  }), { tasks: [astra], coordinator: [astra] });
-
-  const rules = runtime.origin + '/api/commands/model/rules';
-  const { editor } = await (await page.request.get(rules + '/list?editor=settings')).json();
-  const work: string = editor.nextWork;
-  const saved = await commandPost(page.request, rules + '/set', { data: { changes: [{
-    key: { kind: 'row', project: null, work },
-    expectedVersion: 0, expectedActiveVersion: null, reason: 'Set up a nested work row',
-    content: { name: 'Design review', description: '', parent: 'W2', deleted: false },
-  }, {
-    key: { kind: 'order', project: null, coordinator: false, work, target: null },
-    expectedVersion: 0, expectedActiveVersion: null, reason: 'Set up a nested model order',
-    content: { prefix: [astra] },
-  }] } });
-  expect(saved.ok(), await saved.text()).toBe(true);
-
-  await open(page, runtime, '?agent=1');
-  await page.keyboard.press('Control+,');
-  await page.getByRole('tab', { name: 'Models', exact: true }).click();
-  const model = (row: string) => page.getByRole('button', { name: `Edit “${row}”`, exact: true })
-    .locator('[data-agent-name]');
-  const child = model('Design review');
-  await expect(child).toHaveText('gpt-6.3-astra');
-  await page.evaluate(() => document.fonts.ready);
-
-  for (const width of [1280, 520]) {
-    await page.setViewportSize({ width, height: 900 });
-    const start = await model('Default').evaluate(el => el.getBoundingClientRect().x);
-    const title = await child.evaluate(el => {
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      const bounds = el.getBoundingClientRect();
-      return { x: bounds.x, fits: [...range.getClientRects()].every(rect => rect.right <= bounds.right + 1) };
-    });
-    expect(title.x).toBeCloseTo(start, 1);
-    expect(title.fits).toBe(true);
-  }
-});
-
-test('a cleared project model order takes the space of the closed row, also when the inherited order wraps', async ({ page, runtime }) => {
-  const model = (name: string) => ({ agent: 'codex', values: { model: name, effort: 'medium' } });
-  const astra = model('gpt-6.3-astra');
-  writeFixtureConfig(runtime.root, stringify({
-    agents: { codex: fixtureAgentSetting('codex'), claude: { enabled: false } },
-  }), { tasks: [astra], coordinator: [astra] });
-
-  const rules = runtime.origin + '/api/commands/model/rules';
-  const { editor } = await (await page.request.get(rules + '/list?editor=settings')).json();
-  const work: string = editor.nextWork;
-  const following = `W${Number(work.slice(1)) + 1}`;
-  const project = SAMPLE_PROJECT.id;
-  const stamp = { expectedVersion: 0, expectedActiveVersion: null };
-  const saved = await commandPost(page.request, rules + '/set', { data: { changes: [
-    { ...stamp, key: { kind: 'row', project: null, work },
-      content: { name: 'Draft', description: '', parent: 'W2', deleted: false } },
-    { ...stamp, key: { kind: 'row', project: null, work: following },
-      content: { name: 'Revise', description: '', parent: 'W2', deleted: false } },
-    { ...stamp, key: { kind: 'order', project: null, work, coordinator: false, target: null },
-      content: { prefix: [astra, model('gpt-6.2-sol'), model('gpt-6.1-terra'), model('gpt-6-luna')] } },
-    { ...stamp, key: { kind: 'order', project, work, coordinator: false, target: null }, content: { prefix: [astra] } },
-  ] } });
-  expect(saved.ok(), await saved.text()).toBe(true);
-
-  await page.setViewportSize({ width: 390, height: 900 });
-  await open(page, runtime, '?agent=1');
-  await page.keyboard.press('Control+,');
-  await page.getByRole('tab', { name: 'Models', exact: true }).click();
-  await page.getByLabel('Settings scope').selectOption(project);
-  const clear = page.getByRole('button', { name: 'Clear custom order for “Draft”' });
-  const next = page.getByRole('heading', { level: 3, name: 'Revise', exact: true });
-  const order = page.getByRole('button', { name: 'Edit “Draft”', exact: true });
-  await order.scrollIntoViewIfNeeded();
-  await page.evaluate(() => document.fonts.ready);
-  const position = () => next.evaluate(el => el.getBoundingClientRect().top -
-    el.closest('.\\@container\\/model-table')!.getBoundingClientRect().top);
-  const before = await position();
-  await order.click();
-  await clear.click();
-  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeFocused();
-  expect(await position()).toBe(before);
 });

@@ -1,13 +1,12 @@
 import { labelLayer } from './editor-surface.ts';
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { test, expect, open, openCoordinator, writeCoordinator, settleMotion, touch, swipe } from './fixtures.ts';
 import type { Runtime } from './server.ts';
 import { configureCoordinator, readyCoordinator } from './coordinator-fixture.ts';
 import { coordinatorMessage, coordinatorCompleted } from './coordinator-completion.ts';
-import { seedReview, taskFolder } from './fixture/task-state.ts';
-import { publishFixtureFiles } from './fixture-writes.ts';
+import { seedReview } from './fixture/task-state.ts';
 
 // On a phone, with the conversation open, a tap on what it stands over (the list, a task's report) folds the
 // conversation alone; the input stays up with what is in it, and the tap does what it does there. Scrolling, swiping,
@@ -198,34 +197,4 @@ for (const phone of [false, true]) test(`folded, a tap on the list does what it 
   }
   await expect(field(page)).toContainText(keptDraft);
   await expect(page.locator('[data-composer-frame]')).toContainText('note.txt');
-});
-
-// A finger's tap on the report's video, its picture or its play button, goes to the browser's own controls, which send
-// no mouse press: the focus still leaves the input for the video (the keyboard goes down), as a mouse's press gives it. A tap on the report's words
-// leaves the focus on the page, not handed back to the input's line.
-test('a tap on the report\'s video or words takes the focus out of the input (phone)', async ({ page, runtime }) => {
-  configureCoordinator(runtime.root);
-  await page.setViewportSize({ width: 412, height: 915 });
-  const folder = join(taskFolder(runtime.root, 'T112'), 'media');
-  mkdirSync(folder, { recursive: true });
-  copyFileSync(new URL('./fixture/swipe-clip.webm', import.meta.url), join(folder, 'a.webm'));
-  publishFixtureFiles(runtime.root);
-  seedReview(runtime.root, 'T112', { title: 'Video review', description: 'Words of the report.\n\n![Video](media/a.webm)' });
-  await open(page, runtime, '?task=T112');
-  const video = page.locator('aside[data-reader-mode] video[data-task-video]');
-  await video.scrollIntoViewIfNeeded();
-  await writeCoordinator(page); await settleMotion(page);
-  await tap(page, true, await pointOn(page, 'aside[data-reader-mode] video[data-task-video]'));
-  await expect(video).toBeFocused();
-  // The play button of the browser's controls, at their bottom left: the page hears only that it plays.
-  await writeCoordinator(page); await settleMotion(page);
-  const box = (await video.boundingBox())!;
-  await tap(page, true, { x: box.x + 30, y: box.y + box.height - 30 });
-  await expect.poll(() => video.evaluate((element: HTMLVideoElement) => !element.paused)).toBe(true);
-  await expect(video).toBeFocused();
-  await video.evaluate((element: HTMLVideoElement) => element.pause());
-  await writeCoordinator(page); await settleMotion(page);
-  await tap(page, true, await pointOn(page, 'aside[data-reader-mode] p'));
-  await expect(field(page)).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true);
 });

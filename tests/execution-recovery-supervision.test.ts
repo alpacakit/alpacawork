@@ -41,7 +41,8 @@ for(const known of [true,false]) test(`orphan supervision ${blockage}/${cause}/$
  else h.store.write(tx=>tx.update({...tx.get(run.id)!,started_at:'2020-01-01T00:00:00.000Z'}));
  const row=()=>h.store.connection.prepare('SELECT started_json,next_seq,completed_digest,diagnostic FROM run_attempts WHERE attempt_id=?').get(launch.attemptId)!;
  const identity=JSON.parse(String(row().started_json));assert.equal(sameProcess(identity),true);
- if(!known){identity.started='different-incarnation';h.store.connection.prepare('UPDATE run_attempts SET started_json=? WHERE attempt_id=?').run(JSON.stringify(identity),launch.attemptId)}
+ // Unproven: the group is alive but its leader's start was never read. (A different start would mean the group is gone.)
+ if(!known){identity.started=null;h.store.connection.prepare('UPDATE run_attempts SET started_json=? WHERE attempt_id=?').run(JSON.stringify(identity),launch.attemptId)}
  const before=JSON.stringify({row:row(),text:h.store.getText(run.id),usage:h.store.get(run.id)!.usage,ended:h.store.get(run.id)!.ended_at});
  await recoverExecution(h.store);await recoverExecution(h.store);
  // Signal authority and completion eligibility are deliberately separate assertions.

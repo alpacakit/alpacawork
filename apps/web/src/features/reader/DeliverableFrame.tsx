@@ -23,7 +23,8 @@ import { DeliverableTabLink } from "./DeliverableTabLink";
 import { useDeliverableDeskView } from "./deliverable-desk-view";
 import { DeliverableModeToggle } from "./DeliverableModeToggle";
 import { NG_NOTE_PRESS } from "./deliverable-look";
-import { DeliverableOpenActions } from "./DeliverableOpenActions";
+import { EmbedFrame } from "./EmbedFrame";
+import { FrameOpenActions } from "./FrameOpenActions";
 import { DeliverableChangeStack, DeliverablePartCompare, DeliverablePartView } from "./DeliverablePartView";
 import { useImageViewer } from "./ImageSlider";
 import { deliverableFrameKey, MarkdownGallery } from "./markdown-gallery";
@@ -48,11 +49,6 @@ type Props = {
   /** Occurrence index of this embed in `markdownDocument(text).media`. */
   occurrence?: number;
 };
-
-// Structured two-band surface matching DeliverableStage and SourceCode: a hairline-delimited header for
-// identity and mode switching, over a quiet content body so media and prose never compete with chrome.
-const SHELL = "flex min-w-0 flex-col overflow-hidden rounded-box border border-line bg-surface";
-const CAPTION = "m-0 min-w-0 flex-1 text-sm font-semibold wrap-anywhere text-ink";
 
 /**
  * Compact inline/card deliverable preview for Markdown embeds; expanding routes directly
@@ -169,18 +165,11 @@ export function DeliverableFrame(props: Props) {
   }
   if (!data) {
     return (
-      <section data-deliverable-frame="" aria-label={caption || id} aria-busy={read.isPending || undefined} className={cn(SHELL, props.className)}>
-        {caption && (
-          <div data-frame-header="" className="border-b border-line px-3 py-2">
-            <p data-frame-caption="" className={CAPTION}>{caption}</p>
-          </div>
-        )}
-        <div data-frame-body="" className="p-3">
-          {read.isPending
-            ? <RegionSkeleton shape="picture" />
-            : <ReadFailure error={read.error} what={t("deliverable.readFailed")} retry={() => read.refetch()} />}
-        </div>
-      </section>
+      <EmbedFrame data-deliverable-frame="" aria-label={caption || id} aria-busy={read.isPending || undefined} caption={caption} className={props.className}>
+        {read.isPending
+          ? <RegionSkeleton shape="picture" />
+          : <ReadFailure error={read.error} what={t("deliverable.readFailed")} retry={() => read.refetch()} />}
+      </EmbedFrame>
     );
   }
 
@@ -245,51 +234,46 @@ export function DeliverableFrame(props: Props) {
   };
 
   return (
-    <section
+    <EmbedFrame
       data-deliverable-frame=""
       data-deliverable-view={mode}
       aria-label={heading}
-      className={cn(SHELL, props.className)}
-    >
-      <header data-frame-header="" className="flex flex-col gap-2 border-b border-line px-3 py-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <p data-frame-caption="" className={CAPTION}>{heading}</p>
-          <div className="ms-auto flex shrink-0 items-center gap-1">
-            {current && data.latest && current.number !== data.latest && (
-              <Button
-                type="button"
-                variant="quiet"
-                size="note"
-                className="touch-target-y shrink-0"
-                onClick={() => openInboxDeliverable(taskId || undefined, id, { ...opened, version: data.latest ?? undefined })}
-              >
-                {t("deliverable.latest", { n: data.latest })}
-              </Button>
-            )}
-            <DeliverableOpenActions
-              name={name}
-              onOpenInTab={() => openInboxDeliverable(taskId || undefined, id, opened)}
-              onOpenMaximized={() => openInboxDeliverable(taskId || undefined, id, { ...opened, maximize: true })}
-            />
-          </div>
-        </div>
-        {showModes && (
-          <DeliverableModeToggle
-            availableModes={availableModes}
-            mode={mode}
-            onSelect={next => {
-              if (next === "compare") expandMobileSheetIfNarrow();
-              updateOverride({ mode: next });
-            }}
-          />
+      caption={heading}
+      className={props.className}
+      actions={<>
+        {current && data.latest && current.number !== data.latest && (
+          <Button
+            type="button"
+            variant="quiet"
+            size="note"
+            className="touch-target-y shrink-0"
+            onClick={() => openInboxDeliverable(taskId || undefined, id, { ...opened, version: data.latest ?? undefined })}
+          >
+            {t("deliverable.latest", { n: data.latest })}
+          </Button>
         )}
-      </header>
-      <div
-        data-frame-body=""
-        data-frame-doc-open={canTapBodyToOpen || undefined}
-        onClick={canTapBodyToOpen ? openDocumentOnBodyClick : undefined}
-        className={cn("flex min-w-0 flex-col gap-3 p-3", canTapBodyToOpen && "cursor-pointer")}
-      >
+        <FrameOpenActions
+          name={name}
+          onOpenInTab={() => openInboxDeliverable(taskId || undefined, id, opened)}
+          onOpenMaximized={() => openInboxDeliverable(taskId || undefined, id, { ...opened, maximize: true })}
+        />
+      </>}
+      modes={showModes && (
+        <DeliverableModeToggle
+          availableModes={availableModes}
+          mode={mode}
+          onSelect={next => {
+            if (next === "compare") expandMobileSheetIfNarrow();
+            updateOverride({ mode: next });
+          }}
+        />
+      )}
+      body={{
+        "data-frame-doc-open": canTapBodyToOpen || undefined,
+        onClick: canTapBodyToOpen ? openDocumentOnBodyClick : undefined,
+        className: canTapBodyToOpen ? "cursor-pointer" : undefined,
+      }}
+    >
         {!lead && current?.change && <p className="m-0 text-xs text-muted">{current.change}</p>}
         {reasons.map(v => (
           <button
@@ -363,8 +347,7 @@ export function DeliverableFrame(props: Props) {
         ) : !current ? (
           <Message tone="empty" size="line" title={data.deliverable.note || t("deliverable.noVersion")} />
         ) : null}
-      </div>
       {viewer}
-    </section>
+    </EmbedFrame>
   );
 }

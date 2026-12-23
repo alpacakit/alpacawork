@@ -19,7 +19,7 @@ export const PARTS = {
    * Where the coordinator is seen at work: "Open conversation" over that box, which says what it is doing (pressed, it
    * opens the conversation), or the open conversation as a whole.
    */
-  coordinator: "[data-coordinator-pill][data-coordinator-expand], [data-coordinator-panel]",
+  coordinator: "[data-coordinator-pill]:has(> [data-coordinator-expand]), [data-coordinator-panel]",
   /** What stands in the row over that box: the conversation's button, and the buttons of the Task open in the detail. */
   overInput: "[data-coordinator-fold-row] > *",
   /** The open conversation's own panel, over the foot. */

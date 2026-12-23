@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { ReaderCard } from "@/features/reader/next-question";
 
-/** The settings dialog's tabs; Resources can be opened from its banner and its push, Projects from the archive notices. */
+/** The settings' tabs; Resources can be opened from its banner and its push, Projects from the archive notices. */
 export type SettingsTab = "ai" | "models" | "snippets" | "skills" | "notifications" | "projects" | "general" | "apps" | "host" | "update";
 /** A part of the settings an opening brings into view and focuses: Notifications, the tasks' AI or the input's AI (AI). */
 export type SettingsFocus = "notifications" | "tasksAi" | "coordinatorAi";
@@ -10,8 +10,8 @@ export type SettingsFocus = "notifications" | "tasksAi" | "coordinatorAi";
 export type ProjectDialogTarget = { kind: "project"; project?: string; request: number };
 
 /**
- * The one thing open at a time: a modal dialog (settings,
- * diagnostics, the close confirmation of a run) or an input drawn in
+ * The one thing open at a time: the settings (settingsSurfaceKind), a modal
+ * dialog (diagnostics, the close confirmation of a run) or an input drawn in
  * the reader. Retained input data lives in draft-store, independently of this display state.
  */
 export type OpenDialog =
@@ -126,11 +126,9 @@ export const useDialogBack = (): (() => void) | undefined => {
 export const SETTINGS_TITLE = { settings: "settings.title", project: "project.settingsTitle", create: "project.title" } as const;
 export type SettingsSurface = keyof typeof SETTINGS_TITLE;
 
+/** The openings drawn as a face of the page: the right-hand column on a wide screen, the sheet on a phone. */
 export function settingsSurfaceKind(dialog: OpenDialog | null): SettingsSurface | null {
   if (dialog?.kind === "settings") return "settings";
   if (dialog?.kind === "project") return dialog.project === undefined ? "create" : "project";
   return null;
 }
-
-/** The wide workbench draws these openings in its right-hand column. */
-export const settingsFaceKind = (dialog: OpenDialog | null, narrow: boolean) => narrow ? null : settingsSurfaceKind(dialog);

@@ -1,7 +1,7 @@
 import { useRef } from "react";
-import { render } from "@testing-library/react";
+import { render, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { clipFramedBox, flipTranslateY, glideFlowAround, glideFramedBox, growBack, growOut, shapeOf, useListMotion } from "@/lib/motion";
+import { clipFramedBox, flipTranslateY, glideFlowAround, glideFramedBox, growBack, growOut, shapeOf, useListMotion, useWidthMove } from "@/lib/motion";
 
 const LAYOUT_PROPS = new Set(["left", "top", "right", "bottom", "width", "height", "maxHeight", "marginBottom", "borderRadius"]);
 
@@ -243,6 +243,33 @@ describe("motion rules", () => {
       await second!.finished;
       expect(ring.querySelector("[data-clip-frame]")).toBeNull();
       expect(ring.style.boxShadow).toBe(staticShadow);
+    } finally {
+      spy.restore();
+    }
+  });
+
+  test("less motion asked for: a frame round shorter words stays as wide as the longer ones until they have faded, then is narrow at once", () => {
+    const spy = installAnimateSpy(true);
+    try {
+      const line = document.createElement("div");
+      line.style.border = "1px solid rgb(0, 0, 0)";
+      document.body.append(line);
+      const place = { current: line };
+      const { rerender } = renderHook(({ words }) => useWidthMove(place, words), { initialProps: { words: "a long notice" } });
+      // Its width is read before the change is drawn, and again after it.
+      const widths = [300];
+      line.getBoundingClientRect = () => new DOMRect(0, 0, widths.shift() ?? 100, 32);
+      rerender({ words: "work" });
+      expect(spy.calls).toHaveLength(1);
+      expect(parseRingBounds(String(spy.calls[0]!.frames[0]!.clipPath))!.outer.right).toBeCloseTo(300, 0);
+      expect(spy.calls[0]!.options).toMatchObject({ easing: "step-end" });
+      // Longer words have their room at once.
+      spy.calls.length = 0;
+      line.getBoundingClientRect = () => new DOMRect(0, 0, 400, 32);
+      rerender({ words: "a longer notice" });
+      expect(spy.calls).toHaveLength(0);
+      expect(line.querySelector("[data-clip-frame]")).toBeNull();
+      line.remove();
     } finally {
       spy.restore();
     }

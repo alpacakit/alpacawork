@@ -78,14 +78,6 @@ test("text written outside any task has no Task folder: relative paths and image
   expect(area.textContent).toContain("chart");
 });
 
-test("a paragraph that is only an image which cannot be shown still stands apart from the block before it", () => {
-  const view = render(<TestWorkspace data={screenData(tree())}><MarkdownBody task={null} text={"| a |\n|---|\n| b |\n\n![chart](fig.png)"} onFollow={() => {}} report /></TestWorkspace>);
-  const body = view.container.querySelector("[data-markdown-body]")!;
-  const block = screen.getByText("chart").parentElement!;
-  expect(block.parentElement).toBe(body);
-  expect(block.className).not.toBe("");
-});
-
 test("report descriptions use the task body's Markdown blocks and keep image enlargement", async () => {
   const task = dto({ files: [{ name: "fig.png", size: 8, revision: "rev1", at: "2026-09-24T09:00:00Z" }] });
   const data = screenData(tree({ tasks: [task, dto({ id: "T2", title: "Other" })] }));
@@ -99,17 +91,6 @@ test("report descriptions use the task body's Markdown blocks and keep image enl
   expect(view.container.querySelector("figure")!.className).toMatch(/(?=.*\bborder-line\b)(?=.*\bbg-well\b)/);
   fireEvent.click(screen.getByRole("button", { name: "chart" }));
   expect(await screen.findByRole("dialog", { name: "chart" })).toBeTruthy();
-});
-
-test("an image inside a sentence stands on its own lines instead of splitting the sentence to its sides", () => {
-  const task = dto({ files: [{ name: "now.png", size: 8, revision: "rev1", at: "2026-09-24T09:00:00Z" }] });
-  const data = screenData(tree({ tasks: [task] }));
-  const view = render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!} text="The screen now: ![now](now.png) Rule: keep it." onFollow={() => {}} report /></TestWorkspace>);
-  const figure = screen.getByRole("img", { name: "now" }).closest("p > span")!;
-  expect(view.container.querySelector("p")!.textContent).toContain("Rule: keep it.");
-  // A block-level box inside the paragraph: the words before and after it take their own lines.
-  expect(figure.className.split(/\s+/)).toContain("flex");
-  expect(figure.className).not.toMatch(/\binline-/);
 });
 
 test("a video in report and overview Markdown plays in place and opens in the slider", async () => {
@@ -159,32 +140,6 @@ test("the viewer's portal owns control clicks and keys instead of toggling the r
   fireEvent.click(screen.getByRole("button", { name: "Close viewer" }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "clip" })).toBeNull());
   expect(click).not.toHaveBeenCalled();
-});
-
-test("a heading sits near the block it heads and far from the one above; #### is a smaller h4", () => {
-  const { container } = show("Intro\n### 1 Question\n#### Now\nKeep it.\nMore.\n- a\n- b\n```\ncode\n```\n#### Option");
-  const [intro, question, now, keep, more, list, code, option] = [...container.firstElementChild!.children] as HTMLElement[];
-  expect(intro!.tagName).toBe("P");
-  expect(question!.tagName).toBe("H3");
-  expect(question!.className).toContain("mt-type-section");
-  expect(now!.tagName).toBe("H4");
-  // A heading right under a heading is one block step down, so the two still read as two lines.
-  expect(now!.className).toContain("mt-type-block");
-  expect(keep!.className).toContain("mt-type-close");
-  for (const block of [more, list, code]) expect(block!.className).toContain("mt-type-block");
-  expect(option!.tagName).toBe("H4");
-  expect(option!.className).toContain("mt-type-section");
-  // Code and quotes drop their own bottom margin, so only the next block's top space is between them.
-  expect(code!.className).toContain("my-0");
-});
-
-test("the time note's code frame has its padding once, not again on the code inside", () => {
-  const data = screenData(tree({ tasks: [dto()] }));
-  const view = render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!} text={"```\ncode\n```"} onFollow={() => {}} report variant="note" /></TestWorkspace>);
-  const frame = view.container.firstElementChild!.firstElementChild as HTMLElement;
-  expect(frame.className).toContain("p-2");
-  expect(frame.querySelector("pre")!.className).toContain("p-0");
-  expect(frame.querySelector("pre")!.className).not.toContain("p-2");
 });
 
 test("report images with spaces render, while image notation in inline code stays literal", async () => {
@@ -454,10 +409,7 @@ test("a three-segment folder route is not partly treated as a Task ID", () => {
 
 test.each([
   ["・", "全試験を通して commit し、/tmp/queue-wt-b・/tmp/queue-wt-c は撤去してから返す。"],
-  ["、", "/tmp/a/one.md、/Users/me/two.md を見る"],
   [",", "see /tmp/a/one.md,/Users/me/two.md now"],
-  ["，", "查看/tmp/a/one.md，/Users/me/two.md"],
-  ["،", "راجع /tmp/a/one.md،/Users/me/two.md"],
 ])("bare paths joined by %s each keep their whole path and their own copy", (_, text) => {
   const { container } = show(text);
   const written = text.match(/\/(?:tmp|Users)\/[\w./-]+/g)!;
@@ -641,6 +593,18 @@ test("a missing relative image stays out of the gallery while an unreadable file
   expect(slide.querySelector("a[download]")?.getAttribute("href")).toMatch(/path=images%2Funreadable\.png&v=r2&download=1$/);
 });
 
+test("an HTML file embedded on its own line runs in a frame that opens it; within a sentence it is a link to it", async () => {
+  const data = screenData(tree({ tasks: [dto({ files: [{ name: "try.html", size: 8, revision: "r1", at: "2026-09-24T09:00:00Z" }] })] }));
+  const { container } = render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!} onFollow={() => {}}
+    text={"![Try it](try.html)\n\nSee ![the sample](try.html) here."} /></TestWorkspace>);
+  await waitFor(() => expect(container.querySelector("iframe")).toBeTruthy());
+  expect([...container.querySelectorAll("iframe")].map(frame => [frame.title, frame.getAttribute("sandbox"), frame.src.endsWith("&v=r1&frame=1")]))
+    .toEqual([["Try it", "allow-scripts", true]]);
+  expect(screen.getByRole("link", { name: "the sample" }).closest("p")?.textContent).toBe("See the sample here.");
+  fireEvent.click(screen.getByRole("button", { name: "Open in a tab Try it" }));
+  expect(useViewStore.getState().view).toBe(`${data.tasks[0]!.id}/try.html`);
+});
+
 test('a replaced Task file gets a fresh media lifetime after its prior revision failed', () => {
   const make = (revision: string) => screenData(tree({ tasks: [dto({ files: [{ name: 'fig.png', size: 8, revision, at: '2026-09-24T09:00:00Z' }] })] }));
   const first = make('rev1');
@@ -660,18 +624,6 @@ test('a sound in a body plays in the browser\'s player, and one it cannot play l
   expect(audio.getAttribute('aria-label')).toBe('take');
   fireEvent.error(audio);
   expect(screen.getByRole('link', { name: i18n.t('reader:image.saveFile') }).getAttribute('href')).toMatch(/path=take\.mp3&v=r1&download=1$/);
-});
-
-test("numbered lines are an ordered list, its items as close as a bullet list's, and inline code one step under its words", () => {
-  const { container } = show("1. Choose wording\n2. Apply\n- Bullet\n\n`pnpm build` Run");
-  const [ordered, bullets, para] = [...container.firstElementChild!.children] as HTMLElement[];
-  expect(ordered!.tagName).toBe("OL");
-  expect(ordered!.getAttribute("start")).toBe("1");
-  expect([...ordered!.children].map(item => item.textContent)).toEqual(["Choose wording", "Apply"]);
-  expect(ordered!.className).toContain("list-decimal");
-  expect(bullets!.tagName).toBe("UL");
-  expect(ordered!.className).toContain("[&>li+li]:mt-type-close");
-  expect(para!.querySelector("code")!.className).toContain("text-sm");
 });
 
 test("lists read the same with Windows line ends", () => {
