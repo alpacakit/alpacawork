@@ -695,7 +695,8 @@
       "loadError": "推奨スキルを読めませんでした。",
       "groups": {
         "update": "更新あり",
-        "install": "未インストール"
+        "install": "未インストール",
+        "installed": "インストール済み"
       },
       "details": {
         "open": "{{name}} の詳細を開く",

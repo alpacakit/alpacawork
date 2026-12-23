@@ -695,7 +695,8 @@
       "loadError": "无法读取推荐技能。",
       "groups": {
         "update": "有可用更新",
-        "install": "未安装"
+        "install": "未安装",
+        "installed": "已安装"
       },
       "details": {
         "open": "显示{{name}}的详情",

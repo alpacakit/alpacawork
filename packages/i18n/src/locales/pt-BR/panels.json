@@ -715,7 +715,8 @@
       "loadError": "Não foi possível ler as skills recomendadas.",
       "groups": {
         "update": "Atualizações disponíveis",
-        "install": "Não instaladas"
+        "install": "Não instaladas",
+        "installed": "Instaladas"
       },
       "details": {
         "open": "Mostrar os detalhes de {{name}}",

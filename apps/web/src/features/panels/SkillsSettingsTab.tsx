@@ -104,7 +104,7 @@ export function SkillsSettingsTab() {
       const progress = bulk && bulk.kind !== "available" ? bulk : null;
       if (rows.length === 0 && !progress) return null;
       return <SettingSection key={group} id={`settings-skills-${group}`}
-        title={group === "installed" ? setup("skills.installed") : t(`settings.skills.groups.${group}`)}
+        title={t(`settings.skills.groups.${group}`)}
         action={bulk?.kind === "available" && bulk.count > 1 && <Button data-skills-update-all className="min-w-28" disabled={bulk.disabled}
           onClick={() => startBulk(bulk.names)}>{t("settings.skills.updateAll")}</Button>}>
         {progress && <SkillsBulkBar bulk={progress} onRun={startBulk} />}
