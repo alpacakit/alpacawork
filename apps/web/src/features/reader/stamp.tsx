@@ -58,8 +58,8 @@ export const stampDrawn = (way: number, whole = false) => ({
   // A brush of the finger shows nothing yet.
   seen: between((way - 0.06) / 0.1),
   words: whole ? 1 : 0.55 + 0.2 * way,
-  // The card's own words dim under it.
-  veil: whole ? 0.94 : 0.55 * between(way / 0.25) + 0.13 * between((way - 0.25) / 0.75),
+  // The card goes out of focus under it.
+  veil: whole ? 1 : 0.55 * between(way / 0.25) + 0.13 * between((way - 0.25) / 0.75),
 });
 
 /** The same stamp on a page React draws. */

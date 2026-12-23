@@ -1,5 +1,5 @@
 import { duration, easing, reducedMotion, stillCopy } from "@/lib/motion";
-import { behindPose, coverCard, paperOf, putAway, takeNextCard } from "./next-card";
+import { behindPose, coverCard, OUT_OF_FOCUS, paperOf, putAway, takeNextCard } from "./next-card";
 import { unnameReader } from "./reader-copy";
 import type { Answer } from "./next-question";
 import { LINE_OPEN, stampDrawn, stampLabel, stampPlace } from "./stamp";
@@ -35,11 +35,11 @@ const AWAY_PAST = 8;
 
 /**
  * The answered card gives way to the next in one rhythm (motion.css, Stamp): the stamp is made whole and rests, still in
- * the middle, over what is left of the card; then it goes and the next card rises from behind. The real reader already
- * shows the next card under all of this, so nothing waits on delivery. A pressed answer's card stays under its stamp,
- * out of focus, and fades with it; one let go by a finger (`letGo`: departureRelease) goes on off the screen the way it
- * was carried, leaving a blank one, or fades where it was let go when panes stand beside it, its stamp staying where it
- * is and finishing whatever was left to draw. With reduced motion the stamp is whole at once, held to be read, and goes,
+ * the middle, over a card out of focus (next-card.tsx); then it goes and the next card rises from behind. The real reader
+ * already shows the next card under all of this, so nothing waits on delivery. A pressed answer's card stays under its stamp
+ * and fades with it; one let go by a finger (`letGo`: departureRelease) goes on off the screen the way it was carried, or
+ * fades where it was let go when panes stand beside it, and it is the next card that lies under the stamp, which stays
+ * where it is and finishes whatever was left to draw. With reduced motion the stamp is whole at once, held to be read, and goes,
  * and nothing moves.
  * All of it runs on one time line, so cutting the hold short is only moving that line on.
  * The leaving card and its stamp are decoration: they take no input and remove themselves. Until the next card can be seen,
@@ -91,9 +91,7 @@ export function flyAway(answer: Answer, words: string, letGo?: Release): Flight 
     margin: "0", zIndex: "var(--layer-flying-card)" };
   Object.assign(ghost.style, layer, { transform, transition: "none", borderRadius: style.borderRadius, borderColor: style.borderColor, boxShadow: style.boxShadow });
   const veil = document.createElement("div");
-  // A pressed answer's card stays where it is, so it keeps its colors and shapes, only out of focus: under plain paper the
-  // whole pane would be one empty color until the next card's words come.
-  veil.className = `absolute inset-0 z-50 ${letGo ? "[background:var(--card-paper)]" : "backdrop-blur-[4px] [background:color-mix(in_oklab,var(--card-paper)_45%,transparent)]"}`;
+  veil.className = `absolute inset-0 z-50 ${OUT_OF_FOCUS}`;
   ghost.append(veil);
   // The stamp stands over the card, not on it: it does not go where the card goes.
   const over = document.createElement("div");
@@ -113,9 +111,9 @@ export function flyAway(answer: Answer, words: string, letGo?: Release): Flight 
 
   clearSettled?.();
   const own = {}, next = reduced ? null : takeNextCard(card, own);
-  // A card let go stands aside from its place, so with reduced motion too a blank one is under it as it fades.
+  // A card let go stands aside from its place, so with reduced motion too the next one is covered as it fades.
   const cover = next || letGo ? coverCard(card) : null;
-  const blank = cover?.firstElementChild as HTMLElement | undefined;
+  const covers = [...cover?.children ?? []], blank = covers.at(-1), paperSheet = blank?.firstElementChild;
   if (next) next.sheet.hidden = true;
   const running: Animation[] = [];
   /** One part of the time line: `at` and `time` in ms from the answer. What comes in is there from the start; what goes waits as it was. */
@@ -142,23 +140,21 @@ export function flyAway(answer: Answer, words: string, letGo?: Release): Flight 
     play(part("disc"), [{ scale: 0.7 }, { scale: 1 }], 0, draw, landCurve);
     play(part("glyph"), [{ strokeDashoffset: LINE_OPEN }, { strokeDashoffset: 0 }], fast * 0.75, draw, turnCurve);
   }
-  // The card's own words are not read any more under the stamp.
-  play(veil, [{ opacity: from?.veil ?? 0 }, { opacity: letGo ? 0.95 : 1 }], 0, letGo ? fling / 3 : fast, outCurve);
+  play(veil, [{ opacity: from?.veil ?? 0 }, { opacity: 1 }], 0, letGo ? fling / 3 : fast, outCurve);
   const away = letGo && !reduced && width >= viewWidth - 1 ? (carried || (answer === "hold" ? -1 : 1)) < 0 ? -(box.left + width + AWAY_PAST) : viewWidth - box.left + AWAY_PAST : 0;
   const left = away ? play(ghost, [{ transform }, { transform: `translateX(${away}px)` }], 0, fling, "linear")
     : play(ghost, [{ opacity: 0 }], letGo ? 0 : go, reduced ? fast : letGo ? fling : base, turnCurve, false);
   play(mark, [{ opacity: 1 }, { opacity: 0 }], go, letGo || reduced ? fast : fling, "linear", false);
   if (told) play(told.copy, [{ opacity: 1 }, { opacity: 0 }], up, fast, "linear", false);
-  if (reduced && blank) play(blank, [{ opacity: 1 }, { opacity: 0 }], go, fast, "linear", false);
+  // The blank sheet seen behind a carried card is the next card, out of focus, before that one has gone.
+  if (paperSheet) play(paperSheet, [{ opacity: 1 }, { opacity: 0 }], 0, fast, "linear");
+  for (const each of covers) play(each, [{ opacity: 1 }, { opacity: 0 }], up, reduced ? fast : rise * 0.8, reduced ? "linear" : riseCurve, false);
   if (next && blank) {
     const start = behindPose(Math.min(1, Math.abs(carried) / width)), waits = behindPose(1);
     for (const each of [card, blank]) {
       play(each, letGo ? [start, waits] : [waits, waits], 0, fling, "linear");
       play(each, [waits, { translate: "0px 0px", scale: "1" }], up, rise, riseCurve, false);
     }
-    // Under a pressed answer's card the next one's words come as that one's go, with no empty moment between them.
-    if (letGo) play(blank, [{ opacity: 1 }, { opacity: 0 }], up + rise * 0.07, rise * 0.8, riseCurve, false);
-    else play(blank, [{ opacity: 1 }, { opacity: 0 }], go, base * 1.3, "linear", false);
     play(next.behind, [{ opacity: 1 }, { opacity: 0 }], up, rise * 2 / 3, turnCurve, false);
   }
 
@@ -240,7 +236,8 @@ export function flyAway(answer: Answer, words: string, letGo?: Release): Flight 
       if (blank && at) {
         if (next) play(next.behind, [{ opacity: ground! }, { opacity: 0 }], 0, fast, outCurve);
         play(card, [at, still], 0, fast, outCurve);
-        play(blank, [{ ...at, opacity: covered! }, { ...still, opacity: 0 }], 0, fast, outCurve);
+        play(blank, [at, still], 0, fast, outCurve);
+        for (const each of covers) play(each, [{ opacity: covered! }, { opacity: 0 }], 0, fast, outCurve);
       }
       void last.finished.then(remove, () => {});
       deadline = setTimeout(remove, fast + duration("slow"));

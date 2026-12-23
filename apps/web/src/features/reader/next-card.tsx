@@ -1,15 +1,26 @@
 /**
- * The next card behind the answered one: a blank sheet, smaller and lower, on a darker ground. It shows from the first
- * pixel a finger carries the card aside, and stays blank until the stamp has been read, so there is nothing new to
- * read meanwhile; then its blank cover fades as it rises into place (departure.ts). The reader is one element that
- * already shows the next card once the answer is admitted, so before that the sheet stands behind it (`CardBehind`), and after
- * it the reader itself takes the sheet's place under the same blank sheet as a cover (`CardCover`).
+ * What lies under a stamp, however the card is answered: a card out of focus. Its colors and shapes stay, so the place is
+ * never one empty color, and its words are not read. One look for the card answered (under a finger and once it leaves)
+ * and for the next one before it has come. `--card-paper` is the card's own ground. Only its opacity changes, never the blur.
  */
-const SHEET = "absolute inset-0 shadow-float [background:var(--card-paper)]";
+const BLUR = "backdrop-blur-[4px]", TINT = "[background:color-mix(in_oklab,var(--card-paper)_45%,transparent)]";
+export const OUT_OF_FOCUS = `${BLUR} ${TINT}`;
+
+/**
+ * The next card behind the answered one: smaller and lower, on a darker ground. It shows from the first pixel a finger
+ * carries the card aside. The reader is one element that shows the next card only once the answer is admitted, so before
+ * that a blank sheet stands behind it (`CardBehind`), and after it the reader itself takes the sheet's place under a cover
+ * (`CardCover`): the same blank sheet, which goes at once, over the look above, so there is nothing new to read until the
+ * stamp has been read; then it comes into focus as it rises into place (departure.ts).
+ */
+const SHEET = "absolute inset-0 shadow-float";
+const PAPER = "[background:var(--card-paper)]";
 export const CardBehind = () => <div aria-hidden="true" data-card-behind hidden className="pointer-events-none absolute overflow-hidden bg-behind-card">
-  <div data-next-sheet className={SHEET} /></div>;
+  <div data-next-sheet className={`${SHEET} ${PAPER}`} /></div>;
+// Only the sheet is made smaller, not the blur under it: Chromium repeats what is at the edge of a blur drawn below its size.
 export const CardCover = () => <div aria-hidden="true" data-card-cover hidden className="pointer-events-none absolute overflow-hidden">
-  <div data-next-sheet className={SHEET} /></div>;
+  <div className={`absolute inset-0 ${BLUR}`} />
+  <div data-next-sheet className={`${SHEET} ${TINT}`}><div data-next-paper className={`absolute inset-0 ${PAPER}`} /></div></div>;
 
 /** Where the next card stands while the one before it has gone `way` (0..1) of the width: a little nearer as it goes. */
 export const behindPose = (way: number) => ({ translate: `0px ${20 - 6 * way}px`, scale: String(0.91 + 0.02 * way) });
@@ -54,7 +65,7 @@ export function putAway(next: NextCard | null, by: object) {
   next.behind.hidden = true;
 }
 
-/** The blank sheet over the reader, which goes where the reader goes: an answered card's departure shows and hides it. */
+/** The cover over the reader, which goes where the reader goes: an answered card's departure shows and hides it. */
 export const cardCover = (card: HTMLElement) => beside(card, "data-card-cover");
 export function coverCard(card: HTMLElement) {
   const cover = cardCover(card);

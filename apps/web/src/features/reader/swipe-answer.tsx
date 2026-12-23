@@ -4,7 +4,7 @@ import { useReaderTurnHeld, useReaderCard, type ReaderAdmission } from "./next-q
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { duration, easing, reducedMotion, settle, settleTime } from "@/lib/motion";
 import { settleDeparture } from "./departure";
-import { behindPose, cardCover, paperOf, putAway, takeNextCard, type NextCard } from "./next-card";
+import { behindPose, cardCover, OUT_OF_FOCUS, paperOf, putAway, takeNextCard, type NextCard } from "./next-card";
 import { Stamp, stampDrawn, stampPlace } from "./stamp";
 import { cn } from "@/lib/utils";
 import type { Task } from '@/data/types';
@@ -285,13 +285,13 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
 /**
  * What letting go would do, as the stamp the card then leaves with, in the same place (useSwipeAnswer draws it and names
  * the side in `data-swipe`; `data-armed` once it is whole: styles/parts.css). Its box keeps the card's borders, unseen, so the
- * stamp stands where the leaving card's does. The veil goes with the card and dims its words under the stamp.
+ * stamp stands where the leaving card's does. The veil goes with the card and takes it out of focus under the stamp.
  */
 function SwipeStamp({ box, stamp, right, left }: { right: StampMark | null; left: StampMark | null; box: string; stamp: RefObject<HTMLDivElement | null> }) {
   return (
     <div ref={stamp} aria-hidden="true" data-swipe-stamp
       className={cn(box, "group/swipe pointer-events-none invisible border-transparent bg-transparent shadow-none data-swipe:visible")}>
-      <div data-swipe-veil className="absolute inset-0 [background:var(--card-paper)]" />
+      <div data-swipe-veil className={cn("absolute inset-0", OUT_OF_FOCUS)} />
       {([["right", right], ["left", left]] as const).map(([side, action]) => action && (
         <div key={side} data-swipe-side={side} data-swipe-mark={action.kind}
           className={cn(stampPlace, "hidden", side === "right" ? "group-data-[swipe=right]/swipe:block" : "group-data-[swipe=left]/swipe:block")}>
