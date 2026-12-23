@@ -5,7 +5,7 @@ import type { Mapping } from '@tiptap/pm/transform';
 import { diffArrays } from 'diff';
 import type { DraftEntry } from '@/features/forms/draft-store';
 import { attachmentsOf } from '@/domain/attachments';
-import { automationIn, documentSchema, documentUnits, draftDocument, hasContent, parseDocument, replyIn, unitsDocument, type DocumentUnit } from './document';
+import { automationIn, documentSchema, documentUnits, draftDocument, hasContent, parseDocument, replyIn, sameAnswer, unitsDocument, type DocumentUnit } from './document';
 import { afterSend } from './lifecycle';
 
 type Entries = Record<string, DraftEntry>;
@@ -62,6 +62,7 @@ export function retainedInput(sent: Values, draft: DraftEntry): boolean {
 }
 /** Body retention is not proof that all of the sent message's context is still present.
  * Reconstitute missing owned content from the snapshot, preserving all unowned/newer input.
+ * A question answered anew since the press keeps that answer, in place of the one sent.
  * A candidate that conflicts with that input (for example two reply contexts) is not recoverable yet.
  */
 export function recoverRetainedInput(sent: Values, draft: DraftEntry): ReturnType<typeof draftDocument> | null {
@@ -70,17 +71,20 @@ export function recoverRetainedInput(sent: Values, draft: DraftEntry): ReturnTyp
   const raw = documentUnits(draftDocument(draft.values));
   const positions = [...spans].sort((a, b) => a.from - b.from).flatMap(span => Array.from({ length: span.to - span.from }, (_, at) => span.from + at));
   const held = positions.map(at => raw[at]!);
+  const sending = new Set(positions);
+  const anew = raw.flatMap((unit, at) => unit.type === 'answerLabel' && !sending.has(at) ? [unit.attrs] : []);
+  const replaced = (unit: DocumentUnit) => unit.type === 'answerLabel' && anew.some(answer => sameAnswer(answer, unit.attrs));
   const insertions = new Map<number, DocumentUnit[]>();
   let at = 0;
   for (const part of diffArrays(documentUnits(draftDocument(sent)), held, { comparator: same })) {
     if (part.added) return null; // A changed body cannot prove the original is still retained.
     if (!part.removed) { at += part.count; continue; }
     // Recipient and automation badges are shared input context, never restored over the person's current context.
-    const missing = part.value.filter(unit => !context(unit));
+    const missing = part.value.filter(unit => !context(unit) && !replaced(unit));
     const position = positions[at] ?? (positions.at(-1) ?? -1) + 1;
     insertions.set(position, [...insertions.get(position) ?? [], ...missing]);
   }
-  const units = raw.flatMap((unit, at) => [...insertions.get(at) ?? [], unit]);
+  const units = raw.flatMap((unit, at) => [...insertions.get(at) ?? [], ...sending.has(at) && replaced(unit) ? [] : [unit]]);
   units.push(...insertions.get(raw.length) ?? []);
   const candidate = documentSchema.safeParse(unitsDocument(units));
   return candidate.success ? candidate.data : null;
