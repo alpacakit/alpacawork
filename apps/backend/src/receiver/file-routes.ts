@@ -79,7 +79,8 @@ export function installTaskFileRoutes(api: Hono, root: string, options: FileRout
     if (mcpRead) return c.json(await mcpRead, 200);
     const download = query.get('download');
     if (download !== null && (download !== '1' || query.has('frame') || query.has('part')))
-      throw new Problem(PROBLEM_CODE.invalidInput, 'download=1 reads the original file without frame or part');
+      throw new Problem(PROBLEM_CODE.invalidInput, 'download=1 reads the original file without frame or part', undefined,
+        { reason: { kind: 'request_parameters_invalid' } });
     const part = query.get('part');
     if (part !== null && (part !== 'head' || fileKind(name) !== 'diff'))
       throw new Problem(PROBLEM_CODE.invalidInput, 'part=head is taken for a diff file only', undefined,
@@ -111,7 +112,8 @@ export function installTaskFileRoutes(api: Hono, root: string, options: FileRout
     const task = parseInput(taskFileInput, { task: c.req.param('task'), name: 'code' }).task;
     await options.authorizeRead(c.req.raw, task);
     const path = query.get('path') ?? '', download = query.get('download');
-    if (download !== null && download !== '1') throw new Problem(PROBLEM_CODE.invalidInput, 'download=1 saves the original file');
+    if (download !== null && download !== '1') throw new Problem(PROBLEM_CODE.invalidInput, 'download=1 saves the original file', undefined,
+      { reason: { kind: 'request_parameters_invalid' } });
     if (download) return fileBytesResponse(path, readCodeBytes(root, task, path), { download: true });
     return c.body(readCodeFile(root, task, path), 200, { 'Content-Type': 'text/plain; charset=utf-8', ...BYTE_HEADERS,
       'Content-Security-Policy': SANDBOX });

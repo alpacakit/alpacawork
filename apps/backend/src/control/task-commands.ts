@@ -194,7 +194,8 @@ export class ControlTaskCommands {
     try { parent = writer.get(input.project); }
     catch (error) {
       if (error instanceof Problem && error.code === PROBLEM_CODE.notFound) {
-        throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist', { project: input.project });
+        throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist', { project: input.project },
+          { reason: { kind: 'project_does_not_exist' } });
       }
       throw error;
     }
@@ -343,7 +344,8 @@ export class ControlTaskCommands {
     this.transition.appendRecord(tx, project, record, undefined, { values, valueAction: 'restored', changeReason: () => reasonId });
     const row = db.prepare(`SELECT h.seq FROM change_history h JOIN task_value_versions v ON v.id=h.task_version_id
       WHERE v.change_log_id=? AND h.kind='project-policy'`).get(record.id);
-    if (!row) throw new Problem(PROBLEM_CODE.conflict, 'The project policy did not change');
+    if (!row) throw new Problem(PROBLEM_CODE.conflict, 'The project policy did not change', undefined,
+      { reason: { kind: 'restore_already_current' } });
     return Number(row.seq);
   }
 

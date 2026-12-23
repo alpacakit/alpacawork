@@ -135,7 +135,8 @@ function replayedRun(saved: StoredRequest, input: RequestInput, context: Request
   const first = db.prepare('SELECT r.id,q.ai_prefix FROM requests q JOIN runs r ON r.request_id=q.id AND r.attempt=0 WHERE q.id=?').get(saved.id);
   const prefix = typeof first?.ai_prefix === 'string' ? aiStackPrefixSchema.parse(JSON.parse(first.ai_prefix)) : undefined;
   if (!isDeepStrictEqual(prefix, input.aiStack))
-    throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Request ID belongs to another AI stack');
+    throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Request ID belongs to another AI stack', undefined,
+      { reason: { kind: 'request_id_already_has_different_input' } });
   const run = first ? tx.get(`R${first.id}`) : null;
   if (!run) reject(PROBLEM_CODE.saveUnconfirmed, 'Request exists without a confirmed Run', { kind: 'request_exists_without_confirmed_run' }, taskHash, null, null);
   const pick = readRequestModelPick(db, saved.id);
@@ -143,7 +144,8 @@ function replayedRun(saved: StoredRequest, input: RequestInput, context: Request
   const modelKey = pick && input.work !== undefined && input.work === pick.inputs.workSelector ? pick.key : undefined;
   if (pick && (!isDeepStrictEqual(pick.inputs.request, modelPickInputs(input, modelKey)) ||
       !isDeepStrictEqual(pick.inputs.requestSelected, input.selected ?? null)))
-    throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Request ID belongs to different model inputs');
+    throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Request ID belongs to different model inputs', undefined,
+      { reason: { kind: 'request_id_already_has_different_input' } });
   if (cwd !== undefined && cwd !== run.cwd)
     throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Request ID belongs to another launch directory', undefined,
       { reason: { kind: 'request_id_belongs_another_launch_directory' } });

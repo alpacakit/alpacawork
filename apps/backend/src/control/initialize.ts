@@ -17,6 +17,7 @@ export const SAMPLE_PROJECT_NAME = 'Sample Project';
 export async function initializeWorkspace(root: string, detected: readonly DetectedSetupAgent[] = [], options: { firstRun?: boolean; language?: string } = {}) {
   const language = options.language === undefined ? null : canonicalLanguageTag(options.language);
   if (options.language !== undefined && !language) throw new Problem(PROBLEM_CODE.invalidInput, '--lang must be a BCP 47 language tag');
+  const screenLanguage = (language ? matchUiLocale([language]) : undefined) ?? defaultUiLocale;
   const writer = FileWriter.createFresh(root);
   try {
     return await writer.exclusive(async () => {
@@ -27,7 +28,7 @@ export async function initializeWorkspace(root: string, detected: readonly Detec
           values: {}, settings: { color: newProjectColor([]) },
           meta: initialControlDocument(id, null, SAMPLE_PROJECT_NAME, { kind: 'project', userRequested: false, actor }),
         }));
-        if (options.firstRun === false) new ModelRules(db, parseAgentsSettings(configText)).seedRecommended();
+        if (options.firstRun === false) new ModelRules(db, parseAgentsSettings(configText)).seedRecommended(screenLanguage);
         return project;
       });
       writer.createFile(writer.root, CONFIG_FILE, Buffer.from(configText));
@@ -36,7 +37,7 @@ export async function initializeWorkspace(root: string, detected: readonly Detec
         version: 1, revision: randomUUID(), value: initialFirstRun(id),
       })));
       if (language) writer.createFile(writer.meta, 'personal-settings.json', Buffer.from(JSON.stringify({
-        version: 1, revision: randomUUID(), value: { language: matchUiLocale([language]) ?? defaultUiLocale, 'ai.language': language },
+        version: 1, revision: randomUUID(), value: { language: screenLanguage, 'ai.language': language },
       })));
       const db = openControlDatabase(writer.root, { busyTimeoutMs: 1000 }, true);
       try {

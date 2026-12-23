@@ -64,6 +64,8 @@ afterEach(() => {
   for (const toast of useToasts.getState().toasts) notify.dismiss(toast.id);
   cleanup(); queryClient.clear(); vi.restoreAllMocks();
   useViewStore.getState().closeReader();
+  // A held flight is over with its page; the next case starts with none.
+  window.dispatchEvent(new Event("pagehide"));
   // Held flights never end here, so neither does a closed reader's copy going (lib/motion.ts leave).
   for (const copy of document.querySelectorAll<HTMLElement>("[data-flying-card], [data-still-copy]")) {
     let outer = copy;
@@ -148,12 +150,8 @@ const stop = () => {
   fireEvent.click(document.querySelector<HTMLElement>("[role=dialog] button[type=submit]")!);
 };
 const flying = () => document.querySelector<HTMLElement>("[data-flying-card]");
-/** The copy's flight, which starts only once its stamp has landed and been held to be read. */
-async function flightOf(card: Element) {
-  expect(animations.find(item => item.target === card)).toBeUndefined();
-  await waitFor(() => expect(animations.find(item => item.target === card)).toBeDefined(), { timeout: duration("base") + duration("read") + 1000 });
-  return animations.find(item => item.target === card)!;
-}
+/** How the answered card's copy goes. */
+const flightOf = (card: Element) => animations.find(item => item.target === card)!;
 
 // Ordinary typing must not redraw the reader; the shared shelf still follows fixed submissions.
 test('reader shelf ignores editable drafts but follows submitted answer entries', async () => {
@@ -246,7 +244,7 @@ test('answering follows the updated home order while the reader stays open, then
   expect(shown()).toBe('T3');
 });
 
-test("✔ sends Review OK to the API; once locally saved the card is stamped and flies off, and the reader is on the next question without a toast", async () => {
+test("✔ sends Review OK to the API; once locally saved the card is stamped and fades, and the reader is on the next question without a toast", async () => {
   show([waits("T1", 1), waits("T2", 2), waits("T3", 3)], "T1");
   approve();
   await waitFor(() => expect(shown()).toBe("T2"));
@@ -256,9 +254,11 @@ test("✔ sends Review OK to the API; once locally saved the card is stamped and
   const card = flying()!;
   expect(card.getAttribute("data-flying-card")).toBe("done");
   expect(card.closest('[aria-hidden="true"]')).not.toBeNull();
-  expect(card.querySelector("[data-stamp]")!.textContent).toBe("Done");
-  const flight = await flightOf(card);
-  expect(String(flight.keyframes.at(-1)!.transform)).toMatch(/^translate\(\d/);
+  expect(document.querySelector("[data-stamp]")!.textContent).toBe("Done");
+  // It goes nowhere: it fades where it is, once its stamp is drawn and has rested.
+  const flight = flightOf(card);
+  expect(flight.keyframes).toEqual([{ opacity: 0 }]);
+  expect((flight.options as KeyframeAnimationOptions).delay).toBeGreaterThanOrEqual(duration("stamp") + duration("base"));
   expect(document.querySelector("[data-toast]")).toBeNull();
 });
 
@@ -311,7 +311,7 @@ test("the last admitted answer completes immediately while the HTTP result is pe
   expect(shown()).toBe("T1");
   expect(flying()).toBeTruthy();
   expect(document.querySelector("[data-answered-count]")!.textContent).toBe("1 done");
-  // One answer, one piece: it fills, then the tick draws and the ring settles; all after the stamp is read and the card half gone.
+  // One answer, one piece: it fills, then the tick draws and the ring settles; all after the stamp has gone.
   expect(ring()!.getAttribute("data-answered-ring")).toBe("1");
   expect(fills()).toHaveLength(1);
   expect(animations.some(item => item.target.matches("[data-answered-ring] path") && item.keyframes.at(-1)!.strokeDashoffset === 0)).toBe(true);
@@ -353,12 +353,12 @@ test("with reduced motion the stamp shows on a card that only fades, and a refus
     show(tasks, "T1");
     approve();
     await waitFor(() => expect(shown()).toBe("T2"));
-    const flight = await flightOf(flying()!);
+    const flight = flightOf(flying()!);
     expect(flight.keyframes.every(frame => frame.transform === undefined)).toBe(true);
     // The stamp does not grow either: it is there, fading in.
     const stamp = animations.find(item => item.target.matches("[data-stamp]"))!;
     expect(stamp.keyframes).toEqual([{ opacity: 0 }, { opacity: 1 }]);
-    expect(flight.keyframes.map(frame => frame.opacity)).toEqual([1, 0]);
+    expect(flight.keyframes.map(frame => frame.opacity)).toEqual([0]);
   } finally { restore(); }
 });
 
@@ -371,15 +371,13 @@ test("a question answered elsewhere leaves the reader where it is", () => {
   expect(flying()).toBeNull();
 });
 
-test("Stop from the state form is an answer too: once serve holds it, the card is stamped Stop and falls down", async () => {
+test("Stop from the state form is an answer too: once serve holds it, the card is stamped Stop", async () => {
   show([waits("T1", 1), waits("T2", 2)], "T1");
   stop();
   await waitFor(() => expect(shown()).toBe("T2"));
   expect(intents()).toEqual([["T1", "stopped"]]);
-  const card = flying()!;
-  expect(card.getAttribute("data-flying-card")).toBe("stop");
-  expect(card.querySelector("[data-stamp]")!.textContent).toBe("Stop");
-  expect(String((await flightOf(card)).keyframes.at(-1)!.transform)).toMatch(/^translate\(0px, \d/);
+  expect(flying()!.getAttribute("data-flying-card")).toBe("stop");
+  expect(document.querySelector("[data-stamp]")!.textContent).toBe("Stop");
 });
 
 /** A list row's title with its keys (R opens the general state report), as the tree draws it. */

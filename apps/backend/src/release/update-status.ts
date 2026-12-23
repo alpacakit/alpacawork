@@ -13,7 +13,7 @@ export function updateStatus(workspace: string, now = Date.now(), webBuild: stri
   if (!updateRuntime(workspace)) return { kind: 'unmanaged' };
   let scope: ReturnType<typeof managedScope>;
   try { scope = managedScope(workspace); }
-  catch (cause) { throw new Problem(PROBLEM_CODE.unavailable, 'Update state could not be read', undefined, { cause }); }
+  catch (cause) { throw new Problem(PROBLEM_CODE.unavailable, 'Update state could not be read', undefined, { reason: { kind: 'update_state_unreadable' }, cause }); }
   const automatic = automaticUpdatesEnabled(readUpdatePolicy(scope.releases));
   const { state, journal, releases, current } = scope, op = state.operation;
   const offer = state.offer?.expectedActive === current ? state.offer : null;

@@ -46,8 +46,8 @@ export const TELEMETRY_OPS = [
   'form.report', 'form.edit', 'form.responsible', 'form.move', 'open.settings', 'open.diagnostics', 'open.project',
   // The coordinator's window.
   'coord.pip', 'coord.max', 'coord.fold', 'coord.clear', 'coord.sendNow',
-  // Reading and moving around.
-  'tree.go', 'tree.fold', 'tree.more', 'history.back', 'history.forward', 'search', 'project.filter', 'strips', 'markAllRead', 'undo', 'attach', 'voice',
+  // Reading and moving around (reader.back: Back, named before it left the reader's head for the page's).
+  'tree.go', 'tree.fold', 'tree.more', 'reader.back', 'search', 'project.filter', 'strips', 'markAllRead', 'undo', 'attach', 'voice',
   'key.focus', 'key.settings', 'key.search', 'key.hold', 'pick.model', 'pick.option',
   // Outcomes outside the screen: the update it started, and the effort chosen for each Run (from the DB at sending).
   'update.ok', 'update.failed',
@@ -58,6 +58,8 @@ export const TELEMETRY_OPS = [
   'w.report', 'w.ask', 'w.comment', 'w.task', 'w.file',
   // A failed Task continued with another AI (its draft sent), beside w.retry for the same AI.
   'w.switch',
+  // Forward, beside reader.back.
+  'history.forward',
 ] as const;
 /** A screen's device, decided in the browser: its kind and its system, never the user agent's words or a size. */
 export const TELEMETRY_DEVICE_CLASSES = ['phone', 'tablet', 'desktop'] as const;

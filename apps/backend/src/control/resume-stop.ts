@@ -14,7 +14,8 @@ type Stop = { target: ResumeTarget; source: RunRecord };
 type EligibleStop = Stop & { identity: ResumeIdentity; scope: string };
 
 export function resumeProblem(reason: ResumeReason): Problem {
-  return new Problem(PROBLEM_CODE.conflict, 'Cannot resume this stopped conversation', { resumeReason: reason, preserveDraft: true });
+  return new Problem(PROBLEM_CODE.conflict, 'Cannot resume this stopped conversation', { resumeReason: reason, preserveDraft: true },
+    { reason: { kind: 'stopped_conversation_cannot_resume' } });
 }
 
 export function resumeReasonOf(problem: Problem): ResumeReason | null {

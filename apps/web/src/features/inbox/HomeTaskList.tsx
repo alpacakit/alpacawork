@@ -31,7 +31,7 @@ import { PullMark, usePullToRefresh } from "@/features/tree/pull-refresh";
 import { type Day, FIRST_DOING, useDayWords } from "@/features/tree/section-fold";
 import { DisclosureButton, DisclosureLabel, SectionHead } from "@/features/tree/SectionHead";
 import { ShelvedRow } from "@/features/tree/ShelvedRow";
-import { HeadingAgents, HeadingTokenSpeed } from "@/features/tree/token-speed";
+import { HeadingAgents, HeadingTokenSpeed, useOutputLive } from "@/features/tree/token-speed";
 import { useWidthBucket } from "@/lib/element-width";
 import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -216,6 +216,7 @@ function DoingSection({
   const held = useRef(rows);
   if (rows.length) held.current = rows;
   const shown = held.current;
+  const live = useOutputLive(workingTops);
   return (
     <DisclosureBody open={rows.length > 0} release>
       <section data-inbox-section="doing" className="pb-4">
@@ -233,6 +234,8 @@ function DoingSection({
               onToggle={onToggle}
               quiet
               truncate
+              // Folded, nothing else moves while work goes on. A task just come in has the line to itself.
+              light={open || arrival ? undefined : live}
               className="min-w-0 flex-1 gap-3"
             >
               {!open && arrival && <HeadingArrival key={arrival.task.id} arrival={arrival} />}
