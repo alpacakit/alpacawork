@@ -5,7 +5,7 @@ import { historyLinkView } from "@/features/change-history/tabs";
 import { navigate } from "@/lib/history";
 import { closeChangeHistoryView, closePhonePanel, type ViewerPosition } from "@/state/history-step";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
-import { carriedTab, tabAddress, tabFromView, tabId, takeOverTabs, type InboxTab, type ItemKind, type TabRef } from "./tab-kinds";
+import { carriedTab, nextTabId, tabAddress, tabFromView, tabId, takeOverTabs, type InboxTab, type ItemKind, type TabRef } from "./tab-kinds";
 
 type PhoneTabs = { tabs: InboxTab[]; active: InboxTab; openers: Map<string, string>; positions: Map<string, ViewerPosition> };
 type PhoneTabStore = {
@@ -33,7 +33,8 @@ export const usePhoneTabs = create<PhoneTabStore>((set) => ({
     const before = last ? tasks[last] : undefined, own = tasks[task];
     const tabs = takeOverTabs(before?.tabs ?? [], own?.tabs ?? [], tab => tab, ({ id, lastUsed, ...ref }, own): InboxTab =>
       ({ ...carriedTab(ref as TabRef<ItemKind>, own) as TabRef<ItemKind>, id, lastUsed }));
-    const active = tabs.find(tab => tab.id === before?.active.id) ?? tabs.find(tab => tab.id === own?.active.id) ?? tabs[0];
+    const wanted = before && nextTabId(before.active, before.openers.get(before.active.id));
+    const active = tabs.find(tab => tab.id === wanted) ?? tabs.find(tab => tab.id === own?.active.id) ?? tabs[0];
     const { [task]: _own, ...others } = tasks;
     return { last: task, tasks: active
       ? { ...others, [task]: { tabs, active, openers: own?.openers ?? new Map(), positions: own?.positions ?? new Map() } } : others };

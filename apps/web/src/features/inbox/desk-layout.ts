@@ -1,5 +1,5 @@
 import type { ViewerPosition } from "@/state/history-step";
-import { carriedTab, fixedKinds, isFixedKind, isSharedTab, kindNames, kinds, tabId, takeOverTabs, type Column, type FaceDeskKind, type FixedKind, type Kind, type Slot, type TabRef } from "./tab-kinds";
+import { carriedTab, fixedKinds, isFixedKind, isSharedTab, kindNames, kinds, nextTabId, tabId, takeOverTabs, type Column, type FaceDeskKind, type FixedKind, type Kind, type Slot, type TabRef } from "./tab-kinds";
 
 export const columns = ["center", "right"] as const;
 export const slots = ["center.top", "center.bottom", "right.top", "right.bottom"] as const;
@@ -18,10 +18,9 @@ type LayoutRules = { itemLimit: number };
 export type DeskArrangement = DeskLayout & LayoutRules;
 const itemKinds = kindNames.filter(kind => !isFixedKind(kind) && kind !== "automation-preview" && !kind.startsWith("analysis-"));
 export const taskKinds: Kind[] = ["history", "overview", ...itemKinds.filter(kind => kind !== "task" && kind !== "task-overview")];
-const besideTask = (kind: Kind) => kind.startsWith("app-");
-export const analysisKinds = kindNames.filter(kind => (!isFixedKind(kind) || kind === "analysis") && kind !== "automation-preview" && !besideTask(kind));
+export const analysisKinds = kindNames.filter(kind => (!isFixedKind(kind) || kind === "analysis") && kind !== "automation-preview" && !kinds[kind].besideTask);
 export const resourceDeskKinds = (face: Exclude<FaceDeskKind, "analysis">): Kind[] =>
-  [face, ...itemKinds.filter(kind => !besideTask(kind)), "automation-preview"];
+  [face, ...itemKinds.filter(kind => !kinds[kind].besideTask), "automation-preview"];
 const layoutFor = (available: readonly Kind[], itemLimit: number): DeskArrangement => ({
   home: Object.fromEntries(available.map((kind) => [kind, kinds[kind].defaultHome])) as DeskLayout["home"],
   fixedOrder: available.filter(isFixedKind),
@@ -285,7 +284,7 @@ export function switchTask(layout: DeskArrangement, before: TaskTabs, next: Task
     const last = shownAt(layout, before, at);
     if (!last) continue;
     const available = tabsAt(layout, tabs, at).filter(tab => isSharedTab(tab.ref));
-    const wanted = isSharedTab(last.ref) ? last.id : last.from;
+    const wanted = nextTabId(last.ref, last.from);
     shown[at] = (available.find(tab => tab.id === wanted) ?? available[0])?.id ?? shown[at];
   }
   return { ...tabs, shown };

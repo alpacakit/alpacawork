@@ -296,6 +296,10 @@ test('the runs of a task are those its events started and those that made or ask
         description: '', descriptionTruncated: false }, 'live', at);
     }
     admit(db, a, 'made a task', '2026-01-08T13:00:00Z');
+    const asked = admit(db, a, 'asked a task', '2026-01-08T14:00:00Z');
+    db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
+      VALUES('asked-by-automation',?,?,1,'synthetic','continue','Do the work','instruction',?,'2026-01-08T14:00:00Z','recorded_unconfirmed')`)
+      .run(other.id, other.placementId, JSON.stringify({ kind: 'automation', automationId: a.id, runNumber: asked.number }));
     return a;
   });
   const made = withControlWrite(root, tx => ControlTaskCommands.createAutomationTask(tx, { project, title: 'Made task', awaitReview: false,
@@ -305,6 +309,7 @@ test('the runs of a task are those its events started and those that made or ask
   assert.deepEqual(of(parent.id), [2, 1]);
   assert.deepEqual(of(child), [2]);
   assert.deepEqual(of(made.id), [4]);
+  assert.deepEqual(of(other.id), [5, 3]);
 });
 
 test('the directory checkpoint returns changed rows and deletions, with a full read after an unknown write', async t => {

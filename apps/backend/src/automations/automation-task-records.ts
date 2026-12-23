@@ -28,7 +28,7 @@ export const taskRequestForRun = (alias: string, automation: string, number: str
 export const automationRunsOnTasks = (alias: string, tasks: readonly string[]): [string, string] => [
   `${alias}.mode='live' AND (${alias}.automation_id,${alias}.number) IN (
     WITH tree(external_id) AS (SELECT value FROM json_each(?))
-    SELECT e.automation_id,e.number FROM tree JOIN automation_runs e ON e.task_id=tree.external_id
+    SELECT e.automation_id,e.number FROM tree JOIN automation_runs e ON e.task_id=tree.external_id AND e.mode='live'
     UNION SELECT a.id,json_extract(l.entry,'$.origin.runNumber')
       FROM tree JOIN tasks t ON t.external_id=tree.external_id
       JOIN task_log l ON l.task_id=t.id AND l.ordinal=0 AND json_extract(l.entry,'$.actor.kind')='automation'

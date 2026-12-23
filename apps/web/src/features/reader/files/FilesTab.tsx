@@ -173,7 +173,7 @@ function Sheet({ task, folder, onOpen, deliverables, shown: read, onPick, filesO
     {hasDeliverables
       ? task.files.length > 0 && <OtherFiles count={task.files.length} open={filesOpen} onOpenChange={onFilesOpenChange} bodyClassName="pt-2">{others}</OtherFiles>
       : <>
-        <p className="m-0 text-sm text-muted">{t("deliverable.none")}</p>
+        <Message tone="empty" size="line" title={t("deliverable.none")} />
         {task.files.length > 0 && others}
       </>}
   </section>;

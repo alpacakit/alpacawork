@@ -94,7 +94,7 @@ test("the right column offers Files when a task has work files and no deliverabl
   // No deliverable card: the only way to the files is the entry that stands in its place.
   expect(screen.queryByRole("button", { name: /^Deliverables/ })).toBeNull();
   fireEvent.pointerOver(document.querySelector("[data-inbox-right-strip]")!, { pointerType: "mouse" });
-  fireEvent.click(await screen.findByRole("button", { name: "Files" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Other files" }));
 
   // Files opens as an ordinary center tab: selected beside History, and its row carries the chosen mark.
   expect(useViewStore.getState().reader).toMatchObject({ open: true, pane: "files" });

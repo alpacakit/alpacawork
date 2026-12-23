@@ -54,6 +54,8 @@ interface TabKind<K extends Kind> {
   defaultHome: Slot;
   scope: "task" | "item";
   fixed?: true;
+  /** Opens beside a task only: on the app's own faces the same content is the face itself. */
+  besideTask?: true;
   /** What the next task's tab takes from this one, besides being open. */
   carries?: (tab: TabRef<K>) => Partial<TabRef<K>>;
   idOf?: (tab: TabRef<K>) => string;
@@ -173,7 +175,7 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
 function appContent<K extends "app-changes" | "app-automations">(content: "changes" | "automations"): TabKind<K> {
   const kind = `app-${content}` as K;
   return {
-    ...onRight, scope: "task",
+    ...onRight, scope: "task", besideTask: true,
     carries: ({ all }) => ({ all }) as Partial<TabRef<K>>,
     fromView: (task, _, target, destination) =>
       target?.kind === content && target.task === task && (destination === "desk" || destination === "phone")
@@ -196,6 +198,9 @@ export const isSharedTab = (ref: TabRef): boolean => kinds[ref.kind].scope === "
 export function carriedTab<K extends Kind>(tab: TabRef<K>, own?: TabRef): TabRef {
   return { ...(own?.kind === tab.kind ? own : { kind: tab.kind }), ...kinds[tab.kind as K].carries?.(tab) } as TabRef;
 }
+
+/** The tab the next task shows in place of this one: the same tab when it is shared, else the one it was opened from. */
+export const nextTabId = (last: TabRef, openedFrom: string | undefined) => isSharedTab(last) ? tabId(last) : openedFrom;
 
 /** The next task's opened tabs: its own items, and the shared ones as they are open for the task before. */
 export function takeOverTabs<T>(before: readonly T[], own: readonly T[], refOf: (tab: T) => TabRef, carry: (tab: T, own?: T) => T): T[] {
