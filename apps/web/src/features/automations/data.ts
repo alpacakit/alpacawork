@@ -1,6 +1,6 @@
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { automationHookResultSchema } from "@alpacawork/contract/automation";
-import { automationApprovalSetResultSchema, automationCalendarSchema, automationEventKindSchema, automationEvents, automationMessages, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type AutomationApprovalSettingInput, type ProgramAutomationEvent, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialExpiredDetailSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunViewSchema,
+import { automationApprovalSetResultSchema, automationCalendarSchema, automationEventKindSchema, automationEvents, automationMessages, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type AutomationApprovalSettingInput, type AutomationResultChoice, type ProgramAutomationEvent, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialExpiredDetailSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunViewSchema,
   automationProgramRunsViewSchema, automationProgramViewResultSchema } from "@alpacawork/contract/automation-program";
 import { taskStateSchema } from "@alpacawork/contract/fields";
 import { z } from "zod";
@@ -13,7 +13,8 @@ import { ApiError } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
 import { checkDirectIntent, sendDirectIntent } from "@/data/direct-write";
 import { intentKey, useCheckShownHere, useWriteIntentStore } from "@/data/write-intent";
-import { useTask, useWorkspaceInfo } from "@/data/queries";
+import { useTask, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
+import { isAgentView } from "@/lib/agent-view";
 import { useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task } from "@/data/types";
 import { useViewStore } from "@/state/view-store";
@@ -168,14 +169,11 @@ export function useAutomationBusy(id: string): boolean {
 
 const changeReason = (reason: string | undefined) => (reason ?? "").trim();
 
-/**
- * Sends one act. The answer is shown at once (the list and the one open take it), and the version's move reads
- * everything again. A refusal (it changed since it was read…) is said by the toast every failed write shows.
- */
-export function useAutomationAct({ errorToast }: { errorToast?: false } = {}) {
+/** Shows a write's answer at once: the list and the one open take it. */
+function useStoreSaved() {
   const client = useQueryClient();
   const root = useWorkspaceInfo(info => info.root);
-  const storeSaved = (answer: { automation: Parameters<typeof toAutomation>[0] | null }) => {
+  return (answer: { automation: Parameters<typeof toAutomation>[0] | null }) => {
     if (!answer.automation) return null;
     const saved = toAutomation(answer.automation);
     client.setQueriesData<AutomationList>({ queryKey: ["automations", root] }, list => list && { ...list,
@@ -183,6 +181,45 @@ export function useAutomationAct({ errorToast }: { errorToast?: false } = {}) {
     client.setQueriesData<Automation>({ queryKey: ["automation", root, saved.id] }, () => saved);
     return saved;
   };
+}
+
+/** Chooses how one automation tells its results. */
+export function useResultChoice(automation: string) {
+  const storeSaved = useStoreSaved();
+  return useMutation({ mutationFn: async (choice: AutomationResultChoice) =>
+    storeSaved(await api.request(commandRoute("automation/result/set"), automationProgramViewResultSchema, undefined,
+      { automation, choice }, crypto.randomUUID(), workspaceWriteBasis())) });
+}
+
+/** While its history is in sight, the automation's results are read. An agent looking at the screen reads nothing. */
+export function useReadResults({ id, results }: Pick<Automation, "id" | "results">) {
+  const storeSaved = useStoreSaved();
+  const { mutate } = useMutation({ meta: { errorToast: false }, mutationFn: async (number: number) =>
+    storeSaved(await api.request(commandRoute("automation/result/read"), automationProgramViewResultSchema, undefined,
+      { automation: id, number }, crypto.randomUUID(), workspaceWriteBasis())) });
+  const writeDisabled = useWriteDisabled();
+  const latest = results.unread > 0 ? results.latest?.run : undefined;
+  useEffect(() => {
+    if (latest === undefined || writeDisabled || isAgentView()) return;
+    const read = () => {
+      if (document.visibilityState !== "visible") return;
+      document.removeEventListener("visibilitychange", read);
+      mutate(latest);
+    };
+    document.addEventListener("visibilitychange", read);
+    read();
+    return () => document.removeEventListener("visibilitychange", read);
+  }, [latest, writeDisabled, mutate]);
+}
+
+/**
+ * Sends one act. The answer is shown at once (the list and the one open take it), and the version's move reads
+ * everything again. A refusal (it changed since it was read…) is said by the toast every failed write shows.
+ */
+export function useAutomationAct({ errorToast }: { errorToast?: false } = {}) {
+  const client = useQueryClient();
+  const root = useWorkspaceInfo(info => info.root);
+  const storeSaved = useStoreSaved();
   return useMutation({ mutationKey: ["automation-act", root], meta: errorToast === false ? { errorToast } : undefined, onError: error => {
     // Refused because it changed since it was read: what it is now is read at once, to act on again.
     if (error instanceof ApiError && error.retry === "reread") rereadAutomations(client, root);

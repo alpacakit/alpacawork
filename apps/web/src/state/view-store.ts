@@ -42,7 +42,8 @@ export function openingPane({ task, pane, event, image }: { task: string; pane?:
  * What the URL shows. A task it names that is still being looked up is kept as the URL names it
  * (`taskAddress`, with `task` null): the screen waits for it, and writes it back as it is.
  */
-export type TaskList = "inbox" | "other";
+export const TASK_LISTS = ["inbox", "automations", "other"] as const;
+export type TaskList = typeof TASK_LISTS[number];
 
 export type Navigation = { list: TaskList; summary: boolean; project: string | null; task: string | null; taskAddress: string | null; pane: ReaderPane; path: string | null; query: string; image: string | null;
   /** The document read in the viewer (see viewer-target.ts), a surface as `image` is. */

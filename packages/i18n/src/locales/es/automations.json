@@ -422,7 +422,8 @@
     "dayStopped_other": "{{count}} detenidas",
     "filterCount_many": "{{label}} {{count}}",
     "filterCount_one": "{{label}} {{count}}",
-    "filterCount_other": "{{label}} {{count}}"
+    "filterCount_other": "{{label}} {{count}}",
+    "details": "Detalles de la ejecución"
   },
   "schedule": {
     "custom": "En horarios fijos ({{cron}})",
@@ -726,5 +727,22 @@
       "control": "<b>Activa o desactiva automatizaciones desde la lista.</b> Abre una fila para ver Info, Código, Historial y pruebas. Los borradores y versiones nuevas se revisan en el panel de detalle antes de activarlos.",
       "safeStart": "<b>Revisa las automatizaciones antes de activarlas.</b> Las nuevas empiezan como borrador para que revises el código y hagas una prueba primero."
     }
+  },
+  "results": {
+    "choice": {
+      "label": "Cómo te llegan los resultados",
+      "button": "Resultados: {{choice}}",
+      "urgent": "Avisar solo de lo urgente",
+      "urgentHint": "Los resultados urgentes llegan al teléfono; los demás esperan en la pestaña Automatizaciones",
+      "list": "No avisar",
+      "listHint": "Todos los resultados esperan en la pestaña Automatizaciones",
+      "history": "No mostrar en la lista",
+      "historyHint": "Los resultados quedan solo en el historial de ejecuciones"
+    },
+    "unread_one": "{{count}} sin leer",
+    "unread_many": "{{count}} sin leer",
+    "unread_other": "{{count}} sin leer",
+    "unreadMark": "Sin leer",
+    "empty": "Aún no hay resultados. Cuando una automatización devuelva un informe o cree una tarea que debas revisar, aparecerá aquí."
   }
 }

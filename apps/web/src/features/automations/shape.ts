@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { automationApprovalPolicySchema, automationEditStatusSchema, automationEventKindSchema, automationEventReferenceSchema, automationProgramErrorSchema, type AutomationListEntry, type AutomationTrialPreview } from "@alpacawork/contract/automation-program";
+import { automationApprovalPolicySchema, automationEditStatusSchema, automationEventKindSchema, automationEventReferenceSchema, automationProgramErrorSchema, automationResultsSchema, automationRunDeliverySchema, type AutomationListEntry, type AutomationTrialPreview } from "@alpacawork/contract/automation-program";
 
 /**
  * What the server hands the screen about automations, as the screen reads it. An automation is a program an AI wrote:
@@ -85,7 +85,7 @@ export const runSchema = z.object({
   kind: z.enum(["real", "trial"]), state: runStateSchema, phase: z.enum(["condition", "run", "stopping"]).nullable(),
   event: eventSchema, digest: z.string(),
   condition: z.object({ run: z.boolean(), reason: z.string() }).nullable(),
-  summary: z.string().nullable(), notify: z.boolean(),
+  summary: z.string().nullable(), notify: z.boolean(), delivery: automationRunDeliverySchema.nullable(),
   /** Why it was skipped or failed: a kind the screen has words for, and the server's own sentence. */
   reasonKind: z.string().nullable(), reasonText: z.string().nullable(),
   error: automationProgramErrorSchema.nullable(),
@@ -155,6 +155,7 @@ export const automationSchema = z.object({
   /** The next times it runs by the clock (on), or would (off). */
   next: z.array(at),
   attention: z.array(attentionSchema),
+  results: automationResultsSchema,
   day: daySchema,
   week: weekSchema,
   stats: statsSchema.nullable(),

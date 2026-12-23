@@ -110,6 +110,8 @@ export type AutomationRunListTaskRow = {
   title: string | null;
   base_state: SQLOutputValue;
   hold: SQLOutputValue;
+  /** Whether its end awaits the person's review. */
+  user_requested: SQLOutputValue;
 };
 
 /**
@@ -138,7 +140,7 @@ export function automationRunListTasks(
       CROSS JOIN requests q ON ${taskRequestForRun('q', '+a.external_id', '+p.number')}
     )
     SELECT r.automation_uuid AS automation_id, r.run_number, r.task_id,
-      CASE WHEN t.lifecycle <> 'deleted' THEN t.title END AS title,
+      CASE WHEN t.lifecycle <> 'deleted' THEN t.title END AS title, t.user_requested,
       ${withState
         ? "CASE WHEN t.lifecycle <> 'deleted' THEN t.base_state END AS base_state, CASE WHEN t.lifecycle <> 'deleted' THEN t.hold END AS hold"
         : 'NULL AS base_state, NULL AS hold'}

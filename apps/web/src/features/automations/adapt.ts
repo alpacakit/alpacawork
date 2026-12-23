@@ -115,7 +115,7 @@ export function toRun(automationId: string, run: ServerRun): Run {
 
 export function toRunSummary(automationId: string, run: AutomationRunSummary): Run {
   return { automationId, number: run.number, version: run.version, at: run.at, lastAt: run.lastAt, kind: run.mode === "live" ? "real" : "trial", state: run.state, phase: run.phase,
-    event: run.event, digest: run.digest, condition: run.condition, summary: run.summary, notify: run.notify,
+    event: run.event, digest: run.digest, condition: run.condition, summary: run.summary, notify: run.notify, delivery: run.delivery,
     reasonKind: run.reasonKind, reasonText: run.reason, error: run.error, startedAt: run.startedAt, endedAt: run.finishedAt,
     runStartedAt: run.runStartedAt, tasks: run.tasks, httpStatus: run.httpStatus,
     ...run.count > 1 ? { folded: run.count - 1 } : {} };
@@ -153,7 +153,7 @@ export function toAutomation(view: AutomationProgramView): Automation {
     builtin: view.builtin, enabled: view.enabled, disabledReason: view.disabledReason, hash: view.hash,
     latest: toVersion(view.latest), live: view.live ? toVersion(view.live) : null, lastEnabledDigest: view.lastEnabledDigest, awaitingEnable: view.awaitingEnable,
     everEnabled: view.everEnabled, needsBeforeEnable: view.needsBeforeEnable, hook: view.hook, pendingSignal: view.pendingSignal,
-    lastRun, next: view.nextAt ? [view.nextAt] : [], attention: attentionOf(view.attention, lastRun, view.failureDetails), day: view.day, week: toWeek(view.week), stats: view.stats };
+    lastRun, next: view.nextAt ? [view.nextAt] : [], attention: attentionOf(view.attention, lastRun, view.failureDetails), results: view.results, day: view.day, week: toWeek(view.week), stats: view.stats };
 }
 
 /** A directory row holds its own small set of facts, independent of the version shown in its window. */

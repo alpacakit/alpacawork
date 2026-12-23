@@ -57,14 +57,14 @@ const view = {
   stats: null, hook: { exists: false }, pendingSignal: null,
   lastRun: { number: 1, state: 'done', at, lastAt: at, httpStatus: 202,
     tasks: [{ id: 'T1', title: 'Task' }], event: { ref: 'r1', manual: false, kind: 'signal' } },
-  attention: [], failureDetails: null,
+  attention: [], results: { choice: 'urgent', readRun: 0, unread: 0, latest: null }, failureDetails: null,
 } as const;
 
 const entry = {
   builtin: null, id: 'A1', project, name: 'Synthetic', hash: digest,
   enabled: true, disabledReason: null,
   awaitingEnable: false, everEnabled: true, needsBeforeEnable: false, nextAt: null, day: view.day, stats: null, hook: { exists: false },
-  pendingSignal: null, attention: [],
+  pendingSignal: null, attention: [], results: { choice: 'urgent', readRun: 0, unread: 0, latest: null },
   latest: { when: version.facts.when, timezone: 'UTC', hasTasks: false, hasAi: false, hasDestinations: false, hasCondition: false },
   live: null,
   lastRun: { number: 1, state: 'done', at, lastAt: at, httpStatus: 202, tasks: [{ id: 'T1', title: 'Task' }] },
@@ -76,7 +76,7 @@ const run = {
   event: { ref: 'r1', manual: false, kind: 'signal' },
   mode: 'live', state: 'done', phase: null, at, lastAt: at, startedAt: at, phaseStartedAt: at, runStartedAt: at,
   finishedAt: at, count: 1, reasonKind: null, reason: null, condition: { run: true, reason: 'Accepted' },
-  summary: 'Done', report: null, notify: false, error: null, operations: [], output: [],
+  summary: 'Done', report: null, notify: false, delivery: null, error: null, operations: [], output: [],
 } as const;
 
 const { report: _report, output: _output, operations: _operations, ...runSummary } = run;

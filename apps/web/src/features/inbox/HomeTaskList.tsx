@@ -1,6 +1,9 @@
 import { type DependencyList, Fragment, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { DisclosureBody } from "@/components/ui/disclosure";
+import { ReadFailure } from "@/components/ui/loadable";
+import { UnreadDot } from "@/components/ui/new-mark";
+import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Seg } from "@/components/ui/tabs";
 import { useConnection } from "@/data/connection";
 import { useOfflineShown } from "@/data/reach";
@@ -11,6 +14,7 @@ import type { TaskSection } from "@/domain/tasks";
 import { TodayMarks } from "@/features/analysis/TodayMarks";
 import { completionTaken } from "@/features/coordinator/sent-mark";
 import { AutomationAttentionRows } from "@/features/automations/AttentionRows";
+import { type AutomationResult, openResult, ResultRow, useAutomationResults } from "@/features/automations/ResultRow";
 import { useOverdueCount } from "@/features/people/labels";
 import { ListScroll } from "@/features/shell/ListScroll";
 import { drawnTaskIds, useListNavigationSource } from "@/features/tree/list-navigation";
@@ -61,7 +65,7 @@ export function useListWidthTier(
 /**
  * Waiting-first, icon-free, single-rail task list for desktop and phone:
  * - Top collapsible In progress live telemetry drawer (`DisclosureBody` + `data-fold-surface`) with aligned tracks.
- * - Shared `Seg` mode switcher directly above the list it controls (`Waiting for you` | `Others`).
+ * - Shared `Seg` mode switcher directly above the list it controls (`Waiting for you` | `Automations` | `Others`).
  * - Zero horizontal section indentation: headings, day shelves, and two-line micro-grid rows align on one rail.
  * - Compositor-only motion: `DisclosureBody` owns folds, CSS `motion-rise` owns mode switches, `useListMotion` owns live row moves.
  */
@@ -74,6 +78,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
   const { t: tt } = useTranslation("tree");
   const waitingCount = useWaitingCount();
   const setListMode = useViewStore((state) => state.setList);
+  const results = useAutomationResults();
 
   const stacked = widthTier === "stacked";
 
@@ -95,13 +100,18 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
   const navigation = useMemo(() => {
     const nodes: Listed[] = [];
     if (openSections.doing) nodes.push(...openSections["doing/rest"] ? bySection.doing : bySection.doing.slice(0, FIRST_DOING));
+    if (mode === "automations") {
+      const drawn = new Map(results.days?.flatMap(day => day.rows).map(result => [result.automation.id, result]));
+      return { ids: [...drawnTaskIds({ nodes }), ...drawn.keys()],
+        open: (id: string) => { const result = drawn.get(id); if (result) openResult(result); else openListedTask(id); } };
+    }
     if (mode === "other") {
       for (const section of visibleOthers) if (openSections[section]) nodes.push(...bySection[section]);
     } else {
       for (const day of reviewDays) nodes.push(...day.rows);
     }
     return { ids: drawnTaskIds({ nodes }), open: openListedTask };
-  }, [mode, visibleOthers, openSections, bySection, reviewDays]);
+  }, [mode, visibleOthers, openSections, bySection, reviewDays, results.days]);
   useListNavigationSource(navigation);
 
   const otherCount =
@@ -143,6 +153,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
               onChange={setListMode}
               items={[
                 ["inbox", sectionName(tt, "review"), waitingCount],
+                ["automations", t("inbox.view.automations"), results.unread && <UnreadDot label={t("automations:results.unreadMark")} />],
                 ["other", t("inbox.otherHeading"), otherCount],
               ]}
               className="gap-1"
@@ -153,7 +164,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
             data-inbox-view={mode}
             data-view-enter={modeSwitched.current ? "switch" : "initial"}
           >
-            {mode === "other" ? (
+            {mode === "automations" ? <ResultsView {...results} /> : mode === "other" ? (
               <OtherView
                 sections={visibleOthers}
                 bySection={bySection}
@@ -337,6 +348,24 @@ function InboxView({
   );
 }
 
+/** The automations' results, a row for each automation, by the day its latest one came. */
+function ResultsView({ days, failed, retry }: { days: readonly Day<AutomationResult>[] | undefined; failed: unknown; retry: () => unknown }) {
+  const { t } = useTranslation("automations");
+  const list = useRef<HTMLElement>(null);
+  useListMotion(list, [days]);
+  if (!days) return failed ? <div className="px-pane py-2"><ReadFailure what={t("list.failed")} error={failed} retry={retry} /></div>
+    : <RegionSkeleton shape="rows" />;
+  return <section ref={list} data-inbox-section="automations">
+    {days.length === 0 && <p className="m-0 px-pane py-3 text-xs text-soft">{t("results.empty")}</p>}
+    {days.map(day => <Fragment key={day.key}>
+      <DayLine day={day} count={days.length > 1 ? day.rows.length : undefined} />
+      <ul data-inbox-rows="automations" className="flex list-none flex-col gap-0.5 p-0">
+        {day.rows.map(result => <ResultRow key={result.automation.id} result={result} dated={day.at === null} />)}
+      </ul>
+    </Fragment>)}
+  </section>;
+}
+
 /** Secondary status sections (Waiting, Not started, Held, Finished) with smooth compositor folds. */
 function OtherView({
   sections,
@@ -443,8 +472,8 @@ function ListPull({ scroll, sheet }: { scroll: RefObject<HTMLDivElement | null>;
   return <div className="relative h-0"><PullMark mark={mark} /></div>;
 }
 
-/** A day's heading on the waiting canvas, flush-left on the shared rail with a quiet editorial hairline shelf. */
-function DayLine({ day, count }: { day: Day<Listed>; count?: number }) {
+/** A day's heading, flush-left on the shared rail with a quiet editorial hairline shelf. */
+function DayLine({ day, count }: { day: Day<unknown>; count?: number }) {
   const { name, date } = useDayWords(day);
   return (
     <div data-inbox-day-line data-motion-key={`day-${day.key}`} className="mx-pane mb-0.5 flex items-center gap-2 border-b border-line/75 pb-1 text-xs font-normal text-soft">

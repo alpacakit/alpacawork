@@ -5,7 +5,7 @@ import { useTitleKeys } from "@/features/forms/title-keys";
 import { turnKind } from "@/features/guide/guide-definition";
 import { countPageOpened } from "@/features/telemetry/count";
 import { useToday } from "@/state/clock";
-import { storedReaderTask, useCurrentReader, useViewStore } from "@/state/view-store";
+import { storedReaderTask, type TaskList, useCurrentReader, useViewStore } from "@/state/view-store";
 import { FIRST_DOING, sectionDays, useSections } from "./section-fold";
 import { isDatedRead, subscribeReads } from '@/data/read-model';
 import type { ReadAssessment } from '@/data/read-model';
@@ -61,7 +61,7 @@ function useSelectedSection(rows: readonly HomeRow[], index: TaskIndex, root: st
   });
 }
 
-export function useListedTasks(mode: "inbox" | "other") {
+export function useListedTasks(mode: TaskList) {
   const home = useHandedHome();
   useEffect(() => { if (home.rows.length) countPageOpened(); }, [home.rows.length]);
   const index = useTaskIndex();

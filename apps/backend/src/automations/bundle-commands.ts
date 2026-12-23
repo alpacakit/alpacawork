@@ -36,6 +36,7 @@ import {
 import { readHookUrl } from './hooks.js';
 import { parseDestination, safeSigningKey } from './http-config.js';
 import { verifyHttpDestination } from './http-transport.js';
+import { chooseAutomationResults, readAutomationResults } from './results.js';
 import { receiveSignal, recordTriggerReceipt, signalTarget } from './signals.js';
 
 const bodyLimit = 4 * 1024 * 1024;
@@ -433,6 +434,22 @@ export const bundleCommands = {
       const project = input.under ?? null;
       const editApproval = setBundleScopeEditApproval(db, project, input.approval, reason, actor(context), at);
       return { project, editApproval, automation: null };
+    }),
+  },
+  'automation/result/set': {
+    act: () => ({ action: { name: 'automation.result.set' }, task: null }),
+    run: (root, input, context) => bundleNowWrite(root, db => {
+      const automation = readBundleAutomation(db, input.automation);
+      chooseAutomationResults(db, automation, input.choice);
+      return view(db, root, automation, context);
+    }),
+  },
+  'automation/result/read': {
+    act: () => ({ action: { name: 'automation.result.read' }, task: null }),
+    run: (root, input, context) => bundleNowWrite(root, db => {
+      const automation = readBundleAutomation(db, input.automation);
+      readAutomationResults(db, automation, input.number);
+      return view(db, root, automation, context);
     }),
   },
   'automation/disable': {

@@ -10,6 +10,7 @@ import { useViewStore } from "../src/state/view-store";
 import { TaskActionSlot } from "../src/features/coordinator/task-action-slot";
 import { AutomationsFace } from "../src/features/automations/AutomationsFace";
 import { AutomationWindow } from "../src/features/automations/AutomationWindow";
+import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { AutomationAttentionRows } from "../src/features/automations/AttentionRows";
 import { automationsMoved, automationsValues, readAutomations } from "../src/features/automations/place";
 import { approvalChoices, shortenProjectName } from "../src/features/automations/approval-data";
@@ -679,7 +680,7 @@ test("changing the approval row clears a checked always-skip box after confirmin
     latest: toServerVersion(latest), live: toServerVersion(live), lastEnabledDigest: live.digest,
     awaitingEnable: true, everEnabled: true, needsBeforeEnable: false,
     hook: { exists: false }, pendingSignal: null, lastRun: null, nextAt: null,
-    attention: [], day: waiting.day, week: waiting.week, stats: waiting.stats, failureDetails: null,
+    attention: [], results: waiting.results, day: waiting.day, week: waiting.week, stats: waiting.stats, failureDetails: null,
   };
   const data = screenData();
   seedAutomations(data, listOf([waiting]));
@@ -739,7 +740,7 @@ test("awaiting band checkbox sends the same reason to approval save and enable, 
     latest: toServerVersion(latest), live: toServerVersion(live), lastEnabledDigest: live.digest,
     awaitingEnable: true, everEnabled: true, needsBeforeEnable: false,
     hook: { exists: false }, pendingSignal: null, lastRun: null, nextAt: null,
-    attention: [], day: waiting.day, week: waiting.week, stats: waiting.stats, failureDetails: null,
+    attention: [], results: waiting.results, day: waiting.day, week: waiting.week, stats: waiting.stats, failureDetails: null,
   };
   const data = screenData();
   seedAutomations(data, listOf([waiting]));
@@ -806,7 +807,7 @@ test("checking always-skip and switching completes enable with the fresh hash an
     latest: toServerVersion(latest), live: toServerVersion(live), lastEnabledDigest: live.digest,
     awaitingEnable: true, everEnabled: true, needsBeforeEnable: false,
     hook: { exists: false }, pendingSignal: null, lastRun: null, nextAt: null,
-    attention: [], day: waiting.day, week: waiting.week, stats: waiting.stats, failureDetails: null,
+    attention: [], results: waiting.results, day: waiting.day, week: waiting.week, stats: waiting.stats, failureDetails: null,
   };
   const afterEnable = { ...afterApproval, editStatus: { state: "applied" as const }, live: toServerVersion(latest), awaitingEnable: false, hash: "e".repeat(64) };
   let finishApproval!: (value: unknown) => void;
@@ -1140,4 +1141,27 @@ test("deleting an automation can be confirmed with a blank reason", async () => 
   await waitFor(() => expect(sent.find(call => call.path.includes("automation/delete"))?.body).toEqual({
     automation: "A30", expectedHash: retiring.hash, reason: "",
   }));
+});
+
+test("a result listed in the automations tab opens itself: its run over the history, the report in full first, and reads it", async () => {
+  const data = screenData();
+  const news = automation({ id: "A2", name: "Morning", results: { choice: "urgent", readRun: 3, unread: 2,
+    latest: { run: 5, at: "2026-11-27T00:00:00.000Z", summary: "3 new items", tasks: [] } } });
+  const quiet = automation({ id: "A3", name: "Quiet" });
+  const listed = { ...run(5, { summary: "3 new items" }), delivery: "list" as const };
+  seedAutomations(data, listOf([news, quiet]), { A2: [listed, { ...listed, number: 4 }, { ...listed, number: 3 }] });
+  const request = vi.spyOn(api, "request").mockImplementation(async path => {
+    if (path.includes("automation/run/get")) return { run: { ...serverRun(5), report: "## Findings\n\nThe full report" }, event: null } as never;
+    throw new ApiError("Synthetic");
+  });
+  const list = render(<TestWorkspace data={data}><HomeTaskList mode="automations" widthTier="wide" /></TestWorkspace>);
+  expect([...document.querySelectorAll("[data-automation-result]")].map(row => row.getAttribute("data-automation-result"))).toEqual(["A2"]);
+  fireEvent.click(document.querySelector('[data-automation-result="A2"] button')!);
+  expect(useViewStore.getState().automation).toEqual({ id: "A2", pane: "log" });
+  list.unmount();
+  windowOn(data, "A2");
+  await waitFor(() => expect(document.body.textContent).toContain("The full report"));
+  expect(document.querySelector("h2, h3, h4")).not.toBeNull();
+  expect(request.mock.calls.find(([path]) => path.includes("automation/result/read"))?.[3]).toEqual({ automation: "A2", number: 5 });
+  expect(document.querySelectorAll('[role="img"][aria-label="Unread"]')).toHaveLength(2);
 });

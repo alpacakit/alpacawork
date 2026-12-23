@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { DisclosureBody, DisclosureChevron, InlineDisclosureMark } from "@/components/ui/disclosure";
+import { Disclosure, DisclosureBody, DisclosureChevron, InlineDisclosureMark } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
+import { UnreadDot } from "@/components/ui/new-mark";
 import { TaskLabel } from "@/components/ui/state-label";
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { Tag } from "@/components/ui/tag";
@@ -12,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { formatClock } from "@/domain/time";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { followTask } from "@/features/coordinator/follow-task";
+import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { LIST_ROW, ROW_COVER } from "./AutomationMark";
 import { useMadeTaskLook, useRunDetail, useRunStop } from "./data";
 import { presentRunDetail } from "./run-presentation";
@@ -42,6 +44,15 @@ function RunTask({ task, inline }: { task: Run["tasks"][number]; inline?: boolea
   </span>;
 }
 
+const noFollow = () => {};
+
+/** A run's report as Markdown, through the reader's renderer. */
+export function RunReport({ text }: { text: string }) {
+  return <div data-run-report-body className="min-w-0 text-base [overflow-wrap:anywhere]">
+    <MarkdownBody variant="note" text={text} task={null} onFollow={noFollow} />
+  </div>;
+}
+
 /** How each run state looks: a task's own state marks where it has one, so a failure reads the same everywhere. */
 const RUN_LOOK: Record<Run["state"], ReturnType<typeof stateLook>> = {
   done: stateLook("done"), failed: stateLook("error"), running: stateLook("doing"), stopped: stateLook("stopped"),
@@ -60,9 +71,9 @@ export function RunMark({ run }: { run: Pick<Run, "state"> }) {
 
 /**
  * One run of the automation open: its outcome mark, its line in one row, and its time on the right. What it made and
- * what it can still be told to do stand under the line.
+ * what it can still be told to do stand under the line. A result `unread` as the window opened keeps its dot.
  */
-export function RunRow({ automation, run, facts, autoOpen = false }: { automation: string; run: Run; facts: Facts; autoOpen?: boolean }) {
+export function RunRow({ automation, run, facts, autoOpen = false, unread = false }: { automation: string; run: Run; facts: Facts; autoOpen?: boolean; unread?: boolean }) {
   const { t } = useTranslation("automations");
   const [open, setOpen] = useState(autoOpen);
   const headRef = useRef<HTMLDivElement>(null);
@@ -89,6 +100,7 @@ export function RunRow({ automation, run, facts, autoOpen = false }: { automatio
         <span dir="auto" className={cn("block", open ? "wrap-anywhere" : "truncate", run.state === "skipped" && "text-muted")}>{line}</span>
       </button>
       <span className="flex flex-none items-center gap-2 text-xs text-muted tabular-nums">
+        {unread && <UnreadDot label={t("results.unreadMark")} />}
         {run.kind === "trial" && <Tag data-automation-trial>{t("origin.trial")}</Tag>}
         {formatClock(run.at)}
       </span>
@@ -111,9 +123,8 @@ function StopRun({ automation, run }: { automation: string; run: Run }) {
 }
 
 /**
- * What is kept of one run, read when it is opened: what arrived (as names and values), whether `condition` let it through,
- * what each short question to an AI answered, what alpacawork did for it, and the end of what it printed (on a press).
- * At most five lines.
+ * What is kept of one run, read when it is opened. Its report comes first and whole, with the rest folded under it;
+ * without one the rest is all there is to read, and stands open.
  */
 function RunOpened({ automation, run, facts }: { automation: string; run: Run; facts: Facts }) {
   const { t } = useTranslation("automations");
@@ -121,11 +132,22 @@ function RunOpened({ automation, run, facts }: { automation: string; run: Run; f
   return <div data-automation-run-detail className="pt-1 pb-3 pl-6 text-sm">
     {detail.error ? <ReadFailure what={t("runs.detailFailed")} error={detail.error} retry={() => detail.refetch()} />
       : !detail.data ? <PendingRegion pending shape="rows" />
-      : <RunFacts run={detail.data} facts={facts} />}
+      : !detail.data.report ? <RunFacts run={detail.data} facts={facts} />
+      : <>
+        <RunReport text={detail.data.report} />
+        <Disclosure data-automation-run-more summary={t("runs.details")} className="mt-2"
+          rowClassName="w-fit min-h-(--control) text-sm text-muted">
+          <RunFacts run={detail.data} facts={facts} />
+        </Disclosure>
+      </>}
   </div>;
 }
 
-/** The lines of a run opened, as names and values beside each other (one above the other on a phone). */
+/**
+ * What arrived (as names and values), whether `condition` let it through, what each short question to an AI answered,
+ * what alpacawork did for it, and the end of what it printed (on a press), beside each other (one above the other on a
+ * phone).
+ */
 function RunFacts({ run, facts }: { run: RunDetail; facts: Facts }) {
   const { t } = useTranslation("automations");
   const [output, setOutput] = useState(false);
@@ -143,7 +165,6 @@ function RunFacts({ run, facts }: { run: RunDetail; facts: Facts }) {
       {errorBanner.message && <span className="text-error">{errorBanner.message}</span>}
       {errorBanner.file && <span className={cn("font-mono text-xs text-muted", errorBanner.message && "ms-1")}>{errorBanner.file}{errorBanner.line ? `:${errorBanner.line}` : ""}</span>}
     </Fact>}
-    {run.report && <Fact name={t("runs.report")}><p className="m-0 whitespace-pre-wrap">{run.report}</p></Fact>}
     {run.output && (run.output.stdout || run.output.stderr) && <Fact name="">
       <Button variant="ref" className="items-baseline" data-automation-run-output aria-expanded={output} onClick={() => setOutput(!output)}>
         {t("runs.output")}<InlineDisclosureMark open={output} /></Button>

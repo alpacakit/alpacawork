@@ -758,6 +758,8 @@ export type AutomationRun = {
   report: string | null;
   /** Whether this run requested a completion notification; always false for trials. */
   notify: boolean;
+  /** How the result reaches the user: list (in the automations tab), urgent (there, with a notification), task (its task awaiting review tells them), or null when it stays in the run history. */
+  delivery: "list" | "urgent" | "task" | null;
   /** Failure details when the run failed, or null otherwise. */
   error: AutomationRunError | null;
   /** Operations executed by this run, in order. */
@@ -820,6 +822,8 @@ export type AutomationRunSummary = {
   summary: string | null;
   /** Whether this run requested a completion notification; always false for trials. */
   notify: boolean;
+  /** How the result reaches the user: list (in the automations tab), urgent (there, with a notification), task (its task awaiting review tells them), or null when it stays in the run history. */
+  delivery: "list" | "urgent" | "task" | null;
   /** Failure details when the run failed, or null otherwise. */
   error: AutomationRunError | null;
   /** Tasks created or requested by this run. */
@@ -3329,6 +3333,7 @@ export const automationShapes = {
       "summary",
       "report",
       "notify",
+      "delivery",
       "error",
       "operations",
       "output"
@@ -3506,6 +3511,22 @@ export const automationShapes = {
       "notify": {
         "type": "boolean"
       },
+      "delivery": {
+        "type": "union",
+        "options": [
+          {
+            "type": "enum",
+            "values": [
+              "list",
+              "urgent",
+              "task"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "error": {
         "type": "union",
         "options": [
@@ -3570,6 +3591,7 @@ export const automationShapes = {
       "condition",
       "summary",
       "notify",
+      "delivery",
       "error",
       "tasks",
       "httpStatus",
@@ -3736,6 +3758,22 @@ export const automationShapes = {
       },
       "notify": {
         "type": "boolean"
+      },
+      "delivery": {
+        "type": "union",
+        "options": [
+          {
+            "type": "enum",
+            "values": [
+              "list",
+              "urgent",
+              "task"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
       },
       "error": {
         "type": "union",

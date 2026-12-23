@@ -13,8 +13,9 @@ import {
 } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { bundleNowWrite } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
 import {
-  bundleLifecycle, createBundleAutomation, prepareAutomationVersion, type BundleAutomation,
+  bundleLifecycle, createBundleAutomation, prepareAutomationVersion, readBundleAutomation, type BundleAutomation,
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { automationNotices } from '@alpacawork/backend/test-dist/automations/push.js';
 import { systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
@@ -412,4 +413,56 @@ test('automation stats aggregate live runs, agent.run tokens, and descendant tas
   // 5. Pruning old automation runs never shrinks canonical cumulative stats
   await bundleNowWrite(root, db => pruneBundleHistory(db, when('2026-06-01T00:00:00Z')));
   assert.deepEqual(readOne().stats, { calls: 3, durationMs: 24_000, tokens: 1_350 });
+});
+
+test('a result is listed until opened, and only an urgent one the person has not opened yet notifies', async t => {
+  const { root, write, create } = await fixture(t);
+  const context = { actor: human, caller: () => human };
+  let minute = 0;
+  const settle = (id: string, outcome: Partial<Parameters<typeof settleBundleRun>[4]>, mode: 'live' | 'trial' = 'live') => write(db => {
+    const at = `2026-01-08T12:${String(++minute).padStart(2, '0')}:00Z`, automation = readBundleAutomation(db, id);
+    const { number } = admit(db, automation, `result-${minute}`, at, mode);
+    settleBundleRun(db, automation, number, when(at), { state: 'done', summary: `Result ${number}`, ...outcome });
+    return number;
+  });
+  const { id } = await write(db => bundleLifecycle(db, root, create(db, 'Synthetic results'), { kind: 'enabled' }, 'Synthetic setup', human, now));
+  const read = () => automationProgramViewResultSchema.parse(bundleCommands['automation/get'].run(root, { automation: id }, context)).automation;
+  const delivery = (number: number) => automationProgramRunViewSchema.parse(
+    bundleCommands['automation/run/get'].run(root, { automation: id, number }, context)).run.delivery;
+  const notified = () => write(db => automationNotices(db, 'en').map(item => item.payload.url));
+  const url = (number: number) => `/?automation=${id}&automationTab=log&automationRun=${number}`;
+  const open = (number: number) => bundleCommands['automation/result/read'].run(root, { automation: id, number }, context);
+  const choose = (choice: 'urgent' | 'list' | 'history') => bundleCommands['automation/result/set'].run(root, { automation: id, choice }, context);
+  const { hash } = read();
+
+  // Nothing to read: a summary alone, a trial and a failure stay in the history.
+  for (const [outcome, mode] of [[{}, 'live'], [{ report: 'Body', notify: true }, 'trial'],
+    [{ state: 'failed', kind: 'program_failed', report: 'Body', notify: true }, 'live']] as const) {
+    assert.equal(delivery(await settle(id, outcome, mode)), null);
+  }
+  assert.deepEqual(read().results, { choice: 'urgent', readRun: 0, unread: 0, latest: null });
+
+  const report = await settle(id, { report: 'Body' });
+  assert.equal(delivery(report), 'list');
+  assert.deepEqual([read().results.unread, read().results.latest?.run], [1, report]);
+
+  const first = await settle(id, { notify: true }), second = await settle(id, { notify: true });
+  assert.equal(delivery(first), 'urgent');
+  assert.deepEqual([read().results.unread, read().results.latest?.run], [3, second]);
+  assert.deepEqual((await notified()).filter(item => item.includes('automationRun')), [url(first)]);
+  await open(second);
+  assert.equal(read().results.unread, 0);
+  assert.deepEqual((await notified()).filter(item => item.includes('automationRun')), []);
+  await open(report);
+  assert.equal(read().results.readRun, second, 'opening an older result does not make a newer one unread');
+
+  await choose('list');
+  await settle(id, { notify: true });
+  assert.equal(read().results.unread, 1);
+  assert.deepEqual((await notified()).filter(item => item.includes('automationRun')), []);
+  await choose('history');
+  assert.deepEqual([read().results.unread, read().results.latest], [0, null]);
+  await choose('urgent');
+  assert.equal(read().results.unread, 0, 'results that came while kept off the list are not news');
+  assert.equal(read().hash, hash, 'reading and choosing do not disturb an edit in progress');
 });

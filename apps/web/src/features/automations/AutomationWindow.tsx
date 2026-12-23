@@ -32,11 +32,12 @@ import { openSettings } from "@/state/dialog-store";
 import { readerBox, type ReaderMode } from "@/features/reader/Reader";
 import { FrameButtons, InsertButton, ListPager, readerHeadBox } from "@/features/reader/ReaderHeader";
 import { revealAutomationGroup, useAutomationListLayout } from "./list";
+import { useListNavigation } from "@/features/tree/list-navigation";
 import { automationAttention, failureRecovery } from "./attention";
 import { keepFocusInside, StandingGrip, useSheetControl } from "@/features/reader/TaskSheet";
 import { COLUMN } from "@/features/reader/reading-column";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
-import { useAutomationAct, useAutomationBusy, useAutomationRuns, useAutomationVersions, useMadeTasksByAutomation, useShownAutomation, useVersionFiles } from "./data";
+import { useAutomationAct, useAutomationBusy, useAutomationRuns, useAutomationVersions, useMadeTasksByAutomation, useReadResults, useShownAutomation, useVersionFiles } from "./data";
 import { clearFocusBeforeOn, clearFocusedRun, useFocusBeforeOn, useFocusedRun } from "./open";
 import { followTask } from "@/features/coordinator/follow-task";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
@@ -65,6 +66,7 @@ import { markTool, useRowTool, useTaskActionSlot } from "@/features/coordinator/
 import { AutomationMark, AutomationScopeTile, BuiltinMark } from "./AutomationMark";
 import { addsAccess, AutomationToggle, missingDestination, needsBefore } from "./AutomationToggle";
 import { RunDays } from "./RunDays";
+import { ResultChoice } from "./ResultChoice";
 import { useStickyHeads } from "@/features/reader/sticky-heads";
 import { openItemChangeHistory } from "@/features/change-history/open";
 import { HEAD_ROW, ENTRY_ROW } from "@/components/ui/reading";
@@ -86,7 +88,9 @@ export function AutomationWindow({ id, mode, inTab = false, preview, onDeleted }
   }, [inTab, preview]);
   const { automation, read } = useShownAutomation(id);
   const sheet = useSheetControl();
-  const { navigation } = useAutomationListLayout();
+  const layout = useAutomationListLayout(), listed = useListNavigation();
+  // Beside a list that draws this automation, the pager follows it; the results tab does.
+  const navigation = listed.ids.includes(id) ? listed : layout.navigation;
   const header = useRef<HTMLElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const scroller = useComposedRefs<HTMLDivElement>(content, measureScrollGutter);
@@ -136,6 +140,8 @@ function Opened({ automation, pane, setPane, phone, inTab, onDeleted }: {
   const { t } = useTranslation("automations");
   const [trying, setTrying] = useState(false);
   const [reading, setReading] = useState<string | null>(null);
+  // Opening the history reads the results, so what was unread is told by where reading stood when the window opened.
+  const [readRun] = useState(automation.results.readRun);
   const title = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const [focusDestination, setFocusDestination] = useState(false);
@@ -174,7 +180,7 @@ function Opened({ automation, pane, setPane, phone, inTab, onDeleted }: {
     </div>
     {!inTab && <AutomationActions phone={phone} onTry={() => setTrying(true)} />}
     <div ref={body} className={COLUMN.body}>
-      {pane === "log" ? <LogPane automation={automation} /> : pane === "code" ? <CodePane key={automation.id} automation={automation} /> : <>
+      {pane === "log" ? <LogPane automation={automation} readRun={readRun} /> : pane === "code" ? <CodePane key={automation.id} automation={automation} /> : <>
         {attention?.band && <FailedBand automation={automation} attention={attention} setPane={setPane} />}
         {automation.disabledReason === "ai_unavailable" && <Message data-automation-builtin-off tone="info" size="band"
           className="mb-4" title={t("reason.builtinAiUnavailable")} description={t("builtin.configureAi")}
@@ -201,6 +207,7 @@ function AutomationMetaTags({ automation, beforeOn, banded, onRead }: { automati
       ? !(banded && nameMark(automation) === "awaiting") && <AutomationMark automation={automation} />
       : <>
         <AutomationToggle automation={automation} variant="detail" onNeedSetup={onRead} />
+        <ResultChoice automation={automation} />
         {hasSecondaryTags && <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-line" />}
         {showAwaiting && <Tag data-automation-mark="awaiting" className="text-turn">{t("mark.awaiting")}</Tag>}
       </>}
@@ -665,9 +672,10 @@ function ProgramSpecs({ docs }: { docs: Version["docs"] }) {
 
 type LogFilter = "ran" | "failed" | "all";
 
-function LogPane({ automation }: { automation: Automation }) {
+function LogPane({ automation, readRun }: { automation: Automation; readRun: number }) {
   const { t } = useTranslation("automations");
   const runs = useAutomationRuns(automation.id);
+  useReadResults(automation);
   const focused = useFocusedRun(state => state?.id === automation.id ? state.number : null);
   const [highlighted, setHighlighted] = useState<number | null>(focused);
   const [filter, setFilter] = useState<LogFilter>("ran");
@@ -701,7 +709,8 @@ function LogPane({ automation }: { automation: Automation }) {
       : !runs.data ? <PendingRegion pending shape="reports" />
       : !all.length ? <Message tone="empty" size="line" title={t("runs.empty")} />
       : !shown.length ? <Message tone="empty" size="line" title={t("runs.emptyFiltered")} />
-      : <RunDays runs={shown} row={run => <RunRow automation={automation.id} run={run} facts={facts} autoOpen={target === run.number} />} />}
+      : <RunDays runs={shown} row={run => <RunRow automation={automation.id} run={run} facts={facts} autoOpen={target === run.number}
+        unread={automation.results.choice !== "history" && run.number > readRun && (run.delivery === "list" || run.delivery === "urgent")} />} />}
   </div>;
 }
 
