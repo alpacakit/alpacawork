@@ -11,8 +11,8 @@ export type Flight = {
   /** Everything of it goes at once, and the next card is in its place: a finger or another answer has taken that one. */
   settle: () => void;
 };
-/** The one answered card still giving way to the next, with how long its stamp still holds and the next is still covered. */
-let flying: Flight & { untilLeaving: () => number; untilShown: () => number; held: boolean } | null = null;
+/** The one answered card still giving way to the next, with how long the next is still covered. */
+let flying: Flight & { untilShown: () => number } | null = null;
 
 /** Takes away at once what is left of one settled a moment ago: the next departure uses the same places. */
 let clearSettled: (() => void) | null = null;
@@ -37,12 +37,13 @@ const AWAY_PAST = 8;
  * The answered card gives way to the next in one rhythm (motion.css, Stamp): the stamp is made whole and rests, still in
  * the middle, over a blank card; then it goes and the next card rises from behind. The real reader already shows the
  * next card under all of this, so nothing waits on delivery. A pressed answer's card fades under its stamp; one let go by a
- * finger (`letGo`: departureRelease) goes on off the screen the way it was carried, its stamp staying where it is and
- * finishing whatever was left to draw. With reduced motion the stamp fades in whole, is held to be read, and goes.
+ * finger (`letGo`: departureRelease) goes on off the screen the way it was carried, or fades where it was let go when panes
+ * stand beside it, its stamp staying where it is and finishing whatever was left to draw. With reduced motion the stamp is
+ * whole at once, held to be read, and goes, and nothing moves.
  * All of it runs on one time line, so cutting the hold short is only moving that line on.
- * The leaving card and its stamp are decoration: they take no input and remove themselves. While a pressed answer's stamp
- * holds, presses are kept from the next card it hides: a second click of the same button does nothing, and a press after
- * that, or a key outside a field, sends it off at once.
+ * The leaving card and its stamp are decoration: they take no input and remove themselves. Until the next card can be seen,
+ * nothing answers it, however the one before was answered: a second click of the same button does nothing, and a press or a
+ * finger after that, or a key outside a field, only sends the stamp off at once.
  */
 export function flyAway(answer: Answer, words: string, letGo?: Release): Flight | null {
   const card = document.querySelector<HTMLElement>("aside[data-reader-mode]");
@@ -74,7 +75,7 @@ export function flyAway(answer: Answer, words: string, letGo?: Release): Flight 
 
   // When each part comes, from the answer on. Under a finger the stamp is drawn already: what is left closes first (the less
   // was left, the sooner), then its disc lands, and it rests as long as a pressed one.
-  const from = letGo ? { ...stampDrawn(letGo.drawn), ...letGo.whole === null ? {} : { words: 1, veil: 0.94 } } : null;
+  const from = letGo ? stampDrawn(letGo.drawn, letGo.whole !== null) : null;
   const closing = letGo && letGo.drawn < 1 ? fling / 3 + base * (1 - letGo.drawn) : 0;
   const landing = letGo ? closing - (letGo.whole ?? 0) : 0;
   const go = reduced ? fast + read : letGo ? Math.max(closing, landing + fling / 3) + draw + fast : fast * 0.75 + draw + base;
@@ -108,7 +109,9 @@ export function flyAway(answer: Answer, words: string, letGo?: Release): Flight 
   ghost.after(over);
 
   clearSettled?.();
-  const own = {}, next = reduced ? null : takeNextCard(card, own), cover = next && coverCard(card);
+  const own = {}, next = reduced ? null : takeNextCard(card, own);
+  // A card let go stands aside from its place, so with reduced motion too a blank one is under it as it fades.
+  const cover = next || letGo ? coverCard(card) : null;
   const blank = cover?.firstElementChild as HTMLElement | undefined;
   if (next) next.sheet.hidden = true;
   const running: Animation[] = [];
@@ -139,12 +142,13 @@ export function flyAway(answer: Answer, words: string, letGo?: Release): Flight 
   // The card's own words are covered but for a trace, and wholly before it fades.
   play(veil, [{ opacity: from?.veil ?? 0 }, { opacity: 0.95 }], 0, letGo ? fling / 3 : fast, outCurve);
   play(veil, [{ opacity: 0.95 }, { opacity: 1 }], Math.max(0, go - fling / 2), fling / 2, "linear", false);
-  const away = letGo && !reduced ? (carried || (answer === "hold" ? -1 : 1)) < 0 ? -(box.left + width + AWAY_PAST) : viewWidth - box.left + AWAY_PAST : 0;
+  const away = letGo && !reduced && width >= viewWidth - 1 ? (carried || (answer === "hold" ? -1 : 1)) < 0 ? -(box.left + width + AWAY_PAST) : viewWidth - box.left + AWAY_PAST : 0;
   const left = away ? play(ghost, [{ transform }, { transform: `translateX(${away}px)` }], 0, fling, "linear")
-    : play(ghost, [{ opacity: 0 }], go, reduced ? fast : fling, turnCurve, false);
+    : play(ghost, [{ opacity: 0 }], letGo ? 0 : go, reduced ? fast : fling, turnCurve, false);
   play(mark, [{ opacity: 1 }, { opacity: 0 }], go, letGo || reduced ? fast : fling, "linear", false);
   if (told) play(told.copy, [{ opacity: 1 }, { opacity: 0 }], up, fast, "linear", false);
-  if (next && cover && blank) {
+  if (reduced && blank) play(blank, [{ opacity: 1 }, { opacity: 0 }], go, fast, "linear", false);
+  if (next && blank) {
     const start = behindPose(Math.min(1, Math.abs(carried) / width)), waits = behindPose(1);
     for (const each of [card, blank]) {
       play(each, letGo ? [start, waits] : [waits, waits], 0, fling, "linear");
@@ -160,17 +164,15 @@ export function flyAway(answer: Answer, words: string, letGo?: Release): Flight 
   const now = () => clock.currentTime === undefined ? performance.now() - called : Number(clock.currentTime ?? 0);
   // A press this soon is the same click again.
   const again = () => now() < base;
-  const shield = letGo ? null : document.createElement("div");
-  if (shield) {
-    shield.setAttribute("aria-hidden", "true");
-    Object.assign(shield.style, layer, { touchAction: "none" });
-    for (const kind of ["pointerdown", "pointerup", "click", "dblclick", "contextmenu"]) shield.addEventListener(kind, event => {
-      event.preventDefault(); event.stopPropagation();
-      // A later press is the person moving on: the card goes now.
-      if (kind === "pointerdown" && !again()) flight.leave();
-    });
-    document.body.append(shield);
-  }
+  const shield = document.createElement("div");
+  shield.setAttribute("aria-hidden", "true");
+  Object.assign(shield.style, layer, { touchAction: "none" });
+  for (const kind of ["pointerdown", "pointerup", "click", "dblclick", "contextmenu"]) shield.addEventListener(kind, event => {
+    event.preventDefault(); event.stopPropagation();
+    // A later press is the person moving on: the card goes now.
+    if (kind === "pointerdown" && !again()) flight.leave();
+  });
+  document.body.append(shield);
   // A key that acts (a letter such as H, Space, Enter, Escape, Delete) is not taken by the next card hidden under the
   // stamp: like a press, it sends the card off. Typing in a field, moving the focus (Tab,
   // Shift+Tab) and the browser's own keys go on as they are.
@@ -181,14 +183,13 @@ export function flyAway(answer: Answer, words: string, letGo?: Release): Flight 
     event.preventDefault(); event.stopImmediatePropagation();
     if (!again()) flight.leave();
   };
-  if (shield) window.addEventListener("keydown", key, true);
+  window.addEventListener("keydown", key, true);
   let timer: ReturnType<typeof setTimeout> | undefined, deadline: ReturnType<typeof setTimeout> | undefined;
   let removed = false;
-  /** The stamp's hold ends: the next card takes presses and keys again. */
+  /** The next card can be seen: it takes presses and keys again. */
   const release = () => {
     clearTimeout(timer);
-    flight.held = false;
-    shield?.remove();
+    shield.remove();
     window.removeEventListener("keydown", key, true);
   };
   const remove = () => {
@@ -206,21 +207,19 @@ export function flyAway(answer: Answer, words: string, letGo?: Release): Flight 
     over.remove(); removeCopy(); told?.remove();
   };
   const visibility = () => { if (document.visibilityState === 'hidden') remove(); };
-  /** The hold and the end follow the time line; the end is also bounded when that never runs (paused, or no time line). */
+  /** The shield and the end follow the time line; the end is also bounded when that never runs (paused, or no time line). */
   const follow = () => {
     clearTimeout(timer); clearTimeout(deadline);
-    const wait = () => { const rest = go - now(); if (rest > 0) timer = setTimeout(wait, rest); else release(); };
+    const wait = () => { const rest = seen - now(); if (rest > 0) timer = setTimeout(wait, rest); else release(); };
     wait();
     deadline = setTimeout(remove, Math.max(0, end - now()) + duration("slow"));
   };
   const flight: NonNullable<typeof flying> = {
-    held: !!shield,
-    untilLeaving: () => Math.max(0, go - now()),
     untilShown: () => Math.max(0, seen - now()),
     leave() {
       if (removed || now() >= go) return;
       for (const each of running) if (Number(each.currentTime ?? 0) < go) each.currentTime = go;
-      release(); follow();
+      follow();
     },
     settle() {
       if (removed) return;
@@ -229,13 +228,13 @@ export function flyAway(answer: Answer, words: string, letGo?: Release): Flight 
       const ground = next && getComputedStyle(next.behind).opacity;
       const [gone, stamped] = [getComputedStyle(ghost).opacity, getComputedStyle(mark).opacity];
       // From where each part is seen now: the leaving ones fade there, the next card comes the rest of its way.
-      for (const each of running.splice(0)) if (each !== left || !away) each.cancel(); else running.push(each);
+      for (const each of running) if (each !== left || !away) each.cancel();
       if (flying === flight) flying = null;
       release(); clearTimeout(deadline); told?.remove();
       if (!away) play(ghost, [{ opacity: gone }, { opacity: 0 }], 0, fast, outCurve);
       const last = play(mark, [{ opacity: stamped }, { opacity: 0 }], 0, fast, outCurve);
-      if (next && blank && at) {
-        play(next.behind, [{ opacity: ground! }, { opacity: 0 }], 0, fast, outCurve);
+      if (blank && at) {
+        if (next) play(next.behind, [{ opacity: ground! }, { opacity: 0 }], 0, fast, outCurve);
         play(card, [at, still], 0, fast, outCurve);
         play(blank, [{ ...at, opacity: covered! }, { ...still, opacity: 0 }], 0, fast, outCurve);
       }
@@ -258,5 +257,5 @@ export const settleDeparture = () => flying?.settle();
 /** How long until the next card, or what the reader shows with none left, can be seen (0 when nothing covers it). */
 export const untilShown = () => flying?.untilShown() ?? 0;
 
-/** A pressed answer's stamp shields the next reader action, including controls outside its panel. A carried swipe's holds none. */
-export const readerActionsHeld = () => !!flying?.held && flying.untilLeaving() > 0;
+/** The next card is not answered before it can be seen, by controls outside its panel either. */
+export const readerActionsHeld = () => untilShown() > 0;

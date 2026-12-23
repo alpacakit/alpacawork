@@ -122,6 +122,7 @@
   --working: oklch(48% 0.125 245);
   --done: oklch(47% 0.115 158);
   --stopped: oklch(50% 0.11 350);
+  /* A stamp's lines while it is drawn, one color for each way of answering. */
   --stamp-done: oklch(50% 0.095 165);
   --stamp-send: oklch(50% 0.13 258);
   --stamp-hold: oklch(48% 0.03 260);
@@ -132,7 +133,7 @@
   --stamp-hold-disc: oklch(45% 0.035 260);
   --stamp-stop-disc: oklch(50% 0.14 28);
   --on-stamp: oklch(99.8% 0.001 260);
-  /* Behind the reader's card while one gives way to the next: the ground, and the next card's edge and shadow on it. */
+  /* Behind the reader's card while one gives way to the next: the ground, and the next card's edge on it. */
   --behind-card: oklch(89% 0.008 262);
   --behind-edge: oklch(0% 0 0 / 7%);
   --error: oklch(50.5% 0.19 27);
@@ -428,7 +429,7 @@
   --color-stamp-hold-disc: var(--stamp-hold-disc);
   --color-stamp-stop-disc: var(--stamp-stop-disc);
   --color-on-stamp: var(--on-stamp);
-  --color-card-ground: var(--behind-card);
+  --color-behind-card: var(--behind-card);
   --color-error: var(--error);
   --color-todo: var(--todo);
   --color-changed: var(--changed);
@@ -510,7 +511,6 @@
   --color-pale-ink: color-mix(in oklab, var(--scrim) 85%, transparent);
   /* The focus ring's colour as a class: the edge a field darkens with (`border-ring`), a ring a part draws itself. */
   --color-ring: var(--focus-ring);
-  /* Stamp paper changes with the theme; its semantic inks come from done/muted. */
 
   /* Han characters are drawn in the forms of the page's language: --font-han is set by the page's lang (base.css). */
   --font-sans: -apple-system, BlinkMacSystemFont, var(--font-han), sans-serif;
@@ -555,7 +555,7 @@
                                    analysis's headings and a row's number
                                    (18 / 26 on a phone)
                     seal 28 / 34 · +0.06em  the word under a card's stamp
-                         (Send, Hold, Sent …), one line in its pill
+                         (Send, Hold, Sent …), on one line
                     display 28–36 / 1.25 · -0.01em  the welcome heading
                          of an empty project (26px on a phone)
                     display-compact 30 / 1.25 · -0.01em  the setup heading

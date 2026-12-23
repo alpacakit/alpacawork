@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
 import { useRef } from 'react';
 import { useSwipeAnswer } from '../src/features/reader/swipe-answer';
@@ -188,6 +188,21 @@ test('a departing card that shows nothing at all leaves from opacity 0 rather th
   expect(document.querySelector<HTMLElement>('[data-flying-card]')!.style.opacity).toBe('0');
   window.dispatchEvent(new Event('pagehide'));
   card.remove();
+});
+
+test.each([['goes on off a phone\'s screen', 390, true], ['fades where it is beside other panes', 1440, false]])('a card let go by a finger %s', (_, screen, crosses) => {
+  vi.stubGlobal('innerWidth', screen);
+  const card = document.createElement('aside'); card.dataset.readerMode = 'pane'; card.style.width = '390px';
+  document.body.append(card);
+  onTestFinished(() => { card.remove(); vi.unstubAllGlobals(); });
+  const moved: string[] = [];
+  vi.spyOn(Element.prototype, 'animate').mockImplementation(function (this: Element, frames) {
+    if (this.matches('[data-flying-card]')) moved.push(...(frames as Keyframe[]).flatMap(frame => frame.transform ? [String(frame.transform)] : []));
+    return { startTime: null, finished: new Promise(() => {}), cancel() {} } as unknown as Animation;
+  });
+  flyAway('done', 'Done', { drawn: 1, whole: 0 });
+  expect(document.querySelector('[data-flying-card]')).toBeTruthy();
+  expect(moved.length > 0).toBe(crosses);
 });
 
 test('a card caught on its way back goes on from where it is, and only the finger\'s own way decides', () => {

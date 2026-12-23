@@ -20,9 +20,10 @@
            over --motion-fling 160ms, and half of that later the next card, blank until then, rises from behind (from
            0.93 of its size and 14px lower) over --motion-rise 600ms ease-rise, a spring damped not to overshoot, its
            blank cover fading on the way. Nothing goes across the panes beside it. Reduced motion: the stamp fades in whole over
-           the card, is held for --motion-read, and fades with it.
+           the card, is held for --motion-read, and fades with it. Until the next card can be seen, nothing answers it.
            Under a finger the ring closes and the glyph is drawn with the way to the line, whole exactly there, always in the
-           middle of the screen; whole, it fills. Let go, the card goes on off the screen the way it was carried over fling; the
+           middle of the screen; whole, it fills. Let go, the card goes on off the screen the way it was carried over fling (with
+           panes beside it, or with reduced motion, it fades where it is); the
            stamp stays, draws what was left, rests for fast and goes, and the next card rises.
    Swipe    a card follows the finger as it is. Let go without answering, it springs back from where it is at the
            finger's speed, as a spring of 30 rad/s damped 0.8 (lib/motion.ts settle): it eases in and out, goes a

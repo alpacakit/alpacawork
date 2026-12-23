@@ -97,8 +97,8 @@ test('a submitted swipe keeps its preview fact after live geometry is released',
   card.removeAttribute('data-carried'); // The pointer ended before async preflight/receipt retired its card.
   expect(accept()).toBe(true);
   expect(document.querySelector('[data-flying-card]')).toBeTruthy();
-  // The preview was already read with the finger: no held copy's input shield may block the next answer.
-  expect(departureMotion.readerActionsHeld()).toBe(false);
+  // The next card is still blank under the stamp: nothing answers it before it can be read.
+  expect(departureMotion.readerActionsHeld()).toBe(true);
 });
 
 test('the last fixed draft completes before admission and owns only one animation', () => {

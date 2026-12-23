@@ -13,7 +13,11 @@ const marks: Record<Answer, { line: string; disc: string; glyph: string }> = {
 
 /** Where a stamp stands over the card, under a finger and after it is let go alike: it never moves. */
 export const stampPlace = "absolute top-[30%] left-1/2 -translate-x-1/2 narrow:top-[21%]";
-/** An undrawn line's dash offset, past its whole length so the round cap does not show as a dot; drawn is 0. */
+/**
+ * An undrawn line's dash offset, past its whole length so the round cap does not show as a dot; drawn is 0. A line being
+ * drawn has no transform or opacity that shows it, so the ring and the glyph move by this: it repaints their own 96px and
+ * lays nothing out (the longest frame of a swipe let go measured the same with it as before it, 60ms and 63ms).
+ */
 export const LINE_OPEN = 1.1;
 
 /**
@@ -44,17 +48,18 @@ const between = (value: number) => Math.min(1, Math.max(0, value));
 /**
  * How a stamp drawn `way` (0..1) of the finger's way to the line looks: its ring closes all the way along and its glyph
  * is drawn over the later part, so each step of the way shows something new and both are whole exactly at the line.
+ * `whole`: the line was passed, and it answers until the finger has come back a little from it.
  * The one description of it, for the finger (swipe-answer.tsx) and for what is left once let go (departure.ts).
  */
-export const stampDrawn = (way: number) => ({
+export const stampDrawn = (way: number, whole = false) => ({
   ring: LINE_OPEN * (1 - way),
   line: LINE_OPEN * (1 - between((way - 0.3) / 0.7)),
   scale: 0.72 + 0.12 * way,
   // A brush of the finger shows nothing yet.
   seen: between((way - 0.06) / 0.1),
-  words: 0.55 + 0.2 * way,
+  words: whole ? 1 : 0.55 + 0.2 * way,
   // The card's own words dim under it.
-  veil: 0.55 * between(way / 0.25) + 0.13 * between((way - 0.25) / 0.75),
+  veil: whole ? 0.94 : 0.55 * between(way / 0.25) + 0.13 * between((way - 0.25) / 0.75),
 });
 
 /** The same stamp on a page React draws. */

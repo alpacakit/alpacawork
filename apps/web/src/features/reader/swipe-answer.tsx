@@ -120,7 +120,7 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
     const way = () => Math.min(1, Math.max(0, (action?.kind === "hold" ? -dx : dx) / line));
     /** The stamp as drawn so far, over the card it dims. It stays in the middle of the screen. */
     const show = () => {
-      const side = action?.kind === "hold" ? "left" : "right", look = stampDrawn(way());
+      const side = action?.kind === "hold" ? "left" : "right", look = stampDrawn(way(), armed);
       mark.dataset.swipe = side;
       const at = mark.querySelector<HTMLElement>(`[data-swipe-side="${side}"]`);
       const set = (name: string, style: Partial<CSSStyleDeclaration>) => Object.assign(at?.querySelector<HTMLElement>(name)?.style ?? {}, style);
@@ -128,8 +128,8 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
       set("[data-stamp-outline] > svg", { opacity: String(look.seen), scale: String(look.scale) });
       set("[data-stamp-ring]", { strokeDashoffset: String(look.ring) });
       set("[data-stamp-line]", { strokeDashoffset: String(look.line) });
-      set("[data-stamp-words]", { opacity: String(armed ? 1 : look.seen * look.words) });
-      if (veil) { veil.style.transform = carried(drawn); veil.style.opacity = String(armed ? 0.94 : look.veil); }
+      set("[data-stamp-words]", { opacity: String(look.seen * look.words) });
+      if (veil) { veil.style.transform = carried(drawn); veil.style.opacity = String(look.veil); }
       Object.assign(next?.sheet.style ?? {}, behindPose(Math.min(1, Math.abs(drawn) / cardWidth)));
     };
     // The card is carried by the finger: let go, it goes on at once (departure.ts), its words shown with the finger.
