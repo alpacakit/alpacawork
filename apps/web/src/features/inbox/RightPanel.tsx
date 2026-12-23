@@ -562,7 +562,7 @@ export function useShownOverview({ content, complete, stopped }: OverviewRead) {
   if (ready !== null && held !== ready) setHeld(ready);
   else if (ready === null && stopped && held !== null) setHeld(null);
   const busy = ready === null && held !== null && held.task.id !== content.task.id;
-  const waited = useWaited(busy);
+  const waited = useWaited(busy && content.task.id);
   return { shown: ready ?? (waited ? null : held), held, busy };
 }
 
