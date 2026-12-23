@@ -6,7 +6,7 @@ The user runs the recovery on the server machine, typing it in their own termina
 
 Recovery actions can lose data. Read the error text and guide the user only through a procedure below that it matches. When none matches, do not propose deleting or rewriting records or data; tell the user what you found and stop.
 
-The `alpacawork-backend` typed on the server machine belongs to the version installed with npm, which can differ from the running version (`current` in the releases folder). Run maintenance and recovery commands with the running version's `<releases folder>/current/bin/backend.mjs` (during a switch, the one under the `target` in `switch.json`). The default releases folder is `~/.local/share/alpacawork/releases`.
+The `alpacawork-backend` typed on the server machine belongs to the version installed with npm, which can differ from the running version (`current` in the releases folder). Run maintenance and recovery commands with the running version's `<releases folder>/current/bin/backend.mjs` (during a switch, the one under the `target` in `switch.json`). The default releases folder is `~/.local/share/alpacawork/releases`. On Windows, `current` is not a folder but a file that holds the name of the running version's folder: run `node "<releases folder>\<that name>\bin\backend.mjs"`.
 
 ## Check first
 
@@ -17,20 +17,10 @@ The `alpacawork-backend` typed on the server machine belongs to the version inst
 | The state a Run ended in, and the reason | The Run's `state` and `reason` in `alpacawork task get --task <ID> --runs <count>` |
 | A Run's reply, and the agent's error text | `alpacawork run get --run <ID>` |
 | Returns that arrived, and requests not yet handled | `alpacawork task returns --task <ID>`, `alpacawork task get --task <ID> --include openObligations` |
-| The server's output | On Linux, `journalctl --user -u alpacawork.service`. On macOS there is no output file; `launchctl print gui/$(id -u)/alpacawork.service` shows only the status |
+| The server's output | On Linux, `journalctl --user -u alpacawork.service`. On macOS there is no output file; `launchctl print gui/$(id -u)/alpacawork.service` shows only the status. On Windows, the `alpacawork.service-….log` file in `%USERPROFILE%\.config\alpacawork\services` |
 | How an update has progressed | `switch.json` and `.updates/controller.log` in the releases folder |
 
-To stop and start the server that setup registered, use `alpacawork stop` and `alpacawork start`, or `systemctl --user stop alpacawork.service` and `systemctl --user start alpacawork.service` on Linux, or `launchctl bootout gui/$(id -u)/alpacawork.service` and `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/alpacawork.service.plist` on macOS. Do not find the process by name and kill it.
-
-### The screen does not open on WSL2
-
-On WSL2, the server runs only while Ubuntu is running, and Windows does not start Ubuntu when the user signs in (the last item of ["On Windows (WSL2)" in Setup](setup.md#on-windows-wsl2)). When the screen does not open:
-
-1. Before opening Ubuntu, the user runs `wsl --list --running` in PowerShell. It lists Ubuntu only while Ubuntu is running.
-2. If Ubuntu is not listed, the user opens it, keeps that window open, and opens the screen again. If the screen then opens, setup is not run again; tell the user to keep one Ubuntu window open while they use alpacawork, and check the tasks that were being worked on ("A task does not move" below).
-3. If Ubuntu was listed, or the screen still does not open, look for the cause in the rest of this file.
-
-If nobody looked before Ubuntu was opened again (starting a conversation inside Ubuntu opens it), the cause of the earlier failure is undetermined, even when the server answers now. Say so, and have the user run the PowerShell check first if it happens again.
+To stop and start the server that setup registered, use `alpacawork stop` and `alpacawork start`, or `systemctl --user stop alpacawork.service` and `systemctl --user start alpacawork.service` on Linux, or `launchctl bootout gui/$(id -u)/alpacawork.service` and `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/alpacawork.service.plist` on macOS. On Windows, use only the `alpacawork` commands; after five failed restarts in a row the server stays stopped, and `alpacawork status` says so. Do not find the process by name and kill it.
 
 ## A task does not move
 
