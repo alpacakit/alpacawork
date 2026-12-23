@@ -42,8 +42,6 @@ You can also open the URL setup printed at the end, such as `http://127.0.0.1:43
 
 This URL stays the same even after you restart the PC. Bookmark it. alpacawork starts by itself when you log in to the PC, so you don't need to start it each time.
 
-If you install it as an app, you can also open it again from its icon in the Dock or the taskbar. How to install it is at the end of the next step, "3. Choose a project".
-
 If you can't open it, see [The screen doesn't open](troubleshooting.md#the-screen-doesnt-open).
 
 ## 3. Choose a project
@@ -60,8 +58,6 @@ Before turning on Antigravity, follow the [Antigravity setup](projects.md#ais-to
 <img src="images/setup-project.png" alt="The last step of setup, with the “Name” and “Working folder” fields and a “Choose” button beside the working folder" width="480">
 
 A project groups your tasks. You can filter tasks by project and write instructions just for it in its project policy. You can change or delete it later. To use an existing repository, make its folder the working folder. If you are only trying it out, leave the working folder empty (the AI works in the data folder, `~/alpacawork`). You can start without writing a project policy. Write what you don't want the AI to do in the project policy ([how to write it](projects.md#project-policy)).
-
-After you press "Finish setup", Chrome and Edge ask whether to install alpacawork as an app. Press "Install and start" to be able to open it again from its icon in the Dock or the taskbar. If you choose "Start in the browser", you can install it later with "Install" in "Settings → App & phone" ("Settings" is in the menu that opens from the project name at the top left of the screen). In Safari on a Mac, install it with "File → Add to Dock" in the menu (macOS Sonoma or later).
 
 ## 4. Send a request
 

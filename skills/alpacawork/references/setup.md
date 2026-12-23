@@ -72,7 +72,7 @@ Check that `alpacawork workspace url` returns `serving`. If you installed the se
 For other installations, tell the user the following in one short message, as information and not as questions.
 
 - The URL of the screen, and that it is already open in their browser when setup said so. The setup screen takes them through four steps (the screen's language and theme, the agents and usage data, the skills, the first project) and explains each one, so do not explain or ask about them in the conversation.
-- The URL stays the same after the browser is closed or the PC restarts: they can bookmark it, or install it as an app from Chrome or Edge, and `alpacawork workspace url` shows it again.
+- The URL stays the same after the browser is closed or the PC restarts: they can bookmark it, and `alpacawork workspace url` shows it again.
 - For each agent that setup reported as not signed in: the sign-in command it printed. The setup screen shows the same command, and "Check again" picks up the sign-in.
 - alpacawork can be used from a phone through a VPN, and you set that up when they ask ("Connect" below).
 - If you installed Node.js 24 alongside another version: the `alpacawork` command is found only in a shell where 24 is selected. The screen works either way.
@@ -93,7 +93,7 @@ Everything else in this file is yours to do. Give the user one of these only whe
 | Allow what your harness asks permission for | Your harness stops to ask before it runs a command or leaves its sandbox |
 | Anything that needs `sudo` or an administrator | On Windows: `wsl --install`, and turning on systemd in WSL. On Linux: a `tailscale` command that asks for it, and `loginctl enable-linger` when it asks for authentication |
 | Install a VPN app (for example Tailscale) on the PC and on the phone, and log in to both with the same account | The user wants to use alpacawork from a phone or another device |
-| On the phone: open the screen, add it to the home screen, and turn on notifications | The same. The screen shows the steps under "Settings → App & phone" |
+| On the phone: open the screen, add it to the home screen, and turn on notifications | The same. The screen shows the steps under "Settings → Phone" |
 
 ## Change the installation
 
@@ -145,7 +145,7 @@ Everything else in this file is yours to do. Give the user one of these only whe
   2. Create the HTTPS entry point on the PC: `tailscale serve --bg --https=443 http://127.0.0.1:<port>`, with the port from `alpacawork workspace url`. On macOS the `tailscale` command may not be on PATH (use `/Applications/Tailscale.app/Contents/MacOS/Tailscale` inside the app). On Linux it may need `sudo`; then the user runs it. If HTTPS is not set up yet, Tailscale prints a URL with instructions; have the user open it.
   3. Take the URL that is shown, remove `https://` and the trailing `/`, and pass the remaining name (for example `pc-name.tailnet-name.ts.net`) to setup: `alpacawork setup --yes --public-host <name>` ("Change the installation" above).
 - Once `--public-host` is set, confirm `publicUrl` with `alpacawork workspace url` and tell the user that `https://` address (for example `https://pc-name.tailnet-name.ts.net`). They enter this address in the app on another PC or open it from another device.
-- The steps for the phone are shown under "Settings → App & phone" on the screen (with a QR code too, once the entry point's URL is set). Point the user there. The current URL can be read with `alpacawork workspace url`. Adding the screen to the home screen and registering for notifications ("Settings → Notifications") are done by the user on that device. A phone can register for notifications only when the screen was opened through the HTTPS entry point, and on an iPhone it has to be opened from the icon added to the home screen.
+- The steps for the phone are shown under "Settings → Phone" on the screen (with a QR code too, once the entry point's URL is set). Point the user there. The current URL can be read with `alpacawork workspace url`. Adding the screen to the home screen and registering for notifications ("Settings → Notifications") are done by the user on that device. A phone can register for notifications only when the screen was opened through the HTTPS entry point, and on an iPhone it has to be opened from the icon added to the home screen.
 - None of the three is authentication. The screen and the API have no login, and anyone who can reach the entry point can do everything the user can. Keep the entry point within reach of the user's own devices only, and do not configure anything that exposes it to the internet (such as Tailscale Funnel or opening a port).
 
 ### Connect an MCP client

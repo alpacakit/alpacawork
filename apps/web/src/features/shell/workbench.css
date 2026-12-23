@@ -155,9 +155,6 @@
     --layout-stage-w: calc(100cqi - var(--desk-gutters));
     clip-path: inset(0 0 0 calc(-1 * (var(--layout-peek-w) + var(--layout-strip-w) + --spacing(8))));
   }
-  [data-inbox="sheet"][data-bar-away="hidden"] [data-scroll-fade]::before {
-    opacity: 0;
-  }
 
   @media (forced-colors: active) {
     [data-inbox] :is([data-inbox-left], [data-inbox-col]) {

@@ -218,7 +218,7 @@
 /* A vertical scroll frame that fades each edge where more lies beyond (`data-more`: start, end or both), sharing the
    conversation surface's 16px gradient (`--pane-fade-ground`) without masking the scrollbar
    (`--pane-fade-end`). `data-scroll-fade="start"` draws only the top edge (phone lists keep the foot fade on the
-   docked coordinator). */
+   docked coordinator). `--pane-fade-start: 0` holds the top edge back while nothing stands above it. */
 @utility scroll-more-y {
   position: relative;
   isolation: isolate;
@@ -240,7 +240,7 @@
     inset: auto var(--pane-fade-end, 0px) 0 0;
     background: linear-gradient(transparent, var(--pane-fade-ground, var(--surface)));
   }
-  &[data-more~="start"]::before { opacity: 1; }
+  &[data-more~="start"]::before { opacity: var(--pane-fade-start, 1); }
   &[data-more~="end"]::after { opacity: 1; }
   &[data-scroll-fade="start"]::after { display: none; }
 }

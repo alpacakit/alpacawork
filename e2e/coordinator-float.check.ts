@@ -180,8 +180,19 @@ test('a phone closes the conversation from its foot and has no maximize; a compu
   await expect(page.locator('[data-coordinator-phone]')).toHaveCount(0);
   // On a computer the pane's own controls stand in its head, clear of the thread and its end row.
   const head = page.locator('[data-coordinator-panel] [data-coordinator-panel-head]');
-  await expect(head.locator('[data-coordinator-maximize]')).toBeVisible();
+  const maximize = head.locator('[data-coordinator-maximize]');
+  await expect(maximize).toBeVisible();
   await expect(head.locator('[data-coordinator-fold]')).toBeVisible();
+  // Maximized, the same button names the way back, and pressing it brings the first height back.
+  const height = () => page.locator('[data-coordinator-panel]').evaluate(element => (element as HTMLElement).offsetHeight);
+  await settled(page);
+  const first = await height(), name = (await maximize.getAttribute('aria-label'))!;
+  await maximize.click();
+  await expect(maximize).not.toHaveAttribute('aria-label', name);
+  expect(await height()).toBeGreaterThan(first);
+  await maximize.click();
+  await expect(maximize).toHaveAttribute('aria-label', name);
+  expect(await height()).toBe(first);
 
   // On a phone the task sheet leaves the list in reach and the conversation can still open.
   await page.setViewportSize({ width: 390, height: 844 });

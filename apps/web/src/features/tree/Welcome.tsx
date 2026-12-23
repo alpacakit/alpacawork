@@ -5,7 +5,7 @@ import { Sentences } from "@/components/ui/sentences";
 import { useGoingGuide, useGuideScreen } from "@/features/guide/use-guide";
 
 /**
- * The list's place while the scope in view holds no Task at all (counts.tasks; live, finished or shelved): a welcome,
+ * The list's place while the scope in view holds no Task at all (counts.tasks; live, finished or archived): a welcome,
  * one line on what this place is for, and a picture of how work goes (WorkPicture), in one column a little above
  * the middle of the list's place (by the screen's height alone, so it never moves when the input at the foot grows),
  * clear of that input; in a narrow column it starts near the top, so the picture ends above the input. This is the first screen

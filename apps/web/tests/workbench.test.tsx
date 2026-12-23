@@ -269,7 +269,7 @@ test("desktop coordinator preserves the input element across expand and fold ins
 });
 
 test("reopening a maximized desktop conversation keeps the button in its Restore state even during an opening scale transform", async () => {
-  // Simulate laid-out geometry: stage is 780px tall; panel grows to 780px when maximized and starts opening scaled to 0.98.
+  // Simulate laid-out geometry: stage is 780px tall; panel grows to the room the styles leave it when maximized and starts opening scaled to 0.98.
   const heightProto = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
   const rectProto = HTMLElement.prototype.getBoundingClientRect;
   const stageHeight = 780;
@@ -293,14 +293,15 @@ test("reopening a maximized desktop conversation keeps the button in its Restore
     act(() => { useConversation.setState({ open: true, expanded: true }); });
     const maximizeButton = screen.getByRole("button", { name: "Maximize the conversation" });
 
-    panelHeight = stageHeight;
+    const gap = document.querySelector<HTMLElement>("[data-inbox-left]")!.style.getPropertyValue("--layout-chat-header-gap");
+    panelHeight = stageHeight - parseFloat(gap);
     fireEvent.click(maximizeButton);
     expect(screen.getByRole("button", { name: "Restore the conversation size" })).toBeTruthy();
 
     act(() => { useConversation.setState({ expanded: false }); });
     await waitFor(() => expect(document.querySelector("[data-coordinator-panel]")).toBeNull());
 
-    // Reopen while the panel is mid-arise (0.98 visual scale, 780px laid-out height).
+    // Reopen while the panel is mid-arise (0.98 visual scale, full laid-out height).
     openingScale = 0.98;
     act(() => { useConversation.setState({ expanded: true }); });
     expect(screen.getByRole("button", { name: "Restore the conversation size" })).toBeTruthy();

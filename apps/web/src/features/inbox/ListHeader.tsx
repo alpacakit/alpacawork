@@ -337,7 +337,7 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
           menuOpen={menuOpen}
           triggerRef={menuTriggerRef}
           display={{ stage: layout.projectStage, label: layout.projectLabel }}
-          className="min-w-0 flex-1 text-left"
+          className="flex-1 text-left"
         />
       ) : (
         <div className="flex min-w-0 flex-1 items-center">

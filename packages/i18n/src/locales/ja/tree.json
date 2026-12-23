@@ -75,9 +75,8 @@
     "stateChange": "状態の変更を送りました"
   },
   "shelved": {
-    "archived": "アーカイブ",
-    "name": "アーカイブ・削除",
-    "deleted": "削除",
+    "name": "アーカイブ",
+    "project": "プロジェクト",
     "restore": "元に戻す"
   },
   "speed": {
