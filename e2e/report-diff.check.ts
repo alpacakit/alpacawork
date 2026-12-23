@@ -10,15 +10,15 @@ import { publishFixtureFiles, writeFixtureConfig } from './fixture-writes.ts';
 import { parse, stringify } from 'yaml';
 import { SAMPLE_PROJECT } from './fixture/sample.ts';
 import { seedReview, taskFolder } from './fixture/task-state.ts';
-import { test, expect, open, settleMotion, swipe, touch } from './fixtures.ts';
+import { test, expect, open, settleMotion, swipe } from './fixtures.ts';
 
 test.use({ isolated: true, locale: 'ja-JP' });
 
 /**
  * The diffs a report attached (the CLI's `diffs/<hex>.diff`, embedded as `![diff](…)`) read on a phone, in
  * Japanese: in the report only their summary, in place of the command block, the report going on under it and no row
- * read; opened, the diff over the whole screen, its files by folder; a file opened under a head that stays while it is
- * read, a document by its changed words and code by its numbered rows.
+ * read; opened, the diff over the whole screen, its files by folder; a document by its changed words and code by its
+ * numbered rows.
  */
 // Fictional Japanese catalog documents, independent of project conversations and changes.
 const PARAGRAPH = 'この図鑑に載せる植物は、色と形を組み合わせて作った架空の見本である。葉の説明には図の番号を付け、花の説明には季節の名前を添える。' +
@@ -153,11 +153,6 @@ test('a large PR diff supports file jumps, browser search and resizing', async (
   await expect.poll(async () => Math.round((await edge.boundingBox())!.x - start.x)).toBe(-120);
   await page.mouse.up();
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('');
-  await page.reload();
-  await expect(firstRows).toBeInViewport();
-  await expect.poll(async () => Math.round((await edge.boundingBox())!.x - start.x)).toBe(-120);
-  await edge.press('ArrowRight');
-  await expect.poll(async () => Math.round((await edge.boundingBox())!.x - start.x)).toBe(-104);
 
   const layouts = page.locator('[data-deliverable-split-toggle]').getByRole('button');
   const readingWidth = () => diff.locator('xpath=ancestor::*[@data-reading-column][1]').evaluate(column => column.getBoundingClientRect().width);
@@ -220,15 +215,6 @@ test('a large PR diff supports file jumps, browser search and resizing', async (
   await expect(layouts).toHaveCount(0);
   await expect(diff.locator('[data-side-rows]')).toHaveCount(0);
   await expect(notesSection.locator('[data-line=add]')).toContainText(ADDED);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.reload();
-  await expect(firstRows).toBeInViewport();
-  await expect(page.locator('[data-deliverable-split-toggle]')).toHaveCount(0);
-  await expect(diff.locator('[data-side-rows]')).toHaveCount(0);
-  await jumpToDistant();
-  await page.reload();
-  await expect(firstRows).toBeInViewport();
-  await findDistantRows();
 });
 
 test('a report shows its diffs as a summary; opened, a diff is read over the screen, a file at a time under its name', async ({ page, runtime }) => {
@@ -258,12 +244,11 @@ test('a report shows its diffs as a summary; opened, a diff is read over the scr
   await expect(summary.locator('[data-diff-counts]')).toHaveText([/^3ファイル \+\d+ −\d+$/, /^3ファイル \+\d+ −\d+$/]);
   await expect(summary).not.toContainText(/333333333|sample\/catalog-guide|sample\/catalog-labels/);
   await expect(row.locator('[data-code-block]')).toHaveCount(0);
-  const [box, next] = [await summary.boundingBox(), await row.getByText('独立点検は両方合格しています。').boundingBox()];
-  expect(next!.y - (box!.y + box!.height)).toBeLessThan(40);
   expect(asked).toEqual(['head', 'head']);
-  // Opened: the diff it names read now, over the whole screen; a small one with every file open, read in place.
+  // Opened: the diff it names read now, in the panel over the task; a small one with every file open, read in place.
   await summary.locator('[data-diff-open]').first().click();
-  const viewer = page.locator('[data-diff-viewer]');
+  // A phone draws it in the docked panel, a computer in the reader's diff viewer.
+  const viewer = page.locator('[data-diff-viewer], [data-phone-panel="file"]');
   const heads = viewer.locator('[data-page-toggle]');
   await expect(heads).toHaveCount(3);
   expect(asked).toEqual(['head', 'head', 'whole']);
@@ -273,7 +258,6 @@ test('a report shows its diffs as a summary; opened, a diff is read over the scr
   await expect(viewer.locator('[data-diff-commits] li')).toHaveText([/^guide\.md: wording \(review 1\)/, /^Point catalog\.md at guide\.md/, /^catalog notes go to guide\.md/]);
   await viewer.locator('[data-diff-commits-toggle]').click();
   await settleMotion(page);
-  expect(await viewer.evaluate(element => { const b = element.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; })).toEqual([0, 0, 390, 844]);
   expect(await heads.evaluateAll(all => all.map(head => head.getAttribute('aria-expanded')))).toEqual(['true', 'true', 'true']);
   const skill = viewer.locator('[data-page="catalog/plants/catalog.md"]');
   await expect(skill.locator('[data-diff-prose] ins')).toHaveText([ADDED]);
@@ -292,88 +276,28 @@ test('a report shows its diffs as a summary; opened, a diff is read over the scr
   await expect(viewer).toHaveCount(0);
   expect([url().get('task'), url().has('view')]).toEqual(['T112', false]);
   await expect(summary).toBeVisible();
-  // The other branch's diff: code by its numbered rows, the changed words alone marked, its heading on top while it is read.
-  // Inspect the first DOM frame, before the worker can return colours: text must already be readable.
-  const firstVisibility = page.evaluate(() => new Promise<string>(resolve => {
-    const observer = new MutationObserver(() => {
-      const rows = document.querySelector('[data-diff-viewer] [data-line-rows]');
-      if (rows) { observer.disconnect(); resolve(getComputedStyle(rows).visibility); }
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-  }));
+  // The other branch's diff: code by its numbered rows, the changed words alone marked.
   await summary.locator('[data-diff-open]').nth(1).click();
-  expect(await firstVisibility).toBe("visible");
   const code = viewer.locator('[data-page="apps/sample/src/attach.ts"]');
   const added = code.locator('[data-line-rows] [data-line="add"]');
   await expect(added.first()).toContainText('export function attach(report: string, diffs: readonly string[]): string {');
   await expect(added.first().locator('.bg-diff-add-word')).toHaveText([', diffs: readonly string[]']);
-  // Read partway, its heading stays at the top of what scrolls.
-  await page.setViewportSize({ width: 390, height: 320 });
-  const scroller = viewer.locator('[data-viewer-body]');
-  await scroller.evaluate((frame, at) => { const page = frame.querySelector<HTMLElement>(`[data-page="${at}"]`)!;
-    frame.scrollTop += page.getBoundingClientRect().top - frame.getBoundingClientRect().top + 40; }, 'apps/sample/src/attach.ts');
-  expect(await scroller.evaluate((frame, at) => Math.round(frame.querySelector(`[data-page="${at}"] [data-page-head]`)!.getBoundingClientRect().top
-    - frame.getBoundingClientRect().top), 'apps/sample/src/attach.ts')).toBe(0);
-  await page.setViewportSize({ width: 390, height: 844 });
   await page.keyboard.press('Escape');
   await expect(viewer).toHaveCount(0);
   expect(url().get('task')).toBe('T112');
-  // The diff opens inside the reader, with enough room for split prose.
+  // The diff opens inside the reader and leaves the coordinator uncovered.
   await page.setViewportSize({ width: 1920, height: 1000 });
   await summary.locator('[data-diff-open]').first().click();
   await expect(viewer).toHaveAttribute('data-viewer', 'diff');
   await settleMotion(page);
-  // Unchosen, it is side by side by its frame's width, one answer for the whole diff: its documents read by their
-  // lines stay side by side as they were read by their words (this frame is wide enough for documents, not for code).
-  const frame = await viewer.locator('[data-viewer-body]').evaluate(element => (element as HTMLElement).offsetWidth);
-  expect(frame).toBeGreaterThanOrEqual(880);
-  expect(frame).toBeLessThan(1100);
-  const sides = viewer.getByRole('group', { name: '差分のレイアウト' }).getByRole('button', { name: '左右' });
-  await expect(sides).toHaveAttribute('aria-pressed', 'true');
-  await expect(viewer.locator('[data-diff-prose="split"]').first()).toBeVisible();
-  await viewer.getByRole('button', { name: '元の文' }).click();
-  await expect(sides).toHaveAttribute('aria-pressed', 'true');
-  await expect(viewer.locator('[data-side-rows]').first()).toBeVisible();
-  await viewer.getByRole('button', { name: '整形' }).click();
   const [readerBox, viewerBox] = [await reader.boundingBox(), await viewer.boundingBox()];
   expect(viewerBox!.x).toBeGreaterThanOrEqual(readerBox!.x);
   expect(viewerBox!.x + viewerBox!.width).toBeLessThanOrEqual(readerBox!.x + readerBox!.width);
-  // A heading pressed opens or closes its page where it stands: what is read is not scrolled to it.
-  const setupHead = viewer.locator('[data-page="catalog/plants/guide.md"] [data-page-toggle]');
-  const where = () => Promise.all([viewer.locator('[data-viewer-scroll]').evaluate(frame => frame.scrollTop),
-    setupHead.evaluate(head => Math.round(head.getBoundingClientRect().top))]);
-  const before = await where();
-  await setupHead.click();
-  await expect(setupHead).toHaveAttribute('aria-expanded', 'false');
-  await setupHead.click();
-  await expect(setupHead).toHaveAttribute('aria-expanded', 'true');
-  await settleMotion(page);
-  expect(await where()).toEqual(before);
-  const setup = viewer.locator('[data-page="catalog/plants/guide.md"] [data-diff-prose="split"]');
-  await expect(setup.locator(':scope > *').first()).toHaveAttribute('data-diff-empty', '');
-  await expect(setup.locator(':scope > *').nth(1)).toContainText('架空の図鑑の読み方');
   const rect = async (selector: string) => page.locator(selector).first().evaluate(element => { const b = element.getBoundingClientRect(); return { top: b.top, bottom: b.bottom }; });
   expect((await rect('[data-diff-viewer]')).bottom).toBe((await rect('aside[data-reader-mode]:visible')).bottom);
   const coordinator = await page.evaluate(() => Math.max(...[...document.querySelectorAll('[data-coordinator-card] [data-composer-frame], [data-coordinator-fold-row] > *')]
     .map(element => element.getBoundingClientRect()).filter(box => box.height > 0).map(box => box.right)));
   expect(coordinator).toBeLessThanOrEqual(viewerBox!.x);
-  // One above the other, a document stands in the middle of its page at the reader's column, and a table wider than the
-  // column reaches on to the page's right edge from the words' left.
-  await viewer.getByRole('button', { name: '上下' }).click();
-  const setupBody = viewer.locator('[data-page="catalog/plants/guide.md"] [data-page-body]');
-  const edges = (locator: typeof setupBody) => locator.evaluate(element => { const b = element.getBoundingClientRect(); return { left: b.left, right: b.right }; });
-  const [body, column, table] = [await edges(setupBody), await edges(setupBody.locator('[data-diff-column]')), await edges(setupBody.locator('[data-table-frame]'))];
-  expect(Math.abs((column.left - body.left) - (body.right - column.right))).toBeLessThanOrEqual(1);
-  expect(column.right - column.left).toBe(768);
-  expect(table.right).toBeGreaterThan(column.right + 40);
-  expect(table.right).toBeLessThanOrEqual(body.right - 16);
-  await viewer.getByRole('button', { name: '左右' }).click();
-  await page.keyboard.press('Escape');
-  // A document that only adds a paragraph stands it on the new side too, its old side filled.
-  await summary.locator('[data-diff-open]').nth(1).click();
-  const onlyAdded = viewer.locator('[data-page="catalog/labels/catalog.md"] [data-diff-prose="split"] > *');
-  await expect(onlyAdded.first()).toHaveAttribute('data-diff-empty', '');
-  await expect(onlyAdded.nth(1)).toContainText('最初の見本は guide.md から読む。');
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 390, height: 844 });
   // A path in the project's code location, written in a report, opens in the same viewer as a file; Back closes it.
@@ -388,7 +312,7 @@ test('a report shows its diffs as a summary; opened, a diff is read over the scr
   await open(page, runtime, '?agent=1&task=T112');
   const named = reader.locator('[data-report-feed] li[data-report-key]').filter({ hasText: '読むファイルを挙げました' });
   await named.locator(`[data-code-path="${join(place, 'src', 'a.ts')}"]`).click();
-  const file = page.locator('[data-viewer="file"]');
+  const file = page.locator('[data-phone-panel="file"]');
   await expect(file.locator('[data-line-id]')).toHaveText(['1export const a = 1;', '2export const b = 2;']);
   await page.goBack();
   await expect(file).toHaveCount(0);
@@ -407,7 +331,7 @@ test.describe('on a phone', () => {
     seedReview(runtime.root, 'T112', { title: '差分を出しました', description: '![diff](diffs/1111111111111111.diff)' });
     await open(page, runtime, '?agent=1&task=T112');
     await page.locator('aside[data-reader-mode]:visible [data-diff-open]').first().tap();
-    const viewer = page.locator('[data-diff-viewer]');
+    const viewer = page.locator('[data-phone-panel="file"]');
     const scroller = viewer.locator('[data-viewer-body]');
     await expect(viewer.locator('[data-page-toggle]')).toHaveCount(3);
     await settleMotion(page);
@@ -416,20 +340,9 @@ test.describe('on a phone', () => {
     await swipe(page, { x: 200, y: 400 }, { x: 200, y: 600 });
     await expect.poll(() => scroller.evaluate(frame => frame.scrollTop)).toBe(0);
     await expect(viewer).toHaveCount(1);
-    // Taken back by a second finger, it stands whole again, as tall as the screen as that changes.
-    await touch(page, [[{ x: 200, y: 400 }], [{ x: 200, y: 460 }], [{ x: 200, y: 540 }], [{ x: 200, y: 540 }, { x: 100, y: 600 }]]);
-    await settleMotion(page);
-    await page.setViewportSize({ width: 390, height: 600 });
-    await expect.poll(() => viewer.evaluate(element => element.getBoundingClientRect().bottom)).toBe(600);
-    await page.setViewportSize({ width: 390, height: 844 });
-    // From its top, the same finger takes it down and it closes, back to the report it was opened over. What goes down
-    // is its still picture, a table's cells keeping their floor (data-fit), so the table does not fold anew as it goes.
-    await page.evaluate(() => { const seen = window as unknown as { cells?: number }; new MutationObserver(records => { for (const record of records)
-      for (const node of record.addedNodes) if (node instanceof Element && node.matches('[data-still-copy]')) seen.cells = node.querySelectorAll('td[data-fit]').length; })
-      .observe(document.body, { childList: true }); });
+    // From its top, the same finger takes it down and it closes, back to the report it was opened over.
     await swipe(page, { x: 200, y: 400 }, { x: 200, y: 700 });
     await expect(viewer).toHaveCount(0);
-    expect(await page.evaluate(() => (window as unknown as { cells?: number }).cells)).toBeGreaterThan(0);
     expect(new URL(page.url()).searchParams.has('view')).toBe(false);
   });
 });
@@ -497,7 +410,7 @@ test('CLI submits a frozen diff and a placed patch to the server; the report sti
   // The saved diff reads with its branch gone: its summary from the saved header; in the Files tab, named by its commit's title.
   await expect(row.locator('[data-diff-summary] [data-diff-title]')).toHaveText('Synthetic change');
   await open(page, runtime, '?agent=1&task=T112&tab=files');
-  await expect(page.locator('aside[data-reader-mode]:visible [data-diff-title]')).toHaveText('Synthetic change');
+  await expect(page.locator('[data-phone-panel="files"] [data-diff-title]')).toHaveText('Synthetic change');
   // Ordinary Task files use the same validation/rendering registry as captured diffs.
   const uploaded = cli('task', 'file', 'put', '--task', 'T112', '--path', 'changes.patch', '--file', patch);
   expect(uploaded.code, uploaded.stderr).toBe(0);

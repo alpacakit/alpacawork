@@ -172,7 +172,7 @@ test('a continuation repeats the project policy only when a project of the chain
   }
   // A removed policy is said to be gone, since the system instructions may still carry it.
   await w.commands.update({ id: w.project, values: { project_summary: null, project_policy: null },
-    reason: 'Clear project policy in test', expectedTaskHash: (await w.tasks.get(w.project)).hash });
+    reason: () => 'Clear project policy in test', expectedTaskHash: (await w.tasks.get(w.project)).hash });
   for (const responsible of [true, false])
     assert.ok((await launch(w, work, { responsible, mode: 'continue', since })).includes(`${POLICY}\nNone since your previous request.`));
 });

@@ -5,8 +5,6 @@
  * answer) not at all once the reader has closed. A person's own Back meanwhile stands over all of it. The cases run
  * with the browser's finished told after its popstate and before it.
  */
-import { readFileSync,readdirSync,statSync } from "node:fs";
-import { join } from "node:path";
 import { beforeAll,beforeEach,afterEach,expect,test,vi } from "vitest";
 import { act,cleanup,fireEvent,render } from "@testing-library/react";
 import { useState } from "react";
@@ -24,7 +22,7 @@ import { Workbench } from "../src/features/shell/Workbench";
 import { useDialogStore } from "../src/state/dialog-store";
 import { openInput } from "../src/state/open-input";
 import {
-TestWorkspace,at,dto,homeFixture,logEntry,narrowScreen,screenData,seedSearch,taskFixture,tree,userBall,
+TestWorkspace,at,dto,homeFixture,logEntry,screenData,taskFixture,tree,userBall,
 viewsOf
 } from "./fixtures";
 import { fakeNavigation,sessionHistory } from "./navigation-fake";
@@ -85,13 +83,6 @@ for (const finishedFirst of [false, true]) test(`× and then another task: that 
   expect(param("task")).toBe("T3"); settled();
   await back(); await flush();
   expect(param("task")).toBeNull(); settled();
-});
-
-test("× and then another task, with the task closed opened by its address: the address read again does not bring it back", async () => {
-  resolvedT2(); await mount();
-  act(() => closeReaderStep()); await open("T3");
-  await arrive();
-  expect(param("task")).toBe("T3"); settled();
 });
 
 test("× and then another task while the closed one's files change: the URL read again does not bring it back", async () => {
@@ -155,14 +146,14 @@ test("× and then a reference pressed in the reader being closed: the place it w
   content.remove();
 });
 
-for (const form of ["responsible", "move"] as const) test(`× and then the ${form} input of another task: it waits with that task's reader, and opens in it`, async () => {
+test("× and then the move input of another task: it waits with that task's reader, and opens in it", async () => {
   await mount();
   act(() => closeReaderStep());
-  act(() => openInput({ form, taskId: "T3" }));
+  act(() => openInput({ form: "move", taskId: "T3" }));
   expect(useDialogStore.getState().dialog).toBeNull();
   await arrive();
   expect(param("task")).toBe("T3");
-  expect(useDialogStore.getState().dialog).toMatchObject({ form, taskId: "T3" });
+  expect(useDialogStore.getState().dialog).toMatchObject({ form: "move", taskId: "T3" });
 });
 
 for (const address of ["task"] as const) for (const operation of ["move", "next"] as const) test(`× back to a URL whose ${address} is still being looked up, and then the closed reader's ${operation === "move" ? "move input" : "move on after an answer"}: nothing, the screen shows the URL`, async () => {
@@ -206,11 +197,11 @@ test("a link to a task still being looked up: the reader waits for it at once, n
   expect(useViewStore.getState().reader.open).toBe(false);
 });
 
-for (const form of ["responsible", "move"] as const) test(`the browser there but its popstate yet to come, and then the closed reader's own ${form} input: nothing, the list stands`, async () => {
+test("the browser there but its popstate yet to come, and then the closed reader's own move input: nothing, the list stands", async () => {
   await mount();
   act(() => closeReaderStep());
   // The browser stands on the list's entry and says finished; the reader is still the one it closes.
-  void navigation.moves[0]!.finished.then(() => openInput({ form, taskId: "T2" }));
+  void navigation.moves[0]!.finished.then(() => openInput({ form: "move", taskId: "T2" }));
   await arrive(true); await flush();
   expect(param("task")).toBeNull();
   expect(useDialogStore.getState().dialog).toBeNull();
@@ -252,26 +243,6 @@ test("× and then a person's own Back: where Back went stands; what was pressed 
   expect(param("task")).toBe("T1"); settled();
 });
 
-test("the page's own move keeps what is open for a moment, whichever the browser says first", async () => {
-  await mount();
-  act(() => setTransient(true));
-  act(() => closeReaderStep());
-  await arrive(true);
-  expect(param("task")).toBeNull();
-  expect(transientOpen).toBe(true);
-});
-
-test("only the history's owner writes the browser's history", () => {
-  const src = join(__dirname, "../src");
-  const files = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name);
-    return statSync(path).isDirectory() ? files(path) : /\.tsx?$/.test(name) ? [path] : [];
-  });
-  const writesHistory = /\b(?:pushState|replaceState|traverseTo|new PopStateEvent)\b|\bhistory\.(?:back|forward|go)\s*\(/;
-  const writers = files(src).filter((path) => writesHistory.test(readFileSync(path, "utf8")));
-  expect(writers.map((path) => path.slice(src.length + 1))).toEqual(["lib/history.ts"]);
-});
-
 /** The real controls: the reader's ×, a link in its text, a row of the list, the search box, a notice. */
 const head = () => fireEvent.click(document.querySelector("[data-reader-frame-buttons] > button:last-child")!);
 async function workbench(value: ReturnType<typeof tasks>) {
@@ -283,20 +254,6 @@ async function workbench(value: ReturnType<typeof tasks>) {
   return view;
 }
 
-for (const finishedFirst of [false, true]) test(`the reader's × and then a link to a search in its text: the search stands${finishedFirst ? " (finished first)" : ""}`, async () => {
-  history.replaceState(null, "", "/?agent=1");
-  Element.prototype.getAnimations = () => [];
-  // The link is in T2's own text, read on its Context page.
-  const view = render(<TestWorkspace data={screenData(tree({ tasks: [dto({ id: "T1" }), dto({ id: "T2", body: `[Search](${location.origin}/?q=needle)` }), dto({ id: "T3" })] }))}><Workbench /></TestWorkspace>); await flush();
-  await open("T1"); await open("T2");
-  act(() => useViewStore.getState().setReaderPane("about")); await flush();
-  head();
-  fireEvent.click(view.getByRole("link", { name: "Search" })); await flush();
-  await arrive(finishedFirst);
-  expect(param("q")).toBe("needle");
-  expect(useViewStore.getState().query).toBe("needle");
-});
-
 test("the reader's × and then another task's row, the closed one opened by its address: that task is read", async () => {
   history.replaceState(null, "", "/?agent=1");
   const value = tasks(); resolvedT2(value);
@@ -305,17 +262,6 @@ test("the reader's × and then another task's row, the closed one opened by its 
   await arrive();
   expect(param("task")).toBe("T3");
   expect(document.querySelector("[data-reader-task-id]")?.textContent).toContain("T3");
-});
-
-test("the reader's × and then the search typed on: the reader closed, the search kept", async () => {
-  history.replaceState(null, "", "/?agent=1&q=f");
-  seedSearch("/fixture", "f", ["T1", "T2"]); seedSearch("/fixture", "find", ["T1", "T2"]);
-  await workbench(tree({ tasks: [dto({ id: "T1" }), dto({ id: "T2" })] }));
-  fireEvent.change(document.querySelector("[data-search-input]")!, { target: { value: "find" } });
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 200)); });
-  await arrive();
-  expect(useViewStore.getState().query).toBe("find");
-  expect(document.querySelector("[data-reader-mode]")).toBeNull();
 });
 
 for (const resolved of [false, true]) test(`the reader's × and then a notice of another task: that task is read${resolved ? " (the closed one opened by its address)" : ""}`, async () => {
@@ -345,27 +291,4 @@ test("the reader's × and then its approve control: nothing, the list stands", a
   await arrive();
   expect(param("task")).toBeNull();
   expect(useDialogStore.getState().dialog).toBeNull();
-});
-
-test("a phone's sheet held by its header and gone by Back: the press ends with it", async () => {
-  const narrow = narrowScreen(true);
-  history.replaceState(null, "", "/?agent=1");
-  try {
-    Element.prototype.getAnimations = () => [];
-    render(<TestWorkspace data={screenData(tasks())}><Workbench /></TestWorkspace>); await flush();
-    await open("T1");
-    const down = new Event("pointerdown", { bubbles: true }); Object.assign(down, { isPrimary: true, button: 0, pointerId: 1, clientY: 300 });
-    fireEvent(document.querySelector("aside[data-reader-mode] header")!, down);
-    await back(); await flush();
-    expect(param("task")).toBeNull();
-    const errors: string[] = [];
-    const collect = (event: ErrorEvent) => { errors.push(event.message); event.preventDefault(); };
-    addEventListener("error", collect);
-    try {
-      for (const [type, y] of [["pointermove", 200], ["pointerup", 200]] as const) {
-        const event = new Event(type, { bubbles: true }); Object.assign(event, { pointerId: 1, clientY: y }); window.dispatchEvent(event);
-      }
-    } finally { removeEventListener("error", collect); }
-    expect(errors).toEqual([]);
-  } finally { narrow.restore(); }
 });

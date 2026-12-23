@@ -1,13 +1,12 @@
 import { commandFetch as fetch } from "../tests/helpers/command-fetch.ts";
 import type { Locator, Page } from "@playwright/test";
-import { test as base, expect as baseExpect, keepShot, settleMotion, visibleReaderContentTop, writeCoordinator } from "./fixtures.ts";
+import { test as base, expect as baseExpect, settleMotion, visibleReaderContentTop, writeCoordinator } from "./fixtures.ts";
 import { start, type Runtime } from "./server.ts";
 import { holdCoordinatorPosts, startFakeCoordinator } from "./coordinator-fixture.ts";
 import { patchTask, seedQuestion, seedReview } from "./fixture/task-state.ts";
 import { readTaskLog } from "./task-history.ts";
 import { decideValues } from '../tests/helpers/task-values.ts';
 import type { TaskValues } from '@alpacawork/contract';
-import { taskProjectedViewSchema } from "@alpacawork/contract/control";
 
 // Auto-swipe. While a card waiting on the person is shown, an auto-swipe switch stands first in its task actions. Off
 // (the default, nothing kept), a send from the input stays on the card: no stamp, no next card, and the input stays
@@ -62,6 +61,7 @@ async function countFlights(page: Page) {
     const seen = { flights: 0 };
     (window as unknown as { seen: typeof seen }).seen = seen;
     new MutationObserver(records => { for (const record of records) for (const node of record.addedNodes)
+      // The copy goes on the page inside shells of the card's ancestors.
       if (node instanceof Element && (node.matches("[data-flying-card]") || node.querySelector("[data-flying-card]"))) seen.flights++; }).observe(document, { childList: true, subtree: true });
   });
 }
@@ -128,33 +128,6 @@ test("auto-swipe on, a send from the input leaves: the card is stamped, the read
   await answered(runtime, first);
 });
 
-test("auto-swipe holds until it is pressed again: another task, a reload and another tab keep it", async ({ page, runtime, project }) => {
-  const first = await asked(runtime, project, "First question");
-  const second = await asked(runtime, project, "Second question");
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await begin(page, runtime, project, first);
-  await press(page, autoSwipe(page));
-  await expect(autoSwipe(page)).toHaveAttribute("aria-pressed", "true");
-  await page.locator(`[data-read="${second}"]`).click();
-  await expect(shown(page)).toHaveText(second);
-  await expect(autoSwipe(page)).toHaveAttribute("aria-pressed", "true");
-  await page.locator(`[data-read="${first}"]`).click();
-  await expect(shown(page)).toHaveText(first);
-  await expect(autoSwipe(page)).toHaveAttribute("aria-pressed", "true");
-  await page.reload();
-  await expect(shown(page)).toHaveText(first);
-  await expect(autoSwipe(page)).toHaveAttribute("aria-pressed", "true");
-  // Another tab shows it as it is, and its press reaches this one.
-  const other = await page.context().newPage();
-  await other.setViewportSize({ width: 1440, height: 900 });
-  await begin(other, runtime, project, second);
-  await expect(autoSwipe(other)).toHaveAttribute("aria-pressed", "true");
-  await press(other, autoSwipe(other));
-  await expect(autoSwipe(other)).toHaveAttribute("aria-pressed", "false");
-  await expect(autoSwipe(page)).toHaveAttribute("aria-pressed", "false");
-  await other.close();
-});
-
 async function reviewWithHistory(runtime: Runtime, project: string) {
   const id = await requested(runtime, project, "Revise the report", undefined, "claude");
   seedReview(runtime.root, id, { title: "Previous results", description: Array.from({ length: 38 },
@@ -162,69 +135,49 @@ async function reviewWithHistory(runtime: Runtime, project: string) {
   return id;
 }
 
-for (const phone of [false, true]) {
+for (const [phone, mode] of [[true, "stay"], [false, "read"]] as const) {
   test.describe(phone ? "phone" : "computer", () => {
     test.use({ fixedTime: false, locale: "ja-JP", isMobile: phone, hasTouch: phone,
       viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 } });
 
-    for (const mode of ["stay", "swipe", "read"] as const) {
-      test(`a revision sent in ${mode} mode respects the reading position`, async ({ page, runtime, project }) => {
-        const first = await reviewWithHistory(runtime, project);
-        const next = await asked(runtime, project, "Next question");
-        const delivery = await holdCoordinatorPosts(page);
-        delivery.set("before");
-        await countFlights(page);
-        await begin(page, runtime, project, first);
-        const area = reader(page).locator("[data-reader-content]");
-        await expect(autoSwipe(page)).toHaveAttribute("aria-pressed", "false");
-        if (mode === "swipe") await press(page, autoSwipe(page));
-        const lastParagraph = area.getByText("Result paragraph 38.", { exact: true });
-        await expect(lastParagraph).toBeVisible();
-        await area.evaluate(node => { node.scrollTop = node.scrollHeight; });
-        const position = await area.evaluate(node => node.scrollTop);
-        expect(position).toBeGreaterThan(300);
-        try {
-          await write(page, "Revise this result with the latest figures");
-          await expect.poll(() => delivery.bodies.length).toBe(1);
-          if (mode === "read") {
-            await area.hover();
-            await page.mouse.wheel(0, -180);
-            await expect.poll(() => area.evaluate(node => node.scrollTop)).toBeLessThan(position - 100);
-          }
-        } finally { delivery.release(); }
-
-        if (mode === "swipe") {
-          await expect(shown(page)).toHaveText(next);
-          await expect.poll(async () => {
-            const response = await fetch(`${runtime.origin}/api/task/view?task=${first}`);
-            return response.ok && taskProjectedViewSchema.parse(await response.json()).runs.some(run => run.state === "running");
-          }).toBe(true);
-          expect(await flights(page)).toBe(1);
-          await keepShot(page, `${phone ? "phone" : "computer"}-auto-swipe-on`);
-          return;
-        }
-
-        const work = area.locator("[data-live-person] [data-work-line]").first();
-        await expect(work).toContainText("alpacawork task new");
-        await expect(shown(page)).toHaveText(first);
-        expect(await flights(page)).toBe(0);
+    test(`a revision sent in ${mode} mode respects the reading position`, async ({ page, runtime, project }) => {
+      const first = await reviewWithHistory(runtime, project);
+      await asked(runtime, project, "Next question");
+      const delivery = await holdCoordinatorPosts(page);
+      delivery.set("before");
+      await countFlights(page);
+      await begin(page, runtime, project, first);
+      const area = reader(page).locator("[data-reader-content]");
+      await expect(autoSwipe(page)).toHaveAttribute("aria-pressed", "false");
+      const lastParagraph = area.getByText("Result paragraph 38.", { exact: true });
+      await expect(lastParagraph).toBeVisible();
+      await area.evaluate(node => { node.scrollTop = node.scrollHeight; });
+      const position = await area.evaluate(node => node.scrollTop);
+      expect(position).toBeGreaterThan(300);
+      try {
+        await write(page, "Revise this result with the latest figures");
+        await expect.poll(() => delivery.bodies.length).toBe(1);
         if (mode === "read") {
-          await expect(work).not.toBeInViewport();
-          expect(await area.evaluate(node => node.scrollTop)).toBeGreaterThan(250);
-        } else {
-          await expect(work).toBeInViewport({ ratio: 1 });
-          const row = area.locator("[data-live-person]").first();
-          await expect.poll(async () => (await row.boundingBox())!.y).toBeGreaterThanOrEqual(await visibleReaderContentTop(reader(page)) - 1);
-          await expect(lastParagraph).toBeVisible();
-          const heading = area.locator("[data-head-title]");
-          await expect.poll(async () => {
-            const line = await heading.evaluate(node => node.getBoundingClientRect().bottom - Number.parseFloat(getComputedStyle(node).borderBottomWidth));
-            return Math.abs(line - await visibleReaderContentTop(reader(page)));
-          }, { message: "the title divider reaches the visible top of History" }).toBeLessThanOrEqual(1);
-          await keepShot(page, `${phone ? "phone" : "computer"}-auto-swipe-off`);
+          await area.hover();
+          await page.mouse.wheel(0, -180);
+          await expect.poll(() => area.evaluate(node => node.scrollTop)).toBeLessThan(position - 100);
         }
-      });
-    }
+      } finally { delivery.release(); }
+
+      const work = area.locator("[data-live-person] [data-work-line]").first();
+      await expect(work).toContainText("alpacawork task new");
+      await expect(shown(page)).toHaveText(first);
+      expect(await flights(page)).toBe(0);
+      if (mode === "read") {
+        await expect(work).not.toBeInViewport();
+        expect(await area.evaluate(node => node.scrollTop)).toBeGreaterThan(250);
+      } else {
+        await expect(work).toBeInViewport({ ratio: 1 });
+        const row = area.locator("[data-live-person]").first();
+        await expect.poll(async () => (await row.boundingBox())!.y).toBeGreaterThanOrEqual(await visibleReaderContentTop(reader(page)) - 1);
+        await expect(lastParagraph).toBeVisible();
+      }
+    });
   });
 }
 

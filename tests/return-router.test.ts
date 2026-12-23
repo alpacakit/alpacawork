@@ -38,9 +38,12 @@ import { createFixtureRun } from './helpers/run-fixture.ts';
 import { fields } from './runs-fixtures.ts';
 
 // fake has not discovered its bridge session while working; steer has an assigned session and open input.
-const config = stringify({ limits: { automatic_per_placement: 20 }, agents: {
-  fake: fixtureAgentSetting('codex'), steer: fixtureAgentSetting('claude'),
-} });
+// A new request takes the first configured agent, so the order says whether the seats are steer's or fake's.
+const config = (profile: string) => {
+  const agents = { fake: fixtureAgentSetting('codex'), steer: fixtureAgentSetting('claude') };
+  return stringify({ limits: { automatic_per_placement: 20 },
+    agents: profile === 'steer' ? { steer: agents.steer, fake: agents.fake } : agents });
+};
 /** A question asks its Task's decide value. */
 const decide = { decide: [{ decide_kind: 'choose', decide_question: 'Please decide' }] };
 type Placement = { id: string; revision: number };
@@ -56,7 +59,7 @@ async function fixture(t: TestContext, { children = 0, userRequested = false, pr
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const writer = new FileWriter(root);
   let project: string;
-  try { writer.save('config.yaml', null, Buffer.from(config)); project = initializeControlFixture(root); } finally { writer.close(); }
+  try { writer.save('config.yaml', null, Buffer.from(config(profile))); project = initializeControlFixture(root); } finally { writer.close(); }
   const commands = new ControlTaskCommands(root, { kind: 'human' });
   const create = async (title: string, parentId: string, marked = false): Promise<{ id: string }> =>
     (await commands.create({ parentId, userRequested: marked, tasks: [{ title, values: decide }] })).tasks[0];
@@ -83,11 +86,12 @@ async function fixture(t: TestContext, { children = 0, userRequested = false, pr
     service.request({ taskId, body, requestId: randomUUID(), expectedTaskHash: (await current(taskId)).hash,
       expectedPlacementRevision: seatOf(taskId).revision }, { purpose: 'instruction', actor: { kind: 'human' } });
   /** The Run `caller` asks a placement of Task `taskId`: a child's responsible, or a worker of its own Task. */
-  const agent = async (taskId: string, placement: Placement, caller: string): Promise<Receipt> =>
+  const agent = async (taskId: string, placement: Placement, caller: string, decision?: 'adopted'): Promise<Receipt> =>
     service.request({ taskId, body: 'Please handle this', requestId: randomUUID(),
       expectedTaskHash: (await current(taskId)).hash, expectedPlacementRevision: placement.revision,
       targetPlacementId: placement.id }, { purpose: 'instruction',
-      actor: { kind: 'placement', placementId: store.get(caller)!.placementId }, actorRunId: caller });
+      actor: { kind: 'placement', placementId: store.get(caller)!.placementId }, actorRunId: caller,
+      reasons: decision && { decision } });
   /** A Run starts, and its agent takes what the Run carried. */
   const start = (id: string) => store.write(tx => tx.update({ ...tx.get(id)!, state: 'running',
     started_at: new Date().toISOString(), pids: { manager: 1, agent: 2 } }));
@@ -319,7 +323,7 @@ test('W2: a question to the parent wakes it at once while its cycle goes on; the
   assert.ok(wake.body.includes(`--question ${question}`), 'its line says how to answer');
   // The notice carries the question's full text as an agent reads it: the fixed items, not the values as they are now.
   const text = ['### 1 Which layout?', '#### Sidebar Keep it', 'Nothing moves', 'Recommended: No retraining', '#### Tabs', '',
-    'Both fit a phone', '', 'Stop: The redesign is dropped'].join('\n');
+    'Both fit a phone', '', 'Stop: The redesign is dropped', '', 'Question kind: choose'].join('\n');
   assert.equal(questionText(asking), text);
   assert.ok(wake.body.includes(`"Question":\n${text}\n`), wake.body);
   assert.doesNotMatch(wake.body, /Rewritten since/);
@@ -658,7 +662,7 @@ test('a pass yields to Task writes and puts off a busy delivery; an admission re
     assert.equal(tried, tries, `what a ${code} put off is not tried again once sent`);
     // The woken seat sends its worker again, for the next refusal to meet.
     const wake = h.runOf(retried.acceptedRequestIds[0]!); h.start(wake);
-    sent = await h.agent(h.parent.id, h.worker, wake);
+    sent = await h.agent(h.parent.id, h.worker, wake, 'adopted');
     h.start(sent.runId); h.end(wake); h.end(sent.runId);
   }
   mode = PROBLEM_CODE.forbidden;

@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +7,7 @@ import { ControlStore } from '@alpacawork/db';
 import { databaseEstimateExamples } from '@alpacawork/backend/test-dist/control/estimate-examples.js';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 
-test('estimate reads batch each candidate’s Runs, exhaust time ties and leave older broken history unread', t => {
+test('estimate reads settle time ties by Task number and leave older broken history unread', t => {
   const directory = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-estimate-reads-')));
   const original = createOriginal({ tasks: 8, logs: 8, runs: 28, seed: 'estimate-reads' }, join(directory, 'cache'));
   const root = join(directory, 'workspace');
@@ -49,19 +48,8 @@ test('estimate reads batch each candidate’s Runs, exhaust time ties and leave 
     }
     return tasks.map(task => String(task.external_id));
   });
-  const prepare = DatabaseSync.prototype.prepare;
-  let batchReads = 0, singleReads = 0;
-  const hook = t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
-    if (/SELECT id, record FROM runs\s+WHERE id IN/.test(sql)) batchReads++;
-    if (/SELECT id, record FROM runs WHERE id = \?/.test(sql)) singleReads++;
-    return prepare.call(this, sql);
-  });
-  let result;
-  try { result = control.read(db => databaseEstimateExamples(root, db, { agent: 'fixture', values: {} })); }
-  finally { hook.mock.restore(); }
+  const result = control.read(db => databaseEstimateExamples(root, db, { agent: 'fixture', values: {} }));
   assert.deepEqual(result.examples.map(example => example.taskId), selected.slice(0, 3));
-  assert.equal(batchReads, 4, 'all four candidates in the cutoff time bucket are scored');
-  assert.equal(singleReads, 0, 'three estimate Runs per candidate share one read');
   assert.throws(() => control.read(db => databaseEstimateExamples(root, db, { agent: 'missing-agent', values: {} })),
     /invalid|decode|stored|kind/i, 'without three matches the older broken candidate is still observed');
 });

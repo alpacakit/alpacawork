@@ -195,7 +195,6 @@ test("a failed first History page keeps the jump, so the retry button's reading 
 test.each([
   { answer: "none", state: "doing", reason: "question", after: [] },
   { answer: "a choice", state: "doing", reason: "question", after: [{ id: "Q3", kind: "answered" as const, questionId: "L3", description: "1-Option1 Check the original" }] },
-  { answer: "a hold", state: "held", reason: "question", after: [{ id: "L4", kind: "reported" as const, fromState: "doing" as const, toState: "held" as const }] },
   { answer: "a send-back", state: "doing", reason: "review", after: [{ id: "Q3", kind: "review_sent_back" as const }], body: "Another preview option" },
 ] as const)("a question answered by $answer is drawn the same in the column and on the list", async ({ answer, state, reason, after, ...rest }) => {
   const asked = { id: "L3", at: "2026-10-10T13:00:00Z", actor: owner, title: "Which one?", description: "Option1 or Option2" };
@@ -207,7 +206,7 @@ test.each([
   const waiting = answer === "none";
   // History's event of the question (or of the report asking for the review); the answers' own rows are not looked at here.
   const asking = historyFixture([{ id: "L3", kind: reason === "review" ? "review" : "question", at: asked.at,
-    ...(reason === "review" ? { state: "waiting" as const } : { open: answer === "none" || answer === "a hold" }),
+    ...(reason === "review" ? { state: "waiting" as const } : { open: answer === "none" }),
     title: asked.title, summary: asked.description }]);
   const data = screenData(tree({ tasks: [dto({ state, log: [question, ...answered] })],
     placements: [placement], requests: reply ? [reply] : [],

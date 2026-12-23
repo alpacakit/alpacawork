@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Problem } from '@alpacawork/core';
 import type { TaskState } from '@alpacawork/raw';
-import { ACTIONS, decide, type Act, type Action, type Caller, type Decision, type Quote, type TaskFacts } from
+import { ACTIONS, actsOf, decide, type Act, type Action, type Caller, type Decision, type Quote, type TaskFacts } from
   '@alpacawork/backend/test-dist/control/authorize.js';
 
 const said: Quote = 'Proceed with that';
@@ -101,8 +101,12 @@ const cases: { act: Act; action: Action; task: TaskFacts | null; allow: readonly
       worker: 'task.report.waiting', sibling: 'task.report.waiting', foreign: 'task.report.waiting' } },
   { act: 'task.report.done', action: { name: 'task.report', state: 'done' }, task: child(), allow: ['own'] },
   { act: 'task.report.done', action: { name: 'task.report', state: 'done' }, task: held, allow: [] },
-  { act: 'task.confirm', action: { name: 'task.report', state: 'done', confirmation: true }, task: review, allow: proxies },
-  { act: 'task.confirm', action: { name: 'task.report', state: 'done', confirmation: true }, task: heldReview, allow: proxies },
+  { act: 'task.confirm', action: { name: 'task.report', state: 'done' }, task: review, allow: ['own', ...proxies],
+    note: "its own Run's done report only submits again", refusals: { parent: 'task.report.done',
+      heldParent: 'task.report.done', worker: 'task.report.done', sibling: 'task.report.done', foreign: 'task.report.done' } },
+  { act: 'task.confirm', action: { name: 'task.report', state: 'done' }, task: heldReview, allow: proxies,
+    refusals: { own: 'task.report.done', parent: 'task.report.done', heldParent: 'task.report.done',
+      worker: 'task.report.done', sibling: 'task.report.done', foreign: 'task.report.done' } },
   { act: 'task.report.stopped', action: { name: 'task.report', state: 'stopped' }, task: child(),
     allow: ['own', 'parent', ...proxies] },
   { act: 'task.report.stopped', action: { name: 'task.report', state: 'stopped' }, task: held, allow: ['parent', ...proxies] },
@@ -156,6 +160,36 @@ const cases: { act: Act; action: Action; task: TaskFacts | null; allow: readonly
     note: 'a responsible Run of a Task in the project, never a member or another project\'s' },
   ...(['update.review', 'update.confirm', 'update.cancel', 'update.automatic', 'update.check', 'screen', 'coordinator.screen', 'runtime', 'admin'] as const)
     .map(name => ({ act: name, action: { name }, task: null, allow: ['human'] as Who[] })),
+  { act: 'task.update.alias', action: { name: 'task.update', fields: ['alias'] }, task: project, allow: proxies },
+  { act: 'task.decide', action: { name: 'task.decide' }, task: child(), allow: ['own', 'parent', ...proxies] },
+  { act: 'task.decide', action: { name: 'task.decide' }, task: held, allow: ['parent', ...proxies] },
+  { act: 'dependency.write', action: { name: 'dependency.write' }, task: child(), allow: ['parent', ...proxies] },
+  { act: 'agent.assign.replace', action: { name: 'agent.assign', worker: false, replace: true }, task: child(),
+    allow: ['parent', ...proxies] },
+  { act: 'deliverable.write', action: { name: 'deliverable.write' }, task: child(), allow: ['own', 'worker', ...proxies] },
+  { act: 'deliverable.write', action: { name: 'deliverable.write' }, task: held, allow: ['own', 'worker', ...proxies] },
+  { act: 'checklist.manage', action: { name: 'checklist.manage' }, task: child(), allow: ['own'] },
+  { act: 'checklist.result', action: { name: 'checklist.result' }, task: child(), allow: ['own', 'worker'] },
+  { act: 'check.register', action: { name: 'check.register' }, task: project, allow: ['own', 'parent', 'sibling', ...proxies] },
+  ...(['check.manage', 'model.rules.write'] as const).map(act => ({ act, action: { name: act }, task: null, allow: proxies })),
+  ...(['snippet.list', 'snippet.add'] as const)
+    .map(act => ({ act, action: { name: act }, task: null, allow: everyone.filter(who => who !== 'heldParent') })),
+  ...(['automation.types', 'automation.pull', 'automation.versions', 'automation.get', 'automation.list',
+    'automation.calendar', 'automation.run.list', 'automation.run.get', 'automation.approval.get', 'automation.preview'] as const)
+    .map(act => ({ act, action: { name: act }, task: null, allow: everyone })),
+  ...(['automation.destination.list', 'automation.input'] as const)
+    .map(act => ({ act, action: { name: act }, task: project, allow: everyone.filter(who => who !== 'foreign') })),
+  { act: 'automation.signal', action: { name: 'automation.signal' }, task: project,
+    allow: everyone.filter(who => who !== 'foreign' && who !== 'heldParent') },
+  ...(['automation.save', 'automation.rename', 'automation.new', 'automation.disable', 'automation.restore',
+    'automation.delete', 'automation.hook.new', 'automation.run.stop'] as const)
+    .map(act => ({ act, action: { name: act }, task: null, allow: proxies })),
+  ...(['sdk.write', 'automation.try', 'automation.enable', 'automation.approval.set', 'automation.destination.set',
+    'automation.hook.rotate', 'automation.hook.delete', 'automation.hook.get', 'automation.run.now'] as const)
+    .map(act => ({ act, action: { name: act }, task: null, allow: ['human'] as Who[] })),
+  ...(['automation.operate', 'automation.destination.set.from_request', 'coordinator.memo'] as const)
+    .map(act => ({ act, action: { name: act }, task: null, allow: [] as Who[],
+      note: "only an automation's program or the screen's coordinator" })),
   { act: 'release', action: { name: 'release' }, task: child(), allow: ['own', 'human'],
     note: "decided on the Run's own Task: its responsible's Run, never its worker's" },
   { act: 'release', action: { name: 'release' }, task: held, allow: ['human'] },
@@ -170,7 +204,8 @@ test('every act in the table lets exactly its callers act, and names itself when
       else {
         assert.ok(result instanceof Problem, `${label} is refused`);
         assert.equal(result.code, 'forbidden', label);
-        assert.deepEqual(result.detail, { action: refusals?.[who] ?? act }, label);
+        // A refusal for the Run's own hold also names that Task.
+        assert.equal((result.detail as { action: string }).action, refusals?.[who] ?? act, label);
       }
     }
   }
@@ -193,9 +228,10 @@ test('the actor is the Run\'s placement, a person, or the coordinator\'s convers
   assert.deepEqual(actor('coordinator'), { kind: 'main', provider: 'claude', conversationId: 'S1' });
   assert.deepEqual(actor('utterance'), { kind: 'main', provider: 'claude', conversationId: 'S1', quote: said });
   assert.deepEqual(actor('policy'), { kind: 'main', provider: 'claude', conversationId: 'S1', quote: policy });
-  const screen: Caller = { kind: 'coordinator', source: 'screen', provider: 'codex', conversation: 'C1', runId: 'R1' };
-  assert.deepEqual(actor('coordinator', screen), { kind: 'main', provider: 'codex', conversationId: 'C1' },
-    'the screen\'s coordinator speaks through its Run\'s agent');
+  const screen: Caller = { kind: 'coordinator', source: 'screen', conversation: 'C1', runId: 'R1' };
+  assert.deepEqual(actor('coordinator', screen), { kind: 'main', provider: 'screen', conversationId: 'C1' });
+  for (const name of ['coordinator.memo', 'automation.destination.set.from_request'] as const)
+    assert.ok(allowed(decide(screen, { name }, { task: null, runProject: null, runState: null, quote: null })), name);
 });
 
 test('a Run reads only its own project; a person and the coordinator read every project', () => {
@@ -253,7 +289,7 @@ test('a Run whose own Task is held acts on none of its children: it does not ins
     assert.ok(allowed(as('parent', action, child())), `at work: ${JSON.stringify(action)}`);
     const refused = as('heldParent', action, child());
     assert.ok(refused instanceof Problem && refused.code === 'forbidden', `held: ${JSON.stringify(action)}`);
-    assert.match(refused.message, /while its own Task is held/);
+    assert.match(refused.message, /its own Task T2 is held/);
   }
   assert.ok(allowed(as('heldParent', { name: 'task.read' }, child())), 'it still reads');
 });
@@ -292,11 +328,11 @@ test('a running owner Run can create only a child of its current Task', () => {
 
 test('neither the parent nor the child itself accepts a child waiting for the user\'s review', () => {
   // Only the user's proxy confirms.
-  const done: Action = { name: 'task.report', state: 'done', confirmation: true };
+  const done: Action = { name: 'task.report', state: 'done' };
   assert.ok(as('parent', done, review) instanceof Problem);
-  assert.ok(as('own', done, review) instanceof Problem, 'no self approval');
   assert.ok(allowed(as('parent', { name: 'task.request', worker: false }, review)), 'a parent may send an ordinary instruction');
-  assert.ok(allowed(as('own', { name: 'task.report', state: 'done' }, review)), 'the owner may submit again without self-approval');
+  assert.ok(allowed(as('own', done, review)), 'the owner may submit again');
+  assert.deepEqual(actsOf(done, review, CALLERS.own.caller), ['task.report.done'], 'no self approval');
   const confirmed = as('human', done, review);
   assert.ok(allowed(confirmed));
   assert.deepEqual(confirmed.actor, { kind: 'human' });
@@ -350,17 +386,5 @@ test('holding a user-requested failure preserves the user-only retry and stop de
   for (const action of [{ name: 'task.request', worker: false }, { name: 'task.report', state: 'stopped' }] satisfies Action[]) {
     for (const who of Object.keys(CALLERS) as Who[])
       assert.equal(allowed(as(who, action, task)), proxies.includes(who), `${who} ${JSON.stringify(action)}`);
-  }
-});
-
-
-test('an explicit review target remains a confirmation after reopening or approval and cannot self-approve', () => {
-  const action: Action = { name: 'task.report', state: 'done', confirmation: true };
-  for (const state of ['doing', 'done', 'waiting', 'held'] as const) {
-    const task = child({ state});
-    assert.ok(allowed(as('human', action, task)), state);
-    assert.ok(allowed(as('utterance', action, task)), state);
-    for (const who of ['own', 'parent', 'worker'] as const)
-      assert.ok(as(who, action, task) instanceof Problem, `${state}/${who}`);
   }
 });

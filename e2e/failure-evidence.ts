@@ -168,7 +168,7 @@ async function captureFull(page: Page | undefined, runtime: Runtime, info: TestI
         try {
           timing.attempts = captured.prepare('SELECT run_no, attempt_id, next_seq, acked_seq, last_digest, completed_digest FROM run_attempts ORDER BY run_no').all();
           database = captured.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all()
-            .map(row => [String(row.name), captured.prepare(`SELECT * FROM "${String(row.name).replaceAll('"', '""')}" ORDER BY rowid`).all()]);
+            .map(row => [String(row.name), captured.prepare(`SELECT * FROM "${String(row.name).replaceAll('"', '""')}"`).all()]);
         } finally { captured.close(); }
         await info.attach('runtime-control', { path: snapshot, contentType: 'application/vnd.sqlite3' });
       });

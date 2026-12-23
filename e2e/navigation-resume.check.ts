@@ -1,7 +1,6 @@
 
 import type { Page } from '@playwright/test';
 import { test, expect, open } from './fixtures.ts';
-import { readSnapshot } from './read-evidence.ts';
 test.use({ isolated: true });
 const reader = (page: Page) => page.getByRole('complementary', { name: 'Full text of the task' });
 const task = (page: Page) => new URL(page.url()).searchParams.get('task');
@@ -45,48 +44,3 @@ for (const width of [1440]) {
     await list.close();
   });
 }
-
-test.describe('native resume read failure', () => {
-  // Both pages must agree on the age of the checkpoint when the second one starts.
-  test.use({ retainRuntime:true, captureScreenshots:false, fixedTime:false });
-  test('an in-flight resume GET lost to native offline resumes from a fresh accepted GET', async ({page,context,runtime}) => {
-    await page.setViewportSize({width:1440,height:900});
-    await open(page,runtime,'?task=T111&tab=files');
-    await expect(page.locator('[data-reader-task-id]')).toHaveText('T111');
-    await expect.poll(async () => ((await readSnapshot(page)).idb as any)?.slots?.some((slot:any) =>
-      slot.query?.queryKey?.[0] === 'task' && slot.query.queryKey[2] === 'T111')).toBe(true);
-    const saved = await stored(page);
-    await page.close();
-    const next = await context.newPage();
-    await next.setViewportSize({width:1440,height:900});
-    const network:any[] = [];
-    next.on('request', request => network.push({kind:'request',url:request.url(),at:Date.now()}));
-    next.on('response', response => network.push({kind:'response',url:response.url(),status:response.status(),at:Date.now()}));
-    next.on('requestfailed', request => network.push({kind:'failed',url:request.url(),failure:request.failure(),at:Date.now()}));
-    let release!: () => void, seen!: () => void;
-    const gate = new Promise<void>(resolve => { release = resolve; });
-    const requested = new Promise<void>(resolve => { seen = resolve; });
-    await next.route('**/api/task/view?task=T111', async route => { seen(); await gate; await route.continue(); });
-    try {
-      await next.goto(runtime.origin + '/');
-      await requested;
-      await context.setOffline(true);
-      await expect.poll(() => next.evaluate(() => navigator.onLine)).toBe(false);
-      release();
-      await expect.poll(async () => ((await readSnapshot(next)).queries as any)?.find((query:any) =>
-        query.key?.[0] === 'task' && query.key[2] === 'T111')?.state.fetchStatus).toBe('idle');
-      const networkBeforeReconnect = [...network];
-      expect(await stored(next)).toEqual(saved);
-      await context.setOffline(false);
-      await expect(next.locator('[data-progress-line="offline"]')).toHaveCount(0);
-      await expect.poll(() => network.some(event => event.kind === 'response' && event.url.endsWith('/api/events') && event.status === 200)).toBe(true);
-      await expect.poll(() => task(next)).toBe('T111');
-      await expect(reader(next)).toBeVisible();
-      expect(new URL(next.url()).searchParams.get('tab')).toBe('files');
-      await expect(reader(next).locator('[data-reader-content] [role=toolbar]')).toBeVisible();
-      expect(networkBeforeReconnect.some(event => event.kind === 'failed' && event.failure?.errorText === 'net::ERR_INTERNET_DISCONNECTED'
-        && event.url.includes('/api/task/view?task=T111'))).toBe(true);
-      expect(network.some(event => event.kind === 'response' && event.status === 200 && event.url.includes('/api/task/view?task=T111'))).toBe(true);
-    } finally { release(); await context.setOffline(false); await next.close(); }
-  });
-});

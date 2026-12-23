@@ -87,8 +87,12 @@ for (const { coordinator, resting } of [
     const cursor = h.store.connection.prepare('SELECT next_seq,acked_seq FROM run_attempts WHERE attempt_id=?').get(launch.attemptId)!;
     assert.equal(cursor.next_seq, 6);
     assert.equal(cursor.acked_seq, 5);
-    if (!coordinator) assert.equal(h.store.connection.prepare('SELECT dirty FROM run_attempts WHERE attempt_id=?').get(launch.attemptId)!.dirty, 0,
-      'accepted completion is routed before the pass ends, including during the tree rest');
+    if (!coordinator) {
+      // Routing runs on its own after the import, so give it turns; the lost notification must not leave it waiting.
+      const dirty = () => h.store.connection.prepare('SELECT dirty FROM run_attempts WHERE attempt_id=?').get(launch.attemptId)!.dirty;
+      for (let n = 0; n < 50 && dirty() !== 0; n++) { await turn(); await new Promise(resolve => setTimeout(resolve, 20)); }
+      assert.equal(dirty(), 0, 'accepted completion is routed, including during the tree rest');
+    }
     assert.equal(new RunEventImporter(h.store).hasPublishedTail(), false, 'completed and acknowledged history has no demand');
   } finally { await server.close(); watch.mock.restore(); syncBuiltinESMExports(); }
 });

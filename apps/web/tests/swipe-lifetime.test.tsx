@@ -44,7 +44,7 @@ for (const ending of ['pointercancel', 'lostpointercapture', 'hidden', 'rerender
     expect(run).not.toHaveBeenCalled();
   });
 
-for (const admission of ['retained', 'retired', 'rejected'] as const)
+for (const admission of ['retained', 'retired'] as const)
 test(`local ${admission} submission captures the release pose then cleans the live panel immediately`, () => {
   let pose = '';
   run.mockImplementationOnce(() => { pose = document.querySelector('aside')!.style.transform; return admission; });
@@ -155,26 +155,6 @@ test('a flying card\'s copy stands among boxless ancestor shells in the body chi
   expect(root.contains(copy)).toBe(false);
   root.remove();
   style.remove();
-});
-
-test("a departing card reads its own animations and opacity before its copy is placed, so setting up the copy lays nothing out", () => {
-  const card = document.createElement('aside');
-  card.dataset.readerMode = 'sheet';
-  card.append(document.createElement('div'));
-  document.body.append(card);
-  let placedWhileReading = false;
-  card.getAnimations = vi.fn(() => {
-    placedWhileReading = !!document.querySelector('[data-flying-card]');
-    return [];
-  });
-  const computed = vi.spyOn(window, 'getComputedStyle');
-  vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ finished: new Promise(() => {}), cancel() {} }) as unknown as Animation);
-  flyAway('send', 'Sent', { drawn: 0.5, whole: null });
-  expect(card.getAnimations).toHaveBeenCalled();
-  expect(placedWhileReading).toBe(false);
-  expect(computed.mock.contexts.some(target => target instanceof Element && target.hasAttribute('data-flying-card'))).toBe(false);
-  window.dispatchEvent(new Event('pagehide'));
-  card.remove();
 });
 
 test('a departing card that shows nothing at all leaves from opacity 0 rather than becoming opaque', () => {

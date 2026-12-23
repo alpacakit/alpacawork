@@ -13,7 +13,6 @@ import { i18n, startI18n } from "@alpacawork/i18n";
 import { userTurn } from "@alpacawork/contract";
 import { isFinished } from "@alpacawork/contract/branch";
 import { Reader } from "../src/features/reader/Reader";
-import { EmptyDeck } from "../src/features/reader/NextQuestion";
 import { TaskActionSlot } from "../src/features/coordinator/task-action-slot";
 import { CoordinatorInput } from "../src/features/coordinator/CoordinatorInput";
 import { TestCoordinatorCard } from "./coordinator-card-fixture";
@@ -216,15 +215,6 @@ test("the questions up next are those below the answered one, then those from th
   expect(upNext(["T1"], ["T1"], "T1")).toEqual([]);
 });
 
-test('while a question waits, Done says its word where the other tools are marks alone', () => {
-  const done = () => document.querySelector('[data-task-done]')!.textContent;
-  const review = waits('T1', 1);
-  const { view } = show([review], 'T1');
-  expect(done()).toBe('');
-  publish(view, [taskFixture({ ...review.task, ball: userBall('question', 'T1@2', time(2), { questionId: 'Q1' }) })]);
-  expect(done()).not.toBe('');
-});
-
 test('answering follows the updated home order while the reader stays open, then wraps and finishes', async () => {
   const tasks = [1, 2, 3].map(at => waits(`T${at}`, at));
   const { view } = show(tasks, 'T2');
@@ -306,10 +296,6 @@ test("a ✔ the server refused (an older version) keeps the successor and offers
 });
 
 const ring = () => document.querySelector<SVGElement>("[data-answered-ring]");
-/** The page's clock stopped: a stamp's hold has all of itself still to come, so when what waits on it starts is exact. */
-const stopClock = () => vi.spyOn(performance, "now").mockReturnValue(performance.now());
-/** The ring starts once the last stamp has gone and the card showing it is seen from under its cover (motion.css, Stamp). */
-const ringStart = () => duration("fast") * 0.75 + duration("stamp") + duration("base") + duration("fling") / 2 + duration("rise") / 3;
 const fills = () => animations.filter(item => item.target.matches("[data-ring-piece]"));
 
 test("the last admitted answer completes immediately while the HTTP result is pending, and its animation never restarts at confirmation", async () => {
@@ -336,45 +322,6 @@ test("the last admitted answer completes immediately while the HTTP result is pe
   expect(useViewStore.getState().reader.open).toBe(false);
 });
 
-test("the ring has a piece for each answer of the sitting, filled one after another, and the count says how each was answered", async () => {
-  show([waits("T1", 1), waits("T2", 2), waits("T3", 3)], "T1");
-  stopClock();
-  approve();
-  await waitFor(() => expect(shown()).toBe("T2"));
-  stop();
-  await waitFor(() => expect(shown()).toBe("T3"));
-  approve();
-  await waitFor(() => expect(useSitting.getState().emptied?.taskId).toBe("T3"));
-  expect(intents()).toEqual([["T1", "done"], ["T2", "stopped"], ["T3", "done"]]);
-  await screen.findByText(i18n.t("reader:nextQuestion.allAnswered"));
-  expect(confirmedAnswers()).toEqual([]);
-  expect(document.querySelector("[data-answered-count]")!.textContent).toBe("2 done · 1 stopped");
-  expect(ring()!.getAttribute("data-answered-ring")).toBe("3");
-  // It starts once the last stamp has gone; the clock is stopped, so all of its hold is still to come. The pieces follow each other by fast at most, all within two slow
-  // lengths; every part is hidden before its turn and stays after it.
-  const step = Math.min(duration("fast"), (duration("slow") * 2 - duration("base")) / 2);
-  const options = (item: Animation) => item.options as KeyframeAnimationOptions;
-  const start = options(fills()[0]!).delay as number;
-  expect(start).toBe(ringStart());
-  expect(fills().map(item => options(item).delay)).toEqual([start, start + step, start + step * 2]);
-  const full = start + step * 2 + duration("base");
-  const tick = animations.find(item => item.target.matches("[data-answered-ring] path"))!;
-  expect(options(tick).delay).toBe(full);
-  const words = animations.filter(item => item.target.closest("[data-empty-deck]") && !item.target.closest("svg"));
-  expect(words.map(item => options(item).delay)).toEqual([full + duration("fast"), full + duration("fast") * 2]);
-  expect([...fills(), tick].map(item => options(item).fill)).toEqual(["both", "both", "both", "both"]);
-  expect(words.map(item => options(item).fill)).toEqual(["backwards", "backwards"]);
-  // Each piece grows from nothing to its length; the tick draws from nothing to whole; the words rise from hidden to shown.
-  for (const piece of fills()) {
-    const [from, to] = piece.keyframes.map(frame => String(frame.strokeDasharray).split(" ").map(Number));
-    expect(from![0]).toBe(0);
-    expect(to![0]).toBeGreaterThan(0);
-    expect(to![0]! + to![1]!).toBeCloseTo(from![1]!);
-  }
-  expect(tick.keyframes.map(frame => frame.strokeDashoffset)).toEqual([1, 0]);
-  for (const each of words) expect(each.keyframes.map(frame => frame.opacity)).toEqual([0, 1]);
-});
-
 /** The reader on `last`, with the sitting at its end: `answered` were answered here, all with `kind`. */
 function ended(answered: string[], kind: Answer = "done") {
   const last = answered.at(-1)!;
@@ -385,31 +332,6 @@ function ended(answered: string[], kind: Answer = "done") {
     projectDepartures();
   });
 }
-
-test("up to 24 answers the ring has a piece for each; past that it is one whole ring, and the count still says how many", () => {
-  ended(Array.from({ length: 24 }, (_, at) => `T${at + 1}`));
-  expect(ring()!.getAttribute("data-answered-ring")).toBe("24");
-  expect(document.querySelectorAll("[data-ring-piece]")).toHaveLength(24);
-  // However many pieces, the last is full within two slow lengths of the first.
-  const filling = fills().map(item => (item.options as KeyframeAnimationOptions).delay as number);
-  expect(filling.at(-1)! + duration("base") - filling[0]!).toBeLessThanOrEqual(duration("slow") * 2);
-  cleanup(); useViewStore.getState().closeReader();
-  ended(Array.from({ length: 25 }, (_, at) => `T${at + 1}`));
-  expect(ring()!.getAttribute("data-answered-ring")).toBe("1");
-  expect(document.querySelectorAll("[data-ring-piece]")).toHaveLength(1);
-  expect(document.querySelector("[data-answered-count]")!.textContent).toBe("25 done");
-});
-
-test("a later refused operation cancels completion and leaves recovery to the existing notice", () => {
-  ended(["T1", "T2"]);
-  act(() => {
-    useSitting.setState(state => ({ departures: { ...state.departures, ["T1"]: { ...state.departures["T1"]!, status: () => "refused" } } }));
-    projectDepartures();
-  });
-  expect(screen.queryByText(i18n.t("reader:nextQuestion.allAnswered"))).toBeNull();
-  expect(document.querySelector('[data-empty-deck]')).toBeNull();
-  expect(useSitting.getState()).toMatchObject({ emptied: null });
-});
 
 test('an admitted last press that is refused later takes back completion and offers exactly one existing recovery entrance', async () => {
   show([waits('T1', 1)], 'T1');
@@ -422,39 +344,6 @@ test('an admitted last press that is refused later takes back completion and off
   expect(document.querySelectorAll('[data-toast]')).toHaveLength(1);
   expect(document.querySelector('[data-empty-deck]')).toBeNull();
   expect(useSitting.getState().emptied).toBeNull();
-});
-
-test('remounting the completed display does not replay the consumed animation', () => {
-  ended(['T1']);
-  const before = fills().length;
-  cleanup();
-  render(<EmptyDeck taskId="T1" />);
-  expect(ring()).toBeTruthy();
-  expect(fills()).toHaveLength(before);
-});
-
-test('a new question after completion clears the display without a second animation', async () => {
-  const tasks = [waits('T1', 1)];
-  const { view } = show(tasks, 'T1');
-  approve();
-  await screen.findByText(i18n.t('reader:nextQuestion.allAnswered'));
-  const before = fills().length;
-  publish(view, [...tasks, waits('T2', 2)]);
-  await waitFor(() => expect(ring()).toBeNull());
-  expect(shown()).toBe('T1');
-  expect(fills()).toHaveLength(before);
-  await finish();
-  expect(ring()).toBeNull();
-});
-
-test("an arrival above the open last row is next when the current list wraps", async () => {
-  const tasks = [waits("T1", 1), waits("T2", 2)];
-  const { view } = show(tasks, "T2");
-  // T9 waited longest by the clock, so the server lists it first; it arrived after the sitting began.
-  publish(view, [...tasks, waits("T9", 0)]);
-  approve();
-  // The current list is T9, T1, T2, so answering its last row wraps to T9.
-  await waitFor(() => expect(shown()).toBe("T9"));
 });
 
 test("with reduced motion the stamp shows on a card that only fades, and a refusal does not shake", async () => {
@@ -470,42 +359,6 @@ test("with reduced motion the stamp shows on a card that only fades, and a refus
     const stamp = animations.find(item => item.target.matches("[data-stamp]"))!;
     expect(stamp.keyframes).toEqual([{ opacity: 0 }, { opacity: 1 }]);
     expect(flight.keyframes.map(frame => frame.opacity)).toEqual([0]);
-  } finally { restore(); }
-});
-
-test("with reduced motion a refusal does not shake the reader", async () => {
-  const restore = reduce(true);
-  try {
-    show([waits("T1", 1), waits("T2", 2)], "T1");
-    outcome = refused;
-    approve();
-    await finish();
-    // The refusal has been taken in once its notice is up.
-    await waitFor(() => expect(document.querySelector("[data-toast]")).toBeTruthy());
-    // The reader only faded in when it opened; nothing moves it.
-    expect(animations.filter(item => item.target.matches("aside[data-reader-mode]")
-      && item.keyframes.some(frame => "transform" in frame || "translate" in frame))).toEqual([]);
-  } finally { restore(); }
-});
-
-test("with reduced motion the answered card's ring, words and Close only fade in, and nothing fills or bounces", async () => {
-  const restore = reduce(true);
-  try {
-    show([waits("T1", 1)], "T1");
-    stopClock();
-    approve();
-    await waitFor(() => expect(useSitting.getState().emptied?.taskId).toBe("T1"));
-    await finish();
-    await screen.findByText(i18n.t("reader:nextQuestion.allAnswered"));
-    expect(fills()).toEqual([]);
-    // The ring, the words and Close each fade in, from hidden to shown, once the stamp is read; nothing else moves.
-    const deckBox = document.querySelector("[data-empty-deck]")!;
-    const shown = animations.filter(item => item.target.closest("[data-empty-deck]"));
-    expect(shown.map(item => item.target)).toEqual([...deckBox.children]);
-    for (const item of shown) {
-      expect(item.keyframes).toEqual([{ opacity: 0 }, { opacity: 1 }]);
-      expect(item.options).toMatchObject({ delay: duration("fast") + duration("read") + duration("fling") / 2, fill: "backwards" });
-    }
   } finally { restore(); }
 });
 

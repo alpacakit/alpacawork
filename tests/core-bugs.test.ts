@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { insertReturnFact } from './helpers/return-facts.ts';
 import { initializeControlFixture } from './helpers/control-fixture.ts';
 /** B1 and B5: exercise the real read and credential boundaries without agents. */
@@ -39,12 +40,14 @@ async function setup(t: TestContext) {
 function commitAfterFirstSelect(t: TestContext, db: DatabaseSync, write: () => void): () => boolean {
   const prepare = db.prepare.bind(db);
   let committed = false;
+  // The other writer is outside the read: it must not borrow the read's connection from the async context.
+  const outside = AsyncLocalStorage.snapshot();
   t.mock.method(db, 'prepare', (sql: string) => {
     const stmt = prepare(sql);
     const all = stmt.all.bind(stmt);
     t.mock.method(stmt, 'all', (...args: Parameters<typeof all>) => {
       const rows = all(...args);
-      if (!committed) { committed = true; write(); }
+      if (!committed) { committed = true; outside(write); }
       return rows;
     });
     return stmt;

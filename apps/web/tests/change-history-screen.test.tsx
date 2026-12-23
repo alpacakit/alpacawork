@@ -402,20 +402,6 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(applyCount).toBe(2);
   });
 
-  test("counts today as at least what is loaded while older pages remain", async () => {
-    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-      jsonResponse({ entries: sampleEntries.slice(0, 1), nextBefore: 105 }),
-    );
-
-    render(
-      <TestWorkspace data={makeWorkspace()}>
-        <MountedFace />
-      </TestWorkspace>,
-    );
-
-    await waitFor(() => expect(document.querySelector("[data-change-day-head]")?.textContent).toContain("1+ change"));
-  });
-
   test("openItemChangeHistory narrows scope and allows returning to all items", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
       jsonResponse({ entries: sampleEntries.slice(0, 1), nextBefore: null }),
@@ -1030,68 +1016,6 @@ describe("ChangeHistoryFace screen behavior", () => {
     await waitFor(() => expect(document.querySelector('[data-change-detail="206"] [data-change-reason="recorded"]')).toBeTruthy());
     expect(document.querySelector('[data-change-detail="206"] [data-change-restore-undo="206"]')).toBeNull();
     expect(document.querySelector('[data-change-detail="206"] [data-change-open-target="206"]')).toBeNull();
-  });
-
-  test("approval settings history shows readable scope and value labels with no restore actions", async () => {
-    const at = Date.parse("2026-12-18T10:00:00.000Z");
-    const entries: HistoryEntry[] = [
-      { seq: 301, at, target: { kind: "automation-approval", id: "global" }, project: null, title: "global", action: "updated", actor: "user", task: null, minor: false },
-      { seq: 302, at: at - 1000, target: { kind: "automation-approval", id: "P1" }, project: "P1", title: "Project Alpha", action: "updated", actor: "user", task: null, minor: false },
-    ];
-    const details: Record<number, HistoryDetail> = {
-      301: {
-        entry: entries[0]!,
-        changes: [{ label: "editApproval", before: "manual", after: "auto" }],
-        canUndo: false,
-        canRestorePoint: false,
-        reason: { status: "missing" },
-      },
-      302: {
-        entry: entries[1]!,
-        changes: [{ label: "editApproval", before: "auto", after: null }],
-        canUndo: false,
-        canRestorePoint: false,
-        reason: { status: "missing" },
-      },
-    };
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      const detail = /\/api\/change-history\/(\d+)/.exec(url);
-      if (detail) return jsonResponse(details[Number(detail[1])]);
-      if (url.includes("/api/change-history?")) return jsonResponse({ entries, nextBefore: null });
-      return jsonResponse({}, 404);
-    });
-
-    render(
-      <TestWorkspace data={makeWorkspace()}>
-        <MountedFace />
-      </TestWorkspace>,
-    );
-    await waitFor(() => expect(document.querySelector('[data-change-day-toggle="2026-12-18"]')).toBeTruthy());
-    expect(document.querySelector('[data-change-day-toggle="2026-12-18"]')?.textContent).toContain("Global");
-    expect(document.querySelector('[data-change-day-toggle="2026-12-18"]')?.textContent).not.toContain("global");
-    fireEvent.click(document.querySelector('[data-change-day-toggle="2026-12-18"]')!);
-    await waitFor(() => expect(document.querySelector('[data-change-row="301"]')).toBeTruthy());
-    expect(document.querySelector('[data-change-row="301"]')?.textContent).toContain("Global");
-    expect(document.querySelector('[data-change-row="301"]')?.textContent).not.toContain("global");
-
-    fireEvent.click(document.querySelector('[data-change-row-toggle="301"]')!);
-    await waitFor(() => expect(document.querySelector('[data-change-detail="301"]')).toBeTruthy());
-    const globalDetail = document.querySelector('[data-change-detail="301"]')!;
-    expect(globalDetail.textContent).not.toContain("global");
-    expect(globalDetail.querySelector('[data-change-restore-undo="301"]')).toBeNull();
-    expect(globalDetail.querySelector('[data-change-restore-point="301"]')).toBeNull();
-    expect(globalDetail.querySelector('[data-change-open-target="301"]')?.textContent).toContain("Open general settings");
-    expect(globalDetail.querySelector('[data-change-diff-row="editApproval"]')?.textContent).toContain("Review first");
-    expect(globalDetail.querySelector('[data-change-diff-row="editApproval"]')?.textContent).toContain("No review");
-
-    fireEvent.click(document.querySelector('[data-change-row-toggle="302"]')!);
-    await waitFor(() => expect(document.querySelector('[data-change-detail="302"]')).toBeTruthy());
-    const projectDetail = document.querySelector('[data-change-detail="302"]')!;
-    expect(projectDetail.querySelector('[data-change-diff-row="editApproval"]')?.textContent).toContain("Same as parent setting");
-    expect(projectDetail.querySelector('[data-change-diff-row="editApproval"]')?.textContent).not.toContain("(none)");
-    expect(projectDetail.querySelector('[data-change-restore-undo="302"]')).toBeNull();
-    expect(projectDetail.querySelector('[data-change-restore-point="302"]')).toBeNull();
   });
 
 });

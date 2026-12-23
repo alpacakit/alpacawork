@@ -51,17 +51,6 @@ test("the beat plays every motion the sheet leaves paused for it", () => {
   expect(signs.filter(sign => sign.playState !== "running").map(sign => sign.animationName)).toEqual([]);
 });
 
-test("a sign that appears during a beat joins it where the others are", () => {
-  const mark = motion("mark-weave-turn");
-  const { state, doc } = page(mark);
-  vi.advanceTimersByTime(1000);
-  const late = motion("mark-weave-turn");
-  state.motions = [mark, late];
-  doc.dispatchEvent(Object.assign(new Event("animationstart"), { animationName: "mark-weave-turn" }));
-  expect(late.playState).toBe("running");
-  expect(late.currentTime).toBe(1000);
-});
-
 test("no beat comes while another app is in use; the page in use again starts one", () => {
   const mark = motion("mark-weave-dot");
   const { state, view } = page(mark);

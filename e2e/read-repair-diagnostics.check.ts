@@ -12,7 +12,7 @@ test('diagnostics keep their original rows while acquired Family facts survive a
   expect(initial.workspace.tasks).toHaveLength(9);
   expect(ids(initial.workspace.tasks)).toEqual(ids(index(initial).tasks));
   await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
-  await page.getByRole('button', { name: /^T11 / }).first().click();
+  await page.getByRole('button', { name: /September monthly close/ }).first().click();
   const family = page.locator('[data-inbox-widget="family"] [data-family-panel]');
   await expect(family.locator('[data-family-row="T115"]')).toBeVisible();
   await family.locator('[data-family-row="T111"] [data-family-fold]').click();

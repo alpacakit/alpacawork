@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { TaskLine } from "@/features/inbox/TaskLine";
-import { inboxTip, SLOW_TIP, titleTipPlace, TooltipProvider } from "@/features/inbox/ui/tooltip";
+import { inboxTip, titleTipPlace, TooltipProvider } from "@/features/inbox/ui/tooltip";
 import { startI18n } from "@alpacawork/i18n";
 
 beforeAll(() => startI18n());
@@ -140,25 +140,4 @@ test("shows matching native title only when text is truncated (without aria-desc
   expect(iconBtn.getAttribute("aria-describedby")).toBe(iconTip?.id);
   fireEvent(window, new Event("resize"));
   expect(tipEl()).toBeNull();
-});
-
-test("a slow tip shows only after a long rest, even right after another tip", () => {
-  vi.useFakeTimers();
-  const view = render(
-    <TooltipProvider>
-      <button type="button" title="Attach">attach</button>
-      <button type="button" title="Enter to send" {...SLOW_TIP}>send</button>
-    </TooltipProvider>,
-  );
-  const tipEl = () => document.querySelector<HTMLElement>('[role="tooltip"][data-inbox-tooltip]');
-
-  fireEvent.pointerOver(view.getByRole("button", { name: "attach" }), { pointerType: "mouse" });
-  act(() => { vi.advanceTimersByTime(600); });
-  expect(tipEl()?.textContent).toBe("Attach");
-
-  fireEvent.pointerOver(view.getByRole("button", { name: "send" }), { pointerType: "mouse" });
-  act(() => { vi.advanceTimersByTime(1000); });
-  expect(tipEl()).toBeNull();
-  act(() => { vi.advanceTimersByTime(500); });
-  expect(tipEl()?.textContent).toBe("Enter to send");
 });

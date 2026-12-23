@@ -36,12 +36,12 @@ test('DNS failures and a 200 stream body failure recover automatically while nat
   await expect(page.locator('[data-offline-mark]')).toHaveCount(0);
   await expect(page.locator('[data-toast-id="offline"]')).toHaveCount(0);
   expect(await page.evaluate(() => navigator.onLine)).toBe(true);
-  const { task } = await (await page.request.get(`${runtime.origin}/api/task/view?task=T11`)).json();
+  const { task } = await (await page.request.get(`${runtime.origin}/api/task/view?task=T113`)).json();
   const changed = await commandPost(page.request, `${runtime.origin}/api/commands/task/update`, {
-    data: { task: 'T11', title: 'Update received after reconnect', expectedTaskHash: task.hash },
+    data: { task: 'T113', title: 'Update received after reconnect', expectedTaskHash: task.hash },
   });
   expect(changed.ok(), await changed.text()).toBe(true);
-  await expect(page.locator('[data-row=T11]')).toContainText('Update received after reconnect');
+  await expect(page.locator('[data-row=T113]')).toContainText('Update received after reconnect');
   expect(faults).toEqual([]);
   await info.attach('automatic-recovery.json', { body: JSON.stringify({ failed, attempts, faults, viewport: 390, nativeOnline: true }), contentType: 'application/json' });
   await info.attach('recovered.png', { body: await page.screenshot(), contentType: 'image/png' });

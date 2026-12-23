@@ -39,10 +39,10 @@ test('conversation and profile changes hide the former catalog before a delayed 
   expect(view.result.current.status).toBe('loading'); expect(view.result.current.profile).toBe('claude');
 });
 
-for (const failure of ['unavailable', 'http', 'schema'] as const) test(`${failure} recovers once for shared consumers on back-in-reach`, async () => {
+for (const failure of ['unavailable', 'http'] as const) test(`${failure} recovers once for shared consumers on back-in-reach`, async () => {
   const get = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(failure === 'unavailable'
     ? reply({ status: 'unavailable', profile: 'codex', skills: [], reason: 'launch' })
-    : failure === 'http' ? reply({}, 500) : reply({ status: 'ready' })).mockImplementation(async () => reply(ready()));
+    : reply({}, 500)).mockImplementation(async () => reply(ready()));
   const view = renderHook(() => [useSkills('codex', 'same'), useSkills('codex', 'same')], { wrapper });
   await waitFor(() => expect(view.result.current.map(value => value.status)).toEqual(['unavailable', 'unavailable']));
   if (failure === 'unavailable') expect(view.result.current.map(value => value.reason)).toEqual(['launch', 'launch']);

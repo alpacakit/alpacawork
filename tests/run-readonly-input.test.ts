@@ -28,7 +28,7 @@ function frozenRecord(changes: Partial<RunRecord> = {}): ReadRunRecord {
   })));
 }
 
-for (const field of ['caller', 'session', 'usage'] as const) {
+for (const field of ['caller', 'session'] as const) {
   test(`the mutable control Run DTO owns its ${field} independently of a frozen input`, t => {
     const root = mkdtempSync(join(tmpdir(), 'alpacawork-read-run-'));
     t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -42,12 +42,9 @@ for (const field of ['caller', 'session', 'usage'] as const) {
     if (field === 'caller') {
       assert.notEqual(dto.caller, input.caller);
       dto.caller!.run = 'R99';
-    } else if (field === 'session') {
+    } else {
       assert.notEqual(dto.session, input.session);
       dto.session!.id = 'changed-session';
-    } else {
-      assert.notEqual(dto.usage!.run, input.usage!.run);
-      dto.usage!.run!.input = 99;
     }
     assert.deepEqual(input, before, 'DTO edits do not change the reader-owned record');
     assert.deepEqual(controlRuns(root, [input])[0], expected, 'another projection retains original values');

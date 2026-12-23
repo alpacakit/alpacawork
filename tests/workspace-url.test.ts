@@ -44,23 +44,6 @@ test('workspace url exposes the public host declared at serve startup', async ()
   await stop(app);
 });
 
-test('workspace url rejects the old connection format', async () => {
-  // The old file names a real server, which is not asked.
-  let asked = 0;
-  const server = createServer((_request, response) => { asked++; response.end('{}'); });
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-  try {
-    const address = server.address();
-    assert.ok(address && typeof address !== 'string');
-    writeFileSync(`${root}/.alpacawork/connection.json`, JSON.stringify({ url: `http://127.0.0.1:${address.port}/` }));
-    assert.deepEqual(await workspaceUrl(root), unverified);
-    assert.equal(asked, 0);
-  } finally {
-    server.closeAllConnections();
-    await new Promise<void>(resolve => server.close(() => resolve()));
-  }
-});
-
 test('workspace url reports unverified when the identity response times out', async () => {
   const generation = randomUUID();
   const server = createServer((_request, response) => {

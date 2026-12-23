@@ -1,7 +1,7 @@
 import { act, render } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, expect, test, vi } from "vitest";
-import { DisclosureBody, registerFoldAnchor, unfoldTime } from "@/components/ui/disclosure";
+import { DisclosureBody, registerFoldAnchor } from "@/components/ui/disclosure";
 import { useHandOver } from "@/features/reader/hand-over";
 
 type RecordedAnimation = {
@@ -113,12 +113,6 @@ function carried(entry: RecordedAnimation, now: number): number {
   for (let step = 0; step < 40; step++) { const t = (low + high) / 2; if (along(x1, x2, t) < x) low = t; else high = t; }
   return along(y1, y2, (low + high) / 2);
 }
-
-test("a disclosure moves a few lines in the base step and a window's height in the slow one, in proportion between", () => {
-  expect(unfoldTime(40, 200, 320)).toBe(200);
-  expect(unfoldTime(400, 200, 320)).toBe(260);
-  expect(unfoldTime(1900, 200, 320)).toBe(320);
-});
 
 // Rows drawn only once in sight, or words measured for their cut, make the body taller after the press: the move goes
 // on to that height from where it is drawn, instead of stopping short of it and jumping there once it ends. The page is

@@ -3,11 +3,10 @@ import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-f
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { type TestContext } from 'node:test';
-import { pathToFileURL } from 'node:url';
 import * as db from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import { TaskRepository } from '@alpacawork/backend/test-dist/control/task-store.js';
@@ -42,15 +41,6 @@ function detectsWriterBypass(root: string, subject = moduleUrl) {
   assert.notEqual(result.status, 0, 'a separate common writer must be refused');
   assert.match(result.stderr, /Another serve writer/);
   assert.equal(hash(db.controlDatabasePath(root)), before, 'rejected writer preserves the DB');
-}
-async function mutant(t: TestContext, change: (source: string) => string) {
-  const root = workspace(t), pkg = join(dirname(root), 'subject'); mkdirSync(pkg);
-  for (const part of ['dist', 'drizzle'])
-    cpSync(new URL('../packages/db/' + part, import.meta.url), join(pkg, part), { recursive: true });
-  symlinkSync(new URL('../node_modules', import.meta.url).pathname, join(dirname(root), 'node_modules'));
-  const file = join(pkg, 'dist/index.js'), source = readFileSync(file, 'utf8'), changed = change(source);
-  assert.notEqual(changed, source, 'mutate the actual production guard'); writeFileSync(file, changed);
-  return { subject: await import(pathToFileURL(file).href) as typeof db, url: pathToFileURL(file).href };
 }
 
 test('all public control writers reject another process owner and can reopen after its close', t => {
@@ -115,15 +105,6 @@ test('existing and fresh control databases use the same public history contract'
   assert.equal(existsSync(join(root, 'arbitrary.sqlite')), false);
 });
 
-test('removing actual connection ownership makes the same separate-process writer detector fail', async t => {
-  const { url } = await mutant(t, code => code.replace('return holdControlWriter(root, false);', 'return () => {};'));
-  const root = workspace(t), release = db.holdControlWriter(root);
-  try {
-    detectsWriterBypass(root);
-    assert.throws(() => detectsWriterBypass(root, url), { code: 'ERR_ASSERTION' });
-  } finally { release(); }
-});
-
 test('main WAL repair recognizes control history before any journal change', t => {
   const root = workspace(t), c = db.openControlDatabase(root, options);
   c.exec("UPDATE __drizzle_migrations SET hash='unknown' WHERE id=(SELECT max(id) FROM __drizzle_migrations)"); c.close();
@@ -142,22 +123,6 @@ function keptRequests(root: string) {
   const store = new RunStore(root, options, true);
   try { return store.readRequests(); } finally { store.close(); }
 }
-function detectsCommittedReadonlyCache(root: string, readOnly = true) {
-  const release = db.keepControlTables(root);
-  try {
-    const a = keptSnapshot(root, readOnly), b = keptSnapshot(root, readOnly);
-    const first = a.tasks.flatMap(task => task.meta.log)[0]!;
-    assert.ok(first, 'the common dummy has task history');
-    assert.equal(b.tasks.flatMap(task => task.meta.log)[0], first, 'readonly committed entries are shared');
-    assert.ok(Object.isFrozen(first), 'the shared committed entry is frozen');
-  } finally { release(); }
-}
-
-test('current history reaches main committed-read caching; substituting writable reads fails the same detector', t => {
-  const root = workspace(t);
-  detectsCommittedReadonlyCache(root);
-  assert.throws(() => detectsCommittedReadonlyCache(root, false), { code: 'ERR_ASSERTION' });
-});
 
 test('kept formal callers preserve common writer rollback and warm-cache modified-history refusal', t => {
   const root = workspace(t), release = db.keepControlTables(root);

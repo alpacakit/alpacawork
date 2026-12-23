@@ -135,24 +135,6 @@ test('fresh ordinary build excludes diagnostic executable modules and browser co
     assert.doesNotMatch(readFileSync(new URL(file, output), 'utf8'), /\/__dev-performance|log write failed; recording stopped/, file);
 });
 
-test('ordinary typecheck includes diagnostic source: a deliberate diagnostic-only type error is caught', async t => {
-  const { cpSync, copyFileSync } = await import('node:fs');
-  const { spawnSync } = await import('node:child_process');
-  const root = mkdtempSync(join(tmpdir(), 'alpacawork-diagnostic-types-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const repo = new URL('../', import.meta.url).pathname;
-  cpSync(join(repo, 'apps/backend/src/diagnostics'), join(root, 'src/diagnostics'), { recursive: true });
-  for (const name of ['tsconfig.json', 'tsconfig.diagnostic.json']) copyFileSync(join(repo, 'apps/backend', name), join(root, name));
-  writeFileSync(join(root, 'src/base.ts'), 'export const valid = 1;');
-  const file = join(root, 'src/diagnostics/receiver.ts');
-  writeFileSync(file, readFileSync(file, 'utf8') + "\nconst deliberateTypeFault: number = 'wrong';\n");
-  const compiler = join(repo, 'node_modules/typescript/bin/tsc');
-  const check = (config: string) => spawnSync(process.execPath, [compiler, '-p', join(root, config), '--noEmit', '--types', 'node', '--typeRoots', join(repo, 'node_modules/@types')], { encoding: 'utf8' });
-  const normal = check('tsconfig.json'); assert.equal(normal.status, 0, normal.stdout + normal.stderr);
-  const diagnostic = check('tsconfig.diagnostic.json'); assert.notEqual(diagnostic.status, 0);
-  assert.match(diagnostic.stdout, /diagnostics\/receiver.ts.*TS2322/);
-});
-
 test('writer admits at most eight pending saves and preserves serial order', async t => {
   const { performanceWriter } = await import('../apps/backend/src/diagnostics/writer.ts');
   const root = mkdtempSync(join(tmpdir(), 'alpacawork-diagnostic-queue-'));

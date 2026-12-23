@@ -29,18 +29,6 @@ async function tick(f: Flow) {
   }
   finally { store.close(); }
 }
-// finished reads only the base state and a live Run (dependencies.ts): not started, reported but unconfirmed, finished.
-for (const state of ['todo', 'review', 'done'] as const) test(`register B after A while A is ${state}`, async t => {
-  const f = await taskFlow(t), a = await f.task('A', { userRequested: state === 'review' }), b = await f.task('B');
-  if (state !== 'todo') {
-    const seat = await f.work(a);
-    await f.report(seat, 'done'); f.end(seat);
-  }
-  await replace(f, b.id, [a.id]);
-  assert.equal(status(f, b.id).after[0]!.task, a.id);
-  assert.equal(status(f, b.id).waiting, state !== 'done');
-});
-
 test('an admitted ordinary Request stays queued until both dependencies finish and their Runs end', async t => {
   const f = await taskFlow(t), a = await f.task('A'), c = await f.task('C'), b = await f.task('B');
   const queued = await f.request(b); // Registration may follow admission, before the first start.
@@ -71,7 +59,8 @@ test('user review blocks B until confirmation, then the admitted Run starts', as
   await f.confirm(a.id, ra.runId);
   assert.deepEqual((await tick(f)).launched, [queued.runId]);
 });
-for (const action of ['stopped', 'archive', 'delete'] as const) test(`${action} dependency releases B`, async t => {
+// Archive stands for every lifecycle that leaves the tree.
+for (const action of ['stopped', 'archive'] as const) test(`${action} dependency releases B`, async t => {
   const f = await taskFlow(t), a = await f.task('A'), b = await f.task('B');
   await replace(f, b.id, [a.id]); const queued = await f.request(b);
   assert.deepEqual((await tick(f)).launched, []);
@@ -126,17 +115,18 @@ test('move calls the same cycle check and rolls back the parent and History', as
 });
 
 test('public HTTP uses ordinary task.request authority; CLI set/clear and task get expose the result', async t => {
+  let server: Awaited<ReturnType<typeof startServer>> | undefined;
+  t.after(() => server?.close()); // Registered first: the server closes before the fixture removes its folder.
   const f = await taskFlow(t), parent = await f.task('Parent'), rp = await f.work(parent),
     child = await f.task('Child', { parentId: parent.id }), a = await f.task('A'), outsider = await f.task('Outsider'), ro = await f.work(outsider);
   const interval = globalThis.setInterval;
   globalThis.setInterval = ((callback: Parameters<typeof setInterval>[0], ms?: number, ...args: unknown[]) =>
     interval(callback, ms === POLL_INTERVAL_MS ? 3_600_000 : ms, ...args)) as typeof setInterval;
-  let server: Awaited<ReturnType<typeof startServer>>;
   try { server = await startServer(f.root, 0); } finally { globalThis.setInterval = interval; }
-  t.after(() => server.close());
+  const url = server.url;
   const post = async (verb: 'set' | 'clear', target: string, seat?: typeof rp, fields = {}) => {
     const opId = randomUUID();
-    const response = await fetch(new URL(`/api/commands/dependency/${verb}`, server.url), { method: 'POST',
+    const response = await fetch(new URL(`/api/commands/dependency/${verb}`, url), { method: 'POST',
       headers: { 'content-type': 'application/json', 'x-alpacawork-op-id': opId,
         ...(seat ? { authorization: `Alpacawork-Run ${seat.runId}:${issueRunCredential(f.root, seat.runId)}` } : {}) },
       body: JSON.stringify({ task: target, expectedTaskHash: (await f.get(target)).hash,
@@ -154,7 +144,7 @@ test('public HTTP uses ordinary task.request authority; CLI set/clear and task g
   const { execFile } = await import('node:child_process');
   const { promisify } = await import('node:util');
   const cli = async (...args: string[]) => JSON.parse((await promisify(execFile)(process.execPath,
-    ['apps/cli/dist/cli.js', '--server', server.url, ...args], { env: cleanCliEnv() })).stdout);
+    ['apps/cli/dist/cli.js', '--server', url, ...args], { env: cleanCliEnv() })).stdout);
   const set = await cli('dependency', 'set', '--task', child.id, '--after', `${a.id},${outsider.id}`, '--expected-task-hash', (await f.get(child.id)).hash);
   assert.equal(set.dependencies.waiting, true);
   assert.equal(set.dependencies.after.length, 2);
@@ -191,39 +181,34 @@ test('registration rejects projects, other projects and stale hashes without cha
   assert.deepEqual(status(f, b.id).after.map(item => item.task), [a.id]);
 });
 
-for (const base of ['done', 'stopped'] as const) for (const unfinished of [false, true])
-  test(`held ${base} dependency waits until unheld${unfinished ? ' and its Run ends' : ''}`, async t => {
-    const f = await taskFlow(t), a = await f.task('A'), b = await f.task('B'), ra = await f.work(a);
-    await f.report(ra, base);
-    if (!unfinished) f.end(ra);
-    await f.person(a.id, 'held');
-    assert.deepEqual([(await f.get(a.id)).meta.state, (await f.get(a.id)).meta.baseState], ['held', base]);
-    await replace(f, b.id, [a.id]);
-    const rb = await f.request(b), held = status(f, b.id);
-    assert.equal(held.after[0]!.finished, false);
-    assert.equal(held.waiting, true);
-    assert.equal(decision(f, rb).kind, 'wait');
-    assert.deepEqual((await tick(f)).launched, []);
-    assert.equal(f.run(rb).state, 'queued');
-    await f.person(a.id, base);
-    assert.equal(status(f, b.id).waiting, unfinished);
-    if (unfinished) {
-      assert.equal(decision(f, rb).kind, 'wait');
-      assert.deepEqual((await tick(f)).launched, []);
-      f.end(ra);
-    }
-    assert.equal(status(f, b.id).after[0]!.finished, true);
-    assert.deepEqual((await tick(f)).launched, [rb.runId]);
-  });
+test('held done dependency waits until unheld and its Run ends', async t => {
+  const f = await taskFlow(t), a = await f.task('A'), b = await f.task('B'), ra = await f.work(a);
+  await f.report(ra, 'done');
+  await f.person(a.id, 'held');
+  assert.deepEqual([(await f.get(a.id)).meta.state, (await f.get(a.id)).meta.baseState], ['held', 'done']);
+  await replace(f, b.id, [a.id]);
+  const rb = await f.request(b), held = status(f, b.id);
+  assert.equal(held.after[0]!.finished, false);
+  assert.equal(held.waiting, true);
+  assert.equal(decision(f, rb).kind, 'wait');
+  assert.deepEqual((await tick(f)).launched, []);
+  assert.equal(f.run(rb).state, 'queued');
+  await f.person(a.id, 'done');
+  assert.equal(status(f, b.id).waiting, true);
+  assert.equal(decision(f, rb).kind, 'wait');
+  assert.deepEqual((await tick(f)).launched, []);
+  f.end(ra);
+  assert.equal(status(f, b.id).after[0]!.finished, true);
+  assert.deepEqual((await tick(f)).launched, [rb.runId]);
+});
 
-for (const action of ['archive', 'delete'] as const)
-  test(`${action} still releases a held dependency once its Run has ended`, async t => {
-    const f = await taskFlow(t), a = await f.task('A'), b = await f.task('B'), ra = await f.work(a);
-    await f.report(ra, 'done'); f.end(ra); await f.person(a.id, 'held');
-    await f.commands.lifecycle({ id: a.id, action, expectedTaskHash: (await f.get(a.id)).hash });
-    assert.equal((await f.get(a.id)).meta.hold, true);
-    await replace(f, b.id, [a.id]); const rb = await f.request(b);
-    assert.equal(status(f, b.id).after[0]!.finished, true);
-    assert.equal(status(f, b.id).waiting, false);
-    assert.deepEqual((await tick(f)).launched, [rb.runId]);
-  });
+test('archiving still releases a held dependency once its Run has ended', async t => {
+  const f = await taskFlow(t), a = await f.task('A'), b = await f.task('B'), ra = await f.work(a);
+  await f.report(ra, 'done'); f.end(ra); await f.person(a.id, 'held');
+  await f.commands.lifecycle({ id: a.id, action: 'archive', expectedTaskHash: (await f.get(a.id)).hash });
+  assert.equal((await f.get(a.id)).meta.hold, true);
+  await replace(f, b.id, [a.id]); const rb = await f.request(b);
+  assert.equal(status(f, b.id).after[0]!.finished, true);
+  assert.equal(status(f, b.id).waiting, false);
+  assert.deepEqual((await tick(f)).launched, [rb.runId]);
+});

@@ -1,49 +1,12 @@
-import { commandFetch as fetch, commandBody } from './helpers/command-fetch.ts';
-import { fixtureAgentSetting } from './helpers/agent-stub.ts';
-import { stringify } from 'yaml';
+import { commandBody } from './helpers/command-fetch.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { setupReview } from './review.fixture.ts';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { Agent, request } from 'node:http';
 import type { Socket } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
-
-/** The browser's exact boundary: no Run credential, conversation claim, quote, or coordinator message. */
-test('human HTTP reports confirm a Run, hold, restore and stop; stale hashes preserve the actual Problem', async t => {
-  const h = await setupReview(t, { userRequested: true });
-  writeFileSync(join(h.root, 'config.yaml'), stringify({ agents: { "claude": fixtureAgentSetting('claude') } }));
-  const server = await h.start();
-  const evidence: unknown[] = [];
-  const post = async (state: string, fields: Record<string, unknown> = {}) => {
-    const task = await new ControlTaskStore(h.root).get(h.task.id), opId = randomUUID();
-    const input = { task: task.id, ...state === 'done' ? { decision: 'adopted' } : { state }, expectedTaskHash: task.hash, opId, ...fields };
-    const response = await fetch(new URL(state === 'done' ? '/api/commands/task/decide' : '/api/commands/task/report', server.url), { method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Alpacawork-Op-Id': opId }, body: JSON.stringify(input) });
-    const output = await response.json(); evidence.push({ input, status: response.status, output });
-    return { response, output };
-  };
-  const held = await post('held'); assert.equal(held.response.status, 200); assert.equal(held.output.task.state, 'held');
-  const restored = await post('waiting'); assert.equal(restored.response.status, 200); assert.equal(restored.output.task.state, 'waiting');
-  const stale = await post('done', { expectedTaskHash: '0'.repeat(64), result: h.reviewRun, expectedPlacementRevision: h.expectedPlacementRevision });
-  assert.equal(stale.response.status, 409); assert.equal(stale.output.error.code, 'conflict');
-  assert.equal(stale.output.error.message, 'Task changed; reload before review');
-  assert.equal(stale.output.error.reason.kind, 'task_changed_reload_before_review');
-  const done = await post('done', { result: h.reviewRun, expectedPlacementRevision: h.expectedPlacementRevision });
-  assert.equal(done.response.status, 200); assert.equal(done.output.task.state, 'done');
-  const other = (await h.commands.create({ parentId: h.project, userRequested: true, tasks: [{ title: 'Stop this task' }] })).tasks[0]!;
-  const stopped = await post('stopped', { task: other.id, expectedTaskHash: other.hash }); assert.equal(stopped.response.status, 200); assert.equal(stopped.output.task.state, 'stopped');
-  const written = new Set(evidence.flatMap((item: any) => item.status === 200 ? [item.input.opId] : []));
-  const records = [...(await new ControlTaskStore(h.root).get(h.task.id)).meta.log, ...(await new ControlTaskStore(h.root).get(other.id)).meta.log]
-    .filter(entry => written.has(entry.id));
-  assert.ok(records.length > 0);
-  for (const entry of records) assert.equal(entry.actor.kind, 'human');
-  if (process.env.ALPACAWORK_DIRECT_REPORT_EVIDENCE) writeFileSync(join(process.env.ALPACAWORK_DIRECT_REPORT_EVIDENCE, 'http-check.md'),
-    `# HTTP check\n\nWorkspace: ${h.root} (test fixture, removed on completion).\nNo credentials or conversation headers.\n\nAll assertions passed: hold, restore, stale hash refusal, Run confirmation, stop, human History.\n\n\`\`\`json\n${JSON.stringify(evidence, null, 2)}\n\`\`\`\n`);
-});
 
 test('an idle proxy connection still carries human review reports after the backend default keep-alive expiry', { timeout: 20_000 }, async t => {
   const h = await setupReview(t, { userRequested: true }), server = await h.start();

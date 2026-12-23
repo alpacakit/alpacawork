@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { ControlStore } from '@alpacawork/db';
 import { readPackageVersion } from '@alpacawork/core/package-version';
 import { assertUpdateCompatibility } from '../apps/backend/test-dist/release/update-capabilities.js';
-import { installationPath } from '../apps/backend/test-dist/installation/store.js';
+import { installationPath } from '@alpacawork/core/installation-path';
 import { saveJournal, type SwitchJournal } from '../apps/backend/test-dist/release/journal.js';
 import { previousJournalSchema, previousRecordVersions, previousUpdateRecordSchema } from './fixtures/pre-automatic-update-records.ts';
 import { assembleFixtureDistribution, fixtureCommit } from './helpers/distribution-fixture.ts';

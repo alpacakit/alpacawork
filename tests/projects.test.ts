@@ -23,13 +23,11 @@ import { tryLock, unlock } from '@alpacawork/core';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { AGENTS_TEMPLATE } from './helpers/agents-template.ts';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
-import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { RequestService } from '@alpacawork/backend/test-dist/control/requests.js';
 import { FileJournal } from '@alpacawork/backend/test-dist/control/file-journal.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
 import { launchCwd, projectLocations, writeProjectLocation } from '@alpacawork/backend/test-dist/control/project-settings.js';
-import { initializeWorkspace } from '@alpacawork/backend/test-dist/control/initialize.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { initializeControlFixture } from './helpers/control-fixture.ts';
 import { createFixtureRun } from './helpers/run-fixture.ts';
@@ -358,19 +356,6 @@ test('a project\'s code location is saved trimmed and real, spaces alone turn it
   assert.deepEqual(await issues('--parent', h.project, '--cwd', join(h.base, 'code')), [['cwd', 'project_only']]);
 });
 
-test('a code location saved alone stays out of the project Task\'s revision: config.yaml holds it, the last save wins', async t => {
-  const h = await served(t);
-  const codeA = join(h.base, 'code-a'), codeB = join(h.base, 'code-b');
-  const before = await h.hash(h.project);
-  const saved = (await h.ok(['task', 'update', '--task', h.project, '--cwd', codeA, '--expected-task-hash', before])).task;
-  assert.deepEqual([saved.version, saved.hash], [1, before], 'no record is written, so the Task\'s revision stays');
-  assert.equal(projectLocations(h.root)[h.project], codeA);
-  // The Task's hash still holds; config.yaml checks its own bytes when it is written, so the later save replaces it.
-  const again = await h.ok(['task', 'update', '--task', h.project, '--cwd', codeB, '--expected-task-hash', before]);
-  assert.equal(again.task.hash, before);
-  assert.equal(projectLocations(h.root)[h.project], codeB);
-});
-
 test('a project\'s code location that config.yaml cannot take leaves neither the project nor a committed receipt', async t => {
   const h = await served(t);
   writeFileSync(join(h.root, 'config.yaml'), 'bad: [');
@@ -600,7 +585,7 @@ test('project field updates preserve color; one Task save plus local cwd refresh
     ...initial.projects.find((p: { id: string }) => p.id === parent.id), title: 'Changed together', color: '#abcdef', cwd: join(h.base, 'code-b') });
   assert.equal(after.projects.find((p: { id: string }) => p.id === child.id).color, '#39659b', 'nested projects own their color');
   const commands = new ControlTaskCommands(h.root, { kind: 'human' });
-  const update = async (id: string, fields: { title?: string; color?: string; values?: object }) => commands.update({ ...fields, id, expectedTaskHash: await h.hash(id) });
+  const update = async (id: string, fields: { title?: string; color?: string; values?: object }) => commands.update({ ...fields, id, expectedTaskHash: await h.hash(id), reason: () => null });
   await update(child.id, { values: { project_policy: 'Child goal' } });
   assert.deepEqual((await get(child.id)).settings, { color: '#39659b' }, 'a values write keeps the color');
   await update(parent.id, { color: '#ffffff' });
@@ -615,15 +600,6 @@ test('project field updates preserve color; one Task save plus local cwd refresh
   assert.equal(relocated.projects.find((p: { id: string }) => p.id === parent.id).cwd, join(h.base, 'code-a'));
 });
 
-
-test('workspace init persists the first project color #39659b', async t => {
-  const { base } = workspace(t);
-  const root = join(base, 'new-workspace');
-  mkdirSync(root, { mode: 0o700 });
-  const initialized = await initializeWorkspace(root);
-  assert.equal(initialized.initializedProject.id, 'P1');
-  assert.deepEqual((await new ControlTaskStore(root).get('P1')).settings, { color: '#39659b' });
-});
 
 test('project alias is optional, projected to live index, clearable with null, and rejected on non-projects or over 12 chars', async t => {
   const h = await served(t);

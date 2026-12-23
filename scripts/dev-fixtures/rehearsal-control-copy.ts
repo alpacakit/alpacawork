@@ -6,7 +6,8 @@ import { dirname, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { assertControlWriterAvailable, automationSecretsTables, controlDatabasePath, ControlStore, holdControlWriter, openControlMaintenanceDatabase } from '@alpacawork/db';
-import { bundleLifecycle, listBundleAutomations, systemChangeReason } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { bundleLifecycle, listBundleAutomations } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { closeRehearsalBundleRuns } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 
 const sqlName = (value: string) => '"' + value.replaceAll('"', '""') + '"';
@@ -20,9 +21,14 @@ function copyControlWithoutSecrets(source: string, target: string): void {
     const schema = output.prepare(`SELECT type,name,sql FROM source.sqlite_schema
       WHERE sql IS NOT NULL AND substr(name,1,7)<>'sqlite_' ORDER BY rowid`).all() as
       { type: string; name: string; sql: string }[];
-    for (const item of schema.filter(item => item.type === 'table')) {
+    // A virtual table creates its own storage tables, so those are neither created nor copied here.
+    const shadows = new Set(output.prepare('PRAGMA source.table_list').all()
+      .filter(row => row.type === 'shadow').map(row => String(row.name)));
+    const tables = schema.filter(item => item.type === 'table' && !shadows.has(item.name));
+    const virtual = tables.filter(item => item.sql.startsWith('CREATE VIRTUAL TABLE'));
+    for (const item of tables) {
       output.exec(item.sql);
-      if (automationSecretsTables.includes(item.name)) continue;
+      if (virtual.includes(item) || automationSecretsTables.includes(item.name)) continue;
       const columns = output.prepare("SELECT name FROM pragma_table_xinfo(?,'source') WHERE hidden=0 ORDER BY cid")
         .all(item.name).map(row => sqlName(String(row.name))).join(',');
       const table = sqlName(item.name);
@@ -30,6 +36,8 @@ function copyControlWithoutSecrets(source: string, target: string): void {
     }
     // Triggers are installed after replaying already-validated rows.
     for (const item of schema.filter(item => item.type !== 'table')) output.exec(item.sql);
+    // A search index is derived from the copied rows, through a view that exists only now.
+    for (const { name } of virtual) output.exec(`INSERT INTO main.${sqlName(name)}(${sqlName(name)}) VALUES('rebuild')`);
     const version = Number(output.prepare('PRAGMA source.user_version').get()?.user_version);
     output.exec(`PRAGMA user_version=${version}; COMMIT`);
   } finally { output.close(); }

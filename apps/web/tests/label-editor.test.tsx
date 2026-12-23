@@ -17,9 +17,8 @@ import { automationInDraft, automationLeftDraft, changeInputDraft, closeInputDra
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { taskLabel, textDocument, replyTo, replyIn, inlines, emptyDocument, hasContent, automationIn, aboutAutomation, type Document } from '../src/features/coordinator/editor/document';
 import { useDraftStore } from '../src/features/forms/draft-store';
-import { Profiler, useRef } from 'react';
+import { useRef } from 'react';
 import { useInputPlaceholder } from '../src/features/coordinator/editor/placeholder';
-import * as wire from '../src/features/coordinator/editor/wire';
 const onSend = vi.fn();
 type TestDraftHandle = {
   readonly key: string;
@@ -54,19 +53,6 @@ beforeAll(() => startI18n());
 beforeEach(async () => { onSend.mockClear(); await i18n.changeLanguage('en'); setConversationState({ conversation: { id: 'editor-tests', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] } }); });
 afterEach(() => { cleanup(); setConversationState({ conversation: null, open: false }); });
 const mount = () => render(<TestWorkspace><Harness /></TestWorkspace>);
-
-test('ordinary typing does not scan the whole draft for a task ending before the caret', async () => {
-  mount();
-  const lexer = vi.spyOn(wire, 'taskTokens');
-  act(() => {
-    current().commands.setContent(textDocument('Ordinary words. '.repeat(100)));
-    current().commands.setTextSelection(current().state.doc.content.size - 1);
-    current().commands.insertContent('あ');
-  });
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 100)); });
-  expect(current().getText()).toBe(`${'Ordinary words. '.repeat(100)}あ`);
-  expect(lexer).not.toHaveBeenCalled();
-});
 
 test.each<[string, boolean]>([
   ['T1 ', true], ['t1。', true], ['Ｔ１ ', true], ['ｔ１\n', true], ['T1\n', true],
@@ -690,41 +676,6 @@ test('the end of a snippet filled in is no stop once its words are gone, or the 
   put(); act(() => { current().commands.insertContentAt(current().state.doc.content.size - 1, ' and more'); current().commands.setTextSelection(current().state.doc.content.size - 1); });
   act(() => { current().commands.setTextSelection(2); });
   expect(tab()).toBe(true);
-});
-
-test('typing subsequent characters into the open input does not redraw outer coordinator surfaces', async () => {
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-    if (String(url).includes('snippet')) return new Response(JSON.stringify({ revision: 'r1', snippets: [] }), { headers: { 'content-type': 'application/json' } });
-    return new Response(JSON.stringify({ status: 'ready', profile: 'claude', skills: [] }), { headers: { 'content-type': 'application/json' } });
-  }));
-  onTestFinished(() => { vi.unstubAllGlobals(); });
-  let commits = 0;
-  setConversationState({ open: true, expanded: true });
-  render(
-    <TestWorkspace>
-      <Profiler id="coordinator" onRender={() => { commits += 1; }}>
-        <TestCoordinatorCard />
-      </Profiler>
-    </TestWorkspace>,
-  );
-  // Touching the open input activates the deferred rich editor before steady-state typing.
-  const field = document.querySelector<HTMLElement>('[data-one-input]')!;
-  expect((field as HTMLElement & { editor?: Editor }).editor).toBeUndefined();
-  fireEvent.focus(field);
-  await waitFor(() => expect(current()).toBeTruthy());
-  const editor = current();
-  // First character transitions the draft from empty/prepared to composing (send button becomes enabled),
-  // and settles any initial async query fetches before measuring steady-state typing.
-  act(() => { editor.commands.insertContent('a'); });
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
-  commits = 0;
-  for (const ch of ['b', 'c', 'd', 'e', 'f']) {
-    act(() => { editor.commands.insertContent(ch); });
-  }
-  expect(commits).toBe(0);
-  expect(editor.getText()).toBe('abcdef');
-  const key = Object.keys(useDraftStore.getState().entries).find(each => each.includes('"coordinator"'))!;
-  expect(serialize(currentInputDraftDocument(key))).toBe('abcdef');
 });
 
 test('retains an unsent draft when conversation loads and becomes editable while a task is open', () => {

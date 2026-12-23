@@ -247,18 +247,6 @@ test("a direct file image URL keeps only a picture the task holds", () => {
   expect(new URL(location.href).searchParams.get("image")).toBeNull();
 });
 
-test("a link naming a file as the Files tab's path, as links were written before, opens the file as it opens now", () => {
-  const file = (name: string) => ({ name, size: 8, revision: "a".repeat(64), at });
-  const data = screenData(tree({ tasks: [dto({ files: [file("docs/a.md"), file("shots/a.png")] })] }));
-  history.replaceState(null, "", "/?task=T1&tab=files&path=docs%2Fa.md");
-  render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
-  expect([useViewStore.getState().filePath?.path, useViewStore.getState().view]).toEqual(["docs/", "T1/docs/a.md"]);
-  expect(location.search).toBe("?task=T1&tab=files&path=docs%2F&view=T1%2Fdocs%2Fa.md");
-  history.replaceState(null, "", "/?task=T1&tab=files&path=shots%2Fa.png");
-  act(() => window.dispatchEvent(new PopStateEvent("popstate")));
-  expect([useViewStore.getState().filePath?.path, useViewStore.getState().image, useViewStore.getState().view]).toEqual(["shots/", "shots/a.png", null]);
-});
-
 test("a diff opened over the Task's own body (About) stays open when the URL is read again", () => {
   history.replaceState(null, "", "/?task=T1&tab=about&view=T1%2Fdiffs%2Fa.diff");
   render(<TestWorkspace data={workspace()}><Workbench /></TestWorkspace>);

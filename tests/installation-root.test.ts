@@ -26,6 +26,7 @@ import { syntheticStatusApp } from './helpers/agent-inspection.ts';
 let backend: string;
 const setupUrl = new URL('../apps/backend/test-dist/installation/setup.js', import.meta.url).href;
 const storeUrl = new URL('../apps/backend/test-dist/installation/store.js', import.meta.url).href;
+const installationPathUrl = import.meta.resolve('@alpacawork/core/installation-path');
 const storageUrl = new URL('../apps/backend/test-dist/raw/storage.js', import.meta.url).href;
 let suite: string, original: string;
 const children = new Set<ChildProcess>();
@@ -434,7 +435,8 @@ test('concurrent initializers with different HOME/record paths share the RAW loc
 
 test('installation lock is process-owned and an interrupted holder releases it', async t => {
   const h = fixture(t);
-  const script = `import { InstallationStore, installationPath } from ${JSON.stringify(storeUrl)};
+  const script = `import { InstallationStore } from ${JSON.stringify(storeUrl)};
+    import { installationPath } from ${JSON.stringify(installationPathUrl)};
     await new InstallationStore(installationPath(process.env)).locked(async () => { console.log('locked'); await new Promise(() => {}); });`;
   // Keep an event-loop handle, so the holder really remains alive.
   const held = child(h.env, h.area, [], `setInterval(() => {}, 1000); ${script}`);

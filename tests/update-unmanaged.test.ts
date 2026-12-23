@@ -25,7 +25,7 @@ test('unmanaged source startup/status/discovery are quiet while explicit updates
     const runtime=await load('release/update-runtime.js'),status=await load('release/update-status.js');
     const controller=await load('release/update-controller.js'),discovery=await load('release/update-discovery.js');
     const operation=await load('release/update-operation.js');
-    const installation=await load('installation/store.js');
+    const installation=await import(${JSON.stringify(import.meta.resolve('@alpacawork/core/installation-path'))});
     const path=installation.installationPath(process.env);
     assert.equal(runtime.updateRuntime(workspace),null);
     assert.deepEqual(status.updateStatus(workspace),{kind:'unmanaged'});
@@ -44,7 +44,7 @@ test('unmanaged source startup/status/discovery are quiet while explicit updates
     process.env.ALPACAWORK_MANAGED_RELEASES=${JSON.stringify(join(image, '..'))};
     assert.throws(()=>runtime.updateRuntime(workspace),/does not match the installation record/);delete process.env.ALPACAWORK_MANAGED_RELEASES;
     const state=join(${JSON.stringify(image)},'..','.updates','state.json');mkdirSync(dirname(state),{recursive:true});
-    writeFileSync(state,JSON.stringify({version:3,operation:null,offer:null,lastResult:null}));
+    writeFileSync(state,JSON.stringify({version:2,operation:null,offer:null,lastResult:null}));
     assert.throws(()=>runtime.updateRuntime(workspace));
     assert.throws(()=>status.updateStatus(workspace));
     const manifest=JSON.parse((await import('node:fs')).readFileSync(${JSON.stringify(resolve('tests/fixtures/npm-candidate-manifest.json'))},'utf8'));

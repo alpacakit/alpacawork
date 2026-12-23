@@ -26,7 +26,7 @@ test('scoped automatic counts match full history across ancestor resets, timesta
     CREATE TABLE returns(id TEXT,request_id TEXT,to_task_id TEXT);
     CREATE TABLE return_resolutions(return_id TEXT);
     CREATE TABLE return_deliveries(return_id TEXT,wake_request_id TEXT,released_at TEXT,consumed_at TEXT);
-    CREATE TABLE runs(id INTEGER,request_id TEXT,caller_run TEXT,task_id TEXT,state TEXT);`);
+    CREATE TABLE runs(id INTEGER,request_id TEXT,caller_run TEXT,task_id TEXT,state TEXT,attempt INTEGER DEFAULT 0);`);
   const tasks = [task('P1', null), task('T1', 'P1'), task('T2', 'T1')];
   for (const task of tasks) db.prepare('INSERT INTO tasks VALUES(?,?,?)').run(task.id, task.id, task.meta.parentId);
   const human = { kind: 'human' } as const;

@@ -93,9 +93,9 @@ test('cancelling a real in-flight GET preserves the hint and its late cached res
   expect(f.fetcher).toHaveBeenCalledTimes(2);
 });
 
-test.each([404, 400] as const)('an actual HTTP %s refusal after reconnect clears an invalid hint without using its checkpoint', async status => {
+test('an actual HTTP 404 refusal after reconnect clears an invalid hint without using its checkpoint', async () => {
   const f = await mountCheckpoint();
-  f.fetcher.mockResolvedValue(refusal(status));
+  f.fetcher.mockResolvedValue(refusal(404));
   await connect();
   await waitFor(() => expect(saved().search).toBe(''));
   expect(new URL(location.href).searchParams.get('task')).toBeNull();

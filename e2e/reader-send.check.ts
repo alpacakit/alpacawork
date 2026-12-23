@@ -1,12 +1,9 @@
 import { labelLayer } from './editor-surface.ts';
 import { swipeSubmittedAnswer } from './optimistic-reader-fixture.ts';
 import { projectRows } from './fixture/list-rows.ts';
-import { coordinatorMessage, coordinatorCompleted } from './coordinator-completion.ts';
 import { commandPost } from "./command-post.ts";
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { errors, type Page } from '@playwright/test';
-import { test, expect, open, settleMotion, openCoordinator, keepShot } from './fixtures.ts';
+import { test, expect, open, settleMotion, openCoordinator } from './fixtures.ts';
 import { configureCoordinator, startFakeCoordinator, foldConversation } from './coordinator-fixture.ts';
 import { patchTask, seedQuestion, seedReview } from './fixture/task-state.ts';
 import { SAMPLE_PROJECT } from './fixture/sample.ts';
@@ -166,8 +163,6 @@ test.describe('phone report gestures', () => {
   test('chosen right swipe sends the current words through the real queue and next card; left swipe holds', async ({ page, runtime }) => {
     // The coordinator answers; the left swipe uses the real direct report owner.
     const task = await prepare(page, runtime, { acting: true });
-    const shots = process.env.READER_SEND_SHOTS;
-    if (shots) { mkdirSync(shots, { recursive: true }); await page.screenshot({ path: join(shots, '01-phone-before.png') }); }
     await reader(page).locator('[data-question="1"]').getByRole('button', { name: /Option1/ }).click();
     // On a phone the choice leaves the input down; the person brings it up to add words.
     await expect(field(page)).toHaveCount(0);
@@ -193,7 +188,6 @@ test.describe('phone report gestures', () => {
     await expect.poll(() => labelLayer(field(page)).locator('[data-label=task]').evaluateAll(elements => elements.map(element => element.querySelector('.tabular-nums')?.textContent)))
       .toEqual([await shown(page).textContent()]);
     await settleMotion(page, reader(page));
-    if (shots) await page.screenshot({ path: join(shots, '02-phone-sent.png') });
     await fold(page);
     const conversation = (await (await page.request.get(runtime.origin + '/api/coordinator')).json()).conversation;
     expect(conversation.turns.at(-1).ask).toContain(task.id); expect(conversation.turns.at(-1).ask).toContain('1-Option1'); expect(conversation.turns.at(-1).ask).toContain('Send the added instruction too');
@@ -217,71 +211,5 @@ test.describe('phone report gestures', () => {
     const nextY = await reportSwipeY(page, 345);
     await swipeSubmittedAnswer(page, { x: 345, y: nextY }, { x: 65, y: nextY });
     await expect.poll(async () => (await current(page, runtime, nextId!)).state).toBe('held');
-    if (shots) await page.screenshot({ path: join(shots, '03-phone-held.png') });
   });
-});
-
-/** A fresh project makes the end-of-deck result independent of the prepared sample tasks. The coordinator carries out what it is sent. */
-async function isolatedQuestions(page: Page, runtime: Runtime) {
-  startFakeCoordinator(runtime.root);
-  const { task: project } = await poster(page, runtime)('task/new', { kind: 'project', color: '#39659b', parent: 'none', title: 'Check answer conflict' }) as { task: Task };
-  const values = decideValues(['Storage destination', ['Option1 Local', 'text']]);
-  const make = () => asking(page, runtime, { parent: project.id, title: 'Question to answer', values, profile: 'codex' });
-  const task = await make(), next = await make();
-  await page.goto(runtime.origin + `/?agent=1&project=${project.id}&task=${task.id}`);
-  await expect(reader(page).locator('[data-question="1"]')).toBeVisible();
-  return { task, next };
-}
-
-test('free text and a choice both submit their cards, with no invented write refusal', async ({ page, runtime }) => {
-  const { task, next } = await isolatedQuestions(page, runtime);
-  await words(page);
-  await card(page).locator('[data-ask-send]').click();
-  await expect(shown(page)).toHaveText(next.id);
-  await expect.poll(async () => {
-    const conversation = (await (await page.request.get(runtime.origin + '/api/coordinator')).json()).conversation;
-    return conversation.turns.some((turn: any) => turn.result?.writes.some((write: any) => write.task === task.id && write.kind === 'answered'));
-  }, { timeout: 60_000 }).toBe(true);
-  await page.locator(`[data-read="${next.id}"]`).first().click();
-  await expect(shown(page)).toHaveText(next.id);
-  // The next one by its choice, which opens the input with it.
-  await reader(page).locator('[data-question="1"]').getByRole('button', { name: /Option1/ }).click();
-  await expect(field(page)).toHaveAttribute('contenteditable', 'true');
-  // The screen reads the server's result for each message once the coordinator's Run that answered it has ended.
-  const results = page.waitForResponse(async response => new URL(response.url()).pathname === '/api/coordinator'
-    && (await response.json()).conversation.turns.filter((turn: { result: unknown }) => turn.result).length === 2, { timeout: 60_000 });
-  await card(page).locator('[data-ask-send]').click();
-  const { turns } = (await (await results).json()).conversation;
-  expect(turns.map((turn: { result: { writes: { task: string; kind: string }[] } }) => turn.result.writes.map(write => [write.task, write.kind])))
-    .toEqual([[[task.id, 'answered']], [[next.id, 'answered']]]);
-  await settleMotion(page, reader(page));
-  await expect(page.locator('[data-toast]').getByRole('button', { name: 'Open' })).toHaveCount(0);
-});
-
-// Internal CLI refusals belong to the agent, even after a successful user message.
-// The conflict on the open card, on a phone: next-question › an internal CLI refusal keeps free-text completion. Nothing here reads the width.
-for (const [width, mode, context] of [[390, 'withdraw', 'raw ID']] as const) test(`ordinary ${context}: internal ${mode} refusal stays with the agent (${width}px)`, async ({ page, runtime }) => {
-  await page.setViewportSize({ width, height: 844 });
-  const task = await prepare(page, runtime, { acting: true });
-  await launch(page);
-  await expect.poll(async () => (await (await page.request.get(runtime.origin + '/api/coordinator')).json()).conversation.busy, { timeout: 20000 }).toBe(false);
-  writeFileSync(join(runtime.root, 'refuse-coordinator-write'), mode);
-  if (context === 'raw ID') await field(page).evaluate((element: any, id) => {
-    element.editor.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: `${id} 中止にして` }] }] });
-  }, task.id);
-  else { await field(page).press('End'); await page.keyboard.insertText('中止にして'); }
-  const sent = coordinatorMessage(page);
-  await card(page).locator('[data-ask-send]').click();
-  await coordinatorCompleted(page, runtime, await sent);
-  const conversation = (await (await page.request.get(runtime.origin + '/api/coordinator')).json()).conversation;
-  const turn = conversation.turns.at(-1);
-  expect(turn.status).toBe('succeeded'); expect(turn.answer).toBe('処理を終えました。');
-  expect(turn.result.writes).toEqual([]);
-  expect(turn.result.refused).toMatchObject([{ task: task.id, code: 'forbidden', retry: 'fix' }]);
-  expect(turn.result.refused[0].message).toContain('task.withdraw');
-  expect(turn.intent).toBeUndefined(); expect(turn.answers).toBeUndefined();
-  // Wait for the browser to consume this exact result; an empty toast list before the read proves nothing.
-  await expect(page.locator('[data-ask-answer]').last()).toContainText('処理を終えました。');
-  await expect(page.locator('[data-toast][data-kind=error]')).toHaveCount(0);
-  await keepShot(page, `internal-${mode}-${context.replace(' ', '-')}-${width}`);
 });

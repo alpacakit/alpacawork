@@ -1,5 +1,5 @@
 /** Exercise the built internal manager with isolated roots and fake agents only. */
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
@@ -10,7 +10,6 @@ import { join } from 'node:path';
 import { setImmediate as yieldTurn, setTimeout as delay } from 'node:timers/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { tryLock, unlock } from '@alpacawork/core';
-import { RunStore } from '@alpacawork/runs';
 import { controlDatabasePath } from '@alpacawork/db';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { launch, settleTransaction } from '@alpacawork/backend/test-dist/runs/scheduler.js';
@@ -20,38 +19,48 @@ import { openRunFile } from '@alpacawork/backend/test-dist/runs/files.js';
 import { now, setup, until } from './runs-runtime.fixture.ts';
 import { POLL_INTERVAL_MS } from '@alpacawork/backend/test-dist/poll-interval.js';
 
+/** The serve interval and its clock move only when the test advances them. A fake second must not overtake work
+ * accepted by the previous tick: in an all run, routing and projection can outlive any fixed real-time sleep. */
+function fakeClock(t: TestContext): (seconds: number) => Promise<void> {
+  const work = ServeLifecycle.prototype.run;
+  let active = 0;
+  t.mock.method(ServeLifecycle.prototype, 'run', function<T>(this: ServeLifecycle, operation: () => T | Promise<T>) {
+    active++;
+    return (Reflect.apply(work, this, [operation]) as Promise<T>).finally(() => { active--; });
+  });
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.now() });
+  return async seconds => {
+    for (let look = 0; look < seconds * 1000 / POLL_INTERVAL_MS; look++) {
+      t.mock.timers.tick(POLL_INTERVAL_MS);
+      await yieldTurn();
+      await until(() => active === 0, 'serve completes accepted work before the next fake look');
+    }
+  };
+}
+
 test('a live Run is reconciled on a database change, not every second without change', async t => {
   const h = await setup(t), queued = h.create();
   h.store.write(tx => tx.update({ ...queued, state: 'running', started_at: now() }));
   const fd = openRunFile(h.store.folder(queued.id), 'manager.lock', constants.O_RDWR | constants.O_CREAT);
   assert.equal(tryLock(fd), true);
-  const original = RunStore.prototype.write;
-  let serverWrites = 0, completedPasses = 0;
-  t.mock.method(RunStore.prototype, 'write', function(this: RunStore, ...args: Parameters<RunStore['write']>) {
-    if (this !== h.store) serverWrites++;
-    return Reflect.apply(original, this, args);
-  });
+  let settles = 0;
   t.mock.method(console, 'error', (line: unknown) => {
-    if (typeof line === 'string' && line.includes('"step":"pass"')) completedPasses++;
+    if (typeof line === 'string' && line.includes('"step":"settle"')) settles++;
   });
-  t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.now() });
-  const advance = async (seconds: number) => {
-    for (let look = 0; look < seconds * 1000 / POLL_INTERVAL_MS; look++) { t.mock.timers.tick(POLL_INTERVAL_MS); await delay(5); }
-  };
+  const advance = fakeClock(t);
   let app: Awaited<ReturnType<typeof startServer>> | undefined;
   try {
     app = await startServer(h.root, 0, { timing: true });
     await advance(5);
-    await until(() => completedPasses > 0, 'first reconciliation pass');
-    assert.ok(serverWrites > 0, 'the first pass reconciles the live Run');
-    // Startup can commit its initial routing decisions; observe the steady state.
+    await until(() => settles > 0, 'first reconciliation');
+    // Startup's own commits prompt further reconciliations; observe the steady state.
     await advance(3);
-    const quiet = serverWrites;
+    const quiet = settles;
     await advance(3);
-    assert.equal(serverWrites, quiet, 'no periodic full reconciliation while the manager holds a live Run');
+    assert.equal(settles, quiet, 'no periodic reconciliation every second while the manager holds a live Run');
     h.store.write(tx => tx.update({ ...tx.get(queued.id)!, stop_requested: true }));
     await advance(3);
-    await until(() => serverWrites > quiet, 'database commit wakes reconciliation', 4000);
+    await until(() => settles > quiet, 'database commit wakes reconciliation', 4000);
   } finally {
     t.mock.timers.reset();
     await app?.close();
@@ -59,63 +68,39 @@ test('a live Run is reconciled on a database change, not every second without ch
   }
 });
 
-test('an idle serve settles Run liveness every 30 seconds and reads the tree only after a change or a five-minute repair pass', async t => {
+test('an idle serve finds a lost Run manager within 30 seconds, and routes without a change only in a five-minute repair pass', async t => {
   const h = await setup(t), run = h.create();
   h.store.write(tx => tx.update({ ...run, state: 'running', started_at: now() }));
   const fd = openRunFile(h.store.folder(run.id), 'manager.lock', constants.O_RDWR | constants.O_CREAT);
   assert.equal(tryLock(fd), true);
   let locked = true;
-  const original = RunStore.prototype.write;
-  let settles = 0, routes = 0, trees = 0;
-  t.mock.method(RunStore.prototype, 'write', function(this: RunStore, ...args: Parameters<RunStore['write']>) {
-    if (this !== h.store) settles++;
-    return Reflect.apply(original, this, args);
-  });
-  const pass = ReturnRouter.prototype.pass;
-  t.mock.method(ReturnRouter.prototype, 'pass', function(this: ReturnRouter, ...args: Parameters<ReturnRouter['pass']>) {
-    routes++;
-    return Reflect.apply(pass, this, args);
+  const routed: string[] = [];
+  let reads = 0;
+  const route = ReturnRouter.prototype.route;
+  t.mock.method(ReturnRouter.prototype, 'route', function(this: ReturnRouter, ...args: Parameters<ReturnRouter['route']>) {
+    routed.push((args[0] as { mode: string }).mode);
+    return Reflect.apply(route, this, args);
   });
   t.mock.method(console, 'error', (line: unknown) => {
-    if (typeof line === 'string' && line.includes('"step":"tree"')) trees++;
+    if (typeof line === 'string' && line.includes('"step":"catchUp"')) reads++;
   });
-  // A fake second must not overtake work accepted by the previous tick. In an
-  // all run, routing and projection can outlive any fixed real-time sleep.
-  const work = ServeLifecycle.prototype.run;
-  let active = 0;
-  t.mock.method(ServeLifecycle.prototype, 'run', function<T>(this: ServeLifecycle, operation: () => T | Promise<T>) {
-    active++;
-    return (Reflect.apply(work, this, [operation]) as Promise<T>).finally(() => { active--; });
-  });
-  // The serve interval and its clock move only when the test advances them.
-  t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.now() });
-  const advance = async (seconds: number) => {
-    for (let look = 0; look < seconds * 1000 / POLL_INTERVAL_MS; look++) {
-      t.mock.timers.tick(POLL_INTERVAL_MS);
-      await yieldTurn();
-      await until(() => active === 0, 'serve completes accepted work before the next fake look');
-    }
-  };
+  const advance = fakeClock(t);
   let app: Awaited<ReturnType<typeof startServer>> | undefined;
   try {
     app = await startServer(h.root, 0, { timing: true });
-    // A first pass may record the already-running owner's Task transition;
-    // let its notification settle before measuring an idle interval.
+    // Startup can commit its initial routing decisions; observe the steady state.
     await advance(70);
-    const quiet = { settles, routes, trees };
-    assert.ok(quiet.settles > 0 && quiet.trees > 0, 'the first pass settled and read the tree');
+    const quiet = { routed: routed.length, reads };
+    assert.ok(quiet.routed > 0 && quiet.reads > 0, 'startup routed and read the records');
     await advance(65);
-    assert.deepEqual({ routes, trees }, { routes: quiet.routes, trees: quiet.trees },
-      'no notification, so no routing pass and no tree read');
-    assert.ok(settles > quiet.settles, 'periodic Run liveness checks continue without routing or tree reads');
+    assert.deepEqual({ routed: routed.length, reads }, quiet, 'no notification, so no routing pass and no reread');
+    assert.equal(h.store.get(run.id)?.state, 'running', 'a Run whose manager holds its lock stays running');
     unlock(fd); closeSync(fd); locked = false;
     await advance(31);
     assert.notEqual(h.store.get(run.id)?.state, 'running', 'the periodic settle finds the lost manager');
-    assert.ok(trees > quiet.trees, 'the settled change reaches the tree');
-    const settled = { routes, trees };
+    const repairs = () => routed.filter(mode => mode === 'sweep').length, before = repairs();
     await advance(210);
-    assert.deepEqual({ routes: routes - settled.routes, trees: trees - settled.trees }, { routes: 1, trees: 1 },
-      'one repair pass in five minutes bounds a lost notification');
+    assert.equal(repairs() - before, 1, 'one repair pass in five minutes bounds a lost notification');
   } finally {
     t.mock.timers.reset();
     await app?.close();

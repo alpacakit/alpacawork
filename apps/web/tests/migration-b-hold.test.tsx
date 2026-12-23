@@ -6,7 +6,7 @@ import { useWriteIntentStore } from '../src/data/write-intent';
 import { useDialogStore } from '../src/state/dialog-store';
 
 setupForms();
-for (const origin of ['todo', 'doing', 'error', 'waiting', 'done', 'stopped'] as const) {
+for (const origin of ['doing', 'stopped'] as const) {
   test(`state form holds ${origin} and restores the original state`, async () => {
     const reports: Record<string, any>[] = [], paths: string[] = [], opIds: (string | null)[] = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {

@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import { stringify } from 'yaml';
 import { RunStore, unclosedSent } from '@alpacawork/runs';
-import { migrateDatabaseConnection, packagedMigrationFiles, standardMigrationHistorySQL } from '@alpacawork/db';
 import { commandPath } from '@alpacawork/contract/command-path';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { RequestService } from '@alpacawork/backend/test-dist/control/requests.js';
@@ -304,66 +301,4 @@ test('a restarted receiver recovers a crashed manager without sending the first 
   } finally { await restarted.close(); }
   h.arrive(minutes(60));
   assert.deepEqual(h.counts(), { requests: 2, runs: 2, launches: 2, inputs: 1 });
-});
-
-/** A control database with the migrations before `until`. */
-function migratedTo(file: string, until: string): DatabaseSync {
-  const db = new DatabaseSync(file);
-  db.exec(standardMigrationHistorySQL('control'));
-  const record = db.prepare('INSERT INTO __drizzle_migrations(hash,created_at,name,applied_at) VALUES (?,?,?,?)');
-  for (const migration of packagedMigrationFiles('control')) {
-    if (migration.name === until) break;
-    for (const sql of migration.sql) db.exec(sql);
-    record.run(migration.hash, migration.folderMillis, migration.name, new Date(0).toISOString());
-  }
-  return db;
-}
-
-test('an existing database keeps its Requests and Runs, and starts with nothing due', { timeout: 30_000 }, async t => {
-  const h = await stopped(t), dir = mkdtempSync(join(tmpdir(), 'alpacawork-auto-resume-migration-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const current = join(dir, 'current.db');
-  h.store.connection.prepare('VACUUM INTO ?').run(current);
-  // The same records written before this migration: the earlier schema, filled with the columns it has.
-  const before = migratedTo(join(dir, 'before.db'), '20261220143000_auto_resume');
-  try {
-    before.exec('PRAGMA foreign_keys=OFF');
-    before.exec(`ATTACH '${current}' AS cur`);
-    const triggers = before.prepare("SELECT sql FROM main.sqlite_schema WHERE type='trigger'").all().map(row => String(row.sql));
-    for (const row of before.prepare("SELECT name FROM main.sqlite_schema WHERE type='trigger'").all()) before.exec(`DROP TRIGGER "${row.name}"`);
-    const tables = before.prepare("SELECT name,wr FROM pragma_table_list WHERE schema='main' AND type='table' AND name NOT LIKE 'sqlite_%' AND name<>'__drizzle_migrations'").all();
-    for (const { name, wr } of tables) {
-      const columns = (schema: string) => before.prepare(`SELECT name FROM pragma_table_info(?,?)`).all(String(name), schema).map(row => String(row.name));
-      const shared = columns('main').filter(column => columns('cur').includes(column)).map(column => `"${column}"`);
-      const keep = wr ? shared : ['rowid', ...shared];
-      before.exec(`DELETE FROM main."${name}"`);
-      before.exec(`INSERT INTO main."${name}"(${keep}) SELECT ${keep} FROM cur."${name}"`);
-    }
-    for (const sql of triggers) before.exec(sql);
-    before.exec('DETACH cur');
-  } finally { before.close(); }
-
-  const db = new DatabaseSync(join(dir, 'before.db'));
-  t.after(() => db.close());
-  const requests = () => db.prepare('SELECT rowid,* FROM requests ORDER BY rowid').all();
-  const schema = () => new Map(db.prepare("SELECT name,sql FROM sqlite_schema WHERE sql IS NOT NULL AND name<>'__drizzle_migrations'").all()
-    .map(row => [String(row.name), String(row.sql)]));
-  const kept = requests(), runs = db.prepare('SELECT * FROM runs ORDER BY id').all(), earlier = schema();
-  assert.ok(kept.length && runs.length, 'the earlier database has the stopped Task\'s Request and Run');
-  const target = packagedMigrationFiles('control').find(migration => migration.name === '20261220143000_auto_resume');
-  assert.ok(target, 'auto_resume migration is packaged');
-  db.exec('PRAGMA foreign_keys=OFF; BEGIN');
-  for (const sql of target.sql) db.exec(sql);
-  db.prepare('INSERT INTO __drizzle_migrations(hash,created_at,name,applied_at) VALUES (?,?,?,?)')
-    .run(target.hash, target.folderMillis, target.name, new Date(0).toISOString());
-  db.exec('COMMIT; PRAGMA foreign_keys=ON');
-  const afterAutoResume = schema(), changed = new Set(['requests', 'run_attempts', 'task_request_reference']);
-  assert.deepEqual([...earlier].filter(([name, sql]) => !changed.has(name) && afterAutoResume.get(name) !== sql).map(([name]) => name), [],
-    'the rebuild preserves every other index and trigger');
-  migrateDatabaseConnection(db, 'control');
-  assert.deepEqual(requests(), kept);
-  assert.deepEqual(db.prepare('SELECT * FROM runs ORDER BY id').all(), runs);
-  assert.equal(db.prepare(`SELECT count(*) AS n FROM run_attempts WHERE resume_evidence IS NOT NULL OR resume_due_at IS NOT NULL
-    OR resume_spawn IS NOT NULL OR resume_input IS NOT NULL`).get()!.n, 0, 'nothing recorded earlier becomes due');
-  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
 });

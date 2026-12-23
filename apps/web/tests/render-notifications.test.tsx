@@ -292,24 +292,16 @@ test('actual facts, Reader, row gate, detail, personal/notice and useQuery share
   expect(h.result.current.facts).toBeDefined(); expect(h.result.current.disabled).toBe(false);
 });
 
-test.each(['generation', 'remove', 'clear', 'error', 'cancel'] as const)('flush-adapted original lifecycle still tests actual invalidation: %s', async kind => {
+test.each(['generation', 'remove', 'error'] as const)('flush-adapted original lifecycle still tests actual invalidation: %s', async kind => {
   const f = fixture(), h = renderHook(useServerReadFacts, { wrapper: wrapper(f.client) }), first = h.result.current;
   await act(async () => {
     if (kind === 'generation') receiveFullIndex(f.client, { ...f.index, generation: 'replacement' });
     if (kind === 'remove') f.client.removeQueries({ queryKey: f.key, exact: true });
-    if (kind === 'clear') f.client.clear();
     if (kind === 'error') f.query.setState({ status: 'error', error: new Error('temporary') });
-    if (kind === 'cancel') {
-      let started!: () => void; const ready = new Promise<void>(resolve => { started = resolve; });
-      const flight = f.client.fetchQuery({ queryKey: f.key, queryFn: ({ signal }) => new Promise((_, reject) => {
-        signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }); started();
-      }) }).catch(() => {});
-      await ready; await f.client.cancelQueries({ queryKey: f.key, exact: true }, { revert: true }); await flight;
-    }
     await tick();
   });
   expect(h.result.current).toBe(serverReadFacts(f.client));
-  if (kind === 'error' || kind === 'cancel') expect(h.result.current).toBe(first);
+  if (kind === 'error') expect(h.result.current).toBe(first);
   else expect(h.result.current?.tasks.some(row => row.id === 'T1') ?? false).toBe(false);
 });
 

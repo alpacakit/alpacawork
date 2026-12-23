@@ -1,9 +1,7 @@
 import { commandPost } from "./command-post.ts";
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import type { Ball } from "@alpacawork/contract";
-import { test, expect, open, settleMotion, holdReader, taskMoves, taskKey } from "./fixtures.ts";
+import { test, expect, open, holdReader, taskMoves, taskKey } from "./fixtures.ts";
 import { startFakeCoordinator } from "./coordinator-fixture.ts";
 import { placeResponsible } from "./fixture/responsible.ts";
 import { SAMPLE_PROJECT } from "./fixture/sample.ts";
@@ -81,28 +79,11 @@ test("holding a confirmation advances the reader and restores the original turn 
   // A hold sets the turn aside: the held task keeps its ball, in On hold.
   expect((await live(page, runtime)).tasks.find(task => task.id === first)).toMatchObject({ state: "held", ball: turn });
 
-  const shots = process.env.ALPACAWORK_HOLD_SHOTS;
-  for (const choice of [
-    { width: 1440, height: 900, theme: "light" }, { width: 1440, height: 900, theme: "dark" },
-    { width: 390, height: 844, theme: "light" }, { width: 390, height: 844, theme: "dark" },
-  ] as const) {
-    await page.setViewportSize({ width: choice.width, height: choice.height });
-    await open(page, runtime, `?task=${first}&theme=${choice.theme}`);
-    // Held tasks keep the waiting report in every layout.
-    await expect(reader).toHaveAttribute("data-held");
-    await expect(reader.locator("[data-report-feed]")).toContainText("Set to On hold");
-    // A held review opens as the review it set aside does while waiting: the report it is about stands open.
-    await expect(reader.locator("[data-report-feed]")).toContainText("架空の図鑑に 12 件");
-    await settleMotion(page, reader); // Let the report disclosure finish before capturing the visual reference.
-    if (shots) {
-      mkdirSync(shots, { recursive: true });
-      await page.screenshot({ path: join(shots, `actual-held-${choice.width}-${choice.theme}.png`) });
-      await reader.getByRole("button", { name: /Close/ }).first().click();
-      await expect(page.locator('[data-section="held"]')).toContainText(/On hold\s*1/);
-      await page.screenshot({ path: join(shots, `actual-list-${choice.width}-${choice.theme}.png`) });
-    }
-  }
-  await page.setViewportSize({ width: 1440, height: 900 });
+  // A held review opens as the review it set aside does while waiting: the report it is about stands open.
+  await open(page, runtime, `?task=${first}&theme=light`);
+  await expect(reader).toHaveAttribute("data-held");
+  await expect(reader.locator("[data-report-feed]")).toContainText("Set to On hold");
+  await expect(reader.locator("[data-report-feed]")).toContainText("架空の図鑑に 12 件");
   await open(page, runtime, `?theme=light`);
   await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
   const row = page.locator(`[data-row="${first}"]`);

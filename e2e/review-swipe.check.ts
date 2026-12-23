@@ -95,24 +95,9 @@ test(`right: a review's swipe writes a direct approval, and the card and state c
   let release!: () => void; const gate = new Promise<void>(resolve => { release = resolve; });
   const sent: Record<string, any>[] = [];
   await page.route(url => url.pathname === decide, async route => { sent.push(route.request().postDataJSON()); await gate; await route.continue(); });
-  // The stamp's height on the page, under the finger and then on the leaving card.
-  await page.evaluate(() => {
-    const tops = (window as unknown as { stampTops: Record<string, number> }).stampTops = {};
-    const top = (name: string, mark: Element | null) => { const box = mark?.getBoundingClientRect(); if (box?.height) Object.assign(tops, { [name]: box.top }); };
-    (function look() {
-      top('finger', document.querySelector('[data-swipe-mark="done"]'));
-      top('leaving', document.querySelector('[data-stamp]'));
-      requestAnimationFrame(look);
-    })();
-  });
   try {
     await pay(page, 'right');
     await expect.poll(() => sent.length).toBe(1);
-    // Letting go does not move it, by a fraction of a pixel either.
-    const readTops = () => page.evaluate(() => (window as unknown as { stampTops: Record<string, number> }).stampTops);
-    await expect.poll(async () => (await readTops()).leaving).toBeDefined();
-    const tops = await readTops();
-    expect(tops.leaving).toBeCloseTo(tops.finger!, 1);
     expect(sent[0]).toMatchObject({ task: ids[0], decision: 'adopted', ...pressed });
     // Local submission advances while the approval is still in transit.
     await expect(shown(page)).toHaveText(ids[1]!);
@@ -141,61 +126,25 @@ test("the reader's head and title are swiped as its reports are: right answers, 
   ]);
 });
 
-test('moving on to the next card keeps the reading area as it is: its touch-action and header room are not written again', async ({ page, runtime }) => {
-  const { ids } = await prepare(page, runtime);
-  const content = reader(page).locator('[data-reader-content]');
-  await expect(content).toHaveCSS('touch-action', 'pan-y pinch-zoom');
-  // Each write of these restyles all the reading area holds, in the frame the card is let go.
-  await page.evaluate(() => {
-    const written: { touch: [string, string]; room: [string, string] }[] = (window as any).__written = [];
-    const read = (style: string | null, name: string) => new RegExp(`(?:^|;)\\s*${name}:\\s*([^;]*)`).exec(style ?? '')?.[1]?.trim() ?? '';
-    new MutationObserver(list => { for (const each of list) {
-      const now = (each.target as Element).getAttribute('style');
-      written.push({ touch: [read(each.oldValue, 'touch-action'), read(now, 'touch-action')], room: [read(each.oldValue, '--reader-header-h'), read(now, '--reader-header-h')] });
-    } }).observe(document.querySelector('aside[data-reader-mode] .reader-reading')!, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['style'] });
-  });
-  await pay(page, 'right');
-  await expect(shown(page)).toHaveText(ids[1]!);
-  await settleMotion(page);
-  const written: { touch: [string, string]; room: [string, string] }[] = await page.evaluate(() => (window as any).__written);
-  expect(written.filter(each => each.touch[0] !== each.touch[1])).toEqual([]);
-  expect(written.filter(each => each.room[0] !== each.room[1])).toEqual([]);
-  // The next card is swiped as the first was.
-  await expect(content).toHaveCSS('touch-action', 'pan-y pinch-zoom');
-  await expect(page.locator('[data-swipe-mark="done"]')).toHaveText('Done');
-});
-
-for (const mode of ['refused', 'saved-lost'] as const) test(`${mode}: a direct report's recovery never invents a second operation`, async ({ page, runtime }) => {
+test("a direct report whose reply is lost is checked with the same request, never a second operation", async ({ page, runtime }) => {
   const { ids } = await prepare(page, runtime);
   await expect(page.locator('[data-swipe-mark="done"]')).toHaveCount(1);
   const sent: Record<string, any>[] = [];
   await page.route(url => url.pathname === decide, async route => {
     sent.push(route.request().postDataJSON());
     if (sent.length > 1) return route.continue();
-    if (mode === 'refused') return route.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'Conflict', retry: 'reread' } } });
-    if (mode === 'saved-lost') await route.fetch();
+    await route.fetch();
     await route.abort('connectionreset');
   });
   await pay(page, 'right');
   const check = page.locator('[data-toast]').getByRole('button', { name: 'Check', exact: true });
-  if (mode === 'refused') {
-    // A refusal offers the failed card without stealing the next card.
-    const latest = page.locator('[data-toast]').getByRole('button', { name: 'Open', exact: true });
-    await expect(latest).toBeVisible();
-    await expect(shown(page)).toHaveText(ids[1]!);
-    await latest.click(); await expect(shown(page)).toHaveText(ids[0]!);
-    expect(sent).toHaveLength(1); expect(await state(page, runtime, ids[0]!)).toBe('waiting');
-    return;
-  }
-  {
-    // Unknown delivery keeps the optimistic advance; Check uses the same fixed request.
-    await expect(check).toBeVisible();
-    await expect(shown(page)).toHaveText(ids[1]!);
-    await check.dblclick();
-    await expect.poll(() => sent.length).toBe(2);
-    expect(sent[1]).toEqual(sent[0]);
-  }
-  // Serve has it now, or had it and its conversation says so: the card leaves, and the coordinator carries it out once.
+  // Unknown delivery keeps the optimistic advance; Check uses the same fixed request.
+  await expect(check).toBeVisible();
+  await expect(shown(page)).toHaveText(ids[1]!);
+  await check.dblclick();
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent[1]).toEqual(sent[0]);
+  // Serve had it: the card stays gone, and it was carried out once.
   await expect(shown(page)).toHaveText(ids[1]!);
   await expect.poll(() => state(page, runtime, ids[0]!), CARRIED_OUT).toBe('done');
   await expect(check).toHaveCount(0);

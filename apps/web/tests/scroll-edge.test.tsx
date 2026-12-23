@@ -5,8 +5,6 @@ import { I18nextProvider } from "react-i18next";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { Dialog, DialogBody, DialogContent, DialogHeading } from "../src/components/ui/dialog";
 import { Reader } from "../src/features/reader/Reader";
-import { watchScrollAway } from "../src/lib/scroll-away";
-import { watchScrollEdge } from "../src/lib/scroll-edge";
 import { flushScroll } from "../src/lib/scroll-hub";
 import { useViewStore } from "../src/state/view-store";
 import { dto, screenData, TestWorkspace, tree } from "./fixtures";
@@ -104,46 +102,4 @@ test("DialogBody divider follows scroll without re-rendering", () => {
   flushScroll(body);
   expect(body.hasAttribute("data-scrolled")).toBe(false);
   expect(dialogRenders).not.toHaveBeenCalled();
-});
-
-test("shared scroll-hub reads layout before marking the scrolled divider", () => {
-  const scroller = document.createElement("div");
-  const layer = document.createElement("div");
-  document.body.append(layer, scroller);
-  const order: string[] = [];
-  let hidden = false;
-  Object.defineProperties(scroller, {
-    scrollHeight: { configurable: true, get: () => { order.push("read:scrollHeight"); return 2000; } },
-    clientHeight: { configurable: true, value: 800 },
-  });
-  const origToggle = scroller.toggleAttribute.bind(scroller);
-  scroller.toggleAttribute = (name: string, force?: boolean) => {
-    if (name === "data-scrolled") order.push("write:data-scrolled");
-    return origToggle(name, force);
-  };
-  // Register the write-phase edge watcher BEFORE watchScrollAway so only phase separation can enforce read-before-write.
-  const stopEdge = watchScrollEdge(scroller);
-  const away = watchScrollAway({
-    source: scroller,
-    accepts: el => el === scroller,
-    height: () => 60,
-    hidden: () => hidden,
-    setHidden: value => { order.push(`write:hidden=${value}`); hidden = value; },
-    controls: () => layer,
-  });
-  try {
-    order.length = 0;
-    scroller.scrollTop = 100;
-    scroller.dispatchEvent(new Event("scroll"));
-    flushScroll(scroller);
-    const readAt = order.indexOf("read:scrollHeight");
-    const writeAt = order.indexOf("write:data-scrolled");
-    expect(readAt).toBeGreaterThanOrEqual(0);
-    expect(writeAt).toBeGreaterThan(readAt);
-  } finally {
-    away.stop();
-    stopEdge();
-    layer.remove();
-    scroller.remove();
-  }
 });

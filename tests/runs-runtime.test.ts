@@ -423,7 +423,8 @@ test('a coordinator agent gets the workspace but no Run identity or credential, 
   const message = h.createCoordinator({ environment: true });
   const expected = agentEnvironment(process.env, h.path, undefined, message.launch.env);
   await h.tick(); await h.waitState(message, 'succeeded');
-  assertEnvironment(JSON.parse(h.store.getText(message.id)!.result!), { ...expected, PWD: coordinatorCwd(h.root), ALPACAWORK_WORKSPACE: h.root });
+  assertEnvironment(JSON.parse(h.store.getText(message.id)!.result!), { ...expected, PWD: coordinatorCwd(h.root), ALPACAWORK_WORKSPACE: h.root,
+    ALPACAWORK_COORDINATOR_TOKEN: `${message.id}:${issueRunCredential(h.root, message.id)}` });
   const receipt = receipts(h.root).find(item => item.prompt.endsWith(JSON.stringify({ environment: true })));
   assert.equal(receipt?.cwd, coordinatorCwd(h.root));
 });

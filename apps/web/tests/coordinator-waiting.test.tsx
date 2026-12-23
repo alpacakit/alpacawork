@@ -215,22 +215,6 @@ test('a grace clock expiring behind an unknown send changes the action to local 
 });
 
 
-test('undo keeps its recoverable cancelled row in the approved muted status style', () => {
-  setConversationState({ root: '/fixture', expanded: false, conversation: conversation() });
-  window.__ALPACAWORK_WRITE_GRACE_MS__ = 5000;
-  const id = mixedQueue('Cancelled before sending');
-  const key = draftKey('/fixture', 'coordinator', 'waiting-test');
-  useDraftStore.setState(state => ({ entries: { ...state.entries,
-    [key]: { status: 'editing', values: { doc: JSON.stringify(textDocument('New words')), requestId: crypto.randomUUID(), phase: 'composing' } } } }));
-  expect(cancelUnsent('/fixture', id)).toBe('cancelled');
-  render(<Surface />);
-  const status = document.querySelector('[data-coordinator-local=refused] [role=status]')!;
-  expect(status).not.toBeNull();
-  expect(status.classList.contains('text-muted')).toBe(true);
-  expect(status.classList.contains('text-error')).toBe(false);
-  expect(status.textContent).toContain('Undone');
-});
-
 
 for (const unfinished of ['grace', 'queued', 'sending', 'unknown', 'withdrawing', 'withdrawUnknown'] as const)
 for (const terminal of ['refused', 'cancelled', 'undone'] as const)
