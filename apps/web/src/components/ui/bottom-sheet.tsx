@@ -22,7 +22,8 @@ type SheetOptions = {
   whole: boolean;
   onRest: (share: number) => void;
   onWhole: (whole: boolean) => void;
-  onAway: () => void;
+  /** Closes the sheet slid away; false when it stays open, and it goes back to where it stood. */
+  onAway: () => boolean | void;
   rising: boolean;
   on?: boolean;
   unname?: (copy: HTMLElement) => void;
@@ -92,7 +93,9 @@ export function useBottomSheet(options: SheetOptions) {
         if (landing.to === "whole") return toWhole(speed);
         if (landing.to === "away") {
           sent.current = speed;
-          sheet.onAway();
+          if (sheet.onAway() !== false) return;
+          sent.current = undefined;
+          motion().settle(stand() ?? from, undefined, stand);
           return;
         }
         // Keep a short sheet content-sized when a downward nudge settles at the same height.

@@ -165,7 +165,7 @@ export const FrameButtons = memo(function FrameButtons() {
 export function FrameButton({ icon, label, title = label, disabled, onPress, ...data }: { icon: IconName; label: string; title?: string; disabled?: boolean; onPress: () => void; [data: `data-${string}`]: unknown }) {
   // Every one is an icon button. The last, ×, ends its face on the title's right edge, clear of
   // the window's round corner, as a related list's × ends on its rows' edge.
-  return <Button variant="quiet" size="icon" {...data} disabled={disabled} aria-label={label} title={title} onClick={onPress}><Icon name={icon} /></Button>;
+  return <Button variant="quiet" size="icon" {...data} disabled={disabled} aria-label={label} title={title} onClick={() => onPress()}><Icon name={icon} /></Button>;
 }
 
 /**

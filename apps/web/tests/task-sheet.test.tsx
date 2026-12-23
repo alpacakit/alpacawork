@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import { useLayoutEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useTaskSheet } from "../src/features/reader/TaskSheet";
+import { TaskSheet, useSheetControl } from "../src/features/reader/TaskSheet";
 import { useScreenHeight, type SheetControl } from "../src/components/ui/bottom-sheet";
 import { FIRST_SHARE, sheetShare, setSheetShare } from "../src/state/sheets";
 
@@ -10,10 +10,13 @@ import { FIRST_SHARE, sheetShare, setSheetShare } from "../src/state/sheets";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 let control: SheetControl;
-function Moving() {
+function Grip({ children }: { children?: ReactNode }) {
+  control = useSheetControl()!;
+  return <div {...control.grip} data-test-grip>{children}</div>;
+}
+function Moving({ onClose = () => {}, children }: { onClose?: () => boolean | void; children?: ReactNode }) {
   const [whole, onWhole] = useState(false);
-  control = useTaskSheet({ whole, onWhole, onAway() {}, rising: false });
-  return <div ref={control.frame}><div {...control.grip} data-test-grip /></div>;
+  return <TaskSheet whole={whole} onWhole={onWhole} onClose={onClose} rising={false}><Grip>{children}</Grip></TaskSheet>;
 }
 /** A mouse pressed on the sheet's grip, as the browser sends it: the sheet hears it (TaskSheet `begin`). */
 const pressGrip = (frame: HTMLElement, y: number, time: number) => {
@@ -117,6 +120,24 @@ test("a cancelled drag restores the stored destination without overwriting it", 
   expect(sheetShare.get()).toBe(0.5); expect(frame.style.height).toBe("458px");
 });
 
+test("a sheet slid away whose unsaved changes are asked about first comes back to where it stood", async () => {
+  vi.stubGlobal("innerHeight", 915); setSheetShare(2 / 3);
+  const onClose = vi.fn(() => false);
+  render(<Moving onClose={onClose} />);
+  const frame = control.frame.current!; frame.getAnimations = () => [];
+  vi.spyOn(frame, "getBoundingClientRect").mockImplementation(() => ({ top: 915 - Number.parseFloat(frame.style.height) }) as DOMRect);
+  vi.spyOn(frame, "animate").mockImplementation(() => ({ finished: Promise.resolve(), cancel() {} }) as unknown as Animation);
+  await act(async () => {
+    pressGrip(frame, 310, 100);
+    window.dispatchEvent(pointer("pointermove", 900, 300));
+    window.dispatchEvent(pointer("pointerup", 900, 500));
+    await Promise.resolve();
+  });
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(frame.style.height).toBe("610px");
+  expect(frame.style.transform).toBe("");
+});
+
 const keptRaw = (raw: string | null) => {
   if (raw === null) localStorage.removeItem("alpacawork.sheetHeight"); else localStorage.setItem("alpacawork.sheetHeight", raw);
   window.dispatchEvent(new Event("pageshow"));
@@ -143,11 +164,7 @@ test("the whole screen and back again never replace what is kept, even an unread
 });
 
 /** A grip whose header opened something drawn elsewhere (a menu in a portal): the sheet only hears its own DOM. */
-function MovingWithMenu() {
-  const [whole, onWhole] = useState(false);
-  control = useTaskSheet({ whole, onWhole, onAway() {}, rising: false });
-  return <div ref={control.frame}><div {...control.grip} data-test-grip>{createPortal(<div data-test-menu />, document.body)}</div></div>;
-}
+const MovingWithMenu = () => <Moving>{createPortal(<div data-test-menu />, document.body)}</Moving>;
 
 test("a press in what the header opened elsewhere (a portal) does not move the sheet: only the sheet's own grip does", () => {
   vi.stubGlobal("innerHeight", 915); setSheetShare(0.5);

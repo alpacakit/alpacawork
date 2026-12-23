@@ -14,7 +14,7 @@ import { LeftColumn } from "./LeftColumn";
 import { RightPanelSkeleton } from "./RightPanel";
 import { ColumnSlot } from "./column";
 import { useColumnWidths } from "./column-width";
-import { DialogHost } from "@/features/shell/DialogHost";
+import { SettingsHost } from "@/features/shell/DialogHost";
 import { useSettingsFaceKind } from "@/features/panels/settings-face";
 import type { WorkbenchParts } from "@/features/shell/Workbench";
 
@@ -81,10 +81,10 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
             </>
           )}
         </PreservedSurface>
-        {settingsOpen && <DialogHost placement="face" />}
+        <SettingsHost />
       </main>
 
-      {!settingsOpen && dialogs}
+      {dialogs}
       {guide}
     </div>
   );

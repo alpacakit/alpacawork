@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { expect, test, vi } from 'vitest';
 import { DEFAULT_SCHEMA } from '@alpacawork/contract';
 import { ProjectDialog } from './settings-fixture';
-import { DialogHost } from '../src/features/shell/DialogHost';
+import { SettingsHost } from '../src/features/shell/DialogHost';
 import { Toaster } from '../src/components/ui/toaster';
 import { useDirectWriteRecovery } from '../src/features/reader/recovery';
 import { useDialogStore } from '../src/state/dialog-store';
@@ -33,7 +33,7 @@ async function fixture(initial: string = first.id, bare = false) {
     return refusal(404);
   });
   useDialogStore.getState().openProject(initial);
-  const part = () => <TestWorkspace data={screenData(source)}>{bare ? <ProjectDialog /> : <DialogHost />}<Recovery /></TestWorkspace>;
+  const part = () => <TestWorkspace data={screenData(source)}>{bare ? <ProjectDialog /> : <SettingsHost />}<Recovery /></TestWorkspace>;
   const mounted = render(part());
   await waitFor(() => expect(field()?.value).toBe(first.values?.project_policy));
   return { fetcher, ...mounted, removeFirst: async () => {
@@ -185,7 +185,7 @@ test('reload retains recovery identity but gives no closing authority over a new
   const reads = f.fetcher.getMockImplementation()!, check = deferred();
   f.fetcher.mockImplementation(async (url, init) => String(url).includes('/api/commands/task/archive') ? check.promise : reads(url, init));
   useDialogStore.getState().openProject(first.id);
-  render(<TestWorkspace data={screenData(tree({ tasks: [first, second] }))}><DialogHost /><Recovery /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(tree({ tasks: [first, second] }))}><SettingsHost /><Recovery /></TestWorkspace>);
   await waitFor(() => expect(field()?.value).toBe(first.values?.project_policy));
   typeDraft();
   await waitFor(() => expect(f.fetcher.mock.calls.some(([url]) => String(url).includes('/api/commands/task/archive'))).toBe(true));

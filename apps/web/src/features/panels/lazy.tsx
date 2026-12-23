@@ -1,4 +1,5 @@
 import { Dialog, DialogBody, DialogContent, DialogHeading } from "@/components/ui/dialog";
+import { PendingRegion } from "@/components/ui/loadable";
 import {
   defineLazySurface,
   LazyFailureView,
@@ -7,7 +8,7 @@ import {
   type LazyModuleFailure,
 } from "@/lib/lazy-surface";
 import { useDialogStore } from "@/state/dialog-store";
-import { useSettingsFrame } from "./SettingsFrame";
+import { SettingsBar, SettingsBody } from "./SettingsFrame";
 
 function DialogLoadFailure({ failure, retry, reload }: { failure: LazyModuleFailure } & LazyFailureActions) {
   const close = useDialogStore((state) => state.close);
@@ -31,20 +32,12 @@ const dialogFailure = {
   ),
 };
 
+/** The face is on screen before its page's code: it is named and can be closed from its first frame. */
 const settingsOptions = {
-  fallback: <SettingsPending />,
-  renderFailure: (failure: LazyModuleFailure, actions: LazyFailureActions) => <SettingsLoadFailure failure={failure} {...actions} />,
+  fallback: <><SettingsBar /><SettingsBody><PendingRegion pending shape="settingRows" /></SettingsBody></>,
+  renderFailure: (failure: LazyModuleFailure, actions: LazyFailureActions) =>
+    <><SettingsBar /><SettingsBody><LazyFailureView size="region" failure={failure} {...actions} /></SettingsBody></>,
 };
-
-function SettingsPending() {
-  const { Pending } = useSettingsFrame();
-  return <Pending />;
-}
-
-function SettingsLoadFailure({ failure, retry, reload }: { failure: LazyModuleFailure } & LazyFailureActions) {
-  const { Root, Bar, Body } = useSettingsFrame();
-  return <Root><Bar /><Body><LazyFailureView size="region" failure={failure} retry={retry} reload={reload} /></Body></Root>;
-}
 
 export const settingsDialogSurface = defineLazySurface(
   () => import("./SettingsDialog"),

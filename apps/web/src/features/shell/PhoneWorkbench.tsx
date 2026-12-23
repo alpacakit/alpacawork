@@ -1,4 +1,5 @@
 import { memo, useCallback, useContext, useRef, useState, useSyncExternalStore } from "react";
+import { PreservedSurface } from "@/components/ui/preserved-surface";
 import { restingHeight, useScreenHeight } from "@/components/ui/bottom-sheet";
 import { useWaited } from "@/components/ui/loadable";
 import { Bar as SkeletonBar, RegionSkeleton } from "@/components/ui/skeleton";
@@ -27,10 +28,12 @@ import { ListHeader } from "@/features/inbox/ListHeader";
 import { useListWidthTier, type ListWidthTier } from "@/features/inbox/HomeTaskList";
 import { ListPane } from "@/features/inbox/ListPane";
 import { ReadingFootContext } from "@/features/reader/reader-header-away";
+import { useSettingsFaceKind } from "@/features/panels/settings-face";
+import { SettingsHost } from "./DialogHost";
 import { usePhoneChromeAway } from "./phone-chrome-away";
 import { usePhoneTouchPress } from "./phone-touch-press";
 import { useBar } from "@/state/bar";
-import { sheetShare } from "@/state/sheets";
+import { sheetShare, useSheetCover } from "@/state/sheets";
 import { urlValue } from "@/state/screen-settings";
 import { awaitedTask, storedReaderTask, useViewStore } from "@/state/view-store";
 import type { WorkbenchParts } from "./Workbench";
@@ -44,7 +47,9 @@ export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }:
   const height = useBar(state => state.height);
   const reader = useReaderOpen();
   const whole = useViewStore(state => state.reader.whole);
-  const covered = reader && !!whole;
+  const settingsOpen = useSettingsFaceKind() !== null;
+  // Keep the list reachable unless a whole sheet actually covers it.
+  const covered = useSheetCover(state => state.whole);
   const pageRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const listTier = useListWidthTier(mainRef, { initialWidth: PHONE_FALLBACK_WIDTH });
@@ -65,15 +70,16 @@ export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }:
     <main ref={mainRef} id="main" className="@container flex min-h-0 w-full flex-1 flex-col px-(--list-line) pb-6">
       {regionReady ? <>
         <div inert={covered} className="contents"><PhoneFace widthTier={listTier} /></div>
-        <ReadingFootContext value={readingFoot}><PhoneReader /></ReadingFootContext>
+        <ReadingFootContext value={readingFoot}><PreservedSurface shown={!settingsOpen}><PhoneReader /></PreservedSurface></ReadingFootContext>
       </> : waited ? <>
         <BarRoom />
         <RegionSkeleton shape="inboxList" className="flex min-h-0 flex-1 flex-col" />
         {reader && <PhoneSheetSkeleton whole={!!whole} />}
       </> : null}
     </main>
+    <SettingsHost />
     {dialogs}
-    {ready ? <CoordinatorCard foldedAccessory={<ReopenPhoneTabs />} /> : waited && <PhoneCoordinatorSkeleton />}
+    {ready ? <CoordinatorCard foldedAccessory={!settingsOpen && <ReopenPhoneTabs />} /> : waited && <PhoneCoordinatorSkeleton />}
     {guide}
   </div>;
 }
@@ -160,7 +166,7 @@ const PhoneFace = memo(function PhoneFace({ widthTier }: { widthTier: ListWidthT
   return <ListPane ready overlaid alternate={alternate} widthTier={widthTier} />;
 });
 
-/** Keep the list reachable unless a whole sheet actually covers it, including during a task lookup. */
+/** Whether the reader's sheet is open, including during a task lookup. */
 function useReaderOpen() {
   const frame = useContext(WorkspaceContext);
   const client = useQueryClient();
