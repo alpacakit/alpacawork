@@ -71,7 +71,8 @@ test.each([
   await waitFor(() => expect(container.querySelector('[data-check="K7"] [data-check-detail]')).not.toBeNull());
   expect(container.querySelector('[data-check="K7"] [data-check-detail]')!.textContent).toContain("No sideways scroll at 390px");
   expect(container.querySelector('[data-check="K5"] [data-check-detail]')).toBeNull();
-  expect(document.activeElement).toBe(container.querySelector('[data-check="K7"] button'));
+  // The row takes the focus in an effect, after its details are drawn.
+  await waitFor(() => expect(document.activeElement).toBe(container.querySelector('[data-check="K7"] button')));
 });
 
 test("a failed check read leaves the catalog available at its folder", async () => {
