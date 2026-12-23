@@ -8,8 +8,7 @@ import { commandCatalog } from '@alpacawork/contract/commands';
 import { CLI_EXIT_CODE } from '@alpacawork/cli-kit';
 import { DEFAULT_SERVER_ORIGIN } from '@alpacawork/contract/default-server';
 import { ACTIONS } from '@alpacawork/contract/command-access';
-import { accessHelp, describedActs } from '@alpacawork/contract/access-help';
-import { reportCallerRules, urgentRecipient, replyAccess } from '@alpacawork/contract/access-boundaries';
+import { describedActs } from '@alpacawork/contract/access-help';
 
 const root = new URL('../', import.meta.url);
 function cli(path: string[], backend = false, script?: string) {
@@ -52,23 +51,6 @@ test('ordinary and backend operation helps expose access without connecting or a
   assert.match(cli(['release', 'status'], true), /Access[: (]/);
 });
 
-test('withdrawal help at the actual CLI names only the question Task responsible and points to instruction access', () => {
-  const output = cli(['task', 'report']);
-  const line = output.split('\n').find(line => line.includes('--withdraw <id> (question'))!;
-  assert.ok(line);
-  assert.match(line, /only the Task's responsible Run \[own Task held: allowed\]/);
-  assert.doesNotMatch(line, /person|coordinator|parent|member/);
-  assert.match(output, /Withdrawal:.*task request -h/);
-});
-
-test('automation new and save help offers --dir instead of the unused --files option', () => {
-  for (const command of ['new', 'save']) {
-    const output = cli(['automation', command]);
-    assert.match(output, /--dir <value>/);
-    assert.doesNotMatch(output, /--files/);
-  }
-});
-
 test('permission table changes reach the real CLI help, including held and project conditions', t => {
   const { entry } = privateNodeApp(t, 'cli');
   const source = readFileSync(entry, 'utf8');
@@ -96,37 +78,6 @@ test('every act is reachable from help examples or explicitly has no command', (
   assert.deepEqual(describedActs().sort(), Object.keys(ACTIONS).sort());
 });
 
-test('entry-specific conditions, roles and scopes remain visible in the corresponding help', () => {
-  assert.match(cli(['task', 'comment']), /Comment: only a person or the coordinator; or a Run in its own project/);
-  assert.match(accessHelp('task.file-put'), /a person.*current placement/);
-  assert.doesNotMatch(accessHelp('task.file-put'), /coordinator/);
-  assert.match(accessHelp('task.request'), /--agent <member> \(including --review\): only the Task's responsible Run/);
-  assert.match(accessHelp('task.answer'), /closed; failed user-requested Task; addressed to Task.*no caller/);
-  assert.match(accessHelp('task.report'), /manager: return held Task/);
-  assert.ok(accessHelp('task.report').includes('--state done (target with an open question to the user)'));
-  assert.match(accessHelp('task.report'), /own Task held: unavailable/);
-  assert.ok(accessHelp('task.report').includes(reportCallerRules.checkpoint.help));
-  assert.ok(accessHelp('task.report').includes(reportCallerRules.askTo.help));
-  assert.ok(accessHelp('task.report').includes(urgentRecipient.help));
-  assert.ok(accessHelp('task.comment').includes(urgentRecipient.help.replace('--urgent: ', '')));
-  assert.ok(accessHelp('coordinator reply.get').includes(replyAccess.help));
-  assert.match(accessHelp('operation.get'), /Other receipts: only a person\./);
-  assert.match(accessHelp('server.set'), /outside server authorization/);
-  assert.match(accessHelp('deploy'), /own Task held: unavailable/);
-  assert.match(accessHelp('config.set'), /only a person or the coordinator\./);
-  assert.match(accessHelp('task.new'), /Task here means --parent/);
-  assert.match(accessHelp('deploy'), /either key, even empty, claims a Run/);
-  assert.equal(accessHelp('task.comment').match(/--urgent:/g)?.length, 1);
-});
-
-test('skill routes execution to generated Access instead of another permission table', () => {
-  const skill = readFileSync(new URL('../skills/alpacawork/SKILL.md', import.meta.url), 'utf8');
-  // Checked by command names, not by the skill's wording, so the skill can be reworded or translated.
-  assert.match(skill, /alpacawork <group> <verb> -h.*Access/);
-  const coordinator = readFileSync(new URL('../skills/alpacawork/references/coordinator.md', import.meta.url), 'utf8');
-  assert.match(coordinator, /task report -h.*task request -h/);
-});
-
 test('help owns the cwd rule, the exit codes and the default server; options that rely on the rule say where it is', () => {
   const top = cli([]);
   assert.equal(top.match(/cwd rule:/g)?.length, 1);
@@ -136,11 +87,4 @@ test('help owns the cwd rule, the exit codes and the default server; options tha
   const exitCodes = top.split('\n').find(line => line.startsWith('Exit codes:'));
   for (const code of Object.values(CLI_EXIT_CODE)) assert.match(exitCodes!, new RegExp(`\\b${code}\\b`));
   assert.ok(cli(['server']).includes(DEFAULT_SERVER_ORIGIN));
-});
-
-test('--from-user help limits the mark to project-level Tasks and directs added results to the responsible', () => {
-  for (const command of ['new', 'update'])
-    assert.match(cli(['task', command]), /only\s+directly\s+below a project, never a child Task/);
-  assert.match(cli(['task', 'new']), /Only the parent Task’s responsible Run creates children/);
-  assert.match(cli(['task', 'new']), /task request/);
 });

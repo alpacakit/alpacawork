@@ -12,7 +12,7 @@ import { usableQueue } from './queue-geometry.ts';
 test.use({ isolated: true });
 
 // 320px is the tightest row (no breakpoint or container query between it and a wider phone).
-test('delayed queue actions acknowledge the press without duplicate HTTP (320px)', async ({ page, runtime }, info) => {
+test('delayed queue actions acknowledge the press without duplicate HTTP (320px)', async ({ page, runtime }) => {
   const width = 320;
   await page.setViewportSize({ width, height: 844 });
   const q = await inputQueue(page, runtime);
@@ -34,16 +34,6 @@ test('delayed queue actions acknowledge the press without duplicate HTTP (320px)
     await expect(firstRow.locator('[data-coordinator-withdraw]')).toBeEnabled();
     await expect.poll(() => gates.get('messages/send-now')!.calls).toBe(1);
     await usableQueue(page);
-    const geometry = await firstRow.evaluate(row => {
-      const parts = row.querySelector('[data-coordinator-row-control]')!, label = parts.querySelector('[role=status]')!;
-      const text = document.createRange(); text.selectNodeContents(label);
-      return { row: row.getBoundingClientRect().toJSON(), parts: parts.getBoundingClientRect().toJSON(), text: text.getBoundingClientRect().toJSON(), lines: text.getClientRects().length,
-        fontSize: getComputedStyle(parts).fontSize, overflow: row.scrollWidth > row.clientWidth };
-    });
-    expect(geometry.overflow).toBe(false); expect(geometry.parts.right).toBeLessThanOrEqual(geometry.row.right);
-    expect(geometry.text.height).toBeLessThanOrEqual(24);
-    await info.attach(`queue-control-${width}`, { body: JSON.stringify(geometry), contentType: 'application/json' });
-    await page.screenshot({ path: info.outputPath(`send-now-${width}.png`) });
     gates.get('messages/send-now')!.release(); await expect.poll(() => q.status(first)).toBe('joined');
     await expect(firstRow).toHaveCount(0);
     await expect.poll(() => focusedIn(page, `[data-coordinator-waiting="${next}"] [data-coordinator-row-control]`)).toBe(true);
@@ -79,7 +69,6 @@ test('delayed queue actions acknowledge the press without duplicate HTTP (320px)
     await expect(page.locator('[data-ask-send]')).toHaveAttribute('title', 'Clearing the conversation');
     await field.press('Enter'); expect(gates.get('messages')!.calls).toBe(1);
     await expect.poll(() => gates.get('clear')!.calls).toBe(1);
-    await page.screenshot({ path: info.outputPath(`clear-${width}.png`) });
     gates.get('clear')!.release(); await expect(page.locator('[data-reading-column][inert]')).toHaveCount(0);
   } finally { for (const gate of gates.values()) gate.release(); q.release(); }
 });
@@ -158,7 +147,7 @@ test.describe('phone Back', () => {
   });
 });
 
-for (const occupied of [true]) test(`a clear during send admission recovers words in the current conversation (390px, occupied=${occupied})`, async ({ page, runtime }, info) => {
+test('a clear during send admission recovers words in the current conversation, keeping a newer draft (390px)', async ({ page, runtime }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const q = await inputQueue(page, runtime);
   let release!: () => void, calls = 0;
@@ -175,21 +164,16 @@ for (const occupied of [true]) test(`a clear during send admission recovers word
     await expect.poll(async () => (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation.id).not.toBe(original);
     // Clear's server reply precedes the new input's rendered conversation/read basis.
     // Fill only the actual writable editor, while the original message POST is still held.
-    if (occupied) {
-      await expect(field).toHaveAttribute('contenteditable', 'true');
-      await field.fill('Keep this new draft');
-    }
+    await expect(field).toHaveAttribute('contenteditable', 'true');
+    await field.fill('Keep this new draft');
     const rejected = page.waitForResponse(response => response.url().endsWith('/api/coordinator/messages') && response.status() === 409);
     release(); await rejected;
-    if (occupied) {
-      const recovery = page.locator('[data-coordinator-local=refused]').filter({ hasText: 'Recover these words after clearing' });
-      await expect(recovery).toBeVisible();
-      await expect(field).toContainText('Keep this new draft');
-      await expect(recovery.locator('[data-coordinator-take-back]')).toBeDisabled();
-      await page.screenshot({ path: info.outputPath('retained-refusal-390.png') });
-      await field.fill(''); await recovery.locator('[data-coordinator-take-back]').click();
-      await expect(recovery).toHaveCount(0);
-    }
+    const recovery = page.locator('[data-coordinator-local=refused]').filter({ hasText: 'Recover these words after clearing' });
+    await expect(recovery).toBeVisible();
+    await expect(field).toContainText('Keep this new draft');
+    await expect(recovery.locator('[data-coordinator-take-back]')).toBeDisabled();
+    await field.fill(''); await recovery.locator('[data-coordinator-take-back]').click();
+    await expect(recovery).toHaveCount(0);
     await expect(field).toContainText('Recover these words after clearing');
     const current = (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation.id;
     const drafts = await page.evaluate(({ root, current }) => {
@@ -199,6 +183,5 @@ for (const occupied of [true]) test(`a clear during send admission recovers word
     expect(drafts.values.doc).toContain('Recover these words after clearing');
     expect(calls).toBe(1);
     await expect.poll(async () => (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation.turns).toHaveLength(0);
-    await page.screenshot({ path: info.outputPath('recovered-input-390.png') });
   } finally { release(); q.release(); }
 });

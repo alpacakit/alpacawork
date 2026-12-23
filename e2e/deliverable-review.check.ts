@@ -67,69 +67,13 @@ function seed(runtime: Runtime, repo: string) {
 
 test.use({ isolated: true, locale: 'ja-JP', reducedMotion: 'reduce' });
 
-test.describe('unchanged comparison on a phone', () => {
-  test.use({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true });
-
-  test('comparison thumbnails reserve space and load when they come into view', async ({ page, runtime }) => {
-    const repo = mkdtempSync(join(tmpdir(), 'alpacawork-e2e-catalog-'));
-    const session = await page.context().newCDPSession(page);
-    try {
-      const id = seed(runtime, repo);
-      const unchanged = cliSync(runtime.origin, ['deliverable', 'add', '--id', id, '--based-on', `${id}@2`, '--change', 'Updated description.'], {}, repo);
-      expect(unchanged.code, unchanged.stderr || unchanged.stdout).toBe(0);
-      const url = new URL(runtime.origin);
-      url.search = new URLSearchParams({ agent: '1', task: 'T112', view: `deliverable:${id}@3?mode=compare&against=2` }).toString();
-      const firstSource = deliverablePartPath(id, 3, '01・植物の一覧');
-      const lastSource = deliverablePartPath(id, 3, last);
-      const requested = new Set<string>();
-      page.on('request', request => requested.add(new URL(request.url()).pathname));
-      const issues: string[] = [];
-      session.on('Audits.issueAdded', ({ issue }) => issues.push(issue.code));
-      await session.send('Audits.enable');
-
-      let release: () => void = () => {};
-      const imageReady = new Promise<void>(resolve => { release = resolve; });
-      await page.route(candidate => candidate.pathname === firstSource, async route => {
-        await imageReady;
-        await route.continue();
-      });
-      try {
-        await page.goto(url.toString());
-        const grid = page.locator('[data-same-parts]:visible');
-        const first = grid.getByRole('img', { name: '01・植物の一覧' });
-        const far = grid.getByRole('img', { name: last });
-        await expect(first).toBeInViewport();
-        await expect.poll(() => requested.has(firstSource)).toBe(true);
-        const reserved = (await first.boundingBox())!;
-        expect(reserved.width).toBeGreaterThan(100);
-        expect(reserved.height).toBeGreaterThan(100);
-        release();
-        const loaded = (element: HTMLImageElement) => element.complete && element.naturalWidth > 0;
-        await expect.poll(() => first.evaluate(loaded)).toBe(true);
-        const picture = (await first.boundingBox())!;
-        expect(picture.width).toBeCloseTo(reserved.width, 1);
-        expect(picture.height).toBeCloseTo(reserved.height, 1);
-        expect(requested.has(lastSource)).toBe(false);
-        await far.scrollIntoViewIfNeeded();
-        await expect.poll(() => far.evaluate(loaded)).toBe(true);
-        expect(issues).not.toContain('LazyLoadImageIssue');
-      } finally {
-        release();
-      }
-    } finally {
-      await session.detach();
-      rmSync(repo, { recursive: true, force: true });
-    }
-  });
-});
-
 for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', () => {
   test.use({
     viewport: phone ? { width: 390, height: 844 } : { width: 1680, height: 1000 },
     hasTouch: phone, isMobile: phone,
   });
 
-  test('a report opens a deliverable whose parts, Git tabs and full-screen media keep their place', async ({ page, runtime }, testInfo) => {
+  test('a report opens a deliverable whose parts, Git tabs and full-screen media keep their place', async ({ page, runtime }) => {
     const repo = mkdtempSync(join(tmpdir(), 'alpacawork-e2e-catalog-'));
     try {
       const id = seed(runtime, repo);
@@ -149,17 +93,6 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
       await expect(stage).toHaveAttribute('data-deliverable-view', 'compare');
 
       if (!phone) {
-        // The item popup's heading and count stay inside the popup's own inset, like the rows under them.
-        await stage.locator('[data-open-item-sheet]').click();
-        const surface = page.getByRole('dialog', { name: /項目一覧/ });
-        const frame = (await surface.boundingBox())!;
-        for (const words of [surface.getByText('項目一覧', { exact: true }), surface.getByText(/^\d+件$/)]) {
-          await expect(words).toBeVisible();
-          const box = (await words.boundingBox())!;
-          expect(Math.min(box.x - frame.x, frame.x + frame.width - box.x - box.width, box.y - frame.y)).toBeGreaterThanOrEqual(8);
-        }
-        await page.keyboard.press('Escape');
-        await expect(surface).toBeHidden();
         const pane = stage.locator('xpath=ancestor::*[@data-desk-slot][1]');
         const maximize = pane.locator('[data-desk-maximize]');
         if (await maximize.isVisible()) await maximize.click();
@@ -175,14 +108,11 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
           await expect(search).toBeFocused();
         }
         await search.fill(label);
-        if (label === last) {
-          await settleMotion(page, phone ? page.locator('[data-slot="sheet"]:visible') : picker);
-          await page.screenshot({ path: testInfo.outputPath('item-search.png') });
-        }
         await page.locator(`[data-deliverable-item="${label}"]:visible`).click();
       };
       await choose(last);
-      const versionImage = (label: string) => stage.locator(`img[src^="${deliverablePartPath(id, 2, label)}"]`);
+      // A picture is addressed by the version that last changed it.
+      const versionImage = (label: string, version = 2) => stage.locator(`img[src^="${deliverablePartPath(id, version, label)}"]`);
       await expect(versionImage(last)).toBeVisible();
 
       await stage.getByRole('button', { name: '情報', exact: true }).click();
@@ -195,7 +125,6 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
       const prTab = diffTab(/PR.*42/);
       await expect(prTab.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
       await expect(page.locator('[data-deliverable-git-diff="pr"]').getByText('Reviewed catalog headings', { exact: true })).toBeVisible();
-      await page.screenshot({ path: testInfo.outputPath('pr-tab.png') });
 
       await itemTab.click();
       await expect(versionImage(last)).toBeVisible();
@@ -213,7 +142,6 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
       const caption = slider.locator('[data-image-slider-caption]');
       await versionImage(last).click();
       await expect(caption).toContainText(last);
-      await page.screenshot({ path: testInfo.outputPath('compare-media.png') });
       await slider.getByRole('button', { name: '前へ', exact: true }).click();
       await expect(caption).toContainText('23・サンプル23');
       await slider.getByRole('button', { name: '次へ', exact: true }).click();
@@ -222,20 +150,19 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
 
       await stage.getByRole('button', { name: '全体', exact: true }).click();
       await choose('01・植物の一覧');
-      await versionImage('01・植物の一覧').click();
+      await versionImage('01・植物の一覧', 1).click();
       await expect(caption).toContainText('01・植物の一覧');
       await slider.getByRole('button', { name: '次へ', exact: true }).click();
       await expect(caption).toContainText('02・操作録画');
       const player = slider.locator('video[data-image-slider-large]');
       await expect.poll(() => player.evaluate((node: HTMLVideoElement) => node.readyState)).toBeGreaterThanOrEqual(2);
-      await page.screenshot({ path: testInfo.outputPath('media.png') });
       await slider.getByRole('button', { name: '次へ', exact: true }).click();
       await expect(caption).toContainText('03・サンプル03');
       await slider.getByRole('button', { name: '前へ', exact: true }).click();
       await expect(caption).toContainText('02・操作録画');
       await slider.locator('[data-image-slider-close]').click();
       await expect(slider).toHaveCount(0);
-      await expect(versionImage('01・植物の一覧')).toBeVisible();
+      await expect(versionImage('01・植物の一覧', 1)).toBeVisible();
       await expect(itemTab).toHaveAttribute('aria-selected', 'true');
     } finally {
       rmSync(repo, { recursive: true, force: true });

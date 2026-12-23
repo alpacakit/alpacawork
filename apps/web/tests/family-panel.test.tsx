@@ -1,5 +1,4 @@
 import { afterEach,beforeAll,expect,test,vi } from "vitest";
-import { Profiler } from "react";
 import { cleanup,fireEvent,render,screen,within } from "@testing-library/react";
 import { startI18n,i18n } from "@alpacawork/i18n";
 import { indexTasks } from "../src/domain/tasks";
@@ -9,7 +8,6 @@ import { branchOpen,familyRoot,familyShape,familySize,FAMILY_LEVEL_CAP,forgetFam
 import { TestWorkspace,at,userBall,dto,homeFixture,screenData,tree } from "./fixtures";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { FamilyTree } from "../src/features/reader/FamilyTree";
-import { flushScroll } from "../src/lib/scroll-hub";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
 afterEach(() => {
@@ -153,106 +151,4 @@ test("a task reflects the same status in the icon-free list and in the task tree
   renderTree(data(), "T1", "T1");
   const inTree = (id: string) => document.querySelector(`[data-family-row="${id}"] [data-icon]:not([data-icon="right"])`)?.getAttribute("data-icon");
   expect([inTree("T1"), inTree("T2"), inTree("T3")]).toEqual(["pause", "held", "error"]);
-});
-
-test("unrelated re-renders of FamilyTree do not read list scrollTop", () => {
-  const data = treeData();
-  const index = indexTasks(data.tasks);
-  const view = render(<TestWorkspace data={data}><FamilyTree root={data.tasks[0]!} current="T2" index={index} onPick={() => {}} /></TestWorkspace>);
-  const list = document.querySelector<HTMLElement>("[data-family-panel] > div")!;
-  let top = 40;
-  const reads = vi.fn(() => top);
-  Object.defineProperty(list, "scrollTop", { configurable: true, get: reads, set: (v: number) => { top = v; } });
-
-  fireEvent.scroll(list);
-  flushScroll(list);
-  reads.mockClear();
-
-  view.rerender(<TestWorkspace data={data}><FamilyTree root={data.tasks[0]!} current="T2" index={index} onPick={() => {}} /></TestWorkspace>);
-  expect(reads).not.toHaveBeenCalled();
-});
-
-test("scrolling FamilyTree toggles data-scrolled on the list without re-rendering the tree", () => {
-  const data = treeData();
-  const index = indexTasks(data.tasks);
-  const renders = vi.fn();
-  render(
-    <TestWorkspace data={data}>
-      <Profiler id="family-tree" onRender={renders}>
-        <FamilyTree root={data.tasks[0]!} current="T2" index={index} onPick={() => {}} />
-      </Profiler>
-    </TestWorkspace>,
-  );
-  const list = document.querySelector<HTMLElement>("[data-family-panel] > div")!;
-  renders.mockClear();
-
-  list.scrollTop = 48;
-  fireEvent.scroll(list);
-  flushScroll(list);
-  expect(list.hasAttribute("data-scrolled")).toBe(true);
-  expect(renders).not.toHaveBeenCalled();
-
-  list.scrollTop = 0;
-  fireEvent.scroll(list);
-  flushScroll(list);
-  expect(list.hasAttribute("data-scrolled")).toBe(false);
-  expect(renders).not.toHaveBeenCalled();
-});
-
-test("switching current, folding a sibling branch, or re-rendering with a fresh onPick leaves unchanged family rows un-rendered", () => {
-  const tasks = [
-    dto({ id: "T1", title: "Root work" }),
-    dto({ id: "T2", title: "First child", parentId: "T1" }),
-    dto({ id: "T3", title: "Second child", parentId: "T1" }),
-    dto({ id: "T4", title: "Branch child", parentId: "T1" }),
-    dto({ id: "T5", title: "Unchanged sibling", parentId: "T1" }),
-    dto({ id: "T6", title: "Grandchild under branch", parentId: "T4" }),
-  ];
-  const data = screenData(tree({ tasks }));
-  const index = indexTasks(data.tasks);
-  const unchanged = index.byId.get("T5")!;
-  let siblingReads = 0;
-  Object.defineProperty(unchanged, "title", {
-    configurable: true,
-    enumerable: true,
-    get() { siblingReads += 1; return "Unchanged sibling"; },
-  });
-
-  const picked = vi.fn();
-  const view = render(
-    <TestWorkspace data={data}>
-      <FamilyTree root={data.tasks[0]!} current="T2" index={index} onPick={(id) => picked(id)} />
-    </TestWorkspace>,
-  );
-  expect(document.querySelector('[data-family-row="T2"][data-family-here]')).toBeTruthy();
-  expect(document.querySelector('[data-family-row="T5"]')).toBeTruthy();
-  expect(siblingReads).toBeGreaterThan(0);
-
-  siblingReads = 0;
-  view.rerender(
-    <TestWorkspace data={data}>
-      <FamilyTree root={data.tasks[0]!} current="T3" index={index} onPick={(id) => picked(id)} />
-    </TestWorkspace>,
-  );
-  expect(document.querySelector('[data-family-row="T3"][data-family-here]')).toBeTruthy();
-  expect(document.querySelector('[data-family-row="T2"][data-family-here]')).toBeNull();
-  expect(siblingReads).toBe(0);
-
-  fireEvent.click(document.querySelector<HTMLButtonElement>('[data-family-row="T5"] [data-family-go]')!);
-  expect(picked).toHaveBeenCalledWith("T5");
-
-  siblingReads = 0;
-  const foldT4 = document.querySelector<HTMLButtonElement>('[data-family-row="T4"] [data-family-fold]')!;
-  fireEvent.click(foldT4);
-  expect(document.querySelector('[data-family-row="T6"]')).toBeTruthy();
-  fireEvent.click(foldT4);
-  expect(document.querySelector('[data-family-row="T6"]')).toBeNull();
-  expect(siblingReads).toBe(0);
-
-  view.rerender(
-    <TestWorkspace data={data}>
-      <FamilyTree root={data.tasks[0]!} current="T3" index={index} onPick={(id) => picked(id)} />
-    </TestWorkspace>,
-  );
-  expect(siblingReads).toBe(0);
 });

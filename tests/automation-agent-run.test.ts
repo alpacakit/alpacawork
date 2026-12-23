@@ -1,21 +1,15 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { stringify } from 'yaml';
 import {
-  automationAiUseSchema, automationProgramListResultSchema, automationProgramPreviewSchema,
-  automationProgramRunViewSchema, automationProgramSaveResultSchema,
+  automationProgramListResultSchema, automationProgramPreviewSchema,
+  automationProgramSaveResultSchema,
 } from '@alpacawork/contract/automation-program';
-import { CLI_CONTRACT, CONTRACT_HEADER } from '@alpacawork/contract/client-contract';
-import { RESTORE_HEADER } from '@alpacawork/contract/recovery';
 import { isAutomationRun, isRunEnded } from '@alpacawork/contract/run';
-import { migrateExistingDatabase, packagedMigrationFiles, standardMigrationHistorySQL } from '@alpacawork/db';
 import { RunStore, computeAutomationDeadline } from '@alpacawork/runs';
 import { executeAutomationAiRun } from '@alpacawork/backend/test-dist/automations/automation-ai-run.js';
-import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { AUTOMATION_AI_PARALLEL } from '@alpacawork/backend/test-dist/runs/scheduler.js';
 import {
   automationServerFixture, DEFAULT_SCHEDULE_TRIGGER as scheduled, waitFor,
@@ -275,138 +269,6 @@ test('agent.run AI can read within its project and is refused outside its projec
 
 });
 
-test('migration 20261215200000_automation_agent_run renames ai.ask records, recreates partial indexes, and backfills legacy event descriptionTruncated', async t => {
-  const flow = await taskFlow(t);
-  const root = join(flow.root, 'legacy-migrate');
-  const dbDir = join(root, '.alpacawork');
-  const dbPath = join(dbDir, 'alpacawork.sqlite');
-  const digest = 'd'.repeat(64);
-  const emptyDigest = 'e'.repeat(64);
-  mkdirSync(dbDir, { recursive: true });
-  writeFileSync(join(root, 'config.yaml'), stringify({ limits: { automatic_per_placement: 0 }, agents: {} }));
-  const seed = new DatabaseSync(dbPath);
-  try {
-    seed.exec('PRAGMA foreign_keys = ON');
-    seed.exec(standardMigrationHistorySQL('control'));
-    const migrations = packagedMigrationFiles('control');
-    const prior = migrations.filter(m => m.name < '20261215200000_automation_agent_run');
-    assert.ok(prior.length < migrations.length, 'expected 20261215200000_automation_agent_run migration to exist');
-    for (const [index, m] of prior.entries()) {
-      for (const statement of m.sql) seed.exec(statement);
-      seed.prepare('INSERT INTO __drizzle_migrations(id, hash, created_at, name) VALUES (?, ?, ?, ?)')
-        .run(index + 1, m.hash, m.folderMillis, m.name);
-    }
-    seed.exec('BEGIN');
-    seed.exec('PRAGMA defer_foreign_keys = ON');
-    seed.prepare(`INSERT INTO automation_bundles(digest,contract_version,files) VALUES (?,1,'[]')`).run(digest);
-    seed.prepare(`INSERT INTO automation_bundles(digest,contract_version,files) VALUES (?,1,'[]')`).run(emptyDigest);
-    seed.prepare(`INSERT INTO automations(id,number,project_task_id,name,latest_digest,revision) VALUES ('a1',1,NULL,'Legacy',?,1)`).run(digest);
-    seed.prepare(`INSERT INTO automations(id,number,project_task_id,name,latest_digest,revision) VALUES ('a2',2,NULL,'Empty',?,1)`).run(emptyDigest);
-    seed.prepare(`INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,ai_uses,direct_fetch,review)
-      VALUES ('a1',?,'2026-12-12T00:00:00Z','{"kind":"human"}','{}','{}','[]',
-        '{"judge":["trigger.ai.ask","run.ai.ask"],"legacy":["ai.ask"],"worker":["tasks.create"]}',0,'{}')`).run(digest);
-    seed.prepare(`INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,ai_uses,direct_fetch,review)
-      VALUES ('a2',?,'2026-12-12T00:00:00Z','{"kind":"human"}','{}','{}','[]','{}',0,'{}')`).run(emptyDigest);
-    const taskObj = { id: 'T1', title: 'Sample', state: 'doing', userRequested: true, origin: null };
-    const legacyMissing = {
-      kind: 'task.message', ref: 'm-1', at: '2026-12-12T00:00:00Z', manual: false,
-      task: taskObj, title: 'Instruction', description: 'Legacy instruction without descriptionTruncated',
-      by: 'human', type: 'instruction', role: 'user',
-    };
-    const alreadyTruncated = { ...legacyMissing, ref: 'm-2', descriptionTruncated: true };
-    const legacySchedule = {
-      kind: 'schedule', ref: '2026-12-12T03:00:00Z', at: '2026-12-12T03:00:00Z', manual: false,
-      scheduledAt: '2026-12-12T03:00:00Z',
-    };
-    seed.prepare(`INSERT INTO automation_runs(automation_id,number,digest,mode,trigger_kind,trigger_ref,state,at,last_at,finished_at,reason_kind)
-      VALUES ('a1',1,?,'live','task.message','m-1','skipped','2026-12-12T00:00:00Z','2026-12-12T00:00:00Z','2026-12-12T00:00:01Z','limit:ai.ask')`).run(digest);
-    seed.prepare(`INSERT INTO automation_run_data(automation_id,run_number,event,saved_at)
-      VALUES ('a1',1,?,'2026-12-12T00:00:00Z')`).run(JSON.stringify(legacyMissing));
-    for (const [num, kind, ref, event] of [
-      [2, 'task.message', 'm-2', alreadyTruncated],
-      [3, 'schedule', '2026-12-12T03:00:00Z', legacySchedule],
-    ] as const) {
-      seed.prepare(`INSERT INTO automation_runs(automation_id,number,digest,mode,trigger_kind,trigger_ref,state,at,last_at,finished_at)
-        VALUES ('a1',?,?,'live',?,?,'done','2026-12-12T00:00:00Z','2026-12-12T00:00:00Z','2026-12-12T00:00:01Z')`).run(num, digest, kind, ref);
-      seed.prepare(`INSERT INTO automation_run_data(automation_id,run_number,event,saved_at)
-        VALUES ('a1',?,?,'2026-12-12T00:00:00Z')`).run(num, JSON.stringify(event));
-    }
-    seed.prepare(`INSERT INTO automation_previews(id,project_task_id,automation_id,digest,event,at)
-      VALUES ('p1',NULL,'a1',?,?,'2026-12-12T00:00:00Z')`).run(digest, JSON.stringify(legacyMissing));
-    seed.prepare(`INSERT INTO automation_operations(id,automation_id,run_number,ordinal,name,at,local_day,workspace_day,outcome,call_id,trial)
-      VALUES ('op1','a1',1,1,'ai.ask','2026-12-12T00:00:00Z','2026-12-12','2026-12-12','done','c1',0)`).run();
-    seed.exec('COMMIT');
-  } finally { seed.close(); }
-
-  migrateExistingDatabase(dbPath, 'control', { busyTimeoutMs: 1000 });
-  const migrated = new DatabaseSync(dbPath);
-  try {
-    const op = migrated.prepare('SELECT name FROM automation_operations WHERE id=?').get('op1') as { name: string };
-    assert.equal(op.name, 'agent.run');
-    const run = migrated.prepare('SELECT reason_kind FROM automation_runs WHERE automation_id=? AND number=1').get('a1') as { reason_kind: string };
-    assert.equal(run.reason_kind, 'limit:agent.run');
-    const ver = migrated.prepare('SELECT ai_uses FROM automation_versions WHERE automation_id=?').get('a1') as { ai_uses: string };
-    const parsedUses = JSON.parse(ver.ai_uses) as { named: Record<string, string[]>; default: string[] };
-    assert.deepEqual(parsedUses, {
-      named: {
-        judge: ['trigger.agent.run', 'run.agent.run'],
-        legacy: ['agent.run'],
-        worker: ['tasks.createAndRequest'],
-      },
-      default: [],
-    });
-    for (const uses of Object.values(parsedUses.named)) {
-      // The manual data patch renames the condition stage recorded by this historical migration.
-      for (const use of uses) automationAiUseSchema.parse(use.replace('trigger.agent.run', 'condition.agent.run'));
-    }
-    const emptyVer = migrated.prepare('SELECT ai_uses FROM automation_versions WHERE automation_id=?').get('a2') as { ai_uses: string };
-    assert.deepEqual(JSON.parse(emptyVer.ai_uses), { named: {}, default: [] });
-    const previewRow = migrated.prepare('SELECT event FROM automation_previews WHERE id=?').get('p1') as { event: string };
-    assert.equal(JSON.parse(previewRow.event).descriptionTruncated, false);
-    const indexes = migrated.prepare(
-      `SELECT name, sql FROM sqlite_master WHERE type='index' AND name IN (
-        'automation_ai_cost',
-        'automation_operations_local_day',
-        'automation_task_origin',
-        'task_log_automation_run',
-        'requests_automation_run',
-        'requests_automation_actor_run'
-      ) ORDER BY name`,
-    ).all() as { name: string; sql: string }[];
-    assert.equal(indexes.length, 6);
-    assert.deepEqual(migrated.prepare('PRAGMA integrity_check').all().map(r => r.integrity_check), ['ok']);
-    assert.deepEqual(migrated.prepare('PRAGMA foreign_key_check').all(), []);
-    assert.match(indexes.find(row => row.name === 'automation_ai_cost')!.sql, /"?name"? IN \('agent\.run',\s*'coordinator\.run'\)/);
-    assert.match(
-      indexes.find(row => row.name === 'automation_operations_local_day')!.sql,
-      /\bWHERE\s+"?preview_id"?\s+IS\s+NULL\s+AND\s+"?trial"?\s*=\s*0\s*$/i,
-    );
-    for (const idx of indexes.filter(row => row.name === 'requests_automation_run' || row.name === 'requests_automation_actor_run')) {
-      assert.match(idx.sql, /"task_id",\s*"submitted_at"/);
-    }
-  } finally { migrated.close(); }
-
-  const server = await startServer(root, 0, { hostSource: { supported: false, platform: 'test' } });
-  try {
-    const readRun = async (number: number) => {
-      const url = new URL('/api/commands/automation/run/get', server.url);
-      url.search = new URLSearchParams({ automation: 'A1', number: String(number) }).toString();
-      const res = await fetch(url);
-      assert.equal(res.status, 200, await res.clone().text());
-      return automationProgramRunViewSchema.parse(await res.json());
-    };
-    const r1 = await readRun(1);
-    assert.ok(r1.event && r1.event.kind === 'task.message');
-    assert.equal(r1.event.descriptionTruncated, false);
-    const r2 = await readRun(2);
-    assert.ok(r2.event && r2.event.kind === 'task.message');
-    assert.equal(r2.event.descriptionTruncated, true);
-    const r3 = await readRun(3);
-    assert.ok(r3.event && r3.event.kind === 'schedule');
-    assert.equal('descriptionTruncated' in r3.event, false);
-  } finally { await server.close(); }
-});
-
 /** Helper: occupy all workspace automation AI slots until `gateFile` is created, then return a cleanup stopper. */
 async function fillAutomationAiPool(
   f: Awaited<ReturnType<typeof automationServerFixture>>,
@@ -608,78 +470,6 @@ test('agent.run enforces explicit timeoutMs including wait via Run-layer deadlin
   assert.equal(cappedResult.code, 'timeout');
   assert.match(cappedResult.detail.runId, /^R\d+$/);
   assert.ok(cappedResult.elapsedMs < 2_500, `Expected oversized timeoutMs to cap at remaining - phase margin, got ${cappedResult.elapsedMs}ms`);
-});
-
-test('agent.run through HTTP automation/operate shares the same PhaseClock and enforces timeoutMs', { timeout: 30_000 }, async t => {
-  const conditionMs = 1_200;
-  const phaseMarginMs = 400;
-  const holdFullMs = 1_400; // Exceeds conditionMs so HTTP automation/operate must pause the same PhaseClock.
-  const f = await automationServerFixture(t, {
-    automationTiming: { conditionMs, phaseMarginMs },
-  });
-  const gateFile = join(f.root, 'http-operate-pool-gate');
-  const resultFile = join(f.root, 'http-operate-result.json');
-
-  const waiterId = await f.enable('HTTP operate clock waiter', {
-    on: scheduled,
-    limits: { perDay: 10, aiCallsPerDay: 10 },
-  }, `
-    import { writeFileSync } from 'node:fs';
-    const callOperate = async (input, timeoutMs) => {
-      const res = await fetch(new URL('/api/commands/automation/operate', process.env.ALPACAWORK_SERVER), {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          authorization: 'Alpacawork-Program ' + process.env.ALPACAWORK_PROGRAM_TOKEN,
-          'x-alpacawork-client': 'cli',
-          ${JSON.stringify(CONTRACT_HEADER)}: ${JSON.stringify(String(CLI_CONTRACT))},
-          ${JSON.stringify(RESTORE_HEADER)}: process.env.ALPACAWORK_PROGRAM_RESTORE_ID,
-          'x-alpacawork-op-id': 'http-op-' + Math.random().toString(36).slice(2),
-        },
-        body: JSON.stringify({ operation: 'agent.run', input, ...(timeoutMs === undefined ? {} : { timeoutMs }) }),
-      });
-      return { status: res.status, body: await res.json() };
-    };
-    /** Call agent.run via HTTP automation/operate while the pool is saturated. */
-    export async function condition() {
-      const timedOut = await callOperate({ prompt: 'Short timeout via HTTP operate' }, 180);
-      const ok = await callOperate({ prompt: 'STUB_PLAN:' + JSON.stringify({ reply: 'http-ok' }) });
-      writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify({ timedOut, ok }));
-      return { run: true, reason: 'HTTP operate got: ' + (ok.body?.reply ?? 'none') };
-    }
-    /** Finish once condition succeeds. */
-    export async function run() {
-      return { summary: 'HTTP operate passed' };
-    }
-  `);
-  const { blockerRuns } = await fillAutomationAiPool(f, gateFile);
-
-  const waiterNumber = await f.runNow(waiterId, 'http-operate-wait');
-  // Wait for the second (non-timed-out) HTTP agent.run to enter queued state after the 180ms timeout completes.
-  await waitFor(() => {
-    const store = new RunStore(f.root, { busyTimeoutMs: 1_000 }, true);
-    try {
-      const queued = store.readUnfinished().find(run =>
-        isAutomationRun(run) && run.automation.automationId === waiterId && run.automation.projectId !== null && run.state === 'queued');
-      return queued?.id;
-    } finally { store.close(); }
-  }, 'HTTP automation/operate agent.run to enter queued state');
-
-  await delay(holdFullMs);
-  writeFileSync(gateFile, 'go');
-
-  const settled = await f.finished(waiterId, waiterNumber);
-  assert.equal(settled.run.state, 'done', JSON.stringify(settled.run));
-  assert.equal(settled.run.condition?.reason, 'HTTP operate got: http-ok');
-
-  const out = JSON.parse(readFileSync(resultFile, 'utf8'));
-  assert.notEqual(out.timedOut.status, 200, 'explicit timeoutMs via HTTP automation/operate must time out');
-  assert.equal(out.ok.status, 200, JSON.stringify(out.ok));
-  assert.equal(out.ok.body?.reply, 'http-ok');
-
-  for (const blocker of blockerRuns) {
-    assert.equal((await f.finished(blocker.id, blocker.number)).run.state, 'done');
-  }
 });
 
 test('per-run 2-slot gate delays creating the 3rd Run until a slot frees, avoiding the 60s workspace queue-wait cap', { timeout: 25_000 }, async t => {

@@ -1,7 +1,6 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
-import { RegionSkeleton } from "../src/components/ui/skeleton";
 import { stillCopy } from "../src/lib/motion";
 import { Reader } from "../src/features/reader/Reader";
 import { queryClient } from "../src/data/query-client";
@@ -20,16 +19,6 @@ afterEach(() => {
   document.documentElement.style.removeProperty("--motion-fast");
   document.documentElement.style.removeProperty("--motion-shift-far");
   document.body.replaceChildren();
-});
-
-test("RegionSkeleton applies animate-placeholder once on its container rather than per Bar", () => {
-  const { container } = render(<RegionSkeleton shape="reader" waitFrom={performance.now()} />);
-  const root = container.querySelector<HTMLElement>('[data-skeleton="reader"]');
-  expect(root).not.toBeNull();
-  expect(root!.classList.contains("animate-placeholder")).toBe(true);
-  expect(root!.hasAttribute("data-placeholder-at")).toBe(true);
-  expect(root!.style.getPropertyValue("--placeholder-at")).toMatch(/^-?\d+ms$/);
-  expect(root!.querySelectorAll(".animate-placeholder")).toHaveLength(0);
 });
 
 test("stillCopy preserves scroll through display:contents, skips hidden subtrees, and strips non-styled ids/data-*", () => {

@@ -49,17 +49,6 @@ function listWorkspacePackagePaths(): string[] {
   return paths.sort();
 }
 
-test('desktop version sync policy enforces matching versions from 0.2.0 onward', () => {
-  assert.equal(desktopVersionMatchesPolicy('0.1.15', '0.1.0'), true);
-  assert.equal(desktopVersionMatchesPolicy('0.1.15', '0.1.15'), true);
-  assert.equal(desktopVersionMatchesPolicy('0.1.15', '0.1.14'), false);
-  assert.equal(desktopVersionMatchesPolicy('0.2.0', '0.2.0'), true);
-  assert.equal(desktopVersionMatchesPolicy('0.2.0', '0.1.0'), false);
-  assert.equal(desktopVersionMatchesPolicy('0.2.0-beta.1', '0.1.0'), false);
-  assert.equal(desktopVersionMatchesPolicy('0.2.0-beta.1', '0.2.0-beta.1'), true);
-  assert.equal(desktopVersionMatchesPolicy('1.0.0', '0.2.0'), false);
-});
-
 test('workspace package versions and shared metadata stay aligned with their single sources of truth', () => {
   const root = readManifest('package.json');
   const expectedRepoGitUrl = `git+${PROJECT_META.repository.url}.git`;

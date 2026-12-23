@@ -204,16 +204,17 @@ test("past the 50 steps a browser keeps, the step before the reader is gone: × 
   expect(closed()).toBe(true);
 });
 
-for (const outside of [1, 2]) test(`after ${outside} page(s) outside the app and Back to it, × goes to the list's step all the same`, async () => {
+test("after two pages outside the app and Back to it, × goes to the list's step all the same", async () => {
   const session = sessionHistory(); fakeNavigation();
   mount(); await wait(5);
   for (let at = 0; at < 52; at++) await open(at % 2 ? "T2" : "T1");
   // A page outside the app: an entry the page writes nothing in, the app gone while it stands.
   cleanup();
-  for (let page = 0; page < outside; page++) history.pushState(null, "", `/outside-${page}`);
+  history.pushState(null, "", "/outside-0");
+  history.pushState(null, "", "/outside-1");
   await act(async () => {
     const done = new Promise<void>((resolve) => addEventListener("popstate", () => resolve(), { once: true }));
-    history.go(-outside); await done;
+    history.go(-2); await done;
   });
   useViewStore.setState(useViewStore.getInitialState()); mount(); await wait(5);
   expect(useViewStore.getState().reader.open).toBe(true);

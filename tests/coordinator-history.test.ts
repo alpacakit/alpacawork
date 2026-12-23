@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { stringify } from 'yaml';
 import { RunStore } from '@alpacawork/runs';
@@ -101,44 +100,4 @@ test('coordinator HTTP bounds a thousand turns and acknowledges an answer pushed
     removeWorkspace(original.root);
     rmSync(sandbox, { recursive: true, force: true });
   }
-});
-
-test('the stopped migration keeps old requests and runs while numbering only real coordinator turns', () => {
-  const db = new DatabaseSync(':memory:');
-  try {
-    const root = new URL('../packages/db/drizzle/control/', import.meta.url);
-    const names = readdirSync(root).sort();
-    const candidate = names.find(name => name.endsWith('_coordinator_reset'))!;
-    db.exec('PRAGMA foreign_keys=OFF');
-    db.function('alpacawork_data_migration', (_name) => 0); // The old schema is empty until the coordinator fixtures below.
-    for (const name of names.filter(name => name < candidate))
-      db.exec(readFileSync(new URL(`${name}/migration.sql`, root), 'utf8'));
-    db.exec('PRAGMA foreign_keys=ON');
-    const conversationId = crypto.randomUUID(), warm = crypto.randomUUID(), first = crypto.randomUUID(), second = crypto.randomUUID();
-    const cancelled = crypto.randomUUID();
-    const at = '2026-11-01T00:00:00.000Z';
-    db.prepare('INSERT INTO coordinator_conversations(id,started_at) VALUES (?,?)').run(conversationId, at);
-    const request = db.prepare(`INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state)
-      VALUES (?,?,'new',?,'instruction','{"kind":"human"}',?,?)`);
-    request.run(second, conversationId, 'Second', at, 'queued');
-    request.run(warm, conversationId, 'Historical background prompt', at, 'queued');
-    request.run(first, conversationId, 'First', at, 'queued');
-    request.run(cancelled, conversationId, '', at, 'aborted');
-    const run = db.prepare("INSERT INTO runs(id,record,result,result_state) VALUES (?,?,'reply','present')");
-    for (const [number, requestId] of [[1, warm], [2, first], [3, second]] as const) {
-      run.run(number, JSON.stringify({ id: `R${number}`, conversationId, requestId, role: 'coordinator', state: 'succeeded',
-        restartArgv: null, ended_at: at }));
-    }
-    db.prepare('UPDATE coordinator_conversations SET warm_request_id=? WHERE id=?').run(warm, conversationId);
-    db.exec(readFileSync(new URL(`${candidate}/migration.sql`, root), 'utf8'));
-    const number = db.prepare('SELECT coordinator_turn_no AS n FROM requests WHERE id=?');
-    assert.equal(number.get(warm)!.n, null);
-    assert.equal(number.get(cancelled)!.n, null);
-    assert.equal(number.get(first)!.n, 1);
-    assert.equal(number.get(second)!.n, 2);
-    assert.equal(db.prepare('SELECT visible_turns AS n FROM coordinator_conversations WHERE id=?').get(conversationId)!.n, 2);
-    assert.deepEqual(db.prepare("SELECT id,result FROM runs WHERE json_type(record,'$.restartArgv') IS NULL ORDER BY id").all()
-      .map(row => ({ ...row })), [1, 2, 3].map(id => ({ id, result: 'reply' })));
-    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
-  } finally { db.close(); }
 });

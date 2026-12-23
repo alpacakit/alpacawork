@@ -54,7 +54,7 @@ test('A approval after B is taken confirms A, keeps B empty and shows no false m
     expect(finishedA.result?.refused).toEqual([]);
     const finishedB = (await conversation()).turns.find((turn: { id: string }) => turn.id === inputB.id);
     expect(finishedB.status).toBe('joined'); expect(finishedB.into).toBe(inputA.id);
-    expect(finishedB.result).toEqual({ writes: [], refused: [] });
+    expect(finishedB.result).toEqual({ writes: [], refused: [], automations: [] });
     const approved = (await readTaskLog(runtime.origin, task.id)).find(entry => entry.kind === 'review_approved');
     expect(approved?.actor).toMatchObject({ kind: 'main', message: inputA.id });
     await expect(page.locator('[data-coordinator-message="' + inputA.id + '"]')).toHaveAttribute('data-coordinator-turn', 'succeeded');

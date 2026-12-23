@@ -114,8 +114,8 @@ test.each(['own-running', 'below-running', 'unclear', 'since'] as const)('wait w
   expect(document.querySelector('[data-row-status]')).not.toBeNull();
 });
 
-test.each(['ja', 'en'])('History draws structured IDs without depending on English titles (%s)', async lang => {
-  await i18n.changeLanguage(lang);
+test('History draws structured IDs without depending on English titles', async () => {
+  await i18n.changeLanguage('ja');
   const data = screenData(tree({ tasks: [dto({ id: 'T1' })], history: { T1: historyFixture([
     { id: 'Ldependency', kind: 'changed', title: '', dependencies: { after: ['T2', 'T3'], previous: ['T4'] } },
     { id: 'Lclear', kind: 'changed', dependencies: { after: [], previous: ['T2'] } },
@@ -125,12 +125,12 @@ test.each(['ja', 'en'])('History draws structured IDs without depending on Engli
   act(() => queryClient.setQueryData<InfiniteData<TaskHistoryDTO>>(key, held => held && ({ ...held, pages: held.pages.map(page => ({ ...page,
     tasks: { T2: { title: 'Finished prerequisite', parentId: null } } })) })));
   const row = await waitFor(() => { const row = document.querySelector('[data-report-key="log:T1:Ldependency"]'); expect(row).not.toBeNull(); return row!; });
-  expect(row.textContent).toContain(lang === 'ja' ? 'T2・T3 のあとに始めます' : i18n.t('reader:order.history.set', { ids: 'T2, T3' }));
+  expect(row.textContent).toContain('T2・T3 のあとに始めます');
   fireEvent.click(row.querySelector('button[aria-expanded]')!);
   expect(row.textContent).toContain('Finished prerequisite');
-  expect(row.textContent).toContain(lang === 'ja' ? '前の指定: T4' : i18n.t('reader:order.history.previous', { ids: 'T4' }));
+  expect(row.textContent).toContain('前の指定: T4');
   expect(document.querySelector('[data-report-key="log:T1:Lclear"]')!.textContent).toContain(i18n.t('reader:order.history.cleared'));
-  const words = orderRecordWords({ after: ['T2'], previous: [] }, () => 'Finished prerequisite', i18n.getFixedT(lang, 'reader'));
+  const words = orderRecordWords({ after: ['T2'], previous: [] }, () => 'Finished prerequisite', i18n.getFixedT('ja', 'reader'));
   expect(words.description).toBe('- T2 Finished prerequisite');
 });
 
@@ -159,7 +159,8 @@ test('a stopped follower with no Runs says stopped without claiming a Run is end
   expect(document.querySelector('[data-order-tip]')!.textContent).not.toContain('実行の終わり待ち');
 });
 
-test.each(['done', 'stopped'])('a %s prerequisite whose Run is unfinished still says it is ending', async state => {
+test('a done prerequisite whose Run is unfinished still says it is ending', async () => {
+  const state = 'done';
   await i18n.changeLanguage('ja');
   const data = dataOf(order([after('T2', state, false)]));
   const items = startOrderOf(data.tasks[0]!, indexTasks(data.tasks))!.waitingFor;

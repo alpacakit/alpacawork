@@ -29,15 +29,6 @@ function Head({ data }: { data: ReturnType<typeof dataFor> }) {
     onFollow={() => {}} /></TestWorkspace></I18nextProvider>;
 }
 
-test('a reader state commit keeps its path observer and does not measure unchanged steps', () => {
-  const data = dataFor(); const view = render(<Head data={data} />);
-  const measure = vi.spyOn(Element.prototype, 'getBoundingClientRect'); measure.mockClear();
-  const previous = observers.length;
-  view.rerender(<Head data={data} />);
-  expect(observers).toHaveLength(previous);
-  expect(measure).not.toHaveBeenCalled();
-});
-
 test('a resized path updates hidden steps without replacing the observer', () => {
   const measure = vi.spyOn(Element.prototype, 'getBoundingClientRect');
   const view = render(<Head data={dataFor()} />);

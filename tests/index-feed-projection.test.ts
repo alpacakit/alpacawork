@@ -436,7 +436,7 @@ test('an answer names the Run that received it before the return is consumed', a
   const feed = snapshotReads();
   feed.update(h.screen(tree));
   const event = feed.events(h.parent.id).find(item => item.id === 'Lreceipt')!;
-  assert.deepEqual(event.recipient, { role: 'owner', profileKey: 'claude', modelId: 'opus', effort: 'high' }, 'the Run that received it before consumption');
+  assert.deepEqual(event.recipient, { role: 'owner', profileKey: 'claude', modelId: 'opus', effort: 'high', runId: 'R9102' }, 'the Run that received it before consumption');
   // With only the undelivered wake, the answer explicitly has no receiving Run.
   const unreceived = { ...tree, historyFacts: { ...tree.historyFacts, deliveries: tree.historyFacts.deliveries.filter(delivery => delivery.requestId !== 'Qreceived') } };
   feed.update(h.screen(unreceived));

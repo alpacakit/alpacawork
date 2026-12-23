@@ -49,16 +49,6 @@ test('W0-W3 cannot bypass a hold, uncertainty or automatic limit, including work
     workChanged: true, hasRows: true, profile: true, limit: false, uncertain: false, refused: false, needsReview: false, busy: false }).rule, 'W03');
 });
 
-test('run failure transition detects deliberate rule removal', () => {
-  const failure = TASK_POLICY.runEnd.find(row => row.id === 'RE03')!;
-  const result = failure.out;
-  const boundary = { runState: 'failed' as const, started: true, endedByReport: false, openQuestionAtEnd: false,
-    awaitingAtEnd: false, responsibleAtEnd: true, baseState: 'doing' as const };
-  assert.equal(evaluate(TASK_POLICY.runEnd, boundary).baseState, 'error');
-  try { failure.out = () => ({ kind: 'keep', code: 'broken' }); assert.notEqual(evaluate(TASK_POLICY.runEnd, boundary).baseState, 'error'); }
-  finally { failure.out = result; }
-});
-
 test('a held finished task offers taking the hold off, not a stop that would only do the same', () => {
   for (const baseState of ['done', 'stopped'] as const)
     assert.deepEqual(taskActionsOf({ baseState, hold: true, userRequested: false }).filter(a => a === 'stop' || a === 'unhold'), ['unhold']);

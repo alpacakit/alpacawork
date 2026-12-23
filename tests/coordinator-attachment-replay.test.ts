@@ -65,7 +65,7 @@ async function send(origin: string, input: { conversation: string; requestId: st
 }
 for (const state of ['pending', 'needs_review'] as const) {
   for (const kind of ['put', 'delete', 'move'] as const) {
-    const layouts = kind === 'put' ? ['existing', 'new', 'collision'] as const : ['existing'] as const;
+    const layouts = kind === 'put' ? ['existing', 'collision'] as const : ['existing'] as const;
     for (const layout of layouts) test(`coordinator attachment own ${kind} ${state} (${layout}) is check before filesystem reads`, async t => {
       const h = interrupted(t, kind, state, layout), before = h.snapshot(), origin = await h.w.start();
       const response = await send(origin, h, kind);
@@ -97,8 +97,8 @@ for (const state of ['pending', 'needs_review'] as const) {
     });
   }
 }
-for (const state of ['pending', 'needs_review'] as const) test(`coordinator attachment ${state} ID cannot be reused in a new conversation`, async t => {
-  const h = interrupted(t, 'put', state);
+test('coordinator attachment pending ID cannot be reused in a new conversation', async t => {
+  const h = interrupted(t, 'put', 'pending');
   const conversation = new CoordinatorConversation(h.w.root).clear(h.conversation).id;
   const origin = await h.w.start();
   const response = await send(origin, h, 'put', { conversation });

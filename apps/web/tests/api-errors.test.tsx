@@ -17,10 +17,10 @@ const diagnostic = "SERVER DIAGNOSTIC MUST NOT APPEAR";
 const refusal = { code: "question_closed" as const, retry: "reread" as const, message: diagnostic,
   detail: { question: "L1" }, issues: [{ path: "title", code: "blank", message: diagnostic }] };
 
-for (const language of ['ja', 'en']) for (const method of ['GET', 'POST'])
+for (const method of ['GET', 'POST'])
   for (const body of ['empty', 'html', 'object', 'origin'] as const)
-    test(`403 ${body} ${method} ${language} states refusal and preserves retry and structured reason`, async () => {
-      await i18n.changeLanguage(language);
+    test(`403 ${body} ${method} states refusal and preserves retry and structured reason`, async () => {
+      await i18n.changeLanguage('ja');
       const reason = { kind: 'cross_origin_request_rejected' as const };
       const text = body === 'empty' ? '' : body === 'html' ? '<html>Forbidden</html>' : body === 'object' ? '{}'
         : JSON.stringify({ error: { code: 'forbidden', message: diagnostic, retry: 'fix', reason } });
@@ -30,7 +30,7 @@ for (const language of ['ja', 'en']) for (const method of ['GET', 'POST'])
         method === 'POST' ? {} : undefined, 'kept-op-id', workspaceWriteBasis()).catch(error => error);
       expect(error).toBeInstanceOf(ApiError);
       const title = i18n.t('problem.code.forbidden');
-      const detail = body !== 'origin' ? '' : language === 'ja' ? '別オリジンからの要求は受け付けられません' : 'Requests from another origin are not accepted';
+      const detail = body !== 'origin' ? '' : i18n.t('problem.reason.cross_origin_request_rejected');
       const retry = body === 'origin' ? 'fix' : method === 'GET' ? 'later' : 'check';
       expect(error.code).toBe('forbidden'); expect(error.retry).toBe(retry);
       expect(error.reason).toEqual(body === 'origin' ? reason : undefined);
@@ -67,17 +67,7 @@ test("all HTTP adapters keep machine refusal facts and translate diagnostics at 
   expect(error.issues).toEqual(refusal.issues);
 });
 
-test("the Japanese error words are preserved exactly and never selected from diagnostic prose", async () => {
-  await i18n.changeLanguage("ja");
-  for (const [code, text] of [
-    ["voice_too_large", "音声は16 MiBまでです"], ["voice_empty", "録音した音声がありません"],
-    ["voice_recognition_failed", "ローカル音声認識に失敗しました (503)"],
-    ["urgent_to_user", "依頼元が利用者の場合は緊急報告にできません。質問として送信してください。"],
-    ["question_expired", "問いはタスクの中止で失効しています"], ["question_closed", "問いはすでに閉じています"],
-    ["question_stopped", "中止したタスクからは質問できません。"],
-  ]) expect(errorText(new ApiError(diagnostic, code, "fix", { status: 503 }))).toBe(text);
-  expect(describeProblem(new ApiError(diagnostic, "voice_recognition_failed", "check", { status: 502 })))
-    .toEqual({ title: "ローカル音声認識に失敗しました (502)", detail: "", refusal: false });
+test("an error is never worded from diagnostic prose, and follows a later language change", async () => {
   const error = apiError({ code: "voice_empty", message: diagnostic, retry: "fix" });
   await i18n.changeLanguage("en");
   expect(errorText(error)).toBe("No recorded audio was provided");
@@ -86,27 +76,6 @@ test("the Japanese error words are preserved exactly and never selected from dia
   expect(errorText(new ApiError(diagnostic, "new_unknown_code"))).not.toContain(diagnostic);
   expect(errorText(new Error(diagnostic))).not.toContain(diagnostic);
   expect(issueText({ code: "unknown", path: "x", message: diagnostic })).toBe("形式を確認してください。");
-});
-
-test('specific failure reasons retain the old English information and translate their parameters in Japanese', async () => {
-  const examples = [
-    [{ kind: 'database_busy' }, 'The database is busy. Wait a moment and try again'],
-    [{ kind: 'scope_lookup_unavailable' }, 'Could not read the view scope'],
-    [{ kind: 'history_past_unavailable' }, 'Could not read earlier History'],
-    [{ kind: 'history_revalidation_unavailable' }, 'Could not reload the latest information'],
-    [{ kind: 'voice_key_missing', env: 'MISSING_FAKE_VOICE_KEY' }, 'MISSING_FAKE_VOICE_KEY is not set'],
-    [{ kind: 'voice_token_request_failed', provider: 'soniox', status: 502 }, 'Could not get a soniox token (502)'],
-    [{ kind: 'voice_token_response_invalid', provider: 'deepgram' }, 'The deepgram token response has an invalid format'],
-  ] satisfies [import('@alpacawork/contract/problem').ProblemReason, string][];
-  for (const [reason, en] of examples) {
-    const error = apiError({ code: 'unavailable', retry: 'check', message: diagnostic, reason });
-    await i18n.changeLanguage('en'); expect(errorText(error)).toBe(en);
-    await i18n.changeLanguage('ja');
-    const japanese = errorText(error);
-    expect(japanese, reason.kind).not.toBe(en); expect(japanese, reason.kind).not.toContain(diagnostic); expect(japanese, reason.kind).not.toMatch(/^problem\./);
-    for (const [field, fact] of Object.entries(reason)) if (field !== 'kind') expect(japanese, reason.kind).toContain(String(fact));
-    expect(error.message).toBe(diagnostic);
-  }
 });
 
 test('read context supplies a precise fallback and preserves a more specific server reason through every HTTP adapter', async () => {

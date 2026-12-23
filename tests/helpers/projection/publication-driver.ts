@@ -1,5 +1,6 @@
 /** The real server publication owner, compared with independent full database reads after the shared replay writes. */
 import assert from 'node:assert/strict';
+import { livePlacementOf, liveRunOf } from '@alpacawork/contract/control';
 import { ChangeLog, openReadPointObserver, openServerWriter, type ChangeKey, type ControlStore } from '@alpacawork/db';
 import type { PublishedFrame } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
 import { ProjectionOwner, type PersonalProjection } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
@@ -9,6 +10,7 @@ import { deriveTask } from '@alpacawork/backend/test-dist/receiver/screen-derive
 import { createScreenAggregate, type AggregateSnapshot } from '@alpacawork/backend/test-dist/receiver/screen-aggregate.js';
 import { aggregateFactsOf } from '@alpacawork/backend/test-dist/receiver/workspace-aggregate-facts.js';
 import { composeRow, liveRow } from '@alpacawork/backend/test-dist/receiver/index-rows.js';
+import { withFrozenReads } from '@alpacawork/backend/test-dist/receiver/frozen-records.js';
 import { meaning, type Observation } from './harness.ts';
 import { ReadResources, recordsMeaning } from './resources.ts';
 import type { MutationState } from './mutations.ts';
@@ -44,26 +46,35 @@ export async function publicationDriver(root: string, store: ControlStore, obser
     const ids = [...records.taskIds()].filter(id => aggregate.live(id) && records.shelf().listed.has(records.projectOf(id)));
     return {
       tasks: ids.map(id => liveRow(composeRow(frame.derived(id)!, aggregate))),
-      placements: ids.flatMap(id => { const value = frame.derived(id)!; return value.placements.filter(p => value.live.placements.has(p.id)); }),
-      runs: ids.flatMap(id => { const value = frame.derived(id)!; return value.runs.filter(run => value.live.runs.has(run.id)); }),
+      placements: ids.flatMap(id => { const value = frame.derived(id)!; return value.placements.filter(p => value.live.placements.has(p.id)).map(livePlacementOf); }),
+      runs: ids.flatMap(id => { const value = frame.derived(id)!; return value.runs.filter(run => value.live.runs.has(run.id)).map(liveRunOf); }),
       home: [...aggregate.homeIds()].filter(id => ids.includes(id) && aggregate.home(id)?.section !== 'done').map(id => aggregate.home(id)),
       counts: { ...aggregate.counts(), children: Object.fromEntries([...records.taskIds()].flatMap(id => {
         const count = aggregate.children(id); return count ? [[id, count]] : []; })) },
     };
   }
-  function observe(frame: PublishedFrame, readers = new ReadResources(), liveIndex = false): Observation {
-    const tree = frame.aggregate, ids = [...frame.records.taskIds()].sort();
-    const actualIndex = liveIndex ? JSON.parse(owner.index()) : index(frame);
-    return { pv: frame.pv, value: {
-      records: recordsMeaning(frame.records), derived: Object.fromEntries(ids.map(id => [id, frame.derived(id)])),
+  function totalsOf(tree: PublishedFrame['aggregate'], ids: readonly string[]) {
+    return {
       totals: Object.fromEntries(ids.map(id => [id, { children: tree.children(id), childCounts: tree.childCounts(id),
         usage: tree.usageBelow(id), runs: tree.runsBelow(id), working: tree.workingBelow(id), running: tree.runningRuns(id), moved: tree.movedAt(id) }])),
       home: [...tree.homeIds()].map(id => [tree.home(id), tree.homeAfter(id)]), counts: tree.counts(),
       pages: Object.fromEntries([...new Set(ids.flatMap(id => tree.pageScopes(id)))].sort().map(scope => [scope, tree.page(scope)])),
+    };
+  }
+  // A frame reads its records from the database, so every look at them is one read operation, as in the server.
+  function observe(frame: PublishedFrame, readers = new ReadResources(), liveIndex = false): Observation {
+    return withFrozenReads(() => observeRecords(frame, readers, liveIndex));
+  }
+  function observeRecords(frame: PublishedFrame, readers: ReadResources, liveIndex: boolean): Observation {
+    const tree = frame.aggregate, ids = [...frame.records.taskIds()].sort();
+    const actualIndex = liveIndex ? JSON.parse(owner.index()) : index(frame);
+    return { pv: frame.pv, value: {
+      records: recordsMeaning(frame.records), derived: Object.fromEntries(ids.map(id => [id, frame.derived(id)])),
+      ...totalsOf(tree, ids),
       index: Object.fromEntries(['tasks', 'placements', 'runs', 'home', 'counts'].map(key => [key, actualIndex[key as keyof typeof actualIndex]])),
     }, resources: readers.read(frame) };
   }
-  function pair(frame = owner.current!) { return { incremental: observe(frame, reads, true), full: observe(full(frame)) }; }
+  function pair(frame = owner.current!) { return { incremental: observe(frame, reads, true), full: withFrozenReads(() => observe(full(frame))) }; }
   function record(title: string) {
     const id = `retry-record-${log.latest}`;
     store.write(db => db.prepare(`INSERT INTO task_log(id,task_id,ordinal,entry)
@@ -78,13 +89,15 @@ export async function publicationDriver(root: string, store: ControlStore, obser
   return {
     changed(keys: readonly ChangeKey[]) { log.append(keys); },
     publication: { async verify() {
-      const previous = owner.current!, held = meaning(observe(previous)), floor = log.latest;
+      // Once superseded, a frame's records cannot be read; what it holds itself must stay as published.
+      const previous = owner.current!, ids = withFrozenReads(() => [...previous.records.taskIds()].sort());
+      const held = meaning(totalsOf(previous.aggregate, ids)), floor = log.latest;
       const pending = owner.read(floor);
       assert.equal(owner.current, previous, 'an asynchronous candidate must not publish before assembly completes');
       const frame = await pending;
       assert.ok(frame.applied >= floor, 'the reader must reach its captured arrival floor');
       assert.equal(frame.records.pv, frame.pv, 'records and derived facts publish as one version');
-      assert.deepEqual(meaning(observe(previous)), held, 'catch-up mutated the previously published frame');
+      assert.deepEqual(meaning(totalsOf(previous.aggregate, ids)), held, 'catch-up mutated the previously published frame');
       const served = JSON.parse(owner.index());
       assert.equal(served.sourcePv, frame.pv);
       assert.deepEqual(served.requiredPv, frame.requiredPv, 'the index must expose the same publication proofs');

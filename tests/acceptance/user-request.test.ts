@@ -23,7 +23,7 @@ test('a user request made in a new project awaits review on the screen until the
   assert.deepEqual([created.kind, created.parentId, created.userRequested, created.state],
     ['task', project.id, true, 'todo']);
   const assigned = check(await cli(h.root, 'agent assign', { task: created.id, role: 'responsible', profile: 'reporter',
-    'expected-task-hash': created.hash }, coordinator));
+    'placed-as': 'user', 'expected-task-hash': created.hash }, coordinator));
   const placement = assigned.agent.placement;
   const instruction = h.gate('instruction.md'); writeFileSync(instruction, 'Write the release notes');
   const work = check(await cli(h.root, 'task request', { task: created.id, 'instruction-file': instruction,
@@ -54,8 +54,8 @@ test('a user request made in a new project awaits review on the screen until the
 
   const ready = check(await cli(h.root, 'task get', { task: created.id }));
   assert.equal(ready.reviewRun, review.reviewRun); assert.equal(ready.task.state, 'waiting');
-  const confirmed = check(await cli(h.root, 'task report', { task: created.id, state: 'done',
-    'about-run': ready.reviewRun, 'expected-task-hash': ready.task.hash,
+  const confirmed = check(await cli(h.root, 'task decide', { task: created.id, decision: 'adopted',
+    result: ready.reviewRun, 'expected-task-hash': ready.task.hash,
     'expected-placement-revision': String(placement.revision), quote: approval }, coordinator));
   assert.equal(confirmed.task.state, 'done');
   // The screen moves it from the home list to its project's finished Tasks.

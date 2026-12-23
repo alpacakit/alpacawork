@@ -77,6 +77,8 @@ async function holdSnapshots(page: Page, onRequest: () => void = () => {}) {
   return release;
 }
 test('saved-lost: a hold not received keeps its card and recovers by opening the latest or sending the same message once', async ({ page, runtime }) => {
+  // The phone tutorial's tip stands over the text the swipe starts on.
+  await page.addInitScript(() => localStorage.setItem('alpacawork.guide.phone', '{"stage":"done"}'));
   const ids = await prepare(page, runtime);
   const payloads: { opId: string; state?: string }[] = [];
   await page.route(messages, async route => {

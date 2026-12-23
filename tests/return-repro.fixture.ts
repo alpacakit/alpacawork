@@ -181,8 +181,9 @@ async function fixture(t: TestContext, limit = 20, sleepy = false) {
    * returns the Request's receipt.
    */
   const request = async (taskId: string, revision: number, body: string, env: NodeJS.ProcessEnv, placementId?: string,
-    fresh = false) =>
+    fresh = false, decision?: 'adopted') =>
     (await call(root, ['task', 'request', '--task', taskId, ...(placementId ? ['--agent', placementId] : []),
+      ...(decision ? ['--decision', decision] : []),
       ...(fresh ? ['--new-conversation'] : []), '--instruction-file', '-', '--expected-task-hash', await hashOf(taskId),
       '--expected-placement-revision', String(revision)], env, body)).outcome.request;
   /** A person, the user's proxy, asks Task `taskId`'s responsible to work. */
@@ -191,8 +192,8 @@ async function fixture(t: TestContext, limit = 20, sleepy = false) {
    * The Run `caller` asks a placement of Task `taskId`: its child's responsible, or a worker of its own Task; in a new
    * conversation when `fresh` (without it, a placement with a conversation continues it).
    */
-  const agent = (taskId: string, placementId: string, revision: number, caller: string, fresh = false) =>
-    request(taskId, revision, 'Please handle this', asRun(root, caller), placementId, fresh);
+  const agent = (taskId: string, placementId: string, revision: number, caller: string, fresh = false,
+    decision?: 'adopted') => request(taskId, revision, 'Please handle this', asRun(root, caller), placementId, fresh, decision);
   const start = (id: string) => store.write(tx => tx.update({ ...tx.get(id)!, state: 'running',
     started_at: new Date().toISOString(), pids: { manager: 1, agent: 2 } }));
   const end = (id: string, state: 'succeeded' | 'failed' | 'cancelled' = 'succeeded', reason: RunRecord['reason'] = null) =>

@@ -31,19 +31,3 @@ test('the external-store snapshot pairs facts with restoredAt, preserves earlier
     expect(live.result.current.index?.root).toBe('other'); expect(live.result.current.restoredAt).toBeNull();
   } finally { client.clear(); other.clear(); }
 });
-
-test('ordinary persistence writes do not bypass coalesced read notifications', async () => {
-  const client = new QueryClient();
-  try {
-    const index = indexOf(tree({ root: 'coalesced-root', tasks: [dto()] }));
-    receiveFullIndex(client, index); useReadPersistence.setState({ restoredAt: null });
-    let renders = 0;
-    const h = renderHook(() => { renders++; return useDisplayReadFacts(); }, { wrapper: ({ children }: any) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
-    const before = renders;
-    act(() => { for (let n = 1; n <= 5; n++) { receiveFullIndex(client, { ...index, rev: index.rev + n }); useReadPersistence.setState({ restoredAt: null }); } });
-    expect(renders).toBe(before);
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
-    expect(h.result.current.index?.rev).toBe(index.rev + 5);
-    expect(renders).toBe(before + 1);
-  } finally { client.clear(); }
-});

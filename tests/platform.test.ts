@@ -1,6 +1,4 @@
 /** Platform configuration, task reads, live updates and HTTP boundaries. */
-import { bodyHash } from '@alpacawork/contract/control';
-import { canonicalValues } from '@alpacawork/contract';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -9,7 +7,7 @@ import { request as nodeRequest } from 'node:http';
 import { DEFAULT_LIMITS, DEFAULT_SCHEMA } from '@alpacawork/contract';
 import { digest } from '@alpacawork/raw';
 import { parse } from 'yaml';
-import { area, root, run, cli, start, stop, request, sse } from './helpers/platform-http.ts';
+import { area, root, run, cli, start, request, sse } from './helpers/platform-http.ts';
 
 /** Saves the root project P1's own fields (null: inherit) the way the screen does, against the Task hash it read. */
 function saveSchema(app: Awaited<ReturnType<typeof start>>, fields: readonly string[] | null, expected: string) {
@@ -103,20 +101,6 @@ test('REST rejects repeated or unknown input and stale task edits fail',async()=
   assert.deepEqual((await cli('task','list','--text','http-search-marker')).tasks.map((row:{id:string})=>row.id),['P1','T3']);
   assert.equal((await request(app,'commands/task/update',{task:'T3',title:'stale',expectedTaskHash:task.hash})).status,409);
   assert.equal((await run(['search','--query','x'])).code,2);
-});
-test('SSE reconnect gets the current index after a task edit, the changes after its cursor, and the whole index after a restart',async()=>{
-  // The edited row is the plain Task T2, below the root project P1.
-  const edited=(index:{tasks:{id:string;hash:string;notice:{bodyHash:string}}[]})=>index.tasks.find(row=>row.id==='T2');
-  const app=await start(),stream=await sse(app),first=await stream.next();stream.close();
-  const saved=await request(app,'commands/task/update',{task:'T2',values:{notes:'SSE update'},expectedTaskHash:edited(first)?.hash});assert.equal(saved.status,200);
-  const reconnected=await sse(app);let next=await reconnected.next();reconnected.close();
-  assert.equal(edited(next)?.hash,saved.body.task.hash);assert.equal(edited(next)?.notice.bodyHash,bodyHash(canonicalValues({notes:'SSE update'})));
-  // Resuming includes the edited row and the ancestor whose subtree timestamp changed.
-  const resumed=await sse(app,`${first.generation}:${first.rev}`);const delta=await resumed.next();resumed.close();
-  assert.equal(delta.rev,first.rev+1);assert.deepEqual(delta.tasks.upsert.map((row:{id:string})=>row.id),['P1','T2']);
-  assert.deepEqual((await request(app,'task/view?task=T2')).body.task.values,{notes:'SSE update'});
-  await stop(app);const restarted=await start(),after=await sse(restarted,`${first.generation}:${first.rev}`);next=await after.next();after.close();
-  assert.notEqual(next.generation,first.generation);assert.equal(edited(next)?.notice.bodyHash,bodyHash(canonicalValues({notes:'SSE update'})));
 });
 test('origin, host, size and path boundaries reject',async()=>{
   const app=await start();

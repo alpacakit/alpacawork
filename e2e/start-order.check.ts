@@ -31,9 +31,10 @@ for (const width of [1440]) test.describe(`dependency display at ${width}px`, ()
     const desk = page.locator('[data-desk-slot="right.top"]');
     await expect(desk.locator(`[data-desk-tab="task:${target}"]`)).toBeVisible();
     await desk.locator("[data-reader-overview-button]").click();
-    const overview = desk.locator('[data-desk-tab="task-overview"]');
-    await expect(overview.getByRole("tab")).toHaveAttribute("aria-selected", "true");
-    const card = desk.locator('[data-desk-body] [data-inbox-widget="dependencies"]');
+    // The overview opens in the middle column, beside the Task's own tab on the right.
+    const middle = page.locator("[data-desk-slot]").filter({ has: page.locator('[data-desk-tab="task-overview"]') });
+    await expect(middle.locator('[data-desk-tab="task-overview"]').getByRole("tab")).toHaveAttribute("aria-selected", "true");
+    const card = middle.locator('[data-desk-body] [data-inbox-widget="dependencies"]');
     await expect(card).toBeVisible();
     await card.locator("[data-widget-more]").click();
     const rows = card.locator("[data-inbox-scan-row]");

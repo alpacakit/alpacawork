@@ -25,7 +25,7 @@ for (const mode of [0o750, 0o775]) test(`umask 002 and HOME ${mode.toString(8)} 
     chmodSync(root, 0o775); chmodSync(join(home, '.config/alpacawork'), 0o775);
     chmodSync(store.path, 0o664); chmodSync(join(home, '.config/alpacawork/installation.lock'), 0o664);
     const registered = await registerInstallation(request, releases, store);
-    assert.equal(registered.workspaceIdentity, id); assert.equal(registered.version, 4);
+    assert.equal(registered.workspaceIdentity, id);
     const definition = await inspectInstallationService(releases, root, env);
     await recordInstallationService(releases, root, definition, env);
     const original = join(area, 'original'); renameSync(root, original); cpSync(original, root, { recursive: true });

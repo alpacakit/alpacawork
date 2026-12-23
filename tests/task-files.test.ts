@@ -4,7 +4,7 @@ import { initializeControlFixture, seedFixtureTask } from './helpers/control-fix
 import { test } from 'node:test';
 import { get as httpGet } from 'node:http';
 import assert from 'node:assert/strict';
-import { chmodSync, closeSync, existsSync, linkSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync, symlinkSync } from 'node:fs';
+import { chmodSync, closeSync, constants, existsSync, linkSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
@@ -13,6 +13,8 @@ import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.
 import { readTaskFile, openTaskFile, saveTaskAttachment } from '@alpacawork/backend/test-dist/control/task-files.js';
 import { attachmentBytes, DEFAULT_LIMITS } from '@alpacawork/contract';
 import { RunStore } from '@alpacawork/runs';
+import { openRunFile } from '@alpacawork/backend/test-dist/runs/files.js';
+import { tryLock } from '@alpacawork/core';
 import { attachmentResultSchema } from '@alpacawork/contract/control';
 import { validTaskFileName } from '@alpacawork/contract/inputs';
 import { readControlTree } from './helpers/control-tree.ts';
@@ -111,7 +113,7 @@ test('a Run credential changes files only on its current Task', async t => {
 test('child Runs share installed add-on files only in their own project', async t => {
   const { root, project, task: parent, start } = await fixture(t);
   const child = seedFixtureTask(root, parent.id, 'First survey');
-  const writer = runningOn(root, child.id);
+  let writer = runningOn(root, child.id);
   const reader = runningOn(root, parent.id);
   const addon = 'alpacawork-betterquality';
   const uninstalled = BUNDLED_SKILL_NAMES.find(name => name !== REQUIRED_MANAGED_SKILL && name !== addon)!;
@@ -158,6 +160,15 @@ test('child Runs share installed add-on files only in their own project', async 
 
   const linked = `addons/${addon}/linked`;
   symlinkSync(join(root, 'tasks', parent.id), join(root, 'tasks', project, linked));
+  // The server has settled the first process-less Run by now, so the link is tried by a fresh one. Its manager
+  // lock is held before the server's next settle, which would end it the same way.
+  writer = runningOn(root, seedFixtureTask(root, parent.id, 'Second survey').id);
+  const runs = new RunStore(root, { busyTimeoutMs: 0 });
+  runs.prepareFolder(writer.id);
+  const lock = openRunFile(runs.folder(writer.id), 'manager.lock', constants.O_RDWR | constants.O_CREAT);
+  runs.close();
+  t.after(() => closeSync(lock));
+  assert.equal(tryLock(lock), true);
   assert.equal((await put(project, `${linked}/ledger.md`)).status, 400);
   assert.equal(existsSync(join(root, 'tasks', parent.id, 'ledger.md')), false);
 });

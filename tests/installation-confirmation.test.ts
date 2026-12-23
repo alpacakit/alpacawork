@@ -11,7 +11,7 @@ for (const answer of ['\r', '\n', 'y', 'Y', 'y\r', 'Y\n']) test(`setup approval 
   for (const value of [request.workspace, request.releases, request.service, 'codex', request.skills[0].destination]) assert(io.shown().includes(value));
   assert.equal(io.input.raw, false);
 });
-for (const [answer, reason] of [['\x03', 'cancelled'], [null, 'eof'], ['n', 'invalid_input'], ['N\r', 'invalid_input'], ['x', 'invalid_input'], ['yes\r', 'invalid_input']] as const)
+for (const [answer, reason] of [['\x03', 'cancelled'], [null, 'eof'], ['n', 'cancelled'], ['N\r', 'cancelled'], ['x', 'invalid_input'], ['yes\r', 'invalid_input']] as const)
   test(`pre-write confirmation refuses ${reason} and restores the terminal`, async () => {
     const io = terminal(answer); assert.deepEqual(await confirmInstallation(request, io.value), { approved: false, reason });
     assert.equal(io.input.raw, false); assert.equal(io.input.listenerCount('data'), 0);

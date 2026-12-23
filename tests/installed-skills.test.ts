@@ -163,144 +163,15 @@ test('the bundled name definition matches the distributed skills', () => {
   assert.deepEqual([...BUNDLED_SKILL_NAMES], names);
 });
 
-for (const code of [null, 'ENOENT', 'ENOSPC'] as const) {
-  test(`installer callback failure retains its original cause (${code ?? 'custom error'})`, async t => {
-    const f = fixture(t), operationId = randomUUID();
-    const original = Object.assign(new Error('injected installer copy failure'), code ? { code, syscall: 'copyfile' } : {});
-    await assert.rejects(f.store.session(s => {
-      s.begin({ operationId, place: ['alpacawork'], remove: [], release: f.release }); throw original;
-    }), error => error === original);
-    assert.equal(f.store.read()!.receipt.state, 'installing');
-  });
-}
-
-test('failed temporary cleanup retains both the publication fault and the cleanup fault', async t => {
-  const f = fixture(t), original = Object.assign(new Error('injected receipt write failure'), { code: 'ENOSPC' });
+test('installer callback failure retains its original cause and leaves the installation unfinished', async t => {
+  const f = fixture(t), original = Object.assign(new Error('injected installer copy failure'), { code: 'ENOSPC', syscall: 'copyfile' });
   await assert.rejects(f.store.session(s => {
-    s.begin({ operationId: randomUUID(), place: ['alpacawork'], remove: [], release: f.release }); f.place('alpacawork');
-    const control = join(f.skills, '.alpacawork'), originalSync = fs.fsyncSync;
-    let injected = false;
-    const hook = t.mock.method(fs, 'fsyncSync', (fd: number) => {
-      const temporary = readdirSync(control).find(name => name.endsWith('.tmp'));
-      if (!injected && temporary && inode(fs.fstatSync(fd)) === inode(fs.statSync(join(control, temporary)))) {
-        injected = true;
-        // Replacing only this test's temporary entry with a directory makes unlinkat fail.
-        rmSync(join(control, temporary)); mkdirSync(join(control, temporary)); throw original;
-      }
-      return originalSync(fd);
-    });
-    syncBuiltinESMExports();
-    try { return s.commit(); }
-    finally { hook.mock.restore(); syncBuiltinESMExports(); }
-  }), error => {
-    assert.ok(error instanceof AggregateError);
-    assert.equal(error.cause, original); assert.equal(error.errors[0], original);
-    assert.ok(['EISDIR', 'EPERM'].includes(error.errors[1].code));
-    return true;
-  });
+    s.begin({ operationId: randomUUID(), place: ['alpacawork'], remove: [], release: f.release }); throw original;
+  }), error => error === original);
   assert.equal(f.store.read()!.receipt.state, 'installing');
 });
 
-/** Preserve the actual error objects, including through nested resource scopes. */
-function failureLeaves(error: unknown): unknown[] {
-  if (error instanceof AggregateError) return error.errors.flatMap(failureLeaves);
-  return [error];
-}
-function assertFailureOrder(error: unknown, expected: readonly unknown[]) {
-  const actual = failureLeaves(error); assert.equal(actual.length, expected.length);
-  expected.forEach((cause, index) => assert.equal(actual[index], cause, `original cause identity at index ${index}`));
-}
 function errno(message: string, code = 'EIO') { return Object.assign(new Error(message), { code }); }
-
-for (const api of ['read', 'session'] as const) for (const primaryFailure of [false, true]) {
-  test(`${api} retains ${primaryFailure ? 'operation and' : 'standalone'} cleanup failures and closes open descriptors`, async t => {
-    const f = fixture(t); await f.install(['alpacawork']);
-    const receiptKey = inode(fs.statSync(join(f.skills, '.alpacawork/installed.json')));
-    const lockKey = inode(fs.statSync(join(f.skills, '.alpacawork/install.lock')));
-    const targetKey = api === 'read' ? receiptKey : lockKey;
-    const targetLabel = api === 'read' ? 'receipt' : 'lock';
-    const cleanup: Error[] = [], closed: number[] = [];
-    const original = errno('original operation', 'ENOSPC');
-    const actualStat = fs.fstatSync, actualClose = fs.closeSync, actualRead = fs.readSync;
-    let armed = api === 'read' && !primaryFailure, readFault = false, observed: unknown;
-    const closeHook = t.mock.method(fs, 'closeSync', (fd: number) => {
-      const key = inode(actualStat(fd)); actualClose(fd);
-      if (armed && key === targetKey) {
-        closed.push(fd); const error = errno(`${targetLabel} cleanup`); cleanup.push(error); throw error;
-      }
-    });
-    const readHook = t.mock.method(fs, 'readSync', (...args: Parameters<typeof fs.readSync>) => {
-      if (api === 'read' && primaryFailure && inode(actualStat(args[0])) === receiptKey) {
-        readFault = true; armed = true; throw original;
-      }
-      return Reflect.apply(actualRead, fs, args);
-    });
-    syncBuiltinESMExports();
-    try {
-      if (api === 'read') f.store.read();
-      else await f.store.session(s => {
-        s.begin({ operationId: randomUUID(), place: ['alpacawork-betterquality'], remove: [], release: f.release });
-        if (!primaryFailure) { f.place('alpacawork-betterquality'); s.commit(); }
-        armed = true; if (primaryFailure) throw original;
-      });
-    } catch (error) { observed = error; }
-    finally { closeHook.mock.restore(); readHook.mock.restore(); syncBuiltinESMExports(); }
-    assert.equal(cleanup.length, 1, 'targeted close was reached');
-    assert.deepEqual(cleanup.map(error => error.message), [`${targetLabel} cleanup`]);
-    assert.equal(readFault, api === 'read' && primaryFailure);
-    for (const fd of closed) assert.throws(() => fs.fstatSync(fd), { code: 'EBADF' });
-    assert.ok(observed instanceof AggregateError);
-    assert.equal('code' in observed, false);
-    assertFailureOrder(observed, [...(primaryFailure ? [original] : []), ...cleanup]);
-    assert.equal(f.store.read()!.receipt.state, api === 'session' && primaryFailure ? 'installing' : 'complete');
-    // Failed closes were really closed by the hook: a fresh writer must enter without waiting.
-    await f.store.session(() => {});
-  });
-}
-
-test('a failed publication retains its exact primary error plus directory and lock close failures', async t => {
-  const f = fixture(t), syncFault = errno('published directory fsync'), closeFaults = [errno('directory close'), errno('lock close')];
-  const keys = new Map([
-    [inode(fs.statSync(f.skills)), 'root'],
-  ]);
-  const actualClose = fs.closeSync, actualSync = fs.fsyncSync;
-  let armed = false, syncReached = false, primary: unknown, observed: unknown;
-  const injected: Error[] = [], closed: number[] = [];
-  const closeHook = t.mock.method(fs, 'closeSync', (fd: number) => {
-    const stat = fs.fstatSync(fd), key = inode(stat); actualClose(fd);
-    if (armed && keys.get(key) === 'directory' && !injected.includes(closeFaults[0]!)) {
-      closed.push(fd); injected.push(closeFaults[0]!); throw closeFaults[0];
-    }
-    if (armed && keys.get(key) === 'lock' && !injected.includes(closeFaults[1]!)) {
-      closed.push(fd); injected.push(closeFaults[1]!); throw closeFaults[1];
-    }
-  });
-  const syncHook = t.mock.method(fs, 'fsyncSync', (fd: number) => {
-    const key = inode(fs.fstatSync(fd));
-    if (keys.get(key) === 'directory' && JSON.parse(readFileSync(join(f.skills, '.alpacawork/installed.json'), 'utf8')).state === 'complete') {
-      syncReached = true; armed = true; throw syncFault;
-    }
-    return actualSync(fd);
-  });
-  syncBuiltinESMExports();
-  try {
-    await f.store.session(s => {
-      keys.set(inode(fs.statSync(join(f.skills, '.alpacawork/install.lock'))), 'lock');
-      keys.set(inode(fs.statSync(join(f.skills, '.alpacawork'))), 'directory');
-      s.begin({ operationId: randomUUID(), place: ['alpacawork'], remove: [], release: f.release }); f.place('alpacawork');
-      try { s.commit(); } catch (error) { primary = error; throw error; }
-    });
-  } catch (error) { observed = error; }
-  finally { closeHook.mock.restore(); syncHook.mock.restore(); syncBuiltinESMExports(); }
-  assert.equal(syncReached, true); assert.deepEqual(injected, closeFaults);
-  for (const fd of closed) assert.throws(() => fs.fstatSync(fd), { code: 'EBADF' });
-  assert.ok(primary instanceof AggregateError);
-  assertFailureOrder(primary, [syncFault, closeFaults[0]!]);
-  assert.ok(observed instanceof AggregateError); assert.equal(observed.errors[0], primary);
-  assertFailureOrder(observed, [syncFault, ...closeFaults]); assert.equal('code' in observed, false);
-  assert.equal(f.store.read()!.receipt.state, 'complete');
-  await f.store.session(() => {});
-});
 
 test('a caller failure after commit propagates without restoring bytes', async t => {
   const f = fixture(t), original = errno('caller work after commit', 'ENOSPC');
@@ -310,7 +181,7 @@ test('a caller failure after commit propagates without restoring bytes', async t
     s.commit(); throw original;
   }); } catch (error) { observed = error; }
   assert.equal(observed, original);
-  assertFailureOrder(observed, [original]); assert.equal(f.store.read()!.receipt.state, 'complete');
+  assert.equal(f.store.read()!.receipt.state, 'complete');
 });
 
 

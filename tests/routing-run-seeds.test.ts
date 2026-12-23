@@ -20,9 +20,9 @@ test('unreadable closed worker history preserves pending result text, newer clos
   const previous = reconcile();
   h.store.connection.prepare('INSERT INTO return_resolutions(return_id,reason,at) VALUES(?,?,?)')
     .run(previous.id, 'migrated_handled', new Date().toISOString());
-  const pending = await h.delegate(owner.runId); await h.start(pending.runId); h.end(pending.runId);
+  const pending = await h.delegate(owner.runId, h.worker, 'adopted'); await h.start(pending.runId); h.end(pending.runId);
   reconcile();
-  const latest = await h.delegate(owner.runId); await h.start(latest.runId); h.end(latest.runId, 'failed');
+  const latest = await h.delegate(owner.runId, h.worker, 'adopted'); await h.start(latest.runId); h.end(latest.runId, 'failed');
 
   // The canonical Request and closing Return survive; only the unrelated Run record is unreadable.
   h.store.connection.prepare("UPDATE runs SET record=json_set(record,'$.state','unreadable-fixture') WHERE id=?")

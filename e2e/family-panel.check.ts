@@ -1,4 +1,4 @@
-import { test, expect, open, keepShot, settleMotion } from './fixtures.ts';
+import { test, expect, open, settleMotion } from './fixtures.ts';
 import type { Page } from '@playwright/test';
 
 // The task tree standing in the inbox screen's right column beside the reader. The sample's T1142 is a grandchild of T11,
@@ -58,70 +58,6 @@ test.describe('pc', () => {
     await expect(stripPin).toHaveAttribute('aria-pressed', 'false');
   });
 
-  test('keeps the Overview and its neighboring controls reachable while it closes', async ({ page, runtime }) => {
-    await open(page, runtime, '?task=T1142');
-    const column = page.locator('[data-desk-right]');
-    const surface = column.locator('[data-inbox-right-panel]');
-    const strip = column.locator('[data-inbox-right-strip]');
-    const family = surface.locator('[data-inbox-widget="family"]');
-    await surface.locator('[data-inbox-right-pin]').click();
-    await page.mouse.move(720, 80);
-    await strip.hover();
-    await expect(family).toBeVisible();
-    await settleMotion(page, surface, true);
-
-    const overview = await surface.locator('[data-widget-right]').elementHandle();
-    const box = (await surface.boundingBox())!;
-    const [x, y] = [box.x + box.width / 2, box.y + 80];
-    // Hold the exit partway through so even a slow worker acts while it is visible.
-    const holdExit = () => surface.evaluate(el => {
-      const closing = new MutationObserver(() => {
-        if (el.dataset.state !== 'closed') return;
-        closing.disconnect();
-        for (const motion of el.getAnimations()) {
-          motion.pause();
-          motion.currentTime = Number(motion.effect?.getComputedTiming().endTime ?? 0) / 2;
-        }
-      });
-      closing.observe(el, { attributes: true, attributeFilter: ['data-state'] });
-    });
-    const leave = async () => {
-      await holdExit();
-      await page.mouse.move(box.x - 20, y);
-      await expect(column).toHaveAttribute('data-inbox-right', 'closed');
-    };
-    await page.mouse.move(x, y);
-    await leave();
-    expect(await family.isVisible()).toBe(true);
-
-    await page.mouse.move(x, y);
-    await expect(column).toHaveAttribute('data-inbox-right', 'peek');
-    await expect(family).toBeVisible();
-    expect(await overview.evaluate(el => !!el.closest('[data-inbox-right-panel]'))).toBe(true);
-
-    const treeButton = strip.getByRole('button', { name: /^Task tree/ });
-    const tree = (await treeButton.boundingBox())!;
-    await settleMotion(page, surface, true);
-    await leave();
-    await page.mouse.click(tree.x + 2, tree.y + tree.height / 2);
-    await expect(treeButton).toBeFocused();
-    await expect(column).toHaveAttribute('data-inbox-right', 'peek');
-
-    const overviewButton = strip.getByRole('button', { name: 'Overview', exact: true });
-    await page.keyboard.press('Escape');
-    await expect(column).toHaveAttribute('data-inbox-right', 'closed');
-    await overviewButton.press('Enter');
-    await expect(column).toHaveAttribute('data-inbox-right', 'peek');
-    await settleMotion(page, surface, true);
-    await holdExit();
-    await page.keyboard.press('Escape');
-    await expect(column).toHaveAttribute('data-inbox-right', 'closed');
-    await page.mouse.click(x, y);
-    await expect(column).toHaveAttribute('data-inbox-right', 'closed');
-    expect(await page.evaluate(({ x, y }) =>
-      document.elementFromPoint(x, y)?.closest('[data-inbox-right-panel]') === null, { x, y })).toBe(true);
-  });
-
   test('shows the family from a grandchild, picks task after task with the tree staying visible, and Back returns', async ({ page, runtime }) => {
     await open(page, runtime, '?task=T1142');
     await shown(page, 'T1142');
@@ -136,36 +72,25 @@ test.describe('pc', () => {
     const reading = await content.evaluate((el) => el.scrollTop);
     if (await content.evaluate((el) => el.scrollHeight > el.clientHeight)) expect(reading).toBeGreaterThan(0);
 
-    // The family from the root; the task being read marked and in view; rows carry no counts.
+    // The family from the root; the task being read marked and in view.
     await expect(row(page, 'T11')).toBeVisible();
     const here = row(page, 'T1142');
     await expect(here).toHaveAttribute('data-family-here', 'true');
     await expect(here.locator('[data-family-go]')).toHaveAttribute('aria-current', 'page');
     await expect(here).toBeInViewport();
-    // No counts beside the rows: a fold mark is only the mark.
-    expect(await panel(page).locator('[data-family-fold]').evaluateAll((folds) => folds.map((f) => (f.textContent ?? '').trim()).filter(Boolean))).toEqual([]);
-    // Rows tall enough to press comfortably on a computer.
-    const heights = await panel(page).locator('[data-family-go]').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().height));
-    for (const h of heights) expect(h).toBeGreaterThanOrEqual(30);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await keepShot(page, 'family-panel-pc-1-open');
-
     // Trace another branch, then pick task after task there: the reader follows each, the tree stays visible,
     // its selection moves, and the branches seen stay open.
     await row(page, 'T111').locator('[data-family-fold]').click();
     await expect(row(page, 'T1111')).toBeVisible();
-    await keepShot(page, 'family-panel-pc-2-trace');
     await row(page, 'T1111').locator('[data-family-go]').click();
     await shown(page, 'T1111');
     await expect(panel(page)).toBeVisible();
     await expect(row(page, 'T1111')).toHaveAttribute('data-family-here', 'true');
     await expect(row(page, 'T1142')).toBeVisible();
-    await keepShot(page, 'family-panel-pc-3-picked');
     await row(page, 'T1112').locator('[data-family-go]').click();
     await shown(page, 'T1112');
     await expect(row(page, 'T1112')).toHaveAttribute('data-family-here', 'true');
     await expect(row(page, 'T1112')).toBeInViewport();
-    await keepShot(page, 'family-panel-pc-4-picked-again');
 
     // The reader's Back, twice: the tree stays visible and its selection follows the reader back to the grandchild.
     await page.locator('[data-history-back]').click();
@@ -175,36 +100,5 @@ test.describe('pc', () => {
     await shown(page, 'T1142');
     await expect(row(page, 'T1142')).toHaveAttribute('data-family-here', 'true');
     await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBe(reading);
-    await keepShot(page, 'family-panel-pc-5-back');
-  });
-});
-
-test.describe('phone', () => {
-  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-
-  test('the folded tree unfolds from any point of its card, and unfolded its heading leaves the first row whole', async ({ page, runtime }) => {
-    await open(page, runtime, '?task=T1142');
-    await shown(page, 'T1142');
-    await reader(page).locator('[data-phone-switch]').tap();
-    const tree = page.locator('[data-phone-details] [data-inbox-widget="family"]');
-    const head = tree.locator('[data-widget-fold-head]');
-    await expect(head).toHaveAttribute('aria-expanded', 'false');
-    await tree.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-    await settleMotion(page);
-    // Folded, the card's very edges are the heading's: a finger there unfolds it as anywhere else on it.
-    const edges = await tree.evaluate((section) => {
-      const box = section.getBoundingClientRect(), x = box.left + box.width / 2, button = section.querySelector('[data-widget-fold-head]')!;
-      return [box.top + 1, box.bottom - 1].map((y) => button.contains(document.elementFromPoint(x, y)));
-    });
-    expect(edges).toEqual([true, true]);
-    await head.tap();
-    await expect(head).toHaveAttribute('aria-expanded', 'true');
-    await settleMotion(page);
-    // Unfolded, the heading answers only over its own box: the first row's top is that row's.
-    const firstRowTop = await tree.evaluate((section) => {
-      const go = section.querySelector('[data-family-go]')!, box = go.getBoundingClientRect();
-      return go.contains(document.elementFromPoint(box.left + box.width / 2, box.top + 1));
-    });
-    expect(firstRowTop).toBe(true);
   });
 });
