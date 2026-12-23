@@ -65,11 +65,13 @@ const slotOf = (target: EventTarget | null) =>
 export const deskSourceSlot = (target?: EventTarget | null): Slot | null =>
   (target === undefined ? focusedSlot : slotOf(target)) ?? null;
 
-function focusSlot(at: Slot | undefined) {
+/** `held` had the focus as the tab was closed. */
+function focusSlot(at: Slot | undefined, held: Element | null) {
   if (!at) return;
   requestAnimationFrame(() => {
-    // What opened the closed tab has taken the focus back (the row in the list beside it): it stays there.
-    if (document.activeElement && document.activeElement !== document.body) return;
+    // Focus that has moved during the close was taken back by what opened the tab (the row in the list beside it).
+    const now = document.activeElement;
+    if (now && now !== document.body && now !== held) return;
     document.querySelector<HTMLElement>(`[data-desk-slot="${at}"] [role="tab"][aria-selected="true"]`)?.focus({ preventScroll: true });
   });
 }
@@ -173,6 +175,7 @@ export function changeDeskTab<K extends Kind>(task: string, tab: TabRef<K>, chan
 }
 
 export function closeDeskTab(task: string, tab: Entry) {
+  const held = document.activeElement;
   navigate(() => {
     const { store, preferences } = deskModel(task);
     const layout = preferences.get();
@@ -181,7 +184,7 @@ export function closeDeskTab(task: string, tab: Entry) {
     const change = closeTab(layout, tasks, task, tab.id, addressed);
     applyLayout(task, change);
     if (addressed) addressTab(task, change.opener ?? shownAt(change.layout, change.tasks[task]!, tab.at));
-    focusSlot(change.opener?.at ?? tab.at);
+    focusSlot(change.opener?.at ?? tab.at, held);
   }, { bound: true, write: tab.ref.kind === "task" || tab.maximizedFrom !== undefined ? "close" : "over" });
 }
 
