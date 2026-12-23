@@ -1883,8 +1883,8 @@ const endInside = (items: HTMLElement[]) => {
 };
 
 /**
- * Whether an item drawn from `top` (on the screen) would be wholly outside the disclosure it now stands in, which cuts
- * away what is outside it: coming from another part of the list, it cannot be seen on the way.
+ * Whether an item drawn from `top` (on the screen) would be wholly outside the disclosure it stands in, which cuts away
+ * what is outside it: an item coming from there cannot be seen on the way.
  */
 const cutAway = (root: HTMLElement, item: HTMLElement, top: number, height: number) => {
   const body = item.parentElement?.closest("[data-disclosure-body]");
@@ -2823,9 +2823,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         const from = was.get(key)!;
         const by = from.top + (offsets.get(key) ?? 0) - to.top;
         // Within a screen it glides; moved further, it fades where it was seen, and appears where it lands. So does one
-        // coming from outside the disclosure it now stands in (another section of the list), fading in there.
+        // drawn anew in another part of the list whose disclosure would cut it away on the way; it fades in there.
         if (!stuck && !from.stuck && Math.abs(by) >= 1) {
-          const cut = cutAway(root, item, to.top + screen + by, to.height);
+          const cut = from.item !== item && cutAway(root, item, to.top + screen + by, to.height);
           if (!cut && Math.abs(by) < window.innerHeight && (seen(from.top) || seen(to.top)))
             glides.push([item, by, Math.abs(from.top - to.top) < 1 ? underWay.get(key) ?? null : null]);
           else {
