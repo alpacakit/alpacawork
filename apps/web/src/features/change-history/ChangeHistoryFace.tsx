@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { DisclosureBody, DisclosureChevron, registerFoldAnchor } from "@/components/ui/disclosure";
+import { settleFolds } from "@/components/ui/fold-motion";
 import { Icon } from "@/components/ui/icon";
 import { toolbarField } from "@/components/ui/input";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -60,6 +61,15 @@ const DAY_HEAD_LINE = "flex min-h-8 items-center gap-2 narrow:min-h-11";
 
 /** What is left above a row the list goes to. */
 const ARRIVAL_ROOM = 8;
+
+/** How far below the top of `area` a row stands, when its line is wholly seen: not folded away nor behind what covers the foot. */
+function topInSight(area: HTMLElement | null, row: HTMLElement | null): number | null {
+  const line = row?.firstElementChild;
+  if (!area || !line || line.closest("[inert]")) return null;
+  const seen = area.getBoundingClientRect(), at = line.getBoundingClientRect();
+  const foot = parseFloat(getComputedStyle(area).scrollPaddingBottom) || 0;
+  return at.top >= seen.top && at.bottom <= seen.bottom - foot ? at.top - seen.top : null;
+}
 
 export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
   const { t, i18n } = useTranslation("changes");
@@ -131,6 +141,8 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef<{ find: () => HTMLElement | null; top: number } | null>(null);
+  /** Where a row gone to from another one is to stand, once what opens and closes for it has its height. */
+  const arrivalRef = useRef<{ find: () => HTMLElement | null; top: number } | null>(null);
   const timelineRef = useComposedRefs(scrollRef, measureScrollGutter);
 
   const holdPlace = useCallback((find: () => HTMLElement | null) => {
@@ -154,7 +166,16 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
   }, []);
 
   // Keep the interacted row or day heading visually steady after expand/collapse or page turn.
-  useLayoutEffect(restoreAnchor, [place.seq, openDays, dayPages, openMinorChunks]);
+  useLayoutEffect(() => {
+    const arrival = arrivalRef.current;
+    if (arrival && scrollRef.current) {
+      arrivalRef.current = null;
+      // Folds hold rows of their own as they land, so they land first and the row gone to is placed last.
+      settleFolds(scrollRef.current);
+      anchorRef.current = arrival;
+    }
+    restoreAnchor();
+  }, [place.seq, openDays, dayPages, openMinorChunks, restoreAnchor]);
   // A fold closing out of sight above lands at once and the first row in sight is held; one seen closes with its motion.
   useLayoutEffect(() => {
     const area = scrollRef.current;
@@ -216,8 +237,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
     if (!targetGroup) return false;
     const index = targetGroup.lines.findIndex((line) => line.seqs.has(seq));
     const find = () => scrollRef.current?.querySelector<HTMLElement>(`[data-change-row="${targetGroup.lines[index]!.entry.seq}"]`) ?? null;
-    const area = scrollRef.current?.getBoundingClientRect(), row = find()?.firstElementChild?.getBoundingClientRect();
-    if (!area || !row || row.top < area.top || row.bottom > area.bottom) anchorRef.current = { find, top: ARRIVAL_ROOM };
+    arrivalRef.current = { find, top: topInSight(scrollRef.current, find()) ?? ARRIVAL_ROOM };
     setOpenDays((prev) => ({ ...prev, [targetGroup.dayKey]: true }));
     setDayPages((prev) => ({ ...prev, [targetGroup.dayKey]: Math.floor(index / PAST_DAY_PAGE_SIZE) }));
     return true;

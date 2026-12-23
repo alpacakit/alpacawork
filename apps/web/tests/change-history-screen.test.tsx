@@ -271,9 +271,12 @@ describe("ChangeHistoryFace screen behavior", () => {
       if (url.includes("/api/change-history?")) return jsonResponse({ entries: [today, yesterday], nextBefore: null });
       return jsonResponse({ ...detailsBySeq[102], entry: today });
     });
+    // The open row has been read past, so its head stands above the list; the day after it still shows.
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
       if (this.matches("[data-change-timeline-scroll]")) return new DOMRect(0, 0, 400, 500);
-      return this.closest("[data-change-row]")?.getAttribute("data-change-row") === "90" ? new DOMRect(0, 1000, 400, 40) : new DOMRect();
+      const row = this.closest("[data-change-row]")?.getAttribute("data-change-row");
+      if (row === "102") return new DOMRect(0, -300, 400, 600);
+      return row === "90" ? new DOMRect(0, 1000, 400, 40) : new DOMRect(0, 300, 400, 40);
     });
     render(
       <TestWorkspace data={makeWorkspace()}>
