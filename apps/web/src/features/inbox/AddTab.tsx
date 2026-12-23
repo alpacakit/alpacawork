@@ -58,8 +58,11 @@ function AddTabRows({ task, at, onDone }: { task: string; at?: Slot; onDone: () 
           return <button key={kind} type="button" data-add-tab={kind} className={menuRow(false)}
             onClick={() => { onDone(); addInboxTab(task, kind, at); }}>
             <Icon name={icon} className="size-4 flex-none text-muted" />
-            <span className="min-w-0 flex-1 truncate">{name}</span>
-            <span className="flex-none text-sm tabular-nums text-muted">{shown.has(kind) ? t("inbox.tabs.shown") : amounts[kind]}</span>
+            {/* The amount goes under a name it has no room beside. */}
+            <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
+              <span>{name}</span>
+              <span className="text-sm tabular-nums text-muted">{shown.has(kind) ? t("inbox.tabs.shown") : amounts[kind]}</span>
+            </span>
           </button>;
         })}
       </div>)}
