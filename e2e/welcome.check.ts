@@ -20,6 +20,28 @@ const field = (page: Page) => page.locator("[data-one-input]");
 
 const sections = (page: Page) => page.locator("[data-section]").evaluateAll(heads => heads.map(head => head.getAttribute("data-section")));
 
+test("the tutorial stays when its exit is cancelled, and once ended it does not come back", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, runtime);
+  await page.locator('[data-project-trigger]').click();
+  await page.locator('[data-bar-menu-settings]').click();
+  await page.getByRole("tab", { name: "General", exact: true }).click();
+  await page.locator('button[aria-describedby="setting-guide-label"]').click();
+  const balloon = page.locator('[data-guide-balloon="send"]');
+  const exit = page.getByRole("dialog");
+  await balloon.locator("[data-guide-close]").click();
+  await exit.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(exit).toHaveCount(0);
+  await expect(balloon).toBeVisible();
+
+  await balloon.locator("[data-guide-close]").click();
+  await exit.getByRole("button", { name: "End", exact: true }).click();
+  await expect(balloon).toHaveCount(0);
+  await open(page, runtime);
+  await expect(page.locator("[data-inbox-task-list]")).toBeVisible();
+  await expect(page.locator("[data-guide-balloon]")).toHaveCount(0);
+});
+
 test("an empty project shows the welcome alone; the conversation's examples go into the input; any first task takes it away", async ({ page, runtime }) => {
   configureCoordinator(runtime.root);
   await page.setViewportSize({ width: 1440, height: 900 });
