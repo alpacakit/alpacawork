@@ -145,7 +145,8 @@ export async function readTaskView(root: string, id: string, options: TaskViewOp
     let histories: string[] | undefined;
     let snapshotProject: string | undefined = read;
     if (own) {
-      const related = repository.questionHistories(id, read, includes.has('decisionsMade'));
+      const related = repository.questionHistories(id, read,
+        { answered: includes.has('answersGiven'), decided: includes.has('decisionsMade') });
       histories = related.histories;
       taskIds = repository.ancestorIds([...related.histories, ...related.destinations]);
     } else if (scope === null && usage && db.prepare('SELECT kind FROM tasks WHERE external_id=?').get(id)?.kind === 'project') {
@@ -291,8 +292,8 @@ export function taskView(source: ControlSource, id: string, options: TaskViewOpt
       ...(include.has('files') ? { files: folderFiles(source, task) } : {}) },
     questions,
     incomingQuestions: source.errors.length ? null : incomingQuestions(task.id, questionTasks),
-    answersGiven: source.errors.length ? null : answersGiven(task.id, questionTasks),
-    // Every decision this Task ever took, so it grows without bound: only on request.
+    // Every question this Task ever answered and every decision it took grow without bound: only on request.
+    ...(include.has('answersGiven') ? { answersGiven: source.errors.length ? null : answersGiven(task.id, questionTasks) } : {}),
     ...(include.has('decisionsMade') ? { decisionsMade: source.errors.length ? null : [...source.questions.values()]
       .flatMap(other => decisionsOf(other.log).filter(decision => decision.actorTask === task.id)) } : {}),
     relevantAnswers: source.errors.length ? null : relevantAnswers(task.id, questionTasks),

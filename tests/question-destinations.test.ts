@@ -19,6 +19,7 @@ import { taskProjectedViewSchema } from '@alpacawork/contract/control';
 import { defaultSettings, taskTurnsSchema } from '@alpacawork/contract';
 import { analysisFindingsViewSchema, analysisTraceViewSchema, analysisTurnsListSchema, analysisTurnDetailSchema, analysisUnitValuesSchema } from '@alpacawork/contract/analysis';
 import { AnalysisTurnReader } from '@alpacawork/backend/test-dist/analysis/turn-reads.js';
+import { withFrozenReads } from '@alpacawork/backend/test-dist/receiver/frozen-records.js';
 import { POLL_INTERVAL_MS } from '@alpacawork/backend/test-dist/poll-interval.js';
 
 async function fixture(t: Parameters<typeof taskFlow>[0]) {
@@ -102,7 +103,7 @@ test('CLI requires a chosen recipient; Q1 to parent and Q2 to user retain separa
   await h.answer(h.top.id, q2);
   assert.equal((await h.current(h.child.id)).questions[0].id, q1, 'Q2 answer cannot close Q1');
   const answered = await h.answer(h.child.id, q1, parent);
-  const parentView = await h.current(h.top.id, '--include', 'decisionsMade');
+  const parentView = await h.current(h.top.id, '--include', 'answersGiven,decisionsMade');
   assert.deepEqual(parentView.answersGiven.map(({ answerId }: { answerId: string }) => answerId), [answered.outcome.opId]);
   assert.deepEqual(parentView.decisionsMade, []);
   const records = (await h.current(h.child.id, '--include', 'closedQuestions')).questions;
@@ -330,8 +331,8 @@ test('a result reported in a continuation is judged in the turn its answer opene
 
   const reason = (await h.current(task.id, '--include', 'reasons')).reasons.find((entry: { log: string }) => entry.log === sent.outcome.opId);
   assert.deepEqual(reason?.taken.of, { request: reporterRequest, run: follow.runId, result: revised.meta.log.find(entry => entry.runId === follow.runId && entry.kind === 'reported')?.id });
-  const previous = analysisTurnDetailSchema.parse(await readWorkspaceProjection(h.f.root, ({ frame }) =>
-    new AnalysisTurnReader().read(frame, { task: task.id, turn: answer.outcome.opId }, null, 'UTC', new Map(), new Map())));
+  const previous = analysisTurnDetailSchema.parse(await readWorkspaceProjection(h.f.root, ({ frame }) => withFrozenReads(() =>
+    new AnalysisTurnReader().read(frame, { task: task.id, turn: answer.outcome.opId }, null, 'UTC', new Map(), new Map()))));
   assert.ok(previous.records.some(record => record.type === 'decision' && record.taken.code === 'fix' && record.run === follow.runId));
   assert.equal(previous.resultAt, report.at);
   const findings = analysisFindingsViewSchema.parse(await call(h.server.url, ['analysis', 'findings', '--task', task.id, '--rules', 'rework']));
@@ -492,7 +493,7 @@ test('Core: a leaf asks a distant ancestor, rejects invalid seats and supplies a
   // Answer higher-numbered leafB before lower-numbered leafA to verify answersGiven stays in task-number order.
   await h.answer(leafB.id, qB, h.parent);
   await h.answer(leafA.id, qA, h.parent);
-  assert.deepEqual((await h.current(h.top.id)).answersGiven.map((item: { id: string }) => item.id), [q1, qA, qB]);
+  assert.deepEqual((await h.current(h.top.id, '--include', 'answersGiven')).answersGiven.map((item: { id: string }) => item.id), [q1, qA, qB]);
 });
 
 test('answer identity ignores unrelated changes; moving an open ancestor question expires its fixed seat', async t => {
