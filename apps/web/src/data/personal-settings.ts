@@ -1,5 +1,5 @@
 import { commandRoute } from '@alpacawork/contract/command-path';
-import { readQuery, readIndex, subscribeReads, captureReadBoundary, sameReadSession } from './read-model';
+import { readQuery, readIndex, readAcquisition, subscribeReads, captureReadBoundary, sameReadSession } from './read-model';
 import { readWriteBasis } from './connection';
 import { useSyncExternalStore } from 'react';
 import { createStore } from 'zustand/vanilla';
@@ -195,8 +195,9 @@ function personalSnapshot(): PersonState {
   if (previous?.control === control && previous.queryState === query?.state && previous.indexState === indexState && previous.connection === connection) return previous.view;
   const read = readState<{ values: SettingValues; revision: string }>(queryClient, query?.queryKey ?? resources.personalSettings(control.root ?? '').queryKey);
   const data = read.data, root = readIndex(queryClient)?.root ?? control.root, values = data?.values ?? EMPTY_VALUES;
-  const current = read.assessment.project && liveRead(queryClient) || feedOutOfReach(connection, onlineManager.isOnline());
-  const appearance = data && current ? values : previous && previous.view.root === root ? previous.view.appearance : null;
+  const older = !!query && readAcquisition(query)?.source === 'checkpoint' && !(read.assessment.project && liveRead(queryClient))
+    && !feedOutOfReach(connection, onlineManager.isOnline());
+  const appearance = data && !older ? values : previous && previous.view.root === root ? previous.view.appearance : null;
   const view: PersonState = { ...control, root, values, revision: data?.revision ?? '', appearance,
     status: read.status === 'idle' && control.status !== 'ready' ? control.status : read.status, fresh: read.assessment.project && canSendWrites(),
     loadError: query ? query.state.error ?? undefined : control.loadError };

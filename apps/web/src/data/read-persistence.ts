@@ -286,8 +286,9 @@ export function restoreReadPersistence(client: QueryClient, fault?: (error: unkn
           hydrate(client, { mutations: [], queries: selected.slots.map(slot => slot.query) });
           for (const slot of selected.slots) {
             const query = client.getQueryCache().get(slot.hash)!;
-            recordReadProof(query, { ...slot.qualification.proof, era: 0 }, slot.usedAt);
+            // Marked as this device's copy before the proof is published: what hears the proof can tell it apart.
             recordCheckpointAcquisition(query, slot.acquisitionId);
+            recordReadProof(query, { ...slot.qualification.proof, era: 0 }, slot.usedAt);
             Object.assign(storageBinding(query), { slotId: slot.slotId, acquisitionId: slot.acquisitionId, target: new WeakRef(query.state.data as object), initialPresent: true });
           }
           const cut = checkpoint.control.cut || selected.slots.some(slot => slot.qualification.cut)
