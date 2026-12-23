@@ -231,5 +231,7 @@
   "git": {
     "pulls_other": "{{count}} 个 PR",
     "commits_other": "{{count}} 个提交"
-  }
+  },
+  "entryLine": "{{action}} {{target}}",
+  "entryLineKindOnly": "{{action}} {{target}}"
 }

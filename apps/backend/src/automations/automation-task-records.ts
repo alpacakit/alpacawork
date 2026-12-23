@@ -14,9 +14,20 @@ import { resultFollowUps } from './result-follow-ups.js';
  * SQLite matches the expression index on `json_extract(...)`.
  */
 export const taskOriginForRun = (automation: string, number: string) =>
+  `${taskOriginForAutomation(automation)} AND json_extract(l.entry,'$.origin.runNumber')=${number}`;
+
+/** As `taskOriginForRun`, for the tasks of all the automation's runs (the same index's first column). */
+const taskOriginForAutomation = (automation: string) =>
   `l.ordinal=0 AND json_extract(l.entry,'$.actor.kind')='automation' ` +
-  `AND json_extract(l.entry,'$.origin.automationId')=${automation} ` +
-  `AND json_extract(l.entry,'$.origin.runNumber')=${number}`;
+  `AND json_extract(l.entry,'$.origin.automationId')=${automation}`;
+
+/** The tasks an automation created, in one of its runs or in all of them; a task it only asked for work is not one. */
+export function automationMadeTaskIds(db: DatabaseSync, automationId: string, runNumber?: number): string[] {
+  const rows = db.prepare(`SELECT t.external_id AS task_id FROM task_log l JOIN tasks t ON t.id = l.task_id
+    WHERE ${runNumber === undefined ? taskOriginForAutomation('?') : taskOriginForRun('?', '?')}`)
+    .all(...runNumber === undefined ? [automationId] : [automationId, runNumber]);
+  return rows.map(row => String(row.task_id));
+}
 
 /**
  * Predicate matching automation-authored requests for a run, aligned with partial covering index `requests_automation_run`.

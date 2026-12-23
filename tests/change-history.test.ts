@@ -9,7 +9,7 @@ import { RunStore } from '@alpacawork/runs';
 import { PROBLEM_CODE } from '@alpacawork/core';
 import { historyRestoreApplySchema } from '@alpacawork/contract';
 import {
-  applyChangeRestore, listChangeHistory, planChangeRestore, readChangeHistory,
+  applyChangeRestore, listChangeHistory, planChangeRestore, readChangeHistory, summarizeChangeHistory,
 } from '@alpacawork/backend/test-dist/control/change-history.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { writeCatalog, getCheck } from '@alpacawork/backend/test-dist/control/check-catalog.js';
@@ -21,7 +21,7 @@ import { enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bund
 import { writeTaskValues } from './helpers/task-values.ts';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { saveChangeReason, systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
-import { initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
+import { assignResponsible, initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
 import { createFixtureRun } from './helpers/run-fixture.ts';
 import { taskFlow } from './task-flow.fixture.ts';
 
@@ -164,6 +164,39 @@ test('the changes of a task are those its agents and those of the tasks below it
   const of = (taskTree: string) => store.read(db => listChangeHistory(db, { taskTree })).entries.map(entry => entry.seq);
   assert.deepEqual(of(parent.id), [made[1], made[0]]);
   assert.deepEqual(of(child.id), [made[1]]);
+});
+
+test('the changes behind an automation are those of the tasks it created, by run', async t => {
+  const flow = await taskFlow(t);
+  const store = new ControlStore(flow.root);
+  t.after(() => store.close());
+  const version = prepareAutomationVersion(flow.root, [{ path: 'main.ts', source:
+    `export const config = ${JSON.stringify({ on: { event: 'schedule', where: { cron: '0 21 * * *' } }, timezone: 'UTC', limits: { perDay: 5, tasksPerRun: 5 } })};\n/** Nightly */\nexport async function run() { return { summary: 'ok' }; }\n` }]);
+  const { automation } = store.write(db =>
+    createBundleAutomation(db, flow.project, 'Nightly', version, human, '2026-01-01T00:00:00Z', 'Synthetic setup'));
+  const madeIn = async (runNumber: number) => {
+    const made = withControlWrite(flow.root, tx => ControlTaskCommands.createAutomationTask(tx, {
+      project: flow.project, title: `Made in run ${runNumber}`, awaitReview: false,
+      origin: { automationId: automation.id, revision: automation.revision, runNumber, digest: automation.latest, name: automation.name },
+    }));
+    return { id: made.id, placementId: (await assignResponsible(flow.root, made, 'fake')).id };
+  };
+  const first = await madeIn(1), below = await flow.task('Below it', { parentId: first.id });
+  const second = await madeIn(2), unrelated = await flow.task('Unrelated');
+  const [a, b, c] = [first, below, second, unrelated].map(({ id, placementId }) => store.write(db => {
+    const at = new Date().toISOString();
+    const reasonId = saveChangeReason(db, { at: Date.parse(at), actor: 'run', kind: 'project-policy', reason: 'Synthetic' });
+    return writeTaskValues(db, flow.project, { project_policy: `Policy of ${id}` }, at, null,
+      { changeReason: () => reasonId, actor: { kind: 'placement', placementId } })!;
+  }));
+
+  const of = (madeByRun?: number) => store.read(db => listChangeHistory(db, { madeBy: automation.id, madeByRun, kind: 'project-policy' }))
+    .entries.map(entry => entry.seq);
+  assert.deepEqual(of(), [c, b, a]);
+  assert.deepEqual(of(1), [b, a]);
+  const summary = store.read(db => summarizeChangeHistory(db, { madeBy: automation.id, madeByRun: 1 }));
+  assert.deepEqual([summary.total, summary.latest.map(entry => entry.seq)], [2, [b, a]]);
+  assert.equal(store.read(db => summarizeChangeHistory(db, { madeBy: automation.id, madeByRun: 3 })).total, 0);
 });
 
 test('check definitions keep their version chain across edits, undo, and restore without touching verdicts', async t => {

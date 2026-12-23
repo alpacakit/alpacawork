@@ -288,7 +288,8 @@
   "pane": {
     "about": "概要",
     "code": "コード",
-    "log": "実行履歴"
+    "log": "実行履歴",
+    "changes": "変更履歴"
   },
   "reason": {
     "consecutive_failures": "3 回連続で失敗しました。",
@@ -691,5 +692,15 @@
   "aiLimit": {
     "title_other": "AI の呼び出しが、すべての自動化の合計で1日の上限（{{count}}回）に達しました。",
     "body": "{{time}} まで、自動化は AI を呼び出せません。タスクの AI と、AI を使わない自動化は動き続けます。"
+  },
+  "changes": {
+    "made": "行った変更",
+    "settings": "設定の変更",
+    "run": "{{number}}回目の変更",
+    "allRuns": "すべての回を表示",
+    "emptyMade": "この自動化が作ったタスクの変更はありません",
+    "emptyRun": "この回が作ったタスクの変更はありません",
+    "emptySettings": "設定の変更はありません",
+    "ofRun_other": "この回の変更 {{count}}件"
   }
 }

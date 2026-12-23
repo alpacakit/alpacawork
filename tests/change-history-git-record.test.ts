@@ -12,7 +12,7 @@ import type { HistoryDetail } from '@alpacawork/contract';
 import { formatReportDiff } from '@alpacawork/contract/report-diff';
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
-import { listChangeHistory, readChangeHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
+import { listChangeHistory, readChangeHistory, summarizeChangeHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
 import { prepareVersion } from '@alpacawork/backend/test-dist/control/deliverable-versions.js';
 import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { runGitObservations } from '@alpacawork/backend/test-dist/runs/git-evidence.js';
@@ -209,6 +209,8 @@ test('Run Git history records observed occurrences once from Runs, independent o
   store.write(db => recordRunGitHistory(db, batch));
   const entries = store.read(db => listGit(db, project)).entries;
   assert.equal(entries.length, 3);
+  // A way into a task's changes counts them as one line a task and day, and each commit and pull request once.
+  assert.deepEqual(store.read(db => summarizeChangeHistory(db, { taskTree: task.id })), { total: 1, git: 2, latest: [] });
   const details = entries.map(entry => store.read(db => readChangeHistory(db, entry.seq, () => true)));
   const commit = details.find(detail => detail.git?.type === 'commit')!;
   assert.equal(commit.entry.at, Date.parse('2026-12-19T06:05:10.000Z'));

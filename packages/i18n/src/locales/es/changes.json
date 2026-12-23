@@ -255,5 +255,7 @@
     "commits_one": "{{count}} commit",
     "commits_many": "{{count}} commits",
     "commits_other": "{{count}} commits"
-  }
+  },
+  "entryLine": "{{action}}: {{target}}",
+  "entryLineKindOnly": "{{action}}: {{target}}"
 }

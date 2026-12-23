@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { openInboxView } from "@/features/inbox/state";
 import { AppScopeSwitch } from "@/features/inbox/AppScopeSwitch";
 import { ChangeHistoryTimeline } from "./ChangeHistoryTimeline";
-import { useTaskChangeCount } from "./data";
+import { useTaskChangeSummary } from "./data";
 import { changeHistoryHome, changeHistoryPlace, type ChangeHistoryPlace } from "./place";
 
 /** What was searched and unfolded, by task or for all: another tab in between leaves it so. */
@@ -22,7 +22,7 @@ function Changes({ task, all }: { task: string; all: boolean }) {
     return next;
   }), [key]);
   const open = useCallback((view: string) => openInboxView(task, view), [task]);
-  const count = useTaskChangeCount(task);
+  const count = useTaskChangeSummary(task).data?.total;
   return <div data-app-content="changes" className="flex min-h-0 flex-1 flex-col">
     <ChangeHistoryTimeline inTab place={place} update={update} onOpenView={open} taskTree={all ? undefined : task}
       head={<AppScopeSwitch task={task} kind="app-changes" all={all} count={count} />} />

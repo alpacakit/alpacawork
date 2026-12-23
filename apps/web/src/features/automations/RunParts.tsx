@@ -14,7 +14,7 @@ import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { followTask } from "@/features/coordinator/follow-task";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { LIST_ROW, ROW_COVER } from "./AutomationMark";
-import { useMadeTaskLook, useRunDetail, useRunStop } from "./data";
+import { useAutomationChangeSummary, useMadeTaskLook, useRunDetail, useRunStop } from "./data";
 import { noteOpenedRun } from "./open";
 import { presentRunDetail } from "./run-presentation";
 import type { Automation, Facts, Operation, Run, RunDetail } from "./shape";
@@ -73,7 +73,9 @@ export function RunMark({ run }: { run: Pick<Run, "state"> }) {
  * One run of the automation open: its outcome mark, its line in one row, and its time on the right. What it made and
  * what it can still be told to do stand under the line.
  */
-export function RunRow({ automation, run, facts, autoOpen = false }: { automation: string; run: Run; facts: Facts; autoOpen?: boolean }) {
+export function RunRow({ automation, run, facts, autoOpen = false, onShowChanges }: {
+  automation: string; run: Run; facts: Facts; autoOpen?: boolean; onShowChanges: (run: number) => void;
+}) {
   const { t } = useTranslation("automations");
   const [open, setOpen] = useState(autoOpen);
   const headRef = useRef<HTMLDivElement>(null);
@@ -110,7 +112,9 @@ export function RunRow({ automation, run, facts, autoOpen = false }: { automatio
       <RunTasks run={run} />
       {run.phase && run.phase !== "stopping" && <StopRun automation={automation} run={run} />}
     </div>}
-    <DisclosureBody open={open} release><RunOpened automation={automation} run={run} facts={facts} /></DisclosureBody>
+    <DisclosureBody open={open} release>
+      <RunOpened automation={automation} run={run} facts={facts} onShowChanges={onShowChanges} />
+    </DisclosureBody>
   </li>;
 }
 
@@ -126,10 +130,13 @@ function StopRun({ automation, run }: { automation: string; run: Run }) {
  * What is kept of one run, read when it is opened. Its report comes first and whole, with the rest folded under it;
  * without one the rest is all there is to read, and stands open.
  */
-function RunOpened({ automation, run, facts }: { automation: string; run: Run; facts: Facts }) {
+function RunOpened({ automation, run, facts, onShowChanges }: {
+  automation: string; run: Run; facts: Facts; onShowChanges: (run: number) => void;
+}) {
   const { t } = useTranslation("automations");
   const detail = useRunDetail(automation, run);
   return <div data-automation-run-detail className="pt-1 pb-3 pl-6 text-sm">
+    {run.tasks.length > 0 && <RunChanges automation={automation} run={run.number} onShow={onShowChanges} />}
     {detail.error ? <ReadFailure what={t("runs.detailFailed")} error={detail.error} retry={() => detail.refetch()} />
       : !detail.data ? <PendingRegion pending shape="rows" />
       : !detail.data.report ? <RunFacts run={detail.data} facts={facts} />
@@ -141,6 +148,19 @@ function RunOpened({ automation, run, facts }: { automation: string; run: Run; f
         </Disclosure>
       </>}
   </div>;
+}
+
+/** The way to what the tasks of this run changed, shown only when they changed something. */
+function RunChanges({ automation, run, onShow }: { automation: string; run: number; onShow: (run: number) => void }) {
+  const { t } = useTranslation("automations");
+  const total = useAutomationChangeSummary(automation, { madeBy: automation, madeByRun: run }).data?.total;
+  if (!total) return null;
+  return <button type="button" data-automation-run-changes onClick={() => onShow(run)}
+    className="hang mb-2 flex min-h-(--control) w-full items-center gap-2 rounded-control text-start text-sm text-ink hover:bg-hover narrow:min-h-11">
+    <Icon name="changes" className="size-3.5 flex-none text-muted" />
+    <span className="min-w-0 flex-1">{t("changes.ofRun", { count: total })}</span>
+    <Icon name="right" className="size-3 flex-none text-muted" />
+  </button>;
 }
 
 /**

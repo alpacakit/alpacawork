@@ -3,6 +3,7 @@ import {
   historyListSchema,
   historyRestorePlanSchema,
   historyRestoreResultSchema,
+  historySummarySchema,
   type ChangeHistoryKind,
   type HistoryEntry,
   type HistoryList,
@@ -15,21 +16,37 @@ import { ApiError, continuingMutationHeaders, mutationHeaders, retryOf } from "@
 import { workspaceWriteBasis } from "@/data/connection";
 import { useProjects, useWorkspaceInfo } from "@/data/queries";
 import { api } from "@/data/resources";
-import { linesAcrossDays } from "./grouping";
+import { useTaskMarks } from "@/features/reader/turns/task-facts";
 import { dayFilterBounds } from "./place";
 
 /** The most the server gives at once: one task can record dozens of references in a day. */
 export const CHANGE_HISTORY_PAGE_LIMIT = 100;
 
-export type ChangeHistoryQueryFilters = {
-  project?: string | null;
+/** What a read is about: one item's changes, or those made for a set of tasks. */
+export type ChangeHistoryScope = {
   /** Only what this task or a task below it changed. */
   taskTree?: string;
+  /** Only what the tasks this automation created, or tasks below them, changed. */
+  madeBy?: string;
+  /** Of `madeBy`, the tasks of one run. */
+  madeByRun?: number;
   kind?: ChangeHistoryKind;
   target?: string;
+};
+
+export type ChangeHistoryQueryFilters = ChangeHistoryScope & {
+  project?: string | null;
   q?: string;
   day?: string;
 };
+
+const SCOPE_KEYS = ["taskTree", "madeBy", "madeByRun", "kind", "target"] as const satisfies readonly (keyof ChangeHistoryScope)[];
+
+function scopeParams(scope: ChangeHistoryScope): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const key of SCOPE_KEYS) if (scope[key]) params.set(key, String(scope[key]));
+  return params;
+}
 
 /** Project titles by ID, for naming the project an entry belongs to. */
 export function useProjectNames(): ReadonlyMap<string, string> {
@@ -42,11 +59,8 @@ export function changeHistoryListPath(
   before?: number,
   nowMs?: number,
 ): string {
-  const params = new URLSearchParams();
+  const params = scopeParams(filters);
   if (filters.project) params.set("project", filters.project);
-  if (filters.taskTree) params.set("taskTree", filters.taskTree);
-  if (filters.kind) params.set("kind", filters.kind);
-  if (filters.target) params.set("target", filters.target);
   if (filters.q) params.set("q", filters.q);
   const { from, to } = dayFilterBounds(filters.day, nowMs);
   if (from !== undefined) params.set("from", String(from));
@@ -67,9 +81,7 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters) {
       "change-history",
       root,
       filters.project ?? null,
-      filters.taskTree ?? null,
-      filters.kind ?? null,
-      filters.target ?? null,
+      ...SCOPE_KEYS.map((key) => filters[key] ?? null),
       filters.q ?? "",
       filters.day ?? null,
     ] as const,
@@ -97,10 +109,31 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters) {
   return { ...query, entries };
 }
 
-/** How many lines a task's changes and those of the tasks below it take; undefined until read, and where there are more than a page. */
-export function useTaskChangeCount(task: string): number | undefined {
-  const { data, entries, hasNextPage } = useChangeHistoryList({ taskTree: task });
-  return data && !hasNextPage ? linesAcrossDays(entries).length : undefined;
+/** The read behind a scope's summary: its path, and the key it is cached under at one version. */
+export function changeHistorySummaryRead(root: string, scope: ChangeHistoryScope, version?: string) {
+  const path = `change-history/summary?${scopeParams(scope)}`;
+  return { path, queryKey: ["change-history", root, "summary", path, version ?? null] as const };
+}
+
+/**
+ * How many lines a scope's list has and the latest of its changes, for a way into it. `version` moves when the scope may
+ * hold something new; what was read for it stays shown while it is read again.
+ */
+export function useChangeHistorySummary(scope: ChangeHistoryScope, version?: string, enabled = true) {
+  const root = useWorkspaceInfo((info) => info.root);
+  const { path, queryKey } = changeHistorySummaryRead(root, scope, version);
+  return useQuery({
+    queryKey,
+    enabled: Boolean(root) && enabled,
+    staleTime: 0,
+    queryFn: ({ signal }) => api.request(path, historySummarySchema, signal),
+    placeholderData: (previous, query) => (query?.queryKey[3] === path ? previous : undefined),
+  });
+}
+
+/** The summary of the changes a task and the tasks below it made, read again as their History moves. */
+export function useTaskChangeSummary(task: string, enabled = true) {
+  return useChangeHistorySummary({ taskTree: task }, useTaskMarks(task).subtree, enabled);
 }
 
 /**

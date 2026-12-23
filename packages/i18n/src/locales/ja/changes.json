@@ -231,5 +231,7 @@
   "git": {
     "pulls_other": "PR {{count}}件",
     "commits_other": "コミット {{count}}件"
-  }
+  },
+  "entryLine": "{{target}} を{{action}}",
+  "entryLineKindOnly": "{{target}}を{{action}}"
 }

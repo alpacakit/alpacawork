@@ -3,13 +3,14 @@ import { createHash } from 'node:crypto';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import {
-  PROJECT_POLICY, modelRuleKeySchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema,
+  PROJECT_POLICY, gitTargetKey, modelRuleKeySchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema,
   type ChangeHistoryKind, type HistoryDetail, type HistoryEntry, type HistoryGit, type HistoryList, type HistoryListInput,
-  type ModelRuleKey, type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryValue,
+  type HistorySummary, type HistorySummaryInput, type ModelRuleKey, type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryValue,
 } from '@alpacawork/contract';
 import {
   bundleLimits, configAccess, bundleVersionSummaries, bundleWhen, readBundleAutomation, restoreBundleAutomation, type SavedVersion,
 } from '../automations/bundle-store.js';
+import { automationMadeTaskIds } from '../automations/automation-task-records.js';
 import { appendRestoredChecks, checkRestoreCatalog } from './check-catalog.js';
 import { checkFieldsAt, checkOwner, checkSnapshotsAt, registeredCheck, type CheckFields, type CheckSnapshot, type Scope } from './check-catalog-state.js';
 import {
@@ -59,17 +60,51 @@ function versionIdValue(value: SQLOutputValue | undefined): number | null {
 /** The screen names a Git reference by its task, so that title finds it. */
 const NAMED_BY_TASK = "(kind='git' AND instr(lower(task_title),lower(?))>0)";
 
-export function listChangeHistory(db: DatabaseSync, input: HistoryListInput): HistoryList {
-  const parsed = parseInput(historyListInputSchema, input);
+/**
+ * The conditions for what a read is about, shared by the list and its summary so the two count the same rows. Each scope
+ * that names tasks takes their subtrees.
+ */
+function historyScope(db: DatabaseSync, scope: HistorySummaryInput & { project?: string }) {
   const where: string[] = [];
   const params: Array<string | number> = [];
-  if (parsed.project !== undefined) { where.push('project=?'); params.push(parsed.project); }
-  if (parsed.kind !== undefined) { where.push('kind=?'); params.push(parsed.kind); }
-  if (parsed.target !== undefined) { where.push('target_id=?'); params.push(parsed.target); }
-  if (parsed.taskTree !== undefined) {
+  if (scope.project !== undefined) { where.push('project=?'); params.push(scope.project); }
+  if (scope.kind !== undefined) { where.push('kind=?'); params.push(scope.kind); }
+  if (scope.target !== undefined) { where.push('target_id=?'); params.push(scope.target); }
+  const taskSets = [
+    ...scope.taskTree === undefined ? [] : [[scope.taskTree]],
+    ...scope.madeBy === undefined ? [] : [automationMadeTaskIds(db, scope.madeBy, scope.madeByRun)],
+  ];
+  for (const roots of taskSets) {
     where.push('task IN (SELECT value FROM json_each(?))');
-    params.push(JSON.stringify(taskTreeIds(db, [parsed.taskTree])));
+    params.push(JSON.stringify(taskTreeIds(db, roots)));
   }
+  return { where, params };
+}
+
+const whereClause = (where: readonly string[]) => where.length ? 'WHERE ' + where.join(' AND ') : '';
+
+const ENTRY_COLUMNS = 'seq,at,kind,target_id,project,title,action,actor,task,task_title,minor';
+
+/** How many of the latest changes a summary names. */
+const SUMMARY_LATEST = 3;
+
+export function summarizeChangeHistory(db: DatabaseSync, input: HistorySummaryInput): HistorySummary {
+  const { where, params } = historyScope(db, parseInput(historySummaryInputSchema, input));
+  // As many as the list has lines: each setting change, and each task's Git work of a day by this PC's calendar.
+  const total = Number(db.prepare(`SELECT count(*) FILTER (WHERE kind<>'git')
+    + count(DISTINCT CASE WHEN kind='git' THEN coalesce(task,target_id)||' '||date(at/1000,'unixepoch','localtime') END) AS total
+    FROM change_history ${whereClause(where)}`).get(...params)!.total);
+  // A pull request or commit is counted once however often it was recorded, as the list names it.
+  const refs = db.prepare(`SELECT DISTINCT target_id FROM change_history ${whereClause([...where, "kind='git'"])}`).all(...params);
+  const git = new Set(refs.map(row => gitTargetKey(String(row.target_id)))).size;
+  const latest = db.prepare(`SELECT ${ENTRY_COLUMNS} FROM ${ENTRIES} ${whereClause([...where, "kind<>'git'"])}
+    ORDER BY at DESC,seq DESC LIMIT ?`).all(...params, SUMMARY_LATEST);
+  return { total, git, latest: latest.map(mapEntry) };
+}
+
+export function listChangeHistory(db: DatabaseSync, input: HistoryListInput): HistoryList {
+  const parsed = parseInput(historyListInputSchema, input);
+  const { where, params } = historyScope(db, parsed);
   const query = parsed.q;
   if (query) {
     if ([...query].length >= 3 && !query.includes('\0')) {
@@ -90,8 +125,7 @@ export function listChangeHistory(db: DatabaseSync, input: HistoryListInput): Hi
     where.push('(at,seq)<(?,?)');
     params.push(Number(cursor.at), parsed.before);
   }
-  const sql = `SELECT seq,at,kind,target_id,project,title,action,actor,task,task_title,minor FROM ${ENTRIES} h
-    ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY at DESC,seq DESC LIMIT ?`;
+  const sql = `SELECT ${ENTRY_COLUMNS} FROM ${ENTRIES} h ${whereClause(where)} ORDER BY at DESC,seq DESC LIMIT ?`;
   const rows = db.prepare(sql).all(...params, parsed.limit + 1);
   const hasMore = rows.length > parsed.limit;
   const entries = (hasMore ? rows.slice(0, parsed.limit) : rows).map(mapEntry);

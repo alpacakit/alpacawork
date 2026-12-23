@@ -563,6 +563,9 @@
         "waitsFor": "等待",
         "waiter": "后续",
         "done": "前置"
+      },
+      "changes": {
+        "git_other": "{{count}} 个 PR 和提交"
       }
     },
     "side": "概览",

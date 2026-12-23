@@ -310,7 +310,8 @@
   "pane": {
     "about": "Geral",
     "code": "Código",
-    "log": "Histórico"
+    "log": "Histórico",
+    "changes": "Alterações"
   },
   "reason": {
     "consecutive_failures": "Falhou 3 vezes seguidas.",
@@ -759,5 +760,17 @@
     "title_one": "As chamadas à IA de todas as automações juntas atingiram o limite diário ({{count}}).",
     "title_other": "As chamadas à IA de todas as automações juntas atingiram o limite diário ({{count}}).",
     "body": "As automações não podem chamar a IA até {{time}}. As automações que não usam IA e a IA que trabalha nas tarefas continuam funcionando."
+  },
+  "changes": {
+    "made": "Feitas",
+    "settings": "De ajustes",
+    "run": "Alterações da execução #{{number}}",
+    "allRuns": "Ver todas as execuções",
+    "emptyMade": "Nenhuma alteração das tarefas criadas por esta automação",
+    "emptyRun": "Nenhuma alteração das tarefas criadas por esta execução",
+    "emptySettings": "Nenhuma alteração de ajustes",
+    "ofRun_one": "{{count}} alteração desta execução",
+    "ofRun_many": "{{count}} alterações desta execução",
+    "ofRun_other": "{{count}} alterações desta execução"
   }
 }
