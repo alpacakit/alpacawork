@@ -146,10 +146,10 @@ const NAMED = 3;
 /** How long the Task's checks took, by check and longest first. Nothing while no check has a recorded time. */
 function CheckTimes({ taskId }: { taskId: string }) {
   const { t, length } = useTurnWords();
-  const { checklist, turns } = useTaskTurnChecks(taskId);
+  const { checklist, turns, failure, retry } = useTaskTurnChecks(taskId);
   const [whole, setWhole] = useState(false);
   const times = useMemo(() => checklist ? checkTimes(checklist, turns) : null, [checklist, turns]);
-  if (!times) return null;
+  if (!times) return failure ? <ReadFailure error={failure} what={t("turns.checklist.unread")} retry={retry} /> : null;
   const { checks, unrecorded } = times, rest = checks.length > SHOWN + 1 ? checks.length - SHOWN : 0;
   const row = (check: CheckTime) => <CheckTimeLine key={check.item.id} check={check} most={checks[0]!.ms} />;
   return <section data-stats-checks className="flex flex-col gap-1">

@@ -283,3 +283,17 @@ test("a turn adds up its recorded check times, and the Task's times by check hol
   expect(times.unrecorded.map(each => each.id)).toEqual(["unrecorded"]);
   expect(checkTimes(list([item("old", [added(at(1)), sent("ok", at(2))])]), turns)).toBeNull();
 });
+
+test("a check set aside keeps the time it took, the same in its turn and over the Task", () => {
+  const took = (when: string, minutes: number) => ({ ...sent("ok", when), tookMs: minutes * 60_000 });
+  const checklist = list([
+    item("kept", [added(at(1)), took(at(10), 10)]),
+    item("asideLater", [added(at(1)), took(at(20), 10), excluded(at(70))]),
+    item("asideAtOnce", [added(at(1)), took(at(30), 5), excluded(at(40))]),
+  ]);
+  const turns = [{ key: "b", from: to, to: null, live: true, number: 3, title: "" }, { key: "a", from, to, live: false, number: 2, title: "" }];
+  expect(buildTurnCheckIndex(checklist, turns).turns.map(turn => turn.checks.tookMs)).toEqual([null, 25 * 60_000]);
+  const times = checkTimes(checklist, turns)!;
+  expect(times.total).toBe(25 * 60_000);
+  expect(times.checks.map(check => check.earlierMs)).toEqual([0, 0, 0]);
+});

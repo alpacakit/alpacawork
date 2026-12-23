@@ -137,7 +137,9 @@ export type TurnChecks = {
   addedCount: number;
   targetCount: number;
   total: number;
-  /** The recorded times of its active checks together; null when none is recorded. */
+  /** By item, how long its results in the span took, as `TurnCheckEntry.tookMs` says it; a check set aside since is among them. */
+  took: ReadonlyMap<string, number | null>;
+  /** The recorded times in `took` together; null when none is recorded. */
   tookMs: number | null;
 };
 
@@ -188,15 +190,12 @@ export function turnChecks(list: TaskChecklistView, span: TurnCheckSpan): TurnCh
   const added: TurnCheckEntry[] = [];
   const target: TurnCheckEntry[] = [];
   const kept: Item[] = [];
+  const took = new Map<string, number | null>();
   const orders = new Map<string, number>();
   let order = 0;
 
   for (const group of list.groups) for (const item of group.items) {
     const itemOrder = order++;
-    const endEvent = standingWithin(item, end, inclusive);
-    if (!endEvent || endEvent.kind === "excluded") continue;
-    const beforeEvent = standingWithin(item, start, false);
-    const beforeStatus = beforeStatusOf(beforeEvent);
     const inSpan: Event[] = [];
     let ngTotalByEnd = 0;
     for (const event of item.events) {
@@ -207,6 +206,12 @@ export function turnChecks(list: TaskChecklistView, span: TurnCheckSpan): TurnCh
       if (bounded && !withinEnd(at, end, inclusive)) continue;
       inSpan.push(event);
     }
+    const tookMs = resultsTook(inSpan);
+    if (tookMs !== undefined) took.set(item.id, tookMs);
+    const endEvent = standingWithin(item, end, inclusive);
+    if (!endEvent || endEvent.kind === "excluded") continue;
+    const beforeEvent = standingWithin(item, start, false);
+    const beforeStatus = beforeStatusOf(beforeEvent);
     const wasAddedHere = inSpan.some(event => event.kind === "added");
     const hadNgInSpan = inSpan.some(event => event.kind === "ng");
     const ngCountInSpan = inSpan.reduce((count, event) => count + Number(event.kind === "ng"), 0);
@@ -224,7 +229,7 @@ export function turnChecks(list: TaskChecklistView, span: TurnCheckSpan): TurnCh
       sender: senderForEvent(result?.event ?? null, list.senders),
       latestAt: endEvent.at,
       latestSeq: endEvent.seq,
-      tookMs: resultsTook(inSpan),
+      tookMs,
     };
 
     if (wasAddedHere) {
@@ -266,7 +271,8 @@ export function turnChecks(list: TaskChecklistView, span: TurnCheckSpan): TurnCh
     addedCount: added.length,
     targetCount: target.length,
     total: active.length,
-    tookMs: totalMs(active.map(entry => entry.tookMs)),
+    took,
+    tookMs: totalMs(took.values()),
   };
 }
 
@@ -417,17 +423,18 @@ export function tries(item: Item): Try[] {
 export type CheckTime = { item: Item; ms: number; turns: { number: number; ms: number }[]; earlierMs: number };
 /**
  * How long each check took over the Task, longest first, and by turn; `earlierMs` is what the loaded turns do not hold.
+ * A check set aside later still took its time, here as in its turn.
  * `unrecorded` are the checks with results but no recorded time. Null when no check has a recorded time.
  */
 export function checkTimes(list: TaskChecklistView, turns: readonly TurnBoundary[]): { total: number; checks: CheckTime[]; unrecorded: Item[] } | null {
   const checks: CheckTime[] = [], unrecorded: Item[] = [];
   const indexed = buildTurnCheckIndex(list, turns).turns;
   for (const group of list.groups) for (const item of group.items) {
-    const ms = item.status === "excluded" ? undefined : resultsTook(item.events);
+    const ms = resultsTook(item.events);
     if (ms === undefined) continue;
     if (ms === null) { unrecorded.push(item); continue; }
     const byTurn = indexed.flatMap(turn => {
-      const took = turn.checks.active.find(entry => entry.item.id === item.id)?.tookMs;
+      const took = turn.checks.took.get(item.id);
       return typeof took === "number" ? [{ number: turn.number, ms: took }] : [];
     });
     checks.push({ item, ms, turns: byTurn, earlierMs: ms - (totalMs(byTurn.map(turn => turn.ms)) ?? 0) });

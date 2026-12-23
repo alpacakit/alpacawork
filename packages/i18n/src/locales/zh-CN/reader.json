@@ -793,7 +793,7 @@
       "to": "请求已发送给 {{task}}"
     },
     "stats": {
-      "checksUnrecorded": "无用时记录：",
+      "checksUnrecorded": "未记录用时：",
       "cacheRead": "缓存读取",
       "cacheWrite": "缓存写入",
       "ended": "工作时间和运行次数包含正在进行的运行。令牌、技能和 MCP 仅统计已结束的运行。",
