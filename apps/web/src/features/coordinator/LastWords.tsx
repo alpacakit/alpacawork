@@ -115,7 +115,7 @@ const MARK = "size-3 flex-none justify-center";
 const POINT = "size-2 flex-none rounded-full";
 
 /** What the line says now: its state, its mark by name, and its words, by a name that changes only when they do. */
-type Said = { state: string; mark: string; drawn: ReactNode; words: string; children: ReactNode; soon?: ReturnType<typeof useSoon> };
+type Said = { state: string; mark: string; drawn: ReactNode; words: string; since?: string; children: ReactNode; soon?: ReturnType<typeof useSoon> };
 /** A task just created or started is said for a moment in place of the words alone: how the conversation stands is still its mark's to say. */
 function useSaid(): Said {
   const standing = useStanding(), soon = useSoon();
@@ -132,7 +132,7 @@ function useStanding(): Said {
   const plain = (words: string, className = "text-muted") => ({ words, children: <span className={cn("min-w-0 cap-truncate", className)}>{words}</span> });
   if (soon) return { soon, state: "waiting", mark: `soon ${soon.id}`, drawn: <SoonRing until={soon.due} className="size-3" />,
     words: t("coordinatorCard.soon"), children: <span role="status" className="min-w-0 cap-truncate text-muted">{t("coordinatorCard.soon")}</span> };
-  if (running) return { state: "running", mark: "working", drawn: <i aria-hidden="true" className={cn(POINT, "bg-working motion-safe:animate-pulse")} />, words: saying,
+  if (running) return { state: "running", mark: "working", drawn: <i aria-hidden="true" className={cn(POINT, "bg-working motion-safe:animate-pulse")} />, words: saying, since,
     children: <span className="flex min-w-0 items-center gap-1 text-muted">
       {since ? <PassingLight><span className="min-w-0 cap-truncate">{saying}</span></PassingLight> : <span className="min-w-0 cap-truncate">{saying}</span>}
       {since && " "}{/* The seconds begin while the words may stay the same: they come into their place as words do. */}
@@ -159,12 +159,12 @@ function useStanding(): Said {
 export function LastWordsPill({ style }: { style: CSSProperties }) {
   const { t } = useTranslation("ui");
   const said = useSaid();
-  const { state, mark, drawn, words, children, soon } = useOneAtATime(said, `${said.mark} ${said.words}`);
+  const { state, mark, drawn, words, since, children, soon } = useOneAtATime(said, `${said.mark} ${said.words}`);
   const pill = useRef<HTMLDivElement>(null);
   const root = useConversation(state => state.root);
   const mine = latestOutgoing(useShownConversation().local);
   useDeliverySurface(root, useToolsHere(true), mine && !outgoingFinished(mine) ? mine.id : undefined, mine?.last === 'withdraw' ? 'withdrawal-unknown' : 'delivery');
-  useWidthMove(pill, words);
+  useWidthMove(pill, `${since ?? ""} ${words}`);
   return <div ref={pill} data-coordinator-pill data-coordinator-pill-split={soon && ""} data-coordinator-pill-state={state} style={style}
     className={cn(ROW_GIVES_WAY, "pointer-events-auto", COORDINATOR_PILL_FRAME, "gap-0", PILL, PILL_QUIET)}>
     {/* Its name is what it says (the work, the answer and its dot's "new answer"); what a press does is its title. */}

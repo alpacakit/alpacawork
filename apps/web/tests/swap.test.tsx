@@ -3,6 +3,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { Swap } from "@/components/ui/swap";
 import { useOneAtATime } from "@/lib/motion";
 import { readWords } from "./read-words";
+import { stillScreen } from "./still-screen";
 
 test("a place in a line says only what stands there now, and what it said before is gone once it has left", async () => {
   const { container, rerender } = render(<Swap name="command">Command 1s</Swap>);
@@ -40,4 +41,14 @@ test("a line turns to one thing at a time: what only passes by is not said, and 
   expect(say("command 1s", 200)).toBe("sending");
   expect(say("command 2s", 220)).toBe("command 2s");
   expect(say("command 3s", 0)).toBe("command 3s");
+});
+
+test("less motion asked for: what comes in fades in once, with no brighter copy over it", () => {
+  stillScreen();
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = () => ({ finished: new Promise(() => {}), cancel() {} }) as unknown as Animation;
+  onTestFinished(() => { Element.prototype.animate = animate; });
+  const { container, rerender } = render(<Swap name="command">Command</Swap>);
+  rerender(<Swap name="read">Reading</Swap>);
+  expect(container.textContent).toBe("CommandReading");
 });
