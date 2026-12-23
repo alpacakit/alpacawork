@@ -41,7 +41,8 @@ test("the configured URL and its QR replace the instruction, and disappear when 
   query.isError = true; view.rerender(<AppGuideTab />);
   expect(within(phone).queryByRole("img")).toBeNull();
   expect(within(phone).queryByRole("link", { name: url })).toBeNull();
-  expect(prompt()).toBeTruthy();
+  // The URL may still be there, so the way back is to check again, not to make another.
+  expect(prompt()).toBeNull();
   fireEvent.click(within(phone).getByRole("button", { name: "Retry" }));
   expect(query.refetch).toHaveBeenCalledOnce();
   query.isError = false; query.data.status = "unverified"; view.rerender(<AppGuideTab />);

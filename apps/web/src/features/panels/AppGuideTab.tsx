@@ -22,7 +22,8 @@ const PUBLIC_HOST_COMMAND = "alpacawork setup --yes --public-host <host>";
 export function AppGuideTab() {
   const { t } = useTranslation("panels");
   const connection = useMobileAccess();
-  const publicUrl = !connection.isError && connection.data?.status === "serving" ? connection.data.publicUrl : null;
+  const serving = !connection.isError && connection.data?.status === "serving" ? connection.data : null;
+  const publicUrl = serving?.publicUrl;
   return <div data-app-guide>
     <SettingSection id="app-guide-phone" title={t("settings.apps.phoneTitle")} note={t("settings.apps.phoneLead")} spaced>
       <SettingList as="ol">
@@ -33,7 +34,7 @@ export function AppGuideTab() {
           {!publicUrl && <GetUrl connection={connection} />}
         </Step>
         <Step number={3} title={t("settings.apps.scanTitle")}>
-          <FieldHint>{t(publicUrl ? "settings.apps.scanBody" : "settings.apps.scanLater")}</FieldHint>
+          {serving && <FieldHint>{t(publicUrl ? "settings.apps.scanBody" : "settings.apps.scanLater")}</FieldHint>}
           {publicUrl && <Scan url={publicUrl} />}
         </Step>
         <Step number={4} title={t("settings.apps.installTitle")}>
@@ -64,12 +65,11 @@ function Ready() {
 /** An AI on the PC makes the URL from one pasted instruction; the way without an AI is folded under it. */
 function GetUrl({ connection }: { connection: ReturnType<typeof useMobileAccess> }) {
   const { t } = useTranslation("panels");
-  // The server may already have a URL: how to get one waits until it is known to have none.
+  // The server may already have a URL: how to get one is shown only once it is known to have none.
   if (connection.isPending || connection.isFetching) return <FieldHint role="status">{t("settings.apps.checking")}</FieldHint>;
-  const unverified = connection.isError || !!connection.data && connection.data.status !== "serving";
+  if (connection.isError || connection.data?.status !== "serving") return <SettingFailure what={t("settings.apps.readError")} retry={() => void connection.refetch()} />;
   const prompt = t("settings.apps.askPrompt");
   return <div>
-    {unverified && <div className="mb-2"><SettingFailure what={t("settings.apps.readError")} retry={() => void connection.refetch()} /></div>}
     <FieldHint>{t("settings.apps.askBody")}</FieldHint>
     <Pre data-ask-prompt className="font-sans">{prompt}</Pre>
     <CopyButton words label={t("settings.apps.copyPrompt")} clip={() => textClip(prompt)} />
