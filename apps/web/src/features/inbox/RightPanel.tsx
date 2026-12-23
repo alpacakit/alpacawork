@@ -567,7 +567,7 @@ export function useShownOverview({ content, complete, stopped }: OverviewRead) {
 }
 
 /** The Overview before any of its cards are here. */
-export function OverviewSkeleton({ phone }: { phone?: boolean }) {
+export function TaskOverviewSkeleton({ phone }: { phone?: boolean }) {
   const part = (name: "primary" | "secondary") => phone ? { "data-phone-skeleton": true } : { "data-inbox-widget-skeleton": name };
   return <>
     <div {...part("primary")}><RegionSkeleton shape="overviewPrimary" /></div>
@@ -578,7 +578,7 @@ export function OverviewSkeleton({ phone }: { phone?: boolean }) {
 /** The Overview's cards, their skeleton before any are here, or the line that says there are none. */
 export function OverviewCards({ shown, arrived, phone }: { shown: OverviewContent | null; arrived: Arrived; phone?: boolean }) {
   const { t } = useTranslation("ui");
-  if (!shown) return <OverviewSkeleton phone={phone} />;
+  if (!shown) return <TaskOverviewSkeleton phone={phone} />;
   if (!hasRightContent(shown.widgets, shown.detail)) return <p className={cn(EMPTY_NOTE, phone && "px-0")}>{t("inbox.widgets.nothing")}</p>;
   return <TurnWordsScope><Widgets key={shown.task.id} {...shown} arrived={arrived} phone={phone} /></TurnWordsScope>;
 }

@@ -3,7 +3,7 @@ import { useReaderTask } from "@/data/queries";
 import type { Task } from "@/data/types";
 import { Reader } from "@/features/reader/Reader";
 import { OpenTaskTabBody } from "./TaskTabs";
-import { OverviewSkeleton } from "./RightPanel";
+import { TaskOverviewSkeleton } from "./RightPanel";
 import { TaskOverviewView, useTaskOverview } from "./TaskOverview";
 import { useOpenTaskCore } from "./side-shared";
 import { isItemTab, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
@@ -19,7 +19,7 @@ function OverviewBody({ taskId }: { taskId: string }) {
   const task = useReaderTask(taskId);
   return task ? <OverviewTask task={task} /> : (
     <div data-widget-right className="pane-side" aria-busy="true">
-      <OverviewSkeleton />
+      <TaskOverviewSkeleton />
     </div>
   );
 }
