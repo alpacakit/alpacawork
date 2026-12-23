@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useOfflineShown } from "@/data/reach";
 import { Message, type MessageSize } from "./message";
@@ -22,6 +22,21 @@ export function useWaited(pending: boolean | string) {
     return () => clearTimeout(timer);
   }, [pending]);
   return !!pending && waited;
+}
+
+/**
+ * A place that goes on from one thing to another keeps what it could last draw until the wait for the next one runs out
+ * (useWaited). `ready` is what it can draw now (null while it cannot), `keyOf` names what that is of and `key` what the
+ * place is on. `kept` is null once the wait ran out (`waited`): the next one's placeholder stands then. `busy`: what is
+ * held is of another thing than the place is on. `drop`: nothing more is coming, so nothing is kept.
+ */
+export function useKeptWhileWaiting<T>(ready: T | null, key: string, keyOf: (value: T) => string, drop = false) {
+  const held = useRef(ready);
+  if (ready !== null) held.current = ready;
+  else if (drop) held.current = null;
+  const busy = ready === null && held.current !== null && keyOf(held.current) !== key;
+  const waited = useWaited(busy && key);
+  return { kept: waited ? null : held.current, held: held.current, busy, waited };
 }
 
 /**
@@ -117,12 +132,14 @@ export function useReadAppearance(ready: boolean, key?: string) {
 }
 
 /** Initial wait, refresh, error and empty content use one timing and recovery policy. */
-export function Loadable<T>({ query, skeleton, empty, children, readKey, initialPending = false, unwrapped = false }: {
+export function Loadable<T>({ query, skeleton, empty, children, readKey, initialPending = false, waitOver = false, unwrapped = false }: {
   query: Query<T>; skeleton: ReactNode; empty: ReactNode; children: (data: T) => ReactNode;
   /** The current read when the same region is reused for another resource. */
   readKey?: string;
   /** Other reads required to display the region as a whole on its first appearance. */
   initialPending?: boolean;
+  /** The wait for this read ran out before the region took it up (useKeptWhileWaiting): its placeholder stands at once. */
+  waitOver?: boolean;
   unwrapped?: boolean;
 }) {
   const appearance = useReadAppearance(query.data !== undefined && !query.isPlaceholderData && !initialPending, readKey);
@@ -135,7 +152,7 @@ export function Loadable<T>({ query, skeleton, empty, children, readKey, initial
   const waited = useWaited(missing);
   const dim = useWaited(!!query.isPlaceholderData && query.isFetching);
   if (failed) return <ReadFailure size="region" error={failure.error} retry={failure.retry} />;
-  if (missing && waited) return <>{skeleton}</>;
+  if (missing && (waited || waitOver)) return <>{skeleton}</>;
   if (pending || query.data === undefined) return null;
   const content = children(query.data);
   if (unwrapped && !dim) return <>{content || empty}</>;

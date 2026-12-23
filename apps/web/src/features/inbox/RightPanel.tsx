@@ -7,7 +7,7 @@ import { isFinished } from "@alpacawork/contract/branch";
 import { DisclosureBody, DisclosureChevron, MoreLine } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
-import { useWaited } from "@/components/ui/loadable";
+import { useKeptWhileWaiting } from "@/components/ui/loadable";
 import { Bar, OverviewWidgetFace, RegionSkeleton } from "@/components/ui/skeleton";
 import { TaskId } from "@/components/ui/task-id";
 import { TaskIcon } from "@/components/ui/state-label";
@@ -581,12 +581,8 @@ export const InboxRightPanel = memo(function InboxRightPanel({ placement, desk }
  */
 export function useShownOverview({ content, complete, stopped }: OverviewRead) {
   const ready = complete ? content : null;
-  const [held, setHeld] = useState(ready);
-  if (ready !== null && held !== ready) setHeld(ready);
-  else if (ready === null && stopped && held !== null) setHeld(null);
-  const busy = ready === null && held !== null && held.task.id !== content.task.id;
-  const waited = useWaited(busy && content.task.id);
-  return { shown: ready ?? (waited ? null : held), held, busy };
+  const { kept, held, busy } = useKeptWhileWaiting(ready, content.task.id, each => each.task.id, stopped);
+  return { shown: ready ?? kept, held, busy };
 }
 
 /** The Overview before any of its cards are here. */
