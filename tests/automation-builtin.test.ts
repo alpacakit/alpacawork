@@ -417,7 +417,6 @@ test('instruction-lessons tallies rules in rules.json, keeps preview read-only, 
   assert.ok(previewResult.preview);
   assert.equal(previewResult.preview.ran, true);
   assert.equal(previewResult.preview.outcome.state, 'done');
-  assert.equal(previewResult.preview.outcome.notify, true);
   assert.deepEqual(
     previewResult.preview.operations.map(op => [op.name, op.replaced, op.outcome]),
     [
@@ -461,7 +460,7 @@ test('instruction-lessons tallies rules in rules.json, keeps preview read-only, 
   setWorkerEnabled(true);
   const r4 = await runInstruction(tasks[3]!, 'msg-4', ruleInstruction);
   assert.equal(r4.run.state, 'done');
-  assert.equal(r4.run.notify, true);
+  assert.equal(r4.run.delivery, 'task', 'The proposal task awaiting review tells the person, not the run');
   const created = proposalTasks();
   assert.equal(created.length, 1);
   assert.equal(created[0]!.user_requested, 1, 'Proposal task must use awaitReview: true');
@@ -479,7 +478,7 @@ test('instruction-lessons tallies rules in rules.json, keeps preview read-only, 
   // Runs 5 and 6 keep counting and cap tasks to the 5 most recent IDs without creating duplicate tasks.
   const r5 = await runInstruction(tasks[4]!, 'msg-5', ruleInstruction);
   assert.equal(r5.run.state, 'done');
-  assert.equal(r5.run.notify, false);
+  assert.equal(r5.run.delivery, null);
   assert.equal(proposalTasks().length, 1);
 
   const r6 = await runInstruction(tasks[5]!, 'msg-6', ruleInstruction);
@@ -530,7 +529,7 @@ test('instruction-lessons moves counted rules to the end, drops oldest entries f
 
   const run = await runInstruction(sourceTask, 'near-limit-1', `Please follow this rule: RULE:${targetRule}`);
   assert.equal(run.run.state, 'done', JSON.stringify(run.run));
-  assert.equal(run.run.notify, true);
+  assert.equal(run.run.delivery, 'task');
 
   const created = proposalTasks();
   assert.equal(created.length, 1);

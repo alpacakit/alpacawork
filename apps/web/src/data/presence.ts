@@ -33,7 +33,8 @@ export async function postPresence(path: string, body?: object, acceptUnconfirme
 }
 
 const REPORT_INTERVAL = 15_000;
-const INPUT_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
+/** What counts as the person touching the page. */
+export const INPUT_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
 
 /**
  * One page owns its event times and reports its current state. A report that could not be sent is not queued: the next

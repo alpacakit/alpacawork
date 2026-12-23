@@ -380,7 +380,8 @@
     "dayDone_other": "完成 {{count}}",
     "dayRunning_other": "运行中 {{count}}",
     "dayStopped_other": "已停止 {{count}}",
-    "filterCount_other": "{{label}} {{count}}"
+    "filterCount_other": "{{label}} {{count}}",
+    "details": "执行详情"
   },
   "schedule": {
     "custom": "按设定时间（{{cron}}）",
@@ -666,5 +667,21 @@
       "control": "<b>可在列表中直接切换启停。</b>打开条目可查看概览、代码、历史和测试运行。草稿和新版本需在详情面板确认后再启用。",
       "safeStart": "<b>创建的自动化需确认后再启用。</b>新建项会先保存为草稿，可查看代码并测试运行。"
     }
+  },
+  "results": {
+    "choice": {
+      "label": "结果的通知方式",
+      "button": "结果：{{choice}}",
+      "urgent": "仅通知紧急结果",
+      "urgentHint": "紧急结果会通知到手机，其余显示在“自动化”标签页",
+      "list": "不通知",
+      "listHint": "紧急结果也只显示在“自动化”标签页",
+      "history": "不在列表中显示",
+      "historyHint": "结果只保留在执行历史中",
+      "always": "无论选哪项，失败和待你验收的任务都会通知"
+    },
+    "unread_other": "{{count}} 次未读",
+    "unreadMark": "有未读",
+    "empty": "还没有结果。自动化返回报告，或委托需要你验收的任务后，会显示在这里。"
   }
 }

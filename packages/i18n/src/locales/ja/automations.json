@@ -380,7 +380,8 @@
     "dayDone_other": "完了 {{count}}",
     "dayRunning_other": "実行中 {{count}}",
     "dayStopped_other": "停止 {{count}}",
-    "filterCount_other": "{{label}} {{count}}"
+    "filterCount_other": "{{label}} {{count}}",
+    "details": "実行の詳細"
   },
   "schedule": {
     "custom": "カスタム設定（{{cron}}）",
@@ -666,5 +667,21 @@
       "control": "<b>一覧のスイッチで有効・無効を切り替えられます。</b>行を開くと概要、コード、履歴とテスト実行を確認できます。下書きや新しい版は詳細を確認してから有効にします。",
       "safeStart": "<b>作成した自動化は確認してから有効にできます。</b>最初は下書きとして追加され、詳細のコード確認やテスト実行を済ませてから動かします。"
     }
+  },
+  "results": {
+    "choice": {
+      "label": "結果の知らせ方",
+      "button": "結果：{{choice}}",
+      "urgent": "急ぎだけ通知",
+      "urgentHint": "急ぎの結果はスマホに通知し、ほかは「自動化」タブに出します",
+      "list": "通知しない",
+      "listHint": "急ぎの結果も「自動化」タブに出すだけにします",
+      "history": "一覧に出さない",
+      "historyHint": "実行履歴だけに残します",
+      "always": "失敗と、確認待ちになったタスクは、どれを選んでも通知します"
+    },
+    "unread_other": "未読 {{count}}回",
+    "unreadMark": "未読あり",
+    "empty": "結果はまだありません。自動化が報告を返すか、確認の要るタスクを頼むと、ここに並びます。"
   }
 }

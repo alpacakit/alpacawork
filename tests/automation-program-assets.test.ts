@@ -94,7 +94,7 @@ test('the distributed examples and built-in program pass the save checks', t => 
         if (refused.includes((error as AlpacaworkError).code)) await aw.tasks.stop({ taskId });
         throw error;
       }
-      return { summary: \`Asked in \${taskId}.\`, notify: true };
+      return { summary: \`Asked in \${taskId}.\` };
     };
   `);
   const folderCheckDir = join(root, 'folder-check');

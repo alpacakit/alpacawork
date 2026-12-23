@@ -183,7 +183,7 @@ test("an operation's target is said in the person's words: a destination by name
   const run = toRunDetail("A6", {
     number: 1, version: 1, digest: "sha256:" + "a".repeat(64), activationRevision: null, event: { kind: "signal", ref: "s1", manual: false }, mode: "live", state: "failed",
     phase: null, at: "2026-11-27T00:00:00.000Z", lastAt: "2026-11-27T00:00:00.000Z", startedAt: null, phaseStartedAt: null, runStartedAt: null, finishedAt: null, count: 1,
-    reasonKind: "temporary", reason: null, condition: null, summary: null, report: null, notify: false, error: { code: "temporary", message: null, file: null, line: null }, output: [],
+    reasonKind: "temporary", reason: null, condition: null, summary: null, report: null, notify: false, delivery: null, error: { code: "temporary", message: null, file: null, line: null }, output: [],
     operations: [
       { ordinal: 1, at: "2026-11-27T00:00:00.000Z", durationMs: 1, taskState: null, outcome: "done", name: "destinations.get", target: { name: "status", host: "status.example.com" }, input: {}, replaced: false, result: { status: 200 }, code: null, usage: null },
       { ordinal: 2, at: "2026-11-27T00:00:00.000Z", durationMs: 1, taskState: null, outcome: "done", name: "tasks.comment", target: { task: "preview-1" }, input: {}, replaced: true, result: null, code: null, usage: null },
