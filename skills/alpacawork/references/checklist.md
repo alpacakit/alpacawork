@@ -1,6 +1,6 @@
 # Checklists
 
-A task's checklist holds the checks the result must pass before it is finished. Each item has one way to verify it and keeps every OK and NG sent to it. The analysis of time, tokens and send-backs reads only what Runs send here, so a result never sent, or an NG without its cause, is lost to it. Each command's options and who may run it are in `alpacawork <group> <verb> -h`.
+A task's checklist holds the checks the result must pass before it is finished. Each item has one way to verify it and keeps every OK and NG sent to it. The analysis of time, tokens and send-backs reads only what Runs send here, so a result never sent, or an NG without its cause, is lost to it. Each command's options and who may run it are in `alpacawork <group> <verb> -h`. A member reads only [Send results](#send-results).
 
 Commands come in two groups. `task checklist` works on one task's checklist. `checklist` keeps the checks to reuse: each project's own, and the global ones every project can use. A check to reuse has a `K` ID (`K12`). Adding it to a task makes an item with a `C` ID within that task (`C3`), and every later command on the checklist (`ok`, `ng`, `test`, `reopen`, `exclude`, `link`, `task request --review`) takes the `C` ID.
 

@@ -186,7 +186,7 @@ test('the system instructions name the role and the user\'s saved language, and 
   assert.match(member, new RegExp(`^You are a member of task ${work} .*Do not change the task's values`));
   for (const text of [owner, member]) {
     assert.ok(text.includes(line));
-    assert.match(text, /After every compaction.*read again the skills/);
+    assert.match(text, /After every compaction.*read/);
   }
   assert.equal((await instructionsOf(w, work)).includes('Language:'), false);
 });
