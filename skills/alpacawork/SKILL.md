@@ -1,6 +1,6 @@
 ---
 name: alpacawork
-description: Read before operating alpacawork, a tool for handing tasks to AI agents and managing their progress and the acceptance of results. Use it when asking for a task, checking status, or answering a question or accepting a result in alpacawork; when installing, updating, configuring or repairing alpacawork; and when you receive a request that begins with "[alpacawork] Request for task T…". After the conversation is compacted, read it again to the end, together with the file for your role.
+description: Read before operating alpacawork, a tool for handing tasks to AI agents and managing their progress and the acceptance of results. Use it when asking for a task, checking status, or answering a question or accepting a result in alpacawork; when installing, updating, configuring or repairing alpacawork; and when you receive a request that begins with "[alpacawork] Request for task T…". After the conversation is compacted, read it to the end if you no longer see it in full, and of its files only the sections your role and next step need.
 ---
 
 # alpacawork
@@ -17,7 +17,7 @@ When you are the owner of a new request for a result, load the planning and repo
 - **Decide what to ask the user or make a consequential choice:** load the available skill for deciding which judgments belong to the user.
 - **Draft a question or report for the user, including a progress estimate:** load the available skill for writing questions and reports.
 
-Apply this check again when another row becomes relevant. Reuse a skill already read in this conversation, unless the conversation has been compacted since: a compaction drops the files a skill points to and may cut its SKILL.md short, so read the skill again to the end, then the files it tells you to read for your role and for what you are doing. If policy excludes the skill or the chosen skill is unavailable, continue using alpacawork and the request.
+Apply this check again when another row becomes relevant. Reuse what you have read. After a compaction, read to the end each SKILL.md in use that you no longer see in full: rules that hold at any time are there. Of the files it points to, read only the sections your role and next step need, picked by their headings, and any other section when its occasion comes, before you act on it. If policy excludes the skill or the chosen skill is unavailable, continue using alpacawork and the request.
 
 ## Decide your role
 
@@ -31,18 +31,19 @@ Otherwise, if you have the Run mark, your role is the one alpacawork's system in
 | Owner | `responsible` | Is responsible for the result of one task. Is launched by alpacawork. Chooses whether to do the work itself, assign members, or split the task into child tasks, and reports with `task report --state done` when finished |
 | Member | `member` | Is assigned by an owner to the owner's own task. Works on the owner's instructions and returns the result to the owner in its final reply. Does not change states and does not ask questions |
 
-Read the file for your role, and the others according to the situation.
+Read the file for your role (whole the first time; after a compaction, the sections you need), and the others according to the situation.
 
 | Reader | Situation | What to read |
 |---|---|---|
-| Owner | Always, when the system instructions name you the owner; again after every compaction | [Owner](references/owner.md) |
-| Member | Always, when the system instructions name you a member; again after every compaction | [Member](references/member.md) |
-| Coordinator | Always, when you have no Run mark; again after every compaction | [Coordinator](references/coordinator.md) |
+| Owner | Always, when the system instructions name you the owner | [Owner](references/owner.md) |
+| Member | Always, when the system instructions name you a member | [Member](references/member.md) |
+| Coordinator | Always, when you have no Run mark | [Coordinator](references/coordinator.md) |
 | Coordinator and owner | Before creating a task or sending a request or an answer | [Tasks and requests: the common procedure](references/request.md) |
 | Coordinator and owner | When woken; when asking or answering a question; when reporting the end or accepting; when handling a hold or a failure; when stopping a Run or stopping a task | The relevant section of [Delivery and completion](references/lifecycle.md) |
 | Coordinator | When installing or updating alpacawork itself, or connecting from another device or conversation; when preparing a project for the first time | [Setup](references/setup.md) |
 | Owner | When given the job of updating alpacawork itself | ["Update" in Setup](references/setup.md#update) |
-| Owner and member | When you start a task, send a check result, are named to review checklist items, receive a send-back or the user's report of a fault in an earlier result, get an answer that changes the direction, or the work moves to a different kind | [Checklists](references/checklist.md) |
+| Owner | When you start a task, send a check result, receive a send-back or the user's report of a fault in an earlier result, get an answer that changes the direction, or the work moves to a different kind; before a question or an end report (["When to check"](references/checklist.md#when-to-check)) | [Checklists](references/checklist.md) |
+| Member | Named to review, or sending a check result | Only ["Send results"](references/checklist.md#send-results) |
 | Coordinator | When asked what settings can change, or when reading or changing settings, including the AI to use | [Configuration](references/config.md) |
 | Coordinator | When a task does not move, the server does not start, or an update stopped | [Troubleshooting](references/troubleshoot.md) |
 
@@ -56,7 +57,7 @@ Read the file for your role, and the others according to the situation.
 
 ## Commands
 
-- Operate alpacawork with commands. `alpacawork -h` shows how to use them. Before running a command, read "Access" (who may run it) and the argument rules in `alpacawork <group> <verb> -h`. In Access, check the role, the relationship to the target task, and the conditions on the options you use. Access states who may run the command; whether the user's approval is needed follows "Approval defaults" below. If a command is refused, read the reason and go back to what this skill prescribes. The table below maps what you do to the command (each command's `-h` has the description).
+- Operate alpacawork with commands. `alpacawork -h` shows how to use them. Before using a command for the first time in a conversation, or when you no longer see its help, read "Access" (who may run it) and the argument rules in `alpacawork <group> <verb> -h`. In Access, check the role, the relationship to the target task, and the conditions on the options you use. Access states who may run the command; whether the user's approval is needed follows "Approval defaults" below. If a command is refused, read the reason and go back to what this skill prescribes. The table below maps what you do to the command.
 
 | What you do | Command |
 |---|---|
@@ -116,7 +117,7 @@ Read the file for your role, and the others according to the situation.
 - A record is a title and a short description that the user reads like a report ([Open the skills for your next action](#open-the-skills-for-your-next-action)).
 - A member's result stays in the Run as its final reply (`run get`), and History shows it with the Request that asked for it, so do not copy it into a record. A member records only changes that cannot wait for the owner's reply (a merge into main, an action with outside effects, an incident that may lose data); the owner sums up the rest at milestones.
 - Record a milestone that changes the state in the title and description of `task report --state`. Record a milestone that does not change the state (a push after a merge, a production swap and the like) with `task comment` (who may write, and on which tasks, is in Access in `task comment -h`). A record wakes no one. Only a record that the task's owner marks `--urgent` wakes the parent at once, and only when the requester is the parent (when the requester is the user, it is refused).
-- For a user-facing deliverable, the Run that produced it adds a version (`deliverable add`) as soon as it is in a showable state, chained in the same shell call that produced it (options in `alpacawork deliverable -h`). Keep each screen's label the same across versions and drop parts that no longer apply (["Reports" in Owner](references/owner.md#reports)).
+- For a user-facing deliverable, the Run that produced it adds a version (`deliverable add`) as soon as it is in a showable state, chained in the same shell call that produced it (options in `alpacawork deliverable -h`). Before first changing an existing screen or document, add its current state as a version. Keep each screen's label the same across versions and drop parts that no longer apply.
 
 ## Checking a result against the request
 
@@ -149,7 +150,7 @@ A rule meant to outlast one task, including one that keeps a fault from happenin
 ## Policy
 
 - The project policy holds what the user decides for the project; [Where lasting rules go](#where-lasting-rules-go) says what belongs there and what becomes a check. The request text defines the scope of its task.
-- Owners and members get the project policy in their system instructions as the policy chain; the coordinator reads it with `task get --task <project>` (["Authority" in Coordinator](references/coordinator.md#authority)). The only things the coordinator may quote on the user's behalf are the user's current message and this chain (["Relaying the user's words" in Coordinator](references/coordinator.md#relaying-the-users-words)). When projects conflict, the ancestor project's policy wins.
+- Owners and members get the project policy in their system instructions as the policy chain; the coordinator reads it with `task get --task <project>` (["Authority and project policy" in Coordinator](references/coordinator.md#authority-and-project-policy)). The only things the coordinator may quote on the user's behalf are the user's current message and this chain (["Relaying the user's words" in Coordinator](references/coordinator.md#relaying-the-users-words)). When projects conflict, the ancestor project's policy wins.
 - When instructions conflict, follow the user's own words first, then the project policy, then instruction files such as AGENTS.md, then the instructions of the AI that asked you for the work, then alpacawork's defaults. An instruction applies only to what it addresses.
 - In a launch prompt, the user's own words are under "User instructions" (the whole job; the request says which part is yours), and the first line of "Request" says who wrote it. In the system instructions, the policy is under "Project policy" (each project's summary, the one sentence on what it is for, comes first under its name). The user's words quoted in an AI's instructions count as the user's words.
 - For how project policy selects skills and what to do with an empty policy, see [Open the skills for your next action](#open-the-skills-for-your-next-action).

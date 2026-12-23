@@ -1,6 +1,6 @@
 # Checklists
 
-A task's checklist holds the checks the result must pass before it is finished. Each item has one way to verify it and keeps every OK and NG sent to it. The analysis of time, tokens and send-backs reads only what Runs send here, so a result never sent, or an NG without its cause, is lost to it. Each command's options and who may run it are in `alpacawork <group> <verb> -h`.
+A task's checklist holds the checks the result must pass before it is finished. Each item has one way to verify it and keeps every OK and NG sent to it. The analysis of time, tokens and send-backs reads only what Runs send here, so a result never sent, or an NG without its cause, is lost to it. Each command's options and who may run it are in `alpacawork <group> <verb> -h`. A member reads only [Send results](#send-results).
 
 Commands come in two groups. `task checklist` works on one task's checklist. `checklist` keeps the checks to reuse: each project's own, and the global ones every project can use. A check to reuse has a `K` ID (`K12`). Adding it to a task makes an item with a `C` ID within that task (`C3`), and every later command on the checklist (`ok`, `ng`, `test`, `reopen`, `exclude`, `link`, `task request --review`) takes the `C` ID.
 
@@ -14,7 +14,7 @@ Build it before the work it judges: at the start of the task, when a new require
 
 When a check applies to specific deliverables, link them with `task checklist link <deliverable ID> --item <C ID>` (`--remove` to unlink).
 
-## Writing items
+## Writing and excluding items
 
 - An item is a state of the finished result, the condition under which it passes, and one way to verify it. Work steps ("build X", "investigate Y") belong to your plan; a person's judgment (acceptance, a choice) stays a question.
 - Each item, and each check to reuse, covers one kind of fault. Split conditions that are checked in different ways or at different times, or that need different kinds of fix (how a screen looks, how its code is built); keep the rest in one pass condition and name the failed detail in the NG's note. No two checks cover the same fault: the analysis counts NGs per check, so a mixed check hides which kind failed and an overlap counts one fault twice.
@@ -49,7 +49,7 @@ Check an item when its result will still hold, not when it is first possible.
 - **While the direction is open.** Until the user has chosen among options or agreed to the plan, check only what the question needs. Details that a different direction would redo (how a screen looks, wording, tests of the built code) wait until the direction is settled.
 - **When the direction changes.** An answer or instruction that changes what was built voids the results on what it changes: the owner reopens those items (`task checklist reopen`) and excludes those that no longer apply. A send-back first ties its fault to an item ([After a send-back or a fault the user found](#after-a-send-back-or-a-fault-the-user-found)). The checklist then shows what this turn still has to check.
 - **Before a question.** Read `task checklist get` and name in the question the items it bears on that are unchecked or NG, and why (for example, a check due after the merge).
-- **Before done.** A done report is refused while an item is unchecked or NG. When an NG cannot be fixed, or an item cannot be checked before done, ask the user how to proceed instead, and exclude the item if they answer to finish as it is ([Writing items](#writing-items)).
+- **Before done.** A done report is refused while an item is unchecked or NG. When an NG cannot be fixed, or an item cannot be checked before done, ask the user how to proceed instead, and exclude the item if they answer to finish as it is ([Writing and excluding items](#writing-and-excluding-items)).
 
 ## Send results
 
@@ -65,6 +65,7 @@ The CLI pins the item's version when the check starts (a review request pins it 
 - On `task checklist ok` and `task checklist ng`, attach the deliverable versions you checked (`--saw`) and any targeted check evidence such as a cropped screenshot (`--evidence`) when applicable. When adding a deliverable version that fixes an NG, cite the item or NG event with `--addresses` on `deliverable add` (formats in `-h`).
 - When an NG checked a deliverable version, add a new version with `deliverable add --based-on ... --addresses ...` after fixing it and before asking for another check or sending OK, even when the fix is in code or somewhere the pictures do not show, and name the new version in `--saw`. A reviewer or self-check that finds a fix for such an NG has no new version sends NG asking for the new version instead of OK; only a mistaken NG corrected without changing the result may receive OK on the same version.
 - Any Run of the task may send `task checklist ng C3`. After an NG or a reopen, only a new check changes the item: run `test` or `ok` again, or send a new review request.
+- When the Run took in more than one request, return or instruction, pass `--because <ID>` on the NG, reopen or add: the decision's `log` ID from `task get --task <task> --include reasons`, or the ID of the request or answer. Otherwise the server records the cause itself.
 
 ## After a send-back or a fault the user found
 
@@ -81,5 +82,4 @@ A send-back is a `fix` or `redo` decision on your result, or an instruction that
 3. **Tie the fault to an item of your task**, also in a new task: `task checklist ng C3` when it is known to fail, otherwise `task checklist reopen C3`. When no item covers it, add the check (`task checklist add K12`), or a task-only item when no check fits, and send its NG. An item keeps the way to verify it was added with; when you changed the check's way to verify, also check the changed way and say so in the note.
 4. **Fix the result**, then check the item again.
 
-- When the Run took in more than one request, return or instruction, pass `--because <ID>` on the NG, reopen or add: the decision's `log` ID from `task get --task <task> --include reasons`, or the ID of the request or answer. Otherwise the server records the cause itself.
 - A child's items are reset by the child's own Run, not by the parent.

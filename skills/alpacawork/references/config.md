@@ -19,7 +19,7 @@ After making a change, say what changed and name the tab and section, or the pro
 | The folder agents work in | The project's code location | `task update --task <P number> --cwd`, or the project's settings on the screen |
 | A project's name and color | The project | `task update --task <P number> --title` or `--color '#rrggbb'` (six lowercase hex digits), or the project's settings on the screen |
 | A project's summary (what the project is for, in one sentence) | The project | `task update --task <P number> --values-file` with `project_summary`, or the project's settings on the screen (["Turning a request into a task" in Coordinator](coordinator.md#turning-a-request-into-a-task)) |
-| The project policy, the fields tasks write | The project | For the project policy, ["Authority" in Coordinator](coordinator.md#authority); for the fields the project uses, `field use`; for field definitions, `field set` |
+| The project policy, the fields tasks write | The project | For the project policy, ["Authority and project policy" in Coordinator](coordinator.md#authority-and-project-policy); for the fields the project uses, `field use`; for field definitions, `field set` |
 | Language, theme and notification preferences | The server's personal settings | [Personal settings](#personal-settings) |
 | The snippets: texts the user calls in the input with `;` and a key, or the start of the text | One list per server | `snippet set`, `snippet delete` (only the user and the coordinator; read `snippet list` first), or "Settings → Snippets" on the screen |
 | The port, the name for opening the screen from other devices | Decided at installation | [Setup](setup.md#install) |

@@ -36,13 +36,12 @@ const policySection = (source: InstructionSource, taskId: string, room: number):
   return !policy ? '' : Buffer.byteLength(policy.full) <= room ? policy.full : policy.short;
 };
 const COMPACTION_RULE =
-  'After every compaction of this conversation, before you continue the work, read again the skills you are ' +
-  'still using, as when you first opened them: each SKILL.md to the end, then each file it tells you to read ' +
-  'for your role and for what you are doing now, to the end. A compaction drops those files. A SKILL.md shown ' +
-  'to you afterwards does not include them, and is cut short when it is long: read the rest of every cut one, ' +
-  'from the last words it shows (search the file for them; do not guess a line number). Reading again is not ' +
-  'starting again: do not repeat one-time actions (setup, creating files, sending messages) that the skills ' +
-  'had you take.\n\n';
+  'A compaction can drop or cut the text of skills and their files, and its summary does not replace it. ' +
+  'After every compaction, before you continue, read to the end each SKILL.md you are using that you no ' +
+  'longer see in full: rules that hold at any time are there. Of the files it points to, read only the ' +
+  'sections your role and next step need, picked by their headings, and any other section when its occasion ' +
+  'comes, before you act on it. Reading again is not starting again: do not repeat one-time actions (setup, ' +
+  'creating files, sending messages) that the skills had you take.\n\n';
 
 /** Within `limit` bytes; a policy chain that does not fit becomes the command that reads it. */
 export function launchInstructions(source: InstructionSource, taskId: string, responsible: boolean,
