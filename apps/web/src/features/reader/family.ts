@@ -27,13 +27,13 @@ export function hasChildren(id: string, index: TaskIndex): boolean {
 }
 
 /**
- * A branch's finished children: how many the server counts (`count`), and whether every child it counts under the
- * branch has joined the list by now (`joined`): the list's way back to where it was waits for those still coming.
+ * A branch's finished children: how many the server counts (`count`), and how many of the children it counts under the
+ * branch have yet to join the list (`coming`): their rows are waited for, and so is the list's way back to where it was.
  */
-export function finishedChildren(id: string, index: TaskIndex): { count: number; joined: boolean } {
+export function finishedChildren(id: string, index: TaskIndex): { count: number; coming: number } {
   const counted = index.childCounts?.[id];
   const count = counted?.finished ?? 0;
-  return { count, joined: childrenOf(id, index).length >= (counted?.live ?? 0) + count };
+  return { count, coming: Math.max(0, (counted?.live ?? 0) + count - childrenOf(id, index).length) };
 }
 
 /** Rows a level shows before "N more"; the branch toward the task being read is always among them. */

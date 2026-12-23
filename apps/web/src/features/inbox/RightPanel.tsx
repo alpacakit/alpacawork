@@ -12,7 +12,7 @@ import { Bar, OverviewWidgetFace, RegionSkeleton } from "@/components/ui/skeleto
 import { TaskId } from "@/components/ui/task-id";
 import { TaskIcon } from "@/components/ui/state-label";
 import { taskLook, useTaskLook, type LookTask, type Tone } from "@/components/ui/tone";
-import { useConnection } from "@/data/connection";
+import { useOutOfReach } from "@/data/reach";
 import { useTaskIndexFor } from "@/data/queries";
 import type { Task, TaskDetail } from "@/data/types";
 import { startOrderOf, waitersOf } from "@/domain/start-order";
@@ -397,9 +397,9 @@ export type OverviewRead = {
 export function useWidgets({ task, detail, detailStopped, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading }: OpenTaskData): OverviewRead {
   const { id } = task;
   const { turns, checklist: checks, historyLoading, checksLoading, turnsLoading, failure, hasOlderTurns, loadOlderTurns: fetchOlderTurns, loadingOlderTurns } = useTaskTurnChecks(id);
-  const offline = useConnection((state) => state.offline);
+  const unreachable = useOutOfReach();
   // The checks are listed by turn: until the turns are here they have no list to stand in. Without turns to come, they are listed plainly.
-  const turnsAwaited = turnsLoading && !failure && !offline;
+  const turnsAwaited = turnsLoading && !failure && !unreachable;
   const checklist = turnsAwaited ? undefined : checks;
   const automationQuery = useTaskAutomationRuns(id);
   const automationRuns = automationQuery.data;
@@ -426,7 +426,7 @@ export function useWidgets({ task, detail, detailStopped, shelves, index, lists,
   return {
     content,
     loading,
-    complete: !loading || (widgets.length > 0 && (offline || detailStopped)),
+    complete: !loading || (widgets.length > 0 && (unreachable || detailStopped)),
     stopped: detailStopped,
   };
 }

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useConnection } from "@/data/connection";
+import { useOutOfReach } from "@/data/reach";
 import { useReaderIndex, useReaderTask, useTaskDetail } from "@/data/queries";
 import { baseName, isReaderFile, type FileShelves, type TaskFile } from "@/domain/task-files";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
@@ -19,9 +19,9 @@ export function useOpenTaskCore(taskId?: string | null) {
   const selected = useViewStore(storedReaderTask);
   const task = useReaderTask(taskId === undefined ? selected : taskId);
   const { detail, query: read, fetching } = useTaskDetail(task, false);
-  const offline = useConnection(state => state.offline);
-  // Nothing more is on its way: the read failed or was refused, or waits for the connection.
-  const detailStopped = !detail && (read.isError || offline && !fetching);
+  const unreachable = useOutOfReach();
+  // Nothing more is on its way: the read failed or was refused, or the feed is out of reach.
+  const detailStopped = !detail && (read.isError || unreachable && !fetching);
   const shelves = useFileShelves(detail);
   const deliverables = useMemo(() => deliverablesOf(shelves), [shelves]);
   const deliverableQuery = useTaskDeliverables(detail?.deliverableCount ? detail.id : undefined);
