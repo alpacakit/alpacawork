@@ -168,6 +168,34 @@ test('the input growing under a reply read to its end keeps the end in sight', a
   await expect.poll(() => endGap(page)).toBeLessThan(2);
 });
 
+test('folding the latest exchange at the end starts from where it stands rather than swapping in one frame', async ({ page, runtime }) => {
+  await seed(page, runtime, 2, [2]);
+  await openCoordinator(page); await settleMotion(page);
+  const box = (await scroller(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 20_000);
+  await expect.poll(() => endGap(page)).toBeLessThan(2);
+  await settleMotion(page);
+  // Read on the first frame after the press: the row has its other form and still stands at the height it had.
+  const latest = scroller(page).locator('[data-coordinator-turn]').last(), height = () => latest.evaluate(row => row.getBoundingClientRect().height);
+  const open = await height();
+  // The way down to the latest must not show itself while the row closes at the end.
+  await scroller(page).evaluate(area => new MutationObserver(() => { if (area.hasAttribute('data-thread-away')) area.dataset.wentAway = ''; })
+    .observe(area, { attributeFilter: ['data-thread-away'] }));
+  const pressed = await latest.evaluate(row => new Promise<{ form: string | null; moved: number; height: number }>(done => {
+    const top = row.getBoundingClientRect().top;
+    row.querySelector<HTMLButtonElement>('[data-exchange-toggle]')!.click();
+    requestAnimationFrame(() => done({ form: row.getAttribute('data-exchange'), moved: row.getBoundingClientRect().top - top, height: row.getBoundingClientRect().height }));
+  }));
+  expect(pressed.form).toBe('folded');
+  expect(Math.abs(pressed.moved)).toBeLessThan(2);
+  expect(Math.abs(pressed.height - open)).toBeLessThan(2);
+  await expect.poll(height).toBeLessThan(open - 20);
+  await expect.poll(() => endGap(page)).toBeLessThan(2);
+  await settleMotion(page);
+  await expect(scroller(page)).not.toHaveAttribute('data-went-away');
+});
+
 test('working words that shrink at the end let the words above down from where they stood', async ({ page, runtime }) => {
   // A Task the message has already reached, so a slip stands under the words and makes its own way as they change.
   await page.route('**/api/coordinator', async route => {

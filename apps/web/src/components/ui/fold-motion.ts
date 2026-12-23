@@ -127,6 +127,11 @@ export function isFolding(body: HTMLElement): boolean {
   return !!session && !session.finished;
 }
 
+/** Whether a disclosure inside `scope` is closing. */
+export function isDisclosureClosing(scope: HTMLElement): boolean {
+  return [...runningFolds].some(session => session.closing && !session.finished && scope.contains(session.body));
+}
+
 /** Whether a disclosure inside `scope` is currently folding or unfolding. */
 export function isDisclosureMoving(scope: Element | null | undefined): boolean {
   return foldMoves(scope).length > 0;

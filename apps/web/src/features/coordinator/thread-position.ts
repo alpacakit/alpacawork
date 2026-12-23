@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { onReadingMove } from '@/features/reader/reading-move';
-import { isDisclosureMoving, onFoldSettled } from '@/components/ui/disclosure';
+import { isDisclosureClosing, isDisclosureMoving, onFoldSettled } from '@/components/ui/disclosure';
 import { glideReading, reducedMotion } from '@/lib/motion';
 import { layoutTop } from '@/lib/reading-scroll';
 import { sizeObserver } from '@/lib/surface';
@@ -105,7 +105,8 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     const extent = () => Math.max(area.clientHeight, topIn(body) + body.offsetHeight);
     const atEnd = () => extent() - area.clientHeight - area.scrollTop < AT_END;
     // Whether what is read is short of the end, for the way down (ToLatest) to read.
-    const markAway = () => area.toggleAttribute('data-thread-away', !atEnd());
+    // Closing never takes the reading from the end: what it leaves past the new end is scrolled back as it goes.
+    const markAway = () => area.toggleAttribute('data-thread-away', !atEnd() && (area.hasAttribute('data-thread-away') || !isDisclosureClosing(body)));
     // The person's hand on the reading: a finger or a mouse button held on it, or a scroll of theirs a moment ago.
     // Meanwhile growth at the end is not followed (owed), so nothing moves under the hand; once let go, it is followed.
     let holding = false, movedAt = -Infinity, later = 0, owed = false;
