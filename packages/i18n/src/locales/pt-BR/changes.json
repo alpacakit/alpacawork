@@ -83,12 +83,12 @@
   "day": {
     "todayWithDate": "Hoje ({{date}})",
     "yesterdayWithDate": "Ontem ({{date}})",
-    "count_one": "{{count}} alteração",
-    "count_many": "{{count}} alterações",
-    "count_other": "{{count}} alterações",
-    "countMore_one": "{{count}}+ alteração",
-    "countMore_many": "{{count}}+ alterações",
-    "countMore_other": "{{count}}+ alterações"
+    "count_one": "{{count}} registro",
+    "count_many": "{{count}} registros",
+    "count_other": "{{count}} registros",
+    "countMore_one": "{{count}}+ registro",
+    "countMore_many": "{{count}}+ registros",
+    "countMore_other": "{{count}}+ registros"
   },
   "minor": {
     "summary_one": "{{count}} alteração menor",
@@ -145,10 +145,10 @@
     "liveVersion": "Em execução: {{version}}",
     "task": "Tarefa",
     "affectedProjects": "Projetos afetados: {{projects}}",
-    "affected": "Projetos afetados",
-    "relatedTitle_one": "{{count}} alteração relacionada na mesma tarefa",
-    "relatedTitle_many": "{{count}} alterações relacionadas na mesma tarefa",
-    "relatedTitle_other": "{{count}} alterações relacionadas na mesma tarefa",
+    "affected": "Afeta",
+    "relatedTitle_one": "{{count}} registro relacionado na mesma tarefa",
+    "relatedTitle_many": "{{count}} registros relacionados na mesma tarefa",
+    "relatedTitle_other": "{{count}} registros relacionados na mesma tarefa",
     "reason": "Motivo da alteração",
     "systemReason": "O sistema atualizou esta configuração",
     "systemReasons": {
@@ -175,7 +175,9 @@
     "openDeliverable": "Abrir entregável",
     "openGeneralSettings": "Abrir configurações gerais",
     "openOnGitHub": "Abrir no GitHub",
-    "openOnHost": "Abrir em {{host}}"
+    "openOnHost": "Abrir em {{host}}",
+    "gitRefs": "PRs e commits desta tarefa",
+    "at": "Hora"
   },
   "diff": {
     "empty": "(nenhum)",
@@ -245,5 +247,13 @@
       "liveOnly": "Apenas a versão ativa mudou. Abra a automação para desativá-la ou trocar de versão.",
       "removeLiveAutomation": "Esta automação está ativa e não pode ser excluída pela restauração. Abra a automação para desativá-la primeiro."
     }
+  },
+  "git": {
+    "pulls_one": "{{count}} PR",
+    "pulls_many": "{{count}} PRs",
+    "pulls_other": "{{count}} PRs",
+    "commits_one": "{{count}} commit",
+    "commits_many": "{{count}} commits",
+    "commits_other": "{{count}} commits"
   }
 }

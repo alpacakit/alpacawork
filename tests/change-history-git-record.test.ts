@@ -95,6 +95,11 @@ test('deliverable saves record new commit and PR references once with the save t
     .get(first.body.id)!.created_at);
   const initial = store.read(db => listGit(db, project));
   assert.equal(initial.entries.length, 2);
+  assert.deepEqual(new Set(initial.entries.map(entry => entry.taskTitle)), new Set(['Git history source']));
+  for (const q of ['history source', 'gi', 'PR #42']) {
+    const found = store.read(db => listChangeHistory(db, { project, kind: 'git', q }));
+    assert.equal(found.entries.length, q.startsWith('PR') ? 1 : 2, `search: ${q}`);
+  }
   const second = await write(randomUUID(), { kind: 'add', target: { id: first.body.id }, ...prepareVersion(root, {
     parts: [{ kind: 'file', role: 'whole', label: 'extra', path: 'extra.txt', bytes: Buffer.from('extra') }],
   }) });
