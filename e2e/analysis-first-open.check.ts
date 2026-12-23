@@ -26,8 +26,22 @@ test("closing a shared card from a direct link leaves its task list open", async
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${runtime.origin}/?face=analysis&list=finished&card=7d`);
   const card = page.getByRole("dialog", { name: "Share" });
+  await settleMotion(page, card);
+  // The picture of the closing card, frame by frame: it only goes down from where it stood, never out and back up.
+  const sinking = page.evaluate(() => new Promise<number[]>(done => {
+    const tops: number[] = [], until = performance.now() + 600;
+    const frame = () => {
+      const picture = document.querySelector("[data-still-copy].pane-sheet");
+      if (picture) tops.push(picture.getBoundingClientRect().top);
+      if (performance.now() < until) requestAnimationFrame(frame); else done(tops);
+    };
+    requestAnimationFrame(frame);
+  }));
   await card.getByRole("button", { name: "Close", exact: true }).click();
   await expect(card).toHaveCount(0);
+  const tops = await sinking;
+  expect(tops.length).toBeGreaterThan(1);
+  expect(tops).toEqual([...tops].sort((first, next) => first - next));
   await expect(page.getByRole("dialog", { name: "Finished tasks" })).toBeVisible();
 });
 
