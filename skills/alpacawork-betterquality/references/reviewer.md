@@ -12,8 +12,17 @@ You were asked to check whether a result is what the user asked for and is corre
   - **Pass**: the required conditions are met.
   - **Fix**: the skeleton is right, and the findings can be fixed in place.
   - **Rebuild**: the direction differs substantially from what was asked, or building from scratch would be better than fixing. Give the reason and what can be reused, and do not go on to list the details of a skeleton that will be discarded.
-- In the first review of a result, cover every condition of use the gate names (its paths, sizes, layouts and states; with no written frame, the ones the audience meets), and say which you did not cover; one that the user's words or the audience's situation imply and the gate leaves out is a finding about the frame. Return every finding of this pass in one reply, separated into required (a required pass condition fails under the conditions of use the gate names, or a fault that cannot be recovered from) and optional; when findings share a cause, name the cause once and list every case its fix must hold in. Attach to each finding the place in the real thing, the observed fact or the conditions that reproduce it, and the effect on use, and separate observation from guesswork. Do not make the number of findings a goal; if there is no problem, say so. Do not assert the user's satisfaction from guesswork alone.
-- In a re-review, and in a review at a later stage of the same result, verify the changes to the real thing and their effect on how the parts fit together: whether the findings are resolved and whether the changes made anything worse. A rule or a state the changes added, or a condition of use added to the gate, is new: cover every case of it in this pass, as in a first review. Do not decide what to cover from the builder's own account of the changes alone. Do not repeat already reviewed parts that the changes do not affect, and raise something new about them only when a required condition fails.
+- In the first review of a result:
+  - Cover every condition of use the gate names (its paths, sizes, layouts and states; with no written frame, the ones the audience meets), and say which you did not cover. One that the user's words or the audience's situation imply and the gate leaves out is a finding about the frame.
+  - When the result is operated, first list the operations those conditions cover and the states they start from, taken from the real thing, and try them all in this pass, naming any you could not run or were not approved to run.
+- In a re-review, and in a review at a later stage of the same result:
+  - Verify the changes to the real thing and their effect on how the parts fit together: whether the findings are resolved and whether the changes made anything worse. Do not decide what to cover from the builder's own account of the changes alone: look for the cases it misses.
+  - A rule or a state the changes added, or a condition of use added to the gate, is new: cover every case of it in this pass, as in a first review.
+  - Do not repeat already reviewed parts that the changes do not affect, and raise something new about them only when a required condition fails.
+- Return the findings of a pass in one reply:
+  - Separate them into required (a required pass condition fails under the conditions of use the gate names, or a fault that cannot be recovered from) and optional. When findings share a cause, name the cause once and list every case its fix must hold in.
+  - Attach to each finding the place in the real thing, the observed fact or the conditions that reproduce it, and the effect on use, and separate observation from guesswork. Do not assert the user's satisfaction from guesswork alone.
+  - Do not make the number of findings a goal; if there is no problem, say so.
 
 ## When you are asked to choose among options or to review a frame before building
 
