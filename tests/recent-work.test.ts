@@ -34,6 +34,8 @@ test('short compound commands survive one stdout poll, count within an episode, 
   end('three'); start('four', 'Read'); end('four');
   assert.deepEqual(poll(26000), { name: 'file', count: 1 });
   assert.doesNotMatch(readFileSync(join(folder, 'recent-work.json'), 'utf8'), /private-argument|task list|Bash/);
+  emit({ type: 'result', is_error: false, result: 'Finished' });
+  assert.deepEqual(poll(26100), { name: 'file', count: 1 }, 'the end of the turn leaves its last work named until the answer is shown');
   reader.finish(folder);
-  assert.equal(readRecentWork(folder), null, 'completion bypasses the minimum display time');
+  assert.deepEqual(readRecentWork(folder), { name: 'file', count: 1 });
 });
