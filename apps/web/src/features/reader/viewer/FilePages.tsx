@@ -1,4 +1,5 @@
 import { type ReactNode } from "react";
+import { fileKind } from "@alpacawork/contract";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -12,7 +13,7 @@ import { FileLinkAnchor } from "../FileLinkAnchor";
 import { DELIMITED_MAX_BYTES, isDelimitedFile } from "@/domain/delimited-meta";
 import type { TaskFile } from "@/domain/task-files";
 import { DelimitedFile } from "../files/DelimitedFile";
-import { HtmlFrame, isHtml } from "../files/HtmlFrame";
+import { HtmlFrame } from "../files/HtmlFrame";
 import { MarkdownFile, markdownFileSurface } from "../files/MarkdownFile";
 import type { MarkdownTask } from "../MarkdownBody";
 import { COLUMN } from "../reading-column";
@@ -25,7 +26,7 @@ import type { ViewerDocument } from "./Viewer";
  * bytes are its Task's); a code location's file is read by its lines.
  */
 export function fileReading(path: string): "document" | "page" | "table" | "lines" {
-  return /\.(md|mdx|markdown)$/i.test(path) ? "document" : isHtml(path) ? "page" : isDelimitedFile(path) ? "table" : "lines";
+  return /\.(md|mdx|markdown)$/i.test(path) ? "document" : fileKind(path) === "html" ? "page" : isDelimitedFile(path) ? "table" : "lines";
 }
 
 /** Preloads a deferred file renderer in parallel with the file's text fetch. */

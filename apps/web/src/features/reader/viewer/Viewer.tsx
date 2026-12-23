@@ -36,7 +36,7 @@ import { DisclosureBody } from "@/components/ui/disclosure";
 import { DisclosureLabel } from "@/features/tree/SectionHead";
 import { CommitList, CommitsToggle, DiffTitle } from "../diff/commits";
 import { drawnBytes, drawnFromText, fileDocument, fileReading, NotText, preloadFileSurface, type DrawnFile } from "./FilePages";
-import { originalUrl, savedFileLink, taskCodeUrl, taskFileLink, taskFileUrl } from "@/data/task-file-url";
+import { originalUrl, pageUrl, savedFileLink, taskCodeUrl, taskFileLink, taskFileUrl } from "@/data/task-file-url";
 import { FileLinkAnchor } from "../FileLinkAnchor";
 import { groupFiles } from "../diff/diff-files";
 import { useWidthBucket } from "@/lib/element-width";
@@ -137,18 +137,20 @@ function useViewerRead(target: FileViewerTarget, { renderProse, onFollow }: Read
 
 type TaskReadTarget = { owner: string; path: string; reads: FileViewerTarget["reads"] | "media" };
 
-export function fileTakes(target: TaskReadTarget, { letters, original }: Read): Takes {
+export function fileTakes(target: TaskReadTarget, { letters, original, file }: Read): Takes {
   return { text: target.reads === "file" ? letters : null,
-    save: original ? { href: originalUrl(original), name: fileName(target.path) } : null };
+    save: original ? { href: originalUrl(original), name: fileName(target.path) } : null,
+    // A Task's HTML runs as a page; one in a code location is only read (useCodeFile gives no `file`).
+    page: original && file && fileReading(target.path) === "page" ? pageUrl(original) : null };
 }
 
 /**
  * What a reader takes of the file itself, from the viewer's head: its letters as read (`text`, to copy: a document's
- * or a table's own, however it is drawn), and the file saved as stored under its own name (`save`: its address with
- * `download=1`). Each is null where the file gives none: no text read (too large, not text, missing), nothing to save
+ * or a table's own, however it is drawn), the file saved as stored under its own name (`save`: its address with
+ * `download=1`), and an HTML file's page, to open in the browser (`page`). Each is null where the file gives none: no text read (too large, not text, missing), nothing to save
  * (missing, unreadable).
  */
-export type Takes = { text: string | null; save: { href: string; name: string } | null };
+export type Takes = { text: string | null; save: { href: string; name: string } | null; page: string | null };
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 /**
@@ -482,21 +484,25 @@ function CommandCopy({ command }: { command: string }) {
 }
 
 /**
- * The file itself, from the head (Takes): its text copied as read, and its original saved. A computer's say their
+ * The file itself, from the head (Takes): its page opened in the browser, its text copied as read, and its original saved. A computer's say their
  * words on the row of how it is read; a phone's are marks beside the ×, named by their label.
  */
-export function HeadTakes({ takes: { text, save }, words }: { takes: Takes; words: boolean }) {
+export function HeadTakes({ takes: { text, save, page }, words }: { takes: Takes; words: boolean }) {
   const { t } = useTranslation("reader");
   const { t: tu } = useTranslation("ui");
   const [copied, copy] = useCopy(() => textClip(text ?? ""));
   // Named for what it gives, the words it shows among them (a phone shows none).
-  const copyName = copied ? tu("copied") : t("viewer.copyText"), saveName = t("viewer.downloadFile");
+  const copyName = copied ? tu("copied") : t("viewer.copyText"), saveName = t("viewer.downloadFile"), pageName = t("viewer.openInBrowser");
   // As marks they stand edge to edge, so a finger's reach is shared out: the download's is 44px, taken from the copy
-  // before it, which reaches 14px into the free room on its other side instead.
-  const look = words ? { size: "small" as const, copy: "touch-target-y", save: "touch-target-y" }
-    : { size: "icon" as const, copy: "pointer-coarse:[--touch-inset-start:--spacing(-3.5)]",
+  // before it; the first of the row reaches 14px into the free room on its other side instead.
+  const first = "pointer-coarse:[--touch-inset-start:--spacing(-3.5)]";
+  const look = words ? { size: "small" as const, page: "touch-target-y", copy: "touch-target-y", save: "touch-target-y" }
+    : { size: "icon" as const, page: first, copy: page ? undefined : first,
       save: "relative z-1 [--touch-inset-start:min(0px,calc(100%_-_var(--touch-size)))] [--touch-inset-end:0px]" };
   return <>
+    {page && <Button asChild variant="quiet" size={look.size} className={cn("no-underline after:hidden", look.page)}>
+      <a href={page} target="_blank" rel="noreferrer noopener" data-viewer-open-page="" aria-label={pageName} title={pageName}>
+        <Icon name="globe" className="size-3.5" />{words && <span data-viewer-take-word>{t("viewer.browser")}</span>}</a></Button>}
     {text !== null && <Button variant="quiet" size={look.size} data-viewer-copy-text="" data-copy={copied ? "done" : ""} aria-label={copyName} title={copyName}
       onClick={copy} className={look.copy}><CopyMark copied={copied} />{words && <span data-viewer-take-word>{t("viewer.copy")}</span>}</Button>}
     {save && <Button asChild variant="quiet" size={look.size} className={cn("no-underline", look.save)}>

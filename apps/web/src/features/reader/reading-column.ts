@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { useWidthBucket } from "@/lib/element-width";
 import { fileFormat } from "@alpacawork/contract";
-import { isHtml } from "./files/HtmlFrame";
+import { fileKind } from "@alpacawork/contract";
 
 /**
  * What the reader shows to be read stands in one column at every width: the reports, a document or the folder's
@@ -33,7 +33,7 @@ export function useStageHistoryLayout(active: boolean) {
  */
 export const looksWide = (path: string | null) => {
   if (!path) return false;
-  if (isHtml(path)) return true;
+  if (fileKind(path) === "html") return true;
   const kind = fileFormat(path)?.kind;
   return kind === "image" || kind === "video";
 };

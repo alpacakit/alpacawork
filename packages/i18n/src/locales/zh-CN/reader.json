@@ -872,6 +872,7 @@
   "viewer": {
     "collapsePanel": "折叠面板",
     "binary": "不是文本文件，无法打开",
+    "browser": "浏览器",
     "cannotOpen": "此文件无法打开",
     "close": "关闭（Esc）",
     "copy": "复制",
@@ -882,6 +883,7 @@
     "inGitFolder": "位于 git 自身的文件夹内，无法打开",
     "label": "差异和文件",
     "missing": "文件不存在",
+    "openInBrowser": "在浏览器中打开",
     "outside": "位于项目登记的工作文件夹之外，无法打开",
     "rendered": "预览",
     "shared": "与其他位置共用内容，无法打开",

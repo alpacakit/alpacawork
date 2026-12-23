@@ -22,6 +22,8 @@ export const EMBEDS = {
   audio: { written: { file: 'audio' }, gallery: true, report: true },
   /** A diff file (a report diff the CLI attached, or any patch): a diff card, not a picture. */
   diff: { written: { file: 'diff' }, gallery: false, report: true },
+  /** An HTML page: drawn live in a frame, not a picture. */
+  html: { written: { file: 'html' }, gallery: false, report: true },
 } as const satisfies Record<string, EmbedRule>;
 
 type Embeds = typeof EMBEDS;

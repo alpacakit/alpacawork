@@ -4,6 +4,7 @@ import { deliverableAddress, turnsAddress, viewerCopy, viewerTarget } from "../s
 import { kinds, tabAddress, tabFromView } from "@/features/inbox/tab-kinds";
 import { decodeText } from "../src/domain/text-bytes";
 import { fileReading } from "../src/features/reader/viewer/FilePages";
+import { fileTakes } from "../src/features/reader/viewer/Viewer";
 import { isStep } from "../src/state/history-step";
 import type { Navigation } from "../src/state/view-store";
 
@@ -33,6 +34,13 @@ test("a Task's folder opens as the Files tab's sheet, a picture as its slide, an
 test("a document reads as it reads, a page as drawn, a table as cells, any other text by its lines", () => {
   expect(["a.md", "B.MD", "page.html", "t.csv", "t.tsv", "c.yml", "d.json", "e.ts", "f.txt", "g.log", "Makefile"].map(fileReading))
     .toEqual(["document", "document", "page", "table", "table", "lines", "lines", "lines", "lines", "lines", "lines"]);
+});
+
+test("a Task's HTML opens in the browser as its page; other files and a code location's HTML do not", () => {
+  const read = { text: null, failure: null, range: null, letters: null, original: "/file?path=a" };
+  const file = {} as NonNullable<Parameters<typeof fileTakes>[1]["file"]>;
+  const page = (path: string, drawn?: typeof file) => fileTakes({ owner: "T1", path, reads: "file" }, { ...read, file: drawn }).page;
+  expect([page("a.html", file), page("a.md", file), page("/repo/a.html")]).toEqual(["/file?path=a&frame=1", null, null]);
 });
 
 test("bytes are text in UTF-8 or Shift_JIS; a NUL byte or bytes neither reads are not text, never garbled words", () => {
