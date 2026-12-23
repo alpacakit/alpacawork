@@ -39,7 +39,7 @@ const Outlined = ({ mark, children }: { mark: ReactNode; children: ReactNode }) 
 
 /** `live`: the message is still at work. `apart`: under a whole answer, the slips are a block of it, as a paragraph is:
  * they stand off its words by the room between blocks, and the answer's signature stands off them by the same
- * (ANSWER_FOOT), so a slip sits midway between the two rather than on the signature. */
+ * (REPLY_FOOT), so a slip sits midway between the two rather than on the signature. */
 export function HandoffLines({ handoff, live = false, apart = false, ref }: { handoff: NonNullable<Handoff>; live?: boolean; apart?: boolean; ref?: Ref<HTMLDivElement> }) {
   const { t } = useTranslation("ui");
   const list = useRef<HTMLDivElement>(null);
