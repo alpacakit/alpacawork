@@ -1,6 +1,5 @@
 import { useHomeAttention } from "@/features/automations/AttentionRows";
-import { latestFirst, waitingKey, waitingRows } from "./waiting";
-import { homeRowAt } from "@alpacawork/contract";
+import { type Listed, waitingAt, waitingKey, waitingRows } from "./waiting";
 import { useTitleKeys } from "@/features/forms/title-keys";
 import { turnKind } from "@/features/guide/guide-definition";
 import { countPageOpened } from "@/features/telemetry/count";
@@ -26,10 +25,6 @@ import type { TFunction } from "i18next";
 import type { HomeSection } from "@alpacawork/contract";
 
 export type HomeRow = WorkspaceInfo["home"][number];
-export type Listed = { task: Task; row: HomeRow | null; dated?: boolean };
-
-/** When a waiting row began to wait. */
-export const waitingAt = ({ task, row }: Listed) => homeRowAt(row?.section ?? "review", task.ball, task.movedAt);
 
 /** Every row waiting for a look in view, read or not (the waiting section's count and empty check); unread notifications read use-unread-waiting. */
 export function useWaitingCount() {
@@ -99,7 +94,7 @@ export function useListedTasks(mode: TaskList) {
     }
     // Keep the original row for its reason icon, even in the combined waiting section.
     const { error, ...sections } = listed;
-    return { ...sections, review: latestFirst([error, sections.review], waitingAt) };
+    return { ...sections, review: [...error, ...sections.review] };
   }, [home.rows, index.byId, finishedPageIds, finishedRows, finishedDated]);
   // Each row stands at the time of its newest task, the first it holds.
   const reviewRows = useMemo(() => waitingRows(bySection.review), [bySection.review]);

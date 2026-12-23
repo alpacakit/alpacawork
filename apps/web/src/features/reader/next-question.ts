@@ -12,7 +12,7 @@ import { taskIndex, useServerTask, useServerTasks, useWorkspaceInfo } from "@/da
 import { sameItems, useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task } from "@/data/types";
 import { withinProjectFilter } from "@/domain/tasks";
-import { waitingRows } from "@/features/tree/waiting";
+import { type Listed, waitingRows } from "@/features/tree/waiting";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { cancelWorkAfterSend } from "./work-after-send";
@@ -48,7 +48,7 @@ type ShelfTasks = { sitting: readonly Task[]; active: readonly Task[] };
 const sameShelfTasks = (a: ShelfTasks, b: ShelfTasks) =>
   sameItems(a.sitting, b.sitting) && sameItems(a.active, b.active);
 
-/** The Tasks in view on one shelf, in the order the home list draws them: those one automation made one after another. */
+/** The Tasks in view on one shelf, in the order the home list draws them. */
 function useShelfTasks(sitting: Shelf, active: Shelf): ShelfTasks {
   const project = useViewStore((state) => state.project);
   // Rows and Tasks from the one projection the list draws: a row never stands on a shelf its Task has already left (the two reads arrive apart).
@@ -56,15 +56,19 @@ function useShelfTasks(sitting: Shelf, active: Shelf): ShelfTasks {
     const byId = taskIndex(data.tasks).byId;
     const includes = project === null ? undefined
       : withinProjectFilter(project, { byId, projects: data.info.projects });
-    const shelves: Record<Shelf, Task[]> = { review: [], held: [] };
+    const held: Task[] = [], waiting: Listed[] = [];
     for (const row of data.info.home) {
-      const shelf = row.section;
-      if (shelf !== sitting && shelf !== active) continue;
+      const { section } = row;
+      if (section !== sitting && section !== active && section !== "error") continue;
       if (includes && !includes(row.taskId)) continue;
       const task = byId.get(row.taskId);
-      if (task && (shelf === "held" ? task.state === "held" : !!userTurn(task.ball))) shelves[shelf].push(task);
+      if (!task) continue;
+      if (section !== "held") waiting.push({ task, row });
+      else if (task.state === "held") held.push(task);
     }
-    shelves.review = waitingRows(shelves.review.map(task => ({ task }))).flat().map(({ task }) => task);
+    // A stopped task asks nothing here, but where it stands places the row it shares with those that do.
+    const review = waitingRows(waiting).flat().flatMap(({ task, row }) => row?.section === "review" && userTurn(task.ball) ? [task] : []);
+    const shelves: Record<Shelf, Task[]> = { review, held };
     return { sitting: shelves[sitting], active: shelves[active] };
   }, sameShelfTasks);
 }

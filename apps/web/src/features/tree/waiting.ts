@@ -1,28 +1,27 @@
-import type { Task } from "@/data/types";
+import { homeRowAt } from "@alpacawork/contract";
+import type { Task, WorkspaceInfo } from "@/data/types";
 
-/**
- * Lists that are each latest first, as one list latest first: what waits for the person stands in one group whatever
- * it waits for, read from the newest down like a mailbox. Rows of the same time keep the order they were given in.
- */
-export function latestFirst<R>(lists: readonly (readonly R[])[], at: (row: R) => number): R[] {
-  return lists.flat().sort((a, b) => at(b) - at(a));
-}
+/** A task the home list lists, with its row there; null: a loaded page lists it. */
+export type Listed = { task: Task; row: WorkspaceInfo["home"][number] | null; dated?: boolean };
 
-type Made = { task: Pick<Task, "id" | "madeBy"> };
+/** When a waiting row began to wait. */
+export const waitingAt = ({ task, row }: Listed) => homeRowAt(row?.section ?? "review", task.ball, task.movedAt);
 
 /** What a waiting row stands for: the automation that made the task (its trials apart), or the task alone. */
-export const waitingKey = ({ id, madeBy }: Made["task"]) => madeBy ? `${madeBy.trial ? "trial" : "auto"}:${madeBy.automationId}` : id;
+export const waitingKey = ({ id, madeBy }: Pick<Task, "id" | "madeBy">) => madeBy ? `${madeBy.trial ? "trial" : "auto"}:${madeBy.automationId}` : id;
 
 /**
- * The waiting rows as the list draws them, each holding the tasks it stands for: those one automation made share a row,
- * standing where the first of them does, and any other task has its own. No row is empty.
+ * What waits for the person, stopped or not, as the list draws it and the reader goes on through it: read from the
+ * newest down like a mailbox, whatever each waits for. Each row holds the tasks it stands for: those one automation made
+ * share a row, standing where the newest of them does, and any other task has its own. No row is empty. Tasks of the
+ * same time keep the order they were given in.
  */
-export function waitingRows<R extends Made>(rows: readonly R[]): R[][] {
-  const held = new Map<string, R[]>();
-  for (const row of rows) {
-    const key = waitingKey(row.task), group = held.get(key);
-    if (group) group.push(row);
-    else held.set(key, [row]);
+export function waitingRows(listed: readonly Listed[]): Listed[][] {
+  const held = new Map<string, Listed[]>();
+  for (const each of [...listed].sort((a, b) => waitingAt(b) - waitingAt(a))) {
+    const key = waitingKey(each.task), row = held.get(key);
+    if (row) row.push(each);
+    else held.set(key, [each]);
   }
   return [...held.values()];
 }

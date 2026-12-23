@@ -5,7 +5,7 @@ import { taskLook } from "@/components/ui/tone";
 import { useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task } from "@/data/types";
 import { rowKind } from "@/domain/lead";
-import { type Listed, waitingAt } from "@/features/tree/listed-tasks";
+import { type Listed, waitingAt } from "@/features/tree/waiting";
 import { MadeByMark } from "@/features/tree/MadeByMark";
 import { RowProjectTile } from "@/features/tree/RowProjectTile";
 import { ROW_COVER } from "@/features/automations/AutomationMark";

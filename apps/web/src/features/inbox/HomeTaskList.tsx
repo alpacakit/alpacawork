@@ -19,7 +19,6 @@ import { useOverdueCount } from "@/features/people/labels";
 import { ListScroll } from "@/features/shell/ListScroll";
 import { drawnTaskIds, useListNavigationSource } from "@/features/tree/list-navigation";
 import {
-  type Listed,
   openListedTask,
   PageTail,
   sectionName,
@@ -31,7 +30,7 @@ import { PullMark, usePullToRefresh } from "@/features/tree/pull-refresh";
 import { type Day, FIRST_DOING, useDayWords } from "@/features/tree/section-fold";
 import { DisclosureButton, DisclosureLabel, SectionHead } from "@/features/tree/SectionHead";
 import { ShelvedRow } from "@/features/tree/ShelvedRow";
-import { waitingKey } from "@/features/tree/waiting";
+import { type Listed, waitingKey } from "@/features/tree/waiting";
 import { HeadingAgents, HeadingTokenSpeed, useOutputLive } from "@/features/tree/token-speed";
 import { useWidthBucket } from "@/lib/element-width";
 import { useListMotion } from "@/lib/motion";
