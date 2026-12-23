@@ -20,7 +20,10 @@ const read = async (url: string, path: string) => {
 const deferred = () => { let release!: () => void; const promise = new Promise<void>(r => { release = r; }); return { promise, release }; };
 
 test('Return hold commits enter the current GET floor while an older response holds its captured frame', async t => {
-  const clock = receiverClock(t), h = await handlingFixture(t);
+  const clock = receiverClock(t);
+  let stop: (() => Promise<void>) | undefined;
+  t.after(() => stop?.()); // Registered before the fixture: the server closes before its folder is removed.
+  const h = await handlingFixture(t);
   const owner = await h.human(); await h.start(owner.runId);
   const worker = await h.delegate(owner.runId); await h.start(worker.runId);
   await h.ask(owner.runId); h.end(owner.runId); h.end(worker.runId);
@@ -35,7 +38,7 @@ test('Return hold commits enter the current GET floor while an older response ho
   const app = await startServer(h.root, 0);
   const expiry = setTimeout(() => void app.close(), 60_000);
   const entered = deferred(), gate = deferred();
-  t.after(async () => { gate.release(); clearTimeout(expiry); await app.close(); });
+  stop = async () => { gate.release(); clearTimeout(expiry); await app.close(); };
   const initial = projectedIndexSchema.parse((await read(app.url, 'workspace/live')).body);
   assert.notEqual(userTurn(initial.tasks.find(row => row.id === h.task.id)?.ball ?? null)?.code, reason);
   const projection = app.feed()!, readFrame = projection.read;

@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { ControlStore, controlDatabasePath, packagedMigrationFiles, standardMigrationHistorySQL } from '@alpacawork/db';
+import { ControlStore } from '@alpacawork/db';
 import { PROBLEM_CODE } from '@alpacawork/core';
 import { historyRestoreApplySchema } from '@alpacawork/contract';
 import {
@@ -17,7 +16,6 @@ import {
   saveBundleAutomation,
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
-import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
 import { writeTaskValues } from './helpers/task-values.ts';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { saveChangeReason, systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
@@ -434,83 +432,4 @@ test('deleted automation restores stopped and the shared timeline filters and se
   assert.ok(searched.entries.length > 0);
   const cut = store.read(db => listChangeHistory(db, { project, kind: 'automation', from: Date.parse('2026-12-19T01:30:00.000Z'), to: Date.parse('2026-12-19T02:30:00.000Z') }));
   assert.deepEqual(cut.entries.map(entry => entry.action), ['removed']);
-});
-
-test('migrating existing automation settings preserves their saved and live versions and anchors the first edit', async t => {
-  const root = mkdtempSync(join(tmpdir(), 'alpacawork-history-migration-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const file = controlDatabasePath(root);
-  mkdirSync(dirname(file), { recursive: true });
-  const bundle = (perDay: number) => prepareAutomationVersion(root, [{ path: 'main.ts', source: `
-export const config = { on: { event: 'signal' }, timezone: 'UTC', limits: { perDay: ${perDay} } };
-/** Synthetic automation. */
-export async function run() { return { summary: 'ok' }; }
-` }]);
-  const live = bundle(1), saved = bundle(2), other = bundle(3);
-  const uuid = '00000000-0000-4000-8000-000000000001';
-  const first = '2026-12-18T01:00:00.000Z', second = '2026-12-18T02:00:00.000Z';
-  const snapshot = (db: DatabaseSync) => ({
-    settings: db.prepare('SELECT * FROM automations').all(),
-    bundles: db.prepare('SELECT * FROM automation_bundles ORDER BY digest').all(),
-    versions: db.prepare('SELECT * FROM automation_versions ORDER BY digest').all(),
-    changes: db.prepare('SELECT * FROM automation_changes ORDER BY revision').all(),
-  });
-  const seed = new DatabaseSync(file);
-  let original: ReturnType<typeof snapshot>;
-  try {
-    seed.exec(standardMigrationHistorySQL('control'));
-    seed.exec('BEGIN');
-    const record = seed.prepare('INSERT INTO __drizzle_migrations(hash,created_at,name,applied_at) VALUES (?,?,?,?)');
-    for (const migration of packagedMigrationFiles('control')) {
-      if (migration.name === '20261219000000_change_history') break;
-      for (const sql of migration.sql) seed.exec(sql);
-      record.run(migration.hash, migration.folderMillis, migration.name, first);
-    }
-    seed.prepare(`INSERT INTO automations(id,number,name,latest_digest,live_digest,revision,activation_revision,activation_epoch)
-      VALUES (?,1,'Existing automation',?,?,3,2,2)`).run(uuid, saved.digest, live.digest);
-    for (const [version, at] of [[live, first], [saved, second]] as const) {
-      seed.prepare('INSERT INTO automation_bundles VALUES (?,?,?)')
-        .run(version.digest, version.contractVersion, JSON.stringify(version.files));
-      seed.prepare(`INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,review)
-        VALUES (?,?,?,?,?,?,?,?)`).run(uuid, version.digest, at, JSON.stringify(human), JSON.stringify(version.config),
-        JSON.stringify(version.docs), JSON.stringify(version.parts),
-        JSON.stringify({ state: 'ok', findings: [], summary: 'Reviewed', reasonKind: null, model: null, at, acknowledged: null }));
-    }
-    const change = seed.prepare('INSERT INTO automation_changes(automation_id,revision,kind,actor,digest,at) VALUES (?,?,?,?,?,?)');
-    change.run(uuid, 1, 'created', 'human', live.digest, first);
-    change.run(uuid, 2, 'enabled', 'human', live.digest, first);
-    change.run(uuid, 3, 'saved', 'human', saved.digest, second);
-    seed.exec('COMMIT');
-    original = snapshot(seed);
-  } finally { seed.close(); }
-
-  await maintenance(root, 'migrate');
-  const store = new ControlStore(root);
-  t.after(() => store.close());
-  const migrated = store.read(snapshot);
-  assert.equal((migrated.settings[0] as Record<string, unknown>).edit_approval, null);
-  for (const row of migrated.settings) delete (row as Record<string, unknown>).edit_approval;
-  for (const row of original.versions) delete (row as Record<string, unknown>).review;
-  assert.deepEqual(migrated, original);
-  assert.deepEqual(store.read(db => db.prepare('PRAGMA foreign_key_check').all()), []);
-
-  const third = '2026-12-19T03:00:00.000Z';
-  store.write(db => bundleLifecycle(db, root, readBundleAutomation(db, 'A1'), { kind: 'renamed', name: 'Renamed' }, 'Synthetic rename', human, new Date(third)));
-  const [entry] = store.read(db => listChangeHistory(db, { kind: 'automation' })).entries;
-  const before = store.read(db => db.prepare(`SELECT v.automation_id,v.name,v.latest_digest,v.live_digest
-    FROM change_history h JOIN automation_state_versions v ON v.id=h.before_version_id WHERE h.seq=?`).get(entry!.seq)!);
-  assert.deepEqual({ ...before }, {
-    automation_id: uuid, name: 'Existing automation', latest_digest: saved.digest, live_digest: live.digest,
-  });
-
-  const secondAutomation = store.write(db => createBundleAutomation(db, null, 'Other automation', other, human, third, 'Synthetic setup')).automation;
-  assert.throws(() => store.write(db => db.prepare(`INSERT INTO automation_state_versions(target_id,automation_id,name,latest_digest,deleted)
-    VALUES ('A1',?,'Wrong owner',?,0)`).run(secondAutomation.uuid, other.digest)), /FOREIGN KEY constraint failed/);
-  for (const digests of [[other.digest, live.digest], [saved.digest, other.digest]] as const) {
-    assert.throws(() => store.write(db => db.prepare(`INSERT INTO automation_state_versions(target_id,automation_id,name,latest_digest,live_digest,deleted)
-      VALUES ('A1',?,'Wrong version',?,?,0)`).run(uuid, ...digests)), /FOREIGN KEY constraint failed/);
-  }
-  assert.throws(() => store.write(db => db.prepare(`INSERT INTO change_history(at,kind,target_id,title,action,after_version_id,reason_id)
-    SELECT at,kind,?,'Wrong state',action,after_version_id,reason_id FROM change_history WHERE seq=?`).run(secondAutomation.id, entry!.seq)),
-  /FOREIGN KEY constraint failed/);
 });

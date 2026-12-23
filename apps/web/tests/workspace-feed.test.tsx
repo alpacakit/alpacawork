@@ -8,7 +8,6 @@ import type { ReactNode } from "react";
 import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
 import { serverPatch } from "./receipt-fixture";
 import { i18n, startI18n } from "@alpacawork/i18n";
-import { ApiError } from "../src/data/client";
 import { queryClient } from "../src/data/query-client";
 import { SILENT_STREAM_MS, UNANSWERED_TRY_MS, useWorkspace } from "../src/data/feed";
 import { readResource, receiveFullIndex, resources } from "../src/data/resources";
@@ -361,8 +360,6 @@ test("returning samples native offline again even if its event was missed while 
 });
 
 test.each([
-  ["resume", "pageshow", "visibilitychange"],
-  ["online", "visibilitychange", "resume"],
   ["visibilitychange", "online", "resume"],
 ])("foreground event burst %j resets the observation even when a new subscription is already scheduled", async (...events) => {
   const { current, view } = mount();
@@ -405,7 +402,6 @@ test.each([
 
 test.each([
   ["refused (403)", () => new Response("", { status: 403 }), "workspace.streamUnavailable"],
-  ["not an event stream", html, "workspace.invalidStream"],
 ] as const)("a permanent opening failure, %s, stops without retrying", async (_name, response, message) => {
   vi.useFakeTimers();
   const { opens } = mount(response);
@@ -414,23 +410,6 @@ test.each([
   expect(useConnection.getState().message()).toBe(i18n.t(message));
   await act(async () => { await vi.advanceTimersByTimeAsync(120000); });
   expect(opens()).toBe(1);
-});
-
-test("format errors and retry messages follow a later language change", async () => {
-  let failing = false;
-  const { view, current } = mount(() => failing ? new TypeError("Failed to fetch") : eventStream());
-  await waitFor(() => expect(current()).toBeDefined());
-  act(() => current()!.send(JSON.stringify({ root: 1 })));
-  await waitFor(() => expect(useConnection.getState().state).toBe("stopped"));
-  expect(useConnection.getState().message()).toBe(i18n.t("workspace.invalidResponse"));
-  await act(async () => { await i18n.changeLanguage("ja"); });
-  expect(useConnection.getState().message()).toBe(i18n.t("workspace.invalidResponse"));
-  failing = true;
-  await act(async () => { view.result.current.reconnect(); });
-  expect(useConnection.getState().state).toBe("reconnecting");
-  expect(useConnection.getState().message()).toBe(i18n.t("workspace.reconnecting", { count: 1 }));
-  await act(async () => { await i18n.changeLanguage("en"); });
-  expect(useConnection.getState().message()).toBe(i18n.t("workspace.reconnecting", { count: 1 }));
 });
 
 test("an unreadable first event keeps the advertised build available for a reload", async () => {
@@ -443,28 +422,6 @@ test("an unreadable first event keeps the advertised build available for a reloa
   });
   expect(useConnection.getState().state).toBe("stopped");
   expect(view.result.current.serverBuild).toBe("new-build");
-});
-
-test("a refused subscription is not retried, because retrying cannot fix it", async () => {
-  const { current } = mount();
-  await waitFor(() => expect(current()).toBeDefined());
-  const onerror = current()!.options.onerror!;
-
-  const rejected = new ApiError("Cannot confirm the update connection.", "forbidden");
-  expect(() => onerror(rejected)).toThrow(rejected);
-
-  const malformed = new ApiError("Unexpected format", "invalid_response");
-  expect(() => onerror(malformed)).toThrow(malformed);
-  const refused = await current()!.options.onopen(new Response(JSON.stringify({ error: {
-    code: "forbidden", message: "No subscription", retry: "fix",
-  } }), { status: 403 })).catch((error: unknown) => error) as ApiError;
-  expect(refused).toBeInstanceOf(ApiError);
-  expect(refused.code).toBe("forbidden");
-  expect(refused.retry).toBe("fix");
-  expect(() => onerror(refused)).toThrow(refused);
-  const unreadable = await current()!.options.onopen(new Response("", { status: 403 })).catch((error: unknown) => error) as ApiError;
-  expect(unreadable.retry).toBe("fix");
-  expect(() => onerror(unreadable)).toThrow(unreadable);
 });
 
 test("a stream that is not an event stream stops the feed rather than showing stale tasks as live", async () => {

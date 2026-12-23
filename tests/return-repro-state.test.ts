@@ -143,7 +143,7 @@ test('return continuations before session discovery each start a new conversatio
     let ownerRun = first.runId;
     for (let index = 0; index < 3; index++) {
         // Until the bridge discovers a session, each instruction begins a new conversation.
-        const worker = await h.agent(h.T.id, h.WT.id, h.WT.revision, ownerRun, true);
+        const worker = await h.agent(h.T.id, h.WT.id, h.WT.revision, ownerRun, true, index ? 'adopted' : undefined);
         h.start(worker.runId);
         h.end(ownerRun);
         h.end(worker.runId);

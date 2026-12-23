@@ -7,7 +7,7 @@ import { browserCommand } from '@alpacawork/core';
 
 test('each host gets its own launcher; a Linux without a desktop gets none', () => {
   const url = 'http://127.0.0.1:5499/';
-  assert.equal(browserCommand(url, {}, 'darwin')?.command, 'open');
+  assert.equal(browserCommand(url, {}, 'darwin')?.command, '/usr/bin/open');
   assert.equal(browserCommand(url, { DISPLAY: ':0' }, 'linux')?.command, 'xdg-open');
   assert.equal(browserCommand(url, { WAYLAND_DISPLAY: 'wayland-0' }, 'linux')?.command, 'xdg-open');
   const wsl = browserCommand(url, { WSL_DISTRO_NAME: 'Ubuntu' }, 'linux');

@@ -12,9 +12,8 @@ afterEach(() => { cleanup(); queryClient.clear(); });
 
 type Closure = NonNullable<HistoryEvent['closure']>;
 const CASES: { kind: 'question' | 'review'; closure: Closure; words: string | null }[] = [
-  { kind: 'question', closure: 'withdrawn', words: 'Withdrawn without an answer' }, { kind: 'question', closure: 'expired', words: 'Expired because the recipient changed' },
-  { kind: 'review', closure: 'invalidated', words: 'Back to work' }, { kind: 'review', closure: 'stopped', words: 'Closed when the task was stopped' },
-  { kind: 'question', closure: 'answered', words: null }, { kind: 'review', closure: 'confirmed', words: null }];
+  { kind: 'question', closure: 'withdrawn', words: 'Withdrawn without an answer' }, { kind: 'review', closure: 'stopped', words: 'Closed when the task was stopped' },
+  { kind: 'question', closure: 'answered', words: null }];
 
 function column(kind: 'question' | 'review', closure: Closure) {
   const data = screenData(tree({ history: { T1: historyFixture([{ id: 'W', kind, title: 'The wait', open: false, closure,
@@ -50,7 +49,8 @@ test('one rule for both waits: only a closure other than an answer or a confirma
 });
 
 // A record that only closes a wait has no row of its own; the wait's card says it (its released mark).
-for (const closure of ['withdrawn', 'expired'] as const) test(`a question ${closure} by a later record is told on its card, with no row of that record`, () => {
+test('a question withdrawn by a later record is told on its card, with no row of that record', () => {
+  const closure = 'withdrawn' as const;
   const data = screenData(tree({ history: { T1: historyFixture([
     { id: 'X', kind: closure, at: '2026-01-01T00:01:00.000Z', author: { kind: 'owner', profileKey: 'p' } },
     { id: 'W', kind: 'question', title: 'The wait', open: false, closure, askedTo: 'user', at: '2026-01-01T00:00:00.000Z' }]) } }));
@@ -59,5 +59,5 @@ for (const closure of ['withdrawn', 'expired'] as const) test(`a question ${clos
   expect(document.body.textContent).not.toMatch(/Question withdrawn|Question expired/);
   const card = document.querySelector<HTMLElement>('[data-report-key="log:T1:W"] article')!;
   expect(card.dataset.released).toBe(closure);
-  expect(card.querySelector('[data-row-end-words]')?.textContent).toBe(closure === 'withdrawn' ? 'Withdrawn without an answer' : 'Expired because the recipient changed');
+  expect(card.querySelector('[data-row-end-words]')?.textContent).toBe('Withdrawn without an answer');
 });

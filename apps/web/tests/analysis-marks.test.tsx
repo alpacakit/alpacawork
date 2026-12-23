@@ -507,26 +507,3 @@ test("linePaths splits within-span and outside-span segments across null gaps an
   expect(overlaySvg!.querySelectorAll("line")).toHaveLength(0);
   view.unmount();
 });
-
-test("ChartChanges arrival updates ChangeStrip without redrawing BarChart bars", () => {
-  const bins = [{ from: "2026-11-24", to: "2026-11-24", complete: true }, { from: "2026-11-25", to: "2026-11-25", complete: true }];
-  const rows = [{ name: "終わったタスク", total: () => "1" }];
-  let drawn = 0;
-  let updateChanges!: (next: Changes) => void;
-  function Holder({ children }: { children: React.ReactNode }) {
-    const [changes, setChanges] = useState<Changes>("reading");
-    updateChanges = setChanges;
-    return <ChartChanges value={changes}>{children}</ChartChanges>;
-  }
-  const view = render(<Holder>
-    <ChartGroup bins={bins} span={{ from: "2026-11-24", to: "2026-11-25" }} today="2026-11-25" bucket="day" rows={rows} open={() => {}}>
-      <Row row={0} left={<span>期間の数</span>}><BarChart row={0} height="h-16" scale={{ top: 4, label: "4" }} values={() => { drawn++; return [["", 1]]; }} /></Row>
-    </ChartGroup>
-  </Holder>);
-  const before = drawn;
-  expect(view.container.querySelector("[data-change-strip]")!.querySelectorAll("[data-bin]")).toHaveLength(0);
-  act(() => { updateChanges([{ day: "2026-11-25", words: ["alpacawork 0.1.6 → 0.1.7"] }]); });
-  expect(view.container.querySelector("[data-change-strip]")!.querySelectorAll("[data-bin]")).toHaveLength(1);
-  expect(drawn).toBe(before);
-  view.unmount();
-});

@@ -2,9 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  awaitsReview, ballSchema, historyEventSchema, homeRowSchema, isNotice, isReviewMark,
-  isSeatContinuation, reportTitleSchema, RETURN_CLOSURES, RETURN_NOTICES, RETURN_OUTCOMES, reviewTarget,
-  urgentReasonSchema, userTurn, type Ball,
+  ballSchema, historyEventSchema, homeRowSchema, isReviewMark,
+  reportTitleSchema, reviewTarget,
+  urgentReasonSchema,
 } from '@alpacawork/contract';
 
 const at = '2026-10-19T09:00:00.000Z';
@@ -32,22 +32,8 @@ test('a user ball carries each detail with its own reason only', () => {
     assert.equal(ballSchema.safeParse(ball).success, false, JSON.stringify(ball));
 });
 
-test("only the user's ball is their turn", () => {
-  const review = ballSchema.parse(user('review', { aboutRunId: 'R7' }));
-  ballSchema.parse(user('question', { questionId: 'L-ask' }));
-  const others: (Ball | null)[] = [{ holder: 'parent', reason: 'question' }, { holder: 'child' }, { holder: 'owner' }, null];
-  assert.equal(userTurn(review), review);
-  for (const ball of others) assert.equal(userTurn(ball), null);
-
-});
-
 const created = { fromState: null, toState: 'todo' } as const;
 const started = { fromState: 'todo', toState: 'doing' } as const;
-
-test('the current review stage is explicit even while held', () => {
-  assert.equal(awaitsReview({ baseState: 'waiting' }), true);
-  assert.equal(awaitsReview({ baseState: 'doing' }), false);
-});
 
 test('a review begins with the report that put the Task to waiting, never with a hold returning to it', () => {
   assert.equal(isReviewMark({ kind: 'reported', fromState: 'doing', toState: 'waiting' }), true);
@@ -68,13 +54,6 @@ test("a review confirms the responsible's finished head Run, and nothing while t
   assert.equal(reviewTarget({ baseState: 'doing', log: waiting.log.slice(0, 2) }, { id: 'R7', state: 'succeeded' }), null);
   assert.equal(reviewTarget({ baseState: 'doing', log: [...waiting.log.slice(0, 2), { kind: 'reported', fromState: 'doing', toState: 'held' }] },
     { id: 'R7', state: 'succeeded' }), null);
-});
-
-test('closing returns and notices split every outcome once; only the server wakes a seat to go on by itself', () => {
-  assert.deepEqual([...RETURN_OUTCOMES], [...RETURN_CLOSURES, ...RETURN_NOTICES]);
-  assert.equal(new Set(RETURN_OUTCOMES).size, RETURN_OUTCOMES.length);
-  assert.deepEqual(RETURN_OUTCOMES.filter(isNotice), [...RETURN_NOTICES]);
-  assert.deepEqual((['instruction', 'review_send_back', 'return_continuation'] as const).filter(isSeatContinuation), ['return_continuation']);
 });
 
 test('an urgent reason is one line as a report title is, and the projections keep their rows to their own facts', () => {

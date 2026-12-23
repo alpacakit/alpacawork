@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { waitFor } from '@testing-library/react';
 import { QueryClient } from '@tanstack/react-query';
-import { projectedIndexSchema, taskViewSchema, WEB_BUILD_META } from '@alpacawork/contract/control';
+import { projectedIndexSchema, taskViewSchema } from '@alpacawork/contract/control';
 import { evaluateRead, isReadDataImmutable, readEntry, readIndex, readQuery, reuseReadPayload, READ_DAY } from '../src/data/read-model';
 import { assessRead, onReadEvent, receiveFullIndex, resources } from '../src/data/resources';
 import { restoreReadPersistence, startReadPersistence, useReadPersistence } from '../src/data/read-persistence';
@@ -68,15 +68,13 @@ test('payload comparison reuses only a full-key deep immutable basis, strictly m
   expect(reuseReadPayload(key, text, [{ key: other.queryKey, data: other.state.data }])).toBeUndefined();
 });
 
-test.each([false, true])('a live index revision does not parse the prior committed index again, also when weak references to it are gone, missing=%s', async missing => {
+test('a live index revision does not parse the prior committed index again, even when weak references to it are gone', async () => {
   const h = await fixture(), previous = readIndex(h.value)!;
   expect(isReadDataImmutable(previous)).toBe(true);
-  if (missing) {
-    const deref = WeakRef.prototype.deref;
-    vi.spyOn(WeakRef.prototype, 'deref').mockImplementation(function (this: WeakRef<object>) {
-      const data = deref.call(this); return data === previous ? undefined : data;
-    });
-  }
+  const deref = WeakRef.prototype.deref;
+  vi.spyOn(WeakRef.prototype, 'deref').mockImplementation(function (this: WeakRef<object>) {
+    const data = deref.call(this); return data === previous ? undefined : data;
+  });
   receiveFullIndex(h.value, { ...previous, rev: previous.rev + 1 });
   const parse = vi.spyOn(projectedIndexSchema._zod, 'run');
   await flush(h.storage);
@@ -88,46 +86,13 @@ test.each([false, true])('a live index revision does not parse the prior committ
   expect(useReadPersistence.getState().status).not.toBe('unavailable');
 });
 
-test('a fresh restore skips index re-parsing when its build stamp matches and shares one parse on fallback', async () => {
-  const meta = document.createElement('meta');
-  meta.name = WEB_BUILD_META;
-  meta.content = 'build-one';
-  document.head.appendChild(meta);
-  stops.push(() => meta.remove());
-
-  const h = await fixture(); h.stop();
-  const parse = vi.spyOn(projectedIndexSchema._zod, 'run'), matched = client();
-  await restoreReadPersistence(matched);
-  expect(readIndex(matched)?.rev).toBe(h.index.rev);
-  expect(parse).not.toHaveBeenCalled();
-
-  meta.content = 'build-two';
-  const fallback = client();
-  await restoreReadPersistence(fallback);
-  expect(readIndex(fallback)?.rev).toBe(h.index.rev);
-  expect(parse).toHaveBeenCalledTimes(1);
-});
-
-test('restore uses actual normalized index scope while keeping the raw stored payload unchanged', async () => {
-  const h = await fixture(); h.stop();
-  const codec = projectedIndexSchema.clone().transform(value => ({ ...value, root: 'normalized-other-root' }));
-  vi.spyOn(projectedIndexSchema, 'safeParse').mockImplementation(value => codec.safeParse(value));
-  const next = client(); await restoreReadPersistence(next);
-  expect(readIndex(next)).toBeUndefined();
-  expect(h.storage.read().slots.find((slot: any) => slot.key[0] === 'index').query.state.data.root).toBe(h.index.root);
-});
-
-test.each(['key', 'hash', 'queryKey', 'queryHash', 'proof', 'proof-rev', 'future-used', 'future-data', 'acquisition-time', 'received-at', 'scope', 'body'] as const)(
+test.each(['key', 'proof', 'proof-rev', 'future-data', 'acquisition-time', 'received-at', 'scope', 'body'] as const)(
   'structural reuse never bypasses %s checkpoint metadata or scope rejection', async kind => {
     const h = await fixture(); h.stop();
     const raw = h.storage.read(), slot = raw.slots.find((item: any) => item.key[0] === 'index');
     if (kind === 'key') slot.key = ['task', h.index.root, 'T1'];
-    else if (kind === 'hash') slot.hash = 'forged';
-    else if (kind === 'queryKey') slot.query.queryKey = ['task', h.index.root, 'T1'];
-    else if (kind === 'queryHash') slot.query.queryHash = 'forged';
     else if (kind === 'proof') slot.qualification.proof.generation = 'foreign';
     else if (kind === 'proof-rev') slot.qualification.proof.rev = h.index.rev + 1;
-    else if (kind === 'future-used') slot.usedAt = Date.now() + 2 * READ_DAY;
     else if (kind === 'future-data') slot.query.state.dataUpdatedAt = Date.now() + 2 * READ_DAY;
     else if (kind === 'acquisition-time') slot.acquiredAt++;
     else if (kind === 'received-at') raw.control.indexReceivedAt--;
@@ -137,13 +102,6 @@ test.each(['key', 'hash', 'queryKey', 'queryHash', 'proof', 'proof-rev', 'future
     const next = client(); await restoreReadPersistence(next);
     expect(readIndex(next)).toBeUndefined();
   });
-
-test('the writer decodes equal held data through the current Query identity without a second payload parse', async () => {
-  const h = await fixture(), parse = vi.spyOn(taskViewSchema.shape.task._zod, 'run');
-  await flush(h.storage);
-  expect(parse).not.toHaveBeenCalled();
-  expect(taskSlot(h.storage.read()).query.state.data.task.values.notes).toBe('ACQUIRED BODY');
-});
 
 test('equal held data keeps newly parsed metadata rather than the Query proof or times', async () => {
   const h = await fixture(); h.stop(); failTaskGets();

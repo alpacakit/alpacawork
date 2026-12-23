@@ -65,8 +65,8 @@ test('Linux sandbox admission accepts the initial SELinux context without bypass
       process.geteuid = input.euid === null ? undefined : () => input.euid;
       fault = row.fault;
       if (row.expected === 'unknown')
-        assert.throws(() => linuxAdapter.isSandboxed(), /Cannot determine whether the caller is sandboxed/, row.name);
-      else assert.equal(linuxAdapter.isSandboxed(), row.expected, row.name);
+        assert.throws(() => linuxAdapter.user.isSandboxed(), /Cannot determine whether the caller is sandboxed/, row.name);
+      else assert.equal(linuxAdapter.user.isSandboxed(), row.expected, row.name);
     }
   `;
   const child = spawnSync(process.execPath, ['--input-type=module', '-e', script],

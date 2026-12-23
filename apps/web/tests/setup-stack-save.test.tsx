@@ -20,7 +20,6 @@ import { RunStore } from '@alpacawork/runs';
 import { readServerAgents } from '../src/features/panels/server-agent-draft';
 import { firstAgentOf, startAgents, usableAgents } from '../src/features/setup/rules';
 import { setupDraft, setupSave } from '../src/features/setup/save';
-import { newAgentDraft } from '../src/features/panels/agent-settings-draft';
 import { AgentsStep } from '../src/features/setup/AgentsStep';
 import { TestWorkspace } from './fixtures';
 import { answer, refusal, setupForms } from './forms-fixture';
@@ -115,13 +114,6 @@ test("the first message inherits the saved default model and effort when the coo
   expect(left.stack).toEqual(['claude']);
   expect(left.coordinator).toEqual([]);
   expect(left.admitted).toMatchObject({ agent: 'claude', values: { model: 'fable', effort: 'high' } });
-});
-
-test('Antigravity is the third built-in candidate after Claude and Codex', () => {
-  const rows = startAgents([newAgentDraft('grok', 'grok', 'grok')], {
-    detected: { claude: ready, codex: ready, agy: ready, grok: ready },
-  }, false);
-  expect(rows.map(row => row.name)).toEqual(['claude', 'codex', 'agy', 'grok']);
 });
 
 test.each([

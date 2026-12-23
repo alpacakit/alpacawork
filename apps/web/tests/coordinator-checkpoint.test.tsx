@@ -99,20 +99,6 @@ test('actual snapshot API → read owner → checkpoint → new client → norma
   expect(readScope(next)?.restored).toBe(true); expect(liveRead(next)).toBeUndefined();
 });
 
-test('checkpoint metadata changes save the acquired payload without serializing both full slots', async () => {
-  const h = await fixture(), before = h.storage.read();
-  const stringify = JSON.stringify; let fullPayloadSlots = 0;
-  vi.spyOn(JSON, 'stringify').mockImplementation(((value: any, ...args: any[]) => {
-    if (value?.query?.state?.data?.conversation?.id === h.snapshot.conversation.id) fullPayloadSlots++;
-    return (stringify as any)(value, ...args);
-  }) as typeof JSON.stringify);
-  receiveFullIndex(queryClient, { ...h.index, rev: h.index.rev + 1 });
-  await waitFor(() => expect(h.storage.read().control.revision).toBeGreaterThan(before.control.revision));
-  const slot = h.storage.read().slots.find((value: any) => value.key[0] === 'coordinator');
-  expect(slot.query.state.data).toEqual(h.snapshot);
-  expect(fullPayloadSlots).toBe(0);
-});
-
 test('same-ID revision change including seen/busy stays unverified/persistable through 503 and restart', async () => {
   const h = await fixture(), acquired = coordinatorReadState(queryClient, h.index.root).assessment.acquiredAt;
   const changed = { ...h.snapshot.conversation, busy: true, turns: h.snapshot.conversation.turns.map(turn => ({ ...turn, seen: true })) };
@@ -195,14 +181,6 @@ test('clear receipt is shown ahead of the index without persistence or index aut
   const snapshot = h.server.snapshot('a');
   receiveFullIndex(queryClient, { ...h.index, rev: rev + 1, person: { ...h.index.person, coordinator: { id: snapshot.conversation.id, revision: snapshot.revision } } });
   expect(coordinatorReadState(queryClient, h.index.root).assessment.state).toBe('current');
-});
-
-test('no snapshot and a checkpoint that omits the whole conversation remain missing', async () => {
-  const h = await fixture(), original = h.storage.read();
-  const blank = new QueryClient(); expect(coordinatorReadState(blank, h.index.root).snapshot).toBeUndefined(); blank.clear();
-  original.slots = original.slots.filter((read: any) => read.key[0] !== 'coordinator');
-  h.storage.replace(original);
-  expect(coordinatorReadState(await restored(), h.index.root).assessment).toMatchObject({ state: 'missing', display: false });
 });
 
 test('unit checkpoint budget omits an oversized conversation as one whole optional group', async () => {

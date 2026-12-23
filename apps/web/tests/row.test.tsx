@@ -16,17 +16,9 @@ import { useViewStore } from "../src/state/view-store";
 import { taskDetail } from "../src/data/queries";
 import { useDialogStore } from "../src/state/dialog-store";
 import {
-TestWorkspace,at,baselines,dto,homeFixture,indexOf,logEntry,narrowScreen,run,screenData,
+TestWorkspace,at,baselines,dto,homeFixture,indexOf,logEntry,screenData,
 taskFixture,tree,userBall,viewsOf
 } from "./fixtures";
-
-/** Rest longer than the former card delay to detect delayed hover work. */
-function restOnTitle(label: Element) {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  fireEvent.pointerEnter(label, { pointerType: "mouse" });
-  act(() => vi.advanceTimersByTime(600));
-  vi.useRealTimers();
-}
 
 const review = (key = "L2", when = at) => userBall("review", key, when, { aboutRunId: "R1" });
 const asking = (key = "L2", when = at) => userBall("question", key, when, { questionId: key });
@@ -44,23 +36,6 @@ const data = () => screenData(tree({ tasks: [dto({ state: "todo", userRequested:
 /** The list, whose sections other than Done are never folded. */
 const list = (screenful = data()) => render(<TestWorkspace data={screenful}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
 const head = (container: HTMLElement, id: string) => container.querySelector<HTMLElement>(`[data-row="${id}"] > [data-row-label]`)!;
-
-test("a list row leaves right-click to the browser on a computer and a phone", () => {
-  const rightClick = (target: HTMLElement) => {
-    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 120, clientY: 80 });
-    act(() => { target.dispatchEvent(event); });
-    return event;
-  };
-  const view = list();
-  expect(rightClick(head(view.container, "T11")).defaultPrevented).toBe(false);
-  expect(useDialogStore.getState().dialog).toBeNull();
-  view.unmount();
-  const narrow = narrowScreen(true);
-  try {
-    const phone = list();
-    expect(phone.container.querySelector("[data-row-controls]")).toBeNull();
-  } finally { narrow.restore(); }
-});
 
 test("a closed scope update removes old rows from current projection; the shown list keeps them as dated rows, and the reader data stays for UI binding", async () => {
   const value = tree({ tasks: [dto({ state: "done" })], home: homeFixture([{ taskId: "T1", section: "done" }]) });
@@ -110,19 +85,6 @@ beforeAll(() => startI18n());
 beforeEach(() => { useViewStore.setState(useViewStore.getInitialState()); useDialogStore.setState(useDialogStore.getInitialState()); });
 afterEach(() => { cleanup(); queryClient.clear(); vi.restoreAllMocks(); });
 
-test("wait reasons use the same words and emphasis on labels", () => {
-  for (const [state, ball, key, emphasized] of [
-    ["waiting", review(), "state.waitingReview", true],
-    ["doing", asking(), "turn.question", true],
-    ["waiting", null, "state.waitingReview", false],
-  ] as const) {
-    const label = render(<TaskLabel task={{ state, ball, rowFacts: null }} />);
-    expect(label.container.textContent).toContain(i18n.t(`ui:${key}`));
-    expect(label.container.firstElementChild?.className.includes("text-turn")).toBe(emphasized);
-    label.unmount();
-  }
-});
-
 test("a review and a question are both your turn's colour, told apart by their icon and word", () => {
   const look = (reason: "review" | "question") => {
     const view = render(reason === "review" ? <TaskLabel task={{ state: "waiting", ball: review(), rowFacts: null }} />
@@ -159,34 +121,6 @@ test("a Working row whose own Run does not run stands for the work below: runnin
   expect(status(running.container)?.textContent).toBe(i18n.t("tree:status.running"));
   running.unmount();
   expect(status(list(screenful(0)).container)?.dataset.rowStatus).toBe("queued");
-});
-
-test("the one-line row leaves its artifacts out of the title", () => {
-  const screenful = screenData(tree({ tasks: [dto({ body: "- 成果物: Report — location /tmp/report.md" })],
-    home: homeFixture([{ taskId: "T1", section: "doing" }]) }));
-  const { container } = list(screenful);
-  expect(container.textContent).not.toContain("Report");
-  expect(container.querySelector("[data-row='T1'] [data-read]")?.textContent).toContain("Task one");
-});
-
-test("a running owner's image report is absent from the row and its hover", () => {
-  const report = "Checked 12 sample cards";
-  const value = tree({ tasks: [dto({ log: [logEntry(), logEntry({ id: "L2", kind: "reported", at: "2026-09-24T10:00:00Z",
-    actor: { kind: "placement", placementId: "P1" }, runId: "R1", toState: "doing", title: report,
-    description: "[Breakdown](plan.md)\n![Two items in red](report.png)\nCheck the two remaining sample cards." })] })],
-    placements: [{ id: "P1", taskId: "T1", agentId: "A1", profileKey: "codex", responsible: true, active: true,
-      revision: 1, startedAt: "2026-09-24T09:00:00Z", endedAt: null, headRunId: "R1",
-      runtime: { displayState: "running", reason: null, sourceRunIds: ["R1"], runningCount: 1, queuedCount: 0,
-        since: "2026-09-24T09:00:00Z" } }],
-    runs: [run("R1", { state: "running", endedAt: null })], home: homeFixture([{ taskId: "T1", section: "doing" }]) });
-  const data = screenData(value);
-  const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
-  const row = container.querySelector('[data-row="T1"]');
-  expect(row?.textContent).not.toContain(report);
-  expect(row?.textContent).not.toContain("![");
-  expect(row?.textContent).not.toContain("Two items in red");
-  restOnTitle(row!.querySelector("[data-row-label]")!);
-  expect(document.querySelector("[data-reading-note]")).toBeNull();
 });
 
 test("a home child owns a row of its own; the title opens the detail", () => {

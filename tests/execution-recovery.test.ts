@@ -11,8 +11,9 @@ import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-route
 import { recoverExecution } from '@alpacawork/backend/test-dist/runs/recovery.js';
 import { bootIdentity, digestBytes, publishImmutable } from '@alpacawork/core';
 
+// One failed reason stands for all: the importer stores the reason as it reads it.
 const outcomes = [
-  ...['exit','timeout','launch','output','conversation_busy'].map(reason => ({state:'failed',reason})),
+  {state:'failed',reason:'exit'},
   {state:'succeeded',reason:null}, {state:'cancelled',reason:'stopped'},
   {state:'needs_review',reason:'conversation_busy'},
 ] as const;

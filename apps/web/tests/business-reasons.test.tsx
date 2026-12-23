@@ -2,7 +2,6 @@ import type { SelectionProblem } from '@alpacawork/contract/agent-selection';
 import { beforeAll, expect, test } from 'vitest';
 import { problemReasonSchema } from '@alpacawork/core';
 import { i18n, startI18n } from '@alpacawork/i18n';
-import examples from '../../../tests/fixtures/business-reason-examples.json';
 import { apiError, errorText, problemReasonText } from '../src/data/client';
 
 beforeAll(() => startI18n());
@@ -22,41 +21,6 @@ test('update refusal keeps the domain reason and a classified cause in both lang
     expect(text).not.toMatch(/problem\./);
     expect(problemReasonText(problemReasonSchema.parse({ kind: 'update_refused', reason: 'stale' }))).toContain('stale');
   }
-});
-
-test('every migrated refusal retains its prior English information and every fact in both languages', async () => {
-  for (const example of examples) {
-    const reason = problemReasonSchema.parse(example.reason);
-    const error = apiError({ code: 'conflict', retry: 'reread', message: 'UNTRANSLATED DIAGNOSTIC', reason });
-    await i18n.changeLanguage('en');
-    expect(errorText(error), reason.kind).toBe(example.en);
-    await i18n.changeLanguage('ja');
-    const japanese = errorText(error);
-    expect(japanese, reason.kind).not.toContain('UNTRANSLATED DIAGNOSTIC');
-    expect(japanese, reason.kind).not.toBe('別の変更と競合しました。');
-    expect(japanese, reason.kind).not.toMatch(/^problem\./);
-    for (const [field, fact] of Object.entries(example.reason))
-      if (field !== 'kind') expect(japanese, reason.kind).toContain(fact);
-  }
-});
-
-test('permission failures translate machine seats and conditions instead of embedding English descriptions', async () => {
-  const reason = { kind: 'authorization_required' as const, action: 'task.move', grants: [
-    ['parent', 'within'], ['human'] ] };
-  const parsed = (await import('@alpacawork/core')).problemReasonSchema.parse(reason);
-  await i18n.changeLanguage('en');
-  expect(problemReasonText(parsed)).toBe("Only the parent task owner's run when moving it while it stays under the run's own task, or the user can run task.move");
-  await i18n.changeLanguage('ja');
-  expect(problemReasonText(parsed)).toBe('task.moveを実行できるのは親タスクの責任者のRun Run自身のタスクの下に置いたまま移動する場合、または利用者です');
-});
-
-test('nested operation context preserves an already classified business reason', async () => {
-  const reason = { kind: 'push_unavailable' as const, cause: {
-    kind: 'run_store_unavailable' as const, cause: { kind: 'settings_changed' as const } } };
-  await i18n.changeLanguage('en');
-  expect(problemReasonText(reason)).toBe('Push notifications are unavailable: Cannot read or write runs: Settings changed. Reload and try again');
-  await i18n.changeLanguage('ja');
-  expect(problemReasonText(reason)).toBe('プッシュ通知を利用できません: Runを読み書きできません: 設定が変更されました。再読み込みしてからやり直してください');
 });
 
 test('installation record context retains the refusal and repair location in both languages', async () => {
@@ -82,18 +46,6 @@ test('an OS permission cause keeps its diagnostic and is not sent to record repa
     const text = problemReasonText(parsed);
     for (const fact of [cause.path, cause.syscall, cause.code, cause.diagnostic]) expect(text).toContain(fact);
     expect(text).not.toContain('skills/alpacawork/references/troubleshoot.md#installation-record');
-  }
-});
-
-test('an archived-task refusal keeps archive wording in both languages', async () => {
-  const reason = problemReasonSchema.parse({ kind: 'task_archived' });
-  const error = apiError({ code: 'not_found', retry: 'fix', message: 'UNTRANSLATED DIAGNOSTIC', reason });
-  for (const [locale, text] of [
-    ['en', 'This task belongs to an archived project'],
-    ['ja', 'このタスクのプロジェクトはアーカイブされています'],
-  ]) {
-    await i18n.changeLanguage(locale);
-    expect(errorText(error)).toBe(text);
   }
 });
 

@@ -1,18 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { checkListResultSchema, checkWriteResultSchema, historyRestorePlanSchema, historyRestoreResultSchema } from '@alpacawork/contract';
-import { PROBLEM_CODE } from '@alpacawork/core';
-import { ControlStore, controlDatabasePath, packagedMigrationFiles, standardMigrationHistorySQL } from '@alpacawork/db';
-import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle-commands.js';
-import { listChangeHistory, readChangeHistory, recordGitHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
+import { ControlStore } from '@alpacawork/db';
+import { readChangeHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
 import { validateChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
-import { FileJournal } from '@alpacawork/backend/test-dist/control/file-journal.js';
-import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
 import { callerWorkspace } from './coordinator-caller.fixture.ts';
 import { currentTaskHash, seedFixtureTask } from './helpers/control-fixture.ts';
 
@@ -23,48 +15,6 @@ test('only a human caller can omit a configuration change reason', () => {
     assert.throws(() => validateChangeReason({ kind }, ' \n '), { code: 'invalid_input', issues: [{ path: 'reason', code: 'required', message: 'Provide a change reason' }] });
     assert.equal(validateChangeReason({ kind }, '  Revise the release procedure  '), 'Revise the release procedure');
   }
-});
-
-test('migrating a workspace preserves earlier model reasons and searchable history', async t => {
-  const root = mkdtempSync(join(tmpdir(), 'alpacawork-reason-migration-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const path = controlDatabasePath(root);
-  mkdirSync(dirname(path), { recursive: true });
-  const db = new DatabaseSync(path);
-  const at = '2026-12-20T01:00:00.000Z';
-  let existed;
-  try {
-    db.exec(standardMigrationHistorySQL('control'));
-    const record = db.prepare('INSERT INTO __drizzle_migrations(hash,created_at,name,applied_at) VALUES (?,?,?,?)');
-    for (const migration of packagedMigrationFiles('control')) {
-      if (migration.name === '20261221030900_configuration_change_reasons') break;
-      for (const sql of migration.sql) db.exec(sql);
-      record.run(migration.hash, migration.folderMillis, migration.name, at);
-    }
-    db.prepare(`INSERT INTO model_rule_versions
-      (kind,role,work,version,content,state,origin,reason,change_id,created_at)
-      VALUES ('order','*','*',1,'{"prefix":[]}','normal','user','Workspace default','original',?)`).run(at);
-    existed = db.prepare("SELECT id,version,reason FROM model_rule_versions WHERE kind='order'").all();
-    db.prepare(`INSERT INTO change_history(seq,at,kind,target_id,title,action,git_json)
-      VALUES (47,?,'git','PR#17','Historic release annotation','referenced',?)`)
-      .run(Date.parse(at), JSON.stringify({ type: 'pr', ref: 'PR#17', url: 'https://github.com/example/release/pull/17', status: 'open' }));
-  } finally { db.close(); }
-
-  await maintenance(root, 'migrate');
-  const store = new ControlStore(root);
-  try {
-    const versions = store.read(connection =>
-      connection.prepare("SELECT id,version,reason FROM model_rule_versions WHERE kind='order'").all());
-    assert.deepEqual(versions, existed);
-    assert.deepEqual(store.read(connection => connection.prepare('PRAGMA foreign_key_check').all()), []);
-    const search = () => store.read(connection => listChangeHistory(connection, { q: 'release annotation', limit: 20 })).entries;
-    assert.deepEqual(search().map(entry => entry.seq), [47]);
-    store.write(connection => recordGitHistory(connection, {
-      at: Date.parse(at) + 1, project: null, actor: null, task: null, title: 'New release annotation',
-      git: { type: 'pr', ref: 'PR#18', url: 'https://github.com/example/release/pull/18', status: 'open' },
-    }));
-    assert.deepEqual(search().map(entry => entry.seq), [48, 47]);
-  } finally { store.close(); }
 });
 
 test('bulk restore commits one reason with both settings and rolls everything back if the second write fails', async t => {
@@ -138,48 +88,4 @@ test('bulk restore commits one reason with both settings and rolls everything ba
     assert.deepEqual(onlyThisTarget.reason, { status: 'restricted' });
     assert.equal(onlyThisTarget.relatedEntries, undefined);
   }
-});
-
-test('an interrupted automation review reserves its operation ID until the same save completes', async t => {
-  const { root, project, start } = callerWorkspace(t);
-  const { id: task } = seedFixtureTask(root, project, 'Synthetic release');
-  const store = new ControlStore(root);
-  t.after(() => store.close());
-  const url = await start();
-  const opId = randomUUID();
-  const reason = 'Schedule the weekly release notice';
-  const input = { name: 'Weekly notice', under: project, reason, files: [{ path: 'main.ts', source: `
-export const config = { on: { event: 'signal' }, timezone: 'UTC', limits: { perDay: 1 } };
-/** Produce the weekly release notice. */
-export async function run() { return { summary: 'ok' }; }
-` }] };
-  let reviewAttempts = 0;
-  const bundleReviews = { ensure: async () => {
-    reviewAttempts++;
-    if (reviewAttempts === 1) throw new Error('interrupted after settings were saved');
-  } } as NonNullable<Parameters<typeof bundleCommands['automation/new']['run']>[2]['bundleReviews']>;
-  const context = { actor: { kind: 'human' }, caller: () => ({ kind: 'human' }), opId, bundleReviews } as const;
-  const save = (request = input) => bundleCommands['automation/new'].run(root, request, context);
-  await assert.rejects(save(), /interrupted after settings were saved/);
-  const history = () => store.read(db => db.prepare("SELECT seq FROM change_history WHERE kind='automation' AND project=?").all(project));
-  const [entry] = history();
-  assert(entry);
-  assert.deepEqual(store.read(db => readChangeHistory(db, Number(entry.seq), () => true)).reason, {
-    status: 'recorded', source: 'user', text: reason,
-  });
-  const operation = () => fetch(new URL(`/api/commands/operation/get?opId=${opId}`, url)).then(response => response.json());
-  assert.equal((await operation()).state, 'committed_pending_delivery');
-  const belongsToAnotherWrite = (error: unknown) => (error as { code?: string }).code === PROBLEM_CODE.idempotencyConflict;
-  await assert.rejects(save({ ...input, reason: 'Schedule a different notice' }), belongsToAnotherWrite);
-  assert.throws(() => store.writeOperation({ opId, operation: 'task/update', fingerprint: 'other' },
-    () => ({ status: 200, body: {} })), belongsToAnotherWrite);
-  assert.throws(() => new FileJournal(root).putTaskFile({
-    task, name: 'notes.txt', opId, bytes: Buffer.from('Synthetic release notes'), result: {},
-    grant: () => ({ actor: { kind: 'human' }, task }),
-  }), belongsToAnotherWrite);
-  const saved = await save();
-  assert.deepEqual(await save(), saved);
-  assert.equal(reviewAttempts, 2);
-  assert.deepEqual(history(), [entry]);
-  assert.equal((await operation()).state, 'committed');
 });

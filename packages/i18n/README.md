@@ -65,10 +65,10 @@ them. For a removal or rename, update the call sites and any applicable preserve
 review the resulting catalogs in every locale.
 
 `i18n:check` extracts again, compares the catalog working tree with the Git index, then checks for
-empty strings in every catalog of every locale listed in `i18next.config.ts`. Stage the intended
-catalog edits first so the diff detects unexpected extraction changes. An empty entry fails even
-though runtime fallback can display English. This check does not judge translation quality or
-placeholder correctness; review those in the changed text.
+empty strings, and for `{{value}}` names that differ from the English text, in every catalog of every
+locale listed in `i18next.config.ts`. Stage the intended catalog edits first so the diff detects
+unexpected extraction changes. An empty entry fails even though runtime fallback can display English.
+This check does not judge translation quality; review that in the changed text.
 
 `test:quick` does not run `i18n:check`. Run the catalog check explicitly for translation changes and
 choose the related Node, web or browser tests for the behavior affected; see [Checks](#checks).
@@ -190,8 +190,8 @@ Once saved in a Run prompt, it is record data and is not translated again.
 
 ## Checks
 
-- `pnpm i18n:check` checks extraction drift and empty catalog entries. `tests/i18n-filled.test.ts`
-  exercises the real checker, including an empty nested entry in each configured catalog.
+- `pnpm i18n:check` checks extraction drift, empty catalog entries and `{{value}}` names. `tests/i18n-filled.test.ts`
+  runs the real checker on the shipped catalogs.
 - `tests/hardcoded-japanese.test.ts` scans string literals, templates, regular expressions and JSX
   in web, contract, backend and CLI source. Exceptions belong in its exact-literal `ALLOWED` list
   with a reason. It does not detect untranslated text in every language.

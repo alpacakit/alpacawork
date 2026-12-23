@@ -50,6 +50,8 @@ const keyOf: Record<string, (row: Row, db: DatabaseSync) => ChangeKey | ChangeKe
   task_log_question: r => ({ kind: 'log', id: String(r.log_id) }),
   // A compaction is its Run's fact.
   compactions: r => ({ kind: 'run', id: `R${r.run_no}` }),
+  // Inserted with the Request that accepts the resumption.
+  resume_acceptances: r => ({ kind: 'request', id: String(r.request_id) }),
   task_start_grants: r => ({ kind: 'start_grant', id: String(r.request_id) }),
   task_stop_epochs: r => ({ kind: 'stop_epoch', id: String(r.task_id) }),
   run_events: r => ({ kind: 'run', id: `R${r.run_id}` }),

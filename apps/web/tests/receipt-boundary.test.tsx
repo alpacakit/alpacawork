@@ -27,8 +27,8 @@ const posts = (fetcher: MockInstance<typeof fetch>) =>
   fetcher.mock.calls.filter(([, init]) => init?.method === 'POST');
 const strictIndex = () => projectedIndexSchema.parse(client.getQueryData(['index']));
 
-for (const answer of ['success', '503', '403', 'disconnect'] as const)
-for (const sse of ['before', 'after', 'none'] as const)
+// The SSE order matters to a successful GET; after a failed one, no SSE leaves the row's write authority to check.
+for (const [answer, sse] of [['success', 'before'], ['success', 'after'], ['success', 'none'], ['503', 'none'], ['403', 'none'], ['disconnect', 'none']] as const)
 test(`POST committed; delayed GET ${answer}; SSE ${sse}: success stays confirmed, unrelated writes survive, no automatic POST replay`, async () => {
   const value = tree({ tasks: [dto(), dto({ id: 'T2', title: 'Other task' })] });
   const index = indexOf(value); receiveFullIndex(client, index);

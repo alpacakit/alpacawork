@@ -70,9 +70,7 @@ test('relaying a screen answer records the user as its source without scanning a
   const w = callerWorkspace(t);
   const asked = await askUser(w.root, w.project, 'codex');
   const screen = w.screenRun({ words: 'I choose option A', session: 'answer-screen', agent: 'codex', answers: [asked] });
-  const url = await w.start();
-  await w.startScreenRun(url, screen);
-
+  // A connection keeps the prepare it was opened with, so watch before the server opens one.
   const plan: string[] = [], prepare = DatabaseSync.prototype.prepare;
   const hook = t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
     if (sql.includes("'$.message.answers'") && sql.includes('JOIN runs')) {
@@ -80,6 +78,9 @@ test('relaying a screen answer records the user as its source without scanning a
     }
     return prepare.call(this, sql);
   });
+  const url = await w.start();
+  await w.startScreenRun(url, screen);
+
   try {
     const result = await call(url, ['task', 'answer', '--task', asked.task, '--question', asked.question,
       '--instruction-file', w.file('answer.md', 'Option A'), '--source-request', screen.requestId], screen.env);

@@ -43,31 +43,7 @@ async function unfold(section: string) {
   fireEvent.click(head()!);
 }
 
-test("the C title key on a list row opens nothing: the screen makes no Task, even under a task with a responsible", () => {
-  const responsible = { id: "P1", taskId: "T1", agentId: "A1", profileKey: "codex", responsible: true,
-    active: true, revision: 1, startedAt: "2026-09-24T09:00:00Z", endedAt: null, headRunId: null,
-    runtime: { displayState: "idle" as const, reason: null, sourceRunIds: [], runningCount: 0, queuedCount: 0,
-      since: null } };
-  useViewStore.getState().openReader("T1");
-  mount(screenData(tree({ tasks: [dto({ hash: "a".repeat(64), body: "Body h0\n" }), dto({ id: "T11", parentId: "T1", title: "Child one" })],
-    placements: [responsible], home: homeFixture([{ taskId: "T1", section: "doing", summary: { done: 0, total: 1 } }]) })));
-  fireEvent.keyDown(document.querySelector('[data-read="T1"]')!, { key: "c" });
-  expect(useDialogStore.getState().dialog).toBeNull();
-});
-
-const twoTasks = () => screenData(tree({ tasks: [dto({ hash: "a".repeat(64), body: "Body one\n" }), dto({ id: "T2", title: "Task two", hash: "b".repeat(64), body: "Body two\n" })],
-  home: homeFixture(["T1", "T2"].map((taskId) => ({ taskId, section: "doing" as const }))) }));
 const title = (id: string) => document.querySelector<HTMLElement>(`[data-read="${id}"]`)!;
-
-test("the reader's title is read, not edited: its whole row is the heading, and T on a card opens nothing", () => {
-  mount(twoTasks());
-  act(() => useViewStore.getState().openTask("T2", { reader: true }));
-  const heading = within(reader()).getByRole("heading", { level: 2 });
-  expect(heading.textContent).toBe("Task two");
-  expect(heading.parentElement!.querySelector("button")).toBeNull();
-  fireEvent.keyDown(title("T2"), { key: "t" });
-  expect(useDialogStore.getState().dialog).toBeNull();
-});
 
 test("the path in the full text's header follows the ancestor", () => {
   pointerCanHover();

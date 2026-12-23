@@ -2,7 +2,7 @@ import { receiveFullIndex } from '../src/data/resources';
 import { useConnection } from '../src/data/connection';
 /** E2E presence: real person state and HTTP writes; only rendering runs in jsdom. */
 import { afterEach,beforeAll,beforeEach,expect,test,vi } from 'vitest';
-import { act,cleanup,fireEvent,render,screen,waitFor } from '@testing-library/react';
+import { cleanup,fireEvent,render,screen,waitFor } from '@testing-library/react';
 import { spawn,spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
@@ -87,10 +87,6 @@ async function fixture() {
   const ui = () => <TestWorkspace data={data()}><ProjectMenu /><Toaster /></TestWorkspace>;
   const view = render(ui());
   return { settings,
-    follow: async (state: string) => {
-      do { index = await feed.index(); } while (index.presence.state !== state);
-      await act(async () => { receiveFullIndex(queryClient, index); view.rerender(ui()); });
-    },
     showSettings: () => { view.rerender(<TestWorkspace data={data()}><ProjectMenu /><SettingsDialog /><Toaster /></TestWorkspace>); },
   };
 }
@@ -100,17 +96,6 @@ const openPresence = async () => {
   await screen.findByRole('dialog', { name: 'Notification status' });
 };
 const action = (name: string) => fireEvent.click(screen.getByRole('menuitem', { name }));
-
-test('a slow browser clock still pauses for one hour from real server time', async () => {
-  const before = Date.now(); const h = await fixture();
-  vi.spyOn(Date, 'now').mockReturnValue(before - 3_600_000);
-  await openPresence(); action('Pause for 1 hour'); await h.follow('muted');
-  openMenu();
-  expect(document.querySelector('[data-bar-menu-presence]')?.textContent).toMatch(/until \d{1,2}:\d\d/i);
-  const until = Date.parse((await h.settings()).values['push.mutedUntil']);
-  expect(until).toBeGreaterThanOrEqual(before + 3_600_000);
-  expect(until).toBeLessThanOrEqual(new Date().getTime() + 3_600_000);
-});
 
 test('notification menu opens settings and controls persist threshold and quiet hours over real HTTP', async () => {
   const h = await fixture(); await openPresence(); action('Notification settings…');

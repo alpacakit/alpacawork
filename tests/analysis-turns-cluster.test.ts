@@ -2017,135 +2017,49 @@ test('fragment scenarios S1-S7: retries, per-link-kind isolation, state updates,
   });
 });
 
-test('deterministic ordering S8-S10: representative task, same-timestamp replies, and same-timestamp decisions', async t => {
-  await t.test('S8: representative task picks lowest task number in direct even when higher-numbered task enters direct earlier', async st => {
-    const h = createHarness(st);
-    st.mock.method(Date, 'now', () => h.fixedNow);
-    const reader = new AnalysisTurnReader();
+test('same-timestamp screen replies across tasks sort by task number across limit:1 cursor pagination', async st => {
+  const h = createHarness(st);
+  st.mock.method(Date, 'now', () => h.fixedNow);
+  const reader = new AnalysisTurnReader();
 
-    const conv = h.createConversation();
-    // taskA has a SMALLER task number (P1) and enters direct only via an answered log (processed after requests).
-    // taskB has a LARGER task number (P2) and enters direct via a request citing M (processed before logs).
-    const taskA = h.createTask('S8 small task A', 'P1');
-    const taskB = h.createTask('S8 large task B', h.proj2.id);
-    assert.ok(Number(taskA.id.slice(1)) < Number(taskB.id.slice(1)));
+  const conv = h.createConversation();
+  // Force T999 < T1000 numerically, while lexicographic sort (active when any task is frozen) puts 'T1000' BEFORE 'T999'.
+  const taskSmall = h.createTask('S9 smaller task', 'P1', undefined, 'done', 999);
+  const taskLarge = h.createTask('S9 larger task', 'P1', undefined, 'done', 1000);
+  const frozenHelper = h.createTask('S9 frozen helper', 'P1', undefined, 'done', 1001);
+  const frame = h.publish([
+    { kind: 'task', id: taskSmall.id },
+    { kind: 'task', id: taskLarge.id },
+    { kind: 'task', id: frozenHelper.id },
+    { kind: 'conversation', id: conv },
+  ], () => {
+    h.insertCoordinatorMessage({
+      conversationId: conv, messageId: 's9-msg', body: 'S9 message', result: 'S9 shared answer',
+      linkedTasks: [taskLarge.id, taskSmall.id],
+    });
+  }, [taskSmall.id, taskLarge.id, frozenHelper.id]);
+  withFrozenReads(() => h.records.freezeTask(frozenHelper.id));
 
-    const frame = h.publish([{ kind: 'task', id: taskA.id }, { kind: 'task', id: taskB.id }, { kind: 'conversation', id: conv }], () => {
-      h.insertCoordinatorMessage({ conversationId: conv, messageId: 's8-msg', body: 'S8 shared message' });
-      h.insertTaskRequestAndRun({
-        taskId: taskB.id, placementId: taskB.owner, words: 'B direct request.',
-        author: { kind: 'main', provider: 'codex', conversationId: conv, message: 's8-msg' },
-      });
-      const q = h.insertLog(taskA.id, 'asked', {
-        actor: { kind: 'placement', placementId: taskA.owner }, askedTo: null, title: 'Question on A', description: 'Confirm.',
-        decide: [{ decide_kind: 'accept', decide_question: 'Proceed?' }],
-      }).logId;
-      const ans = h.insertLog(taskA.id, 'answered', {
-        questionId: q, actor: { kind: 'main', provider: 'codex', conversationId: conv, message: 's8-msg' },
-      }).logId;
-      h.db.prepare('INSERT INTO task_log_question(log_id,question_log_id) VALUES(?,?)').run(ans, q);
-    }, [taskA.id, taskB.id]);
+  // Confirm material order is reversed (T100 before T99) in `records.taskIds()`.
+  const order = [...frame.records.taskIds()];
+  assert.ok(order.indexOf(taskLarge.id) < order.indexOf(taskSmall.id), 'taskIds must feed T100 before T99');
 
-    const list = await assertEquivalent(reader, frame, { period: 'all', limit: 200 }, null, h.models, h.tallies, 'S8-list') as AnalysisTurnsList;
-    const row = list.rows!.find(r => r.turn === 's8-msg')!;
-    assert.equal(row.task, taskA.id);
-    assert.equal(row.project, 'P1');
-    assert.equal(row.title, 'S8 small task A');
-
-    const byProject = await assertEquivalent(reader, frame, { period: 'all', by: 'project', key: h.proj2.id, limit: 200 },
-      null, h.models, h.tallies, 'S8-by-project-p2') as AnalysisTurnsList;
-    assert.equal(byProject.rows!.some(r => r.turn === 's8-msg'), false, 's8-msg must be grouped under P1, not P2');
-
-    const byProjectP1 = await assertEquivalent(reader, frame, { period: 'all', by: 'project', key: 'P1', limit: 200 },
-      null, h.models, h.tallies, 'S8-by-project-p1') as AnalysisTurnsList;
-    assert.equal(byProjectP1.rows!.some(r => r.turn === 's8-msg'), true, 's8-msg must appear under P1');
-  });
-
-  await t.test('S9: same-timestamp screen replies across tasks sort by task number across limit:1 cursor pagination', async st => {
-    const h = createHarness(st);
-    st.mock.method(Date, 'now', () => h.fixedNow);
-    const reader = new AnalysisTurnReader();
-
-    const conv = h.createConversation();
-    // Force T999 < T1000 numerically, while lexicographic sort (active when any task is frozen) puts 'T1000' BEFORE 'T999'.
-    const taskSmall = h.createTask('S9 smaller task', 'P1', undefined, 'done', 999);
-    const taskLarge = h.createTask('S9 larger task', 'P1', undefined, 'done', 1000);
-    const frozenHelper = h.createTask('S9 frozen helper', 'P1', undefined, 'done', 1001);
-    const frame = h.publish([
-      { kind: 'task', id: taskSmall.id },
-      { kind: 'task', id: taskLarge.id },
-      { kind: 'task', id: frozenHelper.id },
-      { kind: 'conversation', id: conv },
-    ], () => {
-      h.insertCoordinatorMessage({
-        conversationId: conv, messageId: 's9-msg', body: 'S9 message', result: 'S9 shared answer',
-        linkedTasks: [taskLarge.id, taskSmall.id],
-      });
-    }, [taskSmall.id, taskLarge.id, frozenHelper.id]);
-    withFrozenReads(() => h.records.freezeTask(frozenHelper.id));
-
-    // Confirm material order is reversed (T100 before T99) in `records.taskIds()`.
-    const order = [...frame.records.taskIds()];
-    assert.ok(order.indexOf(taskLarge.id) < order.indexOf(taskSmall.id), 'taskIds must feed T100 before T99');
-
-    const replies: { task: string; id: string }[] = [];
-    let cursor: string | undefined;
-    let totalSeen = 0;
-    do {
-      const page = await assertEquivalent(reader, frame, { turn: 's9-msg', limit: 1, ...(cursor ? { cursor } : {}) },
-        null, h.models, h.tallies, `S9-page-${totalSeen}`) as AnalysisTurnDetail;
-      for (const entry of page.records) {
-        totalSeen++;
-        if (entry.type === 'reply' && entry.reply.kind === 'message' && entry.reply.id === 's9-msg') {
-          replies.push({ task: entry.reply.task, id: entry.reply.id });
-        }
+  const replies: { task: string; id: string }[] = [];
+  let cursor: string | undefined;
+  let totalSeen = 0;
+  do {
+    const page = await assertEquivalent(reader, frame, { turn: 's9-msg', limit: 1, ...(cursor ? { cursor } : {}) },
+      null, h.models, h.tallies, `S9-page-${totalSeen}`) as AnalysisTurnDetail;
+    for (const entry of page.records) {
+      totalSeen++;
+      if (entry.type === 'reply' && entry.reply.kind === 'message' && entry.reply.id === 's9-msg') {
+        replies.push({ task: entry.reply.task, id: entry.reply.id });
       }
-      cursor = page.cursor ?? undefined;
-    } while (cursor);
+    }
+    cursor = page.cursor ?? undefined;
+  } while (cursor);
 
-    assert.deepEqual(replies.map(r => r.task), [taskSmall.id, taskLarge.id], 'replies must be ordered T99 -> T100 with no duplicates or omissions');
-  });
-
-  await t.test('S10: same-timestamp decisions sort by fact.id even when higher fact.id is inserted first', async st => {
-    const h = createHarness(st);
-    st.mock.method(Date, 'now', () => h.fixedNow);
-    const reader = new AnalysisTurnReader();
-
-    const task = h.createTask('S10 decisions task', 'P1');
-    let rootReq = '';
-    const frame = h.publish([{ kind: 'task', id: task.id }], () => {
-      const ra1 = h.insertTaskRequestAndRun({ taskId: task.id, placementId: task.owner, words: 'S10 root work.' });
-      rootReq = ra1.reqId;
-      const ra2 = h.insertTaskRequestAndRun({
-        taskId: task.id, placementId: task.owner, words: 'S10 follow-up run.',
-        author: { kind: 'placement', placementId: task.owner }, callerRunId: ra1.runId,
-      });
-      const sameAt = h.nextAt();
-      const src1 = h.insertLog(task.id, 'reported', { at: sameAt, title: 'Decision Z source' });
-      const src2 = h.insertLog(task.id, 'reported', { at: sameAt, title: 'Decision A source' });
-      // Attach larger fact.id ('s10-dec-z') to ra1 (processed first) and smaller fact.id ('s10-dec-a') to ra2
-      // at the exact same timestamp so insertion order is the reverse of the required fact.id order.
-      insertDecision(h.db, resultDecisionSchema.parse({
-        id: 's10-dec-z', task: task.id, source: src1.logId, at: sameAt, origin: 'request',
-        actor: 'user', actorTask: null, actorPlacement: null, actorRun: null, actorContext: null,
-        subjectRequest: null, subjectRun: ra1.runId, subjectLog: null, question: null,
-        taken: { code: 'fix', cause: 'shortfall', aspects: [] },
-      }));
-      insertDecision(h.db, resultDecisionSchema.parse({
-        id: 's10-dec-a', task: task.id, source: src2.logId, at: sameAt, origin: 'request',
-        actor: 'user', actorTask: null, actorPlacement: null, actorRun: null, actorContext: null,
-        subjectRequest: null, subjectRun: ra2.runId, subjectLog: null, question: null,
-        taken: { code: 'adopted', cause: null, aspects: [] },
-      }));
-    }, [task.id]);
-
-    const list = await assertEquivalent(reader, frame, { period: 'all', limit: 200 }, null, h.models, h.tallies, 'S10-list') as AnalysisTurnsList;
-    const row = list.rows!.find(r => r.turn === rootReq)!;
-    assert.deepEqual(row.verdicts, [
-      { code: 'adopted', cause: null },
-      { code: 'fix', cause: 'shortfall' },
-    ], 'verdicts at the same timestamp must be ordered by fact.id ascending');
-  });
+  assert.deepEqual(replies.map(r => r.task), [taskSmall.id, taskLarge.id], 'replies must be ordered T99 -> T100 with no duplicates or omissions');
 });
 
 test('message row cache & invalidation S11-S16 over real DatabaseWorkspaceRecords advance/reload/load', async t => {

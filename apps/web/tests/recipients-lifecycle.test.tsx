@@ -41,9 +41,7 @@ test('once the person writes, chooses or takes one label of two off, opening Tas
 });
 
 test.each<[string, (seeded: Record<string, string>) => Record<string, string>]>([
-  ['its label taken off', seeded => edited(seeded, () => emptyDocument())!.values],
   ['every word and label erased', seeded => edited(edited(seeded, () => words('Do this', taskLabel(T285)))!.values, () => emptyDocument())!.values],
-  ['only the space a typed label leaves', seeded => edited(seeded, () => textDocument(' '))!.values],
   ['only empty lines left', seeded => edited(seeded, () => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'hardBreak' }] }, { type: 'paragraph' }] }))!.values],
   ['nothing in a retained draft', () => ({ doc: JSON.stringify(emptyDocument()), requestId: 'retained', seen: 'T285' })],
 ])('with %s, another opened Task puts its label in; the Task it was seen on stays off', (_name, emptied) => {

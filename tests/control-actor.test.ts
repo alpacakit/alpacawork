@@ -67,7 +67,7 @@ async function actors(t: TestContext) {
     finally { cleanup(); }
   });
   await f.commands.update({ id: f.project, values: { project_policy: `Development\n${POLICY}` },
-    reason: 'Set project policy for actors fixture', expectedTaskHash: (await f.get(f.project)).hash });
+    reason: () => 'Set project policy for actors fixture', expectedTaskHash: (await f.get(f.project)).hash });
   const other = (await f.commands.create({ kind: 'project', color: '#39659b', parentId: 'P1', userRequested: null,
     tasks: [{ title: 'Q' }] })).tasks[0].id as string;
   const A = await f.task('A'), a = await f.work(A);
@@ -294,6 +294,10 @@ export function run() { return { summary: 'Reviewed' }; }
       allow: proxies },
     { act: 'task.update.color', call: post('/api/commands/task/update', { ...task(f.project), color: '#abcdef' }, true),
       allow: proxies },
+    { act: 'task.update.alias', call: post('/api/commands/task/update', { ...task(f.project), alias: 'q' }, true),
+      allow: proxies },
+    { act: 'dependency.write', call: post('/api/commands/dependency/set', { ...task(C.id), after: [h.S.id] }, true),
+      allow: ['A', ...proxies] },
     { act: 'task.update.userRequested', call: post('/api/commands/task/update', { ...task(C.id), fromUser: true }, true),
       allow: proxies },
     { act: 'task.move', call: post('/api/commands/task/move', { ...task(C.id), parent: h.S.id }, true), allow: ['A', ...proxies],
@@ -364,6 +368,8 @@ export function run() { return { summary: 'Reviewed' }; }
       allow: ['A', ...proxies] },
     { act: 'agent.assign', call: post('/api/commands/agent/assign', { ...task(A.id), role: 'responsible', profile: 'fake' }, true),
       allow: ['human', ...coordinators], note: 'a top Task' },
+    { act: 'agent.assign.replace', call: post('/api/commands/agent/assign', { ...task(C.id), role: 'responsible', profile: 'fake',
+      replace: C.placementId, expectedPlacementRevision: 1 }, true), allow: ['A', ...proxies] },
     { act: 'agent.handover', call: post('/api/commands/agent/handover', { ...task(C.id), agent: worker.id,
       expectedPlacementRevision: 1 }, true), allow: ['A', ...proxies] },
     { act: 'agent.handover', call: post('/api/commands/agent/handover', { ...task(A.id), agent: A.placementId,
@@ -388,6 +394,8 @@ export function run() { return { summary: 'Reviewed' }; }
     { act: 'update.review', call: get('/api/update/review'), allow: ['human'], note: 'human reaches the unavailable review in an unmanaged workspace' },
     { act: 'update.review', call: get('/api/update/status'), allow: ['human'], note: 'the screen reads the update status as its side of review' },
     { act: 'update.confirm', call: post('/api/update/confirm', { opId: randomUUID(), candidateId: 'candidate', reviewDigest: STALE }), allow: ['human'] },
+    { act: 'update.automatic', call: post('/api/update/automatic', { enabled: false }), allow: ['human'] },
+    { act: 'update.check', call: { ...post('/api/update/check', {}), execution: true, allowed: [200] }, allow: ['human'] },
     { act: 'update.cancel', call: post('/api/update/cancel', { opId: randomUUID() }), allow: ['human'] },
     { act: 'screen', call: get(`/api/workspace/folders?path=${encodeURIComponent(tmpdir())}`), allow: ['human'] },
     { act: 'screen', call: { ...post('/api/workspace/folders/new', { path: tmpdir(), name: '..' }), allowed: [400] },

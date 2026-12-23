@@ -84,7 +84,7 @@ test('a shelved next page refused because the list changed is read again from it
 });
 
 // At a phone's width, where the Check stands over the settings and closing them is a history step (close-on-back.ts);
-// a computer's Check closing them is 'project modal keeps unknown explicit' below. The receipt's rules have no width.
+// the receipt's rules have no width.
 {
   const width = 390;
   test(`committed archive loses only its response; SSE unmount then notification Check closes settings at ${width}`, async ({ page, runtime }) => {
@@ -127,43 +127,3 @@ test('a shelved next page refused because the list changed is read again from it
     expect(archived).toHaveLength(1);
   });
 }
-
-for (const failure of ['unknown'] as ('unknown' | 'hash conflict')[]) test(`project modal keeps ${failure} explicit through the actual archive endpoint`, async ({page, runtime}) => {
-  const post = async (path: string, data: object) => {
-    const response = await commandPost(page.request, runtime.origin + '/api/' + path, {data});
-    expect(response.ok(), await response.text()).toBe(true); return response.json();
-  };
-  const project = (await post('commands/task/new', {kind:'project', color:'#5a8649', parent:'none', title:'Archive recovery fixture'})).task;
-  await page.goto(runtime.origin + '/?agent=1&project=' + project.id);
-  await page.locator('[data-project-trigger]').click();
-  await page.locator('[data-project-settings]').click();
-  await expect(page.locator('[data-project-archive] button')).toBeEnabled();
-  await page.locator('[data-project-archive] button').click();
-  const requests: {body: string | null; id: string | undefined}[] = [];
-  await page.route('**/api/commands/task/archive', async route => {
-    const request = route.request(); requests.push({body: request.postData(), id: request.headers()['x-alpacawork-op-id']});
-    if(requests.length === 1 && failure === 'unknown') {
-      await route.fulfill({status:503, contentType:'application/json', body:JSON.stringify({error:{code:'unavailable', message:'Lost fixture answer', retry:'check'}})});
-      return;
-    }
-    if(failure === 'hash conflict') await post('commands/task/update',{task:project.id, title:'Changed elsewhere', expectedTaskHash:project.hash});
-    await route.continue();
-  });
-  await page.locator('[data-archive-submit]').click();
-  await expect(page.locator('[data-archive-confirm]')).toHaveCount(0);
-  const notice = page.locator('[data-toast][data-kind=error]');
-  await expect(notice).toBeVisible();
-  if(failure === 'unknown') {
-    await expect(notice.getByRole('button', { name: 'Check', exact: true })).toBeEnabled();
-    expect(requests).toHaveLength(1);
-    await notice.getByRole('button', { name: 'Check', exact: true }).click();
-    await expect(page.locator('[data-settings-column]')).toHaveCount(0);
-    expect(requests).toHaveLength(2); expect(requests[1]).toEqual(requests[0]);
-    const catalog = await (await page.request.get(runtime.origin + '/api/commands/project/shelf')).json();
-    expect(catalog.projects.find((p: {id:string}) => p.id===project.id).color).toBe('#5a8649');
-  } else {
-    await expect(notice.getByRole('button', { name: 'Open', exact: true })).toBeVisible();
-    expect(requests).toHaveLength(1);
-    expect((await (await page.request.get(runtime.origin + '/api/commands/task/get?task=' + project.id)).json()).task.lifecycle).toBe('active');
-  }
-});

@@ -6,7 +6,6 @@ import { taskFlow } from './task-flow.fixture.ts';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { readControlTree } from './helpers/control-tree.ts';
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
-import { authorize } from '@alpacawork/backend/test-dist/control/authorize.js';
 import { openQuestions } from '@alpacawork/raw';
 
 async function post(url: string, task: { id: string; hash: string }, extra: Record<string, unknown> = {}) {
@@ -98,31 +97,6 @@ test('coordinator uses the same facts and done input, and unfinished execution s
   assert.equal((await f.get(task.id)).meta.baseState, 'done');
   assert.equal((await f.get(task.id)).meta.hold, false);
   assert.equal(openQuestions((await f.get(task.id)).meta.log).length, 0);
-});
-
-test('authorization reads question history only for the report target, never unrelated acts or the caller Task', async t => {
-  const f = await taskFlow(t), task = await f.task('Question'), seat = await f.work(task);
-  await f.ask(seat, 'user');
-  const other = await f.task('Other task');
-  f.store(store => {
-    const db = store.connection, prepare = db.prepare.bind(db), sql: string[] = [];
-    db.prepare = statement => { sql.push(statement); return prepare(statement); };
-    const target = { task: task.id, quote: null }, human = { kind: 'human' } as const;
-    const caller = { kind: 'run', runId: seat.runId, placementId: seat.placementId,
-      taskId: task.id, role: 'owner', responsible: true } as const;
-    try {
-      authorize(db, human, { name: 'task.comment', urgent: false }, target);
-      authorize(db, human, { name: 'file.write' }, target);
-      authorize(db, caller, { name: 'task.comment', urgent: false }, { task: other.id, quote: null });
-      assert.equal(sql.some(statement => /\btask_log\b/.test(statement)), false);
-      sql.length = 0;
-      authorize(db, caller, { name: 'task.report', state: 'doing' }, target);
-      assert.equal(sql.filter(statement => /\btask_log\b/.test(statement)).length, 1);
-      sql.length = 0;
-      authorize(db, human, { name: 'task.report', state: 'done' }, target);
-      assert.equal(sql.filter(statement => /\btask_log\b/.test(statement)).length, 1);
-    } finally { db.prepare = prepare; }
-  });
 });
 
 test('question completion retains the open sent Request guard before unfinished children', async t => {

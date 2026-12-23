@@ -126,6 +126,8 @@ test.describe('phone reading header', () => {
     await reader.locator('[data-phone-switch]').tap();
     const checklist = reader.locator('[data-phone-details] [data-inbox-widget="checklist"]');
     await checklist.locator('[data-widget-fold-head]').tap();
+    // The turn that recorded the verdicts holds its checks folded.
+    await checklist.getByRole('button', { name: /^Turn 1/ }).tap();
     await checklist.getByRole('button', { name: /The long check/ }).tap();
     const sheet = page.locator('[data-viewer-dock-sheet][data-open]');
     await expect(sheet).toBeVisible();

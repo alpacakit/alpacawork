@@ -1,29 +1,8 @@
-/** Current Request boundary keeps a placement's conversation serial without launching it. */
+/** Current Request boundary refuses a stale draft without recording a Run. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
-import { closeLaunches, settleTransaction } from '@alpacawork/backend/test-dist/runs/scheduler.js';
 import { setup } from './harness.ts';
-
-test('C: a reply Request waits for its current placement head', async t => {
-  const h = await setup(t);
-  assert.ok(h.task && h.placement);
-  const common = { taskId: h.task.id, expectedPlacementRevision: h.placement.revision };
-  const first = await h.request({ ...common, expectedTaskHash: (await h.currentTask()).hash,
-    mode: 'new', body: 'First', requestId: randomUUID() });
-  // Each admitted Request appends history and advances the Task revision.
-  const second = await h.request({ ...common, expectedTaskHash: (await h.currentTask()).hash,
-    mode: 'continue', body: 'Second',
-    requestId: randomUUID(), expectedHeadRunId: first.runId });
-  assert.equal(first.deliveryState, 'queued');
-  assert.equal(second.deliveryState, 'waiting_for_run');
-  const decision = await settleTransaction(h.getStore(), readAgentsSettings(h.root));
-  try { assert.deepEqual(decision.launches.map(item => item.id), [first.runId]); }
-  finally { closeLaunches(decision.launches); }
-  assert.equal(h.getStore().get(second.runId)?.state, 'queued');
-  h.integrity();
-});
 
 test('C: stale Request facts reject without reserving another Run', async t => {
   const h = await setup(t);

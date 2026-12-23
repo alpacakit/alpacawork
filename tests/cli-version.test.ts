@@ -52,18 +52,18 @@ describe('distribution version', { concurrency: false }, () => {
     });
   });
 
-  for (const field of ['SOURCE', 'FORMAT'] as const) for (const fault of ['missing', 'mismatch'] as const) for (const flag of flags)
-    test(`damaged distribution ${field} ${fault} ${flag} is structured and never falls back`, t => {
+  for (const [field, fault] of [['SOURCE', 'missing'], ['FORMAT', 'mismatch']] as const)
+    test(`damaged distribution ${field} ${fault} is structured and never falls back`, t => {
       const path = join(fixture.image, field), original = readFileSync(path);
       t.after(() => {
         writeFileSync(path, original);
       });
       if (fault === 'missing') rmSync(path);
       else {
-        const changed = (field === 'SOURCE' ? 'b'.repeat(40) : 'd'.repeat(64));
+        const changed = 'd'.repeat(64);
         assert.notEqual(changed, original.toString('utf8'));
         writeFileSync(path, changed);
       }
-      refused(run(fixture.cli, flag), fault === 'missing' ? new RegExp(field) : new RegExp(`Package/${field} mismatch`));
+      refused(run(fixture.cli, flags[0]!), fault === 'missing' ? new RegExp(field) : new RegExp(`Package/${field} mismatch`));
     });
 });

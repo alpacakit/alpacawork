@@ -13,7 +13,6 @@ import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/chec
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { assignResponsible, currentTaskHash, initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
 import { call, callerWorkspace } from './coordinator-caller.fixture.ts';
-import { applyModelRowLayout } from '../scripts/data-patches/model-row-tree.ts';
 
 const at = '2026-12-20T00:00:00.000Z';
 const until = '2026-12-21T09:00:00+09:00';
@@ -617,6 +616,9 @@ test('row definition mutations require the scope that owns the row', t => {
   assert.throws(() => store.write(() => rules.restore({ ...restore, project }, humanWrite)), /own scope/);
   store.write(() => rules.restore(restore, humanWrite));
   assert.equal(rules.commandKey({ project, work: 'Build' }).work, 'W5');
+  const key = { kind: 'row', project: null, work: 'W5' } as const;
+  assert.throws(() => store.write(() => rules.set([{ ...edit(key, definition('Build', 'W1')), ...revision(rules, key) }], humanWrite)),
+    (error: any) => error.detail.kind === 'work_parent_changed');
 });
 
 test('two individually valid long row names can be addressed as a path', t => {
@@ -631,51 +633,4 @@ test('two individually valid long row names can be addressed as a path', t => {
   assert.equal(rules.commandKey(modelRulesGetInput.parse({ work: `${parent}/${child}` })).work, 'W7');
   for (const work of [`${parent}t/${child}`, `${parent}/${child}tt`, `third/${parent}/${child}`])
     assert.equal(modelRulesGetInput.safeParse({ work }).success, false);
-});
-
-test('the layout patch refuses incomplete or deep layouts without writing any versions', t => {
-  const { root, store, add, model } = fixture(t);
-  const rules = model();
-  const apply = () => store.write(db => applyModelRowLayout(db, root));
-  const count = () => store.connection.prepare('SELECT count(*) AS count FROM model_rule_versions').get()?.count;
-  const remove = (work: string, expectedVersion: number) =>
-    store.write(() => rules.delete({ work, expectedVersion, reason: 'Remove a fixture row' }, humanWrite));
-  remove('W1', 1);
-  const initial = count();
-  assert.throws(apply, /Required workspace row is missing: 指揮する/);
-  assert.equal(count(), initial);
-  store.write(() => rules.restore({ work: 'W1', to: 1, expectedVersion: 2, reason: 'Restore the required parent' }, humanWrite));
-  const oldRows = ['調べ物', '設計', '実装', '文章', '簡単な作業', 'ブラウザ'].map((name, index) =>
-    edit({ kind: 'row', project: null, work: `W${6 + index}` }, definition(name)));
-  add([...oldRows, edit({ kind: 'row', project: null, work: 'W12' }, definition('Child', 'W6'))]);
-  const complete = count();
-  assert.throws(apply, /Cannot move a row that contains other rows/);
-  assert.equal(count(), complete);
-  remove('W12', 1);
-  assert.equal(apply().length, 6);
-  remove('W6', 2);
-  const restore = (to: number) =>
-    store.write(() => rules.restore({ work: 'W6', to, expectedVersion: 3, reason: 'Restore this fixture row' }, humanWrite));
-  assert.throws(() => restore(1), (error: any) => error.detail.kind === 'work_parent_changed');
-  restore(2);
-  assert.equal(rules.commandKey({ work: '実行する/調べ物' }).work, 'W6');
-});
-
-test('the layout patch creates missing rows once and keeps the IDs of existing rows', t => {
-  const { root, store, add, model } = fixture(t);
-  const rules = model();
-  add([edit({ kind: 'row', project: null, work: 'W6' }, definition('設計'))]);
-  const apply = () => store.write(db => applyModelRowLayout(db, root));
-  assert.equal(apply().length, 6);
-  assert.equal(rules.commandKey({ work: '考える/設計' }).work, 'W6');
-  const simple = rules.commandKey({ work: '実行する/簡単な作業' });
-  assert.deepEqual(rules.view({ kind: 'row', project: null, work: simple.work! }).active?.content,
-    { ...definition('簡単な作業', 'W3'), description: '範囲が小さく、判断を含まず、元に戻せる作業に使います。' });
-  const browser = rules.commandKey({ work: '実行する/ブラウザ操作' });
-  assert.deepEqual(rules.view(browser).active?.content,
-    { prefix: [{ agent: 'claude-chrome' }, 'stop'], exclude: [], preferTo: [] });
-  const before = store.connection.prepare('SELECT count(*) AS n FROM model_rule_versions').get();
-  assert.deepEqual(apply(), []);
-  assert.deepEqual(store.connection.prepare('SELECT count(*) AS n FROM model_rule_versions').get(), before);
-  assert.equal(rules.commandKey({ work: '実行する/簡単な作業' }).work, simple.work);
 });

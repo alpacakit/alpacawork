@@ -23,10 +23,10 @@ test('question replacement crosses recipients; a late and duplicate answer resum
   const q1 = await f.ask(owner,top.id), q2 = await f.ask(owner,'user');
   assert.deepEqual(openQuestions((await f.get(child.id)).meta.log).map(q=>q.id),[q2]);
   const service = new TaskRequestService(f.root);
-  const input = {task:child.id,answers:q1,body:'Late ancestor answer',opId:randomUUID()};
+  const input = {task:child.id,question:q1,body:'Late ancestor answer',opId:randomUUID()};
   const actor = {kind:'placement',placementId:parent.placementId} as const;
   const caller = {kind:'run',runId:parent.runId,placementId:parent.placementId,taskId:parent.id,role:'owner',responsible:true} as const;
-  const accepted = await service.request(input,actor,caller);
+  const accepted = await service.answer(input,actor,caller);
   assert.equal(accepted.outcome.kind,'request_accepted');
   if(accepted.outcome.kind!=='request_accepted')throw new Error('instruction expected');
   assert.equal(accepted.outcome.answers,q1);
@@ -34,7 +34,7 @@ test('question replacement crosses recipients; a late and duplicate answer resum
   assert.match(f.store(s=>s.getText(accepted.outcome.kind==='request_accepted'?accepted.outcome.request.runId:'R0'))!.prompt!,/reply to the withdrawn question/);
   assert.equal(openQuestions((await f.get(child.id)).meta.log).length,0);
   const q3 = await f.ask(owner,'user');
-  assert.deepEqual((await service.request(input,actor,caller)).outcome,accepted.outcome);
+  assert.deepEqual((await service.answer(input,actor,caller)).outcome,accepted.outcome);
   assert.deepEqual(openQuestions((await f.get(child.id)).meta.log).map(q=>q.id),[q3]);
   const first = await f.answer(child.id,q3);
   assert.equal(first.outcome.kind,'answered');
@@ -107,6 +107,6 @@ test('a late answer refused by ordinary admission returns the current question I
  const f=await taskFlow(t),task=await f.task('Archive'),owner=await f.work(task);
  const old=await f.ask(owner,'user'),current=await f.ask(owner,'user');f.end(owner);
  await f.commands.lifecycle({id:task.id,action:'archive',expectedTaskHash:(await f.get(task.id)).hash});
- await assert.rejects(new TaskRequestService(f.root).request({task:task.id,answers:old,body:'Late words',opId:randomUUID()},human,human),
+ await assert.rejects(new TaskRequestService(f.root).answer({task:task.id,question:old,body:'Late words',opId:randomUUID()},human,human),
    error=>error instanceof Error && 'detail' in error && (error.detail as {questions:string[]}).questions.includes(current));
 });

@@ -85,6 +85,8 @@ for (const phone of [false]) test.describe(phone ? 'phone' : 'pc', () => {
         for (const name of ['Conversation image', 'Task image', 'Task absolute-path image', 'Task relative-URL image']) {
           const image = body.getByRole('img', { name, exact: true });
           await expect(image).toBeVisible();
+          // A picture is fetched once it comes into view.
+          await image.scrollIntoViewIfNeeded();
           await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
         }
         const link = body.getByRole('link', { name: /^Attachment description/ });
