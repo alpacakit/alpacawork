@@ -44,12 +44,12 @@ test("a message shows a slip for each Task it has told something while it works,
   const slip = rows()[0]!;
   act(() => show("running", [...mine, wrote("T1", "request_accepted", "Print it.")]));
   expect(says()).toEqual([`${sent("T1")}|Title of T1`, `${sent("T2")}|Title of T2`]);
-  expect([gliding(), list().querySelectorAll("[data-handoff-live]").length]).toEqual([2, 2]);
+  expect(gliding()).toBe(2);
   act(() => show("succeeded", [...mine, wrote("T1", "request_accepted", "Print it.")]));
   expect(rows()[1]).toBe(slip);
   expect(slip.querySelector("[aria-expanded]")!.getAttribute("aria-expanded")).toBe("true");
   expect(list().compareDocumentPosition(document.querySelector("[data-ask-answer]")!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
-  expect([gliding(), list().querySelectorAll("[data-handoff-live]").length]).toEqual([0, 0]);
+  expect(gliding()).toBe(0);
 });
 
 test("words coming in at work move the slips under them, never the work's line; standing on as the answer they move nothing", () => {

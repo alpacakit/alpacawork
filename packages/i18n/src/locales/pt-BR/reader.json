@@ -871,8 +871,8 @@
     "skills": "Skills",
     "slip": {
       "answer": "Resposta para {{task}}",
-      "ownAnswer": "Resposta enviada ao responsável",
-      "ownTo": "Solicitação enviada ao responsável",
+      "ownAnswer": "Resposta ao responsável",
+      "ownTo": "Solicitação ao responsável",
       "to": "Solicitação para {{task}}"
     },
     "stats": {

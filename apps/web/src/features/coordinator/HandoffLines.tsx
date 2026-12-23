@@ -87,7 +87,7 @@ function HandedSlip({ slip, live }: { slip: Extract<HandoffSlip, { handed: true 
   const { t } = useTranslation("ui");
   const say = toldSlip(slip) ? <SlipWords task={slip.task} answer={slip.did === "answer"} live={live} />
     : <><Icon name={slip.did === "created" ? "plus" : "edit"} className={MARK} /><span className="min-w-0 cap-box">{t(slip.did === "created" ? "coordinatorCard.handoff.created" : "coordinatorCard.handoff.changed", { task: slip.task })}</span></>;
-  return <div ref={row} data-moving-row={slip.task} data-handoff="handed" data-handoff-live={live ? slip.task : undefined}
+  return <div ref={row} data-moving-row={slip.task} data-handoff="handed"
     className="col-span-full grid grid-cols-subgrid items-center [--touch-room-y:--spacing(1.5)]">
     {slip.words
       ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
