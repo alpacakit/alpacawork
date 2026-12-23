@@ -60,10 +60,10 @@ test("waiting tasks one automation made share a row where the newest stands, whi
   const rows = () => [...document.querySelectorAll<HTMLElement>('[data-inbox-section="review"] [data-row]')].map((row) => row.dataset.row);
   const group = () => document.querySelector<HTMLElement>("[data-inbox-task-group] button")!;
   // A lone task an automation made (T3) keeps its own row.
-  expect(rows()).toEqual(["A4", "T2", "T3"]);
+  expect(rows()).toEqual(["auto:A4", "T2", "T3"]);
   expect(document.querySelector("[data-inbox-task-group] [data-inbox-row-meta]")?.textContent).toContain("1 question · 1 to review");
   fireEvent.click(group());
-  expect(rows()).toEqual(["A4", "T1", "T4", "T2", "T3"]);
+  expect(rows()).toEqual(["auto:A4", "T1", "T4", "T2", "T3"]);
   fireEvent.click(group());
   expect(group().getAttribute("aria-expanded")).toBe("false");
   act(() => useViewStore.getState().openTask("T4", { reader: true }));

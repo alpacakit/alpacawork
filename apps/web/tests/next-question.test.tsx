@@ -153,6 +153,15 @@ const flying = () => document.querySelector<HTMLElement>("[data-flying-card]");
 /** How the answered card's copy goes. */
 const flightOf = (card: Element) => animations.find(item => item.target === card)!;
 
+test("the reader goes on through one automation's tasks before the rest, as the list groups them", () => {
+  const data = screenOf([waits("T1", 1), waits("T2", 2), waits("T3", 3)]);
+  for (const task of data.tasks) if (task.id !== "T2") task.madeBy = { automationId: "A4", name: "Updates", revision: 1, runNumber: 1 };
+  let order: string[] = [];
+  function Probe() { order = useReaderShelf(null, "review").waiting.map(task => task.id); return null; }
+  render(<TestWorkspace data={data}><Probe /></TestWorkspace>);
+  expect(order).toEqual(["T1", "T3", "T2"]);
+});
+
 // Ordinary typing must not redraw the reader; the shared shelf still follows fixed submissions.
 test('reader shelf ignores editable drafts but follows submitted answer entries', async () => {
   const data = screenOf([waits('T1', 1)]), root = data.info.root;

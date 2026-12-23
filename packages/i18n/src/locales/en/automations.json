@@ -724,6 +724,6 @@
   "aiLimit": {
     "title_one": "AI calls from all automations together reached the daily limit ({{count}}).",
     "title_other": "AI calls from all automations together reached the daily limit ({{count}}).",
-    "body": "Automations cannot call AI until {{time}}. Those that do not use AI keep running."
+    "body": "Automations cannot call AI until {{time}}. AI working on tasks and automations that do not use AI keep running."
   }
 }

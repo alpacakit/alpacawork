@@ -12,6 +12,7 @@ import { taskIndex, useServerTask, useServerTasks, useWorkspaceInfo } from "@/da
 import { sameItems, useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task } from "@/data/types";
 import { withinProjectFilter } from "@/domain/tasks";
+import { waitingRows } from "@/features/tree/waiting";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { cancelWorkAfterSend } from "./work-after-send";
@@ -47,7 +48,7 @@ type ShelfTasks = { sitting: readonly Task[]; active: readonly Task[] };
 const sameShelfTasks = (a: ShelfTasks, b: ShelfTasks) =>
   sameItems(a.sitting, b.sitting) && sameItems(a.active, b.active);
 
-/** The Tasks in view on one shelf, in the order the server lists them. */
+/** The Tasks in view on one shelf, in the order the home list draws them: those one automation made one after another. */
 function useShelfTasks(sitting: Shelf, active: Shelf): ShelfTasks {
   const project = useViewStore((state) => state.project);
   // Rows and Tasks from the one projection the list draws: a row never stands on a shelf its Task has already left (the two reads arrive apart).
@@ -63,6 +64,7 @@ function useShelfTasks(sitting: Shelf, active: Shelf): ShelfTasks {
       const task = byId.get(row.taskId);
       if (task && (shelf === "held" ? task.state === "held" : !!userTurn(task.ball))) shelves[shelf].push(task);
     }
+    shelves.review = waitingRows(shelves.review.map(task => ({ task }))).flat().map(({ task }) => task);
     return { sitting: shelves[sitting], active: shelves[active] };
   }, sameShelfTasks);
 }

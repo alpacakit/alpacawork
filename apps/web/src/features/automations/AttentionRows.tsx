@@ -92,7 +92,7 @@ export function AutomationAttentionRows({ stacked = false }: { stacked?: boolean
 
   return <ul data-home-automations className={HOME_ROWS}>
     <li data-home-automation-summary className={cn(HOME_ROW, "hover:bg-hover")}>
-      <div className="relative flex min-h-(--control) w-full min-w-0 items-center gap-2 px-pane narrow:min-h-11 narrow:py-2">
+      <div className="flex min-h-(--control) w-full min-w-0 items-center gap-2 px-pane narrow:min-h-11 narrow:py-2">
         <button type="button" data-home-automations-open aria-describedby={limit ? metaId : undefined} {...preloadOnIntent(automationsFaceSurface)} onClick={openAutomationsList}
           className={cn("flex min-w-0 items-center gap-1.5 text-start", ROW_COVER)}>
           <span className="truncate text-base">{t("list.title")}</span>

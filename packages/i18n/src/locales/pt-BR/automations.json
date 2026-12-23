@@ -758,6 +758,6 @@
     "title_many": "As chamadas à IA de todas as automações juntas atingiram o limite diário ({{count}}).",
     "title_one": "As chamadas à IA de todas as automações juntas atingiram o limite diário ({{count}}).",
     "title_other": "As chamadas à IA de todas as automações juntas atingiram o limite diário ({{count}}).",
-    "body": "As automações não podem chamar a IA até {{time}}. As que não usam IA continuam funcionando."
+    "body": "As automações não podem chamar a IA até {{time}}. A IA das tarefas e as automações que não usam IA continuam funcionando."
   }
 }

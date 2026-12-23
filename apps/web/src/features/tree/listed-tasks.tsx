@@ -105,7 +105,8 @@ export function useListedTasks(mode: TaskList) {
   const reviewRows = useMemo(() => waitingRows(bySection.review), [bySection.review]);
   const reviewDays = useMemo(() => sectionDays(reviewRows, ([newest]) => waitingAt(newest!), today), [reviewRows, today]);
   const shared = useMemo(() => new Map(reviewRows.filter(row => row.length > 1).flatMap(row => row.map(({ task }) => [task.id, waitingKey(task)]))), [reviewRows]);
-  const { openRows, toggleRow } = useOpenWaitingRows(useViewStore(state => shared.get(storedReaderTask(state) ?? "")));
+  const reading = useViewStore(storedReaderTask);
+  const { openRows, toggleRow } = useOpenWaitingRows(shared.get(reading ?? ""), reading);
   return { bySection, reviewDays, openRows, toggleRow, finished, finishedRead, home, index, closedCounts, openSections, toggleSection };
 }
 
