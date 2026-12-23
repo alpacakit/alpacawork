@@ -38,17 +38,23 @@ export function useScopedSettings(project: string | null, enabled = true) {
   });
 }
 
-/** One save of a scope's settings against the revision they were read with; answers the scope as saved. */
+/**
+ * One save of a scope's settings against the revision they were read with; answers the scope as saved. The answer is
+ * shown at once and kept as the read of the revision it saved, which the index names next. It speaks for that revision
+ * under the scopes above as they were: once the index has gone past either, or a newer read is held, those stand.
+ */
 export function useSaveScopedSettings() {
   const client = useQueryClient(), store = useWorkspaceStore();
   return async (input: { project: string | null; expectedRevision: number; values: ScopedSettingChanges; reason?: string }, opId: string) => {
     const { project, reason, ...rest } = input;
+    const markOf = (own?: number) => scopedMark(store.getState().info, project, own);
+    const { root } = store.getState().info, above = markOf(0);
     const answer = await api.request(commandRoute("scoped-settings/set"), scopedSettingsResultSchema, undefined,
       { ...rest, ...(project ? { project } : {}), ...(reason?.trim() ? { reason: reason.trim() } : {}) }, opId, workspaceWriteBasis());
-    // Shown at once, and kept as the read of the revision it saved, which the index names next.
-    const { info } = store.getState();
-    client.setQueriesData({ queryKey: scopedKey(info.root, project) }, () => answer);
-    client.setQueryData([...scopedKey(info.root, project), scopedMark(info, project, answer.revision)], answer);
+    const listed = store.getState().info.scopedSettingsRevisions[project ?? "global"] ?? 0;
+    if (listed <= answer.revision && markOf(0) === above)
+      for (const mark of [markOf(), markOf(answer.revision)])
+        client.setQueryData<ScopedSettingsResult>([...scopedKey(root, project), mark], (held) => held && held.revision > answer.revision ? held : answer);
     return answer;
   };
 }

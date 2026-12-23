@@ -21,7 +21,7 @@ const view = taskProjectedViewSchema.parse({ ...source, task, row: viewRow(task)
   values: { values: { notes: 'Saved body' }, fields: ['notes'], from: null, context: '## 本文\nSaved body' }, reply: null,
   questions: [], userQuestions: [], userReviews: [], requestedByUser: null, conversations: { anew: 0, compacted: 0, cutTokens: null, changes: [] } });
 const viewFor = task => ({ ...view, task, row: viewRow(task), ancestors: [] });
-const index = projectedIndexSchema.parse({ ...source, requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {} }, restoreId: 'initial', generation: 'generation-a', rev: 1, finishedMarksPv: 1, root: '/fixture', projectShelfVersion: 'b'.repeat(64), automationsVersion: '0', scopedSettingsRevisions: '0', projects: [{ id: 'P100', title: 'Project', color: '#39659b', parentId: null, cwd: null, depth: 0, counts: { turn: 0, running: 0 } }],
+const index = projectedIndexSchema.parse({ ...source, requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {} }, restoreId: 'initial', generation: 'generation-a', rev: 1, finishedMarksPv: 1, root: '/fixture', projectShelfVersion: 'b'.repeat(64), automationsVersion: '0', scopedSettingsRevisions: {}, projects: [{ id: 'P100', title: 'Project', color: '#39659b', parentId: null, cwd: null, depth: 0, counts: { turn: 0, running: 0 } }],
   tasks: [{ ...taskRowFields(task), projectId: 'P100', rowFacts: { status: null, childrenRunning: 0, runningRuns: 0, warning: null, kind: null, position: 'doing' },
     notice: { ...taskRowFields(task).notice, turnKey: null }, movedAt: 0, ball: null, question: '', startOrder: null, usage: null }],
   placements: [], runs: [], home: [], liveTurnStarts: {}, profiles: [], attachmentBytes: 50 * 1024 * 1024,
