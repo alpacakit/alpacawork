@@ -661,15 +661,8 @@
     "skills": {
       "bulk": {
         "allFailed_other": "{{count}} 个技能更新失败",
-        "available_other": "有 {{count}} 个技能可更新",
-        "current": "没有可更新的技能",
         "partialFailed": "已更新 {{done}} 个，{{failed}} 个失败",
         "retryFailed_other": "重试失败的 {{count}} 个",
-        "retryHint": {
-          "details": "重试前请先查看各失败技能的详情。",
-          "network": "请检查网络连接，然后重试以完成更新。",
-          "retry": "请重试以完成更新。"
-        },
         "updated_other": "已更新 {{count}} 个技能",
         "updating": "正在更新技能（已完成 {{done}} / {{total}}）"
       },
@@ -699,7 +692,19 @@
       },
       "waiting": "等待中",
       "withApp": "随 alpacawork 一起更新",
-      "loadError": "无法读取推荐技能。"
+      "loadError": "无法读取推荐技能。",
+      "groups": {
+        "update": "有可用更新",
+        "install": "未安装"
+      },
+      "details": {
+        "open": "显示{{name}}的详情",
+        "close": "隐藏{{name}}的详情",
+        "name": "技能名称",
+        "source": "来源",
+        "version": "更新",
+        "tool": "附加工具"
+      }
     },
     "snippets": {
       "add": "添加快捷短语",

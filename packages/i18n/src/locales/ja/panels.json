@@ -661,15 +661,8 @@
     "skills": {
       "bulk": {
         "allFailed_other": "{{count}} 件の更新に失敗しました",
-        "available_other": "{{count}} 件のスキルを更新できます",
-        "current": "更新できるスキルはありません",
         "partialFailed": "{{done}} 件を更新、{{failed}} 件が失敗しました",
         "retryFailed_other": "失敗した {{count}} 件を再試行",
-        "retryHint": {
-          "details": "各スキルの詳細を確認してから再試行してください。",
-          "network": "ネットワーク接続を確認してから再試行し、更新を完了してください。",
-          "retry": "再試行して更新を完了してください。"
-        },
         "updated_other": "{{count}} 件のスキルを更新しました",
         "updating": "スキルを更新中（{{done}} / {{total}} 件完了）"
       },
@@ -690,16 +683,28 @@
       "upToDate": "最新",
       "versions": {
         "checking": "最新版を確認中…",
-        "day": "{{date}} 更新",
+        "day": "{{date}} 版",
         "incomplete": "更新未完了",
-        "installed": "インストール済み {{version}}",
+        "installed": "現在 {{version}}",
         "latest": "最新 {{version}}",
         "unchecked": "最新版を確認できませんでした",
-        "unknownInstalled": "現在の版は不明（更新で最新に）"
+        "unknownInstalled": "現在の版は不明"
       },
       "waiting": "待機中",
       "withApp": "alpacawork と一緒に更新",
-      "loadError": "推奨スキルを読めませんでした。"
+      "loadError": "推奨スキルを読めませんでした。",
+      "groups": {
+        "update": "更新あり",
+        "install": "未インストール"
+      },
+      "details": {
+        "open": "{{name}} の詳細を開く",
+        "close": "{{name}} の詳細を閉じる",
+        "name": "スキル名",
+        "source": "入手元",
+        "version": "更新",
+        "tool": "追加ツール"
+      }
     },
     "snippets": {
       "add": "スニペットを追加",

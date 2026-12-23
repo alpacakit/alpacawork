@@ -677,19 +677,10 @@
         "allFailed_one": "Não foi possível atualizar 1 skill",
         "allFailed_many": "Não foi possível atualizar {{count}} skills",
         "allFailed_other": "Não foi possível atualizar {{count}} skills",
-        "available_one": "1 skill pode ser atualizada",
-        "available_many": "{{count}} skills podem ser atualizadas",
-        "available_other": "{{count}} skills podem ser atualizadas",
-        "current": "Nenhuma atualização de skill disponível",
         "partialFailed": "Atualização incompleta: {{done}} em dia, {{failed}} com falha",
         "retryFailed_one": "Tentar novamente (1 com falha)",
         "retryFailed_many": "Tentar novamente ({{count}} com falha)",
         "retryFailed_other": "Tentar novamente ({{count}} com falha)",
-        "retryHint": {
-          "details": "Verifique os detalhes de cada skill com falha antes de tentar novamente.",
-          "network": "Verifique sua conexão de rede e tente novamente para concluir a atualização.",
-          "retry": "Tente novamente para concluir a atualização."
-        },
         "updated_one": "1 skill atualizada",
         "updated_many": "{{count}} skills atualizadas",
         "updated_other": "{{count}} skills atualizadas",
@@ -721,7 +712,19 @@
       },
       "waiting": "Aguardando",
       "withApp": "Atualizada com o alpacawork",
-      "loadError": "Não foi possível ler as skills recomendadas."
+      "loadError": "Não foi possível ler as skills recomendadas.",
+      "groups": {
+        "update": "Atualizações disponíveis",
+        "install": "Não instaladas"
+      },
+      "details": {
+        "open": "Mostrar os detalhes de {{name}}",
+        "close": "Ocultar os detalhes de {{name}}",
+        "name": "Nome da skill",
+        "source": "Origem",
+        "version": "Atualização",
+        "tool": "Ferramenta adicional"
+      }
     },
     "snippets": {
       "add": "Adicionar um trecho",

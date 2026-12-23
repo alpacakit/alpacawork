@@ -31,7 +31,11 @@ export type SkillRowAction =
   | { kind: "update"; disabled: boolean }
   | { kind: "done"; label: "upToDate" | "installed" };
 
+/** What a person comes to a skill for: to bring it up to date, to install it, or to see that it is there. */
+export type SkillGroup = "update" | "install" | "installed";
+
 export type SkillRowView = {
+  group: SkillGroup;
   offer: SkillOfferEntry;
   status: SkillStatus;
   bundled: boolean;
@@ -48,13 +52,10 @@ export type SkillRowView = {
   action: SkillRowAction;
 };
 
-export type SkillBulkRetryHint = "details" | "network" | "retry";
-
 export type SkillBulkView =
   | { kind: "available"; count: number; names: SkillName[]; disabled: boolean }
-  | { kind: "busy"; done: number; total: number; currentName: SkillName; progress: number }
-  | { kind: "failed"; doneCount: number; failedCount: number; failedNames: SkillName[]; retryHint: SkillBulkRetryHint; disabled: boolean }
-  | { kind: "current" };
+  | { kind: "busy"; done: number; total: number; progress: number }
+  | { kind: "failed"; doneCount: number; failedCount: number; failedNames: SkillName[]; disabled: boolean };
 
 export type SkillsSettingsView = {
   rows: SkillRowView[];
@@ -117,13 +118,14 @@ export function deriveSkillsSettingsView(input: {
       action = { kind: "done", label: version.kind === "current" ? "upToDate" : "installed" };
     }
 
-    return { offer, status, bundled, latestAt, version, selectable, isUpdateContext, isUpdateTarget, failed, incompleteUpdate, action };
+    const group: SkillGroup = version.kind === "absent" ? "install"
+      : isUpdateContext && (version.kind === "behind" || action.kind !== "done") ? "update" : "installed";
+
+    return { group, offer, status, bundled, latestAt, version, selectable, isUpdateContext, isUpdateTarget, failed, incompleteUpdate, action };
   });
 
   const rowByName = new Map(rows.map(row => [row.offer.name, row]));
   const updatableNames = rows.filter(row => row.isUpdateTarget).map(row => row.offer.name);
-  const installedRepoRows = rows.filter(row => row.isUpdateContext);
-  const allInstalledCurrent = installedRepoRows.length > 0 && installedRepoRows.every(row => row.version.kind === "current");
   const requestFailedForUpdate = !!failedRequestNames
     && failedRequestNames.length > 0
     && failedRequestNames.every(name => rowByName.get(name)?.isUpdateContext);
@@ -137,10 +139,7 @@ export function deriveSkillsSettingsView(input: {
     if (coversBulk) {
       const total = activeUpdateItems.length;
       const done = activeUpdateItems.filter(item => item.state === "done" || item.state === "failed").length;
-      const installingItem = activeUpdateItems.find(item => item.state === "installing");
-      const waitingItem = activeUpdateItems.find(item => item.state === "waiting");
-      const currentName = installingItem?.name ?? waitingItem?.name ?? activeUpdateItems[activeUpdateItems.length - 1]!.name;
-      bulk = { kind: "busy", done, total, currentName, progress: done / total };
+      bulk = { kind: "busy", done, total, progress: done / total };
     } else if (updatableNames.length > 0) {
       bulk = { kind: "available", count: updatableNames.length, names: updatableNames, disabled: true };
     }
@@ -156,23 +155,12 @@ export function deriveSkillsSettingsView(input: {
       && (jobUpdateItems.length > 1 || updatableNames.every(name => failedSet.has(name)));
     if (showsBulkFailure) {
       const doneCount = jobUpdateItems.filter(item => item.state === "done").length;
-      const isNetwork = (reason: SkillFailureReason) => reason === "npm" || reason === "unreachable";
-      const isSimpleRetry = (reason: SkillFailureReason) => reason === "timeout" || reason === "other";
-      const retryHint: SkillBulkRetryHint = failedItems.every(item => isNetwork(item.reason))
-        ? "network"
-        : failedItems.every(item => isSimpleRetry(item.reason))
-          ? "retry"
-          : "details";
-      bulk = { kind: "failed", doneCount, failedCount: failedNames.length, failedNames, retryHint, disabled: false };
+      bulk = { kind: "failed", doneCount, failedCount: failedNames.length, failedNames, disabled: false };
     } else if (updatableNames.length > 0) {
       bulk = { kind: "available", count: updatableNames.length, names: updatableNames, disabled: false };
-    } else if (allInstalledCurrent) {
-      bulk = { kind: "current" };
     }
   } else if (updatableNames.length > 0) {
     bulk = { kind: "available", count: updatableNames.length, names: updatableNames, disabled: busy };
-  } else if (!busy && allInstalledCurrent) {
-    bulk = { kind: "current" };
   }
 
   return { rows, updatableNames, bulk, requestFailedForUpdate };
