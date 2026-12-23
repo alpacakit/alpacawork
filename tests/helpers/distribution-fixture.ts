@@ -122,8 +122,11 @@ function assembleOnce(repo: string,built: string,release: string,sha: string,pre
   if (!reused) cpSync(join(repo, 'node_modules'), join(built, 'node_modules'), { recursive: true, verbatimSymlinks: true });
   cpSync(join(repo, 'packages/db/drizzle'), join(built, 'packages/db/drizzle'), { recursive: true });
   cpSync(join(repo, 'package.json'), join(built, 'package.json'));
-  mkdirSync(join(built, 'apps/web'), { recursive: true });
-  cpSync(join(repo, 'apps/web/package.json'), join(built, 'apps/web/package.json'));
+  // node_modules links to every workspace package; these two are not part of the image, so the manifest is enough.
+  for (const app of ['apps/web', 'apps/desktop']) {
+    mkdirSync(join(built, app), { recursive: true });
+    cpSync(join(repo, app, 'package.json'), join(built, app, 'package.json'));
+  }
   const modules = join(built, 'node_modules');
   function audit(path: string, counts: SpareModules) {
     for (const name of readdirSync(path)) {
