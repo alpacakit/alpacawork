@@ -713,6 +713,6 @@
     "unread_one": "{{count}} unread",
     "unread_other": "{{count}} unread",
     "unreadMark": "Unread",
-    "empty": "No results yet. When an automation returns a report or makes a task for you to review, it shows here."
+    "empty": "No results yet. When an automation returns a report or requests a task for you to review, it shows here."
   }
 }

@@ -744,6 +744,6 @@
     "unread_many": "{{count}} não lidos",
     "unread_other": "{{count}} não lidos",
     "unreadMark": "Não lido",
-    "empty": "Ainda não há resultados. Quando uma automação devolver um relatório ou criar uma tarefa para você revisar, ela aparecerá aqui."
+    "empty": "Ainda não há resultados. Quando uma automação devolver um relatório ou pedir uma tarefa para você revisar, ela aparecerá aqui."
   }
 }
