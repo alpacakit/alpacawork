@@ -33,7 +33,7 @@ The supported agents are Claude Code (`claude`), Codex (`codex`), GitHub Copilot
 How to install Node.js:
 
 - Choose a way of installing that lets `npm install -g` succeed without `sudo`. Installing a single 24.x version with a version manager (such as nvm, fnm or mise) is a good fit.
-- If the user already uses another version of Node.js, leave it and their default version as they are, and install 24 alongside it without asking. Run steps 2 and 3 with 24.16 or later selected (for example `nvm exec 24 npm install -g alpacawork`). The server then runs on that Node.js whatever the default is. The `alpacawork` command runs on the `node` of the shell it is run in, so it is found only where that version is selected: say so in step 4.
+- If the user already uses another version of Node.js, leave it and their default version as they are, and install 24 alongside it without asking. Run steps 2 and 3 with 24.16 or later selected (for example, on macOS and Linux, `nvm exec 24 npm install -g alpacawork`). The server then runs on that Node.js whatever the default is. The `alpacawork` command runs on the `node` of the shell it is run in, so it is found only where that version is selected: say so in step 4.
 - A version manager puts `node` on `PATH` from the shell's startup file, so right after installing it your shell may still fail to find `node`, `npm` and, later, `alpacawork`. Before deciding that the installation failed, load the version manager in the same command (or start a new login shell), and run the following steps where `node -v` answers.
 - setup records the real path of the Node.js it was run with (`realpath "$(command -v node)"`), and auto-start launches the server with that path too. If the real path changes, for example through a version update, auto-start cannot start the server and deploy is refused. When that happens, run setup again as described under "Change the installation" below. Homebrew's `node` changes its real path on every update, so setup has to be run again each time.
 
@@ -41,12 +41,12 @@ How to install Node.js:
 
 alpacawork, Node.js and the agents' AI commands are all installed on Windows itself, and this procedure runs in a conversation there.
 
-- Windows needs alpacawork 0.2.0 or later. If `npm view alpacawork version` prints an older one, tell the user that Windows support starts with 0.2.0, and stop.
-- The paths in this file are the same under the user's folder: `~` is `%USERPROFILE%`, so the installation record is `%USERPROFILE%\.config\alpacawork\installation.json`. In PowerShell, use `Get-Command` in place of `command -v`.
+- The paths in this file are the same under the user's folder: `~` is `%USERPROFILE%`, so the installation record is `%USERPROFILE%\.config\alpacawork\installation.json`. In PowerShell, use `Get-Command claude, codex, grok, agy, pi, opencode` in place of `command -v`.
 - Run the steps in a terminal that was not opened as administrator. Files created by an administrator's terminal can belong to the Administrators group instead of the user, and alpacawork does not accept those as the user's.
-- When there is no Node.js, `winget install --id OpenJS.NodeJS.LTS` is a good fit: `npm install -g` then writes to the user's own folder, and the real path of `node` stays the same across updates. The user allows the installer when Windows asks. Open a new shell afterwards so that `node` is found.
+- When there is no Node.js, `winget install --id OpenJS.NodeJS.24` is a good fit: `npm install -g` then writes to the user's own folder, and the real path of `node` stays the same across updates. The user allows the installer when Windows asks. Open a new shell afterwards so that `node` is found.
+- Windows needs alpacawork 0.2.0 or later. Once `node` is there and before step 2, run `npm view alpacawork version`. If it prints an older version, tell the user that Windows support starts with 0.2.0, and stop.
 - If PowerShell refuses `npm` or `alpacawork` because running scripts is disabled, run `npm.cmd` or `alpacawork.cmd` instead. Do not change the execution policy.
-- The data folder must be on a local NTFS drive, outside OneDrive and other synced folders. setup refuses any other place and says why.
+- The data folder must be on a local NTFS drive, outside OneDrive and any other synced folder. setup refuses a network drive, a file system other than NTFS, and the synced folders it can recognize. It cannot recognize every sync tool, so when the user names a folder, ask whether something syncs it.
 
 ### 2. Install with npm
 

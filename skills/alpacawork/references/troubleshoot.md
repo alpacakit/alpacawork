@@ -6,7 +6,13 @@ The user runs the recovery on the server machine, typing it in their own termina
 
 Recovery actions can lose data. Read the error text and guide the user only through a procedure below that it matches. When none matches, do not propose deleting or rewriting records or data; tell the user what you found and stop.
 
-The `alpacawork-backend` typed on the server machine belongs to the version installed with npm, which can differ from the running version (`current` in the releases folder). Run maintenance and recovery commands with the running version's `<releases folder>/current/bin/backend.mjs` (during a switch, the one under the `target` in `switch.json`). The default releases folder is `~/.local/share/alpacawork/releases`. On Windows, `current` is not a folder but a file that holds the name of the running version's folder: run `node "<releases folder>\<that name>\bin\backend.mjs"`.
+The `alpacawork-backend` typed on the server machine belongs to the version installed with npm, which can differ from the running version (`current` in the releases folder). Run maintenance and recovery commands with the running version's `<releases folder>/current/bin/backend.mjs` (during a switch, the one under the `target` in `switch.json`). The default releases folder is `~/.local/share/alpacawork/releases`.
+
+The paths and commands in this file are written for macOS and Linux. On Windows, read them as follows:
+
+- `~` is `%USERPROFILE%`.
+- `current` is not a folder but a file that holds the name of the running version's folder. For `<releases folder>/current/bin/backend.mjs`, run `node "<releases folder>\<that name>\bin\backend.mjs"`.
+- For `mv -i`, use PowerShell's `Rename-Item`, which refuses a name that is already in use.
 
 ## Check first
 
