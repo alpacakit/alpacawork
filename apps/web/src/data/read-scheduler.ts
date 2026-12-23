@@ -103,9 +103,9 @@ export function startReadScheduler(client: QueryClient): () => void {
     if (view?.deliverableCount) void follow(opening, taskDeliverablesOptions(root, id));
   };
   /**
-   * As soon as the Task's History arrives, read what it draws besides: its checklist, the newest worked turns (one
-   * batched `task/turns` read) and the frames of the report standing open. Each would otherwise wait for the feed to
-   * mount, and move what is already drawn when it came.
+   * As soon as the Task's History arrives, read what it and the Overview draw besides: the checklist, the Task's
+   * figures, the newest worked turns (one batched `task/turns` read) and the frames of the report standing open. Each
+   * would otherwise wait for the feed or a card to mount, and move what is already drawn when it came.
    */
   const followHistory = (opening: Opening) => {
     const { root, id } = opening;
@@ -115,6 +115,8 @@ export function startReadScheduler(client: QueryClient): () => void {
     if (shown === opening) awaitFrames(opening);
     if (window.checklist !== undefined)
       followVersion<{ of: string }>(opening, turnResources.checklist(root, id, window.checklist), held => held.of, window.checklist);
+    if (window.figures)
+      followVersion<{ of: string }>(opening, turnResources.stats(root, id, 'self', window.figures.self), held => held.of, window.figures.self);
     const top = Object.entries(window.turns ?? {})
       .filter(([, head]) => head.seats > 0)
       .sort(([, a], [, b]) => (Date.parse(b.from) - Date.parse(a.from)) || b.from.localeCompare(a.from))

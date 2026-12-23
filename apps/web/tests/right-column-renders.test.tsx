@@ -1,9 +1,10 @@
 import { createRef, Profiler } from "react";
-import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { startI18n } from "@alpacawork/i18n";
 import type { LiveRunDTO, ProjectedIndexDTO } from "@alpacawork/contract/control";
+import { useConnection } from "../src/data/connection";
 import { queryClient } from "../src/data/query-client";
 import { mapWorkspace } from "../src/data/map";
 import { createWorkspaceStore, publishWorkspace, WorkspaceContext, type WorkspaceData } from "../src/data/workspace-store";
@@ -266,6 +267,7 @@ test("phone details builds a folded section's rows only once it is unfolded, and
   const initialIndex = indexOf(initialTree);
   seedViews(initialTree);
   seedHistory(initialTree);
+  seedAutomations(screenData(initialTree), listOf([]));
   useViewStore.setState((state) => ({
     selected: "T1",
     view: "",
@@ -305,4 +307,30 @@ test("phone details builds a folded section's rows only once it is unfolded, and
   rerender(ui(true));
   expect(head().getAttribute("aria-expanded")).toBe("true");
   expect(familyTreeRenders).toBe(1);
+});
+
+test("phone Overview draws its cards together once every read is here, and what it has while offline", () => {
+  const both = tree({ tasks: [dto({ id: "T1", title: "First", body: "Important context" })] });
+  const index = indexOf(both);
+  seedViews(both);
+  seedHistory(both);
+  seedAutomations(screenData(both), listOf([]));
+  queryClient.removeQueries({ queryKey: ["history-turn-index", index.root, "T1"] });
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  const store = createWorkspaceStore(toWorkspaceData(index));
+  const { container } = render(
+    <QueryClientProvider client={queryClient}>
+      <WorkspaceContext value={store}>
+        <TooltipProvider>
+          <PhoneDetails task={store.getState().tasks.find((item) => item.id === "T1")!} open panel={null} onChange={() => {}} foldFlow={createRef<HTMLDivElement>()} />
+        </TooltipProvider>
+      </WorkspaceContext>
+    </QueryClientProvider>,
+  );
+  const context = () => container.querySelector('[data-inbox-widget="context"]');
+  expect(context()).toBeNull();
+  onTestFinished(() => useConnection.setState({ offline: false }));
+  act(() => useConnection.setState({ offline: true }));
+  expect(context()).toBeTruthy();
+  vi.restoreAllMocks();
 });

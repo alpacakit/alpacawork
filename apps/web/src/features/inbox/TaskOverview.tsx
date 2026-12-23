@@ -4,6 +4,7 @@ import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { useConnection } from "@/data/connection";
 import type { Task } from "@/data/types";
 import { TurnWordsScope } from "@/features/reader/turns/task-facts";
 import { hasRightContent, useWidgets, Widgets, type Arrived, type OpenTaskData } from "./RightPanel";
@@ -32,10 +33,13 @@ export function TaskOverviewView({ data, read, phone = false, foldFlow }: {
   const scroller = useComposedRefs<HTMLDivElement>(foldFlow, measureScrollGutter);
   const { t } = useTranslation("ui");
   const { widgets, checklist, loading, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = read;
+  const offline = useConnection((state) => state.offline);
+  // The cards come in together: one drawn ahead is pushed down by those above it. Where the rest is not on its way, what is here shows.
+  const awaited = loading && !(widgets.length > 0 && (offline || data.detailStopped));
   const loadOlder = useCallback(() => { void loadOlderTurns(); }, [loadOlderTurns]);
   return <TurnWordsScope>
     <div ref={scroller} data-widget-right className="pane-side scroll-gutter-bleed" aria-busy={loading}>
-      {loading && widgets.length === 0 ? (
+      {awaited ? (
         phone ? <>
           <div data-phone-skeleton><RegionSkeleton shape="overviewPrimary" /></div>
           <div data-phone-skeleton><RegionSkeleton shape="overviewSecondary" /></div>
