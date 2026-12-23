@@ -1,7 +1,7 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { render } from "@testing-library/react";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
-import { glideFlowAround, useListMotion, useRowsMove } from "../src/lib/motion";
+import { glideFlowAround, glideReading, useListMotion, useRowsMove } from "../src/lib/motion";
 
 /** A gone row's picture is left behind when the stubbed fade never ends: take it away with the test. */
 afterEach(() => {
@@ -321,26 +321,42 @@ test("a work's new row comes in as a History row does: fading in, down the shift
   expect(entries).toEqual([["b", [{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }]]]);
 });
 
-test("a list with an edge of its own grows with its new row: what follows it glides down from where it stood", () => {
+test("a list with an edge of its own grows with its new row: what follows it glides down from where it stood, and rows moved only with the whole list stay in it", () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return this.children.length * 30; });
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 0, 100, 30));
-  const glided: Keyframe[][] = [];
+  let top = 0;
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+    return top + (this.dataset.movingRow ? [...this.parentElement!.children].indexOf(this) * 30 : 0);
+  });
+  const glided: Keyframe[][] = [], moved: string[] = [];
   const animate = Element.prototype.animate;
   onTestFinished(() => { Element.prototype.animate = animate; });
   Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[]) {
     if (this.id === "after") glided.push(frames);
+    if (this.dataset.movingRow) moved.push(this.dataset.movingRow);
     return { cancel() {}, finished: new Promise(() => {}) } as unknown as Animation;
   } as unknown as Element["animate"];
-  function Edged({ rows }: { rows: string[] }) {
+  function Edged({ rows, answer }: { rows: string[]; answer?: ReactNode }) {
     const list = useRef<HTMLDivElement>(null);
     useRowsMove(list, rows.join());
-    return <><div ref={list} data-fold-surface="">{rows.map(row => <div key={row} data-moving-row={row} />)}</div><div id="after" /></>;
+    return <>{answer}<div ref={list} data-fold-surface="">{rows.map(row => <div key={row} data-moving-row={row} />)}</div><div id="after" /></>;
   }
   const { rerender } = render(<Edged rows={["a"]} />);
-  rerender(<Edged rows={["a", "b"]} />);
+  // An answer comes in over the list in the same change.
+  function Above({ children }: { children: ReactNode }) { top = 100; return children; }
+  rerender(<Edged rows={["a", "b"]} answer={<Above>{null}</Above>} />);
+  expect(moved).toEqual(["b"]);
   expect(glided).toHaveLength(1);
   expect(JSON.stringify(glided[0]![0])).toContain("-30px");
+});
+
+test("a glide of the reading goes on as it was when a change moves nothing further", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  const read = document.createElement("div"), cancel = vi.fn(), animate = vi.fn();
+  Object.assign(read, { animate, getAnimations: () => [{ id: "reading-glide", cancel }] });
+  glideReading(read, 0);
+  expect([cancel.mock.calls.length, animate.mock.calls.length]).toEqual([0, 0]);
 });
 
 /** A list that watches what is drawn into it, its first row holding a disclosure. */

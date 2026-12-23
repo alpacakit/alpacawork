@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DependencyList, type RefObject } from "react";
 import { STYLE_ATTRIBUTES_META, extractStyleAttributes } from "./style-attributes";
 import { pickVisibleCandidates } from "./visible-rows";
+import { layoutTop } from "./reading-scroll";
 
 /**
  * The motion rules for what script moves: the same steps and curves styles.css names, read from it, so a Web
@@ -1141,7 +1142,11 @@ export function growChart(chart: Element | null) {
  */
 export function useRowsMove(list: RefObject<HTMLElement | null>, keys: string) {
   const drawn = useRef<string | null>(null), before = useRef<{ rows: Map<string, number>; height: number } | null>(null);
-  const tops = () => new Map([...list.current?.querySelectorAll<HTMLElement>(":scope > [data-moving-row]") ?? []].map(row => [row.dataset.movingRow!, row.offsetTop]));
+  // Within the list, which may move whole in the same change: that is not its rows' move.
+  const tops = () => {
+    const root = list.current, top = root ? layoutTop(root) : 0;
+    return new Map([...root?.querySelectorAll<HTMLElement>(":scope > [data-moving-row]") ?? []].map(row => [row.dataset.movingRow!, layoutTop(row) - top]));
+  };
   if (drawn.current !== null && drawn.current !== keys && !before.current) before.current = { rows: tops(), height: list.current?.offsetHeight ?? 0 };
   useLayoutEffect(() => {
     const was = before.current, root = list.current;
@@ -1655,12 +1660,14 @@ function styledAttributes() {
 
 /**
  * Reading moved by `by` pixels at once (its scroll position set): what is read glides there from where it stood, on
- * the compositor. A glide still under way goes on from where it is drawn. Nothing moves under reduced motion. `curve`:
+ * the compositor. A glide still under way goes on from where it is drawn, or as it was where nothing has moved since: what
+ * glides with it (a list's edge, useRowsMove) stays in step. Nothing moves under reduced motion. `curve`:
  * the one it glides on, a disclosure's (in-out) where something unfolds with it.
  */
 export function glideReading(element: HTMLElement, by: number, curve: Curve = "move") {
   if (!canAnimate(element)) return;
   const moving = element.getAnimations().filter((each) => each.id === "reading-glide");
+  if (moving.length && Math.abs(by) < 1) return;
   const drawn = moving.length ? new DOMMatrixReadOnly(getComputedStyle(element).transform).m42 : 0;
   moving.forEach((each) => each.cancel());
   const from = by + drawn;
