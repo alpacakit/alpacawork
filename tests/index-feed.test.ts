@@ -115,8 +115,8 @@ test('finished Tasks are fetched as bounded pages, a parent\'s children or a sco
   // counts each once, so the screen adds none up.
   for (const scope of ['root', top, h.projectId])
     assert.deepEqual(live.counts.closed[scope], { finished: 1, shelved: 1 }, scope);
-  // And every Task each holds, whoever asked for it, live, finished or shelved; project Tasks are not counted.
-  const tasks = many.tasks.filter(task => task.kind === 'task').length;
+  // And every Task each holds, whoever asked for it, live, finished or archived; project and deleted Tasks are not counted.
+  const tasks = many.tasks.filter(task => task.kind === 'task' && task.lifecycle !== 'deleted').length;
   assert.ok(tasks > 28);
   for (const scope of ['root', top, h.projectId]) assert.equal(live.counts.tasks[scope], tasks, scope);
   assert.equal(live.counts.children[h.parent.id]?.finished, 25);

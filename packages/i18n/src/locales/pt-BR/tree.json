@@ -84,6 +84,7 @@
   },
   "shelved": {
     "name": "Arquivadas",
+    "project": "Projeto",
     "restore": "Restaurar"
   },
   "speed": {

@@ -76,6 +76,7 @@
   },
   "shelved": {
     "name": "アーカイブ",
+    "project": "プロジェクト",
     "restore": "元に戻す"
   },
   "speed": {

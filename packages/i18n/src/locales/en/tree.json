@@ -80,6 +80,7 @@
   },
   "shelved": {
     "name": "Archived",
+    "project": "Project",
     "restore": "Restore"
   },
   "speed": {

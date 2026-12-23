@@ -525,6 +525,8 @@ export const taskPageRowSchema = taskRowSchema.omit({ createdByMessage: true, st
   stateMark: stateLogEntrySchema.nullable(),
   latestReport: stateLogEntrySchema.nullable(),
   childCounts: z.object({ live: z.number().int().nonnegative(), finished: z.number().int().nonnegative() }).strict(),
+  /** A project Task's colour, for its mark: an archived project is not among the index's projects. */
+  color: projectColorSchema.optional(),
 }).strict();
 export const taskPageSchema = z.object({
   rows: z.array(taskPageRowSchema), total: z.number().int().nonnegative(),
@@ -578,7 +580,8 @@ export const controlIndexSchema = z.object({
   home: z.array(homeRowSchema), ...indexFields,
   counts: z.object({
     /**
-     * The top-level closed Tasks each scope lists: finished and shelved (archived; a deleted one is in neither).
+     * The top-level closed Tasks each scope lists: finished and shelved (archived, and not
+     * inside an archived project; a deleted one is in neither).
      * The screen adds none up.
      */
     closed: z.record(countScopeSchema, z.object({ finished: z.number().int().nonnegative(),
@@ -586,7 +589,7 @@ export const controlIndexSchema = z.object({
     /** The home list's rows each scope lists, by section; the screen adds none up. */
     home: z.record(countScopeSchema, homeCountsSchema),
     /**
-     * Every Task each scope holds at any depth, whoever asked for it, live, finished or shelved (project Tasks not
+     * Every Task each scope holds at any depth, whoever asked for it, live, finished or archived (project and deleted Tasks not
      * counted): a scope with none is empty, and its list says how work starts.
      */
     tasks: z.record(countScopeSchema, z.number().int().nonnegative()),

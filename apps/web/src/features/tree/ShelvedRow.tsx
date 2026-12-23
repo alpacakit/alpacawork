@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { DisclosureBody } from "@/components/ui/disclosure";
+import { ProjectTile } from "@/components/ui/project-tile";
 import { SectionHead } from "./SectionHead";
 import { useClosedCounts, useReadState, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
 import { basisForRead } from "@/data/connection";
@@ -15,7 +16,8 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { PageReadFailure } from "./PageReadFailure";
 
 /**
- * "Archived n" at the end of the list: archived projects and tasks, each with Restore. Deleted ones are not listed.
+ * "Archived n" at the end of the list: archived projects (with their mark) and tasks, each with
+ * Restore. Deleted ones are not listed, nor what is inside an archived project: it comes back with the project.
  * The rows are the page's own: an archived project is no project of the workspace, so the workspace's rows never hold
  * it. Restoring is checked against that page and the hash on screen.
  */
@@ -37,6 +39,8 @@ export function ShelvedRow() {
   usePageSentinel(sentinel, page);
   const writeDisabled = useWriteDisabled(options.queryKey);
   const restore = useRestore();
+  // Restored, and still on this page until the list is read again.
+  const restored = restore.isSuccess ? restore.variables.expectedTaskHash : null;
   if (!counts.shelved) return null;
   // A section of the list like the ones over it, folded until asked for.
   return (
@@ -46,8 +50,9 @@ export function ShelvedRow() {
       <ul className="m-0 list-none px-pane py-0 text-sm text-muted">
         {rows.map((task) => (
           <li key={task.id} className="flex items-center gap-2 py-1" data-dated={dated || undefined}>
+            {task.color && <ProjectTile name={task.title} color={task.color} size={16} label={t("shelved.project")} />}
             <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-muted" title={task.title}>{task.title}</span>
-            <Button variant="outline" size="small" disabled={writeDisabled || dated || restore.isPending}
+            <Button variant="outline" size="small" disabled={writeDisabled || dated || restore.isPending || restored === task.hash}
               onClick={() => restore.mutate({ id: task.id, expectedTaskHash: task.hash, basis: basisForRead(options.queryKey) })}>{t("shelved.restore")}</Button>
           </li>
         ))}

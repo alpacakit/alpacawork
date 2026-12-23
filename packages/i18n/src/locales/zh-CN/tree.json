@@ -76,6 +76,7 @@
   },
   "shelved": {
     "name": "已归档",
+    "project": "项目",
     "restore": "恢复"
   },
   "speed": {

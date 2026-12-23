@@ -392,7 +392,8 @@ export function screenData(value: Served = tree(), baseline = baselines(value.ta
       const stateMark = [...stateLog].reverse().find(entry => entry.toState === task.state) ?? null;
       const latestReport = [...stateLog].reverse().find(entry => entry.kind === "reported") ?? null;
       return { ...fields, ...(ball ? { ball } : {}), ...(question ? { question } : {}),
-        movedAt: Date.parse(task.log.at(-1)?.at ?? at), stateMark, latestReport, childCounts: { live: 0, finished: 0 } };
+        movedAt: Date.parse(task.log.at(-1)?.at ?? at), stateMark, latestReport, childCounts: { live: 0, finished: 0 },
+        ...(task.kind === "project" ? { color: "#39659b" } : {}) };
     });
     const page = (rows: typeof pageRows) => ({ pages: [{ rows, total: rows.length, nextAfter: null, ...served0 }], pageParams: [null] });
     // The top level's finished page is the home list's Done rows, in their order; the shelved page every archived task.

@@ -39,12 +39,18 @@ const nothingInSight = () => {
 };
 
 test("Archived lists an archived project, which is no project of the workspace any more, and it can be restored", () => {
-  const data = screenData(tree({ tasks: [dto({ id: "T1" }), dto({ id: "P2", kind: "project", title: "Old project", lifecycle: "archived" })] }));
+  const data = screenData(tree({ tasks: [dto({ id: "T1" }), dto({ id: "T2", title: "Old task", lifecycle: "archived" }),
+    dto({ id: "P2", kind: "project", title: "Old project", lifecycle: "archived" })] }));
   const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="other" widthTier="wide" /></TestWorkspace>);
   const section = container.querySelector<HTMLElement>("[data-shelved]")!;
   fireEvent.click(within(section).getByRole("button", { name: /^Archived/ }));
-  expect(section.textContent).toContain("Old project");
-  expect(within(section).getByRole<HTMLButtonElement>("button", { name: "Restore" }).disabled).toBe(false);
+  const [task, project] = [...section.querySelectorAll("li")];
+  expect(task!.textContent).toContain("Old task");
+  expect(project!.textContent).toContain("Old project");
+  // A project is told from a task by its mark.
+  expect(within(task!).queryByRole("img", { name: "Project" })).toBeNull();
+  expect(within(project!).getByRole("img", { name: "Project" })).toBeTruthy();
+  expect(within(project!).getByRole<HTMLButtonElement>("button", { name: "Restore" }).disabled).toBe(false);
 });
 
 test("each row is in the section the server lists it in, in its order, with the server's counts; a Task it does not list has no row", () => {
