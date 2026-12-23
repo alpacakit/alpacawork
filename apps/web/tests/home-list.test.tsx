@@ -531,9 +531,11 @@ test("a row crossing to another section of Others moves there, and the headings 
       ...first === "held" ? [{ taskId: "T1", section: "held" as const }] : [], { taskId: "T3", section: "held" }]) }));
   let now = 0;
   vi.spyOn(performance, "now").mockImplementation(() => now);
+  // Each item 30px under the one before; a section's disclosure spans the rows it holds.
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    const top = Math.max(0, [...document.querySelectorAll("[data-motion-key]")].indexOf(this)) * 30;
-    return { top, bottom: top + 30, height: 30, left: 0, right: 360, width: 360, x: 0, y: top, toJSON() {} } as DOMRect;
+    const held = this.hasAttribute("data-disclosure-body") ? [...this.querySelectorAll("li[data-motion-key]")] : [this];
+    const top = Math.max(0, [...document.querySelectorAll("[data-motion-key]")].indexOf(held[0]!)) * 30, height = held.length * 30;
+    return { top, bottom: top + height, height, left: 0, right: 360, width: 360, x: 0, y: top, toJSON() {} } as DOMRect;
   });
   const moved: string[] = [], animate = Element.prototype.animate;
   onTestFinished(() => { Element.prototype.animate = animate; });
@@ -544,7 +546,9 @@ test("a row crossing to another section of Others moves there, and the headings 
   const { rerender } = render(<TestWorkspace data={data("todo")}><HomeTaskList mode="other" widthTier="wide" /></TestWorkspace>);
   now = 5000;
   rerender(<TestWorkspace data={data("held")}><HomeTaskList mode="other" widthTier="wide" /></TestWorkspace>);
-  expect(moved).toEqual(expect.arrayContaining(["T1", "section:held"]));
+  expect(moved).toContain("section:held");
+  // The row would be cut away on its way into the other section: it fades where it stood (a picture of it) instead.
+  expect(document.querySelector('[data-inbox-other-sections] > li[data-row="T1"]')).not.toBeNull();
 });
 
 test("In progress shows its first five rows and folds the rest behind their count and how many are overdue; a task selected there opens them, a reorder does not", () => {
