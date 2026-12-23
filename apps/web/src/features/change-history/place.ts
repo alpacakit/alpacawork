@@ -4,6 +4,9 @@ import { viewerTarget } from "@/domain/viewer-target";
 export const CHANGE_HISTORY_KINDS = changeHistoryKindSchema.options;
 export const CHANGE_HISTORY_DAY_PRESETS = ["today", "yesterday", "7d", "30d"] as const;
 
+/** Whether a day filter asks for a single day, not for a stretch of days or all of them. */
+export const isOneDay = (day: string | undefined): boolean => day !== undefined && day !== "7d" && day !== "30d";
+
 /**
  * Where the change history face stands, as the URL says it (`face=changes`).
  * Filtering and expanded row (`chKind`, `chTarget`, `chQ`, `chDay`, `chSeq`) replace the current entry;

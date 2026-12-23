@@ -36,6 +36,8 @@ export const historyEntrySchema = z.object({
   action: z.enum(['created', 'updated', 'removed', 'restored', 'activated', 'deactivated', 'referenced', 'committed', 'merged']),
   actor: z.string().nullable(),
   task: z.string().nullable(),
+  /** The task's present title, which names a Git reference on the screen. */
+  taskTitle: z.string().nullable(),
   minor: z.boolean(),
 });
 

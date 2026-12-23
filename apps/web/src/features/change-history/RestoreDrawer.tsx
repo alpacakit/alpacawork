@@ -22,10 +22,12 @@ import {
   formatVersionNumber,
   historyEntryTitle,
   kindLabel,
+  refsBesideTitle,
   restoreItemEffect,
   targetOpenIcon,
 } from "./format";
-import { isRestoreConflict } from "./grouping";
+import { isRestoreConflict, linesAcrossDays } from "./grouping";
+import { GitRefName } from "./TimelineRow";
 
 type PlanItem = HistoryRestorePlan["items"][number];
 
@@ -264,13 +266,15 @@ export function RestoreDrawer({
                   <h3 className={cn(SECTION_HEAD, "border-b border-line pb-2")}>{t("restore.gitHeading")}</h3>
                   <p className="m-0 pt-2 text-xs text-muted">{t("restore.gitNote")}</p>
                   <ul className={SECTION_LIST}>
-                    {plan.git.map((gitEntry) => (
-                      <li key={gitEntry.seq} className="py-2 text-xs">
+                    {linesAcrossDays(plan.git).map((line) => (
+                      <li key={line.id} className="py-2 text-xs">
                         <span className="block text-sm font-medium text-ink [overflow-wrap:anywhere]">
-                          {gitEntry.title}
+                          {historyEntryTitle(line.entry, t, projectNames)}
                         </span>
-                        <span className="text-muted tabular-nums">
-                          {formatLogTime(new Date(gitEntry.at).toISOString(), i18n.language)}
+                        {/* Each one is named: these are what the reader goes on to look up in Git. */}
+                        <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-muted tabular-nums">
+                          <span>{formatLogTime(new Date(line.at).toISOString(), i18n.language)}</span>
+                          {refsBesideTitle(line).map((ref) => <span key={ref.seq}><GitRefName entry={ref} /></span>)}
                         </span>
                       </li>
                     ))}

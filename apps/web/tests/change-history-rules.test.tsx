@@ -8,11 +8,12 @@ import {
   restoreItemEffect,
 } from "../src/features/change-history/format";
 import {
-  chunkTodayEntries,
+  chunkTodayLines,
   groupEntriesByDay,
+  historyLines,
   isDayBoundaryTruncated,
   isRestoreConflict,
-  paginateDayEntries,
+  paginateDayLines,
   relatedTaskEntries,
 } from "../src/features/change-history/grouping";
 import {
@@ -33,6 +34,7 @@ function makeEntry(overrides: Partial<HistoryEntry> & { seq: number; at: number 
     action: "updated",
     actor: "user",
     task: null,
+    taskTitle: null,
     minor: false,
     ...overrides,
   };
@@ -142,36 +144,55 @@ describe("change history grouping, folding, and pagination", () => {
       makeEntry({ seq: 2, at: base - 3000, minor: false }),
       makeEntry({ seq: 1, at: base - 4000, minor: true }),
     ];
-    const folded = chunkTodayEntries(entries, true);
-    expect(folded.map((chunk) => (chunk.kind === "entry" ? chunk.entry.seq : `minor:${chunk.entries.length}`))).toEqual([
+    const folded = chunkTodayLines(historyLines(entries), true);
+    expect(folded.map((chunk) => (chunk.kind === "line" ? chunk.line.entry.seq : `minor:${chunk.lines.length}`))).toEqual([
       5,
       "minor:2",
       2,
       "minor:1",
     ]);
-    const unfolded = chunkTodayEntries(entries, false);
+    const unfolded = chunkTodayLines(historyLines(entries), false);
     expect(unfolded).toHaveLength(5);
-    expect(unfolded.every((chunk) => chunk.kind === "entry")).toBe(true);
+    expect(unfolded.every((chunk) => chunk.kind === "line")).toBe(true);
   });
 
-  test("paginates past days in 6-item slices and finds related task entries", () => {
+  test("paginates past days in 20-item slices and finds related task entries", () => {
     const base = new Date(2026, 11, 18, 10, 0, 0).getTime();
-    const entries = Array.from({ length: 14 }, (_, index) =>
-      makeEntry({ seq: 14 - index, at: base - index * 60_000, task: index < 3 ? "T99" : null }),
+    const entries = Array.from({ length: 42 }, (_, index) =>
+      makeEntry({ seq: 42 - index, at: base - index * 60_000, task: index < 3 ? "T99" : null }),
     );
-    const first = paginateDayEntries(entries, 0);
-    expect(first.items).toHaveLength(6);
+    const first = paginateDayLines(historyLines(entries), 0);
+    expect(first.items).toHaveLength(20);
     expect(first.hasNewer).toBe(false);
     expect(first.hasOlder).toBe(true);
     expect(first.totalPages).toBe(3);
 
-    const last = paginateDayEntries(entries, 99);
+    const last = paginateDayLines(historyLines(entries), 99);
     expect(last.page).toBe(2);
     expect(last.items).toHaveLength(2);
     expect(last.hasNewer).toBe(true);
     expect(last.hasOlder).toBe(false);
 
-    expect(relatedTaskEntries(entries, entries[0]!).map((item) => item.seq)).toEqual([13, 12]);
+    expect(relatedTaskEntries(entries, first.items[0]!).map((item) => item.seq)).toEqual([41, 40]);
+  });
+
+  test("takes a task's pull requests and commits as one line where its newest one stands", () => {
+    const git = (seq: number, id: string, task: string | null) =>
+      makeEntry({ seq, at: seq * 1000, target: { kind: "git", id }, task });
+    const lines = historyLines([
+      git(9, "abc1234", "T1"),
+      makeEntry({ seq: 8, at: 8000, task: "T1" }),
+      git(7, "https://github.com/example/app/pull/12", "T1"),
+      git(6, "def5678", "T2"),
+      git(5, "abc1234".padEnd(40, "0"), "T1"),
+      git(4, "0011223", null),
+      git(3, "4455667", null),
+      git(2, "https://github.com/example/app/pull/12", "T1"),
+    ]);
+    expect(lines.map((line) => line.entry.seq)).toEqual([7, 8, 6, 4, 3]);
+    expect(lines[0]!.at).toBe(9000);
+    expect(lines[0]!.refs.map((ref) => ref.target.id)).toEqual(["https://github.com/example/app/pull/12", "abc1234"]);
+    expect([...lines[0]!.seqs].sort()).toEqual([2, 5, 7, 9]);
   });
 
   test("detects restore conflicts from code or HTTP 409", () => {

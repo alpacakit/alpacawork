@@ -26,6 +26,9 @@ type Row = Record<string, SQLOutputValue>;
 type HistoryAction = HistoryEntry['action'];
 type PlanItem = HistoryRestorePlan['items'][number];
 
+/** The recorded rows, each with its task's present title. */
+const ENTRIES = '(SELECT c.*,(SELECT t.title FROM tasks t WHERE t.external_id=c.task) AS task_title FROM change_history c)';
+
 const mapEntry = (row: Row): HistoryEntry => ({
   seq: Number(row.seq),
   at: Number(row.at),
@@ -35,11 +38,12 @@ const mapEntry = (row: Row): HistoryEntry => ({
   action: String(row.action) as HistoryAction,
   actor: row.actor === null || row.actor === undefined ? null : String(row.actor),
   task: row.task === null || row.task === undefined ? null : String(row.task),
+  taskTitle: typeof row.task_title === 'string' ? row.task_title : null,
   minor: Number(row.minor) === 1,
 });
 
 function historyRow(db: DatabaseSync, seq: number): Row {
-  const row = db.prepare('SELECT * FROM change_history WHERE seq=?').get(seq);
+  const row = db.prepare(`SELECT * FROM ${ENTRIES} WHERE seq=?`).get(seq);
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Change history entry does not exist', { seq },
     { reason: { kind: 'change_history_entry_does_not_exist' } });
   return row;
@@ -51,6 +55,9 @@ function versionIdValue(value: SQLOutputValue | undefined): number | null {
 
 // ---------------------------------------------------------------------------
 // Reading the timeline
+
+/** The screen names a Git reference by its task, so that title finds it. */
+const NAMED_BY_TASK = "(kind='git' AND instr(lower(task_title),lower(?))>0)";
 
 export function listChangeHistory(db: DatabaseSync, input: HistoryListInput): HistoryList {
   const parsed = parseInput(historyListInputSchema, input);
@@ -66,14 +73,14 @@ export function listChangeHistory(db: DatabaseSync, input: HistoryListInput): Hi
   const query = parsed.q;
   if (query) {
     if ([...query].length >= 3 && !query.includes('\0')) {
-      where.push('seq IN (SELECT rowid FROM change_history_search WHERE change_history_search MATCH ?)');
-      params.push('"' + query.replaceAll('"', '""') + '"');
+      where.push(`(seq IN (SELECT rowid FROM change_history_search WHERE change_history_search MATCH ?) OR ${NAMED_BY_TASK})`);
+      params.push('"' + query.replaceAll('"', '""') + '"', query);
     } else {
       // The trigram index cannot match one- or two-character titles and PR numbers.
-      where.push(`EXISTS (SELECT 1 FROM change_history_search_terms s WHERE s.seq=change_history.seq
+      where.push(`(${NAMED_BY_TASK} OR EXISTS (SELECT 1 FROM change_history_search_terms s WHERE s.seq=h.seq
         AND (instr(lower(s.title),lower(?))>0 OR instr(lower(s.target_id),lower(?))>0
-          OR instr(lower(s.git_branch),lower(?))>0))`);
-      params.push(query, query, query);
+          OR instr(lower(s.git_branch),lower(?))>0)))`);
+      params.push(query, query, query, query);
     }
   }
   if (parsed.from !== undefined) { where.push('at>=?'); params.push(parsed.from); }
@@ -83,7 +90,7 @@ export function listChangeHistory(db: DatabaseSync, input: HistoryListInput): Hi
     where.push('(at,seq)<(?,?)');
     params.push(Number(cursor.at), parsed.before);
   }
-  const sql = `SELECT seq,at,kind,target_id,project,title,action,actor,task,minor FROM change_history
+  const sql = `SELECT seq,at,kind,target_id,project,title,action,actor,task,task_title,minor FROM ${ENTRIES} h
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY at DESC,seq DESC LIMIT ?`;
   const rows = db.prepare(sql).all(...params, parsed.limit + 1);
   const hasMore = rows.length > parsed.limit;
@@ -190,7 +197,7 @@ function historyReasonDetails(db: DatabaseSync, row: Row, canRead: CanReadHistor
   const reasonId = versionIdValue(row.reason_id);
   const reason = readStoredChangeReason(db, reasonId, canRead);
   if (reasonId === null) return { reason };
-  const relatedEntries = db.prepare(`SELECT h.* FROM change_history h JOIN change_reasons r ON r.id=h.reason_id
+  const relatedEntries = db.prepare(`SELECT h.* FROM ${ENTRIES} h JOIN change_reasons r ON r.id=h.reason_id
       WHERE r.operation_id=(SELECT operation_id FROM change_reasons WHERE id=?) AND h.seq<>? ORDER BY h.seq DESC`)
     .all(reasonId, Number(row.seq)).map(mapEntry)
     .filter(entry => canRead({ kind: entry.target.kind, targetId: entry.target.id, project: entry.project }));
@@ -326,7 +333,7 @@ type ComputedPlan = {
 };
 
 function latestHistoryRow(db: DatabaseSync, kind: HistoryEntry['target']['kind'], targetId: string): Row | null {
-  const row = db.prepare(`SELECT * FROM change_history WHERE kind=? AND target_id=? ORDER BY seq DESC LIMIT 1`).get(kind, targetId);
+  const row = db.prepare(`SELECT * FROM ${ENTRIES} WHERE kind=? AND target_id=? ORDER BY seq DESC LIMIT 1`).get(kind, targetId);
   return row ?? null;
 }
 
@@ -459,7 +466,7 @@ function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'p
     const latest = latestHistoryRow(db, boundaryEntry.target.kind, boundaryEntry.target.id);
     const latestSeq = latest ? Number(latest.seq) : boundaryEntry.seq;
     const items = planTargets(db, 'undo', [{ row: boundary, version: boundary, side: 'before', latestSeq }]);
-    const related = boundaryEntry.task === null ? [] : db.prepare(`SELECT * FROM change_history
+    const related = boundaryEntry.task === null ? [] : db.prepare(`SELECT * FROM ${ENTRIES}
       WHERE kind='git' AND task=? ORDER BY seq DESC`).all(boundaryEntry.task).map(mapEntry);
     return { request, items, git: related };
   }
@@ -489,7 +496,7 @@ function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'p
         AND h.project IS :project AND (h.at,h.seq)>(:at,:seq)
       ORDER BY h.at DESC,h.seq DESC LIMIT 1
     ) ORDER BY newest.at DESC,newest.seq DESC`).all({ project: boundaryEntry.project, at: position[0], seq: position[1] });
-  const versionRows = new Map(db.prepare(`SELECT * FROM change_history WHERE seq IN (SELECT value FROM json_each(?))`)
+  const versionRows = new Map(db.prepare(`SELECT * FROM ${ENTRIES} WHERE seq IN (SELECT value FROM json_each(?))`)
     .all(JSON.stringify(afterRows.map(row => row.at_or_before ?? row.first_after)))
     .map(row => [Number(row.seq), row]));
   const targets = afterRows.map((row): RestoreTarget => {
@@ -498,7 +505,7 @@ function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'p
     return { row, version, side: row.at_or_before === null ? 'before' : 'after', latestSeq: Number(row.latest_seq) };
   });
   const items = planTargets(db, 'point', targets);
-  const gitRows = db.prepare(`SELECT * FROM change_history WHERE project IS ? AND kind='git' AND (at,seq)>(?,?)
+  const gitRows = db.prepare(`SELECT * FROM ${ENTRIES} WHERE project IS ? AND kind='git' AND (at,seq)>(?,?)
     ORDER BY at DESC,seq DESC`).all(boundaryEntry.project, ...position);
   return { request, items, git: gitRows.map(mapEntry) };
 }
@@ -511,13 +518,14 @@ function stableStringify(value: unknown): string {
     .map(key => `${JSON.stringify(key)}:${stableStringify(object[key])}`).join(',')}}`;
 }
 
+/** An entry never changes once recorded, so its sequence stands for it; what is read beside it (its task's name) is no setting. */
 function planToken(plan: ComputedPlan): string {
   const proof = {
     v: 1,
     request: plan.request,
     items: plan.items.map(({ auto, internal }) => ({
       seq: auto.entry.seq, expected: auto.expected, status: auto.status, selected: auto.selected,
-      entry: auto.entry, changes: auto.changes,
+      changes: auto.changes,
       ...(auto.affectedProjects === undefined ? {} : { affectedProjects: auto.affectedProjects }),
       ...(auto.liveVersion === undefined ? {} : { liveVersion: auto.liveVersion }),
       internal,
