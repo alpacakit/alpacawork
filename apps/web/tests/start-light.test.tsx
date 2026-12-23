@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { startLight } from "@/features/inbox/start-light";
+import { justBegun } from "@/features/tree/token-speed";
 
 const { animate, getClientRects } = Element.prototype;
 let end = () => {};
@@ -43,4 +44,11 @@ test("round the closed heading the light waits for its count of agents, then lig
   await settled();
   expect(drawn(heading)).toEqual(["ring", "gather"]);
   expect(heading.querySelectorAll('[data-light="bar"]')).toHaveLength(2);
+});
+
+test("a row's speed counts up only for output that has just begun, not for a minute read late after a reload", () => {
+  expect(justBegun([0, 0, 0, 0])).toBe(false);
+  expect(justBegun([0, 0, 0, 40])).toBe(true);
+  expect(justBegun([0, 0, 40, 60])).toBe(true);
+  expect(justBegun([0, 30, 40, 60])).toBe(false);
 });

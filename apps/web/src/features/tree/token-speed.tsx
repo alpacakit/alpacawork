@@ -240,6 +240,9 @@ function MinuteBars({ reading: { bars, scale }, className, chart, ...slot }: {
   </CapCentred>;
 }
 
+/** Whether a row's output has only just begun: its latest bars are all it has. A row read late, as after a reload, also goes from 0 to its speed, but with the bars it had. */
+export const justBegun = (bars: readonly number[]) => bars.some(Boolean) && !bars.slice(0, -2).some(Boolean);
+
 /** What a working row's speed shows and says on a hover; null on a row with no agent running. */
 function useRowSpeed(task: Task) {
   const { t } = useTranslation("tree");
@@ -251,26 +254,28 @@ function useRowSpeed(task: Task) {
 
 /** A working row's rate. Its bars are their own part (RowSpeedBars), so a full row can leave them out. */
 export function RowTokenSpeed({ task }: { task: Task }) {
-  const speed = useRowSpeed(task), rate = speed?.reading.rate;
+  const speed = useRowSpeed(task), rate = speed?.reading.rate, begun = !!speed && justBegun(speed.reading.bars);
   const figure = useRef<HTMLSpanElement>(null), before = useRef(rate);
   // The first output after 0 counts up; from then on the number says each second's rate as it is.
   useLayoutEffect(() => {
-    const first = before.current === 0 && !!rate, element = figure.current;
+    const first = before.current === 0 && !!rate && begun, element = figure.current;
     before.current = rate;
     return first && element ? riseNumber(element, 0, rate, now => { element.textContent = formatRate(now); }) : undefined;
+  // Read as the rate changes, not as the bars move on under it.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rate]);
   return speed && <SpeedCell title={speed.title}><Rate reading={speed.reading} figure={figure} /></SpeedCell>;
 }
 
 /** The last minute's bars of a working row, after its rate. */
 export function RowSpeedBars({ task }: { task: Task }) {
-  const speed = useRowSpeed(task), silent = speed && !speed.reading.bars.some(Boolean);
+  const speed = useRowSpeed(task), silent = speed && !speed.reading.bars.some(Boolean), begun = !!speed && justBegun(speed.reading.bars);
   const chart = useRef<SVGSVGElement>(null), before = useRef(silent);
   // The first bar on an empty chart rises from its floor; later ones stand as they are.
   useLayoutEffect(() => {
-    if (before.current && silent === false) growChart(chart.current);
+    if (before.current && begun) growChart(chart.current);
     before.current = silent;
-  }, [silent]);
+  }, [silent, begun]);
   return speed && <span title={speed.title} className="relative z-1 flex flex-none items-baseline">
     <MinuteBars reading={speed.reading} chart={chart} />
   </span>;
