@@ -9,7 +9,7 @@ import { CLI_EXIT_CODE } from '@alpacawork/cli-kit';
 import { DEFAULT_SERVER_ORIGIN } from '@alpacawork/contract/default-server';
 import { ACTIONS } from '@alpacawork/contract/command-access';
 import { accessHelp, describedActs } from '@alpacawork/contract/access-help';
-import { reportCallerRules, urgentRecipient, replyAccess } from '@alpacawork/contract/access-boundaries';
+import { reportCallerRules, urgentRecipient, replyAccess, localCaller } from '@alpacawork/contract/access-boundaries';
 
 const root = new URL('../', import.meta.url);
 function cli(path: string[], backend = false, script?: string) {
@@ -115,7 +115,7 @@ test('entry-specific conditions, roles and scopes remain visible in the correspo
   assert.match(accessHelp('deploy'), /own Task held: unavailable/);
   assert.match(accessHelp('config.set'), /only a person or the coordinator\./);
   assert.match(accessHelp('task.new'), /Task here means --parent/);
-  assert.match(accessHelp('deploy'), /either key, even empty, claims a Run/);
+  assert.ok(accessHelp('deploy').includes(localCaller.help));
   assert.equal(accessHelp('task.comment').match(/--urgent:/g)?.length, 1);
 });
 

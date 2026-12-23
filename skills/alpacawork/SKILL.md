@@ -1,6 +1,6 @@
 ---
 name: alpacawork
-description: Read before operating alpacawork, a tool for handing tasks to AI agents and managing their progress and the acceptance of results. Use it when asking for a task, checking status, or answering a question or accepting a result in alpacawork; when installing, updating, configuring or repairing alpacawork; and when you receive a request that begins with "[alpacawork] Request for task T…". After the conversation is compacted, read again what your role and next step need and you no longer see in full.
+description: Read before operating alpacawork, a tool for handing tasks to AI agents and managing their progress and the acceptance of results. Use it when asking for a task, checking status, or answering a question or accepting a result in alpacawork; when installing, updating, configuring or repairing alpacawork; and when you receive a request that begins with "[alpacawork] Request for task T…". After the conversation is compacted, read it to the end if you no longer see it in full, and of its files only the sections your role and next step need.
 ---
 
 # alpacawork
@@ -17,7 +17,7 @@ When you are the owner of a new request for a result, load the planning and repo
 - **Decide what to ask the user or make a consequential choice:** load the available skill for deciding which judgments belong to the user.
 - **Draft a question or report for the user, including a progress estimate:** load the available skill for writing questions and reports.
 
-Apply this check again when another row becomes relevant. Reuse what you have read. After a compaction, read the skill text your role and next step need that you no longer see in full, and other parts when their occasion comes, before you act on them. If policy excludes the skill or the chosen skill is unavailable, continue using alpacawork and the request.
+Apply this check again when another row becomes relevant. Reuse what you have read. After a compaction, read to the end each SKILL.md in use that you no longer see in full: rules that hold at any time are there. Of the files it points to, read only the sections your role and next step need, picked by their headings, and any other section when its occasion comes, before you act on it. If policy excludes the skill or the chosen skill is unavailable, continue using alpacawork and the request.
 
 ## Decide your role
 
@@ -31,7 +31,7 @@ Otherwise, if you have the Run mark, your role is the one alpacawork's system in
 | Owner | `responsible` | Is responsible for the result of one task. Is launched by alpacawork. Chooses whether to do the work itself, assign members, or split the task into child tasks, and reports with `task report --state done` when finished |
 | Member | `member` | Is assigned by an owner to the owner's own task. Works on the owner's instructions and returns the result to the owner in its final reply. Does not change states and does not ask questions |
 
-Read the file for your role, and the others according to the situation.
+Read the file for your role (whole the first time; after a compaction, the sections you need), and the others according to the situation.
 
 | Reader | Situation | What to read |
 |---|---|---|
@@ -42,7 +42,7 @@ Read the file for your role, and the others according to the situation.
 | Coordinator and owner | When woken; when asking or answering a question; when reporting the end or accepting; when handling a hold or a failure; when stopping a Run or stopping a task | The relevant section of [Delivery and completion](references/lifecycle.md) |
 | Coordinator | When installing or updating alpacawork itself, or connecting from another device or conversation; when preparing a project for the first time | [Setup](references/setup.md) |
 | Owner | When given the job of updating alpacawork itself | ["Update" in Setup](references/setup.md#update) |
-| Owner | When you start a task, send a check result, receive a send-back or the user's report of a fault in an earlier result, get an answer that changes the direction, or the work moves to a different kind | [Checklists](references/checklist.md) |
+| Owner | When you start a task, send a check result, receive a send-back or the user's report of a fault in an earlier result, get an answer that changes the direction, or the work moves to a different kind; before a question or an end report (["When to check"](references/checklist.md#when-to-check)) | [Checklists](references/checklist.md) |
 | Member | Named to review, or sending a check result | Only ["Send results"](references/checklist.md#send-results) |
 | Coordinator | When asked what settings can change, or when reading or changing settings, including the AI to use | [Configuration](references/config.md) |
 | Coordinator | When a task does not move, the server does not start, or an update stopped | [Troubleshooting](references/troubleshoot.md) |
@@ -57,7 +57,7 @@ Read the file for your role, and the others according to the situation.
 
 ## Commands
 
-- Operate alpacawork with commands. `alpacawork -h` shows how to use them. Before first using a command in a conversation, read "Access" (who may run it) and the argument rules in `alpacawork <group> <verb> -h`. In Access, check the role, the relationship to the target task, and the conditions on the options you use. Access states who may run the command; whether the user's approval is needed follows "Approval defaults" below. If a command is refused, read the reason and go back to what this skill prescribes. The table below maps what you do to the command.
+- Operate alpacawork with commands. `alpacawork -h` shows how to use them. Before using a command for the first time in a conversation, or when you no longer see its help, read "Access" (who may run it) and the argument rules in `alpacawork <group> <verb> -h`. In Access, check the role, the relationship to the target task, and the conditions on the options you use. Access states who may run the command; whether the user's approval is needed follows "Approval defaults" below. If a command is refused, read the reason and go back to what this skill prescribes. The table below maps what you do to the command.
 
 | What you do | Command |
 |---|---|

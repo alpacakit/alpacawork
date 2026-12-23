@@ -37,11 +37,11 @@ const policySection = (source: InstructionSource, taskId: string, room: number):
 };
 const COMPACTION_RULE =
   'A compaction can drop or cut the text of skills and their files, and its summary does not replace it. ' +
-  'After every compaction, before you continue, read what your role and next step need and you no ' +
-  'longer see in full (find it by headings, not guessed line numbers). Read any other part when its occasion ' +
-  'comes, before you act on it. Reading again is not ' +
-  'starting again: do not repeat one-time actions (setup, creating files, sending messages) that the skills ' +
-  'had you take.\n\n';
+  'After every compaction, before you continue, read to the end each SKILL.md you are using that you no ' +
+  'longer see in full: rules that hold at any time are there. Of the files it points to, read only the ' +
+  'sections your role and next step need, picked by their headings, and any other section when its occasion ' +
+  'comes, before you act on it. Reading again is not starting again: do not repeat one-time actions (setup, ' +
+  'creating files, sending messages) that the skills had you take.\n\n';
 
 /** Within `limit` bytes; a policy chain that does not fit becomes the command that reads it. */
 export function launchInstructions(source: InstructionSource, taskId: string, responsible: boolean,
