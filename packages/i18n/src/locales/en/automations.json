@@ -575,6 +575,11 @@
     "awaitingCount_other": "{{count}} new versions",
     "otherCount_one": "{{count}} needs attention",
     "otherCount_other": "{{count}} need attention",
+    "questionCount_one": "{{count}} question",
+    "questionCount_other": "{{count}} questions",
+    "reviewCount_one": "{{count}} to review",
+    "reviewCount_other": "{{count}} to review",
+    "aiLimit": "AI daily limit reached (until {{time}})",
     "openList": "Open list"
   },
   "filter": {
@@ -715,5 +720,10 @@
     "unread_other": "{{count}} unread",
     "unreadMark": "Unread",
     "empty": "No results yet. When an automation returns a report or requests a task for you to review, it shows here."
+  },
+  "aiLimit": {
+    "title_one": "AI calls from all automations together reached the daily limit ({{count}}).",
+    "title_other": "AI calls from all automations together reached the daily limit ({{count}}).",
+    "body": "Automations cannot call AI until {{time}}. Those that do not use AI keep running."
   }
 }

@@ -548,6 +548,9 @@
     "failedCount_other": "失敗 {{count}}",
     "awaitingCount_other": "新しい版 {{count}}",
     "otherCount_other": "要確認 {{count}}",
+    "questionCount_other": "質問 {{count}}",
+    "reviewCount_other": "レビュー {{count}}",
+    "aiLimit": "AI が1日の上限に到達（{{time}} まで）",
     "openList": "一覧を開く"
   },
   "filter": {
@@ -684,5 +687,9 @@
     "unread_other": "未読 {{count}}回",
     "unreadMark": "未読あり",
     "empty": "結果はまだありません。自動化が報告を返すか、確認の要るタスクを頼むと、ここに並びます。"
+  },
+  "aiLimit": {
+    "title_other": "AI の呼び出しが、すべての自動化の合計で1日の上限（{{count}}回）に達しました。",
+    "body": "{{time}} まで、自動化は AI を呼び出せません。AI を使わない自動化は動き続けます。"
   }
 }

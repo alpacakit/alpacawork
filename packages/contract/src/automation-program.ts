@@ -1488,6 +1488,10 @@ export const automationListEntrySchema = automationProgramViewSchema.pick({
 export type AutomationListEntry = z.infer<typeof automationListEntrySchema>;
 export const automationProgramListResultSchema = z.strictObject({
   automations: z.array(automationListEntrySchema).describe('Automations matching the filters.'),
+  aiLimit: z.strictObject({
+    calls: positive.describe('AI calls a day allowed for all automations together.'),
+    until: date.describe('ISO 8601 UTC timestamp when AI calls are allowed again.'),
+  }).nullable().describe('The workspace’s daily AI call limit while it is reached, or null.'),
   removed: z.array(automationIdSchema).optional().describe('Automation IDs removed since the cursor snapshot.'),
   cursor: z.string().optional().describe('Opaque cursor for the next list page.'),
   counts: z.strictObject({

@@ -25,6 +25,7 @@ import {
 import {
   bundleAdmissionView, bundleAutomationView, bundleDailyLimitReached, bundleListEntries, bundleLimit, enqueueBundleRun, runProject, bundleRunsPage, readBundleEvent, readBundleRun,
 } from './bundle-runs.js';
+import { reachedAiLimit, workspaceDay } from './bundle-operation-ledger.js';
 import { bundleNowRead, bundleNowWrite, stopBundleRun } from './bundle-runtime.js';
 import {
   bundleHookChange, bundleLifecycle, bundleMissingDestinations, bundleProject, bundleRunnableVersion,
@@ -251,25 +252,25 @@ export const bundleCommands = {
       const ids = checkpoint?.ids;
       const automations = fits && ids?.length !== 0 ? listBundleAutomations(db, project, ids) : [];
       const entries = bundleListEntries(db, root, automations, now, readScope);
+      const aiLimit = reachedAiLimit(db, now);
       if (checkpoint && ids !== undefined) {
         const found = new Set(entries.map(entry => entry.id));
-        return { automations: entries, cursor: checkpoint.cursor, removed: ids.filter(id => !found.has(id)) };
+        return { automations: entries, aiLimit, cursor: checkpoint.cursor, removed: ids.filter(id => !found.has(id)) };
       }
       const read = bundleRunScope(readScope);
-      const day = new Intl.DateTimeFormat('en-CA').format(now);
       const today = fits ? db.prepare(`SELECT count(*) FILTER(WHERE o.name IN (${AUTOMATION_AI_CALL_OPERATIONS_SQL}) AND o.call_id IS NOT NULL AND o.trial=0) AS ai,
         count(*) FILTER(WHERE o.name IN (${AUTOMATION_DESTINATION_OPERATIONS_SQL}) AND o.preview_id IS NULL AND o.trial=0 AND o.outcome='done') AS outside
         FROM automation_operations o
         WHERE o.workspace_day=? AND o.name IN (${sqlOperationList([...AUTOMATION_AI_CALL_OPERATIONS, ...AUTOMATION_DESTINATION_OPERATIONS])})
         ${readScope !== null ? 'AND ' + read.operation('o')
           : project !== null ? 'AND (o.project_task_id=(SELECT id FROM tasks WHERE external_id=?) OR o.project_task_id IS NULL)' : ''}`)
-        .get(read.params, day, ...(readScope === null && project !== null ? [project] : [])) : undefined;
+        .get(read.params, workspaceDay(now), ...(readScope === null && project !== null ? [project] : [])) : undefined;
       const counts = {
         enabled: entries.filter(v => v.enabled).length,
         draft: entries.filter(v => !v.everEnabled && !v.disabledReason).length,
         stopped: entries.filter(v => !v.enabled && (v.everEnabled || v.disabledReason)).length,
       };
-      return { automations: entries, counts, today: { aiCalls: Number(today?.ai ?? 0), outside: Number(today?.outside ?? 0) },
+      return { automations: entries, aiLimit, counts, today: { aiCalls: Number(today?.ai ?? 0), outside: Number(today?.outside ?? 0) },
         ...(checkpoint && { cursor: checkpoint.cursor }) };
     }),
   },

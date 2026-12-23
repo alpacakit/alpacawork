@@ -548,6 +548,9 @@
     "failedCount_other": "{{count}} 个失败",
     "awaitingCount_other": "{{count}} 个新版本",
     "otherCount_other": "{{count}} 个待处理",
+    "questionCount_other": "{{count}} 个提问",
+    "reviewCount_other": "{{count}} 个待验收",
+    "aiLimit": "AI 已达每日上限（至 {{time}}）",
     "openList": "打开列表"
   },
   "filter": {
@@ -684,5 +687,9 @@
     "unread_other": "{{count}} 次未读",
     "unreadMark": "有未读",
     "empty": "还没有结果。自动化返回报告，或委托需要你验收的任务后，会显示在这里。"
+  },
+  "aiLimit": {
+    "title_other": "所有自动化的 AI 调用合计已达每日上限（{{count}} 次）。",
+    "body": "在 {{time}} 之前，自动化无法调用 AI。不使用 AI 的自动化会继续运行。"
   }
 }

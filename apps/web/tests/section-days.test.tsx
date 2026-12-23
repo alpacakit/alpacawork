@@ -1,5 +1,5 @@
 import { afterEach,beforeAll,expect,test,vi } from "vitest";
-import { cleanup,render } from "@testing-library/react";
+import { act,cleanup,fireEvent,render } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
 import { queryClient } from "../src/data/query-client";
 import { sectionDays } from "../src/features/tree/section-fold";
@@ -46,4 +46,26 @@ test("a lone day says no count, and nothing waiting shows one quiet empty line",
   render(<TestWorkspace data={screenData(tree({ tasks: [taskFixture({ id: "T2", state: "todo" })], home: homeFixture([{ taskId: "T2", section: "todo" }]) }))}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
   expect(document.querySelector('[data-inbox-section="review"]')?.textContent).toContain("No tasks awaiting review");
   expect(lines()).toHaveLength(0);
+});
+
+test("waiting tasks one automation made share a row where the newest stands, which opens when pressed or when one of them is read", () => {
+  vi.useFakeTimers({ toFake: ["Date"], now });
+  useViewStore.setState(useViewStore.getInitialState());
+  const at = { T1: on(30, 12), T2: on(30, 11), T3: on(30, 10), T4: on(29) }, made: Record<string, string> = { T1: "A4", T3: "A5", T4: "A4" };
+  const data = screenData(tree({ tasks: Object.entries(at).map(([id, time]) => taskFixture({ id, state: "waiting", userRequested: true,
+    ball: userBall(id === "T4" ? "question" : "review", `L${id}`, new Date(time).toISOString(), id === "T4" ? { questionId: "L1" } : {}) })),
+    home: homeFixture(Object.keys(at).map((taskId) => ({ taskId, section: "review" as const }))) }));
+  for (const task of data.tasks) if (made[task.id]) task.madeBy = { automationId: made[task.id]!, name: `Name ${made[task.id]}`, revision: 1, runNumber: 1 };
+  render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
+  const rows = () => [...document.querySelectorAll<HTMLElement>('[data-inbox-section="review"] [data-row]')].map((row) => row.dataset.row);
+  const group = () => document.querySelector<HTMLElement>("[data-inbox-task-group] button")!;
+  // A lone task an automation made (T3) keeps its own row.
+  expect(rows()).toEqual(["A4", "T2", "T3"]);
+  expect(document.querySelector("[data-inbox-task-group] [data-inbox-row-meta]")?.textContent).toContain("1 question · 1 to review");
+  fireEvent.click(group());
+  expect(rows()).toEqual(["A4", "T1", "T4", "T2", "T3"]);
+  fireEvent.click(group());
+  expect(group().getAttribute("aria-expanded")).toBe("false");
+  act(() => useViewStore.getState().openTask("T4", { reader: true }));
+  expect(group().getAttribute("aria-expanded")).toBe("true");
 });
