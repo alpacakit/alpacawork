@@ -212,17 +212,17 @@
     100% { translate: 0 -133.333%; }
   }
   /* The light over the words of what is being done now (components/ui/passing-light.tsx): a soft-edged window crosses
-     them while the lit words in it go back by as much. It goes over twice on each beat of the work beat
+     them, --light-reach to each side of where it covers them (parts.css), while the lit words in it go back by as much. It goes over twice on each beat of the work beat
      (lib/work-beat.ts), which plays it; paused until then, the light before the words' start, out of sight. */
   --ease-passing-light: cubic-bezier(0.45, 0.1, 0.55, 0.9);
   --animate-passing-light: passing-light calc(var(--motion-beat) / 2) var(--ease-passing-light) infinite paused;
-  @keyframes passing-light { 0% { translate: -75% 0; } 88%, 100% { translate: 75% 0; } }
+  @keyframes passing-light { 0% { translate: calc(-1 * var(--light-reach)) 0; } 88%, 100% { translate: var(--light-reach) 0; } }
   --animate-passing-light-words: passing-light-words calc(var(--motion-beat) / 2) var(--ease-passing-light) infinite paused;
-  @keyframes passing-light-words { 0% { translate: 75% 0; } 88%, 100% { translate: -75% 0; } }
+  @keyframes passing-light-words { 0% { translate: var(--light-reach) 0; } 88%, 100% { translate: calc(-1 * var(--light-reach)) 0; } }
   /* The same light over a whole line that is only glanced at (the folded In progress heading): two swift sweeps at the
      beat's start, each off the line before the next comes on, then it stays past the line's end until the next beat. */
-  --animate-passing-light-quick: passing-light var(--motion-pass) var(--ease-in-out) 2 forwards paused;
-  --animate-passing-light-words-quick: passing-light-words var(--motion-pass) var(--ease-in-out) 2 forwards paused;
+  --animate-passing-light-line: passing-light var(--motion-pass) var(--ease-in-out) 2 forwards paused;
+  --animate-passing-light-words-line: passing-light-words var(--motion-pass) var(--ease-in-out) 2 forwards paused;
   @keyframes motion-spin { to { transform: rotate(1turn); } }
 
   /* The progress line: a segment runs across again and again; a wait over fills it and lets it go. */

@@ -84,7 +84,7 @@ export function DisclosureButton({
       className={cn("flex flex-none cursor-pointer items-center text-left", className)}
     >
       {line}
-      {light !== undefined && <LightOver quick on={light}>{line}</LightOver>}
+      {light !== undefined && <LightOver line on={light}>{line}</LightOver>}
     </button>
   );
 }

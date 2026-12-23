@@ -6,12 +6,12 @@
  * cells follow the clock: each reads the workspace once a second and re-renders only when what it shows has changed,
  * so a tick neither re-renders the rows nor changes any layout (every number sits in a fixed-width slot).
  */
-import { useLayoutEffect, useRef, useSyncExternalStore, type ComponentProps, type Ref } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore, type ComponentProps, type CSSProperties, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { OUTPUT_BARS, runOutputSpeed, type RunOutputSpeed } from "@alpacawork/contract/run";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { useServerSettings } from "@/data/queries";
-import { agentKind } from "@/domain/agent-mark";
+import { agentKind, agentTheme } from "@/domain/agent-mark";
 import { Icon } from "@/components/ui/icon";
 import { CapCentred } from "@/components/ui/text-mark";
 import { HelpTip } from "@/components/ui/tip";
@@ -227,7 +227,7 @@ function Rate({ reading: { rate, live }, strong = false, title, figure }: {
 const BARS_WIDTH = 48, BARS_HEIGHT = 9;
 /**
  * The last minute as 12 five-second bars in the working colour (the row's time's): older ones faint, the latest full,
- * standing on one faint floor that is all a silent stretch shows. A light passing over them (LightOver) shows them all full. The drawing's middle is the middle of the capitals
+ * standing on one faint floor that is all a silent stretch shows. A light passing over them (LightOver) shows them all full, in its own colour. The drawing's middle is the middle of the capitals
  * beside it (CapCentred), as the agents' logos and the help mark are.
  */
 function MinuteBars({ reading: { bars, scale }, className, chart, ...slot }: {
@@ -239,7 +239,7 @@ function MinuteBars({ reading: { bars, scale }, className, chart, ...slot }: {
       {bars.map((value, i) => {
         if (!value) return null;
         const top = Math.max(2, Math.round((value / scale) * BARS_HEIGHT));
-        return <rect key={i} data-bar x={i * 4} y={BARS_HEIGHT - top} width={3} height={top} className="fill-working in-data-passing-light:[fill-opacity:1]" fillOpacity={i === bars.length - 1 ? 1 : 0.45} />;
+        return <rect key={i} data-bar x={i * 4} y={BARS_HEIGHT - top} width={3} height={top} className="fill-working in-data-passing-light:fill-(--light-ink) in-data-passing-light:[fill-opacity:1]" fillOpacity={i === bars.length - 1 ? 1 : 0.45} />;
       })}
     </svg>
   </CapCentred>;
@@ -371,7 +371,8 @@ export function AgentCounts({ tasks }: { tasks: readonly Task[] }) {
   return <CapCentred data-agent-counts title={words}><span className="flex items-center gap-x-2 whitespace-nowrap tabular-nums">
     <span className="sr-only">{`${t("status.runningRuns", { count: total })}: ${words}`}</span>
     {/* A logo and its count share one middle: the count's box is trimmed to its figures, so their middle is the logo's. */}
-    {shown.map(([agent, count]) => <span key={agent ?? ""} data-agent aria-hidden="true" className="flex flex-none items-center gap-1">
+    {shown.map(([agent, count]) => <span key={agent ?? ""} data-agent aria-hidden="true" className="flex flex-none items-center gap-1"
+      style={{ "--agent-theme": agent === null ? undefined : agentTheme(agent, undefined) } as CSSProperties}>
       {agent === null ? <Icon name="runningRuns" className="size-[0.7em] text-muted" /> : <AgentMark name={agent} kind={agent} className="size-[1.05em]" />}
       {(count > 1 || agent === null) && <span className="font-medium text-muted dark:text-ink/70 cap-box">{count}</span>}
     </span>)}

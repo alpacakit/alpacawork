@@ -350,6 +350,42 @@
   }
 }
 
+/* The light passing over what is at work (components/ui/passing-light.tsx): its shape across, how far it goes from the
+   middle of what it covers to be off it, how bright it is and what it turns things to. It moves by motion.css. */
+@layer components {
+  [data-passing-light="words"] {
+    --light-shape: linear-gradient(90deg, transparent 25%, black, transparent 75%);
+    --light-reach: 75%;
+    --light-strength: 0.5;
+    --light-ink: var(--ink);
+    --light-ground: transparent;
+  }
+  /* A band as wide on a phone as on a computer, its top leaning the way it goes; the reach is half the band and half of what the
+     slant adds on the tallest line, past the line's edge. */
+  [data-passing-light="line"] {
+    --light-half: color-mix(in oklab, black 50%, transparent);
+    --light-edge: color-mix(in oklab, black 10%, transparent);
+    --light-shape: linear-gradient(132deg, transparent calc(50% - 78px), var(--light-edge) calc(50% - 55px), var(--light-half) calc(50% - 28px), black,
+      var(--light-half) calc(50% + 28px), var(--light-edge) calc(50% + 55px), transparent calc(50% + 78px));
+    --light-reach: calc(50% + 128px);
+    --light-strength: 0.78;
+    /* On a light ground what is lit takes on more colour: paler, it would fade into the ground. */
+    --light-ink: var(--working);
+    --light-lift: 1.1;
+    --light-ground: color-mix(in oklab, var(--working) 9%, transparent);
+    --light-glow: color-mix(in oklab, var(--working) 85%, transparent);
+    border-radius: inherit;
+    text-shadow: 0 0 7px var(--light-glow);
+  }
+  [data-theme="dark"] [data-passing-light="line"] {
+    --light-ink: color-mix(in oklab, var(--working) 45%, white);
+    --light-lift: 1.45;
+  }
+  /* A name cut short where it ends would cut its glow too. */
+  [data-passing-light="line"] [data-disclosure-name] { overflow: clip; overflow-clip-margin: 7px; }
+  [data-passing-light="line"] [data-agent-mark] { filter: brightness(var(--light-lift)) drop-shadow(0 0 3px var(--agent-theme, var(--light-glow))); }
+}
+
 /* Where a resize edge stands along its window and the pointer it shows. Component-layer defaults, so a place that
    stands the edge differently (the columns' edges, workbench.css) lays its own rules over them. */
 @layer components {
