@@ -264,6 +264,12 @@
     color: var(--muted);
   }
 
+  /* A completed row waits for nothing: its arc goes as the frame lights. */
+  [data-inbox-task-list] [data-row][inert]:has(> [data-signal-ring]) [data-sent-mark] {
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-out);
+  }
+
   /* A phone: taller presses on the In progress head and the section names. */
   [data-inbox="sheet"] [data-inbox-doing-card] {
     --layout-doing-head-h: calc(var(--header-h) - 2 * 1px);
