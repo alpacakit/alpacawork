@@ -24,6 +24,7 @@ import type { TaskProjectedViewDTO } from "@alpacawork/contract/control";
 import { canSendWrites, useConnection, basisForRead, workspaceWriteBasis, type WriteBasis } from "./connection";
 import { gathering, useViewStore } from "@/state/view-store";
 import { ApiError, retryUnlessMissing } from './client';
+import { historyVersion } from './turns';
 import { receiveServerFacts } from "../state/read-store";
 
 /** An explicit recovery read after a refused write; the feed remains the normal update path. */
@@ -703,7 +704,7 @@ export function useHeldHistoryMarks(root: string, id: string) {
     const first = data?.pages?.[0];
     const lastFigures = heldData?.pages?.[0]?.figures;
     const hasChildren = lastFigures ? lastFigures.self !== lastFigures.subtree : undefined;
-    const history = index ? `${index.generation}:${index.requiredPv.history[id] ?? 0}` : undefined;
+    const history = index ? historyVersion(index, id) : undefined;
     return { held: !!first, history, self: first?.figures?.self, subtree: first?.figures?.subtree, hasChildren };
   }, (a, b) => a.held === b.held && a.history === b.history && a.self === b.self && a.subtree === b.subtree && a.hasChildren === b.hasChildren, [root, id]);
 }

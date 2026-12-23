@@ -12,6 +12,7 @@ import { Bar, OverviewWidgetFace, RegionSkeleton } from "@/components/ui/skeleto
 import { TaskId } from "@/components/ui/task-id";
 import { TaskIcon } from "@/components/ui/state-label";
 import { taskLook, useTaskLook, type LookTask, type Tone } from "@/components/ui/tone";
+import { useConnection } from "@/data/connection";
 import { useTaskIndexFor } from "@/data/queries";
 import type { Task, TaskDetail } from "@/data/types";
 import { startOrderOf, waitersOf } from "@/domain/start-order";
@@ -375,7 +376,11 @@ const EMPTY_WIDGETS: Widget[] = [];
 /** Everything the cards are made from, read for the opened task. */
 export function useWidgets({ task, detail, index, lists, deliverables, deliverableEntities, deliverablesLoading }: OpenTaskData) {
   const { id } = task;
-  const { turns, checklist, checksLoading, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = useTaskTurnChecks(id);
+  const { turns, checklist: checks, checksLoading, turnsLoading, failure, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = useTaskTurnChecks(id);
+  const offline = useConnection((state) => state.offline);
+  // The checks are listed by turn: until the turns are here they have no list to stand in. Without turns to come, they are listed plainly.
+  const turnsAwaited = turnsLoading && !failure && !offline;
+  const checklist = turnsAwaited ? undefined : checks;
   const automationQuery = useTaskAutomationRuns(id);
   const automationRuns = automationQuery.data;
   const cachedAutomations = useCachedAutomationList().data?.automations;
@@ -395,7 +400,7 @@ export function useWidgets({ task, detail, index, lists, deliverables, deliverab
   const automationLoading = automationQuery.isLoading;
   return {
     widgets,
-    loading: detailLoading || checksLoading || deliverablesLoading || automationLoading,
+    loading: detailLoading || checksLoading || turnsAwaited || deliverablesLoading || automationLoading,
     checklist,
     turns,
     hasOlderTurns,

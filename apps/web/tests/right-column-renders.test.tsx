@@ -221,6 +221,41 @@ test("switching tasks keeps the rail's icons in place without the figures of the
   vi.restoreAllMocks();
 });
 
+test("switching tasks keeps the overview shown until the next task's turns are here, never its checks without them", async () => {
+  const both = tree({ tasks: [dto({ id: "T1", title: "First" }), dto({ id: "T2", title: "Second" })] });
+  const index = indexOf(both), { root } = index;
+  seedViews(both);
+  seedHistory(both);
+  seedAutomations(screenData(both), listOf([]));
+  const at = "2026-09-24T09:00:00Z";
+  const page = (id: string) => ({ turns: { [`${id}-turn`]: { from: at, to: null, live: false, number: 1, seats: 0, version: "v1", ask: null } }, nextBefore: null });
+  for (const id of ["T1", "T2"]) {
+    queryClient.setQueryData(["task-history", root, id], (held: { pages: object[] }) => ({ ...held, pages: [{ ...held.pages[0], checklist: "c1" }] }));
+    queryClient.setQueryData(["history-checklist", root, id], { of: "c1", checklist: { summary: { unchecked: 0, ok: 1, ng: 0, excluded: 0 }, senders: {}, groups: [] } });
+  }
+  queryClient.setQueryData(["history-turn-index", root, "T1"], { pages: [page("T1")], pageParams: [null] });
+  queryClient.removeQueries({ queryKey: ["history-turn-index", root, "T2"] });
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  const select = (id: string) => useViewStore.setState((state) => ({ selected: id, view: "", reader: { ...state.reader, open: true, pane: "task" } }));
+  select("T1");
+  const { container } = render(
+    <QueryClientProvider client={queryClient}>
+      <WorkspaceContext value={createWorkspaceStore(toWorkspaceData(index))}>
+        <TooltipProvider><InboxRightPanel placement="pinned" /></TooltipProvider>
+      </WorkspaceContext>
+    </QueryClientProvider>,
+  );
+  const listed = () => container.querySelector<HTMLElement>('[data-inbox-widget="checklist"] [data-turn-check-task]')?.dataset.turnCheckTask;
+  expect(listed()).toBe("T1");
+
+  // T2's checklist is here, its turns are not.
+  act(() => select("T2"));
+  expect(listed()).toBe("T1");
+  act(() => { queryClient.setQueryData(["history-turn-index", root, "T2"], { pages: [page("T2")], pageParams: [null] }); });
+  await vi.waitFor(() => expect(listed()).toBe("T2"));
+  vi.restoreAllMocks();
+});
+
 test("phone details builds a folded section's rows only once it is unfolded, and keeps them across Details and History tab switches", () => {
   const initialTree = tree({
     tasks: [

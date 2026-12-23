@@ -9,7 +9,7 @@ import { taskDeliverablesOptions } from './deliverables';
 import { historyWindow, type HistoryData, type HistoryWindow } from './history-window';
 import { readIndex, readQuery } from './read-model';
 import { cancelResourceRead, heldReadIsCurrent, onReadEvent, recheckHeldRead, resources, taskShownOptions } from './resources';
-import { turnResources } from './turns';
+import { historyVersion, turnResources } from './turns';
 import { useConnection } from './connection';
 
 // At most one batched read for the newest worked turns of the opened History.
@@ -123,12 +123,19 @@ export function startReadScheduler(client: QueryClient): () => void {
       followVersion<{ work?: { version?: string } | null }>(opening, turnResources.work(root, id, turnKey), held => held.work?.version ?? '', head.version);
     void Promise.all(openingFrames(window).map(frame => followFrame(opening, frame))).then(() => framed(opening), () => framed(opening));
   };
+  /** The Task's turns, which its Overview lists its checks by: they wait for no other read. One held is kept up by its reader. */
+  const readTurnIndex = (opening: Opening) => {
+    const options = turnResources.index(opening.root, opening.id, historyVersion(readIndex(client)!, opening.id));
+    opening.pending.add(options.queryKey);
+    void client.prefetchInfiniteQuery(options).finally(() => opening.pending.delete(options.queryKey));
+  };
   const start = (opening: Opening, history: boolean) => {
     const { root, id } = opening;
     void read(opening, resources.taskView(root, id).queryKey).then(() => followView(opening), () => {});
     void read(opening, resources.taskFiles(root, id).queryKey).catch(() => {});
     const runs = taskAutomationRunsAhead(client, root, id, readIndex(client)!.automationsVersion);
     if (runs) void follow(opening, runs);
+    if (history) readTurnIndex(opening);
     if (history) void read(opening, resources.history(root, id).queryKey).then(() => followHistory(opening), () => framed(opening));
   };
   const leave = (opening: Opening | null) => {

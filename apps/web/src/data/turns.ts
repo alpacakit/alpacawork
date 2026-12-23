@@ -1,4 +1,5 @@
 import { TURNS_READ_MAX, analysisTurnTextSchema, taskChecklistTimelineSchema, taskChecklistViewSchema, taskRunStatsSchema, taskTurnIndexSchema, taskTurnsSchema, type TurnWork } from '@alpacawork/contract';
+import type { ProjectedIndexDTO } from '@alpacawork/contract/control';
 import { useEffect, useRef } from 'react';
 import { infiniteQueryOptions, queryOptions, type UseQueryResult } from '@tanstack/react-query';
 import { ApiError } from './client';
@@ -34,6 +35,9 @@ function flush(task: string) {
 
 /** Read when nothing is held, and then only as its reader says it is behind (useKeptUp): what is held stands until the answer is here. */
 const HELD = { staleTime: 'static' } as const;
+
+/** The version of a Task's History the list asks for: what its turn index is read for. */
+export const historyVersion = (index: Pick<ProjectedIndexDTO, 'generation' | 'requiredPv'>, task: string) => `${index.generation}:${index.requiredPv.history[task] ?? 0}`;
 
 export const turnResources = {
   index: (root: string, task: string, version: string, include?: string) => infiniteQueryOptions({

@@ -1,3 +1,4 @@
+import { historyVersion, turnResources } from "../src/data/turns";
 import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
 import { planRead,completeReadDemand } from '../src/data/read-demand';
 import { setConversationState } from './conversation-fixture';
@@ -349,6 +350,9 @@ export function seedHistory(value: Served) {
     const key = resources.history(value.root, task.id).queryKey;
     const data = { pages: [page], pageParams: [null] };
     if (JSON.stringify(queryClient.getQueryData(key)) !== JSON.stringify(data)) queryClient.setQueryData(key, data);
+    // Its turns, none unless the test gave some.
+    const version = historyVersion(indexOf(value), task.id), turns = turnResources.index(value.root, task.id, version).queryKey;
+    if (!queryClient.getQueryData(turns)) queryClient.setQueryData(turns, { pages: [{ turns: {}, nextBefore: null, of: version }], pageParams: [null] });
   }
 }
 /** The read marks of `tasks` and of the fixture's project, which is never news. */
