@@ -21,6 +21,7 @@ import { preloadLabelEditor, usePreloadLabelEditor } from './editor/DeferredLabe
 import { applyCoordinatorFocus, automationLeftDraft, closeInputDraft, focusCoordinator, observeInputDraft, useInputDraftKey, useInputDraftLocked, useInputDraftSelector } from './editor/draft';
 import type { AutomationBadge } from './editor/document';
 import { useAutomation } from '@/features/automations/home-data';
+import { useOpenedResult } from '@/features/automations/open';
 import { admitOutgoingIdentity, restoreReaderDraft, useOutbox } from './editor/outbox';
 import { useReaderSend } from './reader-send';
 import { composing, emptied } from './editor/lifecycle';
@@ -78,6 +79,7 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
   const showing = useCurrentReader(reader => reader.address), panel = showing === answered ? null : showing;
   const automationId = useCurrentReader(reader => reader.automation?.id ?? null);
   const shownAutomation = useAutomation(automationId).data;
+  const openedResult = useOpenedResult(automationId);
   const project = useViewStore(state => state.project);
   const behind = useTask(project);
   const front = useTask(panel);
@@ -116,14 +118,14 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
     // A project the index does not hold yet is not known: the panel is observed alone meanwhile.
     if (automationId) {
       if (!ready || shownAutomation?.id !== automationId) return;
-      observeInputDraft(draftKey, { panel: { kind: 'automation', id: shownAutomation.id as AutomationBadge['id'], title: shownAutomation.name },
+      observeInputDraft(draftKey, { panel: { kind: 'automation', id: shownAutomation.id as AutomationBadge['id'], title: shownAutomation.name, run: openedResult },
         project: behind ? { id: behind.id, title: behind.title } : project ? undefined : null });
       return;
     }
     if (!ready || panel && !front || !panel && project && !behind) return;
     observeInputDraft(draftKey, { panel: front ? { id: front.id, title: front.title } : null,
       project: behind ? { id: behind.id, title: behind.title } : project ? undefined : null });
-  }, [ready, panel, automationId, shownAutomation?.id, shownAutomation?.name, project, behind, front, selectedServerTask, root, draftKey, draftLocked, draftState.phase, draftState.seen,
+  }, [ready, panel, automationId, shownAutomation?.id, shownAutomation?.name, openedResult, project, behind, front, selectedServerTask, root, draftKey, draftLocked, draftState.phase, draftState.seen,
     draftState.seenProject, draftState.emptied, draftState.composing, revision, live, conversation?.id]);
 
   return <CoordinatorInput launch={launch} />;
@@ -435,7 +437,7 @@ function Card({ column, foldedAccessory }: CardProps) {
       retryIds.current.set(retryKey, again);
     }
     scrollThreadToEnd(drawn.body);
-    try { await useConversation.getState().ask({ conversationId: again.conversationId, id: again.id, retryOf: turn.id, text: turn.ask, ...(turn.automation ? { automation: turn.automation } : {}), attachments: [],
+    try { await useConversation.getState().ask({ conversationId: again.conversationId, id: again.id, retryOf: turn.id, text: turn.ask, ...(turn.automation ? { automation: turn.automation } : {}), ...(turn.automationRun ? { automationRun: turn.automationRun } : {}), attachments: [],
       ...(turn.replyTo ? { replyTo: turn.replyTo.id } : {}), ...(intent?.success ? { intent: intent.data } : {}), ...(turn.answers ? { answers: turn.answers.map(({ task, question }) => ({ task, question })) } : {}) }); }
     // Pressed again, it goes under the same ID (a lost answer is said as unknown, not as this; lib/notify.ts failure).
     catch (error) { notify.failure(error, { about: "coordinator retry", from: "coordinator", text: t("coordinatorCard.sendFailed") }); }

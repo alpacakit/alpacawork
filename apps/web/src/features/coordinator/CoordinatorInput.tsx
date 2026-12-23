@@ -30,7 +30,7 @@ import { useConversation } from './coordinator';
 import { useShared, acknowledgeShared } from './shared';
 import { currentInputDraftDocument, currentInputDraftValues, focusCoordinator, lockInputVoice, mutateInput, useDraftUnavailable, useInputDraftLocked, useInputDraftSelector, useOpenInputDraft } from './editor/draft';
 import { writtenIn } from './editor/document';
-import { inlines, answeredQuestions, replyIn, automationIn, hasContent, serialize, draftDocument, textDocument, type Document } from './editor/document';
+import { inlines, answeredQuestions, replyIn, sentBadge, hasContent, serialize, draftDocument, textDocument, type Document } from './editor/document';
 import { DeferredLabelEditor } from './editor/DeferredLabelEditor';
 import { inputHintTitleKey } from './editor/editor-surface';
 import { SLOW_TIP } from '@/features/inbox/ui/tooltip';
@@ -217,7 +217,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     values: Record<string, string>, input?: { from: string }, card: ReaderCard | null = useSitting.getState().card) => {
     const fixed: Fixed = { conversationId, text: serialize(doc, skillMark(catalog)),
       skills: [...new Set(inlines(doc).flatMap(node => node.type === 'skillLabel' ? [node.attrs.name] : []))].sort(),
-      attachments, ...(replyIn(doc) ? { replyTo: replyIn(doc)!.id } : {}), ...(automationIn(doc) ? { automation: automationIn(doc)!.id } : {}), ...meaning };
+      attachments, ...(replyIn(doc) ? { replyTo: replyIn(doc)!.id } : {}), ...sentBadge(doc), ...meaning };
     const requestId = values.requestId!, scope = { root, conversationId };
     const accept = captureReaderSubmission(fixed, doc, serverTasksFor(client) ?? [], requestId, scope, recheck(requestId, scope), card);
     if (accept.reader.some(reader => holdsReaderTurn(useDraftStore.getState().entries, root, reader))) return null;

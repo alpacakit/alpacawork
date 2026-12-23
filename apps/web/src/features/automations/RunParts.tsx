@@ -15,6 +15,7 @@ import { followTask } from "@/features/coordinator/follow-task";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { LIST_ROW, ROW_COVER } from "./AutomationMark";
 import { useMadeTaskLook, useRunDetail, useRunStop } from "./data";
+import { noteOpenedRun } from "./open";
 import { presentRunDetail } from "./run-presentation";
 import type { Automation, Facts, Operation, Run, RunDetail } from "./shape";
 import { operationText, outcomeWord, reasonText, runLine, taskStateText, usd } from "./words";
@@ -76,6 +77,7 @@ export function RunRow({ automation, run, facts, autoOpen = false }: { automatio
   const { t } = useTranslation("automations");
   const [open, setOpen] = useState(autoOpen);
   const headRef = useRef<HTMLDivElement>(null);
+  useEffect(() => open ? noteOpenedRun(automation, run.number, run.at) : undefined, [open, automation, run.number, run.at]);
   useEffect(() => {
     if (!autoOpen) return;
     setOpen(true);

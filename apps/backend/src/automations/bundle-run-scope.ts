@@ -52,6 +52,7 @@ export function resolvedRunNumberSql(alias: string): string {
 }
 
 /** Shared definitions do not grant access to runs or their evidence. */
+export type RunScope = ReturnType<typeof bundleRunScope>;
 export function bundleRunScope(project: string | null) {
   const projectId = project === null ? 'NULL' : '(SELECT id FROM tasks WHERE external_id=$readProject)';
   const owned = (alias: string) => project === null ? '1' : `${alias}.project_task_id=${projectId}`;

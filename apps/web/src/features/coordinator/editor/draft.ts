@@ -253,18 +253,18 @@ export function replyInDraft(reply: { id: string; answeredAt: string }) {
 }
 
 /**
- * The one way the screen says which automation the input is about: an automation opened (`{ id, name }`). Its badge
+ * The one way the screen says which automation the input is about: an automation opened (`{ id, name }`), or one of its
+ * results (`run`). Its badge
  * goes in at the input's start (see `badged`). An opening fills only an input with nothing of the person's in it and
  * leaves focus where it is; a press for that automation (`pressed`: asking about the one open) puts its badge in place
  * of another even beside their words, and brings the input up with focus. False when the input cannot be written to now
  * (sending, voice).
  */
-export function automationInDraft(target: { id: string; name: string }, { pressed = false }: { pressed?: boolean } = {}): boolean {
+export function automationInDraft(target: { id: string; name: string; run?: AutomationBadge['run'] }, { pressed = false }: { pressed?: boolean } = {}): boolean {
   const { root, conversation } = useConversation.getState();
   const key = draftKey(root, 'coordinator', conversation?.id ?? 'loading');
   if (!writableEntry(key)) return false;
-  const badge: AutomationBadge = { id: target.id as AutomationBadge['id'], name: target.name };
-  mutateInput(key, values => badged(values, badge, pressed));
+  mutateInput(key, values => badged(values, { ...target, id: target.id as AutomationBadge['id'] }, pressed));
   if (pressed) focusCoordinator({ automation: target.id });
   return true;
 }

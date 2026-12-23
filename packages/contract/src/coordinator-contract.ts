@@ -11,7 +11,7 @@ import { recordedProblemSchema } from './problem.js';
 import { taskLogSchema } from '@alpacawork/raw/task-log-schema';
 import { digestSchema, logIdSchema, runIdSchema, taskIdSchema } from './fields.js';
 import { answerFileSchema } from './coordinator-files.js';
-import { automationBadgeTargetSchema, automationMessageChangeSchema } from './automation.js';
+import { automationBadgeRunSchema, automationBadgeTargetSchema, automationMessageChangeSchema } from './automation.js';
 import { jsonRecord } from './json-value.js';
 import { contextViewSchema, conversationBoundaryPolicySchema } from './agent-context.js';
 import { sha256Utf8 } from './options-base.js';
@@ -60,6 +60,9 @@ export const coordinatorAnswersSchema = z.array(coordinatorAnswersInputSchema.el
   expectedTaskHash: digestSchema.optional(), expectedPlacementRevision: z.number().int().positive().nullable().optional(),
 }).strict()).min(1);
 export type CoordinatorAnswers = z.infer<typeof coordinatorAnswersInputSchema>;
+const runNeedsAutomation = (message: { automation?: string | undefined; automationRun?: number | undefined }) =>
+  message.automationRun === undefined || message.automation !== undefined;
+const RUN_NEEDS_AUTOMATION = { message: 'A run needs its automation', path: ['automationRun'] };
 /**
  * Frozen message metadata retained with its Run. Answers and reader intents name the Tasks they act on, which must exist. `context` belongs to historical Run snapshots only: new admissions write null and
  * neither the screen input nor the agent prompt accepts viewing context.
@@ -71,13 +74,15 @@ export const coordinatorMessageSchema = z.object({
    * The server compares it with what the coordinator saved from this message, never refusing the save.
    */
   automation: automationBadgeTargetSchema.optional(),
+  /** The run of `automation` whose result the message follows up on: a Task created from the message is listed with it. */
+  automationRun: automationBadgeRunSchema.optional(),
   skills: z.array(z.string().min(1).max(256)).max(128).optional(),
   attachments: z.array(z.string()).max(COORDINATOR_ATTACHMENT_LIMIT),
   intent: recordedOperationSchema.nullable(),
   answers: coordinatorAnswersSchema.optional(),
   /** The failed message this one sends again: it stands in that message's place, which the conversation no longer shows. */
   retryOf: z.string().min(1).max(256).optional(),
-}).strict();
+}).strict().refine(runNeedsAutomation, RUN_NEEDS_AUTOMATION);
 export type CoordinatorMessage = z.infer<typeof coordinatorMessageSchema>;
 /**
  * POST /api/coordinator/messages. `id` is the message's Request ID. Its size is bounded by what a Run is given.
@@ -85,6 +90,7 @@ export type CoordinatorMessage = z.infer<typeof coordinatorMessageSchema>;
 export const coordinatorMessageInputSchema = z.object({
   conversationId: z.string(), id: z.string(), text: z.string(),
   automation: coordinatorMessageSchema.shape.automation,
+  automationRun: coordinatorMessageSchema.shape.automationRun,
   skills: coordinatorMessageSchema.shape.skills,
   attachments: coordinatorMessageSchema.shape.attachments,
   intent: coordinatorIntentSchema.optional(),
@@ -92,16 +98,17 @@ export const coordinatorMessageInputSchema = z.object({
   replyTo: z.string().min(1).max(256).nullable().optional(),
   retryOf: coordinatorMessageSchema.shape.retryOf,
 }).strict().refine(input => input.text.trim() !== '' || input.attachments.length > 0,
-  { message: 'A message needs words or a file', path: ['text'] });
+  { message: 'A message needs words or a file', path: ['text'] }).refine(runNeedsAutomation, RUN_NEEDS_AUTOMATION);
 export type CoordinatorMessageInput = z.input<typeof coordinatorMessageInputSchema>;
 
 /** Admission treats invoked skills as a set; attachments and answers keep their order. */
-export function coordinatorMessageContent(input: Pick<CoordinatorMessage, 'skills' | 'attachments' | 'answers' | 'retryOf' | 'automation'>
+export function coordinatorMessageContent(input: Pick<CoordinatorMessage, 'skills' | 'attachments' | 'answers' | 'retryOf' | 'automation' | 'automationRun'>
   & { intent?: CoordinatorMessage['intent'] }): CoordinatorMessage {
   return { context: null, attachments: input.attachments,
     intent: input.intent ?? null, ...(input.skills?.length ? { skills: [...new Set(input.skills)].sort() } : {}),
     ...(input.answers === undefined ? {} : { answers: input.answers }), ...(input.retryOf === undefined ? {} : { retryOf: input.retryOf }),
-    ...(input.automation === undefined ? {} : { automation: input.automation }) };
+    ...(input.automation === undefined ? {} : { automation: input.automation }),
+    ...(input.automationRun === undefined ? {} : { automationRun: input.automationRun }) };
 }
 
 /** Both serve and the outbox hash the same admitted input, scoped to its conversation and message ID. */
@@ -157,6 +164,9 @@ export const coordinatorTurnSchema = z.object({
   automation: coordinatorMessageSchema.shape.automation,
   /** The badge's automation's name now, read where the conversation is drawn: the words carry only its number. */
   automationName: z.string().optional(),
+  automationRun: coordinatorMessageSchema.shape.automationRun,
+  /** When the badge's run was, while its record is kept. */
+  automationRunAt: z.string().optional(),
   skills: coordinatorMessageSchema.shape.skills,
   attachments: coordinatorMessageSchema.shape.attachments,
   intent: recordedOperationSchema.optional(), answers: coordinatorMessageSchema.shape.answers,

@@ -333,6 +333,8 @@
     "placeholder": "Peça trabalho ou mudanças de ajustes aqui",
     "placeholderAutomation": "Instruções ou perguntas para {{id}} (ex.: altere o horário para 8:30)",
     "placeholderAutomations": "Descreva uma automação para criar ou editar (ex.: crie uma automação para relatar tarefas aguardando revisão toda manhã às 9h)",
+    "placeholderResult": "Peça mais ou pergunte",
+    "resultOf": "Resultado {{time}}",
     "placeholderContinue": "Envie mais para continuar de onde parou",
     "placeholderFolded": "Peça o que precisar aqui",
     "placeholderProject": "Instruções ou perguntas sobre este projeto",

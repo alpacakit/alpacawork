@@ -178,7 +178,7 @@ function ShellAtomFace({
   if (node.type === 'taskLabel') face = <TaskLabelView id={node.attrs.id} title={node.attrs.title} remove={remove} />;
   else if (node.type === 'answerLabel') face = <AnswerLabelView {...node.attrs} remove={() => { slideChips(); remove(); }} />;
   else if (node.type === 'replyLabel') face = <ReplyLabelView id={node.attrs.id} answeredAt={node.attrs.answeredAt} remove={remove} />;
-  else if (node.type === 'automationLabel') face = <AutomationLabelView id={node.attrs.id} name={node.attrs.name} remove={remove} />;
+  else if (node.type === 'automationLabel') face = <AutomationLabelView {...node.attrs} remove={remove} />;
   else if (node.type === 'skillLabel') face = <SkillLabelView name={node.attrs.name} catalog={catalog} />;
   if (!face) return null;
   return <span ref={faceRef} data-label-face="" className={LABEL_FACE_CLASS} style={{ whiteSpace: 'normal' }}>
