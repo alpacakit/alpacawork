@@ -55,7 +55,8 @@ export async function checklistTimeline(
   }
   const itemEvents = (bundle.checklist ?? []).filter(event => checklistId(event.item) === itemId);
   if (!itemEvents.length) {
-    throw new Problem(PROBLEM_CODE.notFound, 'Checklist item does not exist', { task: taskId, item: itemId });
+    throw new Problem(PROBLEM_CODE.notFound, 'Checklist item does not exist', { task: taskId, item: itemId },
+      { reason: { kind: 'checklist_item_does_not_exist' } });
   }
 
   const runsById = new Map<string, ReadRunRecord>(bundle.runs.map(run => [run.id, run]));

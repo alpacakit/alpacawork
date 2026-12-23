@@ -314,14 +314,14 @@ function ReaderSurface({
     <div ref={headerLayer} data-reader-header="shown" data-input-view={task.id} className="reader-heading relative flex-none bg-surface narrow:absolute narrow:inset-x-0 narrow:top-0 narrow:z-1">
       <StandingGrip />{header}
       <ResponsibleSection task={task} /><MoveSection task={task} />
-    </div>
-    {/* Under the head: the reports and whatever the URL opens above them in UrlViewer. */}
-    <div className="relative flex min-h-0 flex-1 flex-col">
       {historyShown && history.positioned && !historyWindowRefused(history.error) && <div className="flex justify-end px-pane">
         <Button type="button" variant="quiet" onClick={() => useInboxStore.getState().moveHistoryTo(task.id, { kind: 'latest' })}>
           {t("reportFeed.jumpToLatest")}
         </Button>
       </div>}
+    </div>
+    {/* Under the head: the reports and whatever the URL opens above them in UrlViewer. */}
+    <div className="relative flex min-h-0 flex-1 flex-col">
       <div ref={scroller} data-sheet-scroll data-reader-content style={{ touchAction: swipeable ? "pan-y pinch-zoom" : undefined }}
         onPointerDownCapture={() => cancelWorkAfterSend()} onClickCapture={() => cancelWorkAfterSend()}
         className="min-h-0 flex-1 overflow-auto py-2 text-base scroll-gutter [overflow-wrap:anywhere] narrow:pt-[calc(var(--reader-header-h,0px)+--spacing(2))]">

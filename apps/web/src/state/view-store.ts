@@ -343,9 +343,11 @@ const NO_SURFACE = { image: null, view: null } as const;
 /** The one rule for the summary over a move of the reader: kept unless the move names History or one of its rows. */
 export const keptSummary = (summary: boolean | undefined, move: { event: string | null; history?: boolean }) =>
   !!summary && !move.event && !move.history;
+/** The reader as an item opens in it: over the summary on a phone's sheet, in its place on the desk, whose tabs stand side by side. */
+const underItem = (reader: ViewState["reader"]) => ({ ...reader, summary: isNarrow() && reader.summary });
 /** One transition for switching the reader pane while clearing transient surfaces above it. */
 const readerPaneTransition = (state: Pick<ViewState, "reader">, pane: ReaderPane) =>
-  ({ ...NO_SURFACE, event: null, reader: { ...state.reader, pane, summary: false }, filePath: null });
+  ({ ...NO_SURFACE, event: null, reader: { ...underItem(state.reader), pane }, filePath: null });
 const filePathTransition = (state: ViewState, taskId: string, path: string) => ({
   ...(state.reader.pane !== "files" ? readerPaneTransition(state, "files") : {}),
   filePath: { taskId, path },
@@ -365,7 +367,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
   view: null,
   setView: intent((view, pane) => set((state) => pane && state.reader.pane !== pane
     ? { ...readerPaneTransition(state, pane), view }
-    : { view, ...(view !== null ? { reader: { ...state.reader, summary: false } } : {}) }), true),
+    : { view, ...(view !== null ? { reader: underItem(state.reader) } : {}) }), true),
   event: null,
   setEvent: intent((event) => set({ event }), true),
   reader: { open: false, pane: "task", summary: false, entry: "navigation", returnTo: null },

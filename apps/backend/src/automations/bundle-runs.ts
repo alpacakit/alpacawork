@@ -248,7 +248,8 @@ export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, 
   result: BundleSettlement, root?: string) {
   let number = requestedNumber;
   let row = bundleRunRow(db, { uuid: automation.uuid, number });
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist');
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist', undefined,
+    { reason: { kind: 'automation_run_does_not_exist' } });
   number = Number(row.number);
   const key = { uuid: automation.uuid, number };
   if (row.finished_at !== null) return { number, version: Number(row.version) };
@@ -412,7 +413,8 @@ export function readBundleRun(db: DatabaseSync, automation: BundleAutomation, nu
   const key = { uuid: automation.uuid, number: resolved }, scope = bundleRunScope(readProject);
   const row = db.prepare(`SELECT r.* FROM automation_runs r WHERE r.automation_id=? AND r.number=? AND ${scope.owned('r')}`)
     .get(scope.params, key.uuid, key.number);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist');
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist', undefined,
+    { reason: { kind: 'automation_run_does_not_exist' } });
   return bundleRunView(db, key, row);
 }
 
@@ -420,7 +422,8 @@ export function readBundleRun(db: DatabaseSync, automation: BundleAutomation, nu
 export function bundleAdmissionView(db: DatabaseSync, automation: BundleAutomation, admitted: { number: number; folded: boolean }): AutomationProgramRun {
   if (admitted.folded) return readBundleRun(db, automation, admitted.number);
   const row = bundleRunRow(db, { uuid: automation.uuid, number: admitted.number });
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist');
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist', undefined,
+    { reason: { kind: 'automation_run_does_not_exist' } });
   return automationProgramRunSchema.parse({ ...runFields(row), report: null, operations: [], output: [] });
 }
 
@@ -505,7 +508,8 @@ function decodeRunCursor(cursor: string | undefined) {
   try {
     return automationProgramRunCursorSchema.parse(JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')));
   } catch {
-    throw new Problem(PROBLEM_CODE.invalidInput, 'Use a cursor from an automation runs page');
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Use a cursor from an automation runs page', undefined,
+      { reason: { kind: 'invalid_page_cursor' } });
   }
 }
 

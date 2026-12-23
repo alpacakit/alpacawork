@@ -223,9 +223,9 @@ async function restoreOld(place: SwitchPlace, journal: SwitchJournal): Promise<b
   journal.phase = 'aborted'; save(place, journal);
   return true;
 }
-function aborted(journal: SwitchJournal): never {
+function aborted(journal: SwitchJournal, cause?: unknown): never {
   throw new Problem(PROBLEM_CODE.unavailable, `Switch aborted${journal.abortReason ? ': ' + journal.abortReason : ''}; old serve restored. A retry starts a new switch`,
-    { reason: journal.abortReason });
+    { reason: journal.abortReason }, { cause });
 }
 /**
  * A Run keeps the server origin it was launched with, so a port change waits for every Run as a FORMAT change does.
@@ -384,13 +384,6 @@ export async function continueStoppedSwitch(place: SwitchPlace, journal: SwitchJ
     const state = await inspect(place, target);
     try {
       compatible(state, target, journal.old);
-    } catch (error) {
-      // No migration was entered. Only a proved and completed restoration can return to automatic waiting.
-      if (await restoreOld(place, journal) && error instanceof SwitchRunsActive &&
-          updateFor(releases, journal.opId)?.origin === 'auto') throw new AutoSwitchDeferred();
-      throw error;
-    }
-    try {
       if (journal.old && !journal.backup) {
         journal.backup = await backupStoppedWorkspace(place, target, journal); save(place, journal);
       }
@@ -400,7 +393,11 @@ export async function continueStoppedSwitch(place: SwitchPlace, journal: SwitchJ
       const stderr = error instanceof Problem ? (error.detail as { stderr?: unknown } | undefined)?.stderr : undefined;
       journal.abortReason = (error instanceof Error ? error.message : String(error)) +
         (typeof stderr === 'string' && stderr ? ' ' + JSON.stringify(stderr.slice(-4000)) : '');
-      if (await restoreOld(place, journal)) aborted(journal);
+      if (await restoreOld(place, journal)) {
+        // Only a proved and completed restoration can return to automatic waiting.
+        if (error instanceof SwitchRunsActive && updateFor(releases, journal.opId)?.origin === 'auto') throw new AutoSwitchDeferred();
+        aborted(journal, error);
+      }
       throw error;
     }
     const migrated = await inspect(place, target);

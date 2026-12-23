@@ -11,7 +11,7 @@ export function analysisProject(project: string | undefined, ownProject: string 
 export function matchingProject(nodeOf: (id: string) => Node | undefined, project: string | null, ownProject: string | null) {
   const selected = project ? nodeOf(project) : undefined;
   if (project && (selected?.kind !== 'project' || selected.lifecycle === 'deleted'))
-    throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist');
+    throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist', undefined, { reason: { kind: 'project_does_not_exist' } });
   return (id: string) => {
     if (ownProject !== null) return id === ownProject;
     for (let node = nodeOf(id); node?.kind === 'project'; node = nodeOf(node.parent ?? '')) {

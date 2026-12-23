@@ -659,15 +659,18 @@ try {
     assert.equal(metrics.puts, 0, 'unstored Query activity cannot justify rewriting the active checkpoint');
     assert.deepEqual(after, before, 'unrelated activity must leave the entire checkpoint unchanged');
     const acquisition = taskSlot(after).acquisitionId;
-    await force(a, 'task', 'T11');
+    // A large read is saved again only after a pause that grows with its size; leaving the page saves it at once.
+    await force(a, 'task', 'T11'); await flush(a);
     await expect.poll(async () => taskSlot(await disk(a)).acquisitionId).not.toBe(acquisition);
     const updated = await disk(a);
     await a.evaluate(() => window.observed.splice(0).forEach(stop => stop()));
+    await flush(a);
     await expect.poll(async () => (await disk(a)).control.revision).toBeGreaterThan(updated.control.revision);
     const left = taskSlot(await disk(a));
     assert.equal(left.acquisitionId, taskSlot(updated).acquisitionId, 'leaving does not create a GET');
     const revision = (await disk(a)).control.revision;
     await a.evaluate(() => { const s = window.s, index = s.readIndex(s.queryClient); s.receiveFullIndex(s.queryClient, { ...index, rev: index.rev + 1 }); });
+    await flush(a);
     await expect.poll(async () => (await disk(a)).control.revision).toBeGreaterThan(revision);
     await cdp.detach();
   });
@@ -717,7 +720,7 @@ try {
   });
   await check('real Check caller cannot accept after committed refusal retirement cuts scope', async () => {
     const a=await pageIn(await context());await boot(a);await seed(a);
-    const snapshot={root:'/fixture',generation:index.generation,revision:'c'.repeat(64),conversation:{id:'C1',nextLaunch:null,busy:false,turns:[],earlier:null,resets:[],context:null,autoReset:{tokens:200000,percent:50,floorTokens:200000,floorPercent:80}}};
+    const snapshot={root:'/fixture',generation:index.generation,revision:'c'.repeat(64),conversation:{id:'C1',nextLaunch:null,busy:false,takesInput:false,turns:[],earlier:null,resets:[],context:null,autoReset:{tokens:200000,percent:50,floorTokens:200000,floorPercent:80}}};
     await a.route('**/api/coordinator',route=>route.fulfill({json:snapshot}));
     await a.evaluate(async snapshot=>{const s=window.s, c=s.queryClient;const refresh=await import('/@react-refresh');window.$RefreshReg$=()=>{};window.$RefreshSig$=()=>type=>type;window.__vite_plugin_react_preamble_installed__=true;window.coordinator=await import('/src/features/coordinator/coordinator.ts');s.receiveFullIndex(c,{...s.readIndex(c),rev:s.readIndex(c).rev+1,person:{...s.readIndex(c).person,coordinator:{id:'C1',revision:snapshot.revision}}});window.coordinator.useConversation.setState({root:'/fixture'});await window.coordinator.useConversation.getState().refresh();},snapshot);
     const previous=(await disk(a)).control.epoch;

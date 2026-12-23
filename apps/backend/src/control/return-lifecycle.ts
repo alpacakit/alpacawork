@@ -158,7 +158,10 @@ export class ReturnLifecycleRead {
     this.refresh();
     return this.runRecords ??= this.routingRuns();
   }
-  /** Ancestors supply user resets. Return rules read only a seed Run's direct caller and joined-into Run. */
+  /**
+   * Ancestors supply user resets. Return rules read the work a seed Run went on in (the Run it joined, the Run that
+   * replaced it), to its end, and the direct caller of each Run that carried a seed's Request; never a caller's own history.
+   */
   protected routingRuns(extra: readonly StoredReturn[] = []): RunRecord[] {
     // Keep Requests for automatic-limit accounting. A permanent closing Return
     // already answers their closure without reading the historical Run again.
@@ -177,17 +180,17 @@ export class ReturnLifecycleRead {
     for (const row of this.db.prepare(`SELECT r.id FROM runs r JOIN requests q ON q.id=r.request_id
       WHERE r.task_id IN (SELECT value FROM json_each(?)) AND r.state='queued' AND q.purpose='return_continuation'`)
       .all(JSON.stringify([...this.routing.tasks]))) seeds.add(`R${row.id}` as RunRecord['id']);
-    const records = this.tx.decidingMany([...seeds]);
-    let boundary = [...records.values()];
-    while (boundary.length) {
-      const references = new Set<RunRecord['id']>();
-      for (const run of boundary) {
-        for (const id of [run.caller?.run, run.state === 'joined' ? run.into : null, run.supersededBy])
-          if (id && !records.has(id)) references.add(id);
-      }
-      boundary = [...this.tx.decidingMany([...references]).values()];
-      for (const run of boundary) records.set(run.id, run);
+    const records = this.tx.decidingMany([...seeds]), carriers = new Set(records.keys());
+    const read = (ids: Iterable<RunRecord['id'] | null | undefined>) => {
+      const found = [...this.tx.decidingMany([...new Set(ids)].filter(id => id != null && !records.has(id)) as RunRecord['id'][]).values()];
+      for (const run of found) records.set(run.id, run);
+      return found;
+    };
+    for (let work = [...records.values()]; work.length;) {
+      for (const run of work) if (run.supersededBy && carriers.has(run.id)) carriers.add(run.supersededBy);
+      work = read(work.flatMap(run => [run.state === 'joined' ? run.into : null, run.supersededBy]));
     }
+    read([...carriers].map(id => records.get(id)?.caller?.run));
     return [...records.values()].sort(compareRunIds);
   }
   protected get requests() {

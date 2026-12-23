@@ -173,6 +173,8 @@ const recommendedModelRow = z.strictObject({
   path: z.union([z.tuple([modelRowNameSchema]), z.tuple([modelRowNameSchema, modelRowNameSchema])]),
   description: modelRuleRowSchema.shape.description,
   prefix: modelOrderPrefixSchema,
+  /** The row's own name in every language, so a row saved in another one is recognized. */
+  names: z.array(modelRowNameSchema).optional(),
 });
 export type RecommendedModelRow = z.infer<typeof recommendedModelRow>;
 export const modelRulesReadResultSchema = z.strictObject({
