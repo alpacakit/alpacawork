@@ -30,11 +30,11 @@
     "manual": "需先确认",
     "permissionRequired": "此次修改新增了权限或发送目标，因此需要确认。",
     "projectLabel": "自动化新版本的确认方式",
-    "readFailed": "无法加载新版本的确认设置",
     "rowLabel": "新版本确认",
     "globalDialogTitle": "要更改自动化新版本确认设置吗？",
     "dialogTitle": "要更改 {{id}}“{{name}}”的新版本确认设置吗？",
-    "dialogConfirm": "更改"
+    "dialogConfirm": "更改",
+    "projectHint": "当 AI 修改自动化时，在你确认前仍会继续运行旧版本。即使选择“无需确认”，新增权限或发送目标的修改仍需确认。"
   },
   "ai": {
     "agent": "智能体运行：{{ai}}",

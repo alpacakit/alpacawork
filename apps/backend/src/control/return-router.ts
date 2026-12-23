@@ -20,6 +20,7 @@ import { returnLines, returnLinesOf } from './return-lines.js';
 import { applyStateLink, stateLinks } from './task-reports.js';
 import { TaskTransition, type ControlTx } from './task-transition.js';
 import { deliverable, seatFactsOf, seatSettings } from './wake.js';
+import { automaticLimits } from './scoped-settings.js';
 
 export type ReturnDispatch = { acceptedRequestIds: string[]; held: Array<{ taskId: string; reason: string; project?: string }> };
 /** Legacy project entry points expand to task slices; catch-up passes a work set directly. */
@@ -214,8 +215,9 @@ export class ReturnRouter {
   private chooseWakes(context: ControlReadContext, work: RoutingWorkSet, held: ReturnDispatch['held'],
     writes: { count: number }): ChosenWakes | { pending: true } {
     // Unreadable settings configure no agent: a responsible's seat waits for its profile.
-    const limits = seatSettings(readAgentsSettings(this.root));
+    const agents = readAgentsSettings(this.root);
     return this.controlWrite(context, writes, ({ store, runs }, db) => {
+      const limits = seatSettings(agents, automaticLimits(db));
       const found = stateLinks({ store, runs }, work, context);
       if (found.links.length) return { pending: true as const };
       const snapshot = found.snapshot;

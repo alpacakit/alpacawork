@@ -25,12 +25,12 @@ test('personal settings initialize once, save with CAS, and reject invalid or co
   assert.deepEqual(settings.get(), first);
   const changed = await settings.set('theme', 'dark', first.revision);
   assert.equal(changed.values.theme, 'dark');
-  await assert.rejects(settings.set('push.done', true, first.revision), { status: 409 });
+  await assert.rejects(settings.set('push.quiet', true, first.revision), { status: 409 });
   await assert.rejects(settings.set('theme', 'purple', changed.revision), { status: 400 });
   await assert.rejects(settings.set('unknown', true, changed.revision), { status: 400 });
   assert.equal((await settings.get()).revision, changed.revision);
   const concurrent = await Promise.allSettled([
-    settings.set('push.done', true, changed.revision), settings.set('theme', 'light', changed.revision),
+    settings.set('push.quiet', true, changed.revision), settings.set('theme', 'light', changed.revision),
   ]);
   assert.equal(concurrent.filter((result) => result.status === 'fulfilled').length, 1);
   assert.equal(concurrent.filter((result) => result.status === 'rejected').length, 1);

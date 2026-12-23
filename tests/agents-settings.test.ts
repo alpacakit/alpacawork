@@ -24,8 +24,7 @@ test('built-in names alone give built-in profiles, and unset limits take their d
   assert.deepEqual(Object.keys(config.agents), ['claude', 'codex']);
   assert.deepEqual(parseAgentsSettings('agents: {}').limits, DEFAULT_LIMITS);
   assert.equal(parseAgentsSettings('agents: {}').limits.parallel, 8);
-  assert.equal(parseAgentsSettings('limits: {run_minutes: 0}\nagents: {}').limits.parallel, 8);
-  assert.equal(parseAgentsSettings('limits: {run_minutes: 0.02}\nagents: {}').limits.run_minutes, 0.02);
+  assert.equal(parseAgentsSettings('limits: {depth: 4}\nagents: {}').limits.parallel, 8);
   assert.equal(parseAgentsSettings('agents: {}').limits.coordinator_run_minutes, 30);
   assert.equal(parseAgentsSettings('limits: {coordinator_run_minutes: 45, coordinator_command_seconds: 10}\nagents: {}').limits.coordinator_run_minutes, 45);
   assert.throws(() => parseAgentsSettings('limits: {coordinator_turn_minutes: 45}\nagents: {}'), /Invalid config.yaml:[\s\S]*coordinator_turn_minutes/);
@@ -47,7 +46,7 @@ for (const [name, yaml] of rejects) test(`config.yaml rejects ${name}`, () => {
     assert.match((error as Error).message, /Invalid config.yaml: .+/); return true;
   });
 });
-for (const [key, values] of Object.entries({ parallel: [0], depth: [1.5], children_per_run: [0], automatic_per_placement: [-1], run_minutes: [-1], attachment_mib: [501], coordinator_run_minutes: [0, 1.5], coordinator_command_seconds: [0] }))
+for (const [key, values] of Object.entries({ parallel: [0], depth: [1.5], children_per_run: [0], attachment_mib: [501], coordinator_run_minutes: [0, 1.5], coordinator_command_seconds: [0] }))
   for (const value of values) test(`config.yaml rejects limits.${key}=${value}`, () => {
     assert.throws(() => parseAgentsSettings(stringify({ limits: { [key]: value }, agents: {} })), { code: 'invalid_settings' });
   });

@@ -21,7 +21,7 @@ const view = taskProjectedViewSchema.parse({ ...source, task, row: viewRow(task)
   values: { values: { notes: 'Saved body' }, fields: ['notes'], from: null, context: '## 本文\nSaved body' }, reply: null,
   questions: [], userQuestions: [], userReviews: [], requestedByUser: null, conversations: { anew: 0, compacted: 0, cutTokens: null, changes: [] } });
 const viewFor = task => ({ ...view, task, row: viewRow(task), ancestors: [] });
-const index = projectedIndexSchema.parse({ ...source, requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {} }, restoreId: 'initial', generation: 'generation-a', rev: 1, finishedMarksPv: 1, root: '/fixture', projectShelfVersion: 'b'.repeat(64), automationsVersion: '0', projects: [{ id: 'P100', title: 'Project', color: '#39659b', parentId: null, cwd: null, depth: 0, counts: { turn: 0, running: 0 } }],
+const index = projectedIndexSchema.parse({ ...source, requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {} }, restoreId: 'initial', generation: 'generation-a', rev: 1, finishedMarksPv: 1, root: '/fixture', projectShelfVersion: 'b'.repeat(64), automationsVersion: '0', scopedSettingsRevisions: {}, projects: [{ id: 'P100', title: 'Project', color: '#39659b', parentId: null, cwd: null, depth: 0, counts: { turn: 0, running: 0 } }],
   tasks: [{ ...taskRowFields(task), projectId: 'P100', rowFacts: { status: null, childrenRunning: 0, runningRuns: 0, warning: null, kind: null, position: 'doing' },
     notice: { ...taskRowFields(task).notice, turnKey: null }, movedAt: 0, ball: null, question: '', startOrder: null, usage: null }],
   placements: [], runs: [], home: [], liveTurnStarts: {}, profiles: [], attachmentBytes: 50 * 1024 * 1024,
@@ -227,7 +227,7 @@ try {
     }; });
     const elapsed = await boot(b); assert(elapsed < 720 && elapsed >= 480, `restore duration ${elapsed}`);
     assert.equal(await b.evaluate(() => window.s.readIndex(window.s.queryClient)), undefined);
-    if (status === 403) await b.route('**/api/commands/settings/get', route => route.fulfill({ status: 403, json: { error: { code: 'forbidden', message: 'Settings refused', retry: 'fix' } } }));
+    if (status === 403) await b.route('**/api/commands/settings/get*', route => route.fulfill({ status: 403, json: { error: { code: 'forbidden', message: 'Settings refused', retry: 'fix' } } }));
     await b.evaluate(async index => { const s = window.s, c = s.queryClient; s.receiveFullIndex(c, { ...index, rev: 3 });
       await Promise.allSettled([c.fetchQuery(s.resources.personalSettings(index.root)), c.fetchQuery(s.resources.notices(index.root))]); window.dispatchEvent(new Event('pagehide')); }, index);
     await expect.poll(async () => (await disk(b)).control.revision).toBeGreaterThan(first.control.revision);
@@ -241,7 +241,7 @@ try {
   });
   await check('ordinary settings and notices 503 preserve values and original times in an existing checkpoint', async () => {
     const ctx = await context(), a = await pageIn(ctx); await boot(a); await seed(a); const before = await disk(a);
-    for (const path of ['commands/settings/get', 'person/notices']) await a.route(`**/api/${path}`, route => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'Temporarily unavailable', retry: 'later' } } }));
+    for (const path of ['commands/settings/get*', 'person/notices']) await a.route(`**/api/${path}`, route => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'Temporarily unavailable', retry: 'later' } } }));
     assert.equal(await force(a, 'settings'), 'unavailable'); assert.equal(await force(a, 'notices'), 'unavailable'); await flush(a);
     await expect.poll(async () => (await disk(a)).control.revision).toBeGreaterThan(before.control.revision);
     const next = await disk(a);
@@ -254,11 +254,11 @@ try {
   });
   await check('first checkpoint waits for missing required reads but a refused required read permits only partial', async () => {
     const ctx = await context(), a = await pageIn(ctx); await boot(a);
-    await a.route('**/api/commands/settings/get', route => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'First missing', retry: 'later' } } }));
+    await a.route('**/api/commands/settings/get*', route => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'First missing', retry: 'later' } } }));
     await a.evaluate(async index => { const s = window.s, c = s.queryClient; s.receiveFullIndex(c, index);
       await Promise.allSettled([c.fetchQuery(s.resources.taskView(index.root, 'T11')), c.fetchQuery(s.resources.notices(index.root)), c.fetchQuery(s.resources.personalSettings(index.root))]); }, index);
     await flush(a); await a.waitForTimeout(350); assert.equal((await disk(a)).slots.length, 0);
-    await a.route('**/api/commands/settings/get', route => route.fulfill({ status: 403, json: { error: { code: 'forbidden', message: 'Explicit refusal', retry: 'fix' } } }));
+    await a.route('**/api/commands/settings/get*', route => route.fulfill({ status: 403, json: { error: { code: 'forbidden', message: 'Explicit refusal', retry: 'fix' } } }));
     assert.equal(await force(a, 'settings'), 'forbidden'); await flush(a);
     await expect.poll(() => a.evaluate(() => window.s.useReadPersistence.getState().status)).toBe('partial');
     assert(taskSlot(await disk(a))); assert.equal((await disk(a)).slots.some(slot => slot.key[0] === 'person-settings'), false);
@@ -521,7 +521,7 @@ try {
     await a.evaluate(index => { const s = window.s; s.receiveFullIndex(s.queryClient, { ...index, rev: 2, errors: [{ code: 'fault', path: 'root', message: 'x'.repeat(9 * 1024 * 1024) }] }); window.dispatchEvent(new Event('pagehide')); }, index);
     await expect.poll(() => a.evaluate(() => window.s.useReadPersistence.getState().status)).toBe('over-budget');
     assert.equal((await disk(a)).control.epoch, before.control.epoch); assert.equal(taskSlot(await disk(a)).acquiredAt, taskSlot(before).acquiredAt);
-    await a.route('**/api/commands/settings/get', route => route.fulfill({ status: 403, json: { error: { code: 'forbidden', message: 'Revoked despite huge index', retry: 'fix' } } }));
+    await a.route('**/api/commands/settings/get*', route => route.fulfill({ status: 403, json: { error: { code: 'forbidden', message: 'Revoked despite huge index', retry: 'fix' } } }));
     await force(a, 'settings'); await expect.poll(async () => (await disk(a)).control.epoch !== before.control.epoch).toBe(true);
     assert.equal((await disk(a)).slots.some(slot => slot.key[0] === 'person-settings'), false);
     assert.equal(taskSlot(await disk(a)).query.state.data.task.values?.notes, view.task.values?.notes);

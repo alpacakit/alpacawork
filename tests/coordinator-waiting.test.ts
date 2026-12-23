@@ -46,7 +46,7 @@ test('a running predecessor, including needs_review holding execution, blocks th
 });
 test('a successful predecessor with uncertain input holds the next until its receipt settles, even without running work', t => {
   const f = fixture(t), first = f.ask();
-  f.store.write(tx => { const run = f.run(first, tx); reserveAttempt(f.store, tx, run, managerScript, { run_minutes: 5, coordinator_run_minutes: 5, coordinator_command_seconds: 10 }); tx.update({ ...run, state: 'running', started_at: new Date().toISOString() }); });
+  f.store.write(tx => { const run = f.run(first, tx); reserveAttempt(f.store, tx, run, managerScript, { coordinator_run_minutes: 5, coordinator_command_seconds: 10 }); tx.update({ ...run, state: 'running', started_at: new Date().toISOString() }); });
   const firstRun = f.run(first);
   f.store.write(tx => { tx.finish({ ...f.run(first, tx), state: 'succeeded', ended_at: new Date().toISOString() }, { state: 'present', text: 'Done' }); f.store.connection.prepare("UPDATE run_inputs SET state='uncertain' WHERE instruction_run_no=?").run(Number(firstRun.id.slice(1))); });
   assert.equal(f.read().busy, true, 'a new send predicts the same receipt hold before any successor is admitted');
@@ -67,7 +67,7 @@ test('the shared order helper ignores other lanes, preserves delivery priority a
 
 test('send-now is visible while queued, then the unsettled input owns the projection and cancellation boundary', t => {
   const f = fixture(t), first = f.ask();
-  f.store.write(tx => { const run = f.run(first, tx); reserveAttempt(f.store, tx, run, managerScript, { run_minutes: 5, coordinator_run_minutes: 5, coordinator_command_seconds: 10 }); tx.update({ ...run, state: 'running', started_at: new Date().toISOString() }); });
+  f.store.write(tx => { const run = f.run(first, tx); reserveAttempt(f.store, tx, run, managerScript, { coordinator_run_minutes: 5, coordinator_command_seconds: 10 }); tx.update({ ...run, state: 'running', started_at: new Date().toISOString() }); });
   const next = f.ask();
   assert.equal(f.read().takesInput, true);
   assert.equal(f.read().turns.find(turn => turn.id === next)!.joinRequested, undefined);
@@ -110,7 +110,7 @@ test('the conversation snapshot retains shared-session holds without reading unr
     db.prepare('INSERT INTO coordinator_conversations(id,started_at,cleared_at) VALUES (?,?,?)').run(other, at, at);
     tx.insertConversationRequest({ id: request, conversationId: other, headRunId: null, mode: 'new', body: 'Other lane', submittedAt: at, deliveryState: 'queued' });
     db.prepare('INSERT INTO runs(id,record,prompt) VALUES (1000,?,?)').run(JSON.stringify(shared), 'Other lane');
-    reserveAttempt(f.store, tx, shared, managerScript, { run_minutes: 5, coordinator_run_minutes: 5, coordinator_command_seconds: 10 });
+    reserveAttempt(f.store, tx, shared, managerScript, { coordinator_run_minutes: 5, coordinator_command_seconds: 10 });
     db.prepare("UPDATE run_inputs SET state='uncertain' WHERE instruction_run_no=1000").run();
     tx.update({ ...own, session: shared.session });
   });

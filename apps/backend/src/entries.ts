@@ -217,7 +217,7 @@ export function requireCaller(context: Context): Caller {
   if (!context.caller) throw new Error('server.ts names the caller of an HTTP entry');
   return context.caller();
 }
-function requireActor(context: Context): TaskActor {
+export function requireActor(context: Context): TaskActor {
   if (!context.actor) throw new Error('server.ts authorizes a write before its entry runs');
   return context.actor;
 }
@@ -235,7 +235,7 @@ function modelRules(root: string, db: DatabaseSync) {
 }
 
 /** One read of the control database; inside a write, on the write's own connection, which ControlStore borrows. */
-function readControl<T>(root: string, read: (db: DatabaseSync) => T): T {
+export function readControl<T>(root: string, read: (db: DatabaseSync) => T): T {
   const store = new ControlStore(root, { busyTimeoutMs: 1000 }, true);
   try { return store.read(read); } finally { store.close(); }
 }
@@ -410,7 +410,7 @@ export type ServerCommand<Input, C extends Context = Context> = {
   inputEvidence?: (query: (name: string) => string | undefined) => { replyTo?: string };
   readThread?: (input: Input) => boolean;
 };
-type LocalCommands = Exclude<JsonCommandName, `deliverable/${string}` | `checklist/${string}` | `task/checklist/${string}` | `analysis/${string}` | `settings/${string}` | `snippet/${string}` | 'project/shelf' | 'workspace/url' | 'operation/get' | 'help' | 'guide'>;
+type LocalCommands = Exclude<JsonCommandName, `deliverable/${string}` | `checklist/${string}` | `task/checklist/${string}` | `analysis/${string}` | `settings/${string}` | `scoped-settings/${string}` | `snippet/${string}` | 'project/shelf' | 'workspace/url' | 'operation/get' | 'help' | 'guide'>;
 
 function lifecycleCommand(action: 'archive' | 'delete' | 'restore'): ServerCommand<CommandInput<'task/archive'>> {
   return {

@@ -154,7 +154,7 @@ export async function setup(t: TestContext, parallel = 8, initialize = true, pro
   Object.assign(process.env, { PATH: path, HOME: installationHome, XDG_CONFIG_HOME: join(installationHome, '.config'),
     CLAUDE_CONFIG_DIR: join(installationHome, '.claude'), CODEX_HOME: join(installationHome, '.codex') });
   // Current settings and protocol ownership come from the product, not a second DSL.
-  const config = { limits: { parallel, run_minutes: 0 }, agents: {
+  const config = { limits: { parallel }, agents: {
     fake: { ...fixtureAgentSetting('claude'), env: [] },
     plain: { ...fixtureAgentSetting('codex'), env: [] },
     reporter: { ...fixtureAgentSetting('claude', {

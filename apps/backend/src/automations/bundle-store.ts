@@ -5,7 +5,7 @@ import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import {
   AUTOMATION_SDK_CONTRACT_VERSION, automationAddsAccess, automationBundleSchema, automationConfigSchema, automationEvents,
   automationProgramDocsSchema, automationSavedPreviewSchema,
-  type AutomationApprovalPolicy, type AutomationApprovalSettingInput, type AutomationApprovalSource, type AutomationBundle,
+  type AutomationApprovalPolicy, type AutomationApprovalSource, type AutomationBundle,
   type AutomationConfig, type AutomationEditApproval, type AutomationEditStatus, type AutomationInheritedApproval,
   type AutomationVersion,
 } from '@alpacawork/contract/automation-program';
@@ -24,8 +24,9 @@ import { bundleEventReader, startingBundlePosition } from './bundle-readers.js';
 import { requestBundleStop, settleBundleSignalReceipts } from './bundle-runs.js';
 import { AUTOMATION_AI_CALL_OPERATIONS_SQL, bundleProject, bundleRunScope } from './bundle-run-scope.js';
 import {
-  recordAutomationApprovalHistory, recordAutomationHistory, saveChangeReason, startChangeOperation, systemChangeReason,
+  recordAutomationHistory, saveChangeReason, startChangeOperation, systemChangeReason,
 } from '../control/change-history-record.js';
+import { resolveScopedSettings } from '../control/scoped-settings.js';
 export { bundleProject } from './bundle-run-scope.js';
 
 export type BundleReviewer = TaskActor | { kind: 'system' };
@@ -376,54 +377,13 @@ export function bundleVersionSummaries(db: DatabaseSync, uuid: string) {
   }));
 }
 
-/** The global edit approval policy; defaults to manual when no row is stored. */
-export function resolveGlobalEditApproval(db: DatabaseSync): AutomationApprovalPolicy {
-  const row = db.prepare("SELECT edit_approval FROM automation_approval_settings WHERE scope='global'").get();
-  const setting = (row?.edit_approval ?? 'manual') as AutomationEditApproval;
-  return { setting, effective: setting, source: { kind: 'global' }, inherited: null };
-}
-
-/** Resolves a project's edit approval policy by walking its project ancestor chain and global fallback. */
-export function resolveProjectEditApprovalByUuid(db: DatabaseSync, projectUuid: string): AutomationApprovalPolicy {
-  const globalPolicy = resolveGlobalEditApproval(db);
-  const rows = db.prepare(`WITH RECURSIVE chain(id, external_id, parent_id, depth) AS (
-      SELECT id, external_id, parent_id, 0 FROM tasks WHERE id=? AND kind='project'
-      UNION ALL
-      SELECT p.id, p.external_id, p.parent_id, c.depth + 1
-      FROM tasks p JOIN chain c ON p.id=c.parent_id
-      WHERE p.kind='project' AND c.depth < 32
-    )
-    SELECT c.id, c.external_id, c.depth, s.edit_approval
-    FROM chain c LEFT JOIN automation_approval_settings s ON s.scope=c.id
-    ORDER BY c.depth ASC`).all(projectUuid);
-  const self = rows[0];
-  const setting = (self?.edit_approval ?? null) as AutomationEditApproval | null;
-  const ancestor = rows.slice(1).find(row => row.edit_approval !== null);
-  const inherited: AutomationInheritedApproval = ancestor
-    ? { value: ancestor.edit_approval as AutomationEditApproval, source: { kind: 'project', project: String(ancestor.external_id) } }
-    : { value: globalPolicy.effective, source: { kind: 'global' } };
-  const effective = setting ?? inherited.value;
-  const source: AutomationApprovalSource = setting !== null && self
-    ? { kind: 'project', project: String(self.external_id) }
-    : inherited.source;
-  return { setting, effective, source, inherited };
-}
-
-export function resolveProjectEditApproval(db: DatabaseSync, project: string): AutomationApprovalPolicy {
-  return resolveProjectEditApprovalByUuid(db, bundleProject(db, project));
-}
-
 /** Resolves an individual automation's edit approval policy from its override, project chain, and global setting. */
 export function resolveAutomationEditApproval(
   db: DatabaseSync,
   automation: Pick<BundleAutomation, 'projectUuid' | 'editApproval'>,
 ): AutomationApprovalPolicy {
-  const inherited: AutomationInheritedApproval = automation.projectUuid === null
-    ? { value: resolveGlobalEditApproval(db).effective, source: { kind: 'global' } }
-    : (() => {
-      const parent = resolveProjectEditApprovalByUuid(db, automation.projectUuid);
-      return { value: parent.effective, source: parent.source.kind === 'project' ? parent.source : { kind: 'global' as const } };
-    })();
+  const scope = resolveScopedSettings(db, automation.projectUuid, ['automations.edit_approval']).settings['automations.edit_approval'];
+  const inherited: AutomationInheritedApproval = { value: scope.effective, source: scope.source };
   const setting = automation.editApproval;
   const effective = setting ?? inherited.value;
   const source: AutomationApprovalSource = setting !== null ? { kind: 'automation' } : inherited.source;
@@ -632,57 +592,6 @@ function writeBundleSettings(db: DatabaseSync, automation: BundleAutomation, val
 
 function stoppedBundleSettings(disabledReason: string | null) {
   return { live: null, activationRevision: null, activationEpoch: null, nextAt: null, eventAfter: null, disabledReason };
-}
-
-/** Writes the global or project-scoped edit approval setting and records a change key and history entry when changed. */
-export function setBundleScopeEditApproval(
-  db: DatabaseSync,
-  project: string | null,
-  approval: AutomationApprovalSettingInput,
-  reason: AutomationChangeReason,
-  actor: BundleReviewer,
-  at: string,
-): AutomationApprovalPolicy {
-  const atMs = Date.parse(at);
-  const recordHistory = (targetId: string, projectId: string | null, title: string,
-    before: AutomationEditApproval | null, after: AutomationEditApproval | null) => {
-    const reasonId = recordBundleReason(db, { kind: 'approval_changed', actor, at, reason }, atMs);
-    recordAutomationApprovalHistory(db, { targetId, project: projectId, title, before, after, at: atMs, actor, reasonId });
-  };
-  if (project === null) {
-    if (approval === 'inherit')
-      throw new Problem(PROBLEM_CODE.invalidInput, 'Global edit approval must be manual or auto');
-    const current = db.prepare("SELECT edit_approval FROM automation_approval_settings WHERE scope='global'").get();
-    const before = (current?.edit_approval ?? 'manual') as AutomationEditApproval;
-    if (before !== approval) {
-      db.prepare(`INSERT INTO automation_approval_settings(scope,project_task_id,edit_approval,updated_at)
-        VALUES ('global',NULL,?,?) ON CONFLICT(scope) DO UPDATE SET edit_approval=excluded.edit_approval,updated_at=excluded.updated_at`)
-        .run(approval, at);
-      recordHistory('global', null, 'global', before, approval);
-      touch(db, { kind: 'automation_approval', id: 'global' });
-    }
-    return resolveGlobalEditApproval(db);
-  }
-  const projectUuid = bundleProject(db, project);
-  const projectTitle = String(db.prepare('SELECT title FROM tasks WHERE id=?').get(projectUuid)?.title ?? project);
-  const current = db.prepare('SELECT edit_approval FROM automation_approval_settings WHERE scope=?').get(projectUuid);
-  const before = (current?.edit_approval ?? null) as AutomationEditApproval | null;
-  if (approval === 'inherit') {
-    const deleted = db.prepare('DELETE FROM automation_approval_settings WHERE scope=?').run(projectUuid).changes;
-    if (deleted > 0) {
-      recordHistory(project, project, projectTitle, before, null);
-      touch(db, { kind: 'automation_approval', id: projectUuid });
-    }
-  } else {
-    if (before !== approval) {
-      db.prepare(`INSERT INTO automation_approval_settings(scope,project_task_id,edit_approval,updated_at)
-        VALUES (?,?,?,?) ON CONFLICT(scope) DO UPDATE SET edit_approval=excluded.edit_approval,updated_at=excluded.updated_at`)
-        .run(projectUuid, projectUuid, approval, at);
-      recordHistory(project, project, projectTitle, before, approval);
-      touch(db, { kind: 'automation_approval', id: projectUuid });
-    }
-  }
-  return resolveProjectEditApprovalByUuid(db, projectUuid);
 }
 
 /** Sets or clears an individual automation's edit approval override without switching the live version. */

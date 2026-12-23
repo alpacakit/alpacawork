@@ -123,5 +123,5 @@ test("the notifications tab shows the existing subscription without writing or c
   expect(browser.pushManager.subscribe).not.toHaveBeenCalled();
   expect(browser.own.unsubscribe).not.toHaveBeenCalled();
   // Opening settings reads update and usage status and the environment file's too, never a write or subscription change.
-  expect(browser.calls.every((call) => ["notify/devices", "commands/config/get", "commands/config/inspect", "commands/automation/approval/get", "update/status", "telemetry/status", "environment-file"].includes(call.path.split("?")[0]!))).toBe(true);
+  expect(browser.calls.every((call) => ["notify/devices", "commands/config/get", "commands/config/inspect", "commands/scoped-settings/get", "update/status", "telemetry/status", "environment-file"].includes(call.path.split("?")[0]!))).toBe(true);
 });

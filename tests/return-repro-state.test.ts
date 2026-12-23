@@ -137,7 +137,7 @@ test('moving a child under a parent awaiting review sends that parent back to wo
 test('return continuations before session discovery each start a new conversation without increasing depth', async (t) => {
     const h = await fixture(t);
     // A worker stands at depth two; a continuation that added depth would have its next worker refused.
-    writeFileSync(join(h.root, 'config.yaml'), config(20, 'codex').replace('  parallel: 1\n', '  parallel: 1\n  depth: 2\n'));
+    writeFileSync(join(h.root, 'config.yaml'), config('codex').replace('  parallel: 1\n', '  parallel: 1\n  depth: 2\n'));
     const first = await h.human(h.T.id, h.OT.revision);
     h.start(first.runId);
     let ownerRun = first.runId;

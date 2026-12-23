@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { BottomSheetFrame, SheetGrip, useBottomSheet, type SheetControl } from "@/components/ui/bottom-sheet";
 import { usePageFlag } from "@/features/inbox/inbox-page";
@@ -44,8 +44,8 @@ const unnameReaders = (copy: HTMLElement) => copy.querySelectorAll<HTMLElement>(
  * A whole sheet leaves the list inert. Its keyboard order runs through the sheet, the task actions drawn
  * above the input, and the input itself. Within each group the browser keeps its usual tab order.
  */
-export function keepFocusInside(event: ReactKeyboardEvent<HTMLElement>, revealFoot?: () => void) {
-  const workbench = event.currentTarget, active = event.target as Element;
+export function keepFocusInside(event: Pick<KeyboardEvent, "key" | "shiftKey" | "defaultPrevented" | "target" | "preventDefault">, workbench: HTMLElement, revealFoot?: () => void) {
+  const active = event.target as Element;
   if (event.key !== "Tab" || event.defaultPrevented || !workbench.contains(active)) return;
   // The settings' sheet stands after the reader it hides.
   const sheet = [...workbench.querySelectorAll('[data-task-sheet]')].at(-1);

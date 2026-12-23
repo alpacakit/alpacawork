@@ -17,7 +17,7 @@ import { digestSchema } from './fields.js';
 
 /** Coordinator limits apply only to screen Runs: the whole turn in minutes, each command in seconds. */
 export const DEFAULT_LIMITS = deepFreeze({
-  parallel: 8, run_minutes: 0, depth: 8, children_per_run: 200, automatic_per_placement: 20, attachment_mib: 50,
+  parallel: 8, depth: 8, children_per_run: 200, attachment_mib: 50,
   coordinator_run_minutes: 30, coordinator_command_seconds: 10,
   context_compaction_tokens: 300_000, context_compaction_percent: 50,
   context_compaction_floor_tokens: 200_000, context_compaction_floor_percent: 80,
@@ -25,7 +25,7 @@ export const DEFAULT_LIMITS = deepFreeze({
 });
 export const LIMIT_KEYS = Object.keys(DEFAULT_LIMITS) as (keyof typeof DEFAULT_LIMITS)[];
 export const LIMIT_MINIMUM = deepFreeze({
-  parallel: 1, run_minutes: 0, depth: 1, children_per_run: 1, automatic_per_placement: 0, attachment_mib: 1,
+  parallel: 1, depth: 1, children_per_run: 1, attachment_mib: 1,
   coordinator_run_minutes: 1, coordinator_command_seconds: 1,
   context_compaction_tokens: 0, context_compaction_percent: 0,
   context_compaction_floor_tokens: 0, context_compaction_floor_percent: 0,
@@ -39,9 +39,7 @@ export const LIMIT_MINIMUM = deepFreeze({
 export const LIMIT_MAXIMUM = deepFreeze({
   attachment_mib: 500, context_compaction_percent: 100, context_compaction_floor_percent: 100,
 }) satisfies Partial<Record<keyof typeof DEFAULT_LIMITS, number>>;
-const limit = (key: keyof typeof DEFAULT_LIMITS) => key === 'run_minutes'
-  ? z.number().finite().min(LIMIT_MINIMUM[key])
-  : z.number().int().min(LIMIT_MINIMUM[key]).max((LIMIT_MAXIMUM as Partial<Record<keyof typeof DEFAULT_LIMITS, number>>)[key] ?? Number.MAX_SAFE_INTEGER);
+const limit = (key: keyof typeof DEFAULT_LIMITS) => z.number().int().min(LIMIT_MINIMUM[key]).max((LIMIT_MAXIMUM as Partial<Record<keyof typeof DEFAULT_LIMITS, number>>)[key] ?? Number.MAX_SAFE_INTEGER);
 /** One attached, written or shown file at most this many bytes. */
 export const attachmentBytes = (limits: Pick<Limits, 'attachment_mib'>) => limits.attachment_mib * 1024 * 1024;
 /** What the backend may ever read into memory for one file, whatever the setting is now. */

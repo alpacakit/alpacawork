@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { assignResponsible, initializeControlFixture } from '../../tests/helpers/control-fixture.ts';
+import { setScopedSettings } from '../../tests/helpers/scoped-settings.ts';
 import { reconcileLinks } from '../../tests/return-handling.fixture.ts';
 import { RunStore } from '@alpacawork/runs';
 import { RUN_FILES } from '@alpacawork/contract/run';
@@ -28,7 +29,8 @@ import { test } from '../fixtures.ts';
 export async function reviewTimes() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-review-times-')));
   const project = initializeControlFixture(root);
-  writeFileSync(join(root, 'config.yaml'), stringify({ limits: { parallel: 8, automatic_per_placement: 2000 }, agents: { fake: fixtureAgentSetting('codex') } }));
+  writeFileSync(join(root, 'config.yaml'), stringify({ limits: { parallel: 8 }, agents: { fake: fixtureAgentSetting('codex') } }));
+  setScopedSettings(root, { 'limits.automatic_per_placement': 2000 });
   const commands = new ControlTaskCommands(root, { kind: 'human' });
   const store = new RunStore(root, { busyTimeoutMs: 1000 });
   const requests = new TaskRequestService(root), reports = new TaskReportService(root);

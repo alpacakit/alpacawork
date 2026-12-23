@@ -30,11 +30,11 @@
     "manual": "確認する",
     "permissionRequired": "使える権限や送信先が増えるため、確認が要ります。",
     "projectLabel": "自動化の新しい版の確認",
-    "readFailed": "新しい版の確認設定を読み込めませんでした",
     "rowLabel": "新しい版の確認",
     "globalDialogTitle": "自動化の新しい版の確認設定を変更しますか？",
     "dialogTitle": "{{id}}「{{name}}」の新しい版の確認を変更しますか？",
-    "dialogConfirm": "変更する"
+    "dialogConfirm": "変更する",
+    "projectHint": "AI が自動化を直したとき、あなたが確認するまで前の版のまま動かします。「確認しない」でも、使える権限や送信先が増える直しは確認します。"
   },
   "ai": {
     "agent": "エージェントの実行：{{ai}}",

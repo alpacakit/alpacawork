@@ -24,7 +24,7 @@ import { chromium, expect } from '@playwright/test';
 import { stringify } from 'yaml';
 import type { RunActivity } from '@alpacawork/contract/run';
 import { openControlDatabase } from '@alpacawork/db';
-import { copyWorkspace, createOriginal, profiles } from '../../scripts/dev-fixtures/fixture.ts';
+import { copyWorkspace, createOriginal, profiles, stopAutomaticRequests } from '../../scripts/dev-fixtures/fixture.ts';
 import { fixtureAgentSetting } from '../../tests/helpers/agent-stub.ts';
 import { installProbe, measurer } from './motion-probe.ts';
 import { commentThroughServe, startPackagedServer } from './packaged-server.ts';
@@ -55,8 +55,9 @@ let held: ReturnType<typeof hold> | undefined, served: Awaited<ReturnType<typeof
 try {
   copyWorkspace(original.root, root);
   // This profile gives the fixture a normal working row, with an inert executable and automatic launches disabled.
-  writeFileSync(join(root, 'config.yaml'), stringify({ limits: { automatic_per_placement: 0 },
+  writeFileSync(join(root, 'config.yaml'), stringify({
     agents: { fixture: { ...fixtureAgentSetting('claude'), command: '/usr/bin/false' } } }));
+  stopAutomaticRequests(root);
   const scene = seedHistoryFlow(root);
   // All historical requests already finished and their returns were handled before the current turn.
   const db = openControlDatabase(root, { busyTimeoutMs: 1000 });

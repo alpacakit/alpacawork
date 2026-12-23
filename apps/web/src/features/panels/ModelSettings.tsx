@@ -40,7 +40,6 @@ import { SettingGroupLabel } from '@/components/settings/SettingGroupLabel';
 import { AddButton } from '@/components/settings/AddButton';
 import { SettingList } from '@/components/settings/SettingList';
 import { SettingPlaceholder } from '@/components/settings/SettingPlaceholder';
-import { SettingRow } from '@/components/settings/SettingRow';
 import { SETTING_HEADING } from '@/components/settings/SettingSection';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -216,7 +215,15 @@ function ModelOrderButton({ label, open, onClick, preview, inherited, notes, rul
   );
 }
 
-export function ModelSettings({ actions, saved, onSaved, focus, request }: {
+/** The tab of the open dialog this draft spans, in the settings and in a project's settings alike. */
+const MODEL_DRAFT_TABS = ['models'] as const;
+
+/**
+ * The models each kind of work uses: the workspace's rules, or with `project` what that project and the projects
+ * under it use in their place.
+ */
+export function ModelSettings({ project, actions, saved, onSaved, focus, request }: {
+  project?: string;
   actions: HTMLElement | null;
   /** Whether the last save went through. The dialog holds it, so it outlives this tab as the other tabs' does. */
   saved: boolean;
@@ -231,7 +238,7 @@ export function ModelSettings({ actions, saved, onSaved, focus, request }: {
   const profiles = useMemo(() => server.data && readServerAgents(server.data.agentsText, server.data.modelLists), [server.data]);
   const agents = profiles?.ok ? profiles.value.agents : [];
   const disabled = useWriteDisabled();
-  const [scope, setScope] = useState<Scope>(null);
+  const scope: Scope = project ?? null;
   const [section, expand] = useState('');
   const [target, select] = useState<Target>(null);
   const [adding, add] = useState<{ parent: string | null } | null>(null);
@@ -332,7 +339,7 @@ export function ModelSettings({ actions, saved, onSaved, focus, request }: {
     discard();
     onSaved(false);
   };
-  useSettingsDraft({ dirty: dirty || (!!adding && !!workName), busy: pending || !!restoring, discard: discardByPerson });
+  useSettingsDraft({ dirty: dirty || (!!adding && !!workName), busy: pending || !!restoring, tabs: MODEL_DRAFT_TABS, discard: discardByPerson });
   const updateDrafts = (next: Map<string, Draft>, draftReasons = reasons, nextWork = editor?.nextWork) => {
     if (!next.size) return discard();
     if (!nextWork) return;
@@ -388,7 +395,8 @@ export function ModelSettings({ actions, saved, onSaved, focus, request }: {
     showDefinition(false);
   };
   const visit = (key: ModelRuleKey, field?: string) => {
-    setScope(key.project);
+    // A rule of another scope has no row here; what names it says where it is.
+    if (key.project !== scope) return;
     expand(sectionOf(key));
     select(key.kind === 'order' ? key.target : null);
     showDefinition(key.kind === 'row');
@@ -520,18 +528,13 @@ export function ModelSettings({ actions, saved, onSaved, focus, request }: {
         void query.refetch();
         void server.refetch();
       }} />;
-  // The frames the tab opens with: the scope, the coordinator's row, then the works under their heading. The first two
-  // are the rows themselves with their words, their values still to come, so the heading under them stays where it is.
+  // The frames the tab opens with: the workspace's coordinator row, then the works under their heading. The row stands
+  // with its words, its values still to come, so the heading under it stays where it is.
   if (!editor || !profiles) return <div className="grid min-w-0 gap-8 [--model-value-width:max(10.5rem,40cqi)] @container/model-table">
-    <SettingList>
-      <SettingRow id="model-scope" layout="drop" label={t('models.scope')} hint={t('models.globalHint')}>
-        <Bar className="h-(--control) w-72 max-w-full @max-[32rem]/setting-list:w-full" />
-      </SettingRow>
-    </SettingList>
-    <SettingList>
+    {!scope && <SettingList>
       <ModelRow title={t('agentSettings.coordinatorStack.title')} description={t('models.coordinatorHint')}
         order={<div className="py-2 text-sm" aria-busy="true"><Bar className="h-lh w-40 max-w-full" /><Bar className="h-lh w-28 max-w-full" /></div>} />
-    </SettingList>
+    </SettingList>}
     <div>
       <h2 className={cn('m-0', SETTING_HEADING)}>{t('models.works')}</h2>
       <SettingPlaceholder className="mt-2"><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>
@@ -908,23 +911,6 @@ export function ModelSettings({ actions, saved, onSaved, focus, request }: {
   return (
     <div ref={top} className="@container/model-table min-w-0 wrap-anywhere">
       <fieldset disabled={pending || uncertain || disabled || !!restoring} className="grid min-w-0 gap-8 border-0 p-0 [--model-value-width:max(10.5rem,40cqi)]">
-        <SettingList>
-          <SettingRow id="model-scope" layout="drop" label={t('models.scope')} hint={t(scope ? 'models.projectHint' : 'models.globalHint')}>
-            <NativeSelect id="model-scope" variant="field" className="w-72 max-w-full min-w-0 @max-[32rem]/setting-list:w-full" value={scope ?? ''} onChange={event => {
-              setScope(event.target.value || null);
-              expand('');
-              select(null);
-              add(null);
-              setName('');
-              setFilter('');
-              setShowDeleted(false);
-              fold(new Set());
-            }}>
-              {[null, ...projects.map(item => item.id)].map(project =>
-                <option key={project ?? ''} value={project ?? ''}>{name(project)}</option>)}
-            </NativeSelect>
-          </SettingRow>
-        </SettingList>
         {!scope && <SettingList>
           {stack(modelOrderKey(null, null, null, true), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'))}
         </SettingList>}

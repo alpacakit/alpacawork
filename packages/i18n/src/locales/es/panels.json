@@ -401,7 +401,18 @@
     "summaryEmpty": "Si queda vacío, el coordinador lo escribe con la próxima petición",
     "summaryHint": "Una frase sobre de qué trata este proyecto. El coordinador la lee para elegir dónde va una petición, y los agentes al trabajar aquí.",
     "title": "Nuevo proyecto",
-    "inheritedError": "No se pudo leer «{{title}}»."
+    "inheritedError": "No se pudo leer «{{title}}».",
+    "tabs": {
+      "basic": "Básico",
+      "models": "Modelos",
+      "notifications": "Notificaciones",
+      "behavior": "Comportamiento"
+    },
+    "scoped": {
+      "fix": "Corrige «{{name}}» en {{tab}} para poder guardar",
+      "fixHere": "Corrige «{{name}}» para poder guardar"
+    },
+    "within": "En {{title}}"
   },
   "push": {
     "unsupportedDesktop": "Las notificaciones no están disponibles en este PC.",
@@ -540,8 +551,10 @@
     "general": {
       "display": "Visualización",
       "guide": "Guías",
-      "data": "Automatización y datos",
-      "server": "Este servidor"
+      "data": "Datos",
+      "server": "Este servidor",
+      "behavior": "Comportamiento",
+      "behaviorNote": "Los cambios se guardan automáticamente y pasan a ser el valor predeterminado de todos los proyectos. Cada proyecto puede cambiarlos en su configuración › Comportamiento."
     },
     "global": {
       "readError": "No se pudo leer la configuración del proyecto."
@@ -606,7 +619,9 @@
       "saving": "Guardando…",
       "theme": "Tema",
       "themeHelp": "La opción Sistema usa la apariencia de este dispositivo",
-      "timeZone": "Zona horaria"
+      "timeZone": "Zona horaria",
+      "pushEventsNote": "Valores predeterminados para todos los proyectos. Cada proyecto puede cambiarlos en su configuración › Notificaciones.",
+      "pushThisPc": "Este equipo"
     },
     "scope": {
       "server": "Los cambios de idioma de la interfaz o de tema se guardan automáticamente y se aplican a todos los usuarios de este servidor."
@@ -640,7 +655,6 @@
       },
       "limit": {
         "attachment_mib": "Tamaño máximo por archivo adjunto (MiB)",
-        "automatic_per_placement": "Máximo de solicitudes automáticas a un agente en una tarea",
         "children_per_run": "Máximo de solicitudes por ejecución",
         "context_compaction_floor_percent": "Máximo de la ventana de contexto para el mínimo de compactación (%)",
         "context_compaction_floor_tokens": "Mínimo de compactación de conversaciones (tokens)",
@@ -650,8 +664,7 @@
         "coordinator_command_seconds": "Límite de comando de la IA coordinadora (segundos)",
         "coordinator_run_minutes": "Límite de ejecución de la IA coordinadora (minutos)",
         "depth": "Profundidad máxima de solicitudes",
-        "parallel": "Máximo de ejecuciones simultáneas",
-        "run_minutes": "Límite de tiempo por ejecución (minutos)"
+        "parallel": "Máximo de ejecuciones simultáneas"
       },
       "limits": "Límites de ejecución",
       "problem": {
@@ -660,7 +673,6 @@
       },
       "readError": "No se puede leer config.yaml. Corrígelo manualmente.",
       "reload": "Cargar lo más reciente",
-      "runMinutesHint": "0 significa sin límite · predeterminado {{value}}",
       "save": "Guardar",
       "saveUnconfirmed": "No se pudo confirmar el guardado. Al comprobarlo, se guardarán los mismos cambios si aún no se han aplicado.",
       "saveUnproven": "No se pudo comprobar el guardado. Copia el texto que necesites antes de cerrar esta configuración.",
@@ -777,7 +789,46 @@
       "models": "Modelos"
     },
     "title": "Configuración",
-    "up": "Subir"
+    "up": "Subir",
+    "scoped": {
+      "on": "Activado",
+      "off": "Desactivado",
+      "own": "Definir en este proyecto",
+      "automation": "Automatizaciones",
+      "runs": "Ejecución de tareas",
+      "readFailed": "No se pudo cargar esta configuración",
+      "notSaved": "{{problem}} (no se ha guardado)",
+      "changedElsewhere": "El valor guardado cambió a «{{value}}» mientras editabas",
+      "limit": {
+        "run_minutes": "Límite de tiempo por ejecución de la IA de una tarea (minutos)",
+        "automatic_per_placement": "Máximo de solicitudes automáticas a un agente en una tarea"
+      },
+      "hint": {
+        "run_minutes": "0 significa sin límite · admite decimales",
+        "automatic_per_placement": "0 detiene las solicitudes automáticas"
+      },
+      "workspaceHint": {
+        "run_minutes": "0 significa sin límite · admite decimales · predeterminado {{value}}",
+        "automatic_per_placement": "0 detiene las solicitudes automáticas · predeterminado {{value}}"
+      },
+      "problem": {
+        "run_minutes": "Introduce un número igual o mayor que 0",
+        "automatic_per_placement": "Introduce un número entero igual o mayor que 0"
+      },
+      "unit": {
+        "run_minutes": "min",
+        "automatic_per_placement_one": "solicitud",
+        "automatic_per_placement_many": "solicitudes",
+        "automatic_per_placement_other": "solicitudes"
+      },
+      "shown": {
+        "run_minutes": "{{value}} min",
+        "automatic_per_placement_one": "{{count}} solicitud",
+        "automatic_per_placement_many": "{{count}} solicitudes",
+        "automatic_per_placement_other": "{{count}} solicitudes",
+        "unlimited": "sin límite"
+      }
+    }
   },
   "telemetry": {
     "blocked": {
@@ -994,8 +1045,6 @@
   },
   "models": {
     "global": "Global",
-    "globalHint": "Ajustes comunes para todos los proyectos. Puedes sobrescribir en cada proyecto solo lo que quieras cambiar.",
-    "projectHint": "Solo los elementos que cambies se aplican a este proyecto y a sus subproyectos.",
     "default": "Predeterminado",
     "defaultHint": "Se usa cuando un trabajo no tiene un orden propio o ninguno de sus candidatos está disponible.",
     "coordinatorHint": "Recibe peticiones desde el campo de entrada, trata el progreso y asigna tareas.",
@@ -1067,7 +1116,6 @@
     "expired": "El plazo venció. Vuelven a aplicarse los ajustes normales.",
     "missingTarget": "Comprueba este elemento en la lista de comprobaciones.",
     "replacing": "Al guardar, se sustituirán los ajustes temporales o de prueba activos.",
-    "scope": "Ámbito de los ajustes",
     "filter": "Nombre o uso",
     "noMatch": "No hay filas que coincidan.",
     "addChild": "Añadir fila dentro",
@@ -1156,6 +1204,7 @@
     "olderVersions_one": "Mostrar {{count}} versión anterior",
     "olderVersions_other": "Mostrar {{count}} versiones anteriores",
     "olderVersions_many": "Mostrar {{count}} versiones anteriores",
-    "lead": "Al guardar, se aplican los cambios de modelos."
+    "lead": "Valores predeterminados para todos los proyectos. Cada proyecto puede cambiarlos en su configuración › Modelos.",
+    "projectLead": "Solo los elementos que cambies se aplican a este proyecto y a sus subproyectos. Los cambios de esta pestaña se guardan aparte de las demás pestañas."
   }
 }

@@ -14,11 +14,10 @@ import { LeftColumn } from "./LeftColumn";
 import { RightPanelSkeleton } from "./RightPanel";
 import { ColumnSlot } from "./column";
 import { useColumnWidths } from "./column-width";
-import { SettingsHost } from "@/features/shell/DialogHost";
 import { useSettingsFaceKind } from "@/features/panels/settings-face";
 import type { WorkbenchParts } from "@/features/shell/Workbench";
 
-export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }: WorkbenchParts) {
+export function InboxWorkbench({ ready, regionReady, progress, settings, dialogs, guide }: WorkbenchParts) {
   const settingsOpen = useSettingsFaceKind() !== null;
   const face = useViewStore(faceOf);
   const mainRef = useRef<HTMLElement>(null);
@@ -81,7 +80,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
             </>
           )}
         </PreservedSurface>
-        <SettingsHost />
+        {settingsOpen && <ColumnSlot ref={settings} />}
       </main>
 
       {dialogs}

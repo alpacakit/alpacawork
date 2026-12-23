@@ -6,7 +6,7 @@ import { ControlStore } from '@alpacawork/db';
 import { parseAgentsSettings } from '../../apps/backend/test-dist/agents-settings.js';
 import { ModelRules } from '../../apps/backend/test-dist/control/model-rules.js';
 import { META_DIRECTORY } from "@alpacawork/raw";
-import { copyWorkspace } from './fixture.ts';
+import { copyWorkspace, stopAutomaticRequests } from './fixture.ts';
 import { modelListSourceKey } from '../../apps/backend/test-dist/agents/model-lists.js';
 import { startServer } from '../../apps/backend/test-dist/receiver/server.js';
 
@@ -44,8 +44,9 @@ const agents: Record<string, WrittenAgentSetting> = {
   qwen4: { adapter: 'pi', params: { model: ['example/qwen4'], effort: ['medium', 'low', 'high'] } },
 };
 const cachePath = join(root, META_DIRECTORY, 'agent-cli-model-lists.json');
-const config = stringify({ agents, limits: { automatic_per_placement: 0 } });
+const config = stringify({ agents });
 writeFileSync(join(root, 'config.yaml'), config, { mode: 0o600 });
+stopAutomaticRequests(root);
 const sandbox = join(root, 'fixture-home');
 mkdirSync(sandbox, { mode: 0o700 });
 process.env.XDG_CONFIG_HOME = sandbox;

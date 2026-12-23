@@ -106,7 +106,7 @@ function serve() {
     }
     if (target.pathname === '/api/task/history') return new Response(snapshotJson({ ...historyWindowAnswer(), sourcePv: live.sourcePv }));
     if (path === '/api/coordinator') return new Response(snapshotJson({ id: 'conversation-1', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] }));
-    if (path === '/api/commands/settings/get') return new Response(snapshotJson({ values, revision: 'person-1' }));
+    if (path === '/api/commands/settings/get?own=true') return new Response(snapshotJson({ values, revision: 'person-1' }));
     if (path === '/api/person/notices') return new Response(snapshotJson({ state: { version: NOTICE_VERSION, checkpoint, reads: {} }, revision: notices }));
     // Capture which Task reaches the save boundary. This fixture holds the live index's notice revision fixed.
     if (path === '/api/person/notices/save') {

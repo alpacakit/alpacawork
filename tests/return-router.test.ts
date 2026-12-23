@@ -41,7 +41,7 @@ import { fields } from './runs-fixtures.ts';
 // A new request takes the first configured agent, so the order says whether the seats are steer's or fake's.
 const config = (profile: string) => {
   const agents = { fake: fixtureAgentSetting('codex'), steer: fixtureAgentSetting('claude') };
-  return stringify({ limits: { automatic_per_placement: 20 },
+  return stringify({
     agents: profile === 'steer' ? { steer: agents.steer, fake: agents.fake } : agents });
 };
 /** A question asks its Task's decide value. */
@@ -866,7 +866,7 @@ for (const answered of [false, true]) test(`B: pending results go together ${ans
   const { seatFactsOf, seatSourceOf } = await import('@alpacawork/backend/test-dist/control/wake.js');
   const tasks = await Promise.all([h.parent, ...h.childrenTasks].map(item => h.current(item.id)));
   const facts = seatFactsOf(seatSourceOf(tasks, h.store.snapshot(h.project),
-    { profiles: new Set(['fake']), automaticLimit: 20 }), h.parent.id);
+    { profiles: new Set(['fake']), automaticLimits: { global: 20, projects: {} } }), h.parent.id);
   assert.equal(facts.openRequests, 2, 'the exact true open Requests survive before and after the answer');
   const run = h.runOf(wake); h.start(run);
   await assert.rejects(h.report(run, 'done'), { code: PROBLEM_CODE.conflict, detail: { requests: 2 } }, 'the parent still cannot finish because true Requests remain open');
@@ -943,7 +943,7 @@ for (const barrier of ['held', 'failed'] as const)
 test('a transaction seat captures Requests while head and execution-input facts stay current', async t => {
   const h = await fixture(t, { profile: 'steer' });
   const first = await h.human(), tasks = [await h.current(h.parent.id)];
-  const settings = { profiles: new Set(['steer']), automaticLimit: 1 };
+  const settings = { profiles: new Set(['steer']), automaticLimits: { global: 1, projects: {} } };
   h.store.write(tx => {
     const captured = seatSourceIn(tx, h.project, tasks, settings);
     assert.equal(seatFactsOf(captured, h.parent.id).head?.state, 'queued');

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readControlTree } from './helpers/control-tree.ts';
 import { ReturnLifecycle } from '@alpacawork/backend/test-dist/control/return-lifecycle.js';
 import { handlingFixture } from './return-handling.fixture.ts';
+import { setScopedSettings } from './helpers/scoped-settings.ts';
 
 test('an arriving worker result and pending delivery are not work until a Run is queued', async t => {
   const h = await handlingFixture(t), owner = await h.human(); await h.start(owner.runId);
@@ -24,10 +25,7 @@ test('pending notices and returns stopped by the automatic limit add no working 
   const delivered = await h.deliver();
   const worker = await h.delegate(delivered.run, h.worker, 'adopted'); await h.start(worker.runId);
   h.end(delivered.run); h.end(worker.runId);
-  const { readFileSync, writeFileSync } = await import('node:fs');
-  const { join } = await import('node:path');
-  const config = join(h.root, 'config.yaml');
-  writeFileSync(config, readFileSync(config, 'utf8').replace('automatic_per_placement: 2000', 'automatic_per_placement: 1'));
+  setScopedSettings(h.root, { 'limits.automatic_per_placement': 1 });
   await h.pass();
   const tree = await readControlTree(h.root);
   assert.equal(tree.balls[h.task.id]?.holder, 'user');

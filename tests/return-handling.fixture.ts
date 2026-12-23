@@ -16,6 +16,7 @@ import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-r
 import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
 import { reconcileStateLinks } from './helpers/state-links.ts';
+import { setScopedSettings } from './helpers/scoped-settings.ts';
 
 /** The owner Runs' starts and ends in `project`, applied in one write as a ReturnRouter pass applies them first. */
 export function reconcileLinks(root: string, project: string) {
@@ -39,7 +40,8 @@ export async function handlingFixture(t: { after(cleanup: () => void): unknown }
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-handling-')));
   const project = initializeControlFixture(root);
   // No agent process runs here: use an adapter whose start assigns its session at admission.
-  writeFileSync(join(root, 'config.yaml'), stringify({ "limits":{"automatic_per_placement":2000}, agents: { "fake": fixtureAgentSetting('claude') } }));
+  writeFileSync(join(root, 'config.yaml'), stringify({ agents: { "fake": fixtureAgentSetting('claude') } }));
+  setScopedSettings(root, { 'limits.automatic_per_placement': 2000 });
   const commands = new ControlTaskCommands(root, { kind: 'human' });
   // A question asks its Task's decide value.
   const task = (await commands.create({ parentId: project, userRequested: false,

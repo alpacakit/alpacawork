@@ -124,7 +124,7 @@ async function setup(t: TestContext) {
   try { placementId = people.createAndPlace({ taskId, profileKey: 'steer', responsible: true }).placement.id; }
   finally { people.close(); }
   const path = installAgentStub(root, 'alpacawork-agent', [process.execPath, fake, '--root', root]);
-  writeFileSync(join(root, 'config.yaml'), stringify({ limits: { parallel: 4, run_minutes: 0 },
+  writeFileSync(join(root, 'config.yaml'), stringify({ limits: { parallel: 4 },
     agents: { steer: fixtureAgentSetting('codex') } }));
   const store = new RunStore(root, { busyTimeoutMs: 3000 });
   t.after(async () => {

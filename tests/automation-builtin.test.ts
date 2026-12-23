@@ -9,7 +9,7 @@ import { uiLocales } from '@alpacawork/core/ui-language';
 import { installBuiltins } from '@alpacawork/backend/test-dist/automations/builtin/install.js';
 import { instructionLessonsWords } from '@alpacawork/backend/test-dist/automations/builtin/instruction-lessons/words.js';
 import { bundleLifecycle, bundleVersion, createBundleAutomation, listBundleAutomations, prepareAutomationVersion,
-  saveBundleAutomation, setBundleEditApproval, setBundleScopeEditApproval } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+  saveBundleAutomation, setBundleEditApproval } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { bundleAutomationView } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { automationDisableNotices } from '@alpacawork/backend/test-dist/automations/push.js';
@@ -22,6 +22,7 @@ import { fixtureAgentSetting, installAgentStub } from './helpers/agent-stub.ts';
 import { automationServerFixture } from './helpers/automation-fixture.ts';
 import { commandFetch } from './helpers/command-fetch.ts';
 import { taskFlow } from './task-flow.fixture.ts';
+import { setScopedSettings } from './helpers/scoped-settings.ts';
 
 const human = { kind: 'human' } as const;
 const system = { kind: 'system' } as const;
@@ -78,10 +79,10 @@ console.log('2.1.330');
     /** Legacy run. */
     export const run = async () => ({ summary: 'legacy' });
   ` }];
+  setScopedSettings(flow.root, { 'automations.edit_approval': 'auto' });
   flow.store(store => store.write(() => {
     const db = store.connection, now = new Date();
     const reason = systemChangeReason('synthetic_legacy');
-    setBundleScopeEditApproval(db, null, 'auto', reason, system, now.toISOString());
     const legacy = prepareAutomationVersion(flow.root, legacyFiles, now, false);
     const { automation } = createBundleAutomation(db, null, 'Legacy built-in', legacy, system, now.toISOString(), reason, undefined, 'instruction-lessons');
     bundleLifecycle(db, flow.root, automation, { kind: 'enabled' }, reason, system, now);
@@ -256,9 +257,9 @@ test('built-in installation enables on first install, while updates follow edit 
   assert.deepEqual(viewOf().editStatus, { state: 'applied', by: 'auto' });
 
   // Individual manual override wins over global auto.
+  setScopedSettings(flow.root, { 'automations.edit_approval': 'auto' });
   flow.store(store => store.write(() => {
     const db = store.connection;
-    setBundleScopeEditApproval(db, null, 'auto', 'Synthetic global auto', human, new Date().toISOString());
     setBundleEditApproval(db, findGlobal(), 'manual', 'Synthetic override', human, new Date().toISOString());
   }));
   await person.set('language', 'pt-BR', person.get().revision);

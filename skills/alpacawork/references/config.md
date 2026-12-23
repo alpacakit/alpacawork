@@ -14,13 +14,14 @@ After making a change, say what changed and name the tab and section, or the pro
 |---|---|---|
 | Which AI, model and effort launch by default or for a kind of work (globally or overridden per project), and what takes over | Model rules (the Default row and the work row tree) | `model rules` commands (see [Model rules](#model-rules)), or "Settings → Models → Models by work" on the screen |
 | The AI that answers messages from the input, and what takes over | Coordinator model rule | `model rules set --root --role coordinator`, or "Settings → Models → Coordinator AI" on the screen |
-| The number of Runs running at once, time limits, the attachment limit | `limits` in the server's `config.yaml` | `config set`, or "Settings → General → Advanced options" on the screen |
+| The number of Runs running at once, the coordinator's time limits, the attachment limit | `limits` in the server's `config.yaml` | `config set`, or "Settings → General → Advanced options" on the screen |
 | The AIs in use, the models and other values selectable in a request, launch options | `agents` in `config.yaml` | `config set --agents` with the full agents block, or "Settings → AI → Settings for each agent" on the screen |
 | The folder agents work in | The project's code location | `task update --task <P number> --cwd`, or the project's settings on the screen |
 | A project's name and color | The project | `task update --task <P number> --title` or `--color '#rrggbb'` (six lowercase hex digits), or the project's settings on the screen |
 | A project's summary (what the project is for, in one sentence) | The project | `task update --task <P number> --values-file` with `project_summary`, or the project's settings on the screen (["Turning a request into a task" in Coordinator](coordinator.md#turning-a-request-into-a-task)) |
 | The project policy, the fields tasks write | The project | For the project policy, ["Authority" in Coordinator](coordinator.md#authority); for the fields the project uses, `field use`; for field definitions, `field set` |
-| Language, theme and notification preferences | The server's personal settings | [Personal settings](#personal-settings) |
+| Language, theme, when notifications reach you | The server's personal settings | [Personal settings](#personal-settings) |
+| Which task notifications are sent, how long a Run of an owner or member may take, how many automatic requests an agent takes, whether a saved automation edit waits for a person | The workspace, and any project that decides its own | [Settings a project can decide](#settings-a-project-can-decide) |
 | The snippets: texts the user calls in the input with `;` and a key, or the start of the text | One list per server | `snippet set`, `snippet delete` (only the user and the coordinator; read `snippet list` first), or "Settings → Snippets" on the screen |
 | The port, the name for opening the screen from other devices | Decided at installation | [Setup](setup.md#install) |
 | API keys, `PATH`, proxy | The environment the server was started with | "Environment variables" below |
@@ -37,13 +38,29 @@ One set of personal settings is shared by all devices connected to the server. R
 | `language` | `en`, `ja`, `zh-CN`, `es`, or `pt-BR`; Settings → General → Language |
 | `theme` | `system`, `light`, or `dark`; Settings → General → Theme |
 | `ai.language` | A BCP 47 language tag (for example `ja-JP`) or `null`; the coordinator's replies use this language. See [Language for the user](coordinator.md#language-for-the-user) |
-| `push.review`, `push.question`, `push.followup`, `push.done`, `push.stopped`, `push.host` | `true` or `false` for review, question, follow-up, completion, stop, and resource notifications; Settings → Notifications |
+| `push.host` | `true` or `false` for notifications about this PC's resources; Settings → Notifications |
 | `push.awayAfter` | `2`, `5`, `10`, or `15` minutes; Settings → Notifications, the time before you are considered away |
 | `push.quiet`, `push.quietFrom`, `push.quietTo` | `true` or `false` to turn quiet hours on or off, and half-hour times from `00:00` to `23:30` for their start and end; Settings → Notifications → Quiet hours |
 | `push.timeZone` | An IANA time zone such as `Asia/Tokyo`; determines when quiet hours apply. `settings set --time-zone <zone>` also supplies the time zone with a save |
 | `automations.builtinNoticeSeen` | `true` if the built-in automations notice has been seen, `false` to show it again; no setting on the screen |
 
 `push.mutedUntil` and `push.quietResumedUntil` are returned by `settings get` and maintained by the server. Temporary pause and resume are available in the notification menu.
+
+## Settings a project can decide
+
+These settings have one value for the whole workspace, and a project can decide its own. A task uses the value of the nearest project above it that decides one, then the workspace's value, then the default.
+
+| Setting key | Default | Values and where the change appears |
+|---|---|---|
+| `push.review`, `push.question`, `push.followup`, `push.done`, `push.stopped` | `true` (`push.done`: `false`) | `true` or `false` for review, question, follow-up, completion and stop notifications of the project's tasks; Settings → Notifications, or the project's settings → Notifications |
+| `limits.run_minutes` | 0 (no limit) | Minutes one Run of an owner or member may take. A Run that exceeds it is stopped and marked as failed (`timeout`); Settings → General → Behavior, or the project's settings → Behavior |
+| `limits.automatic_per_placement` | 20 | The maximum number of times a request is delivered automatically to the same agent without a person's request (for what happens when it is reached, see [Waking](lifecycle.md#waking)). 0 stops all automatic requests; same places as above |
+| `automations.edit_approval` | `manual` | `manual` (a person enables a saved edit of an automation) or `auto` (a saved edit applies while the automation runs). Only the user changes it, on the screen or in a terminal; the coordinator and Runs are refused. Settings → General → Behavior, or the project's settings → Behavior |
+
+- Read them with `alpacawork settings get` (workspace-wide) or `alpacawork settings get --project <P number>`. The answer's `scoped` part lists each key with `setting` (what this scope decides, or `null`), `effective` (the value in use) and `source` (the scope it comes from), and `scoped.revision`.
+- Change one with `alpacawork settings set --key <key> --value <value> --expected-revision <scoped.revision> [--project <P number>]`. With `--project`, `--value null` hands the decision back to the project above or the workspace. Add `--reason` only with `automations.edit_approval`, whose changes are kept in the change history; it is refused with the other keys. Each scope has its own revision, which a save advances; read again before the next save, and after a `conflict`.
+- A Run reads the limits and `automations.edit_approval` for the workspace and for its own project; the notification settings are read only by the user and the coordinator, who also change them and the limits.
+- A change applies from the next Run, automatic request, notification and saved automation edit.
 
 ## Model rules
 
@@ -79,13 +96,13 @@ When the user asks to configure OpenCode Go, check that OpenCode 2 is installed 
 
 ## Run limits (limits)
 
+The time limit of a Run and the limit on automatic requests are not in `config.yaml`: see [Settings a project can decide](#settings-a-project-can-decide).
+
 | Key | Default | Meaning |
 |---|---|---|
 | `parallel` | 8 | The number of owner and member Runs that run at the same time. It is shared by all projects, and Runs beyond it wait in a queue. The screen's coordinator is not counted. A Run left in `needs_review` also occupies a slot (except `conversation_busy`) |
-| `run_minutes` | 0 (no limit) | The time limit for one Run of an agent. A Run that exceeds it is stopped and marked as failed (`timeout`) |
 | `depth` | 8 | The number of levels requests can go down from parent to child. Beyond it, a request is refused with `too_deep` |
 | `children_per_run` | 200 | The number of requests to children that one Run can make (finished children count too). Beyond it, a request is refused with `too_many_children` |
-| `automatic_per_placement` | 20 | The maximum number of times a request is delivered automatically to the same agent without a person's request (for what happens when it is reached, see [Waking](lifecycle.md#waking)). 0 stops all automatic requests |
 | `attachment_mib` | 50 | The maximum size of a single attachment or task file (1 to 500). When it is lowered, even reading an existing file larger than it is refused |
 | `coordinator_run_minutes` | 30 | The time limit for one execution of the screen's coordinator |
 | `coordinator_command_seconds` | 10 | The time limit for one command that the screen's coordinator runs (["Principles of the role" in Coordinator](coordinator.md#principles-of-the-role)) |

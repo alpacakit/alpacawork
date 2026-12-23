@@ -17,6 +17,8 @@ import { startServer, type ServerOptions } from '@alpacawork/backend/test-dist/r
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { installAutomationAiStub } from './helpers/automation-ai-stub.ts';
 import { commandFetch } from './helpers/command-fetch.ts';
+import { postScopedSettings } from './helpers/scoped-settings.ts';
+import { scopedSettingsResultSchema } from '@alpacawork/contract';
 import { taskFlow } from './task-flow.fixture.ts';
 
 const schedule: AutomationConfig = {
@@ -131,7 +133,7 @@ async function fixture(t: TestContext, ai = false, options?: Partial<Pick<Server
     await server!.close();
     await start();
   }
-  return { ...flow, send, sendRaw, request, create, enable, edit, save, setApproval, runs, runNow, complete, waitForEvents, restart, get prompts() { return stub.readPrompts(); } };
+  return { ...flow, get url() { return server!.url; }, send, sendRaw, request, create, enable, edit, save, setApproval, runs, runNow, complete, waitForEvents, restart, get prompts() { return stub.readPrompts(); } };
 }
 
 test('trigger commands share the receipt limit and replay saved operations at capacity', async t => {
@@ -829,14 +831,14 @@ test('automatic edit approval still requires a person for initial enable, stoppe
   assert.deepEqual(d3.editStatus, { state: 'applied', by: 'auto' });
 
   // Global & project inheritance propagates to automations without individual override, and individual override wins.
-  const globalSet = await f.request('approval/set', { approval: 'auto', reason: 'Enable global auto' }) as {
-    project: string | null;
-    editApproval: { setting: string | null; effective: string; source: { kind: string } };
-    automation: unknown;
+  const saved = async (response: Promise<Response>) => {
+    const answer = await response;
+    assert.equal(answer.status, 200, await answer.clone().text());
+    return scopedSettingsResultSchema.parse(await answer.json());
   };
+  const globalSet = await saved(postScopedSettings(f.url, { 'automations.edit_approval': 'auto' }, { reason: 'Enable global auto' }));
   assert.equal(globalSet.project, null);
-  assert.equal(globalSet.automation, null);
-  assert.equal(globalSet.editApproval.effective, 'auto');
+  assert.equal(globalSet.settings['automations.edit_approval']!.effective, 'auto');
 
   const inherited = await f.enable(await f.create('Inherits global auto', summaryBundle(schedule, 'g1')));
   assert.equal(inherited.editApproval.setting, null);
@@ -847,14 +849,11 @@ test('automatic edit approval still requires a person for initial enable, stoppe
   assert.deepEqual(inheritedEdit.editStatus, { state: 'applied', by: 'auto' });
 
   // Project override to manual blocks auto-apply for inheriting automations in that project.
-  const projectSet = await f.request('approval/set', { under: f.project, approval: 'manual', reason: 'Require project review' }) as {
-    project: string | null;
-    editApproval: { setting: string | null; effective: string; source: { kind: string; project?: string } };
-  };
+  const projectSet = await saved(postScopedSettings(f.url, { 'automations.edit_approval': 'manual' },
+    { project: f.project, reason: 'Require project review' }));
   assert.equal(projectSet.project, f.project);
-  assert.equal(projectSet.editApproval.setting, 'manual');
-  assert.equal(projectSet.editApproval.effective, 'manual');
-  assert.deepEqual(projectSet.editApproval.source, { kind: 'project', project: f.project });
+  assert.deepEqual(projectSet.settings['automations.edit_approval'], { setting: 'manual', effective: 'manual',
+    source: { kind: 'project', project: f.project }, inherited: { value: 'auto', source: { kind: 'global' } } });
 
   const blockedByProject = await f.save(inheritedEdit, summaryBundle(schedule, 'g3'));
   assert.equal(blockedByProject.live?.digest, inheritedEdit.latest.digest);

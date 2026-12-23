@@ -234,7 +234,7 @@ test('replacing and releasing a responsible placement retains its ended responsi
 }));
 
 async function schedulerFixture(root: string) {
-  writeFileSync(join(root, 'config.yaml'), stringify({ limits: { parallel: 2, run_minutes: 1 },
+  writeFileSync(join(root, 'config.yaml'), stringify({ limits: { parallel: 2 },
     agents: { plain: fixtureAgentSetting('codex') } }));
   const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: 'P1', userRequested: null,
     tasks: [{ title: 'Run start' }] })).tasks[0];

@@ -36,7 +36,7 @@ const LAYOUT = {
 export type SettingRowLayout = keyof typeof LAYOUT;
 
 /**
- * One setting: its name, an optional hint, a status (saving…) or an error, and the control. The list the row stands in
+ * One setting: its name, an optional hint, a status (saving…), the control, and an error under them. The list the row stands in
  * draws the lines between rows and says how much room the row keeps at its sides (SettingList).
  */
 export function SettingRow({ id, label, hint, status, error, className, group, layout = 'control', children }: {
@@ -48,12 +48,13 @@ export function SettingRow({ id, label, hint, status, error, className, group, l
     <div className={cn('min-w-0', words)}>
       {group ? <span id={`${id}-label`} className="block text-base font-normal [word-break:auto-phrase] narrow:min-w-0">{label}</span>
         : <Label id={`${id}-label`} htmlFor={id} className="block font-normal [word-break:auto-phrase] narrow:min-w-0">{label}</Label>}
-      {(hint || status || error) && <div>
+      {(hint || status) && <div>
         {hint && <FieldHint id={`${id}-hint`} className="mt-type-close">{hint}</FieldHint>}
         {status && <FieldHint role="status" className="mt-type-close">{status}</FieldHint>}
-        {error && <FieldError className="mt-type-close">{error}</FieldError>}
       </div>}
     </div>
     {body ? <div className={body}>{children}</div> : children}
+    {/* On a line of its own under both, so the control being typed in stays where it is when an error comes or goes. */}
+    {error && <FieldError className="col-span-full mt-type-close basis-full">{error}</FieldError>}
   </div>;
 }

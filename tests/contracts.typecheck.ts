@@ -27,7 +27,7 @@ export function verifyRunReadContracts(input: ReadRunRecord, mutable: RunRecord,
   db: DatabaseSync, delivery: ReturnDelivery) {
   controlRuns('/tmp', [input]);
   seatRunBefore([input], input);
-  seatSourceOf([], snapshot, { profiles: new Set(), automaticLimit: 1 });
+  seatSourceOf([], snapshot, { profiles: new Set(), automaticLimits: { global: 1, projects: {} } });
   const mutableHead: RunRecord | null = ownerHead([mutable]);
   const mutableHeads: ReadonlyMap<string, RunRecord> = ownerHeadsOf([mutable], []);
   const mutableActual: RunRecord | null = returnReceipts(db, [mutable], [delivery]).get('')!.actual;

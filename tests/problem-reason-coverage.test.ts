@@ -14,7 +14,7 @@ const cliOnly = new Set([
   'apps/backend/src/release/build.ts', 'apps/backend/src/release/entries.ts', 'apps/backend/src/release/layout.ts',
   'apps/backend/src/release/switch.ts', 'apps/backend/src/release/maintenance-process.ts',
   // Only the `migrate` commands reach these. (migration/state.ts also answers the screen.)
-  ...['back', 'copy', 'open', 'remove-old', 'resolve', 'switch', 'transform-v020', 'verify']
+  ...['back', 'copy', 'open', 'remove-old', 'resolve', 'scoped-settings-v020', 'switch', 'transform-v020', 'verify']
     .map(name => `apps/backend/src/migration/${name}.ts`),
   // Signals arrive from webhooks, Runs and automation programs, and only programs hold program credentials.
   'apps/backend/src/receiver/automation-hook.ts', 'apps/backend/src/automations/signals.ts',
@@ -54,6 +54,8 @@ const notForPeople: { file: string; why: string; messages: string[] }[] = [
   { file: 'apps/backend/src/entries.ts', why: 'CLI commands and Run scopes; the screen always sends a project.',
     messages: [`'Select a project with --project'`, `'Cannot request work on a project'`, `'Cannot comment on a project'`,
       `'Model rule does not exist'`, `'--role coordinator does not take --task, --project, --work or --item'`, `'Choose --task or --project'`] },
+  { file: 'apps/backend/src/receiver/entries.ts', why: 'The screen sends a reason only with a setting whose changes are kept.',
+    messages: [`'No reason is kept for these settings. Leave the reason out.'`] },
   { file: 'apps/backend/src/control/deliverable-versions.ts', why: 'Only deliverable and checklist writes refuse through this helper.',
     messages: ['message'] },
   { file: 'apps/backend/src/control/file-journal.ts', why: 'Automation folder files are read and written by automation programs.',
@@ -92,8 +94,8 @@ const notForPeople: { file: string; why: string; messages: string[] }[] = [
     messages: [`'Only a Task has a result'`, `'A decision title or description is for a review approval'`, `'Specify a member result when deciding on your own Task'`] },
   { file: 'apps/backend/src/control/check-catalog.ts', why: 'Answers `checklist` writes; a restore reports its own refusal.',
     messages: [`'A test check needs --command. Other checks have no test command.'`] },
-  { file: 'apps/backend/src/automations/bundle-store.ts', why: 'The screen offers no inherited global approval, and a person is never refused.',
-    messages: [`'Global edit approval must be manual or auto'`, `'A person must enable a version that adds permissions or destinations'`] },
+  { file: 'apps/backend/src/automations/bundle-store.ts', why: 'A person is never refused.',
+    messages: [`'A person must enable a version that adds permissions or destinations'`] },
   { file: 'packages/core/src/platform/windows-service.ts', why: 'Services are installed from a terminal.',
     messages: [`'Task Scheduler needs absolute launcher paths without quotes, percent signs, exclamation marks or control characters'`] },
   { file: 'packages/raw/src/control-document.ts', why: 'Only `task` commands write the analysis subject.',

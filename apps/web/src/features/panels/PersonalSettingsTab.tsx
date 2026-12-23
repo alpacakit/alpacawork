@@ -7,9 +7,7 @@ import { Button } from '@/components/ui/button';
 import { SettingPlaceholder } from '@/components/settings/SettingPlaceholder';
 import { SettingSection } from '@/components/settings/SettingSection';
 import { SettingRow } from '@/components/settings/SettingRow';
-import { SettingReadFailure } from '@/components/settings/SettingReadFailure';
 import { SettingControl } from '@/components/settings/SettingControl';
-import { ChangeReasonDialog } from '@/components/settings/ChangeReasonDialog';
 import { ThemeOptions } from '@/components/settings/ThemeOptions';
 import { usePersonalSettings, visibleSettingValue } from '@/data/personal-settings';
 import { intentKey, useWriteIntent } from '@/data/write-intent';
@@ -19,8 +17,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { ReadFailure } from "@/components/ui/loadable";
 import { useReadState, useWriteDisabled } from '@/data/queries';
-import { useAutomationApproval, useSetAutomationApproval } from '@/features/automations/approval-data';
-import { problemText } from '@/features/forms/problem-text';
+import { WorkspaceBehaviorRows, WorkspacePushRows } from './ScopedSettings';
 import { resources } from '@/data/resources';
 import { useConnection } from '@/data/connection';
 import { useDialogStore } from '@/state/dialog-store';
@@ -153,54 +150,6 @@ function HowItWorksRow() {
   </SettingRow>;
 }
 
-/** Global default for whether edits to running automations need approval; asks for a change reason before saving. */
-function AutomationEditApprovalRow() {
-  const { t } = useTranslation(['panels', 'automations']);
-  const approval = useAutomationApproval(null);
-  const save = useSetAutomationApproval(null);
-  const writeDisabled = useWriteDisabled();
-  const [pending, setPending] = useState<'manual' | 'auto' | null>(null);
-  if (approval.isError) {
-    return <div data-global-automation-approval="error">
-      <SettingReadFailure what={t('automations:approval.readFailed')} error={approval.error} retry={() => void approval.refetch()} />
-    </div>;
-  }
-  if (approval.isPending) {
-    return <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={1} /></SettingPlaceholder>;
-  }
-  const current = approval.data?.editApproval.effective ?? 'manual';
-  const locked = writeDisabled || save.isPending;
-  const label = t('automations:approval.globalLabel');
-  return <SettingRow id="setting-automation-edit-approval" label={label}
-    hint={t('automations:approval.globalHint')}>
-    <span data-global-automation-approval={current}>
-      <Switch id="setting-automation-edit-approval" aria-label={label} checked={current === 'manual'} disabled={locked}
-        onCheckedChange={on => {
-          const next = on ? 'manual' : 'auto';
-          if (next === current) return;
-          save.reset();
-          setPending(next);
-        }} />
-    </span>
-    {pending && (
-      <ChangeReasonDialog
-        title={t('automations:approval.globalDialogTitle')}
-        description={<p className="m-0 text-sm text-muted">
-          {t(`automations:approval.${current}`)} → {t(`automations:approval.${pending}`)}
-        </p>}
-        confirmLabel={t('automations:approval.dialogConfirm')}
-        cancelLabel={t('automations:cancel')}
-        pending={save.isPending}
-        error={save.isError ? problemText(save.error) : undefined}
-        dialogData={{ 'data-global-automation-approval-confirm': pending }}
-        confirmData={{ 'data-global-automation-approval-confirm-yes': '' }}
-        onCancel={() => { save.reset(); setPending(null); }}
-        onConfirm={reason => save.mutate({ approval: pending, reason }, { onSuccess: () => setPending(null) })}
-      />
-    )}
-  </SettingRow>;
-}
-
 /** Whether this person's values are still being read: their rows stand as placeholders meanwhile. */
 const usePersonalLoading = () => usePersonalSettings(state => state.status === 'idle' || state.status === 'loading');
 
@@ -245,7 +194,8 @@ function DesktopConnectionRow() {
 }
 
 /**
- * General, in four groups: how the screen looks, the ways to learn it, what runs or is sent by itself, and this server
+ * General, in five groups: how the screen looks, the ways to learn it, how every project's agents and automations
+ * behave unless the project decides otherwise, what is sent by itself, and this server
  * (the desktop app's connection, then what the dialog adds, `children`: its advanced options, folder, environment file
  * and version).
  */
@@ -262,8 +212,10 @@ export function GeneralSettingsTab({ children }: { children?: ReactNode }) {
       <GuideRow />
       <HowItWorksRow />
     </SettingSection>
+    <SettingSection id="settings-general-behavior" title={t('settings.general.behavior')} note={t('settings.general.behaviorNote')}>
+      <WorkspaceBehaviorRows />
+    </SettingSection>
     <SettingSection id="settings-general-data" title={t('settings.general.data')}>
-      <AutomationEditApprovalRow />
       <TelemetrySection />
     </SettingSection>
     <SettingSection id="settings-general-server" title={t('settings.general.server')}>
@@ -276,7 +228,7 @@ export function GeneralSettingsTab({ children }: { children?: ReactNode }) {
 const TIMING_KEYS = ['push.awayAfter', 'push.quiet'];
 /**
  * Notifications, in the order they are set up: the devices that receive them (nothing arrives until one is registered),
- * what is told, then when it is held back.
+ * what every project's tasks tell (a project can decide its own), what this PC tells, then when it is held back.
  */
 export function NotificationSettingsTab() {
   const { t } = useTranslation('panels');
@@ -288,8 +240,11 @@ export function NotificationSettingsTab() {
     <SettingSection id="settings-notifications" title={t('settings.personal.pushDevices')}>
       <PushSection />
     </SettingSection>
-    <SettingSection id="settings-notification-events" title={t('settings.personal.pushEvents')}>
-      {loading ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>
+    <SettingSection id="settings-notification-events" title={t('settings.personal.pushEvents')} note={t('settings.personal.pushEventsNote')}>
+      <WorkspacePushRows />
+    </SettingSection>
+    <SettingSection id="settings-notification-host" title={t('settings.personal.pushThisPc')}>
+      {loading ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={1} /></SettingPlaceholder>
         : notifications.filter(item => !TIMING_KEYS.includes(item.key)).map(item => <PersonalSettingRow key={item.key} definition={item} />)}
     </SettingSection>
     <SettingSection id="settings-notification-timing" title={t('settings.personal.pushTiming')}>

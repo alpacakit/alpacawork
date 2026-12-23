@@ -401,7 +401,18 @@
     "summaryEmpty": "Se ficar vazio, o coordenador o escreve no próximo pedido",
     "summaryHint": "Uma frase sobre o que este projeto trata. O coordenador a lê para escolher onde um pedido entra, e os agentes ao trabalhar aqui.",
     "title": "Novo projeto",
-    "inheritedError": "Não foi possível ler “{{title}}”."
+    "inheritedError": "Não foi possível ler “{{title}}”.",
+    "tabs": {
+      "basic": "Básico",
+      "models": "Modelos",
+      "notifications": "Notificações",
+      "behavior": "Comportamento"
+    },
+    "scoped": {
+      "fix": "Corrija “{{name}}” em {{tab}} para salvar",
+      "fixHere": "Corrija “{{name}}” para salvar"
+    },
+    "within": "Em {{title}}"
   },
   "push": {
     "unsupportedDesktop": "As notificações não estão disponíveis neste PC.",
@@ -540,8 +551,10 @@
     "general": {
       "display": "Exibição",
       "guide": "Guias",
-      "data": "Automação e dados",
-      "server": "Este servidor"
+      "data": "Dados",
+      "server": "Este servidor",
+      "behavior": "Comportamento",
+      "behaviorNote": "As alterações são salvas automaticamente e passam a ser o padrão de todos os projetos. Cada projeto pode alterá-las em suas configurações › Comportamento."
     },
     "global": {
       "readError": "Não foi possível ler as configurações do projeto."
@@ -606,7 +619,9 @@
       "saving": "Salvando…",
       "theme": "Tema",
       "themeHelp": "“Sistema” segue a aparência deste dispositivo",
-      "timeZone": "Fuso horário"
+      "timeZone": "Fuso horário",
+      "pushEventsNote": "Padrões para todos os projetos. Cada projeto pode alterá-los em suas configurações › Notificações.",
+      "pushThisPc": "Este PC"
     },
     "scope": {
       "server": "As alterações de idioma da interface ou de tema são salvas automaticamente e aplicadas a todos neste servidor."
@@ -640,7 +655,6 @@
       },
       "limit": {
         "attachment_mib": "Tamanho máx. por anexo (MiB)",
-        "automatic_per_placement": "Máx. de solicitações automáticas a um agente em uma tarefa",
         "children_per_run": "Máx. de solicitações por execução",
         "context_compaction_floor_percent": "Máx. da janela de contexto para o mínimo de compactação (%)",
         "context_compaction_floor_tokens": "Mínimo de compactação de conversas (tokens)",
@@ -650,8 +664,7 @@
         "coordinator_command_seconds": "Limite de comando da IA coordenadora (segundos)",
         "coordinator_run_minutes": "Limite de execução da IA coordenadora (minutos)",
         "depth": "Profundidade máx. de solicitações",
-        "parallel": "Máx. de execuções simultâneas",
-        "run_minutes": "Limite de tempo por execução (minutos)"
+        "parallel": "Máx. de execuções simultâneas"
       },
       "limits": "Limites de execução",
       "problem": {
@@ -660,7 +673,6 @@
       },
       "readError": "Não foi possível ler o config.yaml. Corrija-o manualmente.",
       "reload": "Carregar dados atuais",
-      "runMinutesHint": "0 significa sem limite · padrão {{value}}",
       "save": "Salvar",
       "saveUnconfirmed": "Não foi possível confirmar o salvamento. Ao verificar, as mesmas alterações serão salvas se ainda não tiverem sido aplicadas.",
       "saveUnproven": "Não foi possível verificar o salvamento. Copie o texto de que precisar antes de fechar estas configurações.",
@@ -777,7 +789,46 @@
       "models": "Modelos"
     },
     "title": "Configurações",
-    "up": "Subir"
+    "up": "Subir",
+    "scoped": {
+      "on": "Ativado",
+      "off": "Desativado",
+      "own": "Definir neste projeto",
+      "automation": "Automações",
+      "runs": "Execução de tarefas",
+      "readFailed": "Não foi possível carregar estas configurações",
+      "notSaved": "{{problem}} (não foi salvo)",
+      "changedElsewhere": "O valor salvo mudou para “{{value}}” enquanto você editava",
+      "limit": {
+        "run_minutes": "Limite de tempo por execução da IA de uma tarefa (minutos)",
+        "automatic_per_placement": "Máx. de solicitações automáticas a um agente em uma tarefa"
+      },
+      "hint": {
+        "run_minutes": "0 significa sem limite · aceita decimais",
+        "automatic_per_placement": "0 interrompe as solicitações automáticas"
+      },
+      "workspaceHint": {
+        "run_minutes": "0 significa sem limite · aceita decimais · padrão {{value}}",
+        "automatic_per_placement": "0 interrompe as solicitações automáticas · padrão {{value}}"
+      },
+      "problem": {
+        "run_minutes": "Informe um número igual ou maior que 0",
+        "automatic_per_placement": "Informe um número inteiro igual ou maior que 0"
+      },
+      "unit": {
+        "run_minutes": "min",
+        "automatic_per_placement_one": "solicitação",
+        "automatic_per_placement_many": "solicitações",
+        "automatic_per_placement_other": "solicitações"
+      },
+      "shown": {
+        "run_minutes": "{{value}} min",
+        "automatic_per_placement_one": "{{count}} solicitação",
+        "automatic_per_placement_many": "{{count}} solicitações",
+        "automatic_per_placement_other": "{{count}} solicitações",
+        "unlimited": "sem limite"
+      }
+    }
   },
   "telemetry": {
     "blocked": {
@@ -994,8 +1045,6 @@
   },
   "models": {
     "global": "Global",
-    "globalHint": "Configurações comuns a todos os projetos. Você pode sobrescrever em cada projeto apenas o que quiser alterar.",
-    "projectHint": "Apenas os itens que você alterar se aplicam a este projeto e aos subprojetos.",
     "default": "Padrão",
     "defaultHint": "Usado quando um trabalho não tem uma ordem própria ou nenhum de seus candidatos está disponível.",
     "coordinatorHint": "Recebe pedidos pelo campo de entrada, trata do andamento e distribui tarefas.",
@@ -1067,7 +1116,6 @@
     "expired": "O prazo expirou. As configurações normais voltaram a valer.",
     "missingTarget": "Confira este item na lista de verificações.",
     "replacing": "Ao salvar, as configurações temporárias ou de teste em vigor serão substituídas.",
-    "scope": "Escopo das configurações",
     "filter": "Nome ou uso",
     "noMatch": "Nenhuma linha encontrada.",
     "addChild": "Adicionar linha interna",
@@ -1156,6 +1204,7 @@
     "olderVersions_one": "Mostrar {{count}} versão anterior",
     "olderVersions_other": "Mostrar {{count}} versões anteriores",
     "olderVersions_many": "Mostrar {{count}} versões anteriores",
-    "lead": "Ao salvar, as alterações de modelos são aplicadas."
+    "lead": "Padrões para todos os projetos. Cada projeto pode alterá-los em suas configurações › Modelos.",
+    "projectLead": "Apenas os itens que você alterar se aplicam a este projeto e aos subprojetos. As alterações desta aba são salvas separadamente das outras abas."
   }
 }

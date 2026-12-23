@@ -50,11 +50,11 @@ export function useDeskShape(task: string | null) {
   return { layout, tabs, visible, center: visible.some(at => columnOf(at) === "center"), right: visible.some(at => columnOf(at) === "right") };
 }
 
-const surfaceScroller = "[data-reader-content], [data-widget-right], [data-list-scroll]";
+const surfaceScroller = "[data-reader-content], [data-widget-right], [data-list-scroll], [data-settings-face-scroll]";
 
-/** Keep each shared surface mounted while its live element is placed under the selected tab. */
-export function useSurface() {
-  const element = useOwnElement(true, "data-desk-surface");
+/** Keep each shared surface mounted while its live element is placed where it shows: under the selected tab, or in the page of this width. */
+export function useSurface(mark = "data-desk-surface") {
+  const element = useOwnElement(true, mark);
   const parked = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(false);
   const positions = useRef(new WeakMap<HTMLElement, ScrollToOptions>());

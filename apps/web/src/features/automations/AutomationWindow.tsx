@@ -106,7 +106,7 @@ export function AutomationWindow({ id, mode, inTab = false, preview, onDeleted }
   const browsing = !inTab || !!preview;
   useLayoutEffect(() => { if (group && browsing) revealAutomationGroup(group); }, [id, group, browsing]);
   return <aside aria-label={t("window.label", { id })} data-reader-mode={mode} data-window="" data-automation-window={id}
-    onKeyDown={sheet?.whole ? keepFocusInside : undefined}
+    onKeyDown={sheet?.whole ? event => keepFocusInside(event, event.currentTarget) : undefined}
     className={cn("pane-side", inTab ? "flex min-h-0 flex-1 flex-col bg-surface text-ink" : readerBox(mode))}>
     {!inTab && <StandingGrip />}
     <header ref={header} {...(!inTab ? sheet?.grip : undefined)} className={`${readerHeadBox(mode)} @container/reader border-transparent data-scrolled:border-line`}>

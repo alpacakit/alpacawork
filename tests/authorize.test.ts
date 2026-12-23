@@ -151,6 +151,11 @@ const cases: { act: Act; action: Action; task: TaskFacts | null; allow: readonly
   { act: 'coordinator.message', action: { name: 'coordinator.message' }, task: null, allow: proxies },
   ...(['settings.read', 'settings.set'] as const).map(act => ({ act, action: { name: act }, task: null, allow: proxies,
     note: 'the person\'s own settings: a Run hears the user only through quoted words' })),
+  { act: 'automation.result.set', action: { name: 'automation.result.set' }, task: null, allow: proxies },
+  { act: 'automation.result.read', action: { name: 'automation.result.read' }, task: null, allow: ['human'] },
+  { act: 'scoped-settings.set', action: { name: 'scoped-settings.set' }, task: null, allow: proxies },
+  { act: 'scoped-settings.set.person', action: { name: 'scoped-settings.set.person' }, task: null, allow: ['human'],
+    note: 'a setting only a person changes' },
   ...(['snippet.read', 'snippet.set'] as const).map(act => ({ act, action: { name: act }, task: null, allow: proxies,
     note: 'the person\'s own snippets' })),
   { act: 'field.list', action: { name: 'field.list' }, task: null, allow: everyone },
@@ -175,7 +180,7 @@ const cases: { act: Act; action: Action; task: TaskFacts | null; allow: readonly
   ...(['snippet.list', 'snippet.add'] as const)
     .map(act => ({ act, action: { name: act }, task: null, allow: everyone.filter(who => who !== 'heldParent') })),
   ...(['automation.types', 'automation.pull', 'automation.versions', 'automation.get', 'automation.list',
-    'automation.calendar', 'automation.run.list', 'automation.run.get', 'automation.approval.get', 'automation.preview'] as const)
+    'automation.calendar', 'automation.run.list', 'automation.run.get', 'automation.preview', 'scoped-settings.read'] as const)
     .map(act => ({ act, action: { name: act }, task: null, allow: everyone })),
   ...(['automation.destination.list', 'automation.input'] as const)
     .map(act => ({ act, action: { name: act }, task: project, allow: everyone.filter(who => who !== 'foreign') })),

@@ -50,7 +50,7 @@ function eagerSeats(bundles: readonly TaskBundle[]) {
   const seats = seatSourceOf(tasks, { records: bundles.flatMap(item => item.runs), runError: null,
     placements: bundles.flatMap(item => item.placements), requests: bundles.flatMap(item => item.requests),
     returns: bundles.flatMap(item => item.returns), waitCycles: [], headRunIds: new Map(), resultStates: new Map(),
-    questionClosures: new Map(), uncertainInputs: new Map(), inputClosed: new Set() }, { profiles: new Set(['fake']), automaticLimit: 20 });
+    questionClosures: new Map(), uncertainInputs: new Map(), inputClosed: new Set() }, { profiles: new Set(['fake']), automaticLimits: { global: 20, projects: {} } });
   return { tasks, seats };
 }
 /** The balls of the whole read. */

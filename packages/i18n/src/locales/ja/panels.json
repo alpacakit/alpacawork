@@ -387,7 +387,18 @@
     "summaryEmpty": "空のままなら、次の依頼のときにコーディネーターが書きます",
     "summaryHint": "何を扱うプロジェクトかの1文です。コーディネーターが依頼の置き先を選ぶときと、エージェントが作業するときに読みます。",
     "title": "プロジェクトを作成",
-    "inheritedError": "「{{title}}」を読めませんでした。"
+    "inheritedError": "「{{title}}」を読めませんでした。",
+    "tabs": {
+      "basic": "基本",
+      "models": "モデル",
+      "notifications": "通知",
+      "behavior": "動作"
+    },
+    "scoped": {
+      "fix": "「{{tab}}」の「{{name}}」を直すと保存できます",
+      "fixHere": "「{{name}}」を直すと保存できます"
+    },
+    "within": "{{title}} の配下"
   },
   "push": {
     "unsupportedDesktop": "この PC では通知を利用できません。",
@@ -526,8 +537,10 @@
     "general": {
       "display": "表示",
       "guide": "使い方の案内",
-      "data": "自動化とデータ",
-      "server": "このサーバー"
+      "data": "データ",
+      "server": "このサーバー",
+      "behavior": "動作",
+      "behaviorNote": "変更は自動で保存され、全プロジェクトの既定になります。各プロジェクトの設定 › 動作 で個別に変えられます。"
     },
     "global": {
       "readError": "プロジェクトの設定を読み込めませんでした。"
@@ -592,7 +605,9 @@
       "saving": "保存中…",
       "theme": "テーマ",
       "themeHelp": "システムは端末の外観に合わせます",
-      "timeZone": "タイムゾーン"
+      "timeZone": "タイムゾーン",
+      "pushEventsNote": "全プロジェクトの既定です。各プロジェクトの設定 › 通知 で個別に変えられます。",
+      "pushThisPc": "この PC"
     },
     "scope": {
       "server": "表示言語やテーマの変更は自動で保存され、このサーバーを使う全員に反映されます。"
@@ -626,7 +641,6 @@
       },
       "limit": {
         "attachment_mib": "添付ファイル1つの上限（MiB）",
-        "automatic_per_placement": "1つのタスクで1エージェントへ自動で届く依頼の上限",
         "children_per_run": "1 回の実行あたりの最大依頼数",
         "context_compaction_floor_percent": "会話圧縮の下限に使うコンテキスト上限割合（%）",
         "context_compaction_floor_tokens": "会話を圧縮する目安の下限（トークン）",
@@ -636,8 +650,7 @@
         "coordinator_command_seconds": "コーディネーター AI のコマンド時間上限（秒）",
         "coordinator_run_minutes": "コーディネーター AI の実行時間上限（分）",
         "depth": "最大タスク階層深さ",
-        "parallel": "最大同時実行数",
-        "run_minutes": "1回の実行の上限（分）"
+        "parallel": "最大同時実行数"
       },
       "limits": "実行の上限",
       "problem": {
@@ -646,7 +659,6 @@
       },
       "readError": "config.yaml を読み込めません。ファイルを手動で修正してください。",
       "reload": "最新を読み込む",
-      "runMinutesHint": "0 は上限なし・既定 {{value}}",
       "save": "保存",
       "saveUnconfirmed": "保存結果を確認できませんでした。確認すると、未処理の場合は同じ変更を保存します。",
       "saveUnproven": "保存結果を確認できません。この画面を閉じる前に、必要な入力を控えてください。",
@@ -757,7 +769,42 @@
       "models": "モデル"
     },
     "title": "設定",
-    "up": "上へ"
+    "up": "上へ",
+    "scoped": {
+      "on": "オン",
+      "off": "オフ",
+      "own": "個別に設定",
+      "automation": "自動化",
+      "runs": "タスクの実行",
+      "readFailed": "設定を読み込めませんでした",
+      "notSaved": "{{problem}}（保存していません）",
+      "changedElsewhere": "編集中に、保存済みの値が「{{value}}」に変わりました",
+      "limit": {
+        "run_minutes": "タスク担当 AI の1回の実行時間上限（分）",
+        "automatic_per_placement": "1つのタスクで1エージェントへ自動で届く依頼の上限"
+      },
+      "hint": {
+        "run_minutes": "0 は上限なし・小数可",
+        "automatic_per_placement": "0 で自動依頼を停止"
+      },
+      "workspaceHint": {
+        "run_minutes": "0 は上限なし・小数可・既定 {{value}}",
+        "automatic_per_placement": "0 で自動依頼を停止・既定 {{value}}"
+      },
+      "problem": {
+        "run_minutes": "0 以上の数値を入力してください",
+        "automatic_per_placement": "0 以上の整数を入力してください"
+      },
+      "unit": {
+        "run_minutes": "分",
+        "automatic_per_placement_other": "件"
+      },
+      "shown": {
+        "run_minutes": "{{value}} 分",
+        "automatic_per_placement_other": "{{count}} 件",
+        "unlimited": "上限なし"
+      }
+    }
   },
   "telemetry": {
     "blocked": {
@@ -962,8 +1009,6 @@
   },
   "models": {
     "global": "全体",
-    "globalHint": "全プロジェクトの共通設定です。変更したい項目だけプロジェクトで上書きできます。",
-    "projectHint": "変更した項目だけ、このプロジェクトと配下のプロジェクトに適用します。",
     "default": "デフォルト",
     "defaultHint": "指定のない作業と、候補がすべて使えないときに使います。",
     "coordinatorHint": "入力欄の依頼を受け、相談や振り分けをします。",
@@ -1035,7 +1080,6 @@
     "expired": "期限が切れたため、通常の設定に戻りました。",
     "missingTarget": "チェック一覧でこの対象を確認してください。",
     "replacing": "保存すると適用中の期限付き設定や試行を置き換えます。",
-    "scope": "設定の範囲",
     "filter": "名前や用途で絞る",
     "noMatch": "該当する行がありません。",
     "addChild": "配下に行を追加",
@@ -1116,6 +1160,7 @@
     "excludedCount_other": "使わない AI {{count}} 件",
     "versionCount_other": "{{count}} 件",
     "olderVersions_other": "以前の {{count}} 件を表示",
-    "lead": "モデルの変更は、保存すると反映されます。"
+    "lead": "全プロジェクトの既定です。各プロジェクトの設定 › モデル で個別に変えられます。",
+    "projectLead": "変更した項目だけ、このプロジェクトと配下のプロジェクトに適用します。このタブの変更は、ほかのタブとは別に保存します。"
   }
 }

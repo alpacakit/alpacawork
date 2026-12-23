@@ -17,6 +17,7 @@ import { workingOf } from './working-tree.ts';
 import { ballSourceOf, ballsOf } from './ball-source.ts';
 import { endedOwnWork } from '@alpacawork/backend/test-dist/control/return-rules.js';
 import { seatSettings, seatSourceOf } from '@alpacawork/backend/test-dist/control/wake.js';
+import { automaticLimits } from '@alpacawork/backend/test-dist/control/scoped-settings.js';
 import { tasksSchema } from '@alpacawork/backend/test-dist/control/task-values-store.js';
 import { taskFiles } from '@alpacawork/backend/test-dist/control/task-files.js';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
@@ -96,10 +97,10 @@ export async function readControlTree(root: string,
     const store = source ? source() : new RunStore(root, { busyTimeoutMs: 0 }, true, db);
     try {
       const snapshot = store.snapshot(project);
-      return { taskSnapshot, snapshot, startOrder };
+      return { taskSnapshot, snapshot, startOrder, limits: automaticLimits(db) };
     } finally { if (!source) store.close(); }
   });
-  const { taskSnapshot, snapshot, startOrder } = point;
+  const { taskSnapshot, snapshot, startOrder, limits } = point;
   const tasks = controlSnapshotView(taskSnapshot);
   const runError = snapshot.runError ? runsUnavailable(snapshot.runError) : null;
   const records: readonly ReadRunRecord[] | null = runError ? null : snapshot.records ?? [];
@@ -134,7 +135,7 @@ export async function readControlTree(root: string,
     });
   const settings = readAgentsSettings(root);
   // Unread Runs leave no ball to derive; their read error in `errors` tells that from a tree where none is awaited.
-  const ballSource = records ? ballSourceOf(seatSourceOf(taskSnapshot.tasks, snapshot, seatSettings(settings)), taskSnapshot.tasks) : null;
+  const ballSource = records ? ballSourceOf(seatSourceOf(taskSnapshot.tasks, snapshot, seatSettings(settings, limits)), taskSnapshot.tasks) : null;
   const balls = ballSource ? ballsOf(ballSource) : {};
   const working = workingOf(records);
   const environment = readControlEnvironment(root, settings);
