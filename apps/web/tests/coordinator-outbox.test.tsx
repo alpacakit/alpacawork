@@ -764,13 +764,15 @@ test('immediate undo restores files after the prepared input follows another Tas
 
 test("a question's choices wait only until serve admits the message sent on its card, not for the coordinator's reply", async () => {
  const data=screenData(tree({tasks:[taskFixture({id:'T1',state:'doing',ball:userBall('question','Q1',at,{questionId:'Q1'})})],
-  questions:[questionFixture({id:'Q1',decide:[decideItem('Storage location',[['OptionA','Local']])]})]}));
+  questions:[questionFixture({id:'Q1',decide:[decideItem('Storage location',[['OptionA','Local','Stays here'],['OptionB','Shared']])]})]}));
  const id=setup(), task=data.tasks[0]!, question=decideOf(task.questions[0]!.decide)[0]!;
  const doc=toggleAnswer(emptyDocument(),task,choiceAnswer(task,'Q1',question,question.choices[0]!));
  freeze(root,fixed(),{...values('sent',id),doc:JSON.stringify(doc)},{from:key},[{...binding,turn:readerTurn(task).turn}]);
  render(<TestWorkspace data={data}><WaitingReportActions task={data.tasks[0]!} question="Q1" onFollow={() => {}} /></TestWorkspace>);
  const choice=()=>screen.getByRole('button',{name:/^OptionA/}) as HTMLButtonElement;
  expect(choice().disabled).toBe(true);
+ // Sent, it waits on the person no more: the recommendation drops the colour of their turn as its choice is marked.
+ for(const part of ['[data-recommended]','[data-recommended-why]'])expect(document.querySelector(part)!.className).not.toContain('text-turn');
  // Admitted, and the coordinator still answering it: the next answer can be chosen.
  act(()=>{reconcileOutbox(conv(cid,[sentTurn(id)]),root,null);});
  await waitFor(()=>expect(choice().disabled).toBe(false));

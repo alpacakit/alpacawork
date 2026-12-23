@@ -91,9 +91,11 @@ function useWaitingAnswer(task: TaskDetail, question: string | null) {
   // choice's words and the next button. Outlined, it reads apart from what is chosen (filled).
   const choices = (question: Question, className: string, onFollow: (id: string) => void, gallery?: ReadGallery, galleryReportKey?: string) => {
     const offeredChoices = offered(question);
+    // An answer put back in the input after one was sent waits again.
+    const given = selected.has(question.n) ? undefined : sent.get(question.n);
     return offeredChoices.map(choice => <ChoiceItem key={choice.answer} task={task} onFollow={onFollow}
       question={question} choice={choice} selected={selected.get(question.n) === choice.answer} className={className}
-      sent={!selected.has(question.n) && sent.get(question.n) === choice.answer}
+      sent={given === choice.answer} answered={given !== undefined}
       gallery={gallery} galleryReportKey={galleryReportKey}
       recommendedWord={t("brief.recommended")} stopMarkWord={t("answer.stopMark")} chosenWord={t("answer.chosen")}
       press={{ disabled, onMouseDown: keepFocus, onClick: answer(question, choice) }} />);
@@ -111,23 +113,25 @@ const GIVEN = "border-party-you bg-you-ground";
  * choosing it means and what the asker said about it. `press` makes it the waiting question's button; without it the
  * choice is a record of what was offered, in a box of the same shape and place as that button, and `selected` adds the
  * check that says it was picked. Recommended stands inside the box right after the name either way, so which choice was
- * recommended reads from the names alone. `sent` marks a waiting question's button as that record does, once it was sent. While the question waits it takes the orange of what waits on you; on a record
- * the boxes are grey outlines and the mark a quiet Tag, so the picked box's colour is the only one.
+ * recommended reads from the names alone. `sent` marks a waiting question's button as that record does, once it was sent.
+ * While the question waits on you, the mark and its reason take the orange of that; on a record, and from the moment
+ * an answer is sent (`answered`, the same for every choice of the question), both are quiet, so the given box's colour
+ * is the only one.
  */
-function ChoiceItem({ task, onFollow, question, choice, selected, sent = false, className, gallery, galleryReportKey, recommendedWord, stopMarkWord, chosenWord, press }: {
-  task: MarkdownTask; onFollow: (id: string) => void; question: Question; choice: Choice; selected: boolean; sent?: boolean;
+function ChoiceItem({ task, onFollow, question, choice, selected, sent = false, answered = false, className, gallery, galleryReportKey, recommendedWord, stopMarkWord, chosenWord, press }: {
+  task: MarkdownTask; onFollow: (id: string) => void; question: Question; choice: Choice; selected: boolean; sent?: boolean; answered?: boolean;
   /** The waiting question's choice classes; a closed choice keeps its own quiet face. */ className?: string;
   gallery?: ReadGallery; galleryReportKey?: string;
   recommendedWord: string; stopMarkWord: string; chosenWord?: string;
   press?: { disabled: boolean; onMouseDown: (event: MouseEvent<HTMLElement>) => void; onClick: (event: MouseEvent<HTMLElement>) => void };
 }) {
   const other = isOther(question, choice), recommended = choice.recommended !== null;
-  const given = press ? sent : selected;
+  const given = press ? sent : selected, quiet = !press || answered;
   const choiceGalleryKey = galleryReportKey ? questionChoiceKey(galleryReportKey, question.n, choice.answer) : undefined;
   const face = <>
     {other && <Icon name="edit" className="size-3.5 flex-none text-muted" />}
     <span className={!press && !selected ? "text-soft" : undefined}>{choice.name}</span>
-    {recommended && <Tag data-recommended tone={press ? "recommended" : undefined}>{recommendedWord}</Tag>}
+    {recommended && <Tag data-recommended tone={quiet ? undefined : "recommended"}>{recommendedWord}</Tag>}
     {isStop(question, choice) && <Icon name="close" aria-label={stopMarkWord} className="size-3.5 flex-none text-muted" />}
     {given && <><Icon name="check" className="size-3.5 flex-none text-party-you" /><span className="sr-only">{chosenWord}</span></>}
   </>;
@@ -138,7 +142,7 @@ function ChoiceItem({ task, onFollow, question, choice, selected, sent = false, 
       : <div data-answer-choice={selected || undefined} className={cn("inline-flex items-center justify-center gap-1.5 rounded-control border border-solid", CHOICE_BOX,
         given ? GIVEN : "border-line")}>{face}</div>}
     {choice.text ? <div className="mt-type-close pl-3"><MarkdownBody text={choice.text} task={task} onFollow={onFollow} report gallery={gallery} galleryReportKey={choiceGalleryKey} /></div> : null}
-    {choice.recommended ? <p data-recommended-why className={cn("m-0 mt-type-close pl-3 text-sm", press ? "text-turn" : "text-muted")}>{choice.recommended}</p> : null}
+    {choice.recommended ? <p data-recommended-why className={cn("m-0 mt-type-close pl-3 text-sm", quiet ? "text-muted" : "text-turn")}>{choice.recommended}</p> : null}
   </div>;
 }
 
