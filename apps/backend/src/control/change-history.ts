@@ -39,7 +39,8 @@ const mapEntry = (row: Row): HistoryEntry => ({
 
 function historyRow(db: DatabaseSync, seq: number): Row {
   const row = db.prepare('SELECT * FROM change_history WHERE seq=?').get(seq);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Change history entry does not exist', { seq });
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Change history entry does not exist', { seq },
+    { reason: { kind: 'change_history_entry_does_not_exist' } });
   return row;
 }
 
@@ -261,7 +262,8 @@ export function readChangeHistory(db: DatabaseSync, seq: number, canRead: CanRea
   const entry = mapEntry(row);
   const kind = entry.target.kind;
   if (!canRead({ kind, targetId: entry.target.id, project: entry.project })) {
-    throw new Problem(PROBLEM_CODE.notFound, 'Change history entry does not exist', { seq });
+    throw new Problem(PROBLEM_CODE.notFound, 'Change history entry does not exist', { seq },
+      { reason: { kind: 'change_history_entry_does_not_exist' } });
   }
   const capabilities = {
     canUndo: hasSelectableRestoreItem(computePlan(db, { seq: entry.seq, mode: 'undo' })),
@@ -539,13 +541,15 @@ export function applyChangeRestore(tx: ControlTx, input: HistoryRestoreApply, ca
   const db = tx.store.connection;
   const fresh = computePlan(db, { seq: parsed.seq, mode: parsed.mode });
   if (parsed.token !== planToken(fresh))
-    throw new Problem(PROBLEM_CODE.conflict, 'The settings changed after the restore plan; review the plan again');
+    throw new Problem(PROBLEM_CODE.conflict, 'The settings changed after the restore plan; review the plan again', undefined,
+      { reason: { kind: 'restore_plan_changed' } });
   const bySeq = new Map(fresh.items.map(item => [item.auto.entry.seq, item]));
   const chosen: Planned[] = [];
   for (const selection of parsed.items) {
     const item = bySeq.get(selection.seq);
     if (!item || item.auto.expected !== selection.expected || item.auto.status !== 'ready')
-      throw new Problem(PROBLEM_CODE.conflict, 'The settings changed after the restore plan; review the plan again');
+      throw new Problem(PROBLEM_CODE.conflict, 'The settings changed after the restore plan; review the plan again', undefined,
+        { reason: { kind: 'restore_plan_changed' } });
     chosen.push(item);
   }
   const restored: number[] = [];

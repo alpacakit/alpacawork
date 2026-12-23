@@ -73,11 +73,14 @@ export class FirstRunSkills {
   install(raw: unknown, opId?: string): { job: SkillJob } {
     const { names } = parseInput(skillInstallRequestSchema, raw);
     if (opId && this.request?.opId === opId && this.job) {
-      if (JSON.stringify(this.request.names) !== JSON.stringify(names)) throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to another skill selection');
+      if (JSON.stringify(this.request.names) !== JSON.stringify(names)) throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to another skill selection', undefined,
+        { reason: { kind: 'operation_id_has_different_input' } });
       return { job: structuredClone(this.job) };
     }
-    if (this.job && !this.job.finished) throw new Problem(PROBLEM_CODE.busy, 'Skill installation is already running', { job: structuredClone(this.job) });
-    if (this.abort.signal.aborted) throw new Problem(PROBLEM_CODE.unavailable, 'Server is closing');
+    if (this.job && !this.job.finished) throw new Problem(PROBLEM_CODE.busy, 'Skill installation is already running', { job: structuredClone(this.job) },
+      { reason: { kind: 'skill_installation_running' } });
+    if (this.abort.signal.aborted) throw new Problem(PROBLEM_CODE.unavailable, 'Server is closing', undefined,
+      { reason: { kind: 'server_closing' } });
     this.job = { id: randomUUID(), items: names.map(name => ({ name, state: 'waiting' })), finished: false };
     this.request = opId ? { opId, names: [...names] } : undefined;
     const response = { job: structuredClone(this.job) };

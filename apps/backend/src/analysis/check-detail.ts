@@ -37,7 +37,8 @@ export async function checkDetail(head: AnalysisHead, input: AnalysisTasksInput,
   index: TurnIndex, models: ReadonlyMap<string, string>, tallies: ReadonlyMap<string, Tally>, slices: Slices): Promise<Detail> {
   const { rows: checks } = await summarizeChecks(checkSummaries(items), 'firstNg', slices);
   const check = checks[0];
-  if (!check) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist in the selected first-acceptance cohort');
+  if (!check) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist in the selected first-acceptance cohort', undefined,
+    { reason: { kind: 'analysis_check_does_not_exist' } });
   const modelOf = (verdict: Verdict): Model => {
     const run = verdict.event.run && index.runsById.get(verdict.event.run)?.run;
     if (!run) return null;

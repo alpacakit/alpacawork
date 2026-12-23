@@ -203,7 +203,7 @@ export function recordResultDecision(tx: ControlTx, context: DecisionContext, in
 function unavailableResult(result?: string, adviseCompletion = false) {
   const message = 'The result is absent, has changed, or has already been decided. Read the latest result.';
   return new Problem(PROBLEM_CODE.conflict, message + (adviseCompletion ? ' To close an open question and complete the task, use task report --state done.' : ''),
-    { result: result ?? null });
+    { result: result ?? null }, { reason: { kind: 'result_no_longer_open' } });
 }
 
 function assertDecisionTarget(db: DatabaseSync, taskId: string, named: string, subject?: Subject, adviseCompletion = false) {

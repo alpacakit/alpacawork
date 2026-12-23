@@ -17,7 +17,7 @@ test('Git references derive links only from validated GitHub values and never ne
   assert.equal(commitUrl('https://github.com/acme/app?next=elsewhere', sha), null);
   assert.equal(commitUrl('https://gitlab.com/acme/app.git', sha), null);
   assert.equal(commitUrl('https://github.com/acme/app', 'abcdef1'), null);
-  assert.equal(commitTitle('ABCDEF1234567'), 'コミット abcdef1');
+  assert.equal(commitTitle('ABCDEF1234567'), 'abcdef1');
 
   assert.deepEqual(pullRequestReference('https://github.com/Acme/App/pull/42/files?diff=split#note'), {
     ref: 'https://github.com/acme/app/pull/42', url: 'https://github.com/acme/app/pull/42', title: 'PR #42',
