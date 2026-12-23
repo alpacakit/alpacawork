@@ -1,6 +1,7 @@
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import { PROBLEM_CODE } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
+import { effectiveTaskState, type TaskBaseState } from '@alpacawork/raw';
 import type { AutomationOrigin } from '@alpacawork/raw/automation';
 import { CommittedRefusal, withControlWrite, type ControlTx } from '../control/task-transition.js';
 import { bundleVersion } from './bundle-store.js';
@@ -124,7 +125,15 @@ export type AutomationRunListTaskRow = {
   title: string | null;
   base_state: SQLOutputValue;
   hold: SQLOutputValue;
+  /** Whether its end awaits the person's review. */
+  user_requested: SQLOutputValue;
+  /** Whether the run asked for work on it, not only created it. */
+  requested: SQLOutputValue;
 };
+
+/** The task's state now, or null when it was deleted or read without its state. */
+export const runListTaskState = (row: AutomationRunListTaskRow) => row.base_state === null ? null
+  : effectiveTaskState({ baseState: row.base_state as TaskBaseState, hold: Boolean(row.hold) });
 
 /**
  * Single authoritative task list for a page of automation runs, covering tasks created or requested by both
@@ -139,25 +148,25 @@ export function automationRunListTasks(
   return db.prepare(`WITH page(automation_uuid, number) AS (
       SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?)
     ),
-    refs(automation_uuid, run_number, task_id, at) AS (
-      SELECT p.automation_uuid, p.number, t.external_id, l.at
+    refs(automation_uuid, run_number, task_id, at, requested) AS (
+      SELECT p.automation_uuid, p.number, t.external_id, l.at, 0
       FROM page p
       CROSS JOIN automations a ON a.id = p.automation_uuid
       CROSS JOIN task_log l ON ${taskOriginForRun('+a.external_id', '+p.number')}
       JOIN tasks t ON t.id = l.task_id
       UNION ALL
-      SELECT p.automation_uuid, p.number, q.task_id, q.submitted_at
+      SELECT p.automation_uuid, p.number, q.task_id, q.submitted_at, 1
       FROM page p
       CROSS JOIN automations a ON a.id = p.automation_uuid
       CROSS JOIN requests q ON ${taskRequestForRun('q', '+a.external_id', '+p.number')}
     )
     SELECT r.automation_uuid AS automation_id, r.run_number, r.task_id,
-      CASE WHEN t.lifecycle <> 'deleted' THEN t.title END AS title,
+      CASE WHEN t.lifecycle <> 'deleted' THEN t.title END AS title, t.user_requested, r.requested,
       ${withState
         ? "CASE WHEN t.lifecycle <> 'deleted' THEN t.base_state END AS base_state, CASE WHEN t.lifecycle <> 'deleted' THEN t.hold END AS hold"
         : 'NULL AS base_state, NULL AS hold'}
     FROM (
-      SELECT automation_uuid, run_number, task_id, min(at) AS first_at
+      SELECT automation_uuid, run_number, task_id, min(at) AS first_at, max(requested) AS requested
       FROM refs
       GROUP BY automation_uuid, run_number, task_id
     ) r

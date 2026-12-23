@@ -402,7 +402,8 @@
     "dayStopped_other": "{{count}} stopped",
     "filterCount_one": "{{label}} {{count}}",
     "filterCount_other": "{{label}} {{count}}",
-    "emptyTask": "No automations ran for this task or the tasks below it"
+    "emptyTask": "No automations ran for this task or the tasks below it",
+    "details": "Run details"
   },
   "schedule": {
     "custom": "At set times ({{cron}})",
@@ -697,5 +698,22 @@
       "control": "<b>Toggle automations on or off from the list.</b> Open any row for Overview, Code, History, and trial runs. Drafts and new versions are reviewed in the detail panel before turning on.",
       "safeStart": "<b>Review automations before turning them on.</b> New ones start as drafts, so you can inspect the code and run a trial first."
     }
+  },
+  "results": {
+    "choice": {
+      "label": "How results reach you",
+      "button": "Results: {{choice}}",
+      "urgent": "Notify urgent only",
+      "urgentHint": "Urgent results are sent to your phone; the rest wait in the Automations tab",
+      "list": "Don’t notify",
+      "listHint": "Urgent results wait in the Automations tab too",
+      "history": "Keep off the list",
+      "historyHint": "Results stay in the run history only",
+      "always": "Failures and tasks awaiting your review notify you whichever you choose"
+    },
+    "unread_one": "{{count}} unread",
+    "unread_other": "{{count}} unread",
+    "unreadMark": "Unread",
+    "empty": "No results yet. When an automation returns a report or requests a task for you to review, it shows here."
   }
 }
