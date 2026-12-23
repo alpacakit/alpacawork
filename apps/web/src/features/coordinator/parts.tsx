@@ -5,6 +5,7 @@ import type { CoordinatorTurn } from "@/data/coordinator";
 import { resolveReference } from "@/domain/tasks";
 import { taskTokens } from "./editor/wire";
 import { memo, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
+import { sizeObserver } from '@/lib/surface';
 import { WorkspaceContext } from '@/data/workspace-store';
 import { useConversation } from './coordinator';
 import { paceKey, workPacer, type Pace } from './work-pace';
@@ -123,7 +124,7 @@ export function TurnWork({ turn }: { turn: Pick<CoordinatorTurn, 'id' | 'at' | '
     setOpen(!open);
   };
   return <div>
-    {running && mine?.words && <div data-working-words dir="auto" className="mb-2 [overflow-wrap:anywhere] narrow:mb-type-block"><MarkdownBody text={mine.words} task={null} variant="note" onFollow={followTask} /></div>}
+    {running && mine?.words && <WorkingWords text={mine.words} />}
     {/* The work line beside the message, at the size of its other states and the answer's own line. */}
     <div ref={block} data-answer-steps={running ? undefined : ''} className={cn("scroll-mt-[max(3rem,calc(var(--pane-head,1.25rem)+1rem))]", STATE_ROOM)}>
     {!worked ? <WorkLine data-ask-thinking step={undefined} idle={t('coordinatorCard.thinking')} end={<WorkSeconds at={turn.at} />} className={STATE_LINE} />
@@ -134,6 +135,22 @@ export function TurnWork({ turn }: { turn: Pick<CoordinatorTurn, 'id' | 'at' | '
           <DisclosureChevron open={open} /></>}</button>}
     {worked && <StepList steps={steps} open={open} className={CHAT_LOG} />}
   </div></div>;
+}
+/**
+ * The latest words of the turn at work. Each replaces the last, so their box keeps the height of the tallest yet: the
+ * conversation above does not move down and up again as they come shorter and longer.
+ */
+function WorkingWords({ text }: { text: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = box.current!;
+    const observer = sizeObserver(element, () => {
+      element.style.minHeight = `${Math.max(element.offsetHeight, Number.parseFloat(element.style.minHeight) || 0)}px`;
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return <div ref={box} data-working-words dir="auto" className="mb-2 [overflow-wrap:anywhere] narrow:mb-type-block"><MarkdownBody text={text} task={null} variant="note" onFollow={followTask} /></div>;
 }
 /** A line that opens a Run's steps under it, at work: the line's whole width is the press. Focused, its ring is drawn over
  * the list beside it. */
