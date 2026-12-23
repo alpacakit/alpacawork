@@ -73,13 +73,8 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, onArch
   // A save refused for a field of Basic shows that field, whichever tab the save was pressed on.
   const basicRefused = !!(errors.title || errors.alias || errors.summary || errors.cwd);
   useEffect(() => { if (submitCount && basicRefused) onTab("basic"); }, [submitCount]);
-  // The field a press on the save row's hint takes the eye to, once its tab is shown.
+  // The field a press on the save row's hint takes the eye to; Behavior does it once its fields are there.
   const [toFix, setToFix] = useState<string | null>(null);
-  useEffect(() => {
-    if (!toFix || tab !== "behavior") return;
-    document.getElementById(toFix)?.focus();
-    setToFix(null);
-  }, [toFix, tab]);
   // The draft waits for all reads: any failing is said with a retry, never left as the skeleton.
   const failed = base === null ? [query, tasksSchema, scopedQuery].filter((read) => read.isError) : [];
   // Models reads and saves on its own: what this draft waits for or failed to read is said on its own tabs.
@@ -141,7 +136,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, onArch
       <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0"><ProjectNotificationRows {...scopedRows} /></fieldset>
     </TabsContent>
     <TabsContent value="behavior">
-      <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0"><ProjectBehaviorRows {...scopedRows} /></fieldset>
+      <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0"><ProjectBehaviorRows {...scopedRows} toFix={toFix} onFixShown={() => setToFix(null)} /></fieldset>
     </TabsContent>
     {actions && (dirty || saving || issues || isSubmitSuccessful) && createPortal(<div data-project-save>
       {showReason && <ChangeReasonField id="project-reason" className="mb-2" value={reason} onChange={setReason} disabled={saving} />}

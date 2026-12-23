@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { scopedSettingDefaults, type ScopedSettingChanges, type ScopedSettingKey, type ScopedSettingValue,
@@ -130,9 +130,17 @@ export function ProjectNotificationRows(props: ProjectRows) {
   </SettingSection>;
 }
 
-/** A project's Behavior: whether a new version of an automation waits for the person, then the limits of its Runs. */
-export function ProjectBehaviorRows(props: ProjectRows) {
+/**
+ * A project's Behavior: whether a new version of an automation waits for the person, then the limits of its Runs.
+ * `toFix` is the field to take the eye to; `onFixShown` says it was.
+ */
+export function ProjectBehaviorRows({ toFix, onFixShown, ...props }: ProjectRows & { toFix: string | null; onFixShown: () => void }) {
   const { t } = useTranslation(["panels", "automations"]);
+  useEffect(() => {
+    if (!toFix) return;
+    document.getElementById(toFix)?.focus();
+    onFixShown();
+  }, [toFix]);
   return <>
     <SettingSection id="project-behavior-automation" title={t("panels:settings.scoped.automation")}>
       <ScopedChoiceRow settingKey={APPROVAL} hint={t("automations:approval.projectHint")}

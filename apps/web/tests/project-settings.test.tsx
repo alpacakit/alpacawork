@@ -526,8 +526,12 @@ test("a project follows the workspace until it decides a setting itself; its cho
   const limit = document.getElementById("project-limits-automatic_per_placement") as HTMLInputElement;
   expect(limit.value).toBe("20");
   fireEvent.change(limit, { target: { value: "" } });
-  expect(document.querySelector("[data-project-fix]")).not.toBeNull();
-  fireEvent.change(limit, { target: { value: "0" } });
+  // From another tab, the save row's hint opens Behavior with the field to fix in focus.
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Notifications" }), { button: 0, ctrlKey: false });
+  await waitFor(() => expect(field("push.done")).not.toBeNull());
+  fireEvent.click(document.querySelector("[data-project-fix]")!);
+  await waitFor(() => expect(document.activeElement?.id).toBe(limit.id));
+  fireEvent.change(document.activeElement!, { target: { value: "0" } });
   expect(document.querySelector("[data-project-fix]")).toBeNull();
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Notifications" }), { button: 0, ctrlKey: false });
   await waitFor(() => expect(field("push.done")).not.toBeNull());
