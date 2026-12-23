@@ -221,9 +221,16 @@ usePersonalSettings.subscribe = subscribePersonal;
 usePersonalSettings.setState = controls.setState;
 usePersonalSettings.getInitialState = controls.getInitialState;
 
+/**
+ * What a setting's control shows: the value picked, from the press until the read shows what the save left. A save can be
+ * answered before the read that carries it arrives, and the old value must not come back in between. Each save makes a
+ * new revision, so a read still at the revision the save started from is older than it.
+ */
 export const visibleSettingValue = (key: string, state: PersonState) => {
   const entry = state.root ? useWriteIntentStore.getState().entries[intentKey(state.root, `personal-setting:${key}`, null)] : undefined;
-  return entry?.status === 'pending' ? (entry.payload as { value: string | boolean }).value : state.values[key];
+  const sent = entry?.payload as { value: string | boolean; expectedRevision: string } | undefined;
+  const ahead = entry?.status === 'pending' || entry?.status === 'confirmed' && sent?.expectedRevision === state.revision;
+  return ahead ? sent!.value : state.values[key];
 };
 
 // Proof reception and index publication also notify through setState. Apply the
