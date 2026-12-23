@@ -409,6 +409,31 @@ test('run history separates a program message from an unavailable AI and its fai
     [{ name: 'tasks.createAndRequest', code: 'ai_unavailable', outcome: 'failed', result: null }]);
 });
 
+test('a finished run does not ask for attention while its process is being stopped', { timeout: 20_000, skip: process.platform === 'win32' }, async t => {
+  const f = await fixture(t);
+  // The child outlives the program for a moment, as any cleanup may: stopping it takes about a second.
+  const automation = await f.enable(await f.create('Leave a child behind', bundle(schedule, `
+    import { spawn } from 'node:child_process';
+    import { once } from 'node:events';
+    /** Leave a child that ignores the first stop request. */
+    export async function run() {
+      const child = spawn('/bin/sh', ['-c', "trap '' TERM; echo ready; sleep 1"], { stdio: ['ignore', 'pipe', 'ignore'] });
+      await once(child.stdout, 'data');
+      return { summary: 'Done' };
+    }
+  `)));
+  await f.runNow(automation.id);
+  const seen: { phase: string | null; attention: string[] }[] = [];
+  await eventually(async () => {
+    const view = await f.request('get', undefined, { automation: automation.id }) as { automation: AutomationProgramView };
+    const [run] = await f.runs(automation.id);
+    seen.push({ phase: run?.phase ?? null, attention: view.automation.attention.map(item => item.kind) });
+    return run;
+  }, run => run?.state === 'done');
+  assert.ok(seen.some(read => read.phase === 'stopping'), 'the stop was observed while it was still going on');
+  assert.deepEqual(seen.flatMap(read => read.attention), []);
+});
+
 test('turning an automation off after three failures keeps the last failure in its attention', { timeout: 20_000 }, async t => {
   const f = await fixture(t);
   const automation = await f.enable(await f.create('Check the backup', bundle(schedule, `

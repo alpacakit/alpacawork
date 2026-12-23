@@ -685,8 +685,8 @@ function bundleReadStates(db: DatabaseSync, uuids: string, read: RunScope) {
     EXISTS(SELECT 1 FROM automation_changes c WHERE c.automation_id=a.id AND c.kind='enabled') AS ever_enabled,
     EXISTS(SELECT 1 FROM automation_changes c WHERE c.automation_id=a.id AND c.kind='enabled' AND c.digest=a.latest_digest) AS latest_ever_enabled,
     (SELECT c.digest FROM automation_changes c WHERE c.automation_id=a.id AND c.kind='enabled' ORDER BY c.revision DESC LIMIT 1) AS last_enabled_digest,
-    (SELECT r.at FROM automation_runs r WHERE r.automation_id=a.id AND r.state='running' AND r.phase='stopping'
-      AND ${read.owned('r')} ORDER BY r.at LIMIT 1) AS stopped,
+    (SELECT r.at FROM automation_runs r WHERE r.automation_id=a.id AND r.state='running'
+      AND json_extract(r.attempt,'$.stopUnconfirmed') AND ${read.owned('r')} ORDER BY r.at LIMIT 1) AS stopped,
     (SELECT c.at FROM automation_changes c WHERE c.automation_id=a.id AND c.revision=a.revision) AS changed,
     EXISTS(SELECT 1 FROM automation_secrets s WHERE s.automation_id=a.id) AS hook_exists,
     (SELECT r.number FROM automation_runs r WHERE r.automation_id=a.id AND r.mode='live' AND ${read.owned('r')}

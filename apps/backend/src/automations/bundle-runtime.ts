@@ -29,7 +29,9 @@ import { AUTOMATION_TASK_CREATE_OPERATIONS_SQL, bundleTaskProject, isTaskCreateO
 
 const START_MS = 60_000;
 const SERVER_SHUTDOWN = Symbol('server shutdown');
-type RunIdentity = { id: string; tokenDigest: string; generation: string; identity?: BundleIdentity; settlement?: BundleSettlement; cancelledAt?: number };
+type RunIdentity = { id: string; tokenDigest: string; generation: string; identity?: BundleIdentity; settlement?: BundleSettlement; cancelledAt?: number;
+  /** A stop was tried and the process could not be confirmed gone. Only such a Run asks for attention. */
+  stopUnconfirmed?: true };
 type ClaimedRun = { key: RunKey; automation: BundleAutomation; version: ReturnType<typeof bundleVersion>;
   event: ProgramAutomationEvent; identity: RunIdentity; token: string; revision: number; trial: boolean;
   project: BundleOperationContext['project']; folderSnapshot: FolderSnapshot | null };
@@ -205,16 +207,19 @@ export class BundleRuntime {
         : automation.live !== null && row.activation_epoch === automation.activationEpoch);
   }
 
+  /** `stopped` is left out while the process is still to be stopped: the outcome is saved first. */
   private recordOutcome(db: DatabaseSync, automation: BundleAutomation, key: RunKey, attempt: RunIdentity,
-    stopped: boolean, outcome: BundleSettlement): void {
+    outcome: BundleSettlement, stopped?: boolean): void {
     if (stopped) {
       settleBundleRun(db, automation, key.number, new Date(), outcome, this.root);
     } else {
       const row = bundleRunRow(db, key);
-      if (attempt.settlement && row?.phase === 'stopping' && row.reason_kind === (outcome.kind ?? null)) return;
+      const failedNow = stopped === false && !attempt.stopUnconfirmed;
+      if (!failedNow && attempt.settlement && row?.phase === 'stopping' && row.reason_kind === (outcome.kind ?? null)) return;
       const settlement = attempt.settlement ?? safeBundleSettlement(outcome);
       db.prepare(`UPDATE automation_runs SET phase='stopping',reason_kind=?,attempt=?,version=version+1
-        WHERE automation_id=? AND number=?`).run(settlement.kind ?? null, JSON.stringify({ ...attempt, settlement }), key.uuid, key.number);
+        WHERE automation_id=? AND number=?`).run(settlement.kind ?? null,
+        JSON.stringify({ ...attempt, settlement, ...(failedNow && { stopUnconfirmed: true }) }), key.uuid, key.number);
       touchBundleRun(db, automation, key.number);
     }
   }
@@ -262,7 +267,7 @@ export class BundleRuntime {
           const automation = readBundleAutomation(db, String(row.external_id));
           const started = current.run_started_at !== null;
           const outcome = attempt.settlement ?? (current.reason_kind === 'cancelled' ? cancelledRun(started) : interruptedRun(started));
-          this.recordOutcome(db, automation, key, attempt, stopped, outcome);
+          this.recordOutcome(db, automation, key, attempt, outcome, stopped);
         });
       }
     }
@@ -345,19 +350,19 @@ export class BundleRuntime {
       permit: (db, phase) => this.isCurrent(db, run, phase),
     }, { ...this.operations, clock: clock.handle() });
     this.openGrant(run.identity.id, operate, stop);
-    const saveCompletion = async (observed: ObservedBundleResult, stopped: boolean) => {
+    const saveCompletion = async (observed: ObservedBundleResult, stopped?: boolean) => {
       await this.write(db => {
         const row = bundleRunRow(db, run.key), attempt = parseAttempt(row?.attempt);
         if (row?.state !== 'running' || attempt?.id !== run.identity.id) return;
         const automation = readBundleAutomation(db, run.automation.id), started = row.run_started_at !== null;
         if (attempt.settlement) {
-          this.recordOutcome(db, automation, run.key, attempt, stopped, { ...attempt.settlement, output: observed.outputTail });
+          this.recordOutcome(db, automation, run.key, attempt, { ...attempt.settlement, output: observed.outputTail }, stopped);
           return;
         }
         const { outcome } = observed;
         const condition = outcome?.condition ? { run: outcome.condition.run, reason: redactSecrets(outcome.condition.reason) } : null;
         const finish = (value: BundleSettlement) =>
-          this.recordOutcome(db, automation, run.key, attempt, stopped, { ...value, output: observed.outputTail, condition });
+          this.recordOutcome(db, automation, run.key, attempt, { ...value, output: observed.outputTail, condition }, stopped);
         // A user stop recorded before the process completed owns the outcome even if polling delivered it later.
         if (attempt.cancelledAt !== undefined && attempt.cancelledAt <= observed.completedAt) return finish(cancelledRun(started));
         if (observed.timedOut) return finish(failedRun(bundleError('timeout'), started));
@@ -399,7 +404,7 @@ export class BundleRuntime {
           touchBundleRun(db, current, run.key.number);
           return { allowed: true };
         }),
-        operate, beforeStopping: outcome => saveCompletion(outcome, false),
+        operate, beforeStopping: outcome => saveCompletion(outcome),
       }, stop, undefined, clock);
     } catch {
       result = { stopped: true, abortedBySignal: stop.aborted, completedAt: Date.now(), timedOut: false, phase: 'condition', exitCode: null, signal: null, outputTail: [],
