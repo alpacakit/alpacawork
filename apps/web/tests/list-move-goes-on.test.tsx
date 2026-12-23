@@ -117,6 +117,32 @@ test("a row arriving where a row went appears as that fades, so the place is nev
   expect(fades.sort()).toEqual([["gone", 0], ["new", 0], ["reply", 0]]);
 });
 
+/** A list that says which of its rows go completed. */
+function Completing({ rows, completed }: { rows: string[]; completed: string[] }) {
+  const box = useRef<HTMLDivElement>(null);
+  useListMotion(box, [rows.join()], undefined, undefined, { lights: key => completed.includes(key) ? "green" : null });
+  return <div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} />)}</div>;
+}
+
+test("a completed row is lit where it stood, and the rows close up only once it has been seen; any other goes at once", () => {
+  const { at } = stubMotion();
+  const waits = new Map<string, number>();
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    if (frames[0]!.transform) waits.set(this.dataset.motionKey!, Number(timing.delay ?? 0));
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
+  const lit = () => document.querySelectorAll('[aria-hidden="true"] [data-signal-ring]').length;
+  const { rerender } = render(<Completing rows={["a", "b", "c"]} completed={["b"]} />);
+  at(2000);
+  rerender(<Completing rows={["b", "c"]} completed={["b"]} />);
+  expect([lit(), waits.get("c")]).toEqual([0, 0]);
+  at(4000);
+  rerender(<Completing rows={["c"]} completed={["b"]} />);
+  expect(lit()).toBe(1);
+  expect(waits.get("c")).toBeGreaterThan(0);
+});
+
 test("a row taking in the row that stood for it moves from where that stood: nothing fades out over it", () => {
   const { moves, at } = stubMotion();
   const fades: string[] = [];

@@ -1175,7 +1175,7 @@ export function tint(element: Element | null, tone: keyof typeof TINT, ring = fa
 const flashes = new WeakMap<Element, Animation>();
 /**
  * "This reached here": a frame in `colour` comes up round a positioned `element` and goes; only its opacity moves, so it
- * lays nothing out. `held`, it is an agent's: lit fully and held, over --motion-tint; else it passes over
+ * lays nothing out. `held`, it is an agent's, or a task's that goes completed: lit fully and held, over --motion-tint; else it passes over
  * --motion-flash. Lit again before it has gone, it starts again.
  */
 export function flash(element: HTMLElement, colour: string, held: boolean): void {
@@ -2159,6 +2159,8 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  * arrives fades in, so the old rows go on being drawn as the new ones come in. While the surface the list stands in is
  * still moving, the change waits for it to end; a flow glide carrying the list as the change is drawn is gone along with
  * instead (`surroundingMotion`).
+ * An item that goes with something to say (`lights` gives its colour: a task completed) is lit where it stood, as what a
+ * message reaches is, and the list closes up only once it has been held for --motion-read.
  * A list read in a column that keeps one of its items where it stands on the screen as the list changes (a reader read
  * below its top) names that item (`holds`) and how far the column has still to move to keep it there: the column moves
  * the list by as much as that item moves in it, so every item moves from where it was seen, around that one, and what
@@ -2178,8 +2180,8 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  */
 export function useListMotion(box: RefObject<HTMLElement | null>, deps: DependencyList,
   news: (item: HTMLElement, change: ListChange) => boolean = (_, { settled }) => settled,
-  holds: (root: HTMLElement) => Held | null = () => null, { watchesDrawing = false, onContentRestored }: {
-    watchesDrawing?: boolean; onContentRestored?: (root: HTMLElement, restored: number) => void;
+  holds: (root: HTMLElement) => Held | null = () => null, { watchesDrawing = false, onContentRestored, lights = () => null }: {
+    watchesDrawing?: boolean; onContentRestored?: (root: HTMLElement, restored: number) => void; lights?: (key: string) => string | null;
   } = {}) {
   const spots = useRef<Map<string, Spot> | null>(null);
   // Item identity tracked from DOM attributes alone (zero layout reads), separate from visible-window geometry (`spots`).
@@ -2203,6 +2205,10 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   held.current = holds;
   const contentRestored = useRef(onContentRestored);
   contentRestored.current = onContentRestored;
+  const lit = useRef(lights);
+  lit.current = lights;
+  // When the last lit item has been read, so the list closes up over none that is still held.
+  const heldUntil = useRef(0);
   const watchesRef = useRef(watchesDrawing);
   watchesRef.current = watchesDrawing;
   const moves = useRef<Moves>(new Map()).current;
@@ -2698,7 +2704,21 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       was = seenFrom(now);
       ({ arriving, glides, grows, leaving } = plan());
     }
-    const { wait, carried } = surroundingMotion(root);
+    // The item another now moves from has not gone; the others it took in fade where they stood, as gone.
+    const taken = new Set(allItems.flatMap(item => { const key = cameFrom(item); return key === undefined ? [] : [was.get(key)!.item]; }));
+    const gone = new Map<HTMLElement, Spot>();
+    for (const spot of was.values()) if (!spot.item.isConnected && !taken.has(spot.item) && !spot.stuck && seen(spot.top) && !gone.has(spot.item)) gone.set(spot.item, spot);
+    // An item gone inside another that has gone goes with it.
+    for (const item of gone.keys()) if ([...gone.keys()].some(other => other !== item && other.contains(item))) gone.delete(item);
+    const { wait: surrounding, carried } = surroundingMotion(root);
+    // What went with something to say is lit where it stood and held to be read; then it fades and the list closes up.
+    const farewells = new Map<HTMLElement, string>();
+    if (!carried) for (const item of gone.keys()) {
+      const colour = lit.current(item.dataset.motionKey!);
+      if (colour) farewells.set(item, colour);
+    }
+    if (farewells.size) heldUntil.current = performance.now() + duration("read");
+    const wait = Math.max(surrounding, heldUntil.current - performance.now(), 0);
     // Read the shared tokens before starting any moves: reading style between row writes flushes it for each row.
     const rise = distance("shift");
     // Moving, an item starts from rest and settles long, so no frame jumps; appearing and going, it fades on ease-out.
@@ -2740,13 +2760,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     watcher.current?.takeRecords();
     // What has gone stays drawn where it stood, fading as the items under it close up into its place; so does a picture
     // of what moved too far to be seen going.
-    if (glides.length || leaving.length) {
-      // The item another now moves from has not gone; the others it took in fade where they stood, as gone.
-      const taken = new Set(allItems.flatMap(item => { const key = cameFrom(item); return key === undefined ? [] : [was.get(key)!.item]; }));
-      const gone = new Map<HTMLElement, Spot>();
-      for (const spot of was.values()) if (!spot.item.isConnected && !taken.has(spot.item) && !spot.stuck && seen(spot.top) && !gone.has(spot.item)) gone.set(spot.item, spot);
-      // An item gone inside another that has gone goes with it.
-      for (const item of gone.keys()) if ([...gone.keys()].some(other => other !== item && other.contains(item))) gone.delete(item);
+    if (glides.length || leaving.length || farewells.size) {
       for (const [item, spot] of leaving) gone.set(pictureOf(item), spot);
       if (gone.size) {
         fadeOut(root, gone, screen, fade);
@@ -2757,7 +2771,23 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         watcher.current?.takeRecords();
         // The boxes around the list start their own moves after it, in the same commit: they may move the list, and a
         // box that moves is what `fixed` is measured from.
-        queueMicrotask(() => standAt(gone, root.getBoundingClientRect().top));
+        const stand = () => standAt(gone, root.getBoundingClientRect().top);
+        queueMicrotask(stand);
+        for (const [item, colour] of farewells) flash(item, colour, true);
+        // Scrolled by a hand, the list closes up at once: only the rows near the screen were set to move, and others
+        // would come into view over them. The scroll its shorter end clamps is no hand's.
+        if (farewells.size) {
+          const from = scrollPosition(root);
+          const closeUp = () => {
+            stand();
+            if (Math.abs(scrollPosition(root) - from) < 1) return;
+            heldUntil.current = 0;
+            for (const each of root.getAnimations({ subtree: true }))
+              if (each.effect?.getTiming().delay === wait && Number(each.currentTime) < wait) each.currentTime = wait;
+          };
+          document.addEventListener("scroll", closeUp, { capture: true, passive: true });
+          setTimeout(() => document.removeEventListener("scroll", closeUp, { capture: true }), wait + duration("base"));
+        }
       }
     }
     // Arriving is two facts: it appears, which runs to its end whatever comes next, and it comes into its place, a move
