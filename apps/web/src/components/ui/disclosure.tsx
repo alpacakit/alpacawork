@@ -16,14 +16,13 @@ import {
   registerFoldAnchor,
   startFold,
   syncFoldsToPinnedRow,
-  unfoldTime,
 } from "./fold-motion";
 import type { HandOver } from "./hand-over";
 import { reducedMotion } from "@/lib/motion";
 import { afterDrawn } from "@/lib/scroll-hub";
 import { cn } from "@/lib/utils";
 
-export { isDisclosureMoving, onArrival, onFoldFrame, onFoldSettled, registerFoldAnchor, syncFoldsToPinnedRow, unfoldTime };
+export { isDisclosureMoving, onArrival, onFoldFrame, onFoldSettled, registerFoldAnchor, syncFoldsToPinnedRow };
 
 /**
  * One compositor-only motion rule for every disclosure (History's reports and instructions, right-column widgets, a
