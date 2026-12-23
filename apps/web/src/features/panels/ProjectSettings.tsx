@@ -140,11 +140,8 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, onArch
     </TabsContent>
     {actions && (dirty || saving || issues || isSubmitSuccessful) && createPortal(<div data-project-save>
       {showReason && <ChangeReasonField id="project-reason" className="mb-2" value={reason} onChange={setReason} disabled={saving} />}
-      <SettingsActions status={status}
-        issues={(issues || fix) && <>
-          {fix}
-          {issues && <SettingsSaveError form={form} reread={reread} unconfirmed={unconfirmed} unproven={unproven} disabled={isSubmitting || pending} />}
-        </>}>
+      <SettingsActions status={fix || status}
+        issues={issues && <SettingsSaveError form={form} reread={reread} unconfirmed={unconfirmed} unproven={unproven} disabled={isSubmitting || pending} />}>
         <Button variant="outline" disabled={!dirty || saving} onClick={discard}>{t("settings.discard")}</Button>
         <SubmitButton form={form} disabled={!dirty || writeDisabled || saving || blocked || unreadable.length > 0}
           label={t("settings.server.save")} onClick={() => void form.save()} />

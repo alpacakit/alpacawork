@@ -47,6 +47,8 @@ export function useScopedSettingName() {
  */
 const OWN = "border-own-line bg-own-ground font-medium hover:border-own-line-lit";
 const FOLLOW = "border-line bg-transparent text-soft hover:text-muted";
+/** A limit that cannot be saved as typed. */
+const REFUSED = "aria-invalid:bg-error/7";
 
 /** A value as the first choice names it ("Same as all projects (On)"). */
 function useShownValue() {
@@ -113,7 +115,7 @@ function ScopedLimitRow({ settingKey, resolved, projects, draft, onChange }: Pro
       {typed !== null && <>
         <Input id={id} type="number" min={0} step={settingKey === "limits.run_minutes" ? "any" : 1}
           inputMode={settingKey === "limits.run_minutes" ? "decimal" : "numeric"} aria-label={name(settingKey)} aria-invalid={unreadable}
-          className={cn("w-24 flex-none text-right tabular-nums", !unreadable && OWN)} value={typed}
+          className={cn("w-24 flex-none text-right tabular-nums", unreadable ? REFUSED : OWN)} value={typed}
           onChange={(event) => onChange({ ...draft, [settingKey]: event.target.value })} />
         <span className="flex-none text-sm text-soft">{settingKey === "limits.run_minutes" ? t("settings.scoped.unit.run_minutes")
           : t("settings.scoped.unit.automatic_per_placement", { count: Number(typed) })}</span>
@@ -280,7 +282,7 @@ function WorkspaceLimitRow({ settingKey, scoped }: { settingKey: ScopedLimitKey;
     <Input ref={box} id={id} type="number" min={0} step={settingKey === "limits.run_minutes" ? "any" : 1}
       inputMode={settingKey === "limits.run_minutes" ? "decimal" : "numeric"} aria-invalid={problem !== null}
       disabled={scoped.denied} readOnly={save.isPending}
-      className="w-24 text-right tabular-nums" value={edit?.text ?? String(saved)} data-workspace-limit={settingKey}
+      className={cn("w-24 text-right tabular-nums", REFUSED)} value={edit?.text ?? String(saved)} data-workspace-limit={settingKey}
       onChange={(event) => {
         const text = event.target.value;
         setEdit((was) => ({ text, over: was?.over ?? saved }));
