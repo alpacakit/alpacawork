@@ -79,9 +79,8 @@
     "stateChange": "State change sent"
   },
   "shelved": {
-    "archived": "Archived",
-    "name": "Archived or deleted",
-    "deleted": "Deleted",
+    "name": "Archived",
+    "project": "Project",
     "restore": "Restore"
   },
   "speed": {

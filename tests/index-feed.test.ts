@@ -105,7 +105,8 @@ test('finished Tasks are fetched as bounded pages, a parent\'s children or a sco
     state: 'done' as const };
   const archived = { ...example, id: 'T998', path: 'tasks/T998', lifecycle: 'archived' as const,
     title: 'An archived Task' };
-  const many = { ...tree, tasks: [...tree.tasks.filter(task => task.id !== h.child.id), ...finished, descendant, asked, archived] };
+  const deleted = { ...example, id: 'T995', path: 'tasks/T995', lifecycle: 'deleted' as const, title: 'A deleted Task' };
+  const many = { ...tree, tasks: [...tree.tasks.filter(task => task.id !== h.child.id), ...finished, descendant, asked, archived, deleted] };
   const app = await h.start();
   await h.project(many);
   const live = projectedIndexSchema.parse(JSON.parse(app.feed()!.index()));
@@ -114,8 +115,8 @@ test('finished Tasks are fetched as bounded pages, a parent\'s children or a sco
   // counts each once, so the screen adds none up.
   for (const scope of ['root', top, h.projectId])
     assert.deepEqual(live.counts.closed[scope], { finished: 1, shelved: 1 }, scope);
-  // And every Task each holds, whoever asked for it, live, finished or shelved; project Tasks are not counted.
-  const tasks = many.tasks.filter(task => task.kind === 'task').length;
+  // And every Task each holds, whoever asked for it, live, finished or archived; project and deleted Tasks are not counted.
+  const tasks = many.tasks.filter(task => task.kind === 'task' && task.lifecycle !== 'deleted').length;
   assert.ok(tasks > 28);
   for (const scope of ['root', top, h.projectId]) assert.equal(live.counts.tasks[scope], tasks, scope);
   assert.equal(live.counts.children[h.parent.id]?.finished, 25);

@@ -46,7 +46,7 @@ function full(input: ReadonlyMap<string, Contribution>, facts: ReadonlyMap<strin
   const rowAt = (h: typeof home[number]) => homeRowAt(h.section, input.get(h.taskId)!.ball, moved.get(h.taskId)!);
   const order = home.filter(h => h.section !== 'done' && facts.get(h.taskId)?.listed !== false).sort((a, b) => HOME_SECTIONS.indexOf(a.section) - HOME_SECTIONS.indexOf(b.section) || rowAt(b) - rowAt(a) || byTaskNumber({ id: a.taskId }, { id: b.taskId })).map(h => h.taskId);
   const scopes = (t: Contribution) => facts.get(t.id)?.scopes ?? (() => {
-    let node = input.get(t.projectId); const out: string[] = [];
+    let node = input.get(t.kind === 'project' && t.lifecycle !== 'active' ? t.parentId ?? '' : t.projectId); const out: string[] = [];
     while (node) { if (node.kind === 'project') { if (node.lifecycle !== 'active') break; out.unshift(node.id); } node = node.parentId === null ? undefined : input.get(node.parentId); }
     return ['root', ...out];
   })();
@@ -57,11 +57,11 @@ function full(input: ReadonlyMap<string, Contribution>, facts: ReadonlyMap<strin
     closed: Object.fromEntries([...scopeIds].map(id => [id, closedCounts()])), all: { turn: 0, running: 0 } };
   const menu = Object.fromEntries([...scopeIds].map(id => [id, { turn: 0, running: 0 }]));
   for (const t of all) {
-    const h = home.find(h => h.taskId === t.id), kind = t.lifecycle !== 'active' ? 'shelved' : isFinished(t.state) ? 'finished' : null;
+    const h = home.find(h => h.taskId === t.id), kind = t.lifecycle === 'archived' ? t.parentId === null || scopes(t).length > 1 ? 'shelved' : null : t.lifecycle === 'active' && isFinished(t.state) ? 'finished' : null;
     if (kind === 'finished' && t.parentId !== null && t.parentId !== t.projectId) addPage(closedPageScope(kind, t.parentId, null), t.id);
     for (const scope of scopes(t)) {
       if (h && h.section !== 'done') counts.home[scope]![h.section]++;
-      if (t.kind === 'task') counts.tasks[scope]!++;
+      if (t.kind === 'task' && t.lifecycle !== 'deleted') counts.tasks[scope]!++;
       if (facts.get(t.id)?.menuRunning ?? t.openRuns.length > 0) menu[scope]!.running++;
       if (kind && (kind === 'shelved' || h?.section === 'done')) {
         addPage(closedPageScope(kind, null, scope === 'root' ? null : scope), t.id);
