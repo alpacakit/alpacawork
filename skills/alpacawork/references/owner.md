@@ -129,17 +129,19 @@ When following up on the result of a member or a child's owner, or releasing a m
 - If an instruction arrives after you saved, the old intent for the next conversation (new or compacted) is void. An ordinary state report without values that you send afterwards also cancels the intent, so attach the values and the intent to your last report. Handle the instruction in the current conversation, then report once more: the values, updated with your new judgment, together with the intent. If the next conversation's receipt is unknown or the conversation is in use, do not escape into a new conversation; check the records and report. An unknown receipt is resolved by an ordinary new request from the user, after which you continue. Do not specify `--new-conversation` while the receipt is still unknown.
 - Even when you change conversations, carry over the unverified points, the pending approvals, the review count and the open work. Do not stop the children running in parallel across the board; record which version you are waiting for and from whom, what you will decide, and the stage the side effects have reached. Switching is no substitute for approval or acceptance; an action that depends on approval waits until the actual answer.
 - Before you report, read the latest `task get` and `field get`, rewrite the fields that are out of date with their latest values, and send them. Do not send fields that have not changed. A list field is replaced whole, so send the whole list as it should now read; do not just append new items while keeping stale ones.
-- Before drafting the report, follow [Open the skills for your next action](../SKILL.md#open-the-skills-for-your-next-action). `alpacawork task report -h` gives the forms and lengths of `--title` and `--description-file`. The description, a choice's description and a note are shown as Markdown: `![name](target)` shows the target in the text, `[name](target)` only links to it. Show what the reader needs in order to judge or check, and link what they would open only for more detail.
+- Before drafting the report, follow [Open the skills for your next action](../SKILL.md#open-the-skills-for-your-next-action). `alpacawork task report -h` gives the forms and lengths of `--title` and `--description-file`. The description, a choice's description and a note are shown as Markdown: `![name](target)` shows the target in the text, `[name](target)` only links to it. Show what the reader needs in order to judge or check, and link what they would open only for more detail. A file path is relative to the task folder.
 
   | Target | How to show it |
   |---|---|
-  | Image, video or sound file (path relative to the task folder) | `![Demo video](work/demo.mp4)` |
-  | HTML page, which runs in the text | `![Try the sample](sample.html)` in a paragraph of its own; within a sentence it becomes a link |
+  | Image, video or sound file | `![Demo video](work/demo.mp4)` |
+  | HTML page (runs in the text) or diff file | `![Try the sample](sample.html)` on a line of its own; in a sentence, list, table or quote it becomes a link |
   | Deliverable (by its ID, not a file path) | `![Settings screen](deliverable:D12@3)` |
 
+  Link a URL or any other file without the `!`.
+
   A deliverable starts on its change parts when it has any. To choose what it shows:
-  - `deliverable:D12@1..3` compares two versions, and `deliverable:D12@3#part` shows one part.
-  - `?show=change|whole|compare` at the end picks the starting view (`deliverable:D12@3#part?show=whole`).
+  - `deliverable:D12@1..3` compares two versions, and `deliverable:D12@3#<part name>` shows one part.
+  - `?show=change|whole|compare` at the end picks the starting view (`deliverable:D12@3#<part name>?show=whole`).
   - Without `@<version>`, the latest version at the time of writing is saved.
 - An example of writing the description without creating a temporary file (attach the latest hash):
 
