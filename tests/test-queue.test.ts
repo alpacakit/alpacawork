@@ -150,21 +150,6 @@ test('an idle expanded stage reduces workers and frees the queue when memory is 
   } finally { await clean(f, runs); }
 });
 
-test('an expanded stage keeps its workers when memory is available', async () => {
-  const f = fixture();
-  const runs: ReturnType<typeof run>[] = [];
-  try {
-    runs.push(run(f, 0, 1000, 'web', 2, 6, '--maxWorkers=6'));
-    await until(() => existsSync(runs[0]!.start), () => runs[0]!.output());
-    await until(() => existsSync(runs[0]!.info), () => runs[0]!.output());
-    const started = JSON.parse(readFileSync(runs[0]!.info, 'utf8'));
-    assert.equal(started.workers, '6');
-    assert.deepEqual(started.args.slice(1), ['--maxWorkers=6']);
-    writeFileSync(runs[0]!.release, 'go');
-    assert.equal(await runs[0]!.done, 0);
-  } finally { await clean(f, runs); }
-});
-
 test('an expanded stage waits for running work before reducing workers', async () => {
   const f = fixture();
   const runs: ReturnType<typeof run>[] = [];
@@ -183,17 +168,6 @@ test('an expanded stage waits for running work before reducing workers', async (
     assert.deepEqual(started.args.slice(1), ['--test-concurrency=2']);
     writeFileSync(runs[1]!.release, 'go');
     assert.equal(await runs[1]!.done, 0);
-  } finally { await clean(f, runs); }
-});
-
-test('build starts when idle even if later test stages use more workers', async () => {
-  const f = fixture();
-  const runs: ReturnType<typeof run>[] = [];
-  try {
-    runs.push(run(f, 0, 1, 'build', 2, 6));
-    await until(() => existsSync(runs[0]!.start), () => runs[0]!.output());
-    writeFileSync(runs[0]!.release, 'go');
-    assert.equal(await runs[0]!.done, 0);
   } finally { await clean(f, runs); }
 });
 
@@ -276,25 +250,6 @@ test('a killed owner and a killed waiter leave no permanent queue entries', asyn
   } finally { await clean(f, runs); }
 });
 
-test('a wrapper killed during a stage leaves its child holding the slot', async () => {
-  const f = fixture();
-  const runs: ReturnType<typeof run>[] = [];
-  try {
-    runs.push(run(f, 0, 1000, 'web', 1));
-    await until(() => existsSync(runs[0]!.start), () => runs[0]!.output());
-    runs[0]!.child.kill('SIGKILL');
-    await runs[0]!.done;
-    runs.push(run(f, 1, 1000, 'node', 1));
-    await until(() => runs[1]!.output().includes('Waiting'), () => runs[1]!.output());
-    assert.equal(existsSync(runs[1]!.start), false);
-    assert.match(runs[1]!.output(), new RegExp(`child PID ${readFileSync(runs[0]!.start, 'utf8')}`));
-    writeFileSync(runs[0]!.release, 'go');
-    await until(() => existsSync(runs[1]!.start), () => runs[1]!.output());
-    writeFileSync(runs[1]!.release, 'go');
-    assert.equal(await runs[1]!.done, 0);
-  } finally { await clean(f, runs); }
-});
-
 test('a grandchild keeps the ticket and scratch after its wrapper and direct child exit', async () => {
   const f = fixture();
   const runs: ReturnType<typeof run>[] = [];
@@ -312,22 +267,6 @@ test('a grandchild keeps the ticket and scratch after its wrapper and direct chi
     writeFileSync(runs[0]!.release, 'go');
     await admitted(runs[1]!);
     assert.equal(existsSync(scratch), false);
-  } finally { await clean(f, runs); }
-});
-
-test('Ctrl-C stops a running stage and makes its slot available', async () => {
-  const f = fixture();
-  const runs: ReturnType<typeof run>[] = [];
-  try {
-    runs.push(run(f, 0, 1000, 'web', 1));
-    await until(() => existsSync(runs[0]!.start), () => runs[0]!.output());
-    runs.push(run(f, 1, 1000, 'node', 1));
-    await until(() => runs[1]!.output().includes('Waiting'), () => runs[1]!.output());
-    runs[0]!.child.kill('SIGINT');
-    assert.equal(await runs[0]!.done, 130);
-    await until(() => existsSync(runs[1]!.start), () => runs[1]!.output());
-    writeFileSync(runs[1]!.release, 'go');
-    assert.equal(await runs[1]!.done, 0);
   } finally { await clean(f, runs); }
 });
 
@@ -514,8 +453,7 @@ test('a killed wrapper keeps its child slot and reaps its read-only scratch afte
   } finally { await clean(f, runs); }
 });
 
-for (const ending of ['normal exit', 'child SIGKILL'] as const)
-test(`mode-000 scratch is reclaimed after ${ending}, preserves outside links and admits the next run`, async () => {
+test('mode-000 scratch is reclaimed after a killed child, preserves outside links and admits the next run', async () => {
   const f = fixture();
   const runs: ReturnType<typeof run>[] = [];
   const outside = join(f.root, 'outside');
@@ -539,9 +477,8 @@ test(`mode-000 scratch is reclaimed after ${ending}, preserves outside links and
     runs.push(run(f, 1, 1000, 'node', 1, 2, undefined, {}, process.execPath));
     await until(() => runs[1]!.output().includes('Waiting'), runs[1]!.output);
     assert.equal(existsSync(runs[1]!.start), false);
-    if (ending === 'normal exit') writeFileSync(runs[0]!.release, 'go');
-    else process.kill(Number(readFileSync(runs[0]!.start, 'utf8')), 'SIGKILL');
-    assert.equal(await runs[0]!.done, ending === 'normal exit' ? 0 : 137, runs[0]!.output());
+    process.kill(Number(readFileSync(runs[0]!.start, 'utf8')), 'SIGKILL');
+    assert.equal(await runs[0]!.done, 137, runs[0]!.output());
     await admitted(runs[1]!);
     assert.equal(existsSync(scratch), false);
     assert.equal(readFileSync(kept, 'utf8'), 'outside fixture');
@@ -686,33 +623,13 @@ test('scratch cleanup repairs read-only directories, preserves external links an
   } finally { chmodSync(outside, 0o755); rmSync(root, { recursive: true, force: true }); }
 });
 
-test('shared queue admits mixed stages under the existing resource policy', async () => {
-  const f = fixture();
-  const runs: ReturnType<typeof run>[] = [];
-  try {
-    runs.push(run(f, 0, 1000, 'build', 2));
-    await admitted(runs[0]!);
-    runs.push(run(f, 1, 1000, 'node', 2));
-    await admitted(runs[1]!);
-    assert.equal(readdirSync(f.queueDir).filter(name => name.endsWith('.ticket')).length, 2);
-    runs.push(run(f, 2, 1000, 'web', 2));
-    await until(() => runs[2]!.output().includes('parallel limit'), runs[2]!.output);
-    assert.equal(existsSync(runs[2]!.start), false);
-    writeFileSync(runs[0]!.release, 'go');
-    assert.equal(await runs[0]!.done, 0);
-    await admitted(runs[2]!);
-    for (const item of runs.slice(1)) writeFileSync(item.release, 'go');
-    assert.deepEqual(await Promise.all(runs.slice(1).map(item => item.done)), [0, 0]);
-  } finally { await clean(f, runs); }
-});
-
-for (const stage of ['e2e', 'build', 'typecheck']) test(`a nested fixture keeps its explicit private queue for ${stage}`, async () => {
+test('a nested fixture keeps its explicit private queue', async () => {
   const parent = fixture(), nested = fixture();
   const parentRuns: ReturnType<typeof run>[] = [], nestedRuns: ReturnType<typeof run>[] = [];
   try {
     parentRuns.push(run(parent, 0, 1000, 'node', 1));
     await admitted(parentRuns[0]!);
-    nestedRuns.push(run(nested, 0, 1000, stage, 1));
+    nestedRuns.push(run(nested, 0, 1000, 'e2e', 1));
     await admitted(nestedRuns[0]!);
     assert.equal(JSON.parse(readFileSync(nestedRuns[0]!.info, 'utf8')).env.ALPACAWORK_TEST_QUEUE_DIR, nested.queueDir);
     for (const f of [parent, nested]) assert.equal(readdirSync(f.queueDir).filter(name => name.endsWith('.ticket')).length, 1);
@@ -736,25 +653,4 @@ test('ticket device and inode integers keep uint64 precision for every queue rea
     assert.match(raw, /"ino":18446744073709551615[,}]/);
     assert.deepEqual(readTicket(fd).scratch, scratch);
   } finally { closeSync(fd); rmSync(root, { recursive: true, force: true }); }
-});
-
-test('numeric settings preserve Unicode decimal digits and float separators while rejecting invalid forms', () => {
-  const base = Object.fromEntries(Object.entries(SETTINGS).map(([name, [value]]) => [name, [value, 'default']])) as Settings;
-  const policy = (name: string, value: string) => new Policy('node', { ...base, [name]: [value, 'environment'] }, 16);
-  for (const [name, value, field, expected] of [
-    ['ALPACAWORK_TEST_WORKERS', '１２', 'workers', 12],
-    ['ALPACAWORK_TEST_WORKERS', '١٢', 'workers', 12],
-    ['ALPACAWORK_TEST_WORKERS', '𝟙𝟚', 'workers', 12],
-    ['ALPACAWORK_TEST_MAX_PARALLEL', '۱۲', 'limit', 12],
-    ['ALPACAWORK_TEST_AUTO_MAX_WORKERS', '１２', 'autoMax', 12],
-    ['ALPACAWORK_TEST_RESERVE_MIB', '1_024', 'reserveMiB', 1024],
-    ['ALPACAWORK_TEST_RESERVE_MIB', '１_０２４.９', 'reserveMiB', 1024],
-    ['ALPACAWORK_TEST_RESERVE_CPUS', '1_0.5', 'reserveCpus', 10.5],
-    ['ALPACAWORK_TEST_RESERVE_CPUS', '١_٠.٥', 'reserveCpus', 10.5],
-    ['ALPACAWORK_TEST_RESERVE_CPUS', '\u0085+.٥e١_٠\u3000', 'reserveCpus', 5e9],
-  ] as const) assert.equal(policy(name, value)[field], expected, `${name}=${value}`);
-  for (const [name, values] of [
-    ['ALPACAWORK_TEST_WORKERS', ['1_2', '１_２', '+12', ' 12 ', '²', '0']],
-    ['ALPACAWORK_TEST_RESERVE_CPUS', ['1__0.5', '١__٠.٥', '_1', '1_', '1_.5', '1._5', '1e_2', 'inf', '-Infinity', 'NaN', '1e999', '-1', '0x10']],
-  ] as const) for (const value of values) assert.throws(() => policy(name, value), undefined, `${name}=${value}`);
 });

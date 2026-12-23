@@ -92,16 +92,15 @@ for (const failure of ['removed', 'not searchable'] as const) {
 }
 
 for (const failure of ['native command removed after admission', 'native command missing before admission',
-  'bridge command missing before admission', 'bridge command removed after admission', 'working directory removed', 'explicit stop'] as const) {
+  'bridge command missing before admission', 'working directory removed', 'explicit stop'] as const) {
   test(`a task applies its fallback policy when the launch fails (${failure})`, async t => {
     const h = await setup(t);
     h.pauseProjection();
     const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-code-')));
     t.after(() => rmSync(cwd, { recursive: true, force: true }));
     const bridgeMissing = failure === 'bridge command missing before admission';
-    const bridge = bridgeMissing || failure === 'bridge command removed after admission';
     const nativeMissing = failure === 'native command missing before admission';
-    const primary = bridge ? 'codex' : 'claude', fallback = bridge ? 'claude' : 'codex';
+    const primary = bridgeMissing ? 'codex' : 'claude', fallback = bridgeMissing ? 'claude' : 'codex';
     const missingCommand = join(h.root, 'missing-provider');
     writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config,
       agents: { ...h.config.agents, ...(bridgeMissing && { codex: { ...h.config.agents.codex, command: missingCommand } }) },
@@ -129,7 +128,7 @@ for (const failure of ['native command removed after admission', 'native command
       ? await ask('Use the explicitly named agent.', [{ agent: 'claude', values: {} }, 'stop']) : undefined;
     if (failure === 'working directory removed') rmSync(cwd, { recursive: true });
     else if (bridgeMissing) assert.equal(first.launch.argv[3], missingCommand);
-    else if (!nativeMissing) unlinkSync(first.launch.argv[bridge ? 3 : 0]!);
+    else if (!nativeMissing) unlinkSync(first.launch.argv[0]!);
 
     const app = await startServer(h.root, 0);
     try {

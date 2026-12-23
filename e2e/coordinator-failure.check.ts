@@ -2,11 +2,17 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test as base, expect, open, openCoordinator } from './fixtures.ts';
 import { configureCoordinator, revealReplies } from './coordinator-fixture.ts';
+import { installAgentStub } from '../tests/helpers/agent-stub.ts';
 import { start } from './server.ts';
 import { coordinatorSnapshotSchema } from '@alpacawork/contract/coordinator';
 
 const test = base.extend({ runtime: async ({}, use) => {
-  const runtime = await start(undefined, configureCoordinator);
+  // A failed message is handed on to the other built-in AIs, so the last one (through the bridge) is a stub too.
+  const fake = new URL('../tests/fixtures/fake-coordinator-agent.mjs', import.meta.url).pathname;
+  const runtime = await start(undefined, root => {
+    configureCoordinator(root);
+    installAgentStub(root, 'alpacawork-agent', [process.execPath, fake, '--fixture-bridge']);
+  });
   try { await use(runtime); } finally { await runtime.stop(); }
 } });
 test.use({ isolated: true, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });

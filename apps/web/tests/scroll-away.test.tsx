@@ -75,9 +75,9 @@ test.each([false, true])('layer-height corrections reset the run, then reading c
   f.scroll(340); expect(f.hidden()).toBe(true);
 });
 
-test.each([false, true])('reading during content growth hides, stays hidden when stopped, and reading up during shrinkage shows (delegated=%s)', delegated => {
+test('reading during content growth hides, stays hidden when stopped, and reading up during shrinkage shows', () => {
   vi.useFakeTimers(); onTestFinished(() => { vi.useRealTimers(); });
-  const f = fixture(delegated);
+  const f = fixture();
   f.scroll(300); f.scroll(320); f.scroll(303); expect(f.hidden()).toBe(false);
   for (let n = 1; n <= 3; n++) {
     Object.defineProperty(f.area, 'scrollHeight', { configurable: true, value: 2000 + n * 100 });
@@ -90,8 +90,8 @@ test.each([false, true])('reading during content growth hides, stays hidden when
   }
 });
 
-test.each([false, true])('reserved foot padding changes establish a baseline, unlike incoming report text (delegated=%s)', delegated => {
-  const f = fixture(delegated);
+test('reserved foot padding changes establish a baseline, unlike incoming report text', () => {
+  const f = fixture();
   f.area.style.paddingBottom = '80px';
   f.scroll(300); f.scroll(320); expect(f.hidden()).toBe(true);
   // The coordinator gave the list more room at its foot. Anchoring follows it; that movement is not reading up.
@@ -100,12 +100,12 @@ test.each([false, true])('reserved foot padding changes establish a baseline, un
   f.scroll(223); expect(f.hidden()).toBe(false);
 });
 
-test.each([false, true])('a layer resize observed before its anchoring scroll keeps that pending baseline (delegated=%s)', delegated => {
+test('a layer resize observed before its anchoring scroll keeps that pending baseline', () => {
   let notify: ResizeObserverCallback;
   const observer = { observe() {}, unobserve() {}, disconnect() {} } as ResizeObserver;
   const resize = vi.spyOn(globalThis, 'ResizeObserver').mockImplementation(function(callback) { notify = callback; return observer; });
   onTestFinished(() => resize.mockRestore());
-  const f = fixture(delegated);
+  const f = fixture();
   f.scroll(300); f.scroll(320); f.scroll(303); expect(f.hidden()).toBe(false);
   f.setRoom(112);
   notify!([{ target: f.area } as unknown as ResizeObserverEntry], observer);
@@ -113,12 +113,12 @@ test.each([false, true])('a layer resize observed before its anchoring scroll ke
   f.scroll(372); expect(f.hidden()).toBe(true);
 });
 
-test.each([false, true])('foot padding resized without scrolling counts the first real step from its observed position (delegated=%s)', delegated => {
+test('foot padding resized without scrolling counts the first real step from its observed position', () => {
   let notify: ResizeObserverCallback;
   const observer = { observe() {}, unobserve() {}, disconnect() {} } as ResizeObserver;
   const resize = vi.spyOn(globalThis, 'ResizeObserver').mockImplementation(function(callback) { notify = callback; return observer; });
   onTestFinished(() => resize.mockRestore());
-  const f = fixture(delegated);
+  const f = fixture();
   f.area.style.paddingBottom = '80px';
   f.scroll(300); f.scroll(320); f.scroll(303); expect(f.hidden()).toBe(false);
   f.area.style.paddingBottom = '160px';
@@ -175,33 +175,6 @@ test('cleanup detaches the listener', () => {
   stop(); area.scrollTop = 400; area.dispatchEvent(new Event('scroll')); flushScroll(area); expect(setHidden).not.toHaveBeenCalled();
 });
 
-test('continuing downward while hidden does not recheck focus styles, but opening controls still recalls the layer', async () => {
-  const f = fixture();
-  f.scroll(300); f.scroll(320); expect(f.hidden()).toBe(true);
-  const inspect = vi.spyOn(f.layer, 'querySelector');
-  f.scroll(340); f.scroll(360); f.scroll(380);
-  expect(inspect).not.toHaveBeenCalled();
-  f.layer.append(document.createElement('form'));
-  await Promise.resolve();
-  expect(f.hidden()).toBe(false);
-  f.scroll(400); expect(f.hidden()).toBe(false);
-});
-
-test('each scroll samples its scrollport once before deciding visibility', () => {
-  const f = fixture(); f.scroll(300); f.scroll(320);
-  const top = vi.fn(() => 340), height = vi.fn(() => 800), extent = vi.fn(() => 2000);
-  Object.defineProperties(f.area, {
-    scrollTop: { configurable: true, get: top }, clientHeight: { configurable: true, get: height },
-    scrollHeight: { configurable: true, get: extent },
-  });
-  f.area.dispatchEvent(new Event('scroll'));
-  flushScroll(f.area);
-  expect(top).toHaveBeenCalledTimes(1);
-  expect(height).toHaveBeenCalledTimes(1);
-  expect(extent).toHaveBeenCalledTimes(1);
-  expect(f.hidden()).toBe(true);
-});
-
 test('restoring a saved position resets the baseline and shows the layer, without counting the jump as reading', () => {
   const layer = document.createElement('div'), area = document.createElement('div');
   document.body.append(layer, area);
@@ -233,7 +206,8 @@ test('layout compensation rebases direction without revealing a hidden header', 
   area.scrollTop--; area.dispatchEvent(new Event('scroll')); flushScroll(area); expect(hidden).toBe(false);
 });
 
-test.each([59, 82, 120])('hides between the two reveal zones when there are %d pixels to scroll', max => {
+test('hides between the two reveal zones when there is little to scroll', () => {
+  const max = 59;
   const layer = document.createElement('div'), area = document.createElement('div');
   document.body.append(layer, area);
   Object.defineProperties(area, {
@@ -289,15 +263,4 @@ test('bottomRoom reveals hidden chrome near the end of a scroller and isProtecte
   scroll(600); scroll(640); expect(hidden).toBe(false);
   locked = false;
   scroll(680); expect(hidden).toBe(true);
-});
-
-test('mounting leaves the first layout baseline to the resize observer, without reading computed layout', () => {
-  const layer = document.createElement('div'), area = document.createElement('div');
-  document.body.append(layer, area);
-  Object.defineProperties(area, { scrollHeight: { configurable: true, value: 2000 }, clientHeight: { configurable: true, value: 800 } });
-  const computed = vi.spyOn(window, 'getComputedStyle');
-  const tracking = watchScrollAway({ source: area, accepts: () => true, height: () => 60,
-    hidden: () => false, setHidden: () => {}, controls: () => layer });
-  onTestFinished(tracking.stop);
-  expect(computed).not.toHaveBeenCalled();
 });

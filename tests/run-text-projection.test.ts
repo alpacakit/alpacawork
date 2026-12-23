@@ -114,13 +114,15 @@ test('execution inspection retains ended pending or diagnosed users and excludes
 test('execution inspection reads the selected launch at the same read point as its eligibility facts', async t => {
   const h = await handlingFixture(t), record = run(h, 'prompt'), launch = attempt(h, record);
   const writer = prepareControlConnection(new DatabaseSync(join(h.root, '.alpacawork/alpacawork.sqlite')));
-  const prepare = DatabaseSync.prototype.prepare;
+  // The store's connection reuses its statements, so intercept at the connection rather than at DatabaseSync.
+  const connection = h.store.connection, prepare = connection.prepare;
   let changed = false;
-  const hook = t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
-    const statement = prepare.call(this, sql);
-    if (this === h.store.connection && sql === 'SELECT launch_json FROM run_attempts WHERE attempt_id=?') {
+  const hook = t.mock.method(connection, 'prepare', (sql: string) => {
+    const statement = prepare.call(connection, sql);
+    if (sql === 'SELECT launch_json FROM run_attempts WHERE attempt_id=?') {
       const get = statement.get;
       statement.get = function(...args: Parameters<typeof get>) {
+        statement.get = get;
         writer.prepare("UPDATE run_attempts SET launch_json=json_set(launch_json,'$.format',?) WHERE run_no=?")
           .run('f'.repeat(64), runNumber(record.id));
         changed = true;

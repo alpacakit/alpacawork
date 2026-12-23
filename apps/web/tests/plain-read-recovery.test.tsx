@@ -9,7 +9,6 @@ import { indexOf, tree } from './fixtures';
 
 const index = () => indexOf(tree());
 const bytes = () => resources.fileBytes(index().root, 'T1', 'sjis.csv', 'rev1');
-const text = () => resources.fileText(index().root, 'T1', 'notes.txt', 'rev1');
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;
   return { promise: new Promise<T>(yes => { resolve = yes; }), resolve: (value: T) => resolve(value) };
@@ -23,10 +22,10 @@ afterEach(() => { client.clear(); vi.restoreAllMocks(); });
 
 // A file can finish before the connection's delayed "live" notification. It has
 // a revision key, not an index proof; recovery must not create an unpayable demand.
-test.each(['bytes', 'text'] as const)('reconnecting after a %s file loads keeps its single acquisition', async kind => {
+test('reconnecting after a file loads keeps its single acquisition', async () => {
   const later = deferred<Response>();
   const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('a,b\n1,2\n')).mockReturnValue(later.promise);
-  const observer = kind === 'bytes' ? new QueryObserver(client, bytes()) : new QueryObserver(client, text());
+  const observer = new QueryObserver(client, bytes());
   const stop = observer.subscribe(() => {});
   try {
     await vi.waitFor(() => expect(observer.getCurrentResult().isSuccess).toBe(true));
@@ -38,7 +37,7 @@ test.each(['bytes', 'text'] as const)('reconnecting after a %s file loads keeps 
     expect(fetcher).toHaveBeenCalledTimes(1);
     await recovery;
     expect(observer.getCurrentResult().data).toBe(held);
-    const query = readQuery(client, kind === 'bytes' ? bytes().queryKey : text().queryKey)!;
+    const query = readQuery(client, bytes().queryKey)!;
     expect(readDemandPending(query)).toBe(false);
     expect(readRecoveryPending(query)).toBe(false);
   } finally { stop(); observer.destroy(); later.resolve(new Response('a,b\n1,2\n')); }

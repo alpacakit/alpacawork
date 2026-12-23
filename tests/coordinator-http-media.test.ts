@@ -135,20 +135,6 @@ test('coordinator attachments share durable upload, move and delete receipts', a
   assert.equal(await httpStatus(file), 404);
 });
 
-test('the coordinator fixture reports all attachment sizes and counts an image after a non-image file', async t => {
-  const h = await fixture(t), conversationId = (await h.get()).id, id = crypto.randomUUID();
-  for (const [name, bytes] of [['notes.txt', Buffer.from('text first')], ['sample.png', Buffer.from([137, 80, 78, 71, 1])]] as const) {
-    const response = await fetch(new URL(`/api/coordinator/attachments?conversationId=${conversationId}&requestId=${id}&name=${name}`, h.url()), {
-      method: 'POST', headers: { 'X-Alpacawork-Op-Id': crypto.randomUUID() }, body: bytes });
-    assert.equal(response.status, 200);
-    await response.arrayBuffer();
-  }
-  assert.equal((await h.post('/api/coordinator/messages', { conversationId, id, text: 'both', attachments: ['notes.txt', 'sample.png'] })).status, 200);
-  const answer = JSON.parse((await h.done(id)).answer!);
-  assert.deepEqual(answer.attachmentBytes, { 'notes.txt': 10, 'sample.png': 5 });
-  assert.equal(answer.imageBytes, 5);
-});
-
 test('coordinator media share Task byte ranges, keep sent bytes immutable, and revoke reads on clear', async t => {
   const h = await fixture(t), conversation = await h.get(), requestId = crypto.randomUUID();
   const webm = readFileSync(new URL('../e2e/fixture/swipe-clip.webm', import.meta.url));

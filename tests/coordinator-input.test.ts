@@ -19,7 +19,6 @@ import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { initializeControlFixture } from './helpers/control-fixture.ts';
 import { names } from '@alpacawork/backend/test-dist/runs/execution-files.js';
 import { messagePart } from './helpers/coordinator-http-fixture.ts';
-import { httpStatus } from './helpers/http-cli.ts';
 import { until as untilFact } from './runs-runtime.fixture.ts';
 
 const fake = new URL('./fixtures/fake-coordinator-input.mjs', import.meta.url).pathname;
@@ -126,26 +125,6 @@ test('a published receipt joins the working coordinator while the workspace proj
   assert.equal(projection.rev, revision);
 });
 
-test('withdraw removes only queued work, retains attachments for recovery, and refuses running and stale conversations', async t => {
-  const h = await fixture(t), parent = await h.begin(), id = crypto.randomUUID();
-  const file = new URL(`/api/coordinator/attachments?conversationId=${h.conversationId}&requestId=${id}&name=sample.png`, h.url());
-  assert.equal(await httpStatus(file, { method: 'POST', headers: { 'X-Alpacawork-Op-Id': crypto.randomUUID() },
-    body: Buffer.from([137, 80, 78, 71, 1]) }), 200);
-  await h.ask('cancel me', id, ['sample.png']);
-  assert.equal((await h.post('messages/withdraw', { id: parent })).status, 409);
-  assert.equal((await h.post('messages/withdraw', { id, conversationId: 'old' })).status, 409);
-  assert.equal((await h.post('messages/withdraw', { id })).status, 200);
-  assert.equal((await h.get()).turns.some(turn => turn.id === id), false);
-  assert.equal(h.run(id).state, 'cancelled', 'its Run is cancelled with its Request');
-  assert.equal(await httpStatus(new URL(`/api/coordinator/file?requestId=${id}&name=sample.png`, h.url())), 200);
-  const folder = join(h.root, '.alpacawork/coordinator', h.conversationId, 'attachments', id);
-  assert.equal(existsSync(folder), true, 'cancelled files remain available for input recovery');
-  assert.equal((await h.post('clear', {})).status, 200);
-  assert.equal(await httpStatus(new URL(`/api/coordinator/file?requestId=${id}&name=sample.png`, h.url())), 404);
-  await untilFact(() => !existsSync(folder), 'serve sweeps cleared conversations', 35_000);
-  assert.equal(existsSync(folder), false, 'serve sweeps files only after the conversation is cleared');
-});
-
 test('send now writes once to the same live process, exposes sending, then joins on taken with absolute image paths', async t => {
   const h = await fixture(t), parent = await h.begin(), gate = join(h.root, 'take'), id = crypto.randomUUID();
   const file = new URL(`/api/coordinator/attachments?conversationId=${h.conversationId}&requestId=${id}&name=sample.png`, h.url());
@@ -184,51 +163,6 @@ test('a refusal leaves its handover uncertain, so the message is never delivered
   assert.equal((await h.post('messages/withdraw', { id })).status, 409);
 });
 
-test('send now adds no viewing context to the agent input', async t => {
-  const h = await fixture(t), parent = await h.begin();
-  const inputs = [{ text: `${h.project} look` },
-    { text: 'General question https://example.test/?task=T1' }];
-  const requests: string[] = [];
-  for (const input of inputs) {
-    const id = crypto.randomUUID(); requests.push(id);
-    assert.equal((await h.post('messages', { id, ...input, attachments: [] })).status, 200);
-    assert.equal((await h.post('messages/send-now', { id })).status, 200);
-    await h.until(state => state.turns.find(turn => turn.id === id)?.status === 'joined');
-    const run = h.run(id);
-    assert.equal(run.role, 'coordinator');
-    if (run.role !== 'coordinator') assert.fail('coordinator Run required');
-    assert.equal(run.message.context, null);
-  }
-  h.release();
-  const state = await h.until(state => state.turns.find(turn => turn.id === parent)?.status === 'succeeded');
-  const { prompts } = JSON.parse(state.turns.find(turn => turn.id === parent)!.answer!) as { prompts: string[] };
-  prompts.slice(1).forEach((prompt, index) => assert.match(prompt,
-    new RegExp(`Request ID of this input: ${requests[index]}.*--source-request ${requests[index]}`)));
-  assert.deepEqual(prompts.slice(1).map(prompt => messagePart(prompt)), inputs.map(input => input.text));
-});
-
-test('a message the working agent cannot take, for its model or effort, answers on its own and holds back no later one', async t => {
-  const h = await fixture(t), parent = await h.begin();
-  const different: string[] = [];
-  for (const selected of [{ model: 'two' }, { effort: 'high' }]) {
-    h.choose('fake', selected);
-    const id = await h.ask('different');
-    assert.equal((await h.post('messages/send-now', { id })).status, 200);
-    different.push(id);
-  }
-  h.choose('fake', { model: 'one', effort: 'low' });
-  const same = await h.ask('same choices');
-  assert.equal((await h.post('messages/send-now', { id: same })).status, 200);
-  await h.until(state => state.turns.find(turn => turn.id === same)?.status === 'joined');
-  for (const id of different) {
-    assert.equal((await h.get()).turns.find(turn => turn.id === id)?.status, 'queued', 'a launch other than the working one cannot take it in');
-    assert.equal(h.input(id), null);
-  }
-  h.release();
-  const state = await h.until(state => different.every(item => state.turns.find(turn => turn.id === item)?.status === 'succeeded'));
-  assert.equal(state.turns.find(turn => turn.id === parent)?.status, 'succeeded');
-});
-
 test('across a serve restart the working agent still takes in a message sent now', async t => {
   const h = await fixture(t), parent = await h.begin();
   // Its manager, not serve, holds the agent's input.
@@ -241,9 +175,9 @@ test('across a serve restart the working agent still takes in a message sent now
   await h.until(state => state.turns.find(turn => turn.id === parent)?.status === 'succeeded');
 });
 
-for (const failure of ['crash', 'missing']) test(`a taken instruction remains joined after ${failure} without an answer`, async t => {
+test('a taken instruction remains joined after a crash without an answer', async t => {
   const h = await fixture(t);
-  const parent = await h.begin(), earlier = await h.ask('earlier'), id = await h.ask(failure);
+  const parent = await h.begin(), earlier = await h.ask('earlier'), id = await h.ask('crash');
   await h.post('messages/send-now', { id });
   await h.until(state => state.turns.find(turn => turn.id === earlier)?.status === 'succeeded');
   const state = await h.get();

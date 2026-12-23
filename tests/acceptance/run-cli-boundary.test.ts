@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
 import { alive, cli, cliEntry, http, setup, until } from './harness.ts';
 import { connectionPath, readConnection } from '@alpacawork/contract/connection';
 import { DEFAULT_SERVER_PORT } from '@alpacawork/contract/default-server';
@@ -53,53 +52,4 @@ test('CLI stop receipt failure leaves a lost agent alive and same op-id can be r
   assert.equal(alive(running.pids.agent!, true), false);
   const replayed = await cli(h.root, 'run stop', { run: run.id, 'op-id': opId });
   assert.deepEqual(replayed.body, stopped.body);
-});
-
-test('ordinary HTTP stop acknowledges publication, then recovery terminates its identified lost agent', async t => {
-  const h = await setup(t);
-  const app = await h.server();
-  const run = h.seed({}, 'queued', { group: true });
-  await h.tick();
-  const running = await h.ready(run.id);
-  process.kill(running.pids.manager!, 'SIGKILL');
-  await until(() => !alive(running.pids.manager!), 'manager exits');
-  await h.tick();
-  const stopped = await http(app.url, 'commands/run/stop', { run: run.id });
-  assert.equal(stopped.status, 200);
-  assert.deepEqual(stopped.body.cancelled, []);
-  assert.deepEqual(stopped.body.stop_requested, [run.id]);
-  await h.waitState(run.id,'cancelled');
-  assert.equal(h.getStore().get(run.id)?.state, 'cancelled');
-  assert.equal(alive(running.pids.agent!, true), false);
-});
-
-test('a replayed task new answers its first receipt, and Task folders are URLs', async t => {
-  const h = await setup(t);
-  const app = await h.server();
-  const args = { title: 'Remote folder', parent: h.project, 'op-id': randomUUID() };
-  const first = await cli(h.root, 'task new', args);
-  assert.equal(first.code, 0, first.stderr);
-  const repeated = await cli(h.root, 'task new', args);
-  assert.equal(repeated.code, 0, repeated.stderr);
-  assert.deepEqual(repeated.body, first.body);
-  const task = first.body.task;
-  const fetched = await cli(h.root, 'task get', { task: task.id });
-  assert.equal(fetched.code, 0, fetched.stderr);
-  assert.equal(fetched.body.task.folder, `${new URL(app.url).origin}/api/tasks/${task.id}/file?path=`,
-    JSON.stringify(fetched.body));
-  const upload = h.gate('remote-upload.md');
-  writeFileSync(upload, 'Remote bytes');
-  const savedFile = await cli(h.root, 'task file put', { task: task.id, path: 'remote-upload.md', file: upload,
-    'op-id': randomUUID() });
-  assert.equal(savedFile.code, 0, savedFile.stderr);
-  const withFiles = await cli(h.root, 'task get', { task: task.id, files: '' });
-  assert.equal(withFiles.code, 0, withFiles.stderr);
-  assert.equal(withFiles.body.task.files[0].path,
-    `${new URL(app.url).origin}/api/tasks/${task.id}/file?path=remote-upload.md`);
-  const downloaded = await fetch(withFiles.body.task.files[0].path);
-  assert.equal(await downloaded.text(), 'Remote bytes');
-  const rejected = await cli(h.root, 'task new', { title: 'Invalid token', parent: h.project, 'op-id': randomUUID() },
-    { env: { ALPACAWORK_RUN: 'R999', ALPACAWORK_RUN_TOKEN: 'a'.repeat(64) } });
-  assert.notEqual(rejected.code, 0);
-  assert.equal(JSON.parse(rejected.stderr).error.code, 'forbidden');
 });

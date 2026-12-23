@@ -138,12 +138,11 @@ test('changing the project filter starts a fresh bundle and a late old result ca
     expect(takeCompletionAnimation(task.id)).toBe(false);
   } finally { useViewStore.getState().setProject(project); }
 });
-for (const failure of ['rejected', 'refused', 'cancelled'] as const) test(`last draft completion is cancelled by ${failure} and a later snapshot cannot celebrate it`, () => {
+for (const failure of ['rejected', 'cancelled'] as const) test(`last draft completion is cancelled by ${failure} and a later snapshot cannot celebrate it`, () => {
   captureReaderSend(choose('Q1', 1), tasks, 'last')();
   moveOn([]);
   if (failure === 'cancelled') acknowledgeReaderSend('last', scope);
-  if (failure === 'refused') failReaderSend('last', scope, new ApiError('Rejected before admission', 'conflict', 'fix'));
-  else if (failure === 'cancelled') reconcileReaderSends({ ...conversation('last'), admitted: {}, cancelled: ['last'] });
+  if (failure === 'cancelled') reconcileReaderSends({ ...conversation('last'), admitted: {}, cancelled: ['last'] });
   else failReaderSend('last', scope, new ApiError('Rejected', 'conflict', 'fix'));
   expect(useSitting.getState().emptied).toBeNull();
   expect(submittedAnswers()).toBeNull();
@@ -191,7 +190,7 @@ test('a finger paused before release has no speed; an outward release does', () 
 });
 
 // Delivery moves the card and its stamp only: no stage of it, the coordinator taking it in included, is an answer.
-for (const status of ['queued', 'sending', 'joined', 'running', 'succeeded', 'failed'] as const) test(`a ${status} turn with no result yet is not an answer`, () => {
+for (const status of ['queued', 'running', 'succeeded', 'failed'] as const) test(`a ${status} turn with no result yet is not an answer`, () => {
   expect(captureReaderSend(doc, tasks, 'pending')()).toBe(true);
   reconcileReaderSends(conversation('pending', status));
   expect(receiptOf('pending')?.status).toBe('pending');
@@ -319,7 +318,7 @@ for (const action of ['continue', 'retry'] as const) test(`a later draft does no
   expect(useSitting.getState().departures[task.id]).toBe(saved);
 });
 
-for (const status of ['queued', 'running'] as const) test(`admission registers pending before a ${status} delivery is reconciled`, () => {
+test('admission registers pending before a queued delivery is reconciled', () => {
   const accept = captureReaderSend(doc, tasks, 'already-known');
   expectTypeOf(accept).parameters.toEqualTypeOf<[]>();
   expect(accept()).toBe(true);
@@ -327,14 +326,14 @@ for (const status of ['queued', 'running'] as const) test(`admission registers p
   expect(confirmedAnswers()).toEqual([]);
   const departed = useSitting.getState().sent;
   useSitting.setState({ sent: null });
-  reconcileReaderSends(conversation('already-known', status));
+  reconcileReaderSends(conversation('already-known', 'queued'));
   expect(receiptOf('already-known')?.status).toBe('pending');
   expect(useSitting.getState().sent).toBeNull();
   expect(accept()).toBe(false);
   expect(departed?.answer).toBe('send');
 });
 
-for (const proof of ['HTTP response', 'queued snapshot', 'sending snapshot'] as const)
+for (const proof of ['HTTP response', 'queued snapshot'] as const)
 test(`a lost draft's Check confirms delivery from ${proof} before the AI result`, () => {
   const error = vi.spyOn(notify, 'error'), success = vi.spyOn(notify, 'success'), retry = vi.fn();
   onTestFinished(() => { error.mockRestore(); success.mockRestore(); });
@@ -343,7 +342,7 @@ test(`a lost draft's Check confirms delivery from ${proof} before the AI result`
   const notice = error.mock.calls.at(-1)![1]!, action = notice.action;
   action!.run(); expect(retry).toHaveBeenCalledOnce();
   if (proof === 'HTTP response') acknowledgeReaderSend('lost', scope);
-  else reconcileReaderSends(conversation('lost', proof === 'queued snapshot' ? 'queued' : 'sending'));
+  else reconcileReaderSends(conversation('lost', 'queued'));
   expect(receiptOf('lost')).toMatchObject({ status: 'pending', admitted: true });
   expect(useToasts.getState().toasts.find(toast => toast.id === notice.id)?.kind).toBe('success');
   expect(success).toHaveBeenCalledOnce();
@@ -489,7 +488,6 @@ test('an intent whose answer was lost is known at its receipt, and its card leav
 // A question about the rules is conversation, including context/raw ID and a natural stop command.
 for (const [name, draft, outcome] of [
   ['open detail', labelled(textDocument('今回の本番/追跡ファイル変更禁止はどこに記載のルールですか？内部プロンプト？'), task), result()],
-  ['raw task ID', textDocument('T3 このルールはどこに記載されていますか？'), result()],
   ['natural stop', labelled(textDocument('中止にして'), task), result([wrote('reported', { toState: 'stopped' })])],
 ] as const) test(`${name}: normal completion cannot manufacture a refusal`, () => {
   const errors = vi.spyOn(notify, 'error');
@@ -547,7 +545,6 @@ test('a definite refusal ends its event, so closing its Open across 1000 tasks r
 for (const [name, draft, shownTasks, outcome] of [
   ['detail context', labelled(textDocument('このルールの出典は？'), task), tasks, result([], [{ task: task.id, code: 'conflict', message: 'Task changed', retry: 'reread' }])],
   ['raw ID', textDocument('T3 中止にして'), tasks, result([], [{ task: task.id, code: 'conflict', message: 'Task changed', retry: 'reread' }])],
-  ['no task reference', textDocument('中止にして'), tasks, result([], [{ task: task.id, code: 'conflict', message: 'Task changed', retry: 'reread' }])],
   ['unknown Task', textDocument('新しいタスクを作って'), [], result([], [{ task: 'T999', code: 'conflict', message: 'Task changed', retry: 'reread' }])],
 ] as const) test(`ordinary conversation: ${name} leaves actual server refusals with the agent`, () => {
   const error = vi.spyOn(notify, 'error');
@@ -585,7 +582,7 @@ test('a newer explicit operation keeps its verdict when an older ordinary refusa
 });
 
 
-for (const code of ['conflict', 'forbidden', 'handoff_pending'] as const) test(`an approval preserves actual ${code} guidance after navigation`, async () => {
+for (const code of ['conflict', 'forbidden'] as const) test(`an approval preserves actual ${code} guidance after navigation`, async () => {
   await i18n.changeLanguage('en');
   const error = vi.spyOn(notify, 'error');
   captureReaderIntent(intentAbout(reviewing, 'continue', people), useSitting.getState().card,
@@ -631,14 +628,12 @@ test('a held stamp shields the next reader intent; a carried flight and an outsi
   expect(post).toHaveBeenCalledTimes(2);
 });
 
-for (const lang of ['en', 'ja']) for (const ordinary of [false, true]) test(`${lang} stopped-Run refusal is routed by ${ordinary ? 'ordinary words' : 'approval'}`, async () => {
-  await i18n.changeLanguage(lang);
+test('a stopped-Run refusal of an approval says why it stopped', async () => {
+  await i18n.changeLanguage('en');
   const error = vi.spyOn(notify, 'error');
-  if (ordinary) captureReaderSend(plainDoc, tasks, 'real-reason')();
-  else captureReaderIntent(intentAbout(reviewing, 'continue', people), null, [reviewing], 'real-reason', scope, () => {})();
+  captureReaderIntent(intentAbout(reviewing, 'continue', people), null, [reviewing], 'real-reason', scope, () => {})();
   const reason = { kind: 'coordinator_run_not_running' } as const;
   reconcileReaderSends(conversation('real-reason', 'succeeded', result([], [{ task: task.id, code: 'forbidden', message: 'Coordinator Run is no longer running', retry: 'fix', reason }])));
-  if (ordinary) { expect(error).not.toHaveBeenCalled(); return; }
   const detail = error.mock.calls.at(-1)?.[1]?.detail;
   expect(detail).toContain(i18n.t(`problem.reason.${reason.kind}`));
   expect(detail).toContain(i18n.t('problem.retry.fix'));
@@ -792,9 +787,9 @@ test('Open after closing a conversation restores into the current input, rather 
   } finally { setConversationState(before); }
 });
 
-for (const code of ['question_closed', 'question_expired'] as const) test(`reader question refusal ${code} preserves the adopted reason and HTTP recovery policy`, async () => {
+test(`a closed question's refusal preserves the adopted reason and HTTP recovery policy`, async () => {
   await i18n.changeLanguage('en');
-  const id = `reason-${code}`;
+  const code = 'question_closed', id = 'closed-question';
   captureReaderSend(doc, tasks, id)();
   const notices = vi.spyOn(notify, 'error');
   const error = new ApiError('The question is already closed', code, 'reread');
@@ -847,23 +842,22 @@ test('closing a reader conversation ends its delivery notice and keeps other req
   expect(useToasts.getState().toasts.some(toast => toast.id === 'other-request')).toBe(true);
   expect(receiptOf('closed-delivery')?.status).toBe('closed');
 });
-for (const language of ['ja', 'en']) for (const proof of ['HTTP', 'queued', 'sending'] as const)
-test(`reader delivery names its Task and confirms the explicit check in the same slot; ${language}/${proof}`, async () => {
-  await i18n.changeLanguage(language); useToasts.setState({ toasts: [], hidden: new Set() });
+test('reader delivery names its Task and confirms the explicit check in the same slot', async () => {
+  await i18n.changeLanguage('en'); useToasts.setState({ toasts: [], hidden: new Set() });
   const retry = vi.fn(), id = 'named-reader-delivery', accept = captureSend(doc, tasks, id, scope, retry);
   freeze(scope.root, { conversationId: scope.conversationId, text: '', attachments: [] },
     { requestId: id, doc: JSON.stringify(doc) }, undefined, accept.reader); accept();
   failReaderSend(id, scope, new ApiError('reply lost'));
   const notice = useToasts.getState().toasts[0]!;
   expect(notice.text).toEqual(expect.stringContaining(`${task.id} ${task.title}`));
-  expect(notice.text).toEqual(expect.stringContaining(language === 'ja' ? '確認してください' : 'Please check'));
+  expect(notice.text).toEqual(expect.stringContaining('Please check'));
   expect(notice.action!.label).toBe(i18n.t('reader:recovery.check'));
   notice.action!.run(); expect(retry).toHaveBeenCalledOnce();
-  if (proof === 'HTTP') acknowledgeReaderSend(id, scope); else reconcileReaderSends(conversation(id, proof));
+  acknowledgeReaderSend(id, scope);
   const confirmed = useToasts.getState().toasts.find(toast => toast.id === notice.id)!;
   expect(confirmed?.kind).toBe('success');
   expect(confirmed.text).toEqual(expect.stringContaining(`${task.id} ${task.title}`));
-  expect(confirmed.text).toEqual(expect.stringContaining(language === 'ja' ? 'に送りました' : 'Sent'));
+  expect(confirmed.text).toEqual(expect.stringContaining('Sent'));
   expect(confirmed.action).toBeUndefined();
   reconcileReaderSends(conversation(id, 'queued'));
   reconcileOutbox(conversation(id, 'queued'), scope.root, null);

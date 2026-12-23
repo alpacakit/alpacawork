@@ -3,7 +3,7 @@ import { parse, stringify } from 'yaml';
 import { revealReplies } from './coordinator-fixture.ts';
 import { coordinatorMessage, coordinatorCompleted } from './coordinator-completion.ts';
 import { join } from 'node:path';
-import { test, expect, open, openCoordinator } from './fixtures.ts';
+import { test, expect, open, openCoordinator, unseenAnswer } from './fixtures.ts';
 import { writeFixtureConfig } from './fixture-writes.ts';
 import { controlledNavigation } from './service-worker-lifecycle.ts';
 
@@ -75,7 +75,7 @@ test('files of any kind shared together are all attached; one too large to attac
   await send.click();
   await coordinatorCompleted(page, runtime, await sent);
   // Sent from the input at the screen's foot, it goes down to its line; the way in over it says the answer; opened, the conversation shows it.
-  await expect(page.locator('[data-coordinator-pill] [data-coordinator-unseen]')).toBeVisible(); await openCoordinator(page);
+  await expect(unseenAnswer(page)).toBeVisible(); await openCoordinator(page);
   // The latest reply is shown directly; older unread replies have their own row.
   await revealReplies(page);
   await expect(page.locator('[data-coordinator-panel] [data-ask-answer]')).toHaveCount(1);

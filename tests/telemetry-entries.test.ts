@@ -4,6 +4,7 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { Hono } from '../apps/backend/node_modules/hono/dist/index.js';
 import type { TelemetryService } from '../apps/backend/test-dist/telemetry/service.js';
 
@@ -34,7 +35,11 @@ test('public launcher keeps telemetry local, preserves workspace tokens, and ref
   const put = (path: string, bytes: string) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), bytes); };
   cpSync(resolve('apps/launcher'), join(root, 'bin'), { recursive: true });
   put('package.json', '{"type":"module"}');
-  put('apps/backend/dist/package-version.js', 'export function readPackageVersion() { return { version:"1.0.0", targets:["linux-x64-glibc","darwin-arm64"] }; }');
+  const built = (file: string) => JSON.stringify(pathToFileURL(resolve('apps/backend/dist', file)).href);
+  put('apps/backend/dist/package-version.js',
+    `export { LOCAL_MANAGEMENT_COMMANDS, skipsRunCliRedirect } from ${built('package-version.js')};
+export function readPackageVersion() { return { version:"1.0.0", targets:["linux-x64-glibc","darwin-arm64"] }; }`);
+  put('apps/backend/dist/host-target.js', `export { hostTarget } from ${built('host-target.js')};`);
   put('apps/backend/dist/backend.js', 'export async function main(args) { console.log(JSON.stringify(args)); }');
   put('apps/backend/dist/installation/local-cli.js', 'throw new Error("telemetry must not select a server");');
   const launch = (args: string[]) => spawnSync(process.execPath, [join(root, 'bin/alpacawork.mjs'), ...args], { encoding: 'utf8', timeout: 10_000 });

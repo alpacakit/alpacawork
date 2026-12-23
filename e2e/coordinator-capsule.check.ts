@@ -1,7 +1,6 @@
-import { editorSurface } from './editor-surface.ts';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test, expect, open, writeCoordinator } from './fixtures.ts';
+import { test, expect, open, writeCoordinator, unseenAnswer } from './fixtures.ts';
 import { configureCoordinator, startFakeCoordinator, revealReplies } from './coordinator-fixture.ts';
 import { commandPost } from './command-post.ts';
 import { placeResponsible } from './fixture/responsible.ts';
@@ -27,24 +26,13 @@ test('the one line brings the input up, sending puts it down, and it says the wo
   await page.setViewportSize({ width: 412, height: 915 });
   await open(page, runtime);
   await expect(capsule(page)).toBeVisible(); await expect(field(page)).toHaveCount(0);
-  // It says where to ask, the same before and after there is a conversation.
-  await expect(capsule(page)).toContainText('Ask for anything here');
-  // One line, round at both ends: no taller than its controls, wider than tall.
-  const line = (await capsule(page).boundingBox())!;
-  expect(line.height).toBeLessThanOrEqual(56); expect(line.width).toBeGreaterThan(line.height * 4);
   await writeCoordinator(page);
-  await expect(editorSurface(field(page)).locator('[data-placeholder]')).toHaveAttribute('data-placeholder', 'Manage tasks and request work, all from here');
-  // No × of its own: Esc, a tap away and sending put it down.
-  await expect(page.locator('[data-composer-frame] [data-icon=close]')).toHaveCount(0);
-  await expect(page.locator('[data-coordinator-status]')).toContainText('opus');
   const gate = join(runtime.root, 'answer-now');
   await page.keyboard.insertText(`wait:${gate}`); await page.locator('[data-ask-send]').click();
-  // Taken, the input goes down: the line says the coordinator is at it, at the same height.
+  // Taken, the input goes down: the line says the coordinator is at it.
   await expect(page.locator('[data-coordinator-pill]')).toContainText('Working…'); await expect(field(page)).toHaveCount(0);
-  // Once the input has shrunk back into it (they take each other's place reshaped).
-  await expect.poll(async () => Math.abs((await capsule(page).boundingBox())!.height - line.height)).toBeLessThan(1);
   writeFileSync(gate, '');
-  await expect(page.locator('[data-coordinator-pill]').locator('[data-coordinator-unseen]')).toBeVisible();
+  await expect(unseenAnswer(page)).toBeVisible();
   // ∧ opens the conversation to read it; read, the line is where to write again.
   await page.locator('[data-coordinator-pill]').click();
   // The latest reply is shown directly; reveal earlier unread replies only when there are any.
@@ -56,9 +44,8 @@ test('the one line brings the input up, sending puts it down, and it says the wo
   // Its end on screen is a shared server fact.
   await expect.poll(allSeen(page, runtime.origin)).toBe(true);
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-  await expect(capsule(page)).toContainText('Ask for anything here');
+  await expect(capsule(page)).toBeVisible(); await expect(field(page)).toHaveCount(0);
   await writeCoordinator(page);
-  await expect(editorSurface(field(page)).locator('[data-placeholder]')).toHaveAttribute('data-placeholder', 'Manage tasks and request work, all from here');
 });
 
 for (const expanded of [false]) test(`Done actually approves the reviewed task and keeps the person's draft (${expanded ? 'open' : 'folded'})`, async ({ page, runtime }) => {

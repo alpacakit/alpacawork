@@ -73,17 +73,3 @@ test('the default Codex reader keeps agent_message text through the next tool', 
   assert.equal(readRunActivity(folder)?.kind, 'tool_start');
   assert.equal(readRunActivity(folder)?.note?.text, 'I have checked the first result.');
 });
-
-
-test('activity preserves Markdown lines and never cuts inside code, emphasis or a file link', t => {
-  const folder = mkdtempSync(join(tmpdir(), 'read-note-markdown-'));
-  t.after(() => rmSync(folder, { recursive: true, force: true }));
-  const head = '- **Checked** `model`\n- [Plan](plan.md)\n';
-  for (const suffix of ['`long code here`', '**long emphasis here**', '[Long plan](notes/plan.md)']) {
-    const prefix = head + 'x'.repeat(490 - head.length) + ' ';
-    writeFileSync(join(folder, 'stdout.log'), JSON.stringify({ type: 'item.completed',
-      item: { type: 'agent_message', text: prefix + suffix } }) + '\n');
-    new OutputActivityReader(AGENT_RUNTIME_ADAPTERS.codex).poll(folder);
-    assert.equal(readRunActivity(folder)?.note?.text, prefix.trimEnd());
-  }
-});

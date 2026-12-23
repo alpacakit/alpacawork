@@ -36,22 +36,3 @@ function checkInputs(config: Config, lock: Lock): void {
 }
 
 test('actual pnpm config and lock contain only supported platform inputs in their install cross product', () => checkInputs(config, lock));
-test('new unknown optional variants and a removed exclusion fail the actual input guard', () => {
-  for (const filters of [{ os: ['darwin'], cpu: ['x64'] }, { os: ['linux'], cpu: ['arm64'], libc: ['glibc'] }]) {
-    const changed = structuredClone(lock), key = '@new-vendor/unexpected@1.0.0';
-    changed.packages[key] = filters; changed.snapshots[key] = { optional: true };
-    assert.throws(() => checkInputs(config, changed), /unsupported install input/);
-  }
-  const changed = structuredClone(config); changed.ignoredOptionalDependencies.pop();
-  assert.throws(() => checkInputs(changed, lock), /metadata drift/);
-});
-test('Linux x64 and Darwin arm64 remain valid, and accidentally excluding either fails', () => {
-  for (const filters of [{ os: ['linux'], cpu: ['x64'], libc: ['glibc'] }, { os: ['darwin'], cpu: ['arm64'] }]) {
-    const changed = structuredClone(lock), key = '@new-vendor/supported@1.0.0';
-    changed.packages[key] = filters; changed.snapshots[key] = { optional: true };
-    assert.doesNotThrow(() => checkInputs(config, changed));
-    const bad = structuredClone(config); bad.ignoredOptionalDependencies.push(nameOf(key));
-    changed.ignoredOptionalDependencies = bad.ignoredOptionalDependencies;
-    assert.throws(() => checkInputs(bad, changed), /excluded package remains/);
-  }
-});

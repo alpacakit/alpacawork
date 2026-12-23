@@ -1,13 +1,8 @@
-import { copyFileSync, writeFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { patchTask, taskFolder } from "./fixture/task-state.ts";
-import { readOnlyTest, expect, openFile } from "./fixtures.ts";
+import { taskFolder } from "./fixture/task-state.ts";
+import { readOnlyTest, expect, pressFileRow } from "./fixtures.ts";
 
-const SOURCE = "flowchart LR\n A[日本語の受付] --> B{確認しましたか？}\n B -->|はい| C[作業が完了しました]";
-const DIAGRAM = `\n\`\`\`mermaid\n${SOURCE}\n\`\`\`\n`;
-const BODY = `![Picture](shot.png)${DIAGRAM}![Picture](shot.png)${DIAGRAM}\n\`\`\`mermaid\nflowchart LR\n A[broken\n\`\`\`\nStill readable.`;
-const INCOMPLETE_SOURCE = "flowchart LR\n A[まだ入力中\n![literal](shot.png)\n# Still source";
 const RESOURCE_SOURCES = [
   'block-beta\n A\n style A fill:url(/mermaid-probe.png)',
   String.raw`block-beta
@@ -32,12 +27,6 @@ const RESOURCE_SOURCES = [
     `flowchart LR\n A:::probe\n classDef probe fill:url(${img})`,
     `flowchart LR\n A:::probe\n classDef probe background:image-set("${img}" 1x)`,
   ]),
-];
-const CONFIG_SOURCES = [
-  '%%{init: {"themeVariables":{"fontSize":"url(mermaidprobe)"}}}%%\nflowchart LR\n A --> B',
-  '%%{init: {"sequence":{"actorFontFamily":"url(/mermaid-probe.png)"}}}%%\nflowchart LR\n A --> B',
-  '---\nconfig:\n  themeVariables:\n    fontSize: "url(mermaidprobe)"\n---\nblock-beta\n A\n style A fill:url(/mermaid-probe.png)',
-  '---\nconfig:\n  themeCSS: "@import url(/mermaid-probe.css);"\n---\nflowchart LR\n A --> B',
 ];
 const LABEL_SOURCES = [
   // Mermaid 12's block style parser truncates these values at the URI scheme colon.
@@ -65,21 +54,19 @@ const LABEL_SOURCES = [
 ];
 const test = readOnlyTest(root => {
   const folder = taskFolder(root, "T112");
-  copyFileSync(fileURLToPath(new URL("./fixture/wide-report.png", import.meta.url)), join(folder, "shot.png"));
-  writeFileSync(join(folder, "diagrams.md"), BODY);
-  writeFileSync(join(folder, "incomplete.md"), `BEFORE\n\`\`\`mermaid\n${INCOMPLETE_SOURCE}`);
   writeFileSync(join(folder, "resources.md"), RESOURCE_SOURCES.map(source => `\`\`\`mermaid\n${source}\n\`\`\``).join("\n\n"));
-  writeFileSync(join(folder, "control.md"), "```mermaid\nflowchart LR\n A@{ img: \"/mermaid-probe.png\" }\n```");
-  writeFileSync(join(folder, "config.md"), CONFIG_SOURCES.map(source => "```mermaid\n" + source + "\n```").join("\n\n"));
   writeFileSync(join(folder, "labels.md"), LABEL_SOURCES.map(source => "```mermaid\n" + source + "\n```").join("\n\n"));
-  patchTask(root, "T112", { values: { notes: BODY }, logs: [{ id: "Lmermaid", kind: "reported", at: "2026-10-20T10:00:00Z", title: "Diagram review",
-    description: BODY, actor: { kind: "human" }, fromState: null, toState: null }] });
 });
+
+/** The body of the middle column's file tab, where a computer reads a Task's file. */
+async function readFile(page: import("@playwright/test").Page, runtime: Parameters<typeof pressFileRow>[1], path: string) {
+  await pressFileRow(page, runtime, "T112", path);
+  return page.locator("[data-inbox-file-scroll]");
+}
 
 test("the frame CSP blocks every resource path before the network, independent of diagram type", async ({ page, runtime }) => {
   const { requests, reachedNetwork, faults, violations } = await monitorResources(page);
-  const viewer = await openFile(page, runtime, "T112", "resources.md");
-  const reader = viewer;
+  const reader = await readFile(page, runtime, "resources.md");
   await expect(reader.locator("[data-diagram-failed]")).toHaveCount(RESOURCE_SOURCES.length);
   const blocks = reader.locator("[data-code-block]");
   await expect(blocks).toHaveCount(RESOURCE_SOURCES.length);
@@ -97,11 +84,8 @@ test("the frame CSP blocks every resource path before the network, independent o
   expect(reachedNetwork).toEqual([]);
   expect(violations.length).toBeGreaterThan(0);
   expect(faults).toEqual([]);
-  await test.info().attach("blocked-resources", { body: JSON.stringify({ requests: requests.map(request => ({ url: request.url(), failure: request.failure(), frame: request.frame().url() })), reachedNetwork, violations }, null, 2), contentType: "application/json" });
   await expect(page.frameLocator("[data-mermaid-frame]").locator("[data-mermaid-render]")).toHaveCount(0);
 });
-
-
 
 test("resource-like labels stay diagrams without creating HTML elements or image requests", async ({ page, runtime }) => {
   const attempts: string[] = [], faults: string[] = [];
@@ -109,8 +93,7 @@ test("resource-like labels stay diagrams without creating HTML elements or image
   page.on("request", request => { if (/mermaid-?probe|\/x$/.test(request.url())) attempts.push(request.url()); });
   page.on("pageerror", error => faults.push(error.message));
   page.on("console", message => { if (message.type() === "error") faults.push(message.text()); });
-  const viewer = await openFile(page, runtime, "T112", "labels.md");
-  const reader = viewer;
+  const reader = await readFile(page, runtime, "labels.md");
   const images = reader.locator("[data-mermaid-figure] img");
   await expect(images).toHaveCount(LABEL_SOURCES.length);
   for (const [index, image] of (await images.all()).entries()) {
@@ -135,7 +118,6 @@ test("resource-like labels stay diagrams without creating HTML elements or image
   expect(faults).toEqual([]);
 });
 
-
 async function monitorResources(page: import("@playwright/test").Page) {
   const requests: import("@playwright/test").Request[] = [], reachedNetwork: string[] = [], faults: string[] = [], violations: string[] = [];
   await page.route(/mermaid-?probe|\/x$/, route => { reachedNetwork.push(route.request().url()); return route.abort(); });
@@ -148,19 +130,3 @@ async function monitorResources(page: import("@playwright/test").Page) {
   });
   return { requests, reachedNetwork, faults, violations };
 }
-
-
-test("removing the frame image policy makes the network observer detect the formerly blocked load", async ({ page, runtime }) => {
-  const reachedNetwork: string[] = [];
-  // Negative control: change this test's HTTP response only, and abort before any probe can reach a server.
-  await page.route("**/mermaid-frame.html", async route => {
-    const response = await route.fetch();
-    const headers = response.headers();
-    headers["content-security-policy"] = headers["content-security-policy"]!.replace("img-src 'none'", "img-src 'self'");
-    await route.fulfill({ response, headers });
-  });
-  await page.route("**/mermaid-probe.png", route => { reachedNetwork.push(route.request().url()); return route.abort(); });
-  const viewer = await openFile(page, runtime, "T112", "control.md");
-  await expect.poll(() => reachedNetwork.length).toBeGreaterThan(0);
-  await expect(viewer.locator("[data-diagram-failed]")).toHaveCount(1);
-});

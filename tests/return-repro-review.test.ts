@@ -90,7 +90,7 @@ test('3#10: the user\'s send-back is answered by the next review, never by a ret
     writeFileSync(instruction, 'Please revise');
     const sent = (await cli(h.root, 'task', 'request', '--task', h.U.id, '--instruction-file', instruction,
         '--expected-task-hash', (await h.current(h.U.id)).hash, '--expected-placement-revision', String(h.OU.revision))).outcome.request;
-    assert.equal(h.store.getRequest(sent.requestId)?.purpose, 'instruction');
+    assert.equal(h.store.getRequest(sent.requestId)?.purpose, 'review_send_back');
     h.start(sent.runId);
     await h.reachReview(sent.runId, h.U.id);
     (await pass(h.root));
@@ -121,7 +121,7 @@ test('ordinary instruction to a held review preserves the hold and cannot revive
     const result = await cli(h.root, 'task', 'request', '--task', h.U.id, '--instruction-file', instruction,
         '--expected-task-hash', (await h.current(h.U.id)).hash, '--expected-placement-revision', String(h.OU.revision));
     assert.equal(result.outcome.kind, 'request_accepted');
-    assert.equal(h.store.getRequest(result.outcome.request.requestId)?.purpose, 'instruction');
+    assert.equal(h.store.getRequest(result.outcome.request.requestId)?.purpose, 'review_send_back');
     assert.equal((await h.current(h.U.id)).meta.state, 'held');
     assert.equal(h.store.get(result.outcome.request.runId)?.state, 'queued');
     await assert.rejects(h.confirm(h.U.id, first.runId), { code: 'conflict' });

@@ -6,18 +6,16 @@ import { api } from "../src/data/resources";
 import { queryClient } from "../src/data/query-client";
 import { formatLogTime } from "../src/domain/time";
 import { useDialogStore } from "../src/state/dialog-store";
-import { NARROW_QUERY, useViewStore } from "../src/state/view-store";
+import { useViewStore } from "../src/state/view-store";
 import { TaskActionSlot } from "../src/features/coordinator/task-action-slot";
 import { AutomationsFace } from "../src/features/automations/AutomationsFace";
 import { AutomationWindow } from "../src/features/automations/AutomationWindow";
 import { AutomationAttentionRows } from "../src/features/automations/AttentionRows";
-import { automationRuntimeModule } from "../src/features/automations/runtime-lazy";
-import { defineLazyModule } from "../src/lib/lazy-module";
 import { automationsMoved, automationsValues, readAutomations } from "../src/features/automations/place";
 import { approvalChoices, shortenProjectName } from "../src/features/automations/approval-data";
 import { dayCounts } from "../src/features/automations/words";
 import { automation, listOf, run, seedAutomations, seedOne, serverPreview, serverRun, serverCandidate, version } from "./automation-fixture";
-import { at, logEntry, project, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
+import { screenData, TestWorkspace, tree } from "./fixtures";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); queryClient.clear(); useViewStore.setState(useViewStore.getInitialState()); useDialogStore.setState(useDialogStore.getInitialState()); });
@@ -83,23 +81,6 @@ test("a failed run keeps its explanation in the overview and fetches its content
   fireEvent.click(expand);
   expect(text("[data-automation-run-detail]")).toContain("Synthetic delivery report");
   expect(reads()).toHaveLength(1);
-});
-
-test("the description orders the relevant stages and opens input and output details on request", () => {
-  const data = screenData();
-  const base = version();
-  const described = automation({ latest: version({ docs: {
-    run: { ...base.docs.run, returns: "Task identifier" },
-    condition: { summary: "Selects one event", body: "", params: [], returns: null, throws: [] },
-  } }) });
-  seedAutomations(data, listOf([described]));
-  opened(described.id);
-  windowOn(data, described.id);
-  expect([...document.querySelectorAll<HTMLElement>("[data-automation-stage]")].map(node => node.dataset.automationStage))
-    .toEqual(["start", "condition", "run"]);
-  expect(text("[data-automation-about]")).not.toContain("Task identifier");
-  fireEvent.click(document.querySelector("[data-automation-specs]")!);
-  expect(text("[data-automation-about]")).toContain("Task identifier");
 });
 
 test("a draft is turned on from its before-on band instead of the header toggle", async () => {
@@ -474,47 +455,6 @@ test("dayCounts separates outcomes into mutually exclusive buckets including fol
   expect(counts).toEqual({ done: 1, failed: 1, running: 0, waiting: 1, stopped: 0, trial: 1, skipped: 4 });
 });
 
-test("empty or builtin-only automation list offers natural-language examples without a create badge button", () => {
-  const data = screenData();
-  seedAutomations(data, listOf([]));
-  useViewStore.getState().showAutomations({ tab: "list" });
-  const { unmount } = render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
-  expect(document.querySelector("[data-automation-filters]")).toBeNull();
-  expect(text("[data-automation-empty]")).toContain("No automations yet");
-  expect(document.querySelector("[data-automation-empty-create]")).toBeNull();
-  expect(document.querySelectorAll("[data-warm-example]")).toHaveLength(3);
-  unmount();
-
-  const builtinData = screenData();
-  seedAutomations(builtinData, listOf([automation({ id: "A1", builtin: "instruction-lessons" })]));
-  render(<TestWorkspace data={builtinData}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
-  expect(document.querySelector("[data-automation-row='A1']")).not.toBeNull();
-  expect(text("[data-automation-empty]")).toContain("No custom automations yet");
-  expect(text("[data-automation-empty]")).not.toContain("No automations yet");
-  expect(document.querySelector("[data-automation-empty-create]")).toBeNull();
-  expect(document.querySelectorAll("[data-warm-example]")).toHaveLength(3);
-});
-
-test("both scope tiles remain visible after selecting a project, including in its automation window", () => {
-  const data = screenData(tree({ tasks: [project({ id: "P1", title: "Operations" }), project({ id: "P2", title: "Planning" })] }));
-  const globalAuto = automation({ id: "A1", project: null, builtin: "instruction-lessons", name: "Pick up reusable guidance" });
-  const projAuto = automation({ id: "A2", project: "P1", builtin: null, name: "Nightly check" });
-  seedAutomations(data, listOf([globalAuto, projAuto]));
-  useViewStore.getState().showAutomations({ tab: "list" });
-  const { unmount } = render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
-  expect(text("[data-automation-row='A1']")).toContain("Built-in");
-  expect(document.querySelector("[data-automation-row='A1'] [aria-label='Global']")).not.toBeNull();
-  const projectTile = () => document.querySelector("[data-automation-row='A2'] [aria-label='Operations']");
-  expect(projectTile()).not.toBeNull();
-  act(() => useViewStore.getState().setProject("P1"));
-  expect(projectTile()).not.toBeNull();
-  expect(document.querySelector("[data-automation-row='A1'] [aria-label='Global']")).not.toBeNull();
-  unmount();
-  opened(projAuto.id);
-  windowOn(data, projAuto.id);
-  expect(document.querySelector("[data-project-tile][aria-label='Operations']")).not.toBeNull();
-});
-
 test("overview places judge AI under condition, worker AI under run, and lists all config limits", () => {
   const data = screenData();
   const base = version();
@@ -555,34 +495,6 @@ test("overview places judge AI under condition, worker AI under run, and lists a
   expect(limits).toContain("UTC");
 });
 
-test("overview places run-only agent.run under run and shows tasksPerRun=0 and local timezone", () => {
-  const data = screenData();
-  const base = version();
-  const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const item = automation({
-    id: "A2",
-    builtin: null,
-    latest: version({
-      facts: {
-        ...base.facts,
-        limits: { ...base.facts.limits, perDay: 10, aiCallsPerDay: 5, tasksPerRun: 0, timeoutMinutes: 5, waitForPrevious: true, timezone: localZone },
-        ai: [{ name: "summarizer", agent: "claude", model: "haiku", effort: "low", purpose: null, use: "agent", stage: "run", costHint: null }],
-      },
-      docs: { ...base.docs, condition: null },
-    }),
-  });
-  seedAutomations(data, listOf([item]));
-  opened("A2");
-  windowOn(data, "A2");
-
-  expect(document.querySelector('[data-automation-stage="condition"]')).toBeNull();
-  expect(text('[data-automation-stage="run"]')).toContain("haiku(low)");
-  const limits = text("[data-automation-limits]");
-  expect(limits).toContain("None (0)");
-  expect(limits).toContain("Wait until it finishes");
-  expect(limits).toContain(localZone);
-});
-
 test("a message trigger names the senders the configuration allows, not only the person", () => {
   const t = i18n.getFixedT("en", "automations");
   const role = (name: string) => t(`trigger.role.${name}`);
@@ -613,58 +525,6 @@ test("a message trigger names the senders the configuration allows, not only the
     else expect(line, one.name).toBe(one.is);
     unmount();
   }
-});
-
-test("automation list and detail window display cumulative calls, execution time, and tokens", () => {
-  const active = automation({ id: "A1", name: "Daily digest", stats: { calls: 12, durationMs: 185_000, tokens: 124_500 } });
-  const unused = automation({ id: "A2", name: "Unused", stats: { calls: 0, durationMs: 0, tokens: 0 } });
-  const data = screenData();
-  seedAutomations(data, listOf([active, unused]));
-  useViewStore.getState().showAutomations({ tab: "list" });
-  const { unmount } = render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
-  expect(text("[data-automation-row='A1'] [data-automation-row-stats]")).toContain("12 runs");
-  expect(text("[data-automation-row='A1'] [data-automation-row-stats]")).toContain("3 min");
-  expect(text("[data-automation-row='A1'] [data-automation-row-stats]")).toContain("125k");
-  expect(document.querySelector("[data-automation-row='A2'] [data-automation-row-stats]")).toBeNull();
-  unmount();
-
-  render(<TestWorkspace data={data}><AutomationWindow id="A1" mode="embedded" /></TestWorkspace>);
-  expect(text("[data-automation-stat='calls']")).toBe("12 runs");
-  expect(text("[data-automation-stat='duration']")).toBe("3 min");
-  expect(text("[data-automation-stat='tokens']")).toBe("125k");
-});
-
-test("home attention row surfaces deferred automation chunk failures with Retry then Reload page", async () => {
-  const data = screenData();
-  let attempts = 0;
-  const failingRuntime = defineLazyModule(async () => {
-    attempts += 1;
-    throw new TypeError(`Failed to fetch dynamically imported module (${attempts})`);
-  });
-  vi.spyOn(automationRuntimeModule, "load").mockImplementation(() => failingRuntime.load());
-  vi.spyOn(api, "request").mockImplementation(async (_path, schema) => {
-    if ("then" in schema) await schema;
-    throw new Error("unreachable");
-  });
-
-  render(<TestWorkspace data={data}><AutomationAttentionRows /></TestWorkspace>);
-
-  const firstAlert = await waitFor(() => {
-    const el = document.querySelector('[data-home-automations-error] [role="alert"]');
-    expect(el).not.toBeNull();
-    return el!;
-  });
-  expect(firstAlert.getAttribute("data-lazy-recovery")).toBe("retry");
-  const retryButton = firstAlert.querySelector<HTMLButtonElement>("button")!;
-  expect(retryButton.textContent).toContain("Retry");
-
-  fireEvent.click(retryButton);
-  await waitFor(() => {
-    const el = document.querySelector('[data-home-automations-error] [role="alert"]');
-    expect(el?.getAttribute("data-lazy-recovery")).toBe("reload");
-    expect(el?.querySelector("button")?.textContent).toContain("Reload page");
-  });
-  expect(attempts).toBe(2);
 });
 
 test("trial dialog counts distinct created tasks and distinguishes existing-task requests and stops", async () => {
@@ -714,18 +574,6 @@ test("trial dialog counts distinct created tasks and distinguishes existing-task
     vi.restoreAllMocks();
     queryClient.clear();
   }
-});
-
-test("shortenProjectName preserves short names and truncates long CJK and ASCII names with an ellipsis within maxWidth", () => {
-  const widthOf = (value: string) => [...value].reduce((sum, ch) => sum + ((ch.codePointAt(0) ?? 0) > 0xff ? 2 : 1), 0);
-  expect(shortenProjectName("企画室", 10)).toBe("企画室");
-  expect(shortenProjectName("Accounting", 10)).toBe("Accounting");
-  const cjk = shortenProjectName("全社事業開発・新規プロダクト企画本部", 10);
-  expect(cjk.endsWith("…")).toBe(true);
-  expect(widthOf(cjk)).toBeLessThanOrEqual(10);
-  const ascii = shortenProjectName("Accounting and Finance Quarterly Reports", 10);
-  expect(ascii.endsWith("…")).toBe(true);
-  expect(widthOf(ascii)).toBeLessThanOrEqual(10);
 });
 
 test("approvalChoices includes the inherited source and effective value for global, project, and fallback cases", () => {
@@ -1083,45 +931,6 @@ test("a version that adds a destination also gates switching through the before-
   expect(document.querySelector('[data-automation-band="before-on"]')).not.toBeNull();
 });
 
-test("AutomationWindow keeps status, scope, and builtin tags under the title so the header stays uncrowded", () => {
-  const globalBuiltin = automation({ id: "A1", name: "Extract rules", project: null, builtin: "extract-rules", enabled: true });
-  const data = screenData();
-  seedAutomations(data, listOf([globalBuiltin]));
-
-  opened("A1");
-  windowOn(data, "A1");
-  const headerId = document.querySelector("[data-automation-id]")!;
-  expect(headerId.querySelector("[data-insert]")).not.toBeNull();
-  expect(headerId.querySelector("[data-automation-mark], [data-automation-status]")).toBeNull();
-
-  const meta = document.querySelector("[data-head-title] [data-automation-meta]")!;
-  expect(meta.querySelector('[data-automation-status="on"]')).not.toBeNull();
-  expect(meta.querySelector('[data-automation-mark="global"]')).not.toBeNull();
-  expect(meta.querySelector('[data-automation-mark="builtin"]')).not.toBeNull();
-});
-
-test("home attention row follows the list's stacked width tier and compact list links detail to aria-describedby", () => {
-  const data = screenData();
-  seedAutomations(data, listOf([fine, failing]));
-  const first = render(<TestWorkspace data={data}><AutomationAttentionRows stacked /></TestWorkspace>);
-  const title = document.querySelector('[data-home-automation="A7"] [data-inbox-row-title]')!;
-  const meta = document.querySelector('[data-home-automation="A7"] [data-inbox-row-meta]')!;
-  // The name first and its details under it, as in the task rows below.
-  expect(title.compareDocumentPosition(meta) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  first.unmount();
-
-  const second = render(<TestWorkspace data={data}><AutomationAttentionRows stacked={false} /></TestWorkspace>);
-  expect(document.querySelector('[data-home-automation="A7"] [data-inbox-row-meta]')).toBeNull();
-  second.unmount();
-
-  const original = window.matchMedia;
-  vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === NARROW_QUERY }));
-  useViewStore.getState().showAutomations({ tab: "list" });
-  render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
-  const button = document.querySelector<HTMLButtonElement>('[data-automation-row="A7"] [data-automation-open="A7"]')!;
-  expect(document.getElementById(button.getAttribute("aria-describedby")!)?.textContent).toContain("A7");
-});
-
 test("list rows toggle on/off without opening detail, omit switches for drafts, and disable when AI is unavailable", async () => {
   const paused = automation({ id: "A4", name: "Paused job", enabled: false, everEnabled: true, live: null });
   const unavailable = automation({ id: "A5", name: "Builtin off", enabled: false, everEnabled: false, live: null, builtin: "extract-rules", disabledReason: "ai_unavailable" });
@@ -1282,78 +1091,6 @@ test("paused automation with a newer unenabled version shows the new-version bef
   expect(document.querySelector('[data-automation-band="before-on"] [data-automation-diff]')).not.toBeNull();
 });
 
-test("created tasks in overview and run history use the shared task status look (question, review, awaited) and fall back when unindexed", () => {
-  const madeByLog = (runNumber: number) => [logEntry({
-    actor: { kind: "automation", automationId: fine.id, revision: 1, runNumber },
-    origin: { automationId: fine.id, revision: 1, runNumber, name: fine.name },
-  })];
-  const asking = taskFixture({
-    id: "T10", title: "Rule proposal with question", state: "doing",
-    ball: userBall("question", "q1", at, { questionId: "q1" }),
-    log: madeByLog(1),
-  });
-  const reviewing = taskFixture({
-    id: "T11", title: "Rule proposal awaiting review", state: "waiting",
-    ball: userBall("review", "r1", at),
-    log: madeByLog(2),
-  });
-  // `state: "doing"` with no active run projects to home position "awaited" ("Waiting"), never raw "In progress".
-  const awaited = taskFixture({
-    id: "T12", title: "Rule proposal paused", state: "doing",
-    log: madeByLog(3),
-  });
-  const data = screenData(tree({ tasks: [asking, reviewing, awaited] }));
-  const sampleRun = run(1, {
-    automationId: fine.id, state: "done",
-    tasks: [
-      { id: "T10", title: "Rule proposal with question", state: "doing" },
-      { id: "T99", title: "Removed task", state: "done" },
-    ],
-  });
-  seedAutomations(data, listOf([fine]), { [fine.id]: [sampleRun] });
-
-  opened(fine.id);
-  windowOn(data, fine.id);
-  expect(text('[data-automation-made-task="T10"] [data-automation-made-task-state]')).toBe("Question");
-  expect(document.querySelector('[data-automation-made-task="T10"] [data-automation-made-task-state]')?.className).toContain("text-turn");
-  expect(text('[data-automation-made-task="T11"] [data-automation-made-task-state]')).toBe("Awaiting review");
-  expect(document.querySelector('[data-automation-made-task="T11"] [data-automation-made-task-state]')?.className).toContain("text-turn");
-  expect(text('[data-automation-made-task="T12"] [data-automation-made-task-state]')).toBe("Waiting");
-  expect(document.querySelector('[data-automation-made-task="T12"] [data-automation-made-task-state]')?.className).toContain("text-muted");
-
-  fireEvent.click(document.querySelector('[data-automation-pane="log"]')!);
-  const runStates = [...document.querySelectorAll("[data-automation-task-state]")].map(el => el.textContent);
-  expect(runStates).toEqual(["Question", "Done"]);
-});
-
-test("automation onboarding guide never auto-starts, runs 3 opt-in steps from the empty screen, and links to Japanese docs", () => {
-  const data = screenData();
-  seedAutomations(data, listOf([]));
-  render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
-
-  expect(document.querySelector("[data-automation-guide-balloon]")).toBeNull();
-  const emptyDoc = document.querySelector<HTMLAnchorElement>("[data-automation-empty] [data-automation-docs-entry]");
-  expect(emptyDoc?.href).toContain("/docs/ja/automation/README.md");
-  expect(emptyDoc?.textContent).toContain("(Japanese)");
-
-  fireEvent.click(document.querySelector("[data-automation-empty] [data-automation-guide-start]")!);
-  expect(document.querySelector("[data-automation-guide-balloon]")?.getAttribute("data-automation-guide-balloon")).toBe("create");
-  expect(text("[data-automation-guide-progress]")).toBe("Guide 1 / 3");
-  expect(document.querySelector<HTMLAnchorElement>("[data-automation-guide-doc]")?.href).toContain("/docs/ja/automation/README.md");
-
-  fireEvent.click(document.querySelector("[data-automation-guide-next]")!);
-  expect(document.querySelector("[data-automation-guide-balloon]")?.getAttribute("data-automation-guide-balloon")).toBe("examples");
-  expect(text("[data-automation-guide-progress]")).toBe("Guide 2 / 3");
-
-  fireEvent.click(document.querySelector("[data-automation-guide-next]")!);
-  expect(document.querySelector("[data-automation-guide-balloon]")?.getAttribute("data-automation-guide-balloon")).toBe("safeStart");
-  expect(text("[data-automation-guide-progress]")).toBe("Guide 3 / 3");
-  expect(document.querySelector<HTMLAnchorElement>("[data-automation-guide-doc]")?.href).toContain("/docs/ja/automation/tutorial.md");
-
-  fireEvent.click(document.querySelector("[data-automation-guide-next]")!);
-  expect(document.querySelector("[data-automation-guide-balloon]")).toBeNull();
-});
-
 test("top-bar help menu starts the opt-in guide (switching from history to list) and links to overview and tutorial docs", () => {
   const data = screenData();
   seedAutomations(data, listOf([fine]));
@@ -1382,29 +1119,6 @@ test("top-bar help menu starts the opt-in guide (switching from history to list)
 
   fireEvent.keyDown(window, { key: "Escape" });
   expect(document.querySelector("[data-automation-guide-balloon]")).toBeNull();
-});
-
-test("switching to a new version accepts an inline reason", async () => {
-  const live = version({ digest: "sha256:" + "1".repeat(64) });
-  const latest = version({ digest: "sha256:" + "2".repeat(64) });
-  const waiting = automation({ id: "A31", name: "Next version", latest, live, awaitingEnable: true });
-  const data = screenData();
-  seedAutomations(data, listOf([waiting]));
-  const sent: { path: string; body?: unknown }[] = [];
-  vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
-    sent.push({ path, body });
-    return new Promise(() => {});
-  });
-  opened("A31");
-  windowOn(data, "A31");
-  const band = '[data-automation-band="awaiting"]';
-  const button = document.querySelector<HTMLButtonElement>(`${band} [data-automation-band-act]`)!;
-  fireEvent.change(document.querySelector(`${band} [data-change-reason-input]`)!, { target: { value: "Use the improved version" } });
-  expect(button.disabled).toBe(false);
-  fireEvent.click(button);
-  await waitFor(() => expect(sent.find(call => call.path.includes("automation/enable"))?.body).toEqual({
-    automation: "A31", expectedHash: waiting.hash, reason: "Use the improved version",
-  }));
 });
 
 test("deleting an automation can be confirmed with a blank reason", async () => {

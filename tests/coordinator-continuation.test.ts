@@ -189,13 +189,13 @@ test('an unsaved coordinator stack starts with the task default and includes oth
   const claudeStart = { agent: 'claude', values: { model: 'opus', effort: 'low' } };
   const claudeMedium = { agent: 'claude', values: { model: 'opus', effort: 'medium' } };
   const cases = [
-    { name: 'uses the agent from the task stack with its own starting values', config: { agents, aiStack }, selected: codexStart, following: [claudeStart] },
+    { name: 'uses the task default order as saved', config: { agents, aiStack }, selected: aiStack[0]!, following: [claudeStart] },
     { name: 'uses the first enabled agent without a task stack', config: { agents }, selected: claudeStart, following: [codexStart] },
     { name: 'uses the first enabled agent with an empty task stack', config: { agents, aiStack: [] }, selected: claudeStart, following: [codexStart] },
     { name: 'keeps the starting effort when low is not offered',
-      config: { agents: { claude: { ...claude, params: { effort: ['medium', 'high'] } } } }, selected: claudeMedium },
+      config: { agents: { claude: { ...claude, params: { model: ['opus'], effort: ['medium', 'high'] } } } }, selected: claudeMedium },
     { name: 'keeps the latent starting value when the first model does not use effort',
-      config: { agents: { claude: { ...claude, without: { opus: ['effort'] } } } }, selected: claudeMedium },
+      config: { agents: { claude: { ...claude, params: { model: ['opus'], effort: ['medium', 'high', 'low'] }, without: { opus: ['effort'] } } } }, selected: claudeMedium },
     { name: 'no enabled agents', config: { agents: { skipped: agents.skipped } }, selected: null },
   ];
   for (const { name, config, selected, following } of cases) {
@@ -250,7 +250,7 @@ test('the DB decision keeps a plan limit only until the reported reset or the de
 
 test('a pending reset prevents resuming and its first turn defines the next segment', t => {
   const fixture = historyFixture(t);
-  const settings = parseAgentsSettings(stringify({ agents: { sample: { adapter: 'claude', command: process.execPath, params: {} } } }));
+  const settings = parseAgentsSettings(stringify({ agents: { sample: { adapter: 'claude', command: process.execPath, params: { effort: ['low'] } } } }));
   const launch = coordinatorLaunchSnapshot(settings, 'sample', 'start', '/bin');
   assert.ok(launch.ok);
   const row = { agent: 'sample', values: { ...launch.launch.values, effort: 'low' } };

@@ -83,24 +83,6 @@ test('different cwd and HOME use the selected HTTP server and its published URLs
   assert.equal(requests.at(-1)?.headers['x-alpacawork-cwd'], undefined);
 });
 
-test('a Task is its T number alone: --project, ALPACAWORK_PROJECT and <key>/T42 are not read', async () => {
-  const before = requests.length;
-  for (const args of [['task', 'list', '--project', 'default'], ['--project', 'default', 'task', 'list'],
-    ['task', 'get', '--task', 'T1', '--project', 'default']]) {
-    const refused = await run(args);
-    assert.equal(refused.code, 2, args.join(' '));
-    // commander prints its own line first; the Problem is the last line.
-    assert.match(JSON.parse(refused.stderr.trim().split('\n').at(-1)!).error.message, /unknown option '--project'/, args.join(' '));
-  }
-  const reference = await run(['task', 'get', '--task', 'default/T1']);
-  assert.equal(reference.code, 2);
-  assert.deepEqual(JSON.parse(reference.stderr).error.issues.map((issue: { path: string }) => issue.path), ['task']);
-  assert.equal(requests.length, before, 'nothing is sent');
-  // The environment variable is no option at all: the command goes as if it were not set.
-  assert.equal((await run(['task', 'list'], { ALPACAWORK_PROJECT: 'default' })).code, 0);
-  assert.equal(requests.at(-1)?.url, '/api/commands/task/list');
-});
-
 test('source precedence and malformed selected source fail without fallback', async () => {
   const selected = await run(['--server', origin, 'field', 'get'], { ALPACAWORK_SERVER: 'ftp://bad' });
   assert.equal(selected.code, 0);

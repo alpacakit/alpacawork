@@ -16,7 +16,7 @@ test('B CLI: an open child does not hide arrived results behind outstanding when
   writeFileSync(join(h.root, 'config.yaml'), config(0));
   const result = await pass(h.root);
   assert.deepEqual(result.acceptedRequestIds, []);
-  assert.deepEqual(result.held, [{ taskId: h.T.id, reason: 'automatic_limit', project: h.project }]);
+  assert.deepEqual(result.held, [{ taskId: h.T.id, reason: 'automatic_limit' }]);
   const pending = h.store.readReturns().filter(row => row.toTaskId === h.T.id);
   assert.deepEqual(new Set(pending.map(row => row.outcome)), new Set(['succeeded', 'urgent']));
   assert.ok(pending.every(row => returnDisposition(row) === 'pending' && row.deliveries.length === 0));

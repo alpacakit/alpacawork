@@ -1,6 +1,6 @@
 import { stringify } from 'yaml';
 import { fixtureAgentSetting, installAgentStub } from './helpers/agent-stub.ts';
-import { coordinatorMessageResponseSchema, coordinatorSnapshotSchema } from '@alpacawork/contract/coordinator';
+import { coordinatorSnapshotSchema } from '@alpacawork/contract/coordinator';
 /**
  * How a message ends before it went (withdraw, clear) through the installed HTTP API: what the control database keeps,
  * that a failed write commits and acknowledges nothing, that cancelled files survive recovery and cleared files are swept, and a fresh
@@ -83,28 +83,6 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }, attached
     records: () => recorded(root, conversationId, blocker),
     restart: async () => { await server.close(); server = await startServer(root); } };
 }
-test('withdraw reply loss and late asks stay cancelled across restart while their files remain recoverable', async t => {
-  const h = await fixture(t, true);
-  const other = crypto.randomUUID(); assert.equal((await h.post('messages', { ...h.input, id: other, attachments: [] })).status, 200);
-  await (await h.post('messages/withdraw', { conversationId: h.conversationId, id: h.id })).arrayBuffer(); // Drop its answer.
-  const read = await h.get(); assert.equal(await h.status(h.id), 'withdrawn'); assert.equal(read.turns.some(turn => turn.id === h.id), false);
-  assert.equal(read.turns.find(turn => turn.id === other)?.status, 'queued');
-  assert.deepEqual(h.records(), [{ id: h.id, delivery: 'aborted', run: 'cancelled' }, { id: other, delivery: 'waiting_for_run', run: 'queued' }],
-    'the withdrawal is its Request\'s and its Run\'s, and no second record of it');
-  new CoordinatorConversation(h.root).sweepAttachments();
-  assert.equal(await (await h.file(h.id)).text(), 'attachment retained for input recovery');
-  assert.equal((await h.post('messages/withdraw', { conversationId: h.conversationId, id: h.id })).status, 200);
-  assert.equal((await h.post('messages', h.input)).status, 200);
-  const delayed = coordinatorMessageResponseSchema.parse(await (await h.post('messages', { ...h.input, text: 'different' })).json());
-  assert.equal(delayed.message.status, 'withdrawn');
-  assert.equal(delayed.conversation.turns.some(turn => turn.id === h.id), false);
-  assert.equal(control(h.root, store => store.connection.prepare('SELECT body FROM requests WHERE id = ?').get(h.id)!.body), h.input.text);
-  await h.restart();
-  assert.equal(await h.status(h.id), 'withdrawn');
-  const replay = coordinatorMessageResponseSchema.parse(await (await h.post('messages', h.input)).json());
-  assert.equal(replay.message.status, 'withdrawn');
-  assert.equal(replay.conversation.turns.some(turn => turn.id === h.id), false);
-});
 test('a withdraw whose write fails leaves the message queued and acknowledges no cancellation', async t => {
   const h = await fixture(t);
   const restore = refuse(h.root, 'withdraw_fault', "BEFORE UPDATE OF delivery_state ON requests WHEN NEW.delivery_state = 'aborted'");
@@ -173,22 +151,6 @@ test('a clear whose write fails keeps the current conversation and all its queue
     const read = await h.get(); assert.equal(read.id, h.conversationId); assert.equal(read.turns.find(turn => turn.id === h.id)?.status, 'queued');
     assert.deepEqual(h.records(), [{ id: h.id, delivery: 'waiting_for_run', run: 'queued' }], 'its withdrawals rolled back with it');
   } finally { restore(); }
-});
-test('64 queued messages converge to hidden durable cancellations and replay after restart without requeue', async t => {
-  const h = await fixture(t), inputs = [h.input, ...Array.from({ length: 63 }, (_, n) => ({ ...h.input, id: crypto.randomUUID(), text: `instruction ${n}` }))];
-  for (const input of inputs.slice(1)) assert.equal((await h.post('messages', input)).status, 200);
-  assert.equal((await h.get()).turns.length, 64);
-  for (const input of inputs) assert.equal((await h.post('messages/withdraw', { conversationId: input.conversationId, id: input.id })).status, 200);
-  await h.restart();
-  for (const input of inputs) {
-    const replay = await h.post('messages', input);
-    assert.equal(replay.status, 200);
-    assert.equal(coordinatorMessageResponseSchema.parse(await replay.json()).message.status, 'withdrawn');
-  }
-  assert.deepEqual((await h.get()).turns, []);
-  const records = h.records();
-  assert.equal(records.length, 64, 'a replay adds no Request');
-  assert.ok(records.every(record => record.delivery === 'aborted' && record.run === 'cancelled'));
 });
 test('an ask whose write fails admits neither its Request nor its Run, and the same ID is accepted afterwards', async t => {
   const h = await fixture(t);

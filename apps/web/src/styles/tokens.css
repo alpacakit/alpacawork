@@ -522,7 +522,7 @@
                   named `leading-*` or `tracking-*` steps, and what Tailwind
                   still makes (`leading-none`, a number such as `leading-5`,
                   `text-base/7`, `[line-height:…]`) is refused by
-                  tests/type-steps.test.tsx outside the few that must (a
+                  tests/design-steps.test.tsx outside the few that must (a
                   label's box, a mark laid over a picture), each said there.
                     micro 11 / 16  a count in a badge, a small mark's digits
                     xs    12 / 18  ids, times, counts, notes

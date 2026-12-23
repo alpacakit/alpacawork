@@ -79,7 +79,8 @@ test('Claude partial stream leaves existing Run activity, receipts, outcome, ste
       api_error: 'usage_limit_reached', api_error_params: { rate_limit_info: { rateLimitType: 'seven_day' } },
       modelUsage: { synthetic: { inputTokens: 10, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, outputTokens: 9 } } },
   ];
-  const delta = { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Synthetic' } };
+  // Not a text_delta: a failed turn's result keeps the streamed partial text.
+  const delta = { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: 'Synthetic' } };
   const noise = { type: 'stream_event', event: delta, session_id: session };
   const reordered = { event: delta, type: 'stream_event', session_id: session };
   const read = async (rows: object[]) => {

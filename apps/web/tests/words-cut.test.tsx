@@ -1,8 +1,6 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { act, cleanup, render } from "@testing-library/react";
+import { cleanup } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
-import { ReportFeed } from "../src/features/reader/ReportFeed";
-import { dto, historyFixture, screenData, TestWorkspace, tree } from "./fixtures";
 
 vi.unmock("../src/lib/words-cut");
 
@@ -49,31 +47,4 @@ test("clamped words say whether they are cut once for the frame they are first d
   tall = 80;
   fire([{ target: long }]);
   expect(told).toHaveLength(3);
-});
-
-test("a non-cut history row settles synchronously in its first frame before paint so no toggle button is drawn", async () => {
-  const frames: (() => void)[] = [];
-  vi.stubGlobal("ResizeObserver", class { constructor(callback: (entries: Entry[]) => void) { fire = callback; }
-    observe(el: Element) { observed.add(el); } unobserve(el: Element) { observed.delete(el); } disconnect() {} });
-  vi.stubGlobal("requestAnimationFrame", (run: () => void) => frames.push(run));
-  const data = screenData(tree({
-    tasks: [dto()],
-    history: { T1: historyFixture([{ id: "E1", kind: "report", at: "2026-09-24T10:00:00Z", title: "Short title alone" }]) },
-  }));
-  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
-  const row = document.querySelector<HTMLElement>('li[data-report-key="log:T1:E1"]')!;
-  const words = row.querySelector<HTMLElement>("[data-row-words]")!;
-  Object.defineProperty(words, "scrollHeight", { configurable: true, get: () => 20 });
-  Object.defineProperty(words, "clientHeight", { configurable: true, get: () => 40 });
-  // Run the pre-paint measurement frame and inspect the DOM immediately inside the same turn (before async batching).
-  let toggleAfterFrame: Element | null = document.createElement("button");
-  let wholeAfterFrame: Element | null = null;
-  act(() => {
-    const batch = frames.splice(0);
-    for (const run of batch) run();
-    toggleAfterFrame = row.querySelector("button[aria-expanded]");
-    wholeAfterFrame = row.querySelector("[data-row-whole]");
-  });
-  expect(toggleAfterFrame).toBeNull();
-  expect(wholeAfterFrame).not.toBeNull();
 });

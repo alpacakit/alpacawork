@@ -24,7 +24,7 @@ const managerLock = (root: string, run: string) => {
   return () => { unlock(fd); closeSync(fd); };
 };
 
-test('a needs_review child remains working without inventing a user turn', async t => {
+test('a lost child Run stays working in the tree, while the home list counts only work that runs or can start', async t => {
   const f = await taskFlow(t), parent = await f.task('Parent', { userRequested: true }), owner = await f.work(parent);
   const child = await f.task('Child', { parentId: parent.id }), run = await f.work(child, owner);
   f.end(owner);
@@ -34,7 +34,7 @@ test('a needs_review child remains working without inventing a user turn', async
   const tree = await readControlTree(f.root);
   assert.ok(tree.working!.includes(child.id));
   const home = (await readWorkspaceProjection(f.root)).index.home;
-  assert.equal(home.find((row: { taskId: string }) => row.taskId === parent.id).section, 'doing');
+  assert.equal(home.find((row: { taskId: string }) => row.taskId === parent.id).section, 'awaited');
   assert.equal(home.some((row: { taskId: string }) => row.taskId === child.id), false, 'only a user ball exposes the child');
 });
 

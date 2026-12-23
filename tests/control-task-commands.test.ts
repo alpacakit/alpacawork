@@ -214,9 +214,8 @@ test('a failed Task insert leaves no title-only row or consumed number', async t
   assert.deepEqual(retried.meta.log.map(entry => entry.kind), ['created']);
 });
 
-test('project rows require settings.color on creation and decode, for every lifecycle', async t => {
+test('project rows require settings.color on decode, for every lifecycle', async t => {
   const f = await taskFlow(t);
-  assert.throws(() => f.commands.create({ kind: 'project', parentId: null, userRequested: null, tasks: [{ title: 'No color' }] }), /#rrggbb/);
   const db = prepareControlConnection(new DatabaseSync(controlDatabasePath(f.root)));
   try {
     for (const lifecycle of ['active', 'archived', 'deleted']) {

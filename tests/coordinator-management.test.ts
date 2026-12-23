@@ -13,7 +13,7 @@ const policy = 'Manage Tasks and their placements';
 
 async function nested(w: ReturnType<typeof callerWorkspace>) {
   const commands = new ControlTaskCommands(w.root, human), tasks = new ControlTaskStore(w.root);
-  await commands.update({ id: w.project, values: { project_policy: policy }, reason: 'Set project policy', expectedTaskHash: (await tasks.get(w.project)).hash });
+  await commands.update({ id: w.project, values: { project_policy: policy }, reason: () => 'Set project policy', expectedTaskHash: (await tasks.get(w.project)).hash });
   const parent = (await commands.create({ parentId: w.project, userRequested: false, tasks: [{ title: 'Parent' }] })).tasks[0]!;
   await assignResponsible(w.root, parent, 'codex');
   const child = (await commands.create({ parentId: parent.id, userRequested: false, tasks: [{ title: 'Managed child' }] })).tasks[0]!;
@@ -36,17 +36,17 @@ test('a policy quote reaches Task edits, records, lifecycle and all placement ma
   assert.equal((await get()).task.lifecycle, 'archived');
   await manage('task', 'restore', []);
   assert.equal((await get()).task.lifecycle, 'active');
-  await manage('agent', 'assign', ['--role', 'responsible', '--profile', 'codex']);
+  await manage('agent', 'assign', ['--role', 'responsible', '--profile', 'codex', '--placed-as', 'user']);
   let shown = await get();
   let responsible = shown.agents.find((each: { active: boolean; responsible: boolean }) => each.active && each.responsible);
-  await manage('agent', 'assign', ['--role', 'member', '--profile', 'codex',
+  await manage('agent', 'assign', ['--role', 'member', '--profile', 'codex', '--placed-as', 'user',
     '--expected-responsible-revision', String(responsible.revision)]);
   shown = await get();
   const member = shown.agents.find((each: { active: boolean; responsible: boolean }) => each.active && !each.responsible);
-  await manage('agent', 'handover', ['--agent', member.id, '--expected-placement-revision', String(member.revision)]);
+  await manage('agent', 'handover', ['--agent', member.id, '--placed-as', 'user', '--expected-placement-revision', String(member.revision)]);
   shown = await get();
   responsible = shown.agents.find((each: { active: boolean; responsible: boolean }) => each.active && each.responsible);
-  await manage('agent', 'assign', ['--role', 'member', '--profile', 'codex',
+  await manage('agent', 'assign', ['--role', 'member', '--profile', 'codex', '--placed-as', 'user',
     '--expected-responsible-revision', String(responsible.revision)]);
   shown = await get();
   const released = shown.agents.find((each: { active: boolean; responsible: boolean }) => each.active && !each.responsible);

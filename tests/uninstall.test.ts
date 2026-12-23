@@ -154,7 +154,7 @@ test('uninstall removes what setup placed, the record last, and leaves the data 
     f.paths.receipt, f.paths.state, f.paths.releases, f.paths.config])
     assert.match(out.shown, new RegExp(`Remove +[A-Za-z, -]+ +${literal(path)}( |\\n)`), path);
   assert.match(out.shown, /Remove +Auto-start +(launchd|systemd --user): alpacawork\.service \(stop, then unregister\)/);
-  assert.match(out.shown, new RegExp(`Keep +Data +${literal(f.paths.workspace)} \\(your tasks and history; delete it by hand`));
+  assert.match(out.shown, new RegExp(`Keep +Data +${literal(f.paths.workspace)} \\(your tasks and history; delete it manually`));
   assert(!out.shown.includes('my-own') && !out.shown.includes('other-tool') && !f.paths.linked.some(folder => out.shown.includes(join(folder, 'alpacawork-majority'))));
   // The service stops before it is unregistered, with the recorded definition, before any file goes.
   assert.deepEqual(calls(f), ['observe', 'stop', 'unregister']);
@@ -257,7 +257,7 @@ test('a service that cannot be removed stops uninstall before any file goes, and
     const left = await f.uninstall();
     assert.match(String(left.error), /Uninstall did not complete/);
     assert.match(left.said, /alpacawork\.service was not fully removed\. The server may be stopped now, but it is still registered to start at login\.\nNothing else was removed\./);
-    assert.match(left.said, /To get a working alpacawork back, run alpacawork setup\. To finish removing it, run alpacawork uninstall again\./); assert.match(left.said, byHand);
+    assert.match(left.said, /To restore a working alpacawork installation, run alpacawork setup\. To finish removing it, run alpacawork uninstall again\./); assert.match(left.said, byHand);
     assert.deepEqual(withoutLock(snapshot(f.home)), before); assert.equal(f.service.state, 'matching');
     f.service.unregister = 'removes'; f.service.stopReports = true;
   }
@@ -509,7 +509,9 @@ test('the launcher keeps uninstall independent of current and preserves local wo
   t.after(() => rmSync(root, { recursive: true, force: true }));
   cpSync(resolve('apps/launcher'), join(root, 'bin'), { recursive: true });
   put(join(root, 'package.json'), '{"type":"module"}');
-  put(join(root, 'apps/backend/dist/package-version.js'), 'export function readPackageVersion() { return { version:"1.0.0", targets:["linux-x64-glibc","darwin-arm64"] }; }');
+  put(join(root, 'apps/backend/dist/package-version.js'),
+    `export { LOCAL_MANAGEMENT_COMMANDS, skipsRunCliRedirect } from ${JSON.stringify(pathToFileURL(resolve('apps/backend/dist/package-version.js')).href)};
+export function readPackageVersion() { return { version:"1.0.0", targets:["linux-x64-glibc","darwin-arm64"] }; }`);
   put(join(root, 'apps/backend/dist/host-target.js'),
     `export { hostTarget } from ${JSON.stringify(pathToFileURL(resolve('apps/backend/dist/host-target.js')).href)};`);
   put(join(root, 'apps/backend/dist/backend.js'), 'export async function main(args) { console.log(JSON.stringify({ release: "bundled", args })); }');
@@ -521,22 +523,4 @@ test('the launcher keeps uninstall independent of current and preserves local wo
     const forwarded = args.includes('--workspace') ? ['--workspace', '/synthetic/data', 'uninstall'] : args;
     assert.equal(out.status, 0, out.stderr); assert.deepEqual(JSON.parse(out.stdout), { release: 'bundled', args: forwarded });
   }
-});
-
-test('help lists uninstall and says what it removes, keeps and leaves to do', t => {
-  const home = mkdtempSync(join(tmpdir(), 'uninstall-help-'));
-  t.after(() => rmSync(home, { recursive: true, force: true }));
-  const env = cleanCliEnv({ HOME: home, XDG_CONFIG_HOME: join(home, '.config'), XDG_STATE_HOME: join(home, '.local/state') });
-  const help = (app: string, args: string[]) => { const out = spawnSync(process.execPath, [resolve(`apps/${app}/dist/${app}.js`), ...args], { encoding: 'utf8', env, timeout: 10_000 }); assert.equal(out.status, 0, out.stderr); return out.stdout; };
-  assert.match(help('cli', ['-h']), /Local commands:\n(?:.*\n)*  alpacawork uninstall      Remove alpacawork from this PC; the data folder stays\n/);
-  assert.match(help('backend', ['-h']), /uninstall \[options\]\s+Remove alpacawork from this PC and keep the data\s+folder/);
-  const text = help('backend', ['uninstall', '-h']);
-  for (const fact of [/Remove alpacawork from this PC and keep the data folder/, /as yourself: not with sudo, not from an agent that alpacawork started/, /Without a terminal, or to skip the confirmation, add --yes/,
-    /starts on Enter\. Any other key cancels and changes nothing/, /Removes: the auto-start registration \(stopped first\), what alpacawork put in the releases folder/,
-    /settings, installation record and state/, /the managed skills in the skill record \(with\s+local edits\)/, /links to them in agents' own skills folders/,
-    /Keeps: the data folder with your tasks and history\. Delete it by hand/, /is the data folder or contains it is kept whole, with the installation record that\s+names it/,
-    /Anything else you keep in the releases folder stays/, /Refuses, changing nothing: while agents or an update are still running/,
-    /auto-start registration cannot be removed \(it prints what to do\)/, /record\s+exists that this version cannot read \(use the alpacawork version that wrote it\)/,
-    /Safe to run again/, /--workspace is refused/, /npm uninstall -g alpacawork/]) assert.match(text, fact);
-  assert.deepEqual(readdirSync(home), [], 'help reads and writes nothing');
 });

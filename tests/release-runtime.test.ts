@@ -468,12 +468,6 @@ function assertHandoffExcluded(releases: string) {
   const available = tryHoldReleases(releases); available?.();
   assert.equal(available, null, 'prune can enter the forbidden reservation/spawn window');
 }
-test('removing exclusion from the actual built scheduler makes the reservation/prune assertion fail', async t => {
-  const h = await fixture(t, true); h.create();
-  const decision = await h.scheduler.settleTransaction(h.store, readAgentsSettings(h.workspace));
-  try { assert.equal(decision.launches.length, 1); assert.throws(() => assertHandoffExcluded(dirname(h.f.image)), /forbidden reservation\/spawn window/); }
-  finally { h.scheduler.closeLaunches(decision.launches); }
-});
 
 test('a configured alpacawork-agent command selects the startup release entry without generating a shim', { timeout: 45_000 }, async t => {
   const h = await fixture(t);

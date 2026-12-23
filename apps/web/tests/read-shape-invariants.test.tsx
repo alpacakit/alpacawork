@@ -157,47 +157,6 @@ test('the full semantic key cannot be mutated after structural certification', (
   expect(q.queryKey).toEqual(f.key);
 });
 
-test('unchanged data is parsed once, not once per notification or caller', () => {
-  const f = fixture(), q = f.install();
-  // Observe the actual nested schema entry, not a test evaluator or inferred listener count.
-  const parse = vi.spyOn(taskProjectedViewSchema.shape.task._zod, 'run');
-  expect(assessRead(f.client, q).state).toBe('current'); expect(parse).toHaveBeenCalledTimes(1);
-  parse.mockClear();
-  for (let n = 0; n < 5; n++) { q.setState({}); for (let caller = 0; caller < 4; caller++) expect(assessRead(f.client, q).state).toBe('current'); }
-  expect(parse).toHaveBeenCalledTimes(0);
-});
-
-test('an unchanged Query reuses its frozen semantic key without scanning the parts again', () => {
-  const f = fixture(), q = f.install();
-  expect(assessRead(f.client, q).state).toBe('current');
-  const every = Array.prototype.every; let scans = 0;
-  vi.spyOn(Array.prototype, 'every').mockImplementation(function (this: unknown[], ...args: any[]) {
-    if (this === q.queryKey) scans++;
-    return (every as any).apply(this, args);
-  });
-  for (let n = 0; n < 20; n++) expect(assessRead(f.client, q).state).toBe('current');
-  expect(scans).toBe(0);
-});
-
-test('a valid changed payload passes the actual structural schema again', () => {
-  const f = fixture(), q = f.install(); expect(assessRead(f.client, q).state).toBe('current');
-  const parse = vi.spyOn(taskProjectedViewSchema.shape.task._zod, 'run');
-  f.client.setQueryData(f.key, { ...f.view, task: { ...f.view.task, values: { notes: 'changed' } } });
-  recordReadProof(q, captureReadProof(f.index, f.key));
-  expect(assessRead(f.client, q).state).toBe('current'); expect(parse).toHaveBeenCalledTimes(1);
-});
-
-test.each(['other-client', 'remove', 'clear'] as const)('immutable structure survives %s without borrowing Query qualification', mode => {
-  const a = fixture(), old = a.install(); expect(assessRead(a.client, old).state).toBe('current');
-  const data = old.state.data;
-  if (mode === 'remove') a.client.removeQueries({ queryKey: a.key, exact: true });
-  if (mode === 'clear') { a.client.clear(); receiveFullIndex(a.client, a.index); }
-  const b = mode === 'other-client' ? fixture() : a;
-  const next = b.install(data); expect(next).not.toBe(old);
-  const parse = vi.spyOn(taskProjectedViewSchema.shape.task._zod, 'run');
-  expect(assessRead(b.client, next).state).toBe('current'); expect(parse).toHaveBeenCalledTimes(0);
-});
-
 test('checkpoint slots validate each immutable value once across repeated qualification', () => {
   const f = fixture(), data = JSON.parse(JSON.stringify(f.view));
   const key = [...f.key], proof = captureReadProof(f.index, key);

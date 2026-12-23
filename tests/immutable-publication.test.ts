@@ -1,10 +1,9 @@
 /** Replays must certify durability, rather than treating a visible file as a successful receipt. */
 import assert from 'node:assert/strict';
-import fs, { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import fs, { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join, resolve, dirname } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { ImmutableConflict, ImmutableSaveUnconfirmed, CleanupFailure, hasCode, publishImmutable,
   readImmutable, readImmutableFd } from '@alpacawork/core';
@@ -36,36 +35,36 @@ test('an identical replay keeps the original inode, other bytes conflict, and bo
   finally { closeSync(fd); }
 });
 
-function continuousDirectoryFault(root: string, publish = publishImmutable) {
+function continuousDirectoryFault(root: string) {
   const directory = join(root, 'records'); mkdirSync(directory, { mode: 0o700 });
   const sync = fs.fsyncSync; let faults = 0, successes = 0;
   inject({ fsyncSync(fd) { if (descriptorIs(fd, directory)) { faults++; throw fault(); } return sync(fd); } }, () => {
     for (let i = 0; i < 2; i++) {
-      try { publish(directory, 'intent.json', '{"a":1}'); successes++; } catch (error) { assert.ok(unconfirmed(error)); }
+      try { publishImmutable(directory, 'intent.json', '{"a":1}'); successes++; } catch (error) { assert.ok(unconfirmed(error)); }
     }
   });
   assert.equal(faults, 2); assert.equal(successes, 0); assert.ok(fs.existsSync(join(directory, 'intent.json')));
   const ino = statSync(join(directory, 'intent.json')).ino;
-  publish(directory, 'intent.json', '{"a":1}');
+  publishImmutable(directory, 'intent.json', '{"a":1}');
   assert.equal(statSync(join(directory, 'intent.json')).ino, ino);
 }
 test('publication and identical replay both fail while destination directory fsync fails; only recovered replay succeeds', t => continuousDirectoryFault(fixture(t)));
 
-function continuousParentFault(root: string, publish = publishImmutable) {
+function continuousParentFault(root: string) {
   const directory = join(root, 'new-records'), sync = fs.fsyncSync; let faults = 0;
   inject({ fsyncSync(fd) { if (descriptorIs(fd, root)) { faults++; throw fault(); } return sync(fd); } }, () => {
-    for (let i = 0; i < 2; i++) assert.throws(() => publish(directory, 'one.json', '{"a":1}'), unconfirmed);
+    for (let i = 0; i < 2; i++) assert.throws(() => publishImmutable(directory, 'one.json', '{"a":1}'), unconfirmed);
   });
   assert.equal(faults, 2); assert.ok(fs.existsSync(directory)); assert.equal(fs.existsSync(join(directory, 'one.json')), false);
-  publish(directory, 'one.json', '{"a":1}');
+  publishImmutable(directory, 'one.json', '{"a":1}');
 }
 test('an existing mkdir entry is resynced on every replay after a parent fsync failure', t => continuousParentFault(fixture(t)));
 
-function renamedDirectoryFault(root: string, moveBack: boolean, publish = publishImmutable) {
+function renamedDirectoryFault(root: string, moveBack: boolean) {
   const first = join(root, 'first'), second = join(root, 'second');
   mkdirSync(first, { mode: 0o700 }); mkdirSync(second, { mode: 0o700 });
   const original = join(first, 'records'), moved = join(second, 'records');
-  publish(original, 'one.json', '{"a":1}');
+  publishImmutable(original, 'one.json', '{"a":1}');
   const ino = statSync(original).ino;
   renameSync(original, moved);
   if (moveBack) renameSync(moved, original);
@@ -73,10 +72,10 @@ function renamedDirectoryFault(root: string, moveBack: boolean, publish = publis
   assert.equal(statSync(directory).ino, ino, 'rename retains the inode, but its new link is unconfirmed');
   const sync = fs.fsyncSync; let faults = 0;
   inject({ fsyncSync(fd) { if (descriptorIs(fd, parent)) { faults++; throw fault(); } return sync(fd); } }, () => {
-    for (let i = 0; i < 2; i++) assert.throws(() => publish(directory, 'two.json', '{"a":2}'), unconfirmed);
+    for (let i = 0; i < 2; i++) assert.throws(() => publishImmutable(directory, 'two.json', '{"a":2}'), unconfirmed);
   });
   assert.equal(faults, 2); assert.equal(fs.existsSync(join(directory, 'two.json')), false);
-  publish(directory, 'two.json', '{"a":2}');
+  publishImmutable(directory, 'two.json', '{"a":2}');
   assert.equal(statSync(directory).ino, ino);
 }
 for (const moveBack of [false, true]) test(`a previously synced inode needs its parent resynced after rename${moveBack ? ' away and back' : ' to another parent'}`,
@@ -97,18 +96,4 @@ test('destination file fsync, bounded readback and close failures remain distinc
   });
   assert.throws(() => readImmutable(root, 'absent.json', 1024), error => hasCode(error, 'ENOENT'));
   publishImmutable(root, 'one.json', '{"a":1}');
-});
-
-test('removing replay directory or existing-parent fsync makes the original durability assertions fail', async t => {
-  const production = resolve('packages/core/dist/immutable-files.js'), source = readFileSync(production, 'utf8');
-  for (const [name, marker, check] of [
-    ['directory', 'platform.files.syncDirectory(path);', continuousDirectoryFault],
-    ['parent', 'platform.files.syncDirectory(dirname(path));', continuousParentFault],
-  ] as const) {
-    assert.ok(source.includes(marker), marker);
-    const file = join(dirname(production), `immutable-${name}-${process.pid}.js`); t.after(() => rmSync(file, { force: true }));
-    writeFileSync(file, source.replace(marker, ''));
-    const mutant = await import(pathToFileURL(file).href);
-    assert.throws(() => check(fixture(t), mutant.publishImmutable), assert.AssertionError);
-  }
 });

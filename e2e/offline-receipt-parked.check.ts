@@ -43,7 +43,14 @@ async function fold(page: Page) {
 async function ensureOpen(page: Page) { if (!await page.locator('[data-coordinator-panel]').isVisible()) await openCoordinator(page); }
 async function empty(page: Page) { await ensureOpen(page); await input(page).focus(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.press('Backspace'); }
 /** Wait for finite Reader transitions only: the cut may show a skeleton with an infinite shimmer. */
-async function goto(page: Page, id: string) { await fold(page); await page.locator(`[data-read="${id}"]`).click(); await expect(shown(page)).toHaveText(id); await settleMotion(page, reader(page), true); }
+/** The reader's sheet stands over the list; A and B wait for review and C does not, one of the two groups at a time. */
+async function goto(page: Page, id: string) {
+  await fold(page);
+  if (await reader(page).count()) { await reader(page).locator('[data-reader-frame-close]').click(); await expect(reader(page)).toHaveCount(0); }
+  const row = page.locator(`[data-read="${id}"]`);
+  if (!await row.count()) await page.locator('[data-inbox-mode-bar]').getByText('確認待ち').click();
+  await row.click(); await expect(shown(page)).toHaveText(id); await settleMotion(page, reader(page), true);
+}
 const copies = (page: Page, words: string) => page.evaluate((w: string) => Object.values({ ...sessionStorage }).reduce((n, v) => n + (String(v).split(w).length - 1), 0), words);
 
 /** The mounted provider's QueryClient, found once by walking React's fiber tree (no product debug API). */
@@ -74,10 +81,10 @@ async function holdLive(context: BrowserContext) {
   return { start: () => { holding = true; }, release: async () => { holding = false; for (const route of held.splice(0)) await route.continue(); } };
 }
 
-for (const [width, ways] of [[1280, ['anchor']], [390, ['anchor', 'explicit']]] as const) test.describe(`${width}`, () => {
-  test.use({ viewport: { width, height: width === 390 ? 844 : 900 }, hasTouch: width === 390, isMobile: width === 390, locale: 'ja-JP' });
-  for (const way of ways)
-  test(`parked A words in the cut: browsing A restores nothing without a server turn; ${way === 'anchor' ? 'the anchor\'s server turn restores them' : 'its explicit entrance still takes them back'} (${width})`, async ({ page, runtime }, info) => {
+test.describe('phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'ja-JP' });
+  for (const way of ['anchor', 'explicit'] as const)
+  test(`parked A words in the cut: browsing A restores nothing without a server turn; ${way === 'anchor' ? 'the anchor\'s server turn restores them' : 'its explicit entrance still takes them back'}`, async ({ page, runtime }, info) => {
     const p = (await post(runtime, 'commands/task/new', { kind: 'project', color: '#39659b', parent: 'none', title: '退避した回答' })).task.id;
     const a = await task(runtime, p, '請求書の確認'), b = await task(runtime, p, '経費の分類');
     const questions = new Map<string, string>();
@@ -91,6 +98,8 @@ for (const [width, ways] of [[1280, ['anchor']], [390, ['anchor', 'explicit']]] 
     // C asks nothing, so the deck that main's flow swipes through stays A then B.
     const c = (await post(runtime, 'commands/task/new', { parent: p, title: '拒否される確認' })).task.id as string;
     const live = await holdLive(page.context());
+    // The phone tutorial's tips stand over the rows and the sheet.
+    await page.addInitScript(() => localStorage.setItem('alpacawork.guide.phone', '{"stage":"done"}'));
     // C is read first, so its refusal and loss can cut the server facts later.
     await page.goto(runtime.origin + `/?agent=1&project=${p}&task=${c}`); await expect(shown(page)).toHaveText(c);
     await controlledPwa(page);

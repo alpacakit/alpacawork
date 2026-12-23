@@ -13,7 +13,8 @@ const emit = value => process.stdout.write(JSON.stringify(value) + '\n');
 emit({ type: 'thread.started', thread_id: 'synthetic-process-session' });
 emit({ type: 'input.taken', id: input.id });
 const finish = () => { writeFileSync(outputAt, 'synthetic reply'); emit({ type: 'turn.completed' }); process.exit(0); };
-const { id } = JSON.parse(prompt);
+// The coordinator's prompt wraps the plan in its own instructions.
+const [, id] = prompt.match(/\{"id":"(\w+)"\}/);
 const away = spawn(process.execPath, ['-e', 'setTimeout(()=>{},30_000)', root], { detached: true, stdio: 'ignore' });
 await once(away, 'spawn');
 away.unref();

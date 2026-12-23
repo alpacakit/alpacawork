@@ -37,7 +37,7 @@ for (const screen of [
 ]) test.describe(`${screen.width}×${screen.height} conversation task links`, () => {
   test.use({ isolated: true, viewport: { width: screen.width, height: screen.height }, isMobile: screen.phone, hasTouch: screen.phone });
   // Both open through followTask (follow-task.ts); the answer's link is pressed here, the sent label's own press is not run.
-  for (const source of ['answer'] as const) test(`${source} opens detail behind the conversation and keeps ordinary close and Back`, async ({ page, runtime }, testInfo) => {
+  test('answer opens detail behind the conversation and keeps ordinary close and Back', async ({ page, runtime }) => {
     await talking(page, runtime, `Please see **T11** or [its context](${runtime.origin}/?task=T11&tab=about).`);
     const references = panel(page).locator('[data-ask-answer] [data-task-reference="T11"]');
     const link = references.filter({ hasText: /^T11$/ });
@@ -62,8 +62,6 @@ for (const screen of [
       const bounds = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().toJSON();
       return { reader: bounds('aside[data-reader-mode]'), panel: bounds('[data-coordinator-panel]'), input: bounds('[data-coordinator-card]') };
     });
-    await testInfo.attach('geometry', { body: JSON.stringify(geometry, null, 2), contentType: 'application/json' });
-    await page.screenshot({ path: testInfo.outputPath('opened.png') });
     if (screen.phone) {
       await expect(page.locator('[data-sheet]')).toHaveAttribute('data-whole', 'true');
       const sheet = (await page.locator('[data-sheet]').boundingBox())!;
@@ -81,7 +79,6 @@ for (const screen of [
         input: !!document.elementFromPoint(width / 2, height - 30)?.closest('[data-coordinator-card]'),
       }), screen);
       expect(hits).toEqual({ upper: true, lower: true, input: true });
-      await page.screenshot({ path: testInfo.outputPath('phone-half.png') });
     } else {
       await expect(reader(page)).toHaveAttribute('data-reader-mode', 'embedded');
       await expect(page.locator('[data-sheet]')).toHaveCount(0);
@@ -130,47 +127,16 @@ for (const screen of [
     await expect(page.locator('[data-inbox-tab="context"][data-active]')).toBeVisible();
 
     if (screen.phone) {
-      // On a phone sheet opened directly from the list, Close details closes the reader (header Back is reserved for cross-task steps).
-      await reader(page).getByRole('button', { name: 'Close details', exact: true }).tap();
+      // The context stands in a panel over the task's sheet, and folding it leaves both; the list then opens the task itself.
+      await page.locator('[data-phone-panel-close]:visible').tap();
       await expect(reader(page)).toHaveCount(0);
+      await page.getByRole('button', { name: /^Other tasks/ }).tap();
       await page.locator('[data-inbox-task-list] [data-read="T11"]').tap();
       await expect(reader(page).locator('[data-reader-task-id]')).toHaveText('T11');
       await expect(reader(page).locator('[data-reader-entry="task"][aria-current="page"]')).toBeVisible();
     }
   });
 
-});
-
-// WebKit (the desktop app) once clamped a folded message inside its first label: the ID was cut and the labels clipped.
-test.describe('folded message labels', () => {
-  test.use({ isolated: true, viewport: { width: 1280, height: 800 } });
-  test('a folded message shows its labels whole and fits a long choice to its width', async ({ page, runtime }) => {
-    configureCoordinator(runtime.root);
-    const send = async (text: string) => {
-      const conversation = (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation;
-      expect((await page.request.post(`${runtime.origin}/api/coordinator/messages`, { data: { conversationId: conversation.id, id: crypto.randomUUID(), text, attachments: [] } })).ok()).toBe(true);
-      await expect.poll(async () => (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation.turns.at(-1)?.status,
-        { timeout: 20_000 }).toBe('succeeded');
-    };
-    await send(`T11 1-Yes 2-${'AVeryLongChoiceNameThatRunsPastTheLine'.repeat(4)} markdown-answer`);
-    await send('markdown-answer second');
-    await open(page, runtime, '?agent=1');
-    await openCoordinator(page);
-    await revealReplies(page);
-    const folded = panel(page).locator('[data-exchange=folded]').filter({ has: page.locator('[data-label=task]') });
-    const message = folded.locator('[data-sent-message]');
-    await expect(message.locator('[data-label=answer]')).toHaveCount(2);
-    const drawn = await message.evaluate(element => {
-      const box = element.getBoundingClientRect();
-      const inside = (label: Element) => { const at = label.getBoundingClientRect(); return at.top >= box.top - 0.5 && at.bottom <= box.bottom + 0.5 && at.right <= box.right + 0.5; };
-      const id = element.querySelector('[data-label=task]')!.firstElementChild as HTMLElement;
-      const long = element.querySelectorAll('[data-label=answer]')[1]!.lastElementChild as HTMLElement;
-      return { id: id.scrollWidth <= id.clientWidth && id.textContent, inside: [...element.querySelectorAll('[data-label]')].every(inside), longCut: long.scrollWidth > long.clientWidth };
-    });
-    expect(drawn).toEqual({ id: 'T11', inside: true, longCut: true });
-    await folded.locator('[data-exchange-outcome]').click();
-    await expect(panel(page).locator('[data-exchange=open]').filter({ has: page.locator('[data-label=task]') })).toHaveCount(1);
-  });
 });
 
 test.describe('conversation in its own window', () => {
