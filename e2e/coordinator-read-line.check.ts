@@ -1,4 +1,5 @@
-import { writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { test, expect, open, openCoordinator, settleMotion, unseenAnswer } from './fixtures.ts';
@@ -165,6 +166,51 @@ test('the input growing under a reply read to its end keeps the end in sight', a
   for (let line = 0; line < 5; line++) await page.keyboard.press('Shift+Enter');
   await expect.poll(room).toBeLessThan(before - 40);
   await expect.poll(() => endGap(page)).toBeLessThan(2);
+});
+
+test('working words that shrink at the end let the words above down from where they stood', async ({ page, runtime }) => {
+  // A Task the message has already reached, so a slip stands under the words and makes its own way as they change.
+  await page.route('**/api/coordinator', async route => {
+    const reply = await route.fetch(), body = await reply.json();
+    const running = body.conversation.turns.find((turn: Turn) => turn.status === 'running');
+    if (!running) return route.fulfill({ response: reply, json: body });
+    running.written = [{ task: 'T112', record: 'synthetic', kind: 'request_accepted', toState: null, words: 'Told to it.' }];
+    await route.fulfill({ response: reply, json: { ...body, revision: createHash('sha256').update(JSON.stringify(body.conversation)).digest('hex') } });
+  });
+  await seed(page, runtime, 2, [2]);
+  await openCoordinator(page); await settleMotion(page);
+  const folder = join(runtime.root, 'working-words'); mkdirSync(folder);
+  const say = (n: number, text: string) => { writeFileSync(join(folder, 'next'), text); renameSync(join(folder, 'next'), join(folder, String(n))); };
+  await send(page, runtime, `say:${folder}`);
+  say(1, 'Reading the files one by one and checking how the screen moves. '.repeat(8));
+  const words = scroller(page).locator('[data-working-words]');
+  await expect(words).toContainText('one by one');
+  await expect(scroller(page).locator('[data-coordinator-turn]').last().locator('[data-coordinator-handoff]')).toBeVisible();
+  const box = (await scroller(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 20_000);
+  await expect.poll(() => endGap(page)).toBeLessThan(2);
+  // The work under way keeps its own mark turning; only what moves the reading and the slip has to be over.
+  await expect.poll(() => page.evaluate(() => document.getAnimations().filter(each => each.id === 'reading-glide' || each.id === 'words-room').length)).toBe(0);
+  // Read as the shorter words are first drawn: after the app's own observers, before the frame is painted.
+  await scroller(page).evaluate(area => {
+    const thread = area.querySelector('[data-coordinator-thread]')!;
+    const turn = [...thread.querySelectorAll('[data-coordinator-turn]')].at(-1)!;
+    const said = turn.querySelector('[data-coordinator-said]')!, words = () => turn.querySelector<HTMLElement>('[data-working-words]')!;
+    const before = { top: said.getBoundingClientRect().top, height: words().offsetHeight };
+    const watch = new MutationObserver(() => {
+      if (!words().textContent?.includes('Done reading.')) return;
+      watch.disconnect();
+      (window as any).shrunk = { moved: said.getBoundingClientRect().top - before.top, by: before.height - words().offsetHeight };
+    });
+    watch.observe(thread, { childList: true, subtree: true, characterData: true });
+  });
+  say(2, 'Done reading.');
+  const shrunk = await (await page.waitForFunction(() => (window as any).shrunk as { moved: number; by: number })).jsonValue();
+  expect(shrunk.by).toBeGreaterThan(20);
+  expect(Math.abs(shrunk.moved)).toBeLessThan(2);
+  await expect.poll(() => endGap(page)).toBeLessThan(2);
+  writeFileSync(join(folder, 'done'), '');
 });
 
 test.describe('explicit sends and incoming answers share the reading position', () => {
