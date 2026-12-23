@@ -154,6 +154,32 @@ test("a row that goes while a completed one is held goes from where it was seen,
   expect([...document.querySelectorAll<HTMLElement>('div[aria-hidden="true"]')].map(picture => picture.style.top)).toEqual(["0px", "75px"]);
 });
 
+/** Two groups under their headings; a row whose group changes is drawn anew in the other. */
+function Groups({ todo, held }: { todo: string[]; held: string[] }) {
+  const box = useRef<HTMLDivElement>(null);
+  useListMotion(box, [todo.join(), held.join()], () => true);
+  const rows = (ids: string[]) => <ul>{ids.map(id => <li key={id} data-motion-key={id} />)}</ul>;
+  return <div ref={box}>
+    {todo.length > 0 && <><h2 data-motion-key="todo" />{rows(todo)}</>}
+    <h2 key="held" data-motion-key="held" />{rows(held)}
+  </div>;
+}
+
+test("a heading does not glide across a row that only changed group: it fades across, and the rest glide", () => {
+  const { moves, at } = stubMotion();
+  vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+    const all = [...this.ownerDocument.querySelectorAll("[data-motion-key]")];
+    const top = Math.max(0, all.indexOf(this)) * 30;
+    return { top, bottom: top + 30, height: 30, left: 0, right: 0, width: 0, x: 0, y: top, toJSON() {} } as DOMRect;
+  });
+  const { rerender } = render(<Groups todo={[]} held={["a", "b"]} />);
+  at(2000);
+  // "a" goes to the group above and stays where it was on screen; its old heading now stands under it.
+  rerender(<Groups todo={["a"]} held={["b"]} />);
+  expect(moves.filter(({ from }) => from !== "translateY(-6px)").map(({ key, from }) => [key, from]))
+    .toEqual([["b", "translateY(-30px)"]]);
+});
+
 test("a row taking in the row that stood for it moves from where that stood: nothing fades out over it", () => {
   const { moves, at } = stubMotion();
   const fades: string[] = [];

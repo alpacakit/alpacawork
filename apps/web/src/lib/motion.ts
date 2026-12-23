@@ -2830,8 +2830,27 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       const leaving: [HTMLElement, Spot][] = [];
       // Grown, it shows its new part as the items under it make room; shrunk, its ground (if any) closes up with them.
       const grow = (item: HTMLElement, by: number) => { if ((by >= 1 || (by <= -1 && groundOf(item))) && Math.abs(by) < window.innerHeight) grows.push([item, by, keysOf(item)[0]!]); };
-      for (const item of items) {
+      // How an item that was here before gets from where it was drawn to its place; it glides when it can be seen on the
+      // way: within a screen, and not cut away by the disclosure it now stands in (drawn anew in another part of the list).
+      const ways = new Map(items.flatMap(item => {
+        const key = cameFrom(item);
+        if (key === undefined) return [];
         // Its place and the part of a move it was drawn off by, both under the key it came from.
+        const to = now.get(keysOf(item)[0]!)!, from = was.get(key)!;
+        const top = from.top + (offsets.get(key) ?? 0), by = top - to.top;
+        const moves = !to.stuck && !from.stuck && Math.abs(by) >= 1, anew = from.item !== item;
+        const cut = moves && anew && cutAway(root, item, to.top + screen + by, to.height);
+        const glides = moves && !cut && Math.abs(by) < window.innerHeight && (seen(from.top) || seen(to.top));
+        return [[item, { key, from, to, top, by, moves, anew, cut, glides }] as const];
+      }));
+      // Where those drawn anew in another part of the list hold or take their place without gliding: a glide from one
+      // side of such a place to the other would be drawn over its words (a heading passing a row whose group changed).
+      const held = [...ways.values()].flatMap(way => way.anew && !way.glides ? [way.to] : []);
+      const crosses = ({ top, to }: { top: number; to: Spot }) => held.some(spot => {
+        const above = (at: number) => at + to.height <= spot.top + 1, below = (at: number) => at >= spot.top + spot.height - 1;
+        return above(top) && below(to.top) || below(top) && above(to.top);
+      });
+      for (const item of items) {
         const to = now.get(keysOf(item)[0]!)!, { stuck } = to, key = cameFrom(item);
         // Arriving, it grew from nothing: all of it is new, and shows as the items under it make room.
         if (key === undefined) {
@@ -2846,16 +2865,15 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         // When the column holds an opened reading target inside this row (e.g. WorkingCard -> WorkRow handoff), keep the
         // container itself completely still so neither a glide nor a foot clip disturbs the text being read.
         if (item === still && internalHold) continue;
-        const from = was.get(key)!;
-        const by = from.top + (offsets.get(key) ?? 0) - to.top;
-        // Within a screen it glides; moved further, it fades where it was seen, and appears where it lands. So does one
-        // drawn anew in another part of the list whose disclosure would cut it away on the way; it fades in there.
-        if (!stuck && !from.stuck && Math.abs(by) >= 1) {
-          const cut = from.item !== item && cutAway(root, item, to.top + screen + by, to.height);
-          if (!cut && Math.abs(by) < window.innerHeight && (seen(from.top) || seen(to.top)))
+        const way = ways.get(item)!, { from, by } = way;
+        // It glides, or else fades where it was seen, and appears where it lands: moved further than a screen, or, to fade
+        // in there, cut away on the way or drawn across a place held in another part of the list.
+        if (way.moves) {
+          const cut = way.cut || way.glides && crosses(way);
+          if (!cut && way.glides)
             glides.push([item, by, Math.abs(from.top - to.top) < 1 ? underWay.get(key) ?? null : null]);
           else {
-            if (seen(from.top)) leaving.push([item, { ...from, top: from.top + (offsets.get(key) ?? 0) }]);
+            if (seen(from.top)) leaving.push([item, { ...from, top: way.top }]);
             if (cut && seen(to.top) && decide.current(item, change)) { arriving.push(item); grow(item, to.height); continue; }
           }
         }
