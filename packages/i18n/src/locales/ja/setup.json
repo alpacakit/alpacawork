@@ -51,16 +51,6 @@
     "lead": "alpacawork の表示言語とテーマを選択してください。",
     "title": "言語とテーマ"
   },
-  "done": {
-    "appBody": "タブを閉じたあとも、Dock やタスクバーのアイコンから開けるようになります。",
-    "appTitle": "アプリとしてインストール",
-    "browser": "ブラウザのまま開始",
-    "install": "インストールして開始",
-    "later": "あとから、{{settings}}の「{{apps}}」でも入れられます。",
-    "menuBody": "メニューの<ui>ファイル</ui> → <ui>Dock に追加</ui>（macOS Sonoma 以降）で入れると、Dock のアイコンから開き直せます。",
-    "start": "開始",
-    "title": "セットアップが完了しました"
-  },
   "language": "表示言語",
   "next": "次へ",
   "project": {

@@ -22,15 +22,15 @@ export function StepButtons({ back, other, children, failure }: { back?: { onCli
   </div>;
 }
 
-/** The button a step is for, and the desktop app's offer after it: a finger's size, the whole row on a phone. */
+/** The button a step is for: a finger's size, the whole row on a phone. */
 export function StepAction({ className, ...props }: ComponentProps<typeof Button>) {
   return <Button size="touch" className={cn("px-6 narrow:w-full", className)} {...props} />;
 }
 
 /** The mark on what the setup recommends. */
-export function RecommendedMark({ id, className }: { id?: string; className?: string }) {
+export function RecommendedMark() {
   const { t } = useTranslation("setup");
-  return <Tag id={id} data-setup-recommended tone="recommended" className={className}>{t("recommended")}</Tag>;
+  return <Tag data-setup-recommended tone="recommended">{t("recommended")}</Tag>;
 }
 
 export function FailureLine({ text, detail }: { text: string; detail: string }) {

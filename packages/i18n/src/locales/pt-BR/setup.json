@@ -51,16 +51,6 @@
     "lead": "Escolha o idioma e o tema do alpacawork.",
     "title": "Idioma e tema"
   },
-  "done": {
-    "appBody": "Mesmo depois de fechar a aba, você pode abrir o alpacawork pelo ícone no Dock ou na barra de tarefas.",
-    "appTitle": "Instalar como app",
-    "browser": "Começar no navegador",
-    "install": "Instalar e começar",
-    "later": "Você também pode instalar depois em {{settings}} → {{apps}}.",
-    "menuBody": "Instale com <ui>Arquivo</ui> → <ui>Adicionar ao Dock</ui> no menu (macOS Sonoma ou posterior) para abri-lo novamente pelo ícone no Dock.",
-    "start": "Começar",
-    "title": "Configuração concluída"
-  },
   "language": "Idioma de exibição",
   "next": "Avançar",
   "project": {

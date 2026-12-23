@@ -1,191 +1,118 @@
-import { useSyncExternalStore, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { SETTING_HEADING } from "@/components/settings/SettingSection";
-import { Button } from "@/components/ui/button";
+import { SettingFailure } from "@/components/settings/SettingReadFailure";
+import { SettingList } from "@/components/settings/SettingList";
+import { SettingSection } from "@/components/settings/SettingSection";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { FieldHint } from "@/components/ui/field";
-import { ReadFailure } from "@/components/ui/loadable";
+import { Icon } from "@/components/ui/icon";
 import { Pre } from "@/components/ui/pre";
-import { PROSE_MEASURE } from "@/components/ui/prose";
 import { QrCode } from "@/components/ui/qr-code";
 import { textClip } from "@/lib/clipboard";
-import { cn } from "@/lib/utils";
-import { useDesktopApp } from "@/lib/desktop-app";
 import { useMobileAccess } from "@/data/mobile-access";
-import { useDialogStore } from "@/state/dialog-store";
-import { appliedTheme, subscribeAppliedTheme } from "@/state/theme";
-import installEnDark from "./app-guide/install-en-dark.png";
-import installEnLight from "./app-guide/install-en-light.png";
-import installJaDark from "./app-guide/install-ja-dark.png";
-import installJaLight from "./app-guide/install-ja-light.png";
-
-/**
- * How to use alpacawork as an app, read on a computer: installing it from the browser there, opening it from a phone
- * (the VPN, the URL only an AI or a person at the server's PC can set up, then the phone's own install), and the
- * notifications either device registers for by itself.
- *
- * It is read as a page of prose, so it is set as the reader's Markdown is (MarkdownBody's page): a part's heading a step
- * over its text, a line above a heading and a quarter line under it, half a line between blocks, and lines that stop at
- * the prose measure. Room round a control or a picture stays on the 4px spacing.
- */
-export function AppGuideTab() {
-  return <div data-app-guide className="flex min-w-0 flex-col gap-8 text-base [word-break:auto-phrase]">
-    <DesktopApp />
-    <PhoneAccess />
-    <Notifications />
-  </div>;
-}
-
-/** Chrome's address bar as it looks in the reader's language; its own light and dark follow the screen's. */
-const defaultInstallCapture = { light: installEnLight, dark: installEnDark };
-const installCaptures = new Map([
-  ["en", defaultInstallCapture],
-  ["ja", { light: installJaLight, dark: installJaDark }],
-]);
-const subscribeInstallTheme = (notify: () => void) => subscribeAppliedTheme(document, notify);
-const installTheme = () => appliedTheme(document);
-
-/**
- * While the browser offers to install the page, the page's own button asks it; otherwise the browser's own Install is
- * the way in, so the page only shows where it is. An installed window has no address bar to point at.
- */
-function DesktopApp() {
-  const { t, i18n } = useTranslation("panels");
-  const app = useDesktopApp();
-  const theme = useSyncExternalStore(subscribeInstallTheme, installTheme);
-  const capture = installCaptures.get(i18n.language) ?? defaultInstallCapture;
-  return <Part id="app-guide-desktop" title={t("settings.apps.desktopTitle")}>
-    {app?.kind === "installed" ? <p>{t("settings.apps.desktopInstalled")}</p> : app?.kind === "prompt" ? <>
-      <p>{t("settings.apps.desktopPromptBody")}</p>
-      <Button variant="outline" className="mt-3" onClick={() => void app.install()}>{t("settings.apps.desktopInstall")}</Button>
-    </> : <>
-      <p><Trans t={t} i18nKey="settings.apps.desktopBody" components={{ ui: <UiName /> }} /></p>
-      {/* Drawn at half its pixels (a capture at twice the scale), and never wider than the tab. */}
-      <div role="img" aria-label={t("settings.apps.desktopImage")} className="mt-3 w-fit max-w-full overflow-hidden rounded-control border border-line">
-        <img src={capture[theme]} alt="" width={418} height={44} className="block h-auto max-w-full" />
-      </div>
-      <FieldHint className="mt-3"><Trans t={t} i18nKey="settings.apps.desktopOther" components={{ ui: <UiName /> }} /></FieldHint>
-    </>}
-  </Part>;
-}
 
 /** The command a person runs when they set the URL up without an AI; its placeholder is the same in every language. */
 const PUBLIC_HOST_COMMAND = "alpacawork setup --yes --public-host <host>";
 
-/** Only the running server's published URL can become a QR code; until it has one, the second step is how to get it. */
-function PhoneAccess() {
+/**
+ * How to open alpacawork on a phone, read on the computer: one numbered way from the VPN to the phone's notifications.
+ * Only the running server's published URL can become a QR code; until it has one, the second step is how to get it.
+ */
+export function AppGuideTab() {
   const { t } = useTranslation("panels");
   const connection = useMobileAccess();
-  const checking = connection.isPending || connection.isFetching;
   const publicUrl = !connection.isError && connection.data?.status === "serving" ? connection.data.publicUrl : null;
-  const unverified = connection.isError || connection.data && connection.data.status !== "serving";
-  const prompt = t("settings.apps.askPrompt");
-  return <Part id="app-guide-phone" title={t("settings.apps.phoneTitle")} note={t("settings.apps.phoneLead")} wide>
-    <ol className="m-0 list-none p-0">
-      <Step number={1} title={t("settings.apps.vpnTitle")}>
-        <p>{t("settings.apps.vpnBody")}</p>
-        <a href="https://tailscale.com/download" target="_blank" rel="noreferrer" className="mt-type-close inline-block">{t("settings.apps.vpnLink")}</a>
-        <FieldHint className="mt-type-close">{t("settings.apps.vpnWindows")}</FieldHint>
-      </Step>
-      <Step number={2} title={t("settings.apps.askTitle")}>
-        {publicUrl ? <p>{t("settings.apps.askReady")}</p> : <>
-          {checking ? <FieldHint role="status" className="mb-type-block">{t("settings.apps.checking")}</FieldHint>
-            : unverified ? <div className="mb-type-block"><ReadFailure what={t("settings.apps.readError")} retry={() => void connection.refetch()} /></div>
-            : null}
-          <p>{t("settings.apps.askBody")}</p>
-          <Pre data-ask-prompt className="mb-2 font-sans">{prompt}</Pre>
-          <CopyButton words label={t("settings.apps.copyPrompt")} clip={() => textClip(prompt)} />
-          <Disclosure className="mt-type-block text-sm text-muted" summary={t("settings.apps.manualTitle")}>
-            <p className="mt-type-close">{t("settings.apps.manualBody")}</p>
-            <Pre>{PUBLIC_HOST_COMMAND}</Pre>
-            <p>{t("settings.apps.manualHost")}</p>
-            <a href="https://tailscale.com/docs/features/tailscale-serve" target="_blank" rel="noreferrer" className="mt-type-close inline-block">{t("settings.apps.manualLink")}</a>
-          </Disclosure>
-        </>}
-      </Step>
-      <Step number={3} title={t("settings.apps.installTitle")} wide>
-        {/* The code stands beside the lines it is used with; where there is no room beside them, right under the line
-            that says to scan it. The words keep the first column whether or not there is a code to stand beside them. */}
-        <div className="grid grid-cols-[minmax(0,auto)_auto] justify-start gap-x-6 gap-y-3 narrow:grid-cols-1">
-          <div className={cn("col-start-1", PROSE_MEASURE)}>
-            {publicUrl ? <div data-mobile-url>
-              <p>{t("settings.apps.openQr")}</p>
-              <div className="mt-type-close flex min-w-0 items-start gap-1">
-                <a href={publicUrl} target="_blank" rel="noreferrer" className="min-w-0 self-center [overflow-wrap:anywhere]">{publicUrl}</a>
-                <CopyButton clip={() => textClip(publicUrl)} label={t("settings.apps.copyUrl")} className="shrink-0" />
-              </div>
-            </div> : <p>{t("settings.apps.openLater")}</p>}
-          </div>
-          {publicUrl && <QrCode value={publicUrl} label={t("settings.apps.qrLabel")} className="col-start-2 row-span-2 row-start-1 size-36 narrow:col-start-1 narrow:row-span-1 narrow:row-start-auto" />}
-          <div className={cn("col-start-1", PROSE_MEASURE)}>
-            <Platform title={t("settings.apps.installAndroid")}>
-              <p><Trans t={t} i18nKey="settings.apps.installAndroidBody" components={{ ui: <UiName /> }} /></p>
-            </Platform>
-            <Platform title={t("settings.apps.installIos")}>
-              <p><Trans t={t} i18nKey="settings.apps.installIosBody" components={{ ui: <UiName /> }} /></p>
-              <p className="mt-type-close"><Trans t={t} i18nKey="settings.apps.installIosWebApp" components={{ ui: <UiName /> }} /></p>
-            </Platform>
-            <p className="mt-type-block">{t("settings.apps.openInstalled")}</p>
-          </div>
-        </div>
-      </Step>
-    </ol>
-    {/* The measure is counted at the tab's own step, as the steps' is, so the note's lines end where theirs do. */}
-    <div className={cn("mt-type-section", PROSE_MEASURE)}><FieldHint>{t("settings.apps.keepAwake")}</FieldHint></div>
-  </Part>;
+  return <div data-app-guide>
+    <SettingSection id="app-guide-phone" title={t("settings.apps.phoneTitle")} note={t("settings.apps.phoneLead")} spaced>
+      <SettingList as="ol">
+        <Step number={1} title={t("settings.apps.vpnTitle")} end={<OutLink href="https://tailscale.com/download">{t("settings.apps.vpnLink")}</OutLink>}>
+          <FieldHint>{t("settings.apps.vpnBody")}</FieldHint>
+        </Step>
+        <Step number={2} title={t("settings.apps.askTitle")} end={publicUrl && <Ready />}>
+          {!publicUrl && <GetUrl connection={connection} />}
+        </Step>
+        <Step number={3} title={t("settings.apps.scanTitle")}>
+          <FieldHint>{t(publicUrl ? "settings.apps.scanBody" : "settings.apps.scanLater")}</FieldHint>
+          {publicUrl && <Scan url={publicUrl} />}
+        </Step>
+        <Step number={4} title={t("settings.apps.installTitle")}>
+          {/* Both stay shown, since the PC reading this cannot tell which phone the reader holds. */}
+          <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm text-muted [word-break:auto-phrase]">
+            <dt>{t("settings.apps.installIos")}</dt>
+            <dd className="m-0"><Trans t={t} i18nKey="settings.apps.installIosBody" components={{ ui: <UiName /> }} /></dd>
+            <dt>Android</dt>
+            <dd className="m-0"><Trans t={t} i18nKey="settings.apps.installAndroidBody" components={{ ui: <UiName /> }} /></dd>
+          </dl>
+        </Step>
+        <Step number={5} title={t("settings.apps.notifyTitle")}>
+          <FieldHint><Trans t={t} i18nKey="settings.apps.notifyBody" components={{ ui: <UiName /> }} values={{
+            settings: t("settings.title"), notifications: t("settings.tabs.notifications"), subscribe: t("push.subscribe") }} /></FieldHint>
+        </Step>
+      </SettingList>
+      <FieldHint>{t("settings.apps.keepAwake")}</FieldHint>
+    </SettingSection>
+  </div>;
 }
 
-/** Each device registers for itself, in the same place: said once for both, with the way there on the device being read. */
-function Notifications() {
+/** The step's state once the server has its URL, in place of how to get one. */
+function Ready() {
   const { t } = useTranslation("panels");
-  return <Part id="app-guide-notify" title={t("settings.apps.notifyTitle")}>
-    <p><Trans t={t} i18nKey="settings.apps.notifyBody" components={{ ui: <UiName /> }} values={{
-      settings: t("settings.title"), notifications: t("settings.tabs.notifications"), subscribe: t("push.subscribe"),
-    }} /></p>
-    <Button variant="outline" className="mt-3"
-      onClick={() => useDialogStore.getState().open("settings", { tab: "notifications", focus: "notifications" })}>
-      {t("settings.apps.notifyOpen")}
-    </Button>
-    <FieldHint className="mt-3">{t("settings.apps.notifyIos")}</FieldHint>
-    <FieldHint className="mt-type-close">{t("settings.apps.notifyAway")}</FieldHint>
-  </Part>;
+  return <span className="flex items-center gap-1 text-sm text-done"><Icon name="done" aria-hidden="true" className="size-4" />{t("settings.apps.askReady")}</span>;
 }
 
-/**
- * One of the tab's parts under its heading, parted from the one before by room, as the other tabs' groups are. Its own
- * words stop at the prose measure; the steps under it set theirs, since a step's words start further in.
- */
-function Part({ id, title, note, wide = false, children }: { id: string; title: string; note?: string; wide?: boolean; children: ReactNode }) {
-  return <section aria-labelledby={id}>
-    <h2 id={id} className={SETTING_HEADING}>{title}</h2>
-    {note && <p className={cn("mt-type-close", PROSE_MEASURE)}>{note}</p>}
-    <div className={cn(wide ? "mt-type-section" : ["mt-type-close", PROSE_MEASURE])}>{children}</div>
-  </section>;
+/** An AI on the PC makes the URL from one pasted instruction; the way without an AI is folded under it. */
+function GetUrl({ connection }: { connection: ReturnType<typeof useMobileAccess> }) {
+  const { t } = useTranslation("panels");
+  // The server may already have a URL: how to get one waits until it is known to have none.
+  if (connection.isPending || connection.isFetching) return <FieldHint role="status">{t("settings.apps.checking")}</FieldHint>;
+  const unverified = connection.isError || !!connection.data && connection.data.status !== "serving";
+  const prompt = t("settings.apps.askPrompt");
+  return <div>
+    {unverified && <div className="mb-2"><SettingFailure what={t("settings.apps.readError")} retry={() => void connection.refetch()} /></div>}
+    <FieldHint>{t("settings.apps.askBody")}</FieldHint>
+    <Pre data-ask-prompt className="font-sans">{prompt}</Pre>
+    <CopyButton words label={t("settings.apps.copyPrompt")} clip={() => textClip(prompt)} />
+    <Disclosure className="mt-2 text-sm text-muted" summary={t("settings.apps.manualTitle")}>
+      <p className="mt-type-close">{t("settings.apps.manualBody")}</p>
+      <Pre>{PUBLIC_HOST_COMMAND}</Pre>
+      <p className="mb-type-close">{t("settings.apps.manualHost")}</p>
+      <OutLink href="https://tailscale.com/docs/features/tailscale-serve">{t("settings.apps.manualLink")}</OutLink>
+    </Disclosure>
+  </div>;
 }
 
-/** One phone's way to install, under its name; both stay shown, since the PC reading this cannot tell which phone the reader holds. */
-function Platform({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="mt-type-block first:mt-0">
-    <h4 className="font-medium">{title}</h4>
-    <div className="mt-type-close">{children}</div>
-  </section>;
+function Scan({ url }: { url: string }) {
+  const { t } = useTranslation("panels");
+  return <div data-mobile-url className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+    <QrCode value={url} label={t("settings.apps.qrLabel")} className="size-36" />
+    <div className="flex min-w-0 items-center gap-1 text-sm">
+      <a href={url} target="_blank" rel="noreferrer" className="min-w-0 [overflow-wrap:anywhere]">{url}</a>
+      <CopyButton clip={() => textClip(url)} label={t("settings.apps.copyUrl")} className="shrink-0" />
+    </div>
+  </div>;
+}
+
+function OutLink({ href, children }: { href: string; children: ReactNode }) {
+  return <a href={href} target="_blank" rel="noreferrer" className="text-sm">{children}</a>;
 }
 
 /** A button or menu the reader presses, set in the pressed words' weight instead of quotation marks. */
 function UiName({ children }: { children?: ReactNode }) {
-  return <b className="font-semibold">{children}</b>;
+  return <b className="font-semibold text-ink">{children}</b>;
 }
 
-/** A numbered step: its number stands on its title's line, and its words stop at the prose measure. `wide` lets a step lay a picture beside them. */
-function Step({ number, title, wide = false, children }: { number: number; title: string; wide?: boolean; children: ReactNode }) {
-  return <li className="mt-type-section flex min-w-0 gap-3 first:mt-0">
-    <span aria-hidden="true" className="flex h-[1lh] w-6 shrink-0 items-center justify-center">
-      <span className="flex size-6 items-center justify-center rounded-full border border-line text-sm font-medium tabular-nums">{number}</span>
+/** A step as a row of the settings list: its number and its title share the first line, at one height in every step. */
+function Step({ number, title, end, children }: { number: number; title: string; end?: ReactNode; children?: ReactNode }) {
+  return <li className="row-inset flex min-w-0 gap-3 py-3">
+    <span aria-hidden="true" className="flex h-7 flex-none items-center">
+      <span className="flex size-6 items-center justify-center rounded-full border border-line text-sm tabular-nums">{number}</span>
     </span>
-    <div className="min-w-0 flex-1">
-      <h3 className="text-base font-semibold">{title}</h3>
-      <div className={cn("mt-type-close", !wide && PROSE_MEASURE)}>{children}</div>
+    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <h3 className="m-0 text-base font-normal [word-break:auto-phrase]">{title}</h3>{end}
+      </div>
+      {children}
     </div>
   </li>;
 }

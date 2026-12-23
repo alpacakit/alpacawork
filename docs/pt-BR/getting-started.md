@@ -42,8 +42,6 @@ Você também pode abrir no navegador a URL mostrada no final da configuração 
 
 Essa URL não muda, mesmo que você reinicie o PC. Salve-a nos favoritos. O alpacawork roda automaticamente quando você faz login no PC, então não é preciso iniciá-lo toda vez.
 
-Se você instalá-la como app, também pode abri-la de novo pelo ícone no Dock ou na barra de tarefas. Como instalar está no final da próxima etapa, “3. Escolher o projeto”.
-
 Se não conseguir abrir, veja [A tela não abre](troubleshooting.md#a-tela-não-abre).
 
 ## 3. Escolher o projeto
@@ -60,8 +58,6 @@ Antes de ativar o Antigravity, siga as etapas em [As IAs que você usa](projects
 <img src="../images/setup-project.png" alt="A última etapa da configuração inicial. Há os campos “Name” e “Working folder”, e o botão “Choose” ao lado de “Working folder”" width="480">
 
 Um projeto reúne suas tarefas. Você pode filtrar as tarefas por projeto e escrever instruções só para ele na política do projeto. Você pode alterar ou excluir o projeto depois. Para usar um repositório que você já tem, escolha a pasta dele como “Pasta de trabalho”. Se for só para experimentar, deixe a “Pasta de trabalho” vazia (a IA trabalha na pasta de dados, `~/alpacawork`). Você pode começar sem escrever uma política do projeto. O que você não quer que a IA faça, escreva na política do projeto ([como escrever](projects.md#política-do-projeto)).
-
-Ao pressionar “Concluir configuração”, o Chrome e o Edge perguntam se você quer instalar o alpacawork como app. Pressione “Instalar e começar” para poder abri-lo de novo pelo ícone no Dock ou na barra de tarefas. Se escolher “Começar no navegador”, você pode instalar depois com “Instalar” em “Configurações → App e celular” (“Configurações” fica no menu que se abre ao pressionar o nome do projeto, no canto superior esquerdo da tela). No Safari do Mac, instale com “Arquivo → Adicionar ao Dock” no menu (macOS Sonoma ou posterior).
 
 ## 4. Enviar uma solicitação
 

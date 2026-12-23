@@ -8,10 +8,10 @@ O PC e o celular se conectam por uma VPN. Aqui usamos o [Tailscale](https://tail
 
 1. Instale o Tailscale no PC e no celular e entre com a mesma conta. No Windows, instale no lado do Windows.
 2. No terminal do PC, abra o Claude Code ou o Codex e peça: “Deixe o alpacawork pronto para usar pelo celular”.
-3. Na tela do PC, abra “Configurações → App e celular” e leia com o celular o QR code que aparece. “Configurações” fica no menu que se abre ao pressionar o nome do projeto, no canto superior esquerdo da tela.
+3. Na tela do PC, abra “Configurações → Celular” e leia com o celular o QR code que aparece. “Configurações” fica no menu que se abre ao pressionar o nome do projeto, no canto superior esquerdo da tela.
 4. Siga as instruções da tela e adicione à tela inicial (no iPhone, pelo Safari; no Android, pelo Chrome).
 
-<img src="../images/phone-setup.png" alt="“Use from your phone” em “App & phone”, nas configurações. Aparecem três passos e um QR code" width="560">
+<img src="../images/phone-setup.png" alt="“Use from your phone” em “Phone”, nas configurações. Aparecem cinco passos e um QR code" width="560">
 
 A tela não tem login. Conecte à VPN só os seus próprios dispositivos e não use configurações que exponham a tela à internet (como o Tailscale Funnel). Se perder um dispositivo, remova-o da VPN.
 
