@@ -1,8 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { HistoryEntry } from '@alpacawork/contract';
 import { runNumber } from '@alpacawork/contract/run';
-import { recordGitHistory } from '../control/change-history.js';
-import { commitTitle, pullRequestReference } from '../git-references.js';
+import { recordGitReference } from '../control/change-history-record.js';
 import type { RunGitObservation } from './git-evidence.js';
 
 export type RunGitHistoryBatchItem = {
@@ -12,34 +10,16 @@ export type RunGitHistoryBatchItem = {
 };
 export type RunGitHistoryBatch = RunGitHistoryBatchItem[];
 
-export type RunGitAction = Extract<HistoryEntry['action'], 'committed' | 'created' | 'merged'>;
-
-export function runGitAction(observation: Pick<RunGitObservation, 'git'>): RunGitAction {
-  if (observation.git.type === 'commit') return 'committed';
-  return observation.git.status === 'merged' ? 'merged' : 'created';
-}
-
-/** Stable identity of one observed Git occurrence in one Run; creation and merge of the same PR differ. */
-export function runGitSourceKey(runId: string, observation: Pick<RunGitObservation, 'git'>): string {
-  return `run-git:${runId}:${runGitAction(observation)}:${observation.git.ref}`;
-}
-
 function runActor(role: string | null): string {
   if (role === 'coordinator') return 'coordinator';
   if (role === 'automation') return 'automation';
   return 'run';
 }
 
-function titleOf(observation: RunGitObservation): string {
-  if (observation.title) return observation.title;
-  const { git } = observation;
-  return git.type === 'commit' ? commitTitle(git.ref) : pullRequestReference(git.ref).title;
-}
-
 /**
  * Record successful Git occurrences collected from ended Runs. Runs and step evidence are the only sources: no
  * analysis row, recalculation or analysis period decides whether an observation is kept. Re-ingesting the same
- * observation is suppressed by its stable source key.
+ * observation is suppressed by its Run, action and reference; creation and merge of one pull request differ.
  */
 export function recordRunGitHistory(db: DatabaseSync, batch: readonly RunGitHistoryBatchItem[]): void {
   if (!db.isTransaction) throw new Error('Recording Run Git references requires a write transaction');
@@ -74,15 +54,15 @@ export function recordRunGitHistory(db: DatabaseSync, batch: readonly RunGitHist
     const fallbackAt = Number.isFinite(fallback) ? Math.trunc(fallback) : Date.now();
     for (const observation of item.observations) {
       const parsed = observation.at === null ? null : Date.parse(observation.at);
-      recordGitHistory(db, {
+      recordGitReference(db, {
         at: parsed !== null && Number.isFinite(parsed) ? Math.trunc(parsed) : fallbackAt,
         project,
         actor,
         task,
-        title: titleOf(observation),
-        git: observation.git,
-        sourceKey: runGitSourceKey(item.runId, observation),
-        action: runGitAction(observation),
+        type: observation.action === 'committed' ? 'commit' : 'pr',
+        ref: observation.ref,
+        action: observation.action,
+        source: { runId: id, branch: observation.action === 'committed' ? observation.branch : null },
       });
     }
     if (snapshot !== null) saveObservation.run(snapshot, id);

@@ -39,7 +39,13 @@ export type DayPageSlice = {
   hasOlder: boolean;
 };
 
-export const isPullRequest = (entry: Pick<HistoryEntry, "target">) => entry.target.id.startsWith("PR");
+/** A commit's target is its SHA, a pull request's its address. */
+const COMMIT_SHA = /^[a-f0-9]{7,64}$/i;
+export const isPullRequest = (entry: Pick<HistoryEntry, "target">) => !COMMIT_SHA.test(entry.target.id);
+
+/** The same for one commit recorded once whole and once, by a Run that knew no more, in short. */
+export const gitRefKey = (entry: Pick<HistoryEntry, "target">) =>
+  isPullRequest(entry) ? entry.target.id : entry.target.id.slice(0, 7);
 
 /** Takes a task's Git references together where its newest one stands; every other entry is a line of its own. */
 export function historyLines(entries: readonly HistoryEntry[]): HistoryLine[] {
@@ -50,7 +56,7 @@ export function historyLines(entries: readonly HistoryEntry[]): HistoryLine[] {
       heads.push({ id: String(entry.seq), entries: [entry] });
       continue;
     }
-    const id = `git-${entry.task ?? entry.target.id}`;
+    const id = `git-${entry.task ?? gitRefKey(entry)}`;
     const known = git.get(id);
     if (known) known.push(entry);
     else {
@@ -63,7 +69,7 @@ export function historyLines(entries: readonly HistoryEntry[]): HistoryLine[] {
     const newest = members[0]!;
     const seqs = new Set(members.map((entry) => entry.seq));
     if (newest.target.kind !== "git") return { id, entry: newest, at: newest.at, refs: [], seqs };
-    const named = [...new Map([...members].reverse().map((entry) => [entry.target.id, entry])).values()]
+    const named = [...new Map([...members].reverse().map((entry) => [gitRefKey(entry), entry])).values()]
       .sort((a, b) => Number(isPullRequest(b)) - Number(isPullRequest(a)) || b.at - a.at || b.seq - a.seq);
     return { id, entry: named[0]!, at: newest.at, refs: named, seqs };
   });

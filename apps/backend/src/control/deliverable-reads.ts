@@ -23,7 +23,8 @@ import { githubPullRequestReference } from '../git-references.js';
 
 export function owner(db: DatabaseSync, id: number) {
   const row = db.prepare('SELECT t.external_id FROM deliverables d JOIN tasks t ON t.id=d.task_id WHERE d.id=?').get(id);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Deliverable does not exist');
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Deliverable does not exist', undefined,
+    { reason: { kind: 'deliverable_does_not_exist' } });
   return String(row.external_id);
 }
 
@@ -39,7 +40,8 @@ export function listDeliverables(store: ControlStore, caller: Caller, task: stri
 }
 
 function positive(value: number) {
-  if (!Number.isSafeInteger(value) || value < 1) throw new Problem(PROBLEM_CODE.invalidInput, 'Expected a positive integer');
+  if (!Number.isSafeInteger(value) || value < 1) throw new Problem(PROBLEM_CODE.invalidInput, 'Expected a positive integer', undefined,
+    { reason: { kind: 'request_parameters_invalid' } });
   return value;
 }
 
@@ -47,7 +49,8 @@ function versionOf(db: DatabaseSync, id: number, number?: number) {
   const row = number === undefined
     ? db.prepare('SELECT * FROM deliverable_versions WHERE deliverable_id=? ORDER BY number DESC LIMIT 1').get(id)
     : db.prepare('SELECT * FROM deliverable_versions WHERE deliverable_id=? AND number=?').get(id, positive(number));
-  if (!row && number !== undefined) throw new Problem(PROBLEM_CODE.notFound, 'Version does not exist');
+  if (!row && number !== undefined) throw new Problem(PROBLEM_CODE.notFound, 'Version does not exist', undefined,
+    { reason: { kind: 'deliverable_version_does_not_exist' } });
   return row ?? null;
 }
 
@@ -221,7 +224,8 @@ export async function readDeliverableGitDiff(store: ControlStore, caller: Caller
     const version = versionOf(db, id, positive(number))!;
     const rows = partsOf(db, Number(version.id));
     const part = rows.find(row => String(row.label) === label);
-    if (!part) throw new Problem(PROBLEM_CODE.notFound, 'Part does not exist');
+    if (!part) throw new Problem(PROBLEM_CODE.notFound, 'Part does not exist', undefined,
+      { reason: { kind: 'deliverable_part_does_not_exist' } });
     if (part.kind === 'pr') {
       const reference = githubPullRequestReference(String(part.ref ?? ''));
       return reference === null ? { kind: 'none' as const }
@@ -252,7 +256,8 @@ export function listDeliverableVersions(store: ControlStore, caller: Caller, id:
   return store.read(db => {
     checkRead(db, caller, id);
     const { before, only, selected, limit = 50 } = options;
-    if (only !== undefined && only !== 'marked' && only !== 'verdict') throw new Problem(PROBLEM_CODE.invalidInput, 'Unknown version filter');
+    if (only !== undefined && only !== 'marked' && only !== 'verdict') throw new Problem(PROBLEM_CODE.invalidInput, 'Unknown version filter', undefined,
+      { reason: { kind: 'request_parameters_invalid' } });
     const args: (number | string)[] = [id];
     const foldOf = itemFolds(db);
     let filter = '';
@@ -396,7 +401,8 @@ function unifiedDiff(left: Buffer, right: Buffer) {
 
 export function compareDeliverableVersions(store: ControlStore, caller: Caller, id: number, from: number, to: number,
   options: { only?: 'changed' } = {}) {
-  if (options.only !== undefined && options.only !== 'changed') throw new Problem(PROBLEM_CODE.invalidInput, 'Unknown comparison filter');
+  if (options.only !== undefined && options.only !== 'changed') throw new Problem(PROBLEM_CODE.invalidInput, 'Unknown comparison filter', undefined,
+    { reason: { kind: 'request_parameters_invalid' } });
   const compared = store.read(db => {
     checkRead(db, caller, id);
     const parts = (n: number) => {

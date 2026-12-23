@@ -37,7 +37,8 @@ export function updateRuntime(workspace: string, env:NodeJS.ProcessEnv=process.e
  let current: string | undefined;
  const activeRelease = () => {
   current ??= linkTarget(installation.releases, 'current') ?? undefined;
-  if (!current) throw new Problem(PROBLEM_CODE.conflict, 'The managed installation has no current release.');
+  if (!current) throw new Problem(PROBLEM_CODE.conflict, 'The managed installation has no current release.', undefined,
+    { reason: { kind: 'managed_installation_has_no_release' } });
   return current;
  };
  return { place: { workspace: installation.workspace, releases: installation.releases,

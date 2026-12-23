@@ -112,12 +112,12 @@ async function begin(page: Page, runtime: Runtime, project: string, task: string
   else await expect(reader(page).locator('[data-question="1"]')).toBeVisible();
 }
 
-test("an answer flies the card off stamped and the next question comes forward; Back returns to the answered one without moving again; the last says every question was answered", async ({ page, runtime, project }) => {
+test("an answer stamps the card, which fades, and the next question comes forward; Back returns to the answered one without moving again; the last says every question was answered", async ({ page, runtime, project }) => {
   const [first, second] = await serverOrder(runtime, await questions(runtime, project, 2));
   await page.setViewportSize({ width: 1440, height: 900 });
   await begin(page, runtime, project, first!);
   await approve(page);
-  await expect(flying(page).locator("[data-stamp]")).toHaveText("Done");
+  await expect(page.locator("[data-stamp]")).toHaveText("Done");
   await baseExpect(flying(page)).toHaveAttribute("data-flying-card", "done");
   // The reader under the copy is already on the next question.
   await expect(shown(page)).toHaveText(second!);

@@ -1,14 +1,11 @@
 import { closeSync, constants, fstatSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import type { HistoryGit } from '@alpacawork/contract';
 import { DIFF_LIMITS, parseReportDiff, reportDiffHead } from '@alpacawork/contract/report-diff';
 import { digestBytes, hasCode, platform } from '@alpacawork/core';
-import {
-  commitTitle, commitUrl, githubPullRequestReference, pullRequestReference,
-} from '../git-references.js';
+import { githubPullRequestReference, pullRequestReference } from '../git-references.js';
 import type { Caller } from './authorize.js';
-import { recordGitHistory } from './change-history.js';
+import { recordGitReference } from './change-history-record.js';
 import { blobDirectory } from './deliverable-blobs.js';
 
 export type DeliverableGitPart = {
@@ -169,29 +166,19 @@ export function recordDeliverableGitHistory(db: DatabaseSync, input: Deliverable
   if (!selected.length) return;
   const scope = deliverableScope(db, input.deliverableId);
   const actor = historyActor(input.caller);
-  const deliverable = `D${input.deliverableId}`;
   const at = Date.parse(input.at);
   if (!Number.isFinite(at)) throw new Error(`Invalid deliverable save time: ${input.at}`);
+  const version = Number(db.prepare('SELECT id FROM deliverable_versions WHERE deliverable_id=? AND number=?')
+    .get(input.deliverableId, input.version)!.id);
   const files: FilePartPullRequestCache = new Map();
   for (const part of selected) {
-    let git: HistoryGit, title: string;
-    if (part.kind === 'commit') {
-      const ref = String(part.ref ?? '').toLowerCase();
-      git = { type: 'commit', ref, url: commitUrl(part.repo, ref), status: 'unknown',
-        deliverable, version: input.version, part: part.label };
-      title = commitTitle(ref);
-    } else if (part.kind === 'pr') {
-      const reference = pullRequestReference(String(part.ref ?? ''));
-      git = { type: 'pr', ref: reference.ref, url: reference.url, status: 'unknown',
-        deliverable, version: input.version, part: part.label };
-      title = reference.title;
-    } else {
-      const reference = filePartPullRequest(input.root, part, files);
-      if (!reference) continue;
-      git = { type: 'pr', ref: reference.ref, url: reference.url, status: 'unknown',
-        deliverable, version: input.version, part: part.label };
-      title = reference.title;
-    }
-    recordGitHistory(db, { at, project: scope.project, actor, task: scope.task, title, git });
+    const ref = part.kind === 'commit' ? String(part.ref).toLowerCase()
+      : part.kind === 'pr' ? pullRequestReference(String(part.ref)).ref
+      : filePartPullRequest(input.root, part, files)?.ref;
+    if (ref === undefined) continue;
+    recordGitReference(db, {
+      at, project: scope.project, actor, task: scope.task, type: part.kind === 'commit' ? 'commit' : 'pr', ref,
+      action: 'referenced', source: { deliverableVersionId: version, part: part.label },
+    });
   }
 }

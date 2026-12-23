@@ -131,7 +131,8 @@
     "title": "No changes recorded yet",
     "body": "Changes to checks, automations, project policies, model rules, and Git references will appear here.",
     "filteredTitle": "No matching changes",
-    "filteredBody": "Try clearing or adjusting the search query, kind, or date filter."
+    "filteredBody": "Try clearing or adjusting the search query, kind, or date filter.",
+    "task": "No changes recorded yet for this task or the tasks below it"
   },
   "detail": {
     "failed": "Could not load change details",

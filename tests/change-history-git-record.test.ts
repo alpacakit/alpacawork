@@ -5,11 +5,13 @@ import { once } from 'node:events';
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { HistoryDetail } from '@alpacawork/contract';
 import { formatReportDiff } from '@alpacawork/contract/report-diff';
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
+import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
 import { listChangeHistory, readChangeHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
 import { prepareVersion } from '@alpacawork/backend/test-dist/control/deliverable-versions.js';
 import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
@@ -19,7 +21,8 @@ import { RunGitScanner } from '@alpacawork/backend/test-dist/runs/run-git-scan.j
 import { observedRunGit } from '@alpacawork/backend/test-dist/runs/run-step-evidence.js';
 import { startRunGitImport } from '@alpacawork/backend/test-dist/receiver/run-git-import.js';
 import { RunStore } from '@alpacawork/runs';
-import { ChangeLog, ControlStore } from '@alpacawork/db';
+import { ChangeLog, ControlStore, controlDatabasePath } from '@alpacawork/db';
+import { createModelRowMigrationScene } from '../scripts/dev-fixtures/model-row-migration-scene.ts';
 import { initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
 import { createFixtureRun } from './helpers/run-fixture.ts';
 
@@ -34,6 +37,41 @@ function workspace(t: { after: (work: () => void) => void }) {
 const human = { kind: 'human' } as const;
 const listGit = (db: Parameters<typeof listChangeHistory>[0], project: string) =>
   listChangeHistory(db, { project, kind: 'git', limit: 100 });
+
+test('the migration replaces the copy in saved Git entries with their source and keeps what they show', async t => {
+  const home = mkdtempSync(join(tmpdir(), 'change-history-git-migration-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const unsourced = join(home, 'unsourced');
+  createModelRowMigrationScene(unsourced);
+  const old = new DatabaseSync(controlDatabasePath(unsourced));
+  old.exec(`INSERT INTO change_history(at,kind,target_id,title,action,git_json)
+    VALUES (1,'git','ccccccc','Commit','referenced','{"type":"commit","ref":"ccccccc"}')`);
+  old.close();
+  await assert.rejects(maintenance(unsourced, 'migrate'), /existing database is preserved/, 'an entry without a source stops it');
+
+  const root = join(home, 'workspace');
+  createModelRowMigrationScene(root);
+  await maintenance(root, 'migrate');
+  const store = new ControlStore(root);
+  t.after(() => store.close());
+  const shown = store.read(db => listGit(db, 'P2').entries.map(({ seq }) => {
+    const { entry, git } = readChangeHistory(db, seq, () => true);
+    return [entry.target.id, entry.title, entry.action, git];
+  }));
+  const sha = 'a'.repeat(40), pr = 'https://github.com/acme/app/pull/7';
+  assert.deepEqual(shown, [
+    [pr, 'PR #7', 'merged', { type: 'pr', url: pr, status: 'merged' }],
+    ['bbbbbbbbb', 'コミット bbbbbbb', 'committed', { type: 'commit', url: null, status: 'unknown', branch: 'feature/example' }],
+    [sha, 'コミット aaaaaaa', 'referenced', { type: 'commit', url: `https://github.com/acme/app/commit/${sha}`, status: 'unknown',
+      deliverable: 'D4', version: 1, part: 'commit' }],
+  ]);
+  const found = (q: string) => store.read(db => listChangeHistory(db, { q, limit: 10 })).entries.map(entry => entry.target.id);
+  assert.deepEqual([found('PR #7'), found('feature/exam'), found(sha)], [[pr], ['bbbbbbbbb'], [sha]]);
+  store.write(db => recordRunGitHistory(db, [{ runId: 'R7', observations: [
+    { step: 1, at: null, action: 'merged', ref: pr }, { step: 1, at: null, action: 'committed', ref: 'bbbbbbbbb', branch: 'feature/example' },
+  ] }]));
+  assert.equal(store.read(db => listGit(db, 'P2')).entries.length, 3, 'reading the same Run again adds nothing');
+});
 
 test('deliverable saves record new commit and PR references once with the save timestamp, not inherited parts', async t => {
   const { root, project, task } = workspace(t);
@@ -74,7 +112,7 @@ test('deliverable saves record new commit and PR references once with the save t
   const entries = store.read(db => listGit(db, project)).entries;
   assert.equal(entries.length, 3);
   const details: HistoryDetail[] = entries.map(entry => store.read(db => readChangeHistory(db, entry.seq, () => true)));
-  const byRef = new Map(details.map(detail => [detail.git?.ref, detail] as const));
+  const byRef = new Map(details.map(detail => [detail.entry.target.id, detail] as const));
   assert.equal(byRef.size, 3);
   const commit = byRef.get(sha1)!;
   assert.equal(commit.entry.at, Date.parse(savedAt));
@@ -83,7 +121,7 @@ test('deliverable saves record new commit and PR references once with the save t
   assert.equal(commit.entry.task, task.id);
   assert.equal(commit.entry.actor, 'human');
   assert.deepEqual(commit.git, {
-    type: 'commit', ref: sha1, url: `https://github.com/acme/app/commit/${sha1}`, status: 'unknown',
+    type: 'commit', url: `https://github.com/acme/app/commit/${sha1}`, status: 'unknown',
     deliverable: `D${first.body.id}`, version: 1, part: 'fix',
   });
   const pull = byRef.get('https://github.com/acme/app/pull/42')!;
@@ -122,7 +160,7 @@ test('a PR saved as a report-diff file links its existing diff part and ignores 
   assert.equal(detail.entry.title, 'PR #42');
   assert.equal(detail.entry.action, 'referenced');
   assert.deepEqual(detail.git, {
-    type: 'pr', ref: 'https://github.com/acme/app/pull/42', url: 'https://github.com/acme/app/pull/42',
+    type: 'pr', url: 'https://github.com/acme/app/pull/42',
     status: 'unknown', deliverable: `D${added.body.id}`, version: 1, part: 'pr',
   });
   await writeDeliverable(store, human, randomUUID(), {
@@ -179,16 +217,17 @@ test('Run Git history records observed occurrences once from Runs, independent o
   assert.equal(commit.entry.task, task.id);
   assert.equal(commit.entry.actor, 'run');
   assert.deepEqual(commit.git, {
-    type: 'commit', ref: 'abcdef1234567', url: null, status: 'unknown', branch: 'feature/history',
+    type: 'commit', url: null, status: 'unknown', branch: 'feature/history',
   });
+  assert.equal(commit.entry.target.id, 'abcdef1234567');
   const created = details.find(detail => detail.git?.type === 'pr' && detail.git.status === 'open')!;
   assert.equal(created.entry.at, Date.parse('2026-12-19T06:05:20.000Z'));
   assert.equal(created.entry.action, 'created');
-  assert.equal(created.git?.ref, 'https://github.com/acme/app/pull/9');
+  assert.equal(created.entry.target.id, 'https://github.com/acme/app/pull/9');
   const merged = details.find(detail => detail.git?.type === 'pr' && detail.git.status === 'merged')!;
   assert.equal(merged.entry.at, Date.parse('2026-12-19T06:05:30.000Z'));
   assert.equal(merged.entry.action, 'merged');
-  assert.equal(merged.git?.ref, 'https://github.com/acme/app/pull/9');
+  assert.equal(merged.entry.target.id, 'https://github.com/acme/app/pull/9');
 
   store.write(db => {
     db.prepare('INSERT INTO analysis_run_skills(run_id,parser_version,state,names,observed_at) VALUES (?,?,?,?,?)')
@@ -259,7 +298,7 @@ test('the receiver recovers late and partial Git evidence, failed saves and proc
   const tail = late.stdout.length - 4;
   const stdout = join(folder, RUN_FILES.stdout), journal = join(folder, RUN_FILES.steps);
   const details = () => store.read(db => listGit(db, project).entries.map(entry => readChangeHistory(db, entry.seq, () => true)));
-  const refs = () => details().map(detail => detail.git?.ref);
+  const refs = () => details().map(detail => detail.entry.target.id);
   const hasObservation = (runId: string) =>
     Boolean(store.read(db => db.prepare('SELECT 1 FROM run_git_observations WHERE run_id=?').get(Number(runId.slice(1)))));
   const log = new ChangeLog();
@@ -288,8 +327,8 @@ test('the receiver recovers late and partial Git evidence, failed saves and proc
     store.write(db => db.exec('DROP TRIGGER fail_git_save'));
     await until(() => refs().length === 4 && hasObservation(id), 'the receiver should retry the failed transaction');
     const [latest, ...rest] = details();
-    assert.equal(latest?.git?.ref, 'bbb0000');
-    const initial = rest.filter(detail => detail.git?.ref !== 'fff0000');
+    assert.equal(latest?.entry.target.id, 'bbb0000');
+    const initial = rest.filter(detail => detail.entry.target.id !== 'fff0000');
     assert.ok(initial.every(detail => detail.entry.at === Date.parse(at('06:05:02'))));
     assert.equal(initial.find(detail => detail.git?.type === 'commit')?.git?.branch, 'history');
 
@@ -414,7 +453,7 @@ test('Run Git scanning does not re-parse unchanged evidence past 8192 Runs and r
   // Neither the derived observation index nor Git history stores output bodies or secrets.
   const snapshots = store.read(db => db.prepare('SELECT snapshot FROM run_git_observations').all().map(row => String(row.snapshot)));
   assert.ok(snapshots.every(snap => /^\d+:\d+:\d+:\d+:\d+\/(?:\d+:\d+:\d+:\d+:\d+)?$/.test(snap)));
-  assert.equal(store.read(db => Number(db.prepare("SELECT count(*) AS n FROM change_history WHERE title LIKE ? OR git_json LIKE ?")
+  assert.equal(store.read(db => Number(db.prepare("SELECT count(*) AS n FROM change_history WHERE title LIKE ? OR git_branch LIKE ?")
     .get(`%${secret}%`, `%${secret}%`)!.n)), 0);
 
   const secondPass = sweep(scanner);

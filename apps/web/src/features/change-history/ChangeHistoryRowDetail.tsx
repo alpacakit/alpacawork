@@ -15,17 +15,14 @@ import { useChangeHistoryDetail, useProjectNames } from "./data";
 import { FieldDiffList } from "./FieldDiffList";
 import {
   actionLabel,
-  displayGitRef,
   formatActor,
   formatEntryClock,
   formatVersionNumber,
   gitStatusLabel,
-  historyEntryTitle,
   modelRuleTargetLabel,
   targetOpenIcon,
 } from "./format";
-import { openChangeHistoryDetailTab } from "./open";
-import { linesAcrossDays, type HistoryLine } from "./grouping";
+import { gitRefKey, linesAcrossDays, type HistoryLine } from "./grouping";
 import { GitRefName, LineTimelineRow } from "./TimelineRow";
 
 /** The open row's content starts where the row's title does (on a phone, where the row's words do). */
@@ -42,6 +39,8 @@ export function ChangeHistoryRowDetail({
   relatedEntries,
   onSelectEntry,
   onRequestRestore,
+  ofTask,
+  onOpenView,
 }: {
   entry: HistoryEntry;
   /** The pull requests and commits of a Git line, the shown one among them. */
@@ -49,6 +48,10 @@ export function ChangeHistoryRowDetail({
   relatedEntries: readonly HistoryEntry[];
   onSelectEntry: (seq: number) => void;
   onRequestRestore: (request: HistoryRestoreInput, anchor: HistoryEntry) => void;
+  /** Listed among one task's changes: restoring to a point, which undoes other tasks' changes too, is left to the whole list. */
+  ofTask: boolean;
+  /** Opens what the change is about, by its address in the viewer. */
+  onOpenView: (view: string) => void;
 }) {
   const { t } = useTranslation("changes");
   const detailQuery = useChangeHistoryDetail(entry.seq, true);
@@ -76,7 +79,6 @@ export function ChangeHistoryRowDetail({
   // While the next reference is read the last one still shows, and must not be opened in its place.
   const switching = detailQuery.isPlaceholderData;
   const git = detail.git;
-  const gitRef = git ? displayGitRef(detail.entry, git) ?? detail.entry.title : null;
   const affectedNames = (detail.affectedProjects ?? []).map((id) => projectNames.get(id) ?? id);
   const projectForCheck = entry.project ?? activeProject ?? projects[0]?.id ?? null;
   // A check catalog folder is recorded with its path as the target ID (it starts with `/`).
@@ -85,13 +87,13 @@ export function ChangeHistoryRowDetail({
   const openLinkedTarget = () => {
     if (entry.target.kind === "check") {
       if (!projectForCheck || isFolderEntry) return;
-      openChangeHistoryDetailTab(
+      onOpenView(
         checkCatalogAddress(projectForCheck, { check: entry.target.id }),
       );
       return;
     }
     if (entry.target.kind === "automation") {
-      openChangeHistoryDetailTab(automationRunAddress(entry.target.id));
+      onOpenView(automationRunAddress(entry.target.id));
       return;
     }
     if (entry.target.kind === "project-policy") {
@@ -108,12 +110,13 @@ export function ChangeHistoryRowDetail({
       return;
     }
     if (entry.target.kind === "git" && git?.deliverable) {
-      openChangeHistoryDetailTab(
+      onOpenView(
         deliverableAddress(git.deliverable, { version: git.version, part: git.part }),
       );
     }
   };
 
+  const canRestorePoint = detail.canRestorePoint && !ofTask;
   const canOpenTarget =
     (entry.target.kind === "check" && Boolean(projectForCheck) && !isFolderEntry) ||
     entry.target.kind === "automation" ||
@@ -173,11 +176,11 @@ export function ChangeHistoryRowDetail({
         <span data-change-git-refs role="group" aria-label={t("detail.gitRefs")} className="flex flex-wrap gap-1.5 narrow:gap-y-3">
           {refs.map((ref) => (
             <Button
-              key={ref.target.id}
+              key={ref.seq}
               type="button"
               variant="outline"
               size="note"
-              aria-pressed={ref.target.id === entry.target.id}
+              aria-pressed={gitRefKey(ref) === gitRefKey(entry)}
               data-change-git-ref-option={ref.seq}
               onClick={() => onSelectEntry(ref.seq)}
             >
@@ -191,9 +194,9 @@ export function ChangeHistoryRowDetail({
       "data-change-git-at": true,
       value: [formatEntryClock(entry.at), entry.action !== "referenced" && actionLabel(t, entry.action)].filter(Boolean).join(" · "),
     });
-  } else if (gitRef && gitRef !== historyEntryTitle(entry, t, projectNames)) {
+  } else if (entry.target.kind === "git" && entry.taskTitle) {
     // Without a task to name it, the row is already titled by the reference.
-    facts.push({ name: t("kind.git"), "data-change-git-ref": true, value: gitRef });
+    facts.push({ name: t("kind.git"), "data-change-git-ref": true, value: <GitRefName entry={entry} /> });
   }
   if (git && git.status !== "unknown") {
     facts.push({ name: t("field.status"), "data-change-git-status": true, value: gitStatusLabel(t, git.status) });
@@ -269,7 +272,7 @@ export function ChangeHistoryRowDetail({
         <p className="m-0 text-xs text-muted">{t("diff.noFieldChanges")}</p>
       ) : null}
 
-      {(detail.canUndo || detail.canRestorePoint || git?.url || canOpenTarget) && (
+      {(detail.canUndo || canRestorePoint || git?.url || canOpenTarget) && (
         <div className="flex flex-wrap items-center gap-2">
           {detail.canUndo && (
             <Button
@@ -281,7 +284,7 @@ export function ChangeHistoryRowDetail({
               {t("detail.restoreUndo")}
             </Button>
           )}
-          {detail.canRestorePoint && (
+          {canRestorePoint && (
             <Button
               type="button"
               variant="outline"

@@ -95,11 +95,10 @@ test('a submitted swipe keeps its preview fact after live geometry is released',
     finished: new Promise(() => {}), cancel() {} }) as unknown as Animation);
   const accept = captureReaderSend(choose('Q1', 1), tasks, 'preview');
   card.removeAttribute('data-carried'); // The pointer ended before async preflight/receipt retired its card.
-  const children = document.body.children.length;
   expect(accept()).toBe(true);
   expect(document.querySelector('[data-flying-card]')).toBeTruthy();
-  // The preview was already read with the finger: no held copy's input shield may block the next answer.
-  expect(document.body.children).toHaveLength(children + 1);
+  // The next card is out of focus under the stamp: nothing answers it before it can be read.
+  expect(departureMotion.readerActionsHeld()).toBe(true);
 });
 
 test('the last fixed draft completes before admission and owns only one animation', () => {

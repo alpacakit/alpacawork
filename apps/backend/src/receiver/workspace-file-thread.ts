@@ -155,7 +155,7 @@ export class WorkspaceFileThread {
       if (!listing) throw new Error('File worker did not return the requested listing');
       return listing;
     } catch (error) {
-      throw new Problem(PROBLEM_CODE.readFailed, 'Task files could not be read', undefined, { cause: error });
+      throw new Problem(PROBLEM_CODE.readFailed, 'Task files could not be read', undefined, { reason: { kind: 'task_files_unreadable' }, cause: error });
     }
   }
   async observeTask(task: string): Promise<void> { await this.send(this.available(), { kind: 'observe', task }); }

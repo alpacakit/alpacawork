@@ -316,7 +316,7 @@ export function ProseLineView({ parsed }: { parsed: Exclude<ProseLine, { kind: "
   if (parsed.kind === "bullet") {
     return (
       <span className="flex items-start gap-2">
-        <span aria-hidden="true" className="select-none text-muted">・</span>
+        <span aria-hidden="true" className="select-none text-muted">•</span>
         <span className="min-w-0 flex-1 wrap-anywhere">
           {parsed.text}
         </span>

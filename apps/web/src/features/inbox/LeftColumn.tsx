@@ -257,7 +257,7 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerPo
                   disabled={!back}
                   onClick={() => {
                     close();
-                    countUse("history.back");
+                    countUse("reader.back");
                     stepBack();
                   }}
                   className={menuRow(false)}

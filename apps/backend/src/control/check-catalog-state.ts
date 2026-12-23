@@ -34,7 +34,8 @@ export function catalogProjects(db: DatabaseSync, project: string): Scope[] {
       UNION ALL SELECT t.id,t.kind,t.parent_id,t.external_id,t.title,a.depth+1 FROM tasks t JOIN ancestry a ON a.parent_id=t.id
     )
     SELECT id,external_id,title FROM ancestry WHERE kind='project' ORDER BY depth DESC`).all(project);
-  if (!rows.length) throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist', { project });
+  if (!rows.length) throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist', { project },
+    { reason: { kind: 'project_does_not_exist' } });
   return [globalScope, ...rows.map(scopeOf)];
 }
 

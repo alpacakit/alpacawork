@@ -99,7 +99,8 @@ export function openDeliverableFile(store: ControlStore, caller: Caller, id: num
       JOIN deliverable_versions v ON v.deliverable_id=d.id JOIN version_parts vp ON vp.version_id=v.id
       JOIN deliverable_parts p ON p.id=vp.part_id JOIN blobs b ON b.digest=p.blob
       WHERE d.id=? AND v.number=? AND vp.label=?`).get(id, number, label);
-    if (!row) throw new Problem(PROBLEM_CODE.notFound, 'File part does not exist');
+    if (!row) throw new Problem(PROBLEM_CODE.notFound, 'File part does not exist', undefined,
+      { reason: { kind: 'deliverable_part_does_not_exist' } });
     authorize(db, caller, { name: 'task.read' }, { task: String(row.external_id), quote: null });
     const digest = String(row.digest), base = blobDirectory(store.root), shard = join(base, digest.slice(0, 2));
     if (!lstatSync(base).isDirectory() || !lstatSync(shard).isDirectory()) throw new Error('Invalid blob directory');

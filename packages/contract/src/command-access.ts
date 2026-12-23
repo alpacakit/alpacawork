@@ -84,6 +84,7 @@ export type Action =
       'automation.save' | 'automation.pull' | 'automation.versions' | 'automation.rename' | 'automation.destination.list' |
       'automation.preview' | 'automation.try' |
       'automation.new' | 'automation.enable' | 'automation.approval.get' | 'automation.approval.set' |
+      'automation.result.set' | 'automation.result.read' |
       'automation.restore' | 'automation.delete' | 'automation.signal' | 'automation.input' | 'automation.run.now' | 'automation.run.stop' |
       'automation.destination.set' | 'automation.destination.set.from_request' | 'automation.hook.new' | 'automation.hook.rotate' | 'automation.hook.delete' | 'automation.hook.get' }
   | { name: 'automation.operate' }
@@ -177,6 +178,9 @@ export const ACTIONS = {
   'automation.approval.get': { grants: [['run'], ['automation_ai'], ['user']], whileHeld: true },
   /** Who decides whether saved edits need a person or apply automatically at any scope: only a person, never an edit's author or the coordinator. */
   'automation.approval.set': { grants: [['human']] },
+  'automation.result.set': { grants: [['user']] },
+  /** Only the person opening a result reads it. */
+  'automation.result.read': { grants: [['human']] },
   'automation.disable': { grants: [['user']] },
   'automation.restore': { grants: [['user']] },
   'automation.delete': { grants: [['user']] },

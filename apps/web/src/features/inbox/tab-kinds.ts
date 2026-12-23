@@ -1,6 +1,6 @@
 import type { OpenAutomation } from "@/features/automations/place";
 import type { AnalysisPlace } from "@/features/analysis/place";
-import { automationRunAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableDiffAddress, deliverableHtmlAddress, deliverableViewOf, turnsAddress, viewerAddress, viewerTarget, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
+import { appContentAddress, automationRunAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableDiffAddress, deliverableHtmlAddress, deliverableViewOf, turnsAddress, viewerAddress, viewerTarget, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
 import type { ReaderPane } from "@/state/view-store";
 
 export type InboxPage = "stats" | "context";
@@ -31,6 +31,9 @@ type TabFields = {
   stats: { owner?: string };
   context: { owner?: string };
   files: { path?: string; owner?: string };
+  /** The app's change history and automations beside a task: its own and its child tasks', or everyone's. */
+  "app-changes": { all?: true };
+  "app-automations": { all?: true };
 };
 export type Kind = keyof TabFields;
 export type TabRef<K extends Kind = Kind> = { [P in K]: { kind: P } & TabFields[P] }[K];
@@ -51,6 +54,10 @@ interface TabKind<K extends Kind> {
   defaultHome: Slot;
   scope: "task" | "item";
   fixed?: true;
+  /** Opens beside a task only: on the app's own faces the same content is the face itself. */
+  besideTask?: true;
+  /** What the next task's tab takes from this one, besides being open. */
+  carries?: (tab: TabRef<K>) => Partial<TabRef<K>>;
   idOf?: (tab: TabRef<K>) => string;
   fromView?: (task: string, pane: ReaderPane, target: Target, destination: Destination) => TabRef<K> | null;
   address: (task: string, tab: TabRef<K>) => Address;
@@ -116,7 +123,7 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
     address: (_, tab) => itemAddress(automationRunAddress(tab.automationId, tab.runNumber)),
   },
   "check-catalog": {
-    ...onRight, scope: "item",
+    ...onRight, scope: "task",
     idOf: (tab) => tab.owner
       ? checkCatalogAddress(tab.owner, { check: tab.specificCheck ? tab.check : undefined })
       : "check-catalog",
@@ -141,7 +148,7 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
     address: (task, tab) => itemAddress(checklistAddress(tabOwner(task, tab), tab.itemId || undefined, tab.seq)),
   },
   turns: {
-    ...onRight, scope: "item",
+    ...onRight, scope: "task",
     idOf: (tab) => tab.owner ? turnsAddress(tab.owner) : "turns",
     fromView: (task, _, target, destination) => target?.kind === "turns" && (target.task === task || destination === "analysis")
       ? { kind: "turns", turnKey: target.turnKey, ...(destination === "analysis" && { owner: target.task }) } : null,
@@ -161,13 +168,50 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
       ? { kind: "context", ...(destination === "analysis" && { owner: task }) } : null,
     address: () => ({ pane: "about", view: null }),
   },
+  "app-changes": appContent("changes"),
+  "app-automations": appContent("automations"),
 };
+
+function appContent<K extends "app-changes" | "app-automations">(content: "changes" | "automations"): TabKind<K> {
+  const kind = `app-${content}` as K;
+  return {
+    ...onRight, scope: "task", besideTask: true,
+    carries: ({ all }) => ({ all }) as Partial<TabRef<K>>,
+    fromView: (task, _, target, destination) =>
+      target?.kind === content && target.task === task && (destination === "desk" || destination === "phone")
+        ? { kind, ...(target.all && { all: true }) } as TabRef<K> : null,
+    address: (task, tab) => itemAddress(appContentAddress(content, task, tab.all)),
+  };
+}
 
 export const kindNames = Object.keys(kinds) as Kind[];
 export const fixedKinds = kindNames.filter(isFixedKind);
 
 export function isFixedKind(kind: Kind): kind is FixedKind {
   return kinds[kind].fixed === true;
+}
+
+/** Whether a tab shows the task in view, whichever that is: it stays open from task to task and holds that task's content. */
+export const isSharedTab = (ref: TabRef): boolean => kinds[ref.kind].scope === "task" && !("owner" in ref && ref.owner);
+
+/** The same tab for the next task: where that task last stood in it, with what the reader chose for every task. */
+export function carriedTab<K extends Kind>(tab: TabRef<K>, own?: TabRef): TabRef {
+  return { ...(own?.kind === tab.kind ? own : { kind: tab.kind }), ...kinds[tab.kind as K].carries?.(tab) } as TabRef;
+}
+
+/** The tab the next task shows in place of this one: the same tab when it is shared, else the one it was opened from. */
+export const nextTabId = (last: TabRef, openedFrom: string | undefined) => isSharedTab(last) ? tabId(last) : openedFrom;
+
+/** The next task's opened tabs: its own items, and the shared ones as they are open for the task before. */
+export function takeOverTabs<T>(before: readonly T[], own: readonly T[], refOf: (tab: T) => TabRef, carry: (tab: T, own?: T) => T): T[] {
+  const id = (tab: T) => tabId(refOf(tab));
+  const opened = (tab: T) => isSharedTab(refOf(tab)) && !isFixedKind(refOf(tab).kind);
+  const mine = new Map(own.map(tab => [id(tab), tab]));
+  const shared = new Map(before.filter(opened).map(tab => [id(tab), carry(tab, mine.get(id(tab)))]));
+  return [
+    ...own.flatMap(tab => !opened(tab) ? [tab] : shared.get(id(tab)) ?? []),
+    ...[...shared].flatMap(([key, tab]) => mine.has(key) ? [] : [tab]),
+  ];
 }
 
 export function tabId<K extends Kind>(tab: TabRef<K>): string {

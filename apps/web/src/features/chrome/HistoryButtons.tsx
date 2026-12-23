@@ -20,7 +20,7 @@ export function HistoryButtons() {
   return <div data-history-buttons className="flex flex-none items-center gap-(--header-history-gap,2px) [--touch-room-x:calc(var(--header-history-gap,2px)/2)]"
     role="group" aria-label={t("readerHeader.navigation")}>
     <Button type="button" variant="quiet" size="icon" className={STEP} data-history-back data-header-action="back" aria-label={label} title={label} disabled={!back}
-      onClick={() => { countUse("history.back"); stepBack(); }}>
+      onClick={() => { countUse("reader.back"); stepBack(); }}>
       <Icon name="left" className="size-4 rtl:-scale-x-100" />
     </Button>
     <Button type="button" variant="quiet" size="icon" className={STEP} data-history-forward data-header-action="forward" aria-label={next} title={next} disabled={!forward}

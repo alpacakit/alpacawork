@@ -182,16 +182,16 @@ describe("change history grouping, folding, and pagination", () => {
     const lines = historyLines([
       git(9, "abc1234", "T1"),
       makeEntry({ seq: 8, at: 8000, task: "T1" }),
-      git(7, "PR#12", "T1"),
+      git(7, "https://github.com/example/app/pull/12", "T1"),
       git(6, "def5678", "T2"),
-      git(5, "abc1234", "T1"),
+      git(5, "abc1234".padEnd(40, "0"), "T1"),
       git(4, "0011223", null),
       git(3, "4455667", null),
-      git(2, "PR#12", "T1"),
+      git(2, "https://github.com/example/app/pull/12", "T1"),
     ]);
     expect(lines.map((line) => line.entry.seq)).toEqual([7, 8, 6, 4, 3]);
     expect(lines[0]!.at).toBe(9000);
-    expect(lines[0]!.refs.map((ref) => ref.target.id)).toEqual(["PR#12", "abc1234"]);
+    expect(lines[0]!.refs.map((ref) => ref.target.id)).toEqual(["https://github.com/example/app/pull/12", "abc1234"]);
     expect([...lines[0]!.seqs].sort()).toEqual([2, 5, 7, 9]);
   });
 

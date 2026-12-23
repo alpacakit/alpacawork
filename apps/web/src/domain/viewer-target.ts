@@ -5,6 +5,8 @@ import { fileKind, isAbsolutePath, TASK_ID_PATTERN, type CheckListScope } from "
  * - `<Task ID>/<path>`: a file of that Task's folder (relative) or code location (absolute).
  * - `checklist:<Task ID>[/<C#>[@<seq>]]`: a checklist item (optionally focused on one verdict sequence).
  * - `turns:<Task ID>[?turn=<key>]`: the turn list, optionally focused on a turn.
+ * - `changes:<Task ID>[?scope=all]`, `automations:<Task ID>[?scope=all]`: the change history or the automations beside a
+ *   task, of that task and the tasks below it unless the scope says all.
  * - `check-catalog:<Task or Project ID>[/<K#>][?path=<folder>&scope=global|project]`: the registered checks available to the named scope.
  * - `deliverable:<D#>[@<ver>][?mode=whole|change|compare&history=1&part=<label>]`: a deliverable entity version.
  * - `deliverable-html:<D#>@<ver>?part=<label>`: one version’s interactive HTML part.
@@ -36,7 +38,9 @@ export type AutomationViewerTarget = {
 export type CheckCatalogView = { check?: string; path?: string; scope?: CheckListScope };
 type CheckCatalogTarget = { kind: "check-catalog"; task: string } & CheckCatalogView;
 export type TurnsViewerTarget = { kind: "turns"; task: string; turnKey?: string };
-export type ViewerTarget = CheckCatalogTarget | FileViewerTarget | ChecklistViewerTarget | DeliverableViewerTarget | DeliverableDiffViewerTarget | DeliverableHtmlViewerTarget | AutomationViewerTarget | TurnsViewerTarget;
+export type AppContentKind = "changes" | "automations";
+export type AppContentViewerTarget = { kind: AppContentKind; task: string; all?: true };
+export type ViewerTarget = AppContentViewerTarget | CheckCatalogTarget | FileViewerTarget | ChecklistViewerTarget | DeliverableViewerTarget | DeliverableDiffViewerTarget | DeliverableHtmlViewerTarget | AutomationViewerTarget | TurnsViewerTarget;
 const checkCatalogPattern = new RegExp('^check-catalog:(' + TASK_ID_PATTERN + ')(?:/(K\\d+))?(?:\\?(\\S+))?$');
 
 export function viewerTarget(value: string): ViewerTarget | null {
@@ -93,6 +97,8 @@ export function viewerTarget(value: string): ViewerTarget | null {
     const turnKey = new URLSearchParams(turns[2]).get("turn");
     return { kind: "turns", task: turns[1]!, ...(turnKey && { turnKey }) };
   }
+  const app = /^(changes|automations):(T\d+)(\?scope=all)?$/.exec(value);
+  if (app) return { kind: app[1] as AppContentKind, task: app[2]!, ...(app[3] && { all: true }) };
   const at = /^(T\d+)\/(.+)$/.exec(value);
   if (!at || at[2]!.includes("\0")) return null;
   const path = at[2]!, where = isAbsolutePath(path) ? "code" : "task";
@@ -115,6 +121,9 @@ export function turnsAddress(task: string, turnKey?: string): string {
   const base = `turns:${task}`;
   return turnKey ? `${base}?${new URLSearchParams({ turn: turnKey })}` : base;
 }
+
+export const appContentAddress = (kind: AppContentKind, task: string, all?: boolean): string =>
+  `${kind}:${task}${all ? "?scope=all" : ""}`;
 
 export function checkCatalogAddress(task: string, { check, path, scope }: CheckCatalogView = {}): string {
   const params = new URLSearchParams();

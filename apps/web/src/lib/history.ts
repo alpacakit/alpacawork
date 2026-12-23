@@ -68,7 +68,7 @@ export function useHistoryReach() {
 export type DeskIntent = {
   fromSlot?: Slot | null;
   /** An explicit opening must also be applied when the address already names it. */
-  opening?: { maximize: boolean };
+  opening?: { maximize: boolean; at?: Slot };
 };
 
 export type Screen = {

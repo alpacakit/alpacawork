@@ -15,6 +15,7 @@ import { ApiError, continuingMutationHeaders, mutationHeaders, retryOf } from "@
 import { workspaceWriteBasis } from "@/data/connection";
 import { useProjects, useWorkspaceInfo } from "@/data/queries";
 import { api } from "@/data/resources";
+import { linesAcrossDays } from "./grouping";
 import { dayFilterBounds } from "./place";
 
 /** The most the server gives at once: one task can record dozens of references in a day. */
@@ -22,6 +23,8 @@ export const CHANGE_HISTORY_PAGE_LIMIT = 100;
 
 export type ChangeHistoryQueryFilters = {
   project?: string | null;
+  /** Only what this task or a task below it changed. */
+  taskTree?: string;
   kind?: ChangeHistoryKind;
   target?: string;
   q?: string;
@@ -41,6 +44,7 @@ export function changeHistoryListPath(
 ): string {
   const params = new URLSearchParams();
   if (filters.project) params.set("project", filters.project);
+  if (filters.taskTree) params.set("taskTree", filters.taskTree);
   if (filters.kind) params.set("kind", filters.kind);
   if (filters.target) params.set("target", filters.target);
   if (filters.q) params.set("q", filters.q);
@@ -63,6 +67,7 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters) {
       "change-history",
       root,
       filters.project ?? null,
+      filters.taskTree ?? null,
       filters.kind ?? null,
       filters.target ?? null,
       filters.q ?? "",
@@ -90,6 +95,12 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters) {
   }, [query.data]);
 
   return { ...query, entries };
+}
+
+/** How many lines a task's changes and those of the tasks below it take; undefined until read, and where there are more than a page. */
+export function useTaskChangeCount(task: string): number | undefined {
+  const { data, entries, hasNextPage } = useChangeHistoryList({ taskTree: task });
+  return data && !hasNextPage ? linesAcrossDays(entries).length : undefined;
 }
 
 /**

@@ -11,7 +11,7 @@ import { isPullRequest, type HistoryLine } from "./grouping";
 
 /**
  * One line of the history: an entry, the fold of small changes, or a change linked from an open row. Every line shares
- * these columns, so titles start on one edge and times end on one edge; a phone puts the facts on a second line. The
+ * these columns, so titles start on one edge and times end on one edge; a narrow list puts the facts on a second line. The
  * words share a baseline, the marks sit on the title's first line and the padding alone fills the row, so a title that
  * wraps on opening moves nothing.
  */
@@ -25,7 +25,7 @@ export function TimelineRow({ icon, title, aside, meta, time, open, oneLine = fa
   time?: string;
   /** Set on a row that opens in place: its mark is a chevron and, once open, the title is whole. A link's mark points on. */
   open?: boolean;
-  /** Keeps a closed row's title on one line on a phone too. */
+  /** Keeps a closed row's title on one line in a narrow list too. */
   oneLine?: boolean;
   /** Not a change to a setting to weigh: a small one, or Git. Its title reads lighter, so the others stand out. */
   quiet?: boolean;
@@ -38,8 +38,8 @@ export function TimelineRow({ icon, title, aside, meta, time, open, oneLine = fa
       className={cn(
         "focus-inset hang grid min-h-9 cursor-pointer content-center items-baseline gap-x-2 gap-y-0.5 rounded-control py-2 text-left hover:bg-hover active:bg-press narrow:min-h-11",
         linked
-          ? "min-h-8 grid-cols-[minmax(0,1fr)_auto_auto_--spacing(3)] py-1 narrow:grid-cols-[minmax(0,1fr)_--spacing(3)] narrow:py-2"
-          : "grid-cols-[var(--lead)_minmax(0,1fr)_auto_auto_--spacing(3)] narrow:grid-cols-[var(--lead)_minmax(0,1fr)_--spacing(3)]",
+          ? "min-h-8 grid-cols-[minmax(0,1fr)_auto_auto_--spacing(3)] py-1 @max-md/changes:grid-cols-[minmax(0,1fr)_--spacing(3)] @max-md/changes:py-2"
+          : "grid-cols-[var(--lead)_minmax(0,1fr)_auto_auto_--spacing(3)] @max-md/changes:grid-cols-[var(--lead)_minmax(0,1fr)_--spacing(3)]",
         className,
       )}
       {...props}
@@ -54,7 +54,7 @@ export function TimelineRow({ icon, title, aside, meta, time, open, oneLine = fa
           quiet ? "text-muted" : "font-medium text-ink",
           open
             ? "[overflow-wrap:anywhere]"
-            : ["truncate", !oneLine && "narrow:whitespace-normal narrow:[overflow-wrap:anywhere]"],
+            : ["truncate", !oneLine && "@max-md/changes:whitespace-normal @max-md/changes:[overflow-wrap:anywhere]"],
         )}
       >
         {title}
@@ -62,16 +62,16 @@ export function TimelineRow({ icon, title, aside, meta, time, open, oneLine = fa
       </span>
       <span
         className={cn(
-          "contents text-xs text-muted narrow:row-start-2 narrow:flex narrow:items-baseline narrow:justify-between narrow:gap-x-2",
-          linked ? "narrow:col-start-1" : "narrow:col-start-2",
+          "contents text-xs text-muted @max-md/changes:row-start-2 @max-md/changes:flex @max-md/changes:items-baseline @max-md/changes:justify-between @max-md/changes:gap-x-2",
+          linked ? "@max-md/changes:col-start-1" : "@max-md/changes:col-start-2",
         )}
       >
-        <span className="min-w-0 whitespace-nowrap narrow:whitespace-normal">{meta}</span>
+        <span className="min-w-0 whitespace-nowrap @max-md/changes:whitespace-normal">{meta}</span>
         <span data-change-time={time === undefined ? undefined : ""} className="tabular-nums">
           {time}
         </span>
       </span>
-      <span aria-hidden="true" className="flex h-5 items-center justify-end self-start narrow:row-start-1 narrow:-col-start-2">
+      <span aria-hidden="true" className="flex h-5 items-center justify-end self-start @max-md/changes:row-start-1 @max-md/changes:-col-start-2">
         {open === undefined
           ? <Icon name="right" className="size-3 flex-none text-muted" />
           : <DisclosureChevron open={open} />}
@@ -82,7 +82,7 @@ export function TimelineRow({ icon, title, aside, meta, time, open, oneLine = fa
 
 /** How a list of references names one: a pull request by its title, a commit by its short ID. */
 export function GitRefName({ entry }: { entry: HistoryEntry }) {
-  return isPullRequest(entry) ? entry.title : <span className="font-mono">{entry.target.id}</span>;
+  return isPullRequest(entry) ? entry.title : <span className="font-mono">{entry.title}</span>;
 }
 
 /**
