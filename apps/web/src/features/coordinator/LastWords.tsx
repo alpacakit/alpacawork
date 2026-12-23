@@ -110,7 +110,7 @@ const PILL_QUIET = "border-0 bg-transparent text-muted narrow:border narrow:bg-r
 /** Each of the pill's presses (the way in, and the word that takes a message back in the grace before it goes). */
 const PILL_PART = "flex h-full items-center rounded-control hover:bg-hover hover:text-ink touch-target-y";
 /** One room for every mark, so the words beside it start at the same place whichever it is. */
-const MARK = "size-4 flex-none justify-center";
+const MARK = "size-3 flex-none justify-center";
 /** The line's one mark: a point whose colour and fill say how the conversation stands. */
 const POINT = "size-2 flex-none rounded-full";
 
@@ -130,7 +130,7 @@ function useStanding(): Said {
   const { running, said, unread, saying, since, waiting } = useLastWords();
   const soon = useSoon();
   const plain = (words: string, className = "text-muted") => ({ words, children: <span className={cn("min-w-0 cap-truncate", className)}>{words}</span> });
-  if (soon) return { state: "waiting", mark: `soon ${soon.id}`, drawn: <SoonRing until={soon.due} />,
+  if (soon) return { state: "waiting", mark: `soon ${soon.id}`, drawn: <SoonRing until={soon.due} className="size-3" />,
     words: t("coordinatorCard.soon"), children: <span role="status" className="min-w-0 cap-truncate text-muted">{t("coordinatorCard.soon")}</span> };
   if (running) return { state: "running", mark: "working", drawn: <i aria-hidden="true" className={cn(POINT, "bg-working motion-safe:animate-pulse")} />, words: saying,
     children: <span className="flex min-w-0 items-center gap-1 text-muted">
@@ -138,18 +138,17 @@ function useStanding(): Said {
       {since && " "}{/* The seconds begin while the words may stay the same: they come into their place as words do. */}
       <Swap name={since ?? ""} className="flex-none">{since && <WorkSeconds at={since} />}</Swap></span> };
   const words = said ?? t("coordinatorCard.expand");
-  if (waiting) return { state: "waiting", mark: "waiting", drawn: <i aria-hidden="true" className={cn(POINT, "border border-muted")} />, ...plain(words) };
+  if (waiting) return { state: "waiting", mark: "waiting", drawn: <i aria-hidden="true" className={cn(POINT, "border-[1.5px] border-muted")} />, ...plain(words) };
   if (unread) return { state: "unread", mark: "unread", drawn: <i role="img" aria-label={t("coordinatorCard.newAnswer")} data-coordinator-unseen className={cn(POINT, "bg-changed")} />,
     ...plain(words, "font-medium text-ink") };
-  return { state: said ? "read" : "none", mark: "read", drawn: <i aria-hidden="true" className={cn(POINT, "bg-soft")} />, ...plain(words) };
+  return { state: said ? "read" : "none", mark: "read", drawn: <i aria-hidden="true" className={cn(POINT, "bg-lit-line")} />, ...plain(words) };
 }
 
 /**
  * The one way into the folded conversation: always over the input's left end while the conversation is folded,
- * the input up or down to its one line (`style` places it), saying what the conversation says last with its mark: a
- * blue dot pulsing while it runs, a light passing over its words (PassingLight) once at work, the conversation's mark with its
- * not-yet-read point on an answer not read yet (UnreadMark), the same mark without the point beside an answer read; with
- * nothing said yet, where it opens. A press opens the conversation.
+ * the input up or down to its one line (`style` places it), saying what the conversation says last with its mark, one
+ * point in one place: blue and pulsing while it runs (a light passing over its words once at work, PassingLight), a ring
+ * while it waits, violet on an answer not read yet, and faint on one read or, with nothing said yet, where it opens. A press opens the conversation.
  * Within the grace before a message goes it says so, as the open conversation's line does, and only the word beside it
  * takes the message back: the rest of the pill, the space before that word included, opens the conversation as at any
  * other time. Short of room, its words give way and the word that takes it back stays whole; nothing that only waits
@@ -169,7 +168,7 @@ export function LastWordsPill({ style }: { style: CSSProperties }) {
     className={cn(ROW_GIVES_WAY, "pointer-events-auto", COORDINATOR_PILL_FRAME, "gap-0", PILL, PILL_QUIET)}>
     {/* Its name is what it says (the work, the answer and its dot's "new answer"); what a press does is its title. */}
     <button type="button" data-coordinator-expand title={t("coordinatorCard.expand")} onClick={() => useConversation.getState().setExpanded(true)}
-      className={cn(PILL_PART, "min-w-0 gap-2 px-3")}>
+      className={cn(PILL_PART, "min-w-0 gap-1.5 ps-3.5 pe-3")}>
       <Swap name={mark} className={MARK}>{drawn}</Swap>
       <Swap name={words} className="min-w-0">{children}</Swap>
     </button>
