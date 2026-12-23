@@ -27,7 +27,7 @@ import { FamilyTree } from "@/features/reader/FamilyTree";
 import { LiveWorkTime } from "@/features/reader/turns/TaskStats";
 import { Thumb } from "@/features/reader/files/FilesTab";
 import { useShelfSheet } from "@/features/reader/files/file-shelves";
-import { TurnWordsScope, useTaskMarks, useTaskRunStats } from "@/features/reader/turns/task-facts";
+import { TurnWordsScope, useTaskRunStats } from "@/features/reader/turns/task-facts";
 import { tries, useTaskTurnChecks, type TurnBoundary } from "@/features/reader/turns/turn-checks";
 import { TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
 import { useTurnWords } from "@/features/reader/turns/turn-words";
@@ -388,8 +388,8 @@ export function useWidgets({ task, detail, index, lists, deliverables, deliverab
     () => new Map(cachedAutomations?.map((item) => [item.id, item.name]) ?? []),
     [cachedAutomations],
   );
-  const { self } = useTaskMarks(id);
-  const hasStats = self !== undefined;
+  // History says which figures are current: read before it, they would be read again.
+  const { query: stats, ready: hasStats } = useTaskRunStats(id, "self", !checksLoading);
   const hasTurns = turns.length > 0 || hasOlderTurns;
 
   const widgets = useMemo(
@@ -400,7 +400,7 @@ export function useWidgets({ task, detail, index, lists, deliverables, deliverab
   const automationLoading = automationQuery.isLoading;
   return {
     widgets,
-    loading: detailLoading || checksLoading || turnsAwaited || deliverablesLoading || automationLoading,
+    loading: detailLoading || checksLoading || turnsAwaited || deliverablesLoading || automationLoading || stats.isLoading,
     checklist,
     turns,
     hasOlderTurns,
