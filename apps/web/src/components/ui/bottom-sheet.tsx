@@ -6,6 +6,13 @@ import { cn } from "@/lib/utils";
 import { useSurfaceReveal } from "./preserved-surface";
 
 /** Window height changes on resize, not on every parent commit. Reading it can flush pending layout. */
+/** A surface that rose as a sheet sinks as it goes (leaveSheet). `unname` takes off its copy the marks that name it. */
+export function useSheetDeparture(surface: RefObject<HTMLElement | null>, unname?: (copy: HTMLElement) => void) {
+  const latest = useRef(unname);
+  latest.current = unname;
+  useLayoutEffect(() => () => { if (surface.current) leaveSheet(surface.current, undefined, latest.current); }, [surface]);
+}
+
 export function useScreenHeight() {
   const [height, setHeight] = useState(() => innerHeight);
   useLayoutEffect(() => {

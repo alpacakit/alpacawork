@@ -1,7 +1,8 @@
-import { createContext, useContext, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
+import { SummaryGrid } from "./summary-grid";
 
 export function Bar({ className }: { className?: string }) {
   // Placeholder containers own the single fade-in animation; individual bars stay static to avoid per-bar animation work.
@@ -388,6 +389,10 @@ const SHAPES = {
   familyRows: (rows = 1) => <div>{Array.from({ length: rows }, (_, row) => <div key={row} data-skeleton-row className="my-0.5 flex h-7.5 items-center gap-2 pl-7.5 narrow:h-10 narrow:pl-10.5">
     <Bar className="size-4 flex-none" /><Bar className="h-3 w-9 flex-none" /><Bar className={cn("h-3.5", length(row))} /></div>)}</div>,
   // More rows of the list coming (a page scrolled to), in the title column.
+  // What a trial run says: who passes and what would be done, under the rule that parts it from the events.
+  trialResult: () => <SummaryGrid stackOnNarrow className="my-0 border-t border-line pt-4 text-sm">
+    {[0, 1].map(row => <Fragment key={row}><dt><Bar className="h-lh w-16" /></dt><dd><Bar className="h-lh w-48 max-w-full" /></dd></Fragment>)}
+  </SummaryGrid>,
   rows: (rows = 2) => <div className="flex flex-col">{Array.from({ length: rows }, (_, row) => <ListRow key={row} row={row} />)}</div>,
   // A Run's steps in their box: a line each, its mark then what it ran (RunSteps' StepList).
   runSteps: () => <div className="space-y-2 rounded-control border border-line bg-well px-2.5 py-2.5">

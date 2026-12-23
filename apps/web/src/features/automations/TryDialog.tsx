@@ -5,10 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
 import { InlineDisclosureMark } from "@/components/ui/disclosure";
+import { useSheetDeparture } from "@/components/ui/bottom-sheet";
 import { PendingRegion } from "@/components/ui/loadable";
+import { RegionSkeleton } from "@/components/ui/skeleton";
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { formatLogTime } from "@/domain/time";
 import { useWriteDisabled } from "@/data/queries";
+import { useNarrow } from "@/state/view-store";
 import { cn } from "@/lib/utils";
 import { watchCut } from "@/lib/words-cut";
 import { toEvent } from "./adapt";
@@ -25,6 +28,9 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
   const { t } = useTranslation("automations");
   const id = useId();
   const [session] = useState(() => ({ id: crypto.randomUUID(), at: new Date().toISOString() }));
+  // On a phone the window rises as a sheet, and goes the same way.
+  const sheet = useRef<HTMLDivElement>(null), narrow = useNarrow();
+  useSheetDeparture(sheet);
   const [event, setEvent] = useState<string | null>(null);
   const [written, setWritten] = useState<string | null>(null);
   const [edited, setEdited] = useState<Edit | null>(null);
@@ -85,7 +91,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
   const shared = sharedFields(candidates.data?.candidates ?? []);
 
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent data-automation-try-dialog className="max-h-[min(39rem,calc(var(--screen-height)-56px))] narrow:top-auto narrow:mb-0 narrow:max-h-[min(42rem,calc(var(--screen-height)-12px))] narrow:w-full narrow:max-w-none narrow:animate-sheet narrow:rounded-b-none">
+    <DialogContent ref={narrow ? sheet : undefined} data-automation-try-dialog className="max-h-[min(39rem,calc(var(--screen-height)-56px))] narrow:top-auto narrow:mb-0 narrow:max-h-[min(42rem,calc(var(--screen-height)-12px))] narrow:w-full narrow:max-w-none narrow:animate-sheet narrow:rounded-b-none">
       <DialogHeading title={t("try.open")} description={automation.name} />
       <DialogBody className="flex flex-col gap-4 pb-4">
         {automation.awaitingEnable && <p className="m-0 text-sm text-muted">{t("try.newVersion")}</p>}
@@ -93,7 +99,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
           <fieldset className="m-0 min-w-0 border-0 p-0">
             <legend className="mb-1 p-0 text-sm font-semibold">{t("try.which")}</legend>
             <p className="m-0 mb-2 text-sm text-muted">{whenText(t, facts.when, facts.limits.timezone)}</p>
-            {candidateLoading ? <PendingRegion pending shape="rows" />
+            {candidateLoading ? <RegionSkeleton shape="rows" />
               : candidates.error ? <p role="status" className="m-0 py-1 text-sm text-error">{t("try.previewFailed")}</p>
               : !candidates.data?.candidates.length ? <p className="m-0 py-1 text-sm text-muted">{t("try.noEvent")}</p> : null}
             {candidates.data?.candidates.map(candidate => <TrialEvent key={candidate.ref} candidate={candidate} shared={shared} automation={automation} session={session.id}
@@ -111,7 +117,8 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
               className="mt-2 block min-h-0 font-mono" />}
           </div>
         </>}
-        {waiting && <PendingRegion pending shape="rows" />}
+        {/* Takes the result's room from the start, so the window does not grow as the preview arrives. */}
+        {waiting && (shown ? <PendingRegion pending shape="rows" /> : <RegionSkeleton shape="trialResult" />)}
         {shown && <SummaryGrid stackOnNarrow data-automation-try-result className="my-0 border-t border-line pt-4 text-sm">
           {!!input?.fields?.length && <Fact name={t("runs.arrived")}><Fields fields={input.fields} kind={input.kind} /></Fact>}
           <Fact name={t("try.passes")}>{shown.condition

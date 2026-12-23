@@ -1,11 +1,11 @@
 import { useComposedRefs } from "radix-ui/internal";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { PhoneSheet } from "@/features/coordinator/PhoneSheet";
-import { useScreenHeight } from "@/components/ui/bottom-sheet";
+import { useScreenHeight, useSheetDeparture } from "@/components/ui/bottom-sheet";
 import { defineLazyModule, LazyFailureView, useLazyModule } from "@/lib/lazy-surface";
 import { giveFocusBack, openerChain } from "@/lib/focus-return";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
@@ -126,12 +126,19 @@ export function AnalysisLayers({ place, project, days }: {
           className="pane-sheet z-(--layer-reader) animate-sheet rounded-t-surface border-t-hairline border-lit-line bg-surface shadow-float">
           {contents}
         </PhoneSheet>
-      : <aside ref={setSurface} role="dialog" aria-label={label}
+      : <RisenAside ref={setSurface} role="dialog" aria-label={label}
           className={cn("pane-sheet fixed inset-x-0 bottom-0 z-(--layer-reader) flex animate-sheet flex-col border-hairline border-lit-line bg-surface shadow-float",
               top === "list" ? "top-[18%] rounded-t-surface before:absolute before:top-1.5 before:left-1/2 before:-translate-x-1/2 before:h-1 before:w-9 before:rounded-mark before:bg-lit-line" : "top-[var(--bar-h,0px)]")}>
           {contents}
-        </aside>}
+        </RisenAside>}
   </div>;
+}
+
+/** The layers' own sheet (a list, a drill-down, a check), which goes as it came. */
+function RisenAside({ ref, ...props }: ComponentProps<"aside">) {
+  const own = useRef<HTMLElement>(null);
+  useSheetDeparture(own);
+  return <aside ref={useComposedRefs<HTMLElement>(own, ref)} {...props} />;
 }
 
 function LayerBody({ place, project, days, content: { mod: part, failure, retry, reload } }: {

@@ -8,7 +8,7 @@ import { TipBox } from "@/components/ui/tip";
 import { duration, easing, glideTop, reducedMotion } from "@/lib/motion";
 import { listenSheetPress, pullsFrom } from "@/lib/sheet-press";
 
-import { leaveSheet } from "@/lib/sheet-motion";
+import { useSheetDeparture } from "@/components/ui/bottom-sheet";
 import { sheetRelease, SHEET_LEAST as LEAST, FLICK_MS } from "./sheet-release";
 
 /* Hallmark · component: coordinator sheet (phone) · genre: modern-minimal · theme: the app's own tokens (the card's paper)
@@ -144,9 +144,7 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
     const gone = setTimeout(() => setHint(null), HINT_MS);
     return () => clearTimeout(gone);
   }, [hint]);
-  const unnamed = useRef(unname);
-  unnamed.current = unname;
-  useLayoutEffect(() => () => { if (own.current) leaveSheet(own.current, undefined, unnamed.current); }, []);
+  useSheetDeparture(own, unname);
   // Each time it is folded: a press begun before it, on the conversation as it was, does not move it once opened again.
   const folds = useRef(0);
   useLayoutEffect(() => { if (!expanded) folds.current++; }, [expanded]);
