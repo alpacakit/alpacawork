@@ -445,6 +445,25 @@ test("two or more automations needing attention collapse into one summary row on
   expect(useViewStore.getState().automations).toEqual({ tab: "list" });
 });
 
+test("the AI limit holding up every automation is said on the home and explained on the list, until its day turns", () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-27T12:00:00.000Z") });
+  const said = (now: string) => {
+    vi.setSystemTime(new Date(now));
+    const data = screenData();
+    seedAutomations(data, listOf([fine], { calls: 200, until: "2026-11-28T00:00:00.000Z" }));
+    render(<TestWorkspace data={data}><AutomationAttentionRows /><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
+    const shown = [text("[data-home-automation-summary] [data-home-ai-limit]"), text("[data-automation-ai-limit]")];
+    cleanup();
+    queryClient.clear();
+    return shown;
+  };
+  const [home, list] = said("2026-11-27T12:00:00.000Z");
+  expect(home).toContain("AI daily limit reached");
+  expect(list).toContain("200");
+  expect(said("2026-11-28T00:00:00.000Z")).toEqual([null, null]);
+  vi.useRealTimers();
+});
+
 test("dayCounts separates outcomes into mutually exclusive buckets including folded runs", () => {
   const counts = dayCounts([
     run(1, { state: "done" }),

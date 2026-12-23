@@ -602,6 +602,13 @@
     "otherCount_many": "{{count}} pendentes",
     "otherCount_one": "{{count}} pendente",
     "otherCount_other": "{{count}} pendentes",
+    "questionCount_many": "{{count}} perguntas",
+    "questionCount_one": "{{count}} pergunta",
+    "questionCount_other": "{{count}} perguntas",
+    "reviewCount_many": "{{count}} para revisar",
+    "reviewCount_one": "{{count}} para revisar",
+    "reviewCount_other": "{{count}} para revisar",
+    "aiLimit": "Limite diário de IA atingido (até {{time}})",
     "openList": "Abrir lista"
   },
   "filter": {
@@ -746,5 +753,11 @@
     "unread_other": "{{count}} não lidos",
     "unreadMark": "Não lido",
     "empty": "Ainda não há resultados. Quando uma automação devolver um relatório ou pedir uma tarefa para você revisar, ela aparecerá aqui."
+  },
+  "aiLimit": {
+    "title_many": "As chamadas à IA de todas as automações juntas atingiram o limite diário ({{count}}).",
+    "title_one": "As chamadas à IA de todas as automações juntas atingiram o limite diário ({{count}}).",
+    "title_other": "As chamadas à IA de todas as automações juntas atingiram o limite diário ({{count}}).",
+    "body": "As automações não podem chamar a IA até {{time}}. As automações que não usam IA e a IA que trabalha nas tarefas continuam funcionando."
   }
 }

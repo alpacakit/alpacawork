@@ -1,12 +1,11 @@
 import { useHomeAttention } from "@/features/automations/AttentionRows";
-import { latestFirst } from "./waiting";
-import { homeRowAt } from "@alpacawork/contract";
+import { type Listed, waitingAt, waitingKey, waitingRows } from "./waiting";
 import { useTitleKeys } from "@/features/forms/title-keys";
 import { turnKind } from "@/features/guide/guide-definition";
 import { countPageOpened } from "@/features/telemetry/count";
 import { useToday } from "@/state/clock";
 import { storedReaderTask, type TaskList, useCurrentReader, useViewStore } from "@/state/view-store";
-import { FIRST_DOING, sectionDays, useSections } from "./section-fold";
+import { FIRST_DOING, sectionDays, useOpenWaitingRows, useSections } from "./section-fold";
 import { isDatedRead, subscribeReads } from '@/data/read-model';
 import type { ReadAssessment } from '@/data/read-model';
 import { rowTask } from '@/data/map';
@@ -26,9 +25,6 @@ import type { TFunction } from "i18next";
 import type { HomeSection } from "@alpacawork/contract";
 
 export type HomeRow = WorkspaceInfo["home"][number];
-export type Listed = { task: Task; row: HomeRow | null; dated?: boolean };
-
-const waitingAt = ({ task, row }: Listed) => homeRowAt(row?.section ?? "review", task.ball, task.movedAt);
 
 /** Every row waiting for a look in view, read or not (the waiting section's count and empty check); unread notifications read use-unread-waiting. */
 export function useWaitingCount() {
@@ -51,7 +47,7 @@ function useSelectedSection(rows: readonly HomeRow[], index: TaskIndex, root: st
     const row = rows.find(row => row.taskId === id);
     const task = readerTask(client, root, id) ?? index.byId.get(id);
     const section = homeTaskSection(row?.section, task?.state);
-    // The waiting rows never fold.
+    // The waiting section never folds; a row of it holding several tasks opens on its own (useOpenWaitingRows).
     if (section !== "doing" || !row) { doing.current = null; return section === "review" ? undefined : section; }
     if (doing.current?.id !== id) {
       const first = rows.filter(row => row.section === "doing").slice(0, FIRST_DOING);
@@ -98,10 +94,16 @@ export function useListedTasks(mode: TaskList) {
     }
     // Keep the original row for its reason icon, even in the combined waiting section.
     const { error, ...sections } = listed;
-    return { ...sections, review: latestFirst([error, sections.review], waitingAt) };
+    return { ...sections, review: [...error, ...sections.review] };
   }, [home.rows, index.byId, finishedPageIds, finishedRows, finishedDated]);
-  const reviewDays = useMemo(() => sectionDays(bySection.review, waitingAt, today), [bySection.review, today]);
-  return { bySection, reviewDays, finished, finishedRead, home, index, closedCounts, openSections, toggleSection };
+  // Each row stands at the time of its newest task, the first it holds.
+  const reviewRows = useMemo(() => waitingRows(bySection.review), [bySection.review]);
+  const reviewDays = useMemo(() => sectionDays(reviewRows, ([newest]) => waitingAt(newest!), today), [reviewRows, today]);
+  const shared = useMemo(() => new Map(reviewRows.filter(row => row.length > 1).flatMap(row => row.map(({ task }) => [task.id, waitingKey(task)]))), [reviewRows]);
+  // Only a task in one of these rows concerns the list: going on among the others repaints nothing here.
+  const reading = useViewStore(state => { const id = storedReaderTask(state); return id && shared.has(id) ? id : null; });
+  const { openRows, toggleRow } = useOpenWaitingRows(shared.get(reading ?? ""), reading);
+  return { bySection, reviewDays, openRows, toggleRow, finished, finishedRead, home, index, closedCounts, openSections, toggleSection };
 }
 
 export function PageTail({ page, read, root }: { page: PageRead; read: ReadView; root: RefObject<HTMLDivElement | null> }) {

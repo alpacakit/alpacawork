@@ -181,13 +181,14 @@ export function listRowFromAutomation(automation: Automation): ListedAutomation 
 }
 
 export function toList(list: z.infer<typeof automationProgramListResultSchema>, previous?: AutomationList): AutomationList {
+  const { aiLimit, cursor } = list;
   if (previous && list.removed?.length === 0 && list.automations.length === 0)
-    return { automations: previous.automations, cursor: list.cursor };
+    return { automations: previous.automations, aiLimit, cursor };
   const changed = list.automations.map(fromListItem);
   const rows = list.removed && previous
     ? new Map([...previous.automations.map(row => [row.id, row] as const), ...changed.map(row => [row.id, row] as const)])
     : null;
   for (const id of list.removed ?? []) rows?.delete(id);
   const automations = rows ? [...rows.values()].sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1))) : changed;
-  return { automations, cursor: list.cursor };
+  return { automations, aiLimit, cursor };
 }

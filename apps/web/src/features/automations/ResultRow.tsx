@@ -32,9 +32,17 @@ export function useAutomationResults() {
 /** Opens a result itself: its run, over the automation's history. */
 export const openResult = ({ automation, latest }: AutomationResult) => openAutomation(automation.id, "log", latest.run);
 
+/** When what a row stands for arrived: the clock under its day's heading, the date (`dated`) where days stand together. */
+export function ArrivedTime({ id, at, dated }: { id: string; at: number; dated: boolean }) {
+  const { i18n } = useTranslation(), iso = new Date(at).toISOString();
+  return <time id={id} dateTime={iso} data-inbox-row-time className="flex-none text-xs tabular-nums">
+    {dated ? formatCalendarDate(at, Date.now(), i18n.language) : formatClock(iso)}
+  </time>;
+}
+
 /** One automation's row in the task list's frame (inbox/TaskRow): its name and time, then its latest result in a line. */
 export function ResultRow({ result, dated }: { result: AutomationResult; dated: boolean }) {
-  const { t, i18n } = useTranslation("automations");
+  const { t } = useTranslation("automations");
   const { automation, latest, unread } = result;
   const selected = useViewStore(state => state.automation?.id === automation.id);
   const metaId = useId(), timeId = useId();
@@ -46,9 +54,7 @@ export function ResultRow({ result, dated }: { result: AutomationResult; dated: 
         className={cn("min-w-0 flex-1 cursor-pointer truncate text-left", ROW_COVER)}>
         <span data-inbox-row-title data-unread={unread > 0 || undefined} dir="auto">{automation.name}</span>
       </button>
-      <time id={timeId} dateTime={latest.at} data-inbox-row-time className="flex-none text-xs tabular-nums">
-        {dated ? formatCalendarDate(Date.parse(latest.at), Date.now(), i18n.language) : formatClock(latest.at)}
-      </time>
+      <ArrivedTime id={timeId} at={Date.parse(latest.at)} dated={dated} />
     </div>
     <div id={metaId} data-inbox-row-meta className="mt-0.5 flex min-w-0 items-center gap-x-3 text-xs">
       <span dir="auto" className="min-w-0 flex-1 truncate">{latest.summary}</span>

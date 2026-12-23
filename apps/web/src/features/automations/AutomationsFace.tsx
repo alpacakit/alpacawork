@@ -25,6 +25,7 @@ import { AutomationGuide } from "./AutomationGuide";
 import { AttentionLabel, AutomationMark, AutomationScopeTile, BuiltinMark, LIST_ROW, ROW_COVER, shownMark } from "./AutomationMark";
 import { AutomationToggle, canToggleInRow } from "./AutomationToggle";
 import { useAllRuns, useUpcoming } from "./data";
+import { useAiLimit, useLimitUntil } from "./home-data";
 import { AUTOMATION_DOCS_ENTRY, automationDocUrl, isJapaneseLocale } from "./docs";
 import { matchesResult, stateChangeText, type AutomationFacts } from "./filters";
 import { toggleAutomationGroup, useAutomationListLayout } from "./list";
@@ -74,6 +75,7 @@ export function AutomationsFace({ place, inlineSearch = false }: { place: Automa
   return <section ref={sectionRef} data-automations data-list-scroll aria-label={t("list.title")}
     className="@container pane-read scroll-pb-(--list-foot) scroll-body flex min-h-0 flex-1 flex-col pt-3 pb-(--list-foot) narrow:pt-2">
     <div className="max-w-[1180px] pb-8">
+      <AiLimitNotice />
       {place.tab === "runs"
         ? <AllRuns place={place} layout={layout} empty={empty} inlineSearch={inlineSearch} onStartGuide={startGuide} />
         : <AutomationDirectory place={place} layout={layout} empty={empty} noCustom={noCustom} inlineSearch={inlineSearch} compact={compact} onStartGuide={startGuide} />}
@@ -150,6 +152,15 @@ function AutomationsEmpty({ compact = false, onStartGuide }: { compact?: boolean
       <ExampleList examples={examples} onPick={exampleInDraft} />
     </div>}
   </div>;
+}
+
+/** What the home's row about the AI limit opens onto: whose limit it is, and until when it holds. */
+function AiLimitNotice() {
+  const { t } = useTranslation("automations");
+  const limit = useAiLimit(), time = useLimitUntil(limit);
+  return limit && <Message data-automation-ai-limit tone="caution" size="band" className="mb-3 rounded-box"
+    title={t("aiLimit.title", { count: limit.calls })}
+    description={t("aiLimit.body", { time })} />;
 }
 
 function BuiltinNotice() {

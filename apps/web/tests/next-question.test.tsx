@@ -75,20 +75,20 @@ afterEach(() => {
   }
 });
 
-const time = (minute: number) => `2026-09-24T09:${String(minute).padStart(2, "0")}:00Z`;
-/** A Task the user asked for, waiting on their review since `minute`: that turn is told apart by its own key. */
+const time = (ago: number) => `2026-09-24T09:${String(59 - ago).padStart(2, "0")}:00Z`;
+/** A Task the user asked for, waiting on their review since that many minutes ago: that turn is told apart by its own key. */
 const waits = (id: string, minute: number) => taskFixture({ id, title: `Question ${id}`, userRequested: true, state: "waiting",
   log: [logEntry({ userRequested: true }), logEntry({ id: "L2", kind: "reported", at: time(minute), fromState: "doing", toState: "waiting" })],
   ball: userBall("review", `${id}@${minute}`, time(minute), {}) });
 const finished = ({ task }: TaskFixture) => taskFixture({ ...task, state: "done" });
 const turnAt = ({ ball }: TaskFixture) => userTurn(ball ?? null)?.at ?? "";
 /**
- * The screen as the server sends it: what waits on the user in Your turn, the longest wait first; the rest at work or
+ * The screen as the server sends it: what waits on the user in Your turn, the latest first; the rest at work or
  * finished.
  */
 const screenOf = (tasks: TaskFixture[]) => screenData(tree({ tasks, home: homeFixture([
   ...tasks.filter(({ ball }) => !ball).map(({ task }) => ({ taskId: task.id, section: isFinished(task.state) ? "done" as const : "doing" as const })),
-  ...tasks.filter(({ ball }) => ball).sort((a, b) => turnAt(a).localeCompare(turnAt(b))).map(({ task }) => ({ taskId: task.id, section: "review" as const })),
+  ...tasks.filter(({ ball }) => ball).sort((a, b) => turnAt(b).localeCompare(turnAt(a))).map(({ task }) => ({ taskId: task.id, section: "review" as const })),
 ]) }));
 
 /**
@@ -153,6 +153,21 @@ const flying = () => document.querySelector<HTMLElement>("[data-flying-card]");
 /** How the answered card's copy goes. */
 const flightOf = (card: Element) => animations.find(item => item.target === card)!;
 
+test("the reader goes on through one automation's tasks before the rest, as the list groups them", () => {
+  const data = screenOf([waits("T1", 1), waits("T2", 2), waits("T3", 3)]);
+  for (const task of data.tasks) if (task.id !== "T2") task.madeBy = { automationId: "A4", name: "Updates", revision: 1, runNumber: 1 };
+  let order: string[] = [];
+  function Probe() { order = useReaderShelf(null, "review").waiting.map(task => task.id); return null; }
+  const view = render(<TestWorkspace data={data}><Probe /></TestWorkspace>);
+  expect(order).toEqual(["T1", "T3", "T2"]);
+  // A failed task is not a question, but where it stands places its automation's row.
+  const [failed] = data.info.home;
+  data.info.home = [...data.info.home.slice(1), { ...failed!, section: "error" }];
+  data.tasks.find(task => task.id === "T1")!.movedAt = Date.parse(time(0));
+  view.rerender(<TestWorkspace data={{ ...data }}><Probe /></TestWorkspace>);
+  expect(order).toEqual(["T3", "T2"]);
+});
+
 // Ordinary typing must not redraw the reader; the shared shelf still follows fixed submissions.
 test('reader shelf ignores editable drafts but follows submitted answer entries', async () => {
   const data = screenOf([waits('T1', 1)]), root = data.info.root;
@@ -216,12 +231,10 @@ test("the questions up next are those below the answered one, then those from th
 });
 
 test('answering follows the updated home order while the reader stays open, then wraps and finishes', async () => {
-  const tasks = [1, 2, 3].map(at => waits(`T${at}`, at));
-  const { view } = show(tasks, 'T2');
-  // A live update rearranges the same waiting turns; the open card has not changed.
-  const reordered = screenData(tree({ tasks, home: homeFixture(
-    ['T3', 'T2', 'T1'].map(taskId => ({ taskId, section: 'review' })),
-  ) }));
+  const { view } = show([1, 2, 3].map(at => waits(`T${at}`, at)), 'T2');
+  // A live update turns the order around with newer turns of the others; the open card has not changed.
+  const tasks = [3, 2, 1].map((ago, at) => waits(`T${at + 1}`, ago));
+  const reordered = screenOf(tasks);
   view.rerender(<TestWorkspace data={reordered}>{contents}</TestWorkspace>);
   expect(shown()).toBe('T2');
   approve();
@@ -229,9 +242,7 @@ test('answering follows the updated home order while the reader stays open, then
   await finish();
   // The answered row leaves the list, and a new turn takes its actual place in it.
   const arriving = waits('T4', 4);
-  const latest = screenData(tree({ tasks: [tasks[0]!, finished(tasks[1]!), tasks[2]!, arriving], home: homeFixture(
-    ['T3', 'T1', 'T4'].map(taskId => ({ taskId, section: 'review' })),
-  ) }));
+  const latest = screenOf([tasks[0]!, finished(tasks[1]!), tasks[2]!, arriving]);
   view.rerender(<TestWorkspace data={latest}>{contents}</TestWorkspace>);
   approve();
   await waitFor(() => expect(shown()).toBe('T4'));

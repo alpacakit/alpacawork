@@ -43,12 +43,15 @@ export const TaskRow = memo(function TaskRow({
   dated,
   section,
   search,
+  grouped = false,
 }: {
   task: Task;
   row: HomeRow | null;
   dated: boolean;
   section: TaskSection | undefined;
   search?: RowSearch;
+  /** Under a TaskGroupRow, which already says what made it. */
+  grouped?: boolean;
 }) {
   const { t } = useTranslation(["ui", "people"]);
   const { task, selected, progress, unread, rowProps, titleProps } = useListedRow({ task: rawTask, row, dated });
@@ -95,7 +98,7 @@ export const TaskRow = memo(function TaskRow({
       )}
       <WaitedNote waited={waited} />
       <StatusNotes task={task} />
-      <MadeByMark task={task} />
+      {!grouped && <MadeByMark task={task} />}
     </>
   );
 

@@ -1,7 +1,7 @@
 import { queryClient } from "../src/data/query-client";
 import { listRowFromAutomation } from "../src/features/automations/adapt";
 import { madeTasksKey } from "../src/features/automations/data";
-import type { Automation, Doc, Run, Version } from "../src/features/automations/shape";
+import type { Automation, AutomationList, Doc, Run, Version } from "../src/features/automations/shape";
 import type { screenData } from "./fixtures";
 
 const doc = (summary: string): Doc => ({ summary, body: "", params: [], returns: null, throws: [] });
@@ -41,7 +41,7 @@ export const run = (number: number, extra: Partial<Run> = {}): Run => ({
   reasonKind: null, reasonText: null, error: null, startedAt: null, endedAt: null, tasks: [], httpStatus: null, ...extra,
 });
 
-export const listOf = (automations: Automation[]) => ({ automations });
+export const listOf = (automations: Automation[], aiLimit: AutomationList["aiLimit"] = null) => ({ automations, aiLimit });
 
 /** Puts the directory and each automation window's separate reads in the cache. */
 export function seedAutomations(data: ReturnType<typeof screenData>, list: ReturnType<typeof listOf>, runs: Record<string, Run[]> = {}) {

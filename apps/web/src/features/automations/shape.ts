@@ -168,5 +168,7 @@ export type ListedAutomation = Omit<AutomationListEntry, "latest" | "live" | "at
 };
 export type AutomationList = {
   automations: ListedAutomation[];
+  /** The workspace's daily AI limit while it is reached: how many calls it allows, and when calls are allowed again. */
+  aiLimit: { calls: number; until: string } | null;
   cursor?: string;
 };
