@@ -21,7 +21,7 @@ import { bootIdentity, Problem, tryLock } from '@alpacawork/core';
 import { ControlStore } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import { commandCatalog } from '@alpacawork/contract/commands';
-import type { CoordinatorAnswers } from '@alpacawork/contract/coordinator';
+import type { CoordinatorAnswers, CoordinatorMessage } from '@alpacawork/contract/coordinator';
 import { problemSchema } from '@alpacawork/contract/problem';
 import { RUN_FILES, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
@@ -247,7 +247,7 @@ export function callerWorkspace(t: TestContext) {
      * The screen's message `words` and the coordinator Run answering it, started as the scheduler starts it (its start is imported by `startScreenRun`). Before serve starts, which would launch it.
      */
     screenRun(input: { words: string; submittedAt?: string; session: string | null; agent?: 'claude' | 'codex';
-      replyTo?: string; running?: boolean; answers?: CoordinatorAnswers }) {
+      replyTo?: string; running?: boolean; answers?: CoordinatorAnswers; about?: Pick<CoordinatorMessage, 'automation' | 'automationRun'> }) {
       assert.equal(server, undefined, 'serve would launch a queued coordinator Run');
       const agent = input.agent ?? 'claude';
       const settings = readAgentsSettings(root);
@@ -262,7 +262,7 @@ export function callerWorkspace(t: TestContext) {
           submittedAt: input.submittedAt ?? now(), deliveryState: 'queued' });
         return tx.createCoordinatorRun({ conversationId: conversation, requestId, agent, resumes: null,
           session: input.session === null ? null : { provider: agent, id: input.session }, cwd: coordinatorCwd(root),
-          launch: snapshot.launch, message: { context: null, attachments: [], intent: null, answers: input.answers } }, input.words);
+          launch: snapshot.launch, message: { context: null, attachments: [], intent: null, answers: input.answers, ...input.about } }, input.words);
       }), { running: input.running ?? true, attempt: input.running ?? true });
       const credential = screenCredential(root, held.id);
       return { ...held, conversation, env: { [COORDINATOR_RUN_TOKEN_ENV]: credential },

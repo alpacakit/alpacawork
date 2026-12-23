@@ -28,8 +28,10 @@ import { aboutAutomation, draftDocument, emptyDocument, filterDocument, inlines,
 
 type Values = Record<string, string>;
 type TaskSeed = { kind?: 'task'; id: string; title: string };
-type AutomationSeed = { kind: 'automation'; id: AutomationBadge['id']; title: string };
+type AutomationSeed = { kind: 'automation'; id: AutomationBadge['id']; title: string; run?: AutomationBadge['run'] };
 type Seed = TaskSeed | AutomationSeed;
+/** What is noted as seen: a run's result opened in an automation is another thing shown than the automation. */
+const seedKey = (seed: Seed) => seed.kind === 'automation' && seed.run ? `${seed.id}#${seed.run.number}` : seed.id;
 
 const hasFiles = (values: Values) => !!values.uploadOps || attachmentsOf(values).length > 0;
 /** Only a draft the owner explicitly prepared is a screen seed; an existing draft is never presumed untouched. */
@@ -62,9 +64,9 @@ export function edited(values: Values, transform: (current: Document) => Documen
 export function observed(values: Values, screen: { panel: Seed | null; project?: TaskSeed | null }): Values | null {
   const before = { seen: values.seen ?? '', seenProject: values.seenProject ?? '' };
   const seenProject = screen.project === undefined ? before.seenProject : screen.project?.id ?? '';
-  const opening = screen.panel ? (screen.panel.id !== before.seen ? screen.panel : null)
+  const opening = screen.panel ? (seedKey(screen.panel) !== before.seen ? screen.panel : null)
     : screen.project && screen.project.id !== before.seenProject ? screen.project : null;
-  const seen = screen.panel?.id ?? (opening ? '' : before.seen);
+  const seen = screen.panel ? seedKey(screen.panel) : (opening ? '' : before.seen);
   const noted: Values = { ...values, seen, seenProject };
   if (!opening) return seen === before.seen && seenProject === before.seenProject ? null : noted;
   if (written(values) && !emptied(values)) return { ...noted, phase: 'composing' };
@@ -119,7 +121,7 @@ function contextLabels(current: Document): Document {
  * automation (`pressed`) puts its badge in place of another; an opening leaves what they are writing addressed as it
  * is. Null when nothing changes.
  */
-export function badged(values: Values, badge: AutomationBadge, pressed = false): Values | null {
+export function badged(values: Values, badge: Parameters<typeof aboutAutomation>[1], pressed = false): Values | null {
   if (composing(values) && !emptied(values))
     return pressed ? edited(values, current => aboutAutomation(current, badge))?.values ?? null : null;
   const doc = JSON.stringify(aboutAutomation(emptyDocument(), badge));
@@ -140,7 +142,7 @@ export function unbadged(values: Values, kept: string | null): Values | null {
 export const restored = (sent: Values, input: Values): Values => ({ ...sent, phase: 'composing', seen: input.seen ?? '', seenProject: input.seenProject ?? '' });
 
 function seedDocument(seed: Seed): Document {
-  return seed.kind === 'automation' ? aboutAutomation(emptyDocument(), { id: seed.id, name: seed.title }) : labelsDocument([seed]);
+  return seed.kind === 'automation' ? aboutAutomation(emptyDocument(), { id: seed.id, name: seed.title, run: seed.run }) : labelsDocument([seed]);
 }
 function labelsDocument(tasks: readonly TaskSeed[]): Document {
   if (!tasks.length) return emptyDocument();

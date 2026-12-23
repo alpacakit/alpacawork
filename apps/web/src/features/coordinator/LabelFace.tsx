@@ -1,4 +1,6 @@
 import type { ComponentProps, CSSProperties, ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { formatCalendarDate, formatClock } from '@/domain/time';
 import { ProjectTile } from '@/components/ui/project-tile';
 import { useMarksLabels, useProjectMarks, type ProjectMark } from '@/data/project-marks';
 import { cn } from '@/lib/utils';
@@ -36,15 +38,19 @@ export function ProjectLabelText({ mark }: { mark: ProjectMark }) {
 }
 /**
  * An automation's badge, wherever it is drawn (the input, its folded line, a sent message): its number and name as a
- * task's label has them.
+ * task's label has them, or, in place of the name, when the result it is about ran
+ * (an automation may run many times a day).
  */
-export function AutomationLabelText({ id, name }: { id: string; name: string }) {
+export function AutomationLabelText({ id, name, runAt }: { id: string; name: string; runAt?: string }) {
+  const { t, i18n } = useTranslation('ui');
   // The name takes what its face leaves (AUTOMATION_FACE), not a task title's few characters.
-  return <><span data-label-id className="shrink-0 text-ink tabular-nums">{id}</span><span data-label-title className="min-w-0 truncate">{name}</span></>;
+  return <><span data-label-id className="shrink-0 text-ink tabular-nums">{id}</span><span data-label-title className="min-w-0 truncate">
+    {runAt ? t('input.resultOf', { time: `${formatCalendarDate(Date.parse(runAt), Date.now(), i18n.language)} ${formatClock(runAt)}` }) : name}</span></>;
 }
 /**
- * An automation's badge in the input stands alone at its start, the words written after it: its face takes up to most
- * of the input's width, so the name says which one it is (a phone still shows its number and the name's start).
+ * An automation's badge stands alone at the start of the input and of the sent message, the words written after it:
+ * its face takes up to most of the width, so the name, or when the result ran, says which one it is (a phone still
+ * shows its number and the name's start).
  */
 export const AUTOMATION_FACE = 'max-w-[min(28rem,70vw)] narrow:max-w-[60vw]';
 /** An answer's chip: the question's number, then the first word of the choice's name (what a choice answers by). */

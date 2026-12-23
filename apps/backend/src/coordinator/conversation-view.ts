@@ -64,7 +64,8 @@ function drawnTurn(request: Record<string, unknown>, run: CoordinatorRunRecord, 
     ...run.message.skills === undefined ? {} : { skills: run.message.skills },
     ...run.message.intent === null ? {} : { intent: run.message.intent },
     ...run.message.answers === undefined ? {} : { answers: run.message.answers }, answer: null, answeredAt: null, error: null,
-    ...run.message.automation === undefined ? {} : { automation: run.message.automation }, result: done, seen: false, waiting };
+    ...run.message.automation === undefined ? {} : { automation: run.message.automation },
+    ...run.message.automationRun === undefined ? {} : { automationRun: run.message.automationRun }, result: done, seen: false, waiting };
   if (run.state === 'queued') {
     if (handover && inputUnsettled(handover.state)) return { ...turn, status: 'sending', ...into(handover.into) };
     const deliveryError: CoordinatorTurn['deliveryError'] = handover?.state !== 'not_sent' ? undefined
@@ -174,6 +175,8 @@ function draw(db: DatabaseSync, store: RunStore, conversation: string, requests:
   const badges = [...new Set(last.flatMap(({ run }) => run.message.automation ? [run.message.automation] : []))];
   const automationNames = new Map(badges.length ? db.prepare(`SELECT external_id,name FROM automations
     WHERE external_id IN (SELECT value FROM json_each(?))`).all(JSON.stringify(badges)).map(row => [String(row.external_id), String(row.name)]) : []);
+  const badgeRunAt = db.prepare(`SELECT r.at FROM automations a JOIN automation_runs r ON r.automation_id=a.id
+    WHERE a.external_id=? AND r.number=?`);
   return last.map(trial => {
     const { request, run, row } = trial, receipt = receipts.get(run.requestId) ?? null, ended = settled(trial);
     const handover = inputs.get(run.id);
@@ -190,7 +193,9 @@ function draw(db: DatabaseSync, store: RunStore, conversation: string, requests:
     const again = failed && !!row.sent_again;
     const workedBy = readable(turn) && isEnded(run) && endedRunTookSteps(store.root, run.id) ? run.id : undefined;
     const automationName = turn.automation === undefined ? undefined : automationNames.get(turn.automation);
+    const automationRunAt = turn.automationRun === undefined ? undefined : badgeRunAt.get(turn.automation!, turn.automationRun)?.at;
     return { ...turn, ...(!ended && receipt?.writes.length ? { written: receipt.writes } : {}), ...(automationName === undefined ? {} : { automationName }),
+      ...(automationRunAt === undefined ? {} : { automationRunAt: String(automationRunAt) }),
       ...(attempts.length < 2 && !run.availability ? {} : { attempts: attempts.map(({ run: trial }) => ({
         agent: trial.agent, values: trial.launch.values,
         ...(trial.agent !== trial.launch.adapter && { adapter: trial.launch.adapter }), ...(trial.availability ? { availability: trial.availability } : {}),

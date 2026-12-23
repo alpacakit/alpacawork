@@ -310,6 +310,8 @@
     "placeholder": "工作委托或设置修改，都在这里提出",
     "placeholderAutomation": "输入对 {{id}} 的修改或提问（例如：将执行时间改到 8:30）",
     "placeholderAutomations": "说明要创建或修改的自动化（例如：创建一个每天早上 9 点汇总待验收任务的自动化）",
+    "placeholderResult": "安排后续工作或提问",
+    "resultOf": "{{time}} 的结果",
     "placeholderContinue": "补充指示以从上次进度继续",
     "placeholderFolded": "有什么需求都写在这里",
     "placeholderProject": "关于此项目的指示或问题",

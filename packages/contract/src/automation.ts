@@ -25,6 +25,7 @@ export type AutomationSignalData = Record<string, JsonValue>;
 
 export const automationHookResultSchema = z.strictObject({ url: z.url() });
 export const automationBadgeTargetSchema = automationIdSchema;
+export const automationBadgeRunSchema = z.number().int().positive();
 const automationBadgeMatchSchema = z.enum(['match', 'mismatch', 'no_badge']);
 export const automationMessageChangeSchema = z.strictObject({
   automationId: automationIdSchema, kind: z.enum(['created', 'edited']),
