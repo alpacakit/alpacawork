@@ -18,6 +18,7 @@ import type { BranchTask } from '@alpacawork/contract/branch';
 import type { TaskWriter } from './task-transition.js';
 import type { RoutingTask } from './routing-facts.js';
 import { linkRecord } from '../coordinator/message-tasks.js';
+import { touchFollowedResult } from '../automations/result-follow-ups.js';
 import { awaitsClosure } from './return-rules.js';
 import type { RoutingReadContext, RoutingReadSteps } from './routing-read-work.js';
 import { controlReadContext, type ControlReadContext } from './read-context.js';
@@ -552,6 +553,7 @@ function insertLogs(db: DatabaseSync, taskUuid: string, previousLength: number, 
     const text = texts.get(entry.id);
     if (text !== undefined) db.prepare('INSERT INTO log_texts(log_id,text) VALUES (?,?)').run(entry.id, text);
   }
+  if (added.length) touchFollowedResult(db, taskUuid);
 }
 
 export class ControlTaskStore {

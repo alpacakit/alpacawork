@@ -16,7 +16,7 @@ import { UseMark } from '@/components/ui/use-mark';
 import type { SentTurn } from './shown';
 /** Parts shared by a sent message's display and copy; history stays plain text except explicit labels. */
 export function useMessageParts(text: string, skills: readonly { name: string }[],
-  badge: Pick<SentTurn, 'automation' | 'automationName'> = {}): readonly MessagePart[] {
+  badge: Pick<SentTurn, 'automation' | 'automationName' | 'automationRunAt'> = {}): readonly MessagePart[] {
   const ids = useMemo(() => candidateTaskIds(text), [text]);
   const names = useTaskNames(ids, false);
   const titles = useMemo(() => {
@@ -24,9 +24,10 @@ export function useMessageParts(text: string, skills: readonly { name: string }[
     for (const [id, name] of names) map.set(id, name.title);
     return map;
   }, [names]);
-  const { automation, automationName } = badge;
+  const { automation, automationName, automationRunAt } = badge;
   return useMemo(() => splitMessage(text, new Set(skills.map(skill => skill.name)), titles,
-    new Map(automation && automationName !== undefined ? [[automation, automationName]] : [])), [text, skills, titles, automation, automationName]);
+    new Map(automation && automationName !== undefined ? [[automation, automationName]] : []),
+    automation && automationRunAt ? { automation, at: automationRunAt } : undefined), [text, skills, titles, automation, automationName, automationRunAt]);
 }
 
 /**
@@ -61,14 +62,14 @@ function SentAnswer({ token }: { token: string }) {
 const LabelPlace = ({ children }: { children: ReactNode }) => <span className={labelHoldClass}><span className={cn(labelPlaceClass, 'max-w-full')}>{children}</span></span>;
 
 /** An automation's badge in a sent message reads as it did in the input. */
-const SentAutomation = ({ id, name }: { id: string; name: string }) => <LabelPlace>
+const SentAutomation = ({ id, name, runAt }: { id: string; name: string; runAt?: string }) => <LabelPlace>
   <span data-label="automation" data-automation={id} title={`${id} ${name}`.trim()}
-    className={`${badgeClass} max-w-44 bg-hover text-muted`}><AutomationLabelText id={id} name={name} /></span></LabelPlace>;
+    className={`${badgeClass} max-w-44 bg-hover text-muted`}><AutomationLabelText id={id} name={name} runAt={runAt} /></span></LabelPlace>;
 
 export function SentMessage({ parts }: { parts: readonly MessagePart[] }) {
   return <span className="whitespace-pre-wrap">{parts.map((part, at) => {
     const token = part.text;
-    if (part.kind === 'automation') return <SentAutomation key={at} id={part.id} name={part.title ?? ''} />;
+    if (part.kind === 'automation') return <SentAutomation key={at} id={part.id} name={part.title ?? ''} runAt={part.runAt} />;
     if (part.kind === 'task') return <LabelPlace key={at}><SentTaskLabel id={part.id} title={part.title} token={token} /></LabelPlace>;
     if (part.kind === 'skill') return <LabelPlace key={at}><span data-label="skill" className={cn(badgeClass, 'border border-lit-line bg-surface pl-0.5 text-ink')}><UseMark kind="skill" />{part.skill.name}</span></LabelPlace>;
     if (part.kind === 'answer') return <LabelPlace key={at}><SentAnswer token={token} /></LabelPlace>;

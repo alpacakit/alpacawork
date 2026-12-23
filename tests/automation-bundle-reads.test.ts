@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import {
@@ -17,8 +18,11 @@ import {
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { automationNotices } from '@alpacawork/backend/test-dist/automations/push.js';
 import { systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
+import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
+import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
+import { callerWorkspace } from './coordinator-caller.fixture.ts';
 import { assignResponsible } from './helpers/control-fixture.ts';
 import { taskFlow } from './task-flow.fixture.ts';
 
@@ -474,4 +478,42 @@ test('a result is listed until opened, and only an urgent one the person has not
   await write(db => settleBundleRun(db, readBundleAutomation(db, id), number, when(at), { state: 'done', notify: true }));
   assert.equal(delivery(number), 'urgent');
   assert.deepEqual(read().results.latest?.tasks, [{ id: made.id, title: 'To review', state: 'todo' }]);
+});
+
+test('a task created from a follow-up on a result is listed with that result, and its later changes are news of the automation', async t => {
+  const w = callerWorkspace(t), { root, project } = w;
+  const prepared = prepareAutomationVersion(root, [{ path: 'main.ts', source: `
+    export const config = { on: { event: 'signal' }, timezone: 'UTC', limits: { perDay: 5 } };
+    /** Record a synthetic result. */
+    export function run() { return { summary: 'Recorded' }; }
+  ` }]);
+  const [id, asked] = await bundleNowWrite(root, db => {
+    const draft = createBundleAutomation(db, project, 'Synthetic digest', prepared, human, '2025-12-31T00:00:00Z', 'Synthetic setup').automation;
+    const automation = bundleLifecycle(db, root, draft, { kind: 'enabled' }, 'Synthetic setup', human, now);
+    return [draft.id, ...['2026-01-08T12:01:00Z', '2026-01-08T12:02:00Z'].map(at => {
+      const { number } = admit(db, automation, at, at);
+      settleBundleRun(db, automation, number, when(at), { state: 'done', report: 'Body' });
+      return number;
+    })] as const;
+  });
+  const context = { actor: human, caller: () => human };
+  const results = () => automationProgramRunsViewSchema.parse(
+    bundleCommands['automation/run/list'].run(root, { automation: id }, context)).runs.map(run => [run.number, run.tasks]);
+  const say = async (title: string, about: { automation: string; automationRun?: number }) => {
+    const { conversation, requestId } = w.screenRun({ words: title, session: null, running: false, about });
+    const commands = new ControlTaskCommands(root, { kind: 'main', provider: 'screen', conversationId: conversation, message: requestId });
+    return (await commands.create({ parentId: project, userRequested: true, tasks: [{ title }] })).tasks[0]!;
+  };
+  const followed = await say('Look into it', { automation: id, automationRun: asked });
+  await say('Change its hour', { automation: id });
+  assert.deepEqual(results(), [[asked + 1, []], [asked, [{ id: followed.id, title: 'Look into it', state: 'todo' }]]]);
+
+  const journal = keepControlChanges(root);
+  t.after(journal.close);
+  const list = (cursor?: string) => automationProgramListResultSchema.parse(bundleCommands['automation/list'].run(root, { cursor }, context));
+  const { cursor } = list();
+  await new TaskReportService(root).report({ task: followed.id, state: 'stopped', title: 'No longer needed', description: 'Synthetic',
+    opId: randomUUID(), expectedTaskHash: (await new ControlTaskStore(root).get(followed.id)).hash }, human, human);
+  assert.deepEqual(list(cursor).automations.map(automation => automation.id), [id]);
+  assert.deepEqual(results().at(-1), [asked, [{ id: followed.id, title: 'Look into it', state: 'stopped' }]]);
 });

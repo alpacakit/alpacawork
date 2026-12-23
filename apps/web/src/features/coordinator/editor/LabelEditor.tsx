@@ -26,7 +26,7 @@ import { useSurfaceDocument } from '@/lib/surface';
 import { bringIntoRow, useScrollMore } from '@/lib/scroll-more';
 import { cn } from '@/lib/utils';
 import { formatTask, taskTokens, TASK_TRIGGERS, SKILL_TRIGGERS } from './wire';
-import { parseDocument, draftDocument } from './document';
+import { parseDocument, draftDocument, type AutomationBadge } from './document';
 import { useDraftStore } from '@/features/forms/draft-store';
 import { draftPlaceholder } from './draft-placeholder';
 import { atomSurface, labelView, type LabelProps } from './atom-surface';
@@ -85,8 +85,8 @@ function AnswerBadge({ node, editor, getPos }: LabelProps) {
   />;
 }
 /** The automation the draft is about: its face and its own way out. */
-function AutomationBadge({ node, editor, getPos }: LabelProps) {
-  return <AutomationLabelView id={String(node.attrs.id)} name={String(node.attrs.name)} remove={() => removeLabel(editor, getPos)} />;
+function AutomationBadgeLabel({ node, editor, getPos }: LabelProps) {
+  return <AutomationLabelView {...node.attrs as AutomationBadge} remove={() => removeLabel(editor, getPos)} />;
 }
 const SkillAvailability = createContext<SkillCatalog | null>(null);
 function SkillBadge({ node }: LabelProps) {
@@ -106,7 +106,7 @@ const TaskLabel = labelNode('taskLabel', { id: '', title: '' }, TaskBadge, a => 
 const AnswerLabel = labelNode('answerLabel', { question: '', task: '', n: '', name: '', answer: '' }, AnswerBadge, a => `${a.task} ${a.answer}`);
 const ReplyNode = labelNode('replyLabel', { id: '', answeredAt: '' }, ReplyBadge, () => '');
 const SkillLabel = labelNode('skillLabel', { name: '', invocation: '/' }, SkillBadge, a => `${a.invocation}${a.name}`);
-const AutomationNode = labelNode('automationLabel', { id: '', name: '' }, AutomationBadge, a => a.id);
+const AutomationNode = labelNode('automationLabel', { id: '', name: '', run: null }, AutomationBadgeLabel, a => a.id);
 
 export const composing = (event: KeyboardEvent, view?: EditorView) => !!view?.composing || isComposingKey(event);
 // Tiptap's Mac Ctrl+A/E move to the textblock's ends, skipping hardBreaks.

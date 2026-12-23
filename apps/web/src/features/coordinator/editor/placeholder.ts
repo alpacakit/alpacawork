@@ -13,7 +13,7 @@ import type { Document } from './document';
 /** What a label in the draft names, as its hint says it: a project, a finished Task (more words continue it), or a Task. */
 type LabelKind = 'project' | 'finished' | 'task';
 
-type PlaceholderSignals = { automationId: string | undefined; first: string | undefined; multiple: boolean };
+type PlaceholderSignals = { automationId: string | undefined; result: boolean; first: string | undefined; multiple: boolean };
 
 function placeholderSignals(doc: Document): PlaceholderSignals {
   const badge = automationIn(doc);
@@ -27,10 +27,11 @@ function placeholderSignals(doc: Document): PlaceholderSignals {
     }
     if (multiple) break;
   }
-  return { automationId: badge?.id, first, multiple };
+  return { automationId: badge?.id, result: !!badge?.run, first, multiple };
 }
 
 function formatPlaceholder(signals: PlaceholderSignals, t: TFunction<'ui'>, kindOf: (id: string) => LabelKind, folded: boolean, automations: boolean): string {
+  if (signals.result) return t('ui:input.placeholderResult');
   if (signals.automationId) return t('ui:input.placeholderAutomation', { id: signals.automationId });
   if (signals.first !== undefined && signals.multiple) return t('ui:input.placeholderTasks', { id: signals.first });
   if (signals.first === undefined) return t(automations ? 'ui:input.placeholderAutomations' : folded ? 'ui:input.placeholderFolded' : 'ui:input.placeholder');

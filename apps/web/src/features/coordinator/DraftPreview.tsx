@@ -59,7 +59,7 @@ export const DraftPreview = memo(function DraftPreview({ preview, placeholder }:
   const [fit, setFit] = useState<{ of: readonly Label[]; count: number } | null>(null);
   const faces = useMemo(() => labels.map((label, index) => {
     if (label.type === 'replyLabel') return <LabelFace kind="reply"><ReplyLabelText answeredAt={label.attrs.answeredAt} /></LabelFace>;
-    if (label.type === 'automationLabel') return <LabelFace kind="task" className={AUTOMATION_FACE}><AutomationLabelText {...label.attrs} /></LabelFace>;
+    if (label.type === 'automationLabel') return <LabelFace kind="task" className={AUTOMATION_FACE}><AutomationLabelText id={label.attrs.id} name={label.attrs.name} runAt={label.attrs.run?.at} /></LabelFace>;
     if (label.type === 'taskLabel') {
       const mark = marks.get(label.attrs.id);
       if (mark) return <LabelFace kind="project" style={projectFace(mark)}><ProjectLabelText mark={mark} /></LabelFace>;

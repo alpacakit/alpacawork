@@ -309,6 +309,8 @@
     "placeholder": "作業の依頼も設定の変更も、すべてここで",
     "placeholderAutomation": "{{id}} の変更や質問を入力（例：実行時刻を8時半に変えて）",
     "placeholderAutomations": "自動化の作成・変更を指示（例：毎朝9時に確認待ちのタスクをまとめて報告する自動化を作成して）",
+    "placeholderResult": "この結果の続きを頼む・聞く",
+    "resultOf": "{{date}} の結果",
     "placeholderContinue": "指示で続きから進みます",
     "placeholderFolded": "依頼はすべてここから",
     "placeholderProject": "このプロジェクト関連の指示・質問",

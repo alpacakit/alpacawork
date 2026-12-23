@@ -38,7 +38,7 @@ import { keepFocusInside, StandingGrip, useSheetControl } from "@/features/reade
 import { COLUMN } from "@/features/reader/reading-column";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { useAutomationAct, useAutomationBusy, useAutomationRuns, useAutomationVersions, useMadeTasksByAutomation, useReadResults, useShownAutomation, useVersionFiles } from "./data";
-import { clearFocusBeforeOn, clearFocusedRun, useFocusBeforeOn, useFocusedRun } from "./open";
+import { clearFocusBeforeOn, clearFocusedRun, useFocusBeforeOn, useFocusedRun, useOpenedResult } from "./open";
 import { followTask } from "@/features/coordinator/follow-task";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { DestinationRows } from "./Destinations";
@@ -87,6 +87,7 @@ export function AutomationWindow({ id, mode, inTab = false, preview, onDeleted }
     else useViewStore.getState().setAutomationPane(next);
   }, [inTab, preview]);
   const { automation, read } = useShownAutomation(id);
+  const openedResult = useOpenedResult(id);
   const sheet = useSheetControl();
   const layout = useAutomationListLayout(), listed = useListNavigation();
   // Beside a list that draws this automation, the pager follows it; the results tab does.
@@ -116,7 +117,7 @@ export function AutomationWindow({ id, mode, inTab = false, preview, onDeleted }
           <div className={`flex flex-none items-center gap-0.5 narrow:gap-0 ${HEAD_ROW}`}>
             <TaskId id={id} />
             <InsertButton id={id} disabled={!automation}
-              onInsert={() => automation ? automationInDraft({ id, name: automation.name }, { pressed: true }) : false} />
+              onInsert={() => automation ? automationInDraft({ id, name: automation.name, run: openedResult }, { pressed: true }) : false} />
           </div>
         </span>
         {(!inTab || preview) && navigation.ids.includes(id) && <span className={`flex flex-none items-center ${HEAD_ROW}`}>

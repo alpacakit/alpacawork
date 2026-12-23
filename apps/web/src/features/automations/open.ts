@@ -12,6 +12,18 @@ export const useFocusedRun = create<{ id: string; number: number } | null>(() =>
 export const clearFocusedRun = () => useFocusedRun.setState(null, true);
 export const focusRun = (id: string, number: number) => useFocusedRun.setState({ id, number }, true);
 
+type OpenedRun = { id: string; run: { number: number; at: string } };
+/** The runs standing open in an automation's history, the last opened first: what the person is reading. */
+const useOpenedRuns = create<readonly OpenedRun[]>(() => []);
+/** Notes a run as open in the history; returns how it is closed. */
+export const noteOpenedRun = (id: string, number: number, at: string) => {
+  const opened: OpenedRun = { id, run: { number, at } };
+  useOpenedRuns.setState(runs => [opened, ...runs], true);
+  return () => useOpenedRuns.setState(runs => runs.filter(each => each !== opened), true);
+};
+/** The run of automation `id` the person is reading, or null: what they ask of the input is about its result. */
+export const useOpenedResult = (id: string | null) => useOpenedRuns(runs => runs.find(each => each.id === id)?.run ?? null);
+
 /** Automation ID requested to open directly onto its before-enable confirmation band. */
 export const useFocusBeforeOn = create<string | null>(() => null);
 export const clearFocusBeforeOn = () => useFocusBeforeOn.setState(null, true);

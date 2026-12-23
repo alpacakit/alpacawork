@@ -196,6 +196,7 @@ test('control migration preserves existing Runs and relations, restores indexes 
     assert.deepEqual(runIndexes, [
       'coordinator_active_runs',
       'coordinator_rate_limit_runs',
+      'coordinator_result_messages',
       'coordinator_retry_runs',
       'coordinator_successful_runs',
       'runs_caller',

@@ -5,6 +5,7 @@ import { effectiveTaskState, type TaskBaseState } from '@alpacawork/raw';
 import type { AutomationOrigin } from '@alpacawork/raw/automation';
 import { CommittedRefusal, withControlWrite, type ControlTx } from '../control/task-transition.js';
 import { bundleVersion } from './bundle-store.js';
+import { resultFollowUps } from './result-follow-ups.js';
 
 /**
  * Predicate matching ordinal-0 creation log entries written by an automation run, aligned with the baseline partial
@@ -123,7 +124,8 @@ export const runListTaskState = (row: AutomationRunListTaskRow) => row.base_stat
 
 /**
  * Single authoritative task list for a page of automation runs, covering tasks created or requested by both
- * code SDK calls and `coordinator.run` AI Runs in chronological order via the partial indexes.
+ * code SDK calls and `coordinator.run` AI Runs, and those created from a follow-up on its result, in chronological order
+ * via the partial indexes.
  */
 export function automationRunListTasks(
   db: DatabaseSync,
@@ -145,6 +147,12 @@ export function automationRunListTasks(
       FROM page p
       CROSS JOIN automations a ON a.id = p.automation_uuid
       CROSS JOIN requests q ON ${taskRequestForRun('q', '+a.external_id', '+p.number')}
+      UNION ALL
+      SELECT p.automation_uuid, p.number, t.external_id, l.at, 0
+      FROM page p
+      CROSS JOIN automations a ON a.id = p.automation_uuid
+      CROSS JOIN ${resultFollowUps('+a.external_id', '+p.number')}
+      JOIN tasks t ON t.id = l.task_id
     )
     SELECT r.automation_uuid AS automation_id, r.run_number, r.task_id,
       CASE WHEN t.lifecycle <> 'deleted' THEN t.title END AS title, t.user_requested, r.requested,

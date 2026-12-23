@@ -10,6 +10,7 @@ import { CountMarks } from '@/features/chrome/ProjectMenu';
 import { piecesClip, taskPiece } from '@/lib/clipboard';
 import { cn } from '@/lib/utils';
 import { useViewStore } from '@/state/view-store';
+import type { AutomationBadge } from './document';
 import { AUTOMATION_FACE, AnswerLabelText, AutomationLabelText, LabelFace, ProjectLabelText, TaskLabelText, projectFace } from '../LabelFace';
 import { LabelPopover, LabelRemove } from '../LabelPopover';
 import { ReplyLabel } from '../ReplyLabel';
@@ -88,11 +89,11 @@ export function AnswerLabelView({
   </span>;
 }
 
-export function AutomationLabelView({ id, name, remove }: { id: string; name: string; remove: () => void }) {
+export function AutomationLabelView({ id, name, run, remove }: AutomationBadge & { remove: () => void }) {
   const { t } = useTranslation('ui');
   return <span className="inline" data-label="automation" data-automation={id}>
     <LabelFace kind="task" contentEditable={false} className={AUTOMATION_FACE} title={formatTask(id, name)}>
-      <AutomationLabelText id={id} name={name} />
+      <AutomationLabelText id={id} name={name} runAt={run?.at} />
       <LabelRemove name={t('coordinatorCard.removeTask', { id })} remove={remove} />
     </LabelFace>
   </span>;
