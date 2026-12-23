@@ -89,7 +89,7 @@ for (const arrival of ['committed'] as ('not-arrived' | 'committed')[]) test(`an
   dialog = await projectDialog(page);
   await expect(dialog.locator('#project-new-name')).toHaveValue('bar');
   await dialog.getByRole('button', { name: 'Create', exact: true }).click();
-  await expect(page.locator('h1')).toHaveText('bar');
+  await expect(page.locator('h1[data-project-heading]')).toHaveText('bar');
   expect(sent).toHaveLength(3);
   expect(JSON.parse(sent[2]!.body!)).toMatchObject({ kind: 'project', title: 'bar' });
   expect(sent[2]!.id).not.toBe(sent[0]!.id);

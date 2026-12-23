@@ -105,12 +105,13 @@ writeFileSync(join(root, 'preview.json'), JSON.stringify(marker), { mode: 0o600 
 let child: ReturnType<typeof spawn> | undefined, watchdog: ReturnType<typeof spawn> | undefined, stopped = false, systemctl: string | undefined, detached = false;
 function interrupt() { stopped = true; child?.kill('SIGTERM'); }
 process.on('SIGTERM', interrupt); process.on('SIGINT', interrupt); process.on('SIGHUP', interrupt);
+// Setup ends with 2 when the person at its terminal declines it.
 const execute = (command: string, args: string[], options: { cwd?: string; env?: NodeJS.ProcessEnv; interactive?: boolean; capture?: boolean } = {}) => new Promise<string>((done, reject) => {
   if (stopped) return reject(new Error('Preview stopped.'));
   child = spawn(command, args, { cwd: options.cwd ?? repo, env: options.env ?? process.env, stdio: options.interactive ? 'inherit' : options.capture ? ['ignore', 'pipe', 'pipe'] : ['ignore', 'inherit', 'inherit'] });
   const chunks: Buffer[] = [];
   if (options.capture) { child.stdout!.on('data', chunk => chunks.push(chunk)); child.stderr!.on('data', chunk => chunks.push(chunk)); }
-  child.once('error', reject); child.once('close', code => { child = undefined; const output = Buffer.concat(chunks).toString('utf8'); code === 0 ? done(output) : reject(new Error(`${command} exited with ${code}${output ? '\n' + output : ''}`)); });
+  child.once('error', reject); child.once('close', code => { child = undefined; const output = Buffer.concat(chunks).toString('utf8'); code === 0 || options.interactive && code === 2 ? done(output) : reject(new Error(`${command} exited with ${code}${output ? '\n' + output : ''}`)); });
 });
 async function runPreview() {
   try {

@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test, expect, open, writeCoordinator } from './fixtures.ts';
+import { test, expect, open, writeCoordinator, unseenAnswer } from './fixtures.ts';
 import { configureCoordinator, startFakeCoordinator, revealReplies } from './coordinator-fixture.ts';
 import { commandPost } from './command-post.ts';
 import { placeResponsible } from './fixture/responsible.ts';
@@ -32,7 +32,7 @@ test('the one line brings the input up, sending puts it down, and it says the wo
   // Taken, the input goes down: the line says the coordinator is at it.
   await expect(page.locator('[data-coordinator-pill]')).toContainText('Working…'); await expect(field(page)).toHaveCount(0);
   writeFileSync(gate, '');
-  await expect(page.locator('[data-coordinator-pill]').locator('[data-coordinator-unseen]')).toBeVisible();
+  await expect(unseenAnswer(page)).toBeVisible();
   // ∧ opens the conversation to read it; read, the line is where to write again.
   await page.locator('[data-coordinator-pill]').click();
   // The latest reply is shown directly; reveal earlier unread replies only when there are any.

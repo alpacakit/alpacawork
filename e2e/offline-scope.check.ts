@@ -99,7 +99,7 @@ for (const width of [1280]) test(`acquired list/detail/chat survive offline brow
   await shot(next, 'offline-restarted-list');
   await openCoordinator(next); await revealReplies(next);
   await expect(next.locator('[data-coordinator-thread]')).toContainText('Offline retained chat');
-  await next.locator('[data-offline-mark]').last().click(); await expect(next.locator('[data-offline-explanation]')).toContainText("You can't send or change anything");
+  await next.locator('[data-offline-mark]').last().click(); await expect(next.locator('[data-offline-explanation]')).toContainText("You cannot send or change anything");
   await expect(next.locator('[data-offline-explanation]')).toBeInViewport({ ratio: 1 });
   await shot(next, 'offline-restarted-chat-explanation');
   expect(restartWrites).toEqual([]);

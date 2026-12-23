@@ -292,6 +292,8 @@ export async function openCoordinator(page: Page) {
   await page.locator("[data-coordinator-expand]").first().click();
   await expect(page.locator("[data-coordinator-panel]")).toBeVisible();
 }
+/** The folded line's mark of an unread answer, without the inert copy drawn while the line changes. */
+export const unseenAnswer = (page: Page) => page.locator("[data-coordinator-unseen]:not([inert] *)");
 /** Focus the input, opening the phone capsule first if folded. */
 export async function writeCoordinator(page: Page) {
   const field = page.locator("[data-one-input]");

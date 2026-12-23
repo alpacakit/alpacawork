@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, open, openCoordinator, settleMotion } from './fixtures.ts';
+import { test, expect, open, openCoordinator, settleMotion, unseenAnswer } from './fixtures.ts';
 import { clearReadCheckpoint } from './read-fixture.ts';
 import { configureCoordinator, foldConversation } from './coordinator-fixture.ts';
 import type { Runtime } from './server.ts';
@@ -212,7 +212,7 @@ test.describe('explicit sends and incoming answers share the reading position', 
       return conversation.turns.filter((turn: Turn) => !!turn.answeredAt).length;
     }, { timeout: 20_000, intervals: [50] }).toBe(6);
     // Told here (its notice says the answer): an answer that opened the conversation would have by now.
-    await expect(page.locator('[data-coordinator-pill] [data-coordinator-unseen]')).toBeVisible();
+    await expect(unseenAnswer(page)).toBeVisible();
     await page.waitForTimeout(300);
     await expect(page.locator('[data-coordinator-panel]')).toHaveCount(0);
     expect(await page.evaluate(() => scrollY)).toBe(closedAt);
@@ -245,7 +245,7 @@ test.describe('send, answer, close and open again', () => {
     await answered(page, runtime, 4);
     await send(page, runtime, 'markdown-answer LATEST');
     await answered(page, runtime, 5);
-    await expect(page.locator('[data-coordinator-pill] [data-coordinator-unseen]')).toBeVisible();
+    await expect(unseenAnswer(page)).toBeVisible();
     expect((await turnsOf(page, runtime)).slice(-2).map(turn => turn.seen)).toEqual([false, false]);
     await openCoordinator(page); await settleMotion(page);
     await expect.poll(async () => (await turnsOf(page, runtime)).every(turn => turn.seen)).toBe(true);
@@ -259,14 +259,14 @@ test.describe('send, answer, close and open again', () => {
     await fold(page);
     await input.fill('Draft only, do not send');
     await send(page, runtime, 'markdown-answer READ-ON-OTHER-DEVICE'); await answered(page, runtime, 6);
-    await expect(page.locator('[data-coordinator-unseen]')).toBeVisible();
+    await expect(unseenAnswer(page)).toBeVisible();
     expect((await turnsOf(page, runtime)).at(-1)?.seen).toBe(false);
     const otherContext = await page.context().browser()!.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
     try {
       const other = await otherContext.newPage();
       await open(other, runtime); await openCoordinator(other);
       await expect.poll(async () => (await turnsOf(page, runtime)).every(turn => turn.seen)).toBe(true);
-      await expect(page.locator('[data-coordinator-unseen]')).toHaveCount(0);
+      await expect(unseenAnswer(page)).toHaveCount(0);
       await expect(page.locator('[data-coordinator-panel]')).toHaveCount(0);
     } finally { await otherContext.close(); }
   });
