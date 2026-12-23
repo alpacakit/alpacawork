@@ -308,7 +308,6 @@
   --work-line: oklch(42% 0.034 255);
   --control-off: var(--soft);
   --scrim: #000;
-  /* Opaque raised paper stays within sRGB; the existing theme owns it. */
   --day-band: color-mix(in oklab, var(--ink) 14%, transparent);
   --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500; --series-5: #d55181;
   --series-other: oklch(52% 0.01 260);
