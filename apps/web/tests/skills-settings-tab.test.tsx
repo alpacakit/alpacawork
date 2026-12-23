@@ -51,7 +51,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("Update all sends only behind installed repository skills, tracks progress, retries only failed skills, and announces completion", async () => {
+test("Update all sends only behind installed repository skills, tracks progress, and retries only the failed one", async () => {
   let currentSkills = skillsPayload({
     "agent-browser": { installed: true, installedAt: OLD },
     "agent-desktop": { installed: true, installedAt: OLD },
@@ -112,18 +112,11 @@ test("Update all sends only behind installed repository skills, tracks progress,
 
   const { container } = render(<TestWorkspace><SkillsSettingsTab /></TestWorkspace>);
 
-  // Bulk bar shows 2 updatable installed repo skills (excludes bundled).
-  const bulk = await waitFor(() => {
-    const el = container.querySelector<HTMLElement>("[data-skills-bulk]");
-    expect(el?.getAttribute("data-skills-bulk")).toBe("available");
-    return el!;
-  });
-  expect(bulk.textContent).toContain(i18n.t("panels:settings.skills.bulk.available", { count: 2 }));
-
+  const updateAll = await screen.findByRole("button", { name: i18n.t("panels:settings.skills.updateAll") });
   const desktopRow = container.querySelector<HTMLElement>('[data-settings-skill="agent-desktop"]')!;
 
   // Click Update all -> POST includes ONLY agent-browser and agent-desktop.
-  fireEvent.click(within(bulk).getByRole("button", { name: i18n.t("panels:settings.skills.updateAll") }));
+  fireEvent.click(updateAll);
   await waitFor(() => expect(postedBodies).toHaveLength(1));
   expect(postedBodies[0]).toEqual({ names: ["agent-browser", "agent-desktop"] });
 
@@ -136,22 +129,13 @@ test("Update all sends only behind installed repository skills, tracks progress,
   );
   expect(desktopRow.querySelector("[data-skill-waiting]")?.textContent).toBe(i18n.t("panels:settings.skills.waiting"));
 
-  // Poll resolves to partial failure: bulk bar shows readable title chip + bulk retry, and row shows update-specific error + individual retry.
+  // Poll resolves to partial failure: the bar counts, and the row right under it says why and has the one retry.
   await waitFor(() => {
     expect(container.querySelector("[data-skills-bulk]")?.getAttribute("data-skills-bulk")).toBe("failed");
   }, { timeout: 3000 });
   const failedBulk = container.querySelector<HTMLElement>("[data-skills-bulk]")!;
   expect(failedBulk.textContent).toContain(i18n.t("panels:settings.skills.bulk.partialFailed", { done: 1, failed: 1 }));
-  expect(failedBulk.textContent).toContain(i18n.t("panels:settings.skills.bulk.retryHint.network"));
-  expect(failedBulk.querySelector("[data-skills-bulk-failed-list]")?.textContent).toContain(
-    i18n.t("setup:skills.items.agent-desktop.title"),
-  );
-  // Clicking a failed skill chip jumps directly to that skill's row and focuses its retry control.
-  const scrollIntoViewSpy = vi.fn();
-  desktopRow.scrollIntoView = scrollIntoViewSpy;
-  fireEvent.click(within(failedBulk).getByRole("button", { name: i18n.t("setup:skills.items.agent-desktop.title") }));
-  expect(scrollIntoViewSpy).toHaveBeenCalledTimes(1);
-  expect(document.activeElement).toBe(within(desktopRow).getByRole("button", { name: i18n.t("panels:settings.skills.retry") }));
+  expect(within(failedBulk).queryByRole("button")).toBeNull();
   expect(desktopRow.textContent).toContain(
     i18n.t("panels:settings.skills.updateFailedIncomplete", { reason: i18n.t("panels:settings.skills.updateReason.npm") }),
   );
@@ -159,16 +143,14 @@ test("Update all sends only behind installed repository skills, tracks progress,
   expect(within(desktopRow).getByRole("button", { name: i18n.t("panels:settings.skills.retry") })).toBeTruthy();
   expect(successSpy).not.toHaveBeenCalled();
 
-  // Click bulk retry -> posts only the failed skill, finishes cleanly into current summary, and notifies once.
-  fireEvent.click(within(failedBulk).getByRole("button", { name: i18n.t("panels:settings.skills.bulk.retryFailed", { count: 1 }) }));
+  // Retry posts only the failed skill; done, no update is left and its row says it is up to date.
+  fireEvent.click(within(desktopRow).getByRole("button", { name: i18n.t("panels:settings.skills.retry") }));
   await waitFor(() => expect(postedBodies).toHaveLength(2));
   expect(postedBodies[1]).toEqual({ names: ["agent-desktop"] });
-  await waitFor(() => expect(container.querySelector("[data-skills-bulk]")?.getAttribute("data-skills-bulk")).toBe("current"));
-  // Up-to-date rows do not repeat the same date as both Installed and Latest.
-  const currentRow = container.querySelector<HTMLElement>('[data-settings-skill="agent-browser"]')!;
-  expect(currentRow.textContent).not.toContain(i18n.t("panels:settings.skills.versions.installed", { version: "" }).trim());
+  await waitFor(() => expect(container.querySelector('[data-settings-skill="agent-desktop"]')!.textContent).toContain(i18n.t("panels:settings.skills.upToDate")));
+  expect(successSpy.mock.calls).toEqual([[i18n.t("panels:settings.skills.finished.update", { name: i18n.t("setup:skills.items.agent-desktop.title") })]]);
+  expect(container.querySelector("[data-skills-bulk]")).toBeNull();
   expect(container.querySelector("[data-skills-update-all]")).toBeNull();
-  expect(successSpy).toHaveBeenCalledWith(i18n.t("panels:settings.skills.bulk.updated", { count: 1 }));
   expect(fetchMock).toHaveBeenCalled();
 });
 
@@ -190,9 +172,9 @@ test("leaves a single update to its row, and shows update-specific failure text 
 
   const { container } = render(<TestWorkspace><SkillsSettingsTab /></TestWorkspace>);
   const row = await waitFor(() => {
-    const found = container.querySelector<HTMLElement>('[data-skills-bulk="available"]');
+    const found = container.querySelector<HTMLElement>('[data-settings-skill="agent-browser"][data-skill-state="behind"]');
     expect(found).not.toBeNull();
-    return container.querySelector<HTMLElement>('[data-settings-skill="agent-browser"]')!;
+    return found!;
   });
   expect(container.querySelector("[data-skills-update-all]")).toBeNull();
   const btn = within(row).getByRole("button", { name: i18n.t("panels:settings.skills.update") });
@@ -200,4 +182,28 @@ test("leaves a single update to its row, and shows update-specific failure text 
   await waitFor(() => {
     expect(screen.getByText(i18n.t("panels:settings.skills.updateFailedRequest"))).toBeTruthy();
   });
+});
+
+test("says before the press that installing a skill also puts a tool on the PC, and announces the install when it is in", async () => {
+  let payload = skillsPayload({ "agent-browser": { installed: false }, "agent-desktop": { installedAt: NEW } });
+  const successSpy = vi.spyOn(notify, "success").mockImplementation(() => "");
+  vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.endsWith("/api/skills/latest")) return json(latestPayload);
+    if (url.endsWith("/api/skills/install")) {
+      const job: SkillJob = { id: "single-1", finished: true, items: [{ name: "agent-browser", state: "done" }] };
+      payload = skillsPayload({ "agent-browser": { installedAt: NEW }, "agent-desktop": { installedAt: NEW } }, job);
+      return json({ job });
+    }
+    if (url.endsWith("/api/skills")) return json(payload);
+    throw new Error(`Unexpected fetch: ${url}`);
+  });
+
+  const { container } = render(<TestWorkspace><SkillsSettingsTab /></TestWorkspace>);
+  const install = await screen.findByRole("button", { name: i18n.t("panels:settings.skills.install") });
+  expect(container.querySelector('[data-settings-skill="agent-browser"]')!.textContent).toContain(i18n.t("setup:skills.from.tool"));
+  fireEvent.click(install);
+  await waitFor(() => expect(successSpy.mock.calls).toEqual([
+    [i18n.t("panels:settings.skills.finished.install", { name: i18n.t("setup:skills.items.agent-browser.title") })],
+  ]));
 });

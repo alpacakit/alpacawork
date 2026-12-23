@@ -677,19 +677,10 @@
         "allFailed_one": "No se pudo actualizar 1 skill",
         "allFailed_many": "No se pudieron actualizar {{count}} skills",
         "allFailed_other": "No se pudieron actualizar {{count}} skills",
-        "available_one": "1 skill se puede actualizar",
-        "available_many": "{{count}} skills se pueden actualizar",
-        "available_other": "{{count}} skills se pueden actualizar",
-        "current": "No hay actualizaciones de skills disponibles",
         "partialFailed": "Actualización incompleta: {{done}} al día, {{failed}} sin actualizar",
         "retryFailed_one": "Reintentar 1 skill fallida",
         "retryFailed_many": "Reintentar {{count}} skills fallidas",
         "retryFailed_other": "Reintentar {{count}} skills fallidas",
-        "retryHint": {
-          "details": "Revisa los detalles de cada skill fallida antes de reintentar.",
-          "network": "Comprueba tu conexión de red y vuelve a intentarlo para completar la actualización.",
-          "retry": "Vuelve a intentarlo para completar la actualización."
-        },
         "updated_one": "Se actualizó 1 skill",
         "updated_many": "Se actualizaron {{count}} skills",
         "updated_other": "Se actualizaron {{count}} skills",
@@ -717,11 +708,29 @@
         "installed": "Instalada: {{version}}",
         "latest": "Última: {{version}}",
         "unchecked": "No se pudo comprobar la última",
-        "unknownInstalled": "Versión instalada desconocida (actualiza para tener la última)"
+        "unknownInstalled": "Versión instalada desconocida"
       },
       "waiting": "En espera",
       "withApp": "Se actualiza con alpacawork",
-      "loadError": "No se pudieron leer las skills recomendadas."
+      "loadError": "No se pudieron leer las skills recomendadas.",
+      "groups": {
+        "update": "Actualizaciones disponibles",
+        "install": "Sin instalar",
+        "installed": "Instaladas"
+      },
+      "details": {
+        "open": "Mostrar los detalles de {{name}}",
+        "close": "Ocultar los detalles de {{name}}",
+        "name": "Nombre de la skill",
+        "source": "Origen",
+        "version": "Versión",
+        "tool": "Herramienta adicional",
+        "update": "Actualización"
+      },
+      "finished": {
+        "install": "Se instaló «{{name}}»",
+        "update": "Se actualizó «{{name}}»"
+      }
     },
     "snippets": {
       "add": "Añadir un fragmento",
