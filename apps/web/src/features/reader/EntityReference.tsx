@@ -137,8 +137,9 @@ function ReadReference<T, Key extends QueryKey>({ label, opens = false, canPrevi
     }
     return client.fetchQuery(options).then(resolve, () => undefined);
   }, surface => <ReadReferenceCard {...props} surface={surface} />, { opens, canPreview });
-  // A <button> is laid out as a box whatever its display, so a long name would leave the sentence for a line of its own.
-  return <><Button asChild variant="ref"><span ref={anchor} role="button" tabIndex={0} {...{ [`data-${kind}-reference`]: name }} {...trigger}
+  // The name folds with the sentence, its mark after the last letter: `inline` in place of the button's box, on a span
+  // because a <button> is laid out as a box whatever its display.
+  return <><Button asChild variant="ref" className="inline"><span ref={anchor} role="button" tabIndex={0} {...{ [`data-${kind}-reference`]: name }} {...trigger}
     onKeyDown={pressByKey}>{label ?? name}{opens && <OpensHereMark />}</span></Button>{card}</>;
 }
 

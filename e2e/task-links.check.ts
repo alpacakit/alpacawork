@@ -29,12 +29,13 @@ test("Enter on a referenced task opens it where the pointer can hover, and focus
 
 test("at 390px a file link is pressed on its own line only: stacked links keep their letters and lines keep their pitch", async ({ page, runtime }) => {
   for (const name of ["a.md", "b.md", "c.md"]) writeFileSync(join(taskFolder(runtime.root, "T113"), name), `${name}\n`);
-  patchTask(runtime.root, "T113", { values: { notes: `- [AAAAAA](a.md)\n- [BBBBBB](b.md)\n- [External explanation](https://example.com/explanation)\n- [CCCCCC](c.md)\n\nPlace [AAAAAA](a.md) inside a paragraph followed by a long sentence that wraps onto the next line, then place [BBBBBB](b.md) after it.\n\n[This long file label wraps naturally with the surrounding sentence instead of forcing an early break or keeping the whole link on one line](c.md).` } });
+  patchTask(runtime.root, "T113", { values: { notes: `- [AAAAAA](a.md)\n- [BBBBBB](b.md)\n- [External explanation](https://example.com/explanation)\n- [CCCCCC](c.md)\n\nPlace [AAAAAA](a.md) inside a paragraph followed by a long sentence that wraps onto the next line, then place [BBBBBB](b.md) after it.\n\n[This long file label wraps naturally with the surrounding sentence instead of forcing an early break or keeping the whole link on one line](c.md).\n\nThe version is [A long deliverable name that wraps with the sentence around it instead of standing as a box](deliverable:D12@1) here.` } });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${runtime.origin}/?task=T113`);
   await openAbout(page.locator("aside[data-reader-mode]"));
-  const body = page.locator("aside").locator("ul", { hasText: "AAAAAA" }).locator("..");
+  const body = page.locator("[data-task-about]").locator("ul", { hasText: "AAAAAA" }).locator("..");
   await expect(body.locator("ul a", { hasText: "CCCCCC" })).toBeVisible();
+  expect(await body.locator("[data-deliverable-reference]").evaluate(link => link.getClientRects().length), "a long deliverable name folds with its sentence").toBeGreaterThan(1);
   const shortRows = body.locator("ul").filter({ has: page.locator('a[href="https://example.com/explanation"]') }).locator(":scope > li");
   await expect(shortRows).toHaveText(["AAAAAA", "BBBBBB", "External explanation", "CCCCCC"]);
   for (const [size, line] of [[14, 22], [13, 19.5], [20, 30]] as const) {

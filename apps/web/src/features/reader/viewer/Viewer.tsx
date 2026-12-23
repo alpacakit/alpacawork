@@ -137,11 +137,11 @@ function useViewerRead(target: FileViewerTarget, { renderProse, onFollow }: Read
 
 type TaskReadTarget = { owner: string; path: string; reads: FileViewerTarget["reads"] | "media" };
 
-export function fileTakes(target: TaskReadTarget, { letters, original, file }: Read): Takes {
+export function fileTakes(target: TaskReadTarget, { letters, original, failure, file }: Read): Takes {
   return { text: target.reads === "file" ? letters : null,
     save: original ? { href: originalUrl(original), name: fileName(target.path) } : null,
-    // A Task's HTML runs as a page; one in a code location is only read (useCodeFile gives no `file`).
-    page: original && file && fileReading(target.path) === "page" ? pageUrl(original) : null };
+    // A Task's HTML runs as a page where it can be shown; one in a code location is only read (useCodeFile gives no `file`).
+    page: original && !failure && file && fileReading(target.path) === "page" ? pageUrl(original) : null };
 }
 
 /**

@@ -41,6 +41,7 @@ test("a Task's HTML opens in the browser as its page; other files and a code loc
   const file = {} as NonNullable<Parameters<typeof fileTakes>[1]["file"]>;
   const page = (path: string, drawn?: typeof file) => fileTakes({ owner: "T1", path, reads: "file" }, { ...read, file: drawn }).page;
   expect([page("a.html", file), page("a.md", file), page("/repo/a.html")]).toEqual(["/file?path=a&frame=1", null, null]);
+  expect(fileTakes({ owner: "T1", path: "a.html", reads: "file" }, { ...read, file, failure: "too large" }).page).toBeNull();
 });
 
 test("bytes are text in UTF-8 or Shift_JIS; a NUL byte or bytes neither reads are not text, never garbled words", () => {
