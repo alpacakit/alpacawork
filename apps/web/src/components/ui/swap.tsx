@@ -3,7 +3,10 @@ import { sweep } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 /** `turn`: which one it was. `left` is on the screen: the place itself may move as the line is laid out for what it says now. */
-type Going = { turn: number; children: ReactNode; left: number; width: number };
+type Going = { turn: number; children: ReactNode; left: number; width: string };
+/** As wide as it stands, with room for a digit more as a count in it goes on; words cut short would spread into that room, so they get none. */
+const standsIn = (box: Element, width: number) => [...box.querySelectorAll("*")].some(part => part.scrollWidth > part.clientWidth + 1 && getComputedStyle(part).textOverflow === "ellipsis")
+  ? `${width}px` : `calc(${width}px + 1ch)`;
 /** Taller than the words' box, which is only as high as their capitals: a sweep shows what stands over and under it too. */
 const ROW = "flex min-w-0 items-center py-2";
 
@@ -20,7 +23,7 @@ function Said({ children, lit }: { children: ReactNode; lit: boolean }) {
  * it is; once `name` changes, a light goes over the place from its start to its end, and what it says now stands behind
  * it. An empty `name` is an empty place. What stands there first just stands.
  * What goes stays drawn where and as wide as it was until it has gone, for the eye alone (`inert`, hidden from assistive
- * technology), and takes no room: the line is laid out for what it says now. A digit more, as a count in it goes on, fits.
+ * technology), and takes no room: the line is laid out for what it says now.
  * It is the same element going as stood there, so one still coming in goes on coming in as it goes.
  * `control`: what it holds is pressed, not only read, so it comes in without the light, which is drawn as a second copy.
  */
@@ -30,7 +33,7 @@ export function Swap({ name, children, className, control = false }: { name: str
   if (now !== name) {
     // Where it stood is read as the change is drawn, before the line is laid out anew.
     const was = now && standing.current?.getBoundingClientRect();
-    set({ turn: turn + 1, now: name, gone: was ? [...gone, { turn, children: drawn.current, left: was.left, width: was.width }] : gone, turning: true });
+    set({ turn: turn + 1, now: name, gone: was ? [...gone, { turn, children: drawn.current, left: was.left, width: standsIn(standing.current!, was.width) }] : gone, turning: true });
   }
   // What goes is drawn before what stands there, in order.
   const leaving = (index: number) => place.current?.children[index] as HTMLElement;
@@ -51,7 +54,7 @@ export function Swap({ name, children, className, control = false }: { name: str
   }, [turn]);
   return <span ref={place} className={cn("relative flex items-center empty:hidden", className)}>
     {[...gone.map(one => <span key={one.turn} inert aria-hidden data-swap-going className="pointer-events-none absolute flex items-center"
-      style={{ width: `calc(${one.width}px + 1ch)` }}><Said lit={false}>{one.children}</Said></span>),
+      style={{ width: one.width }}><Said lit={false}>{one.children}</Said></span>),
     name && <span key={turn} ref={standing} className="flex min-w-0 items-center"><Said lit={turning && !control}>{children}</Said></span>]}
   </span>;
 }
