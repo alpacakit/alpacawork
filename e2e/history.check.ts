@@ -873,9 +873,9 @@ notedInstructionTest('one Request retains its note and nested delivered body at 
  await open(page,runtime,'?task=T111&agent=1');
  const row=page.locator('[data-report-key="request:review-instruction"]');await expect(row).toHaveCount(1);
  const toggle=row.locator('button[aria-expanded]').first();if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
- await expect(row.locator('[data-row-words]')).toContainText(requestNote.title);
  await expect(row.getByText(requestNote.description,{exact:true})).toBeVisible();
  await settleMotion(page,row);
+ await expect(row.locator('[data-row-words]')).toContainText(requestNote.title);
  const body=row.getByRole('button',{name:'Body sent to the agent'});await expect(body).toHaveAttribute('aria-expanded','false');
  await body.click();await settleMotion(page,row);
  await expect(row.getByText('The complete send-back',{exact:false})).toBeInViewport();
