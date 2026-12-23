@@ -35,7 +35,7 @@ import { shownCatalog } from "@/domain/field-display";
 import { Message } from "@/components/ui/message";
 import { Button } from "@/components/ui/button";
 import { problemText } from "@/features/forms/problem-text";
-import { Loadable, ReadFailure, ReadNote, ReadRetryContext } from "@/components/ui/loadable";
+import { Loadable, ReadFailure, ReadNote, ReadRetryContext, useKeptWhileWaiting } from "@/components/ui/loadable";
 import { useConnection } from "@/data/connection";
 import { useOfflineShown } from "@/data/reach";
 import { useFramesAwaited } from "@/data/read-scheduler";
@@ -310,6 +310,15 @@ function ReaderSurface({
     : !setup && turn && <div className={cn("my-type-close text-sm", turn.reason === "failed" ? "text-error" : "text-turn")}>
       <TurnReason turn={turn} task={task} cause={failureCause(task, people)} />
     </div>;
+  // Until the column can draw something of this task (its History, or the words said in its place), it goes on as the
+  // column of the task before, reading place and all, for the wait every region shares.
+  const column: ReadingColumnView = { task, people, detailRead, historyError: history.error, reports, offline, hidden,
+    opening, waitFrom, first, initialPending, unavailable, ownsUrl: showUrlViewer, viewSettled };
+  const view = detailRead.query;
+  const written = detailRead.presentation.kind === 'written' && !detail;
+  const drawable = written || unavailable && !reports && !view.isFetching || !initialPending && (!!reports || view.isError);
+  const before = useKeptWhileWaiting(drawable ? column : null, opening, each => each.opening);
+  const shownColumn = before.busy && before.kept || column;
   // An inline view puts the task's reading line under its tab row, which ends the head while that view is shown.
   const reading = <TaskReadingLine key={task.id} taskId={task.id} pane="task" />;
 
@@ -339,22 +348,10 @@ function ReaderSurface({
         <TaskSetupQuestionContext value={setup === "aside" ? task.userQuestionId : undefined}>
           <PreservedSurface shown={!inlinePlace}>
             <ReadingColumn
-              task={task}
-              people={people}
-              detailRead={detailRead}
-              historyError={history.error}
-              reports={reports}
-              offline={offline}
-              hidden={hidden}
-              opening={opening}
-              waitFrom={waitFrom}
-              first={first}
-              initialPending={initialPending}
-              unavailable={unavailable}
-              ownsUrl={showUrlViewer}
+              {...shownColumn}
+              waitOver={before.waited}
               content={content}
               placing={placing}
-              viewSettled={viewSettled}
               resetHeader={resetHeader}
               rebaseHeader={rebaseHeader}
               onStart={syncHeaderScrolled}
@@ -386,16 +383,8 @@ function InlineReadingPosition({ content, place, placing, rebaseHeader, foldFlow
   return null;
 }
 
-/**
- * The reading column's body and its scroll/anchor ownership. Wrapped in `PreservedSurface` so hiding History behind
- * either a desktop tab or a phone inline details/item view preserves DOM and scroll position while suspending live
- * subscriptions, MutationObservers, and ResizeObservers through one Owner.
- */
-function ReadingColumn({
-  task, people, detailRead, historyError, reports, offline, hidden,
-  opening, waitFrom, first, initialPending, unavailable, ownsUrl,
-  content, placing, viewSettled, resetHeader, rebaseHeader, onStart,
-}: {
+/** Everything of one task the reading column draws from: it changes task as a whole. */
+type ReadingColumnView = {
   task: Task;
   people: ReturnType<typeof useReaderPeople>;
   detailRead: TaskDetailRead;
@@ -409,9 +398,22 @@ function ReadingColumn({
   initialPending: boolean;
   unavailable: boolean;
   ownsUrl: boolean;
+  viewSettled: boolean;
+};
+
+/**
+ * The reading column's body and its scroll/anchor ownership. Wrapped in `PreservedSurface` so hiding History behind
+ * either a desktop tab or a phone inline details/item view preserves DOM and scroll position while suspending live
+ * subscriptions, MutationObservers, and ResizeObservers through one Owner.
+ */
+function ReadingColumn({
+  task, people, detailRead, historyError, reports, offline, hidden,
+  opening, waitFrom, first, initialPending, unavailable, ownsUrl, viewSettled,
+  waitOver, content, placing, resetHeader, rebaseHeader, onStart,
+}: ReadingColumnView & {
+  waitOver: boolean;
   content: RefObject<HTMLDivElement | null>;
   placing: RefObject<string | null>;
-  viewSettled: boolean;
   resetHeader: () => void;
   rebaseHeader: () => void;
   onStart: (scrolled: boolean) => void;
@@ -443,7 +445,7 @@ function ReadingColumn({
           <WrittenContext fields={presentation.earlier?.values.fields ?? DEFAULT_SCHEMA} values={presentation.document.values as TaskValues} onFollow={follow} />
           {offline ? <ReadNote kind="absent" /> : view.isError ? <ReadFailure error={view.error} retry={retryRead} /> : <RegionSkeleton shape="reports" />}
         </> : unavailable && !reports && !view.isFetching ? <ReadNote kind="absent" />
-        : <Loadable readKey={opening} initialPending={initialPending} query={{ ...view, ...(reports && { isPending: false, isError: false }), data: reports, refetch: retryRead }} skeleton={<RegionSkeleton shape="reports" waitFrom={waitFrom} />} empty={null}>{(ready) => <>
+        : <Loadable readKey={opening} initialPending={initialPending} waitOver={waitOver} query={{ ...view, ...(reports && { isPending: false, isError: false }), data: reports, refetch: retryRead }} skeleton={<RegionSkeleton shape="reports" waitFrom={waitFrom} />} empty={null}>{(ready) => <>
         <MeasureRead taskId={!hidden && detail?.id === task.id ? task.id : null} />
         {/* One rule for every pane drawn: what is shown stays (a held view, or History before its view), and above it the
             view's state is said in one place: offline with no view held, or its last read failed, with a way to read it again. */}
