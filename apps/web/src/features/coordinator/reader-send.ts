@@ -239,7 +239,7 @@ export function retryReaderIntent(intent: SentIntent, task: Task, people: People
  * started (useReaderCard; null outside the reader, or for an input opened outside it): only that card can leave.
  */
 export function sendIntent(intent: SentIntent, card: ReaderCard | null, words = ''): ReaderAdmission {
-  // A resting stamp shields the next card's actions wherever their controls are drawn. A carried swipe has no hold.
+  // Until the next card can be seen, its actions are held wherever their controls are drawn, after a press or a swipe.
   if (card && onScreen(card, intent.task) && readerActionsHeld()) return 'rejected';
   const post = useReaderSend.getState().post;
   if (!post) return 'rejected';
