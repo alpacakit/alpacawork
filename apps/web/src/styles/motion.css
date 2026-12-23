@@ -73,9 +73,14 @@
            from the line over the input to the row of each task a message names, answers or had made (the closed In
            progress heading; on a phone under an open task, its title) and light over flash; a new row's title comes in
            as they land, or after a second if the dot has not set off. An agent's light over tint: as it starts on a task
-           your words reached, its mark popping into the row (ease-pop), and as its task comes to wait for you, the dot
-           running from where it was at work. With no way to run (both ends level, or no start in sight) or with reduced
-           motion, only the frame lights (lib/motion.ts beam, flash; features/inbox/send-signal.ts)
+           your words reached, and as its task comes to wait for you, the dot running from where it was at work.
+           Starting, the light round the row, or the closed heading, gathers into the agent's mark there: held for read
+           and until the place says the agent, it runs round both sides (slow ×1.4, ease-fling), leaps into the mark
+           (fast), which pops with its count (slow ×1.3, ease-pop) and a ring round it, and passes through the speed
+           chart in the agent's colour, tinting the bars it has or as one wave where it is empty (each bar over
+           slow, 24ms apart); new figures come in as it reaches them (features/inbox/start-light.ts). The first output then
+           counts up from 0 as its bar rises (slow). With no way to run (both ends level, or no start in sight) or with
+           reduced motion, only the frame lights (lib/motion.ts beam, flash; features/inbox/send-signal.ts)
    Completed  a task completed here goes from the list as a message arrives in it: the same frame lights round its row,
            in done's green, held for read; then row and frame fade together as the rows under it close up over base
            (lib/motion.ts useListMotion `lights`). A scroll ends the hold. Reduced motion: the row is simply gone
@@ -261,6 +266,21 @@
   }
   /* Round a title, which has no padding of its own, the frame stands a little outside the words. */
   [data-reader-title] > [data-signal-ring] { inset: 1px -8px -5px; }
+  /* The light round a row or the closed heading on its way to the agent's mark, and through its speed chart (features/inbox/start-light.ts). */
+  [data-signal-gather] {
+    position: absolute; inset: 0; z-index: 2; pointer-events: none;
+    /* What leads is the light at its brightest: nearer white on the dark ground, the agent's full colour on the light one. */
+    --core: currentColor;
+    [data-theme="dark"] & { --core: color-mix(in oklab, currentColor 55%, var(--ink)); }
+    & > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: currentColor; stroke-linecap: round; }
+    & [data-light] { opacity: 0; }
+    & [data-light="tail"] { stroke-width: 1.5; stroke-opacity: .55; }
+    & [data-light="head"] { stroke-width: 2; stroke: var(--core); }
+    & > i { position: absolute; }
+    & > [data-light="point"] { border-radius: var(--radius-full); background: var(--core); filter: drop-shadow(0 0 4px currentColor); }
+    & > [data-light="ring"] { border: 1.25px solid currentColor; border-radius: var(--radius-full); }
+    & > [data-light="bar"] { background: currentColor; transform-origin: bottom; }
+  }
   /* Words on their way (lib/motion.ts beam): a faint line, and a dot with its tail, in the line's colour, drawn running up. */
   [data-signal-rail] {
     position: fixed; z-index: var(--layer-coordinator); pointer-events: none;
@@ -280,7 +300,6 @@
 /* A line of the list or the input going (its coming is motion-fade), and the mark of the agent that starts on it. */
 @keyframes arrival-out { to { opacity: 0; } }
 @keyframes agent-start { from { opacity: 0; transform: scale(.3); } }
-@keyframes agent-take { from { opacity: 0; transform: scale(.3) rotate(-90deg); } }
 
 /* A question's ring. */
 @keyframes asked { 0%, 55% { outline-color: var(--turn); } to { outline-color: transparent; } }
