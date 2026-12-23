@@ -75,6 +75,7 @@ function checkRules<Value>(value: Value, context: z.RefinementCtx, rules: readon
 
 export const taskGetIncludes = [
   'agents', 'fields', 'closedQuestions', 'files', 'usage', 'estimateExamples', 'openObligations', 'reasons',
+  'answersGiven', 'decisionsMade',
 ] as const;
 export type TaskGetInclude = typeof taskGetIncludes[number];
 export const taskGetInput = z.object({ task: taskIdSchema, log: queryCount.optional(), runs: queryCount.optional(),

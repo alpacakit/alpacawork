@@ -669,7 +669,7 @@ const definitions = {
     text('question', 'A question\'s ID: its full text as asked, whether it is open, answered, withdrawn or expired, ' +
       'and its answer\'s full text once answered'),
   ], { output: taskGetResultSchema, help: help(
-    'answersGiven lists questions this Task answered and closed. decisionsMade lists its recorded decisions on results.',
+    '--include answersGiven lists questions this Task answered and closed, and --include decisionsMade its recorded decisions on results.',
     'Each placement in agents has its latest conversation context when available. context.compactionThresholdTokens gives the shared boundary in tokens, and context.compactionThresholdReached says whether the last measured fill reached it. context.usedPercent is present when both token counts are known.') }),
   'task/new': command('write', 'Create a Task, or a project, with optional field values; or sibling Tasks from a plan',
     taskCreateInput, [

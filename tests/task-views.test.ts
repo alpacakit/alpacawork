@@ -133,8 +133,8 @@ test('task get returns the Task with its kind, project, mark, questions and revi
     const h = await setup(t);
     const plain = (await cli(h.root, ['task', 'get', '--task', h.child.id]));
     assert.equal(plain.code, 0);
-    assert.deepEqual(Object.keys(plain.json).sort(), ['agents', 'answersGiven', 'checklist', 'checklistSubmissions',
-        'decisionsMade', 'deliverables', 'dependencies', 'errors', 'incomingQuestions',
+    assert.deepEqual(Object.keys(plain.json).sort(), ['agents', 'checklist', 'checklistSubmissions',
+        'deliverables', 'dependencies', 'errors', 'incomingQuestions',
         'questions', 'relevantAnswers', 'requestedByUser', 'result', 'reviewRun', 'shelf', 'task']);
     assert.deepEqual(plain.json.shelf, { listed: true, shelvedBy: [], restoreTarget: null });
     assert.deepEqual(plain.json.dependencies, { after: [], started: false, waiting: false });
@@ -443,7 +443,7 @@ test('formal CLI reads only needed Task text and keeps full search and snapshot 
     const childBytes = await valueBytes(h.child.id);
     const summary = { project_summary: 'Work tracked by this project' };
     await h.commands.update({ id: h.project, values: { ...summary, project_policy: 'Track work here.\n'.repeat(20) },
-        reason: 'Track work policy for test', expectedTaskHash: (await new ControlTaskStore(h.root).get(h.project)).hash });
+        reason: () => 'Track work policy for test', expectedTaskHash: (await new ControlTaskStore(h.root).get(h.project)).hash });
     // The root project has no values.
     const listBytes = Buffer.byteLength(JSON.stringify(summary.project_summary));
     let allBytes = Buffer.byteLength('{}') + await valueBytes(h.project);
@@ -987,7 +987,7 @@ test('a follow-up to a returned member result needs a decision and links it to t
         const owner = responsibleOf(h.root, h.top.id);
         const { placement } = await new PlacementCommands(h.root).placeMember({ taskId: h.top.id,
             profileKey: 'codex', expectedTaskHash: (await tasks.get(h.top.id)).hash,
-            expectedResponsibleRevision: owner.revision, placedAs: 'default' }, actor);
+            expectedResponsibleRevision: owner.revision, placedAs: 'policy' }, actor);
         const send = async (opId: string, taken?: 'fix') => service.request({
             task: h.top.id, body: taken ? 'Correct the handling of empty input' : 'Check this change',
             agent: placement.id, opId, newConversation: true, expectedTaskHash: (await tasks.get(h.top.id)).hash,

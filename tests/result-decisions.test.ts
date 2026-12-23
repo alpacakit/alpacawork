@@ -13,6 +13,7 @@ import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-r
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { RunTallyCache } from '@alpacawork/backend/test-dist/receiver/history-turn-tallies.js';
 import { ProjectedHistory } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
+import { withFrozenReads } from '@alpacawork/backend/test-dist/receiver/frozen-records.js';
 import { readWorkspaceProjection } from './helpers/workspace-projection.ts';
 import { taskFlow, type Seat } from './task-flow.fixture.ts';
 
@@ -114,10 +115,10 @@ test('a parent adopts only unjudged completed direct results, and a released chi
   assert.equal(rows.find(row => row[0] === drop!.id)?.[4], 'dropped');
   const childView = await readTaskView(f.root, use!.id, { include: ['reasons'] }, null);
   assert.ok(childView.reasons?.some(reason => reason.on === 'own_done' && reason.log === done.outcome.opId));
-  const parentView = await readTaskView(f.root, parent.id, {}, null);
+  const parentView = await readTaskView(f.root, parent.id, { include: ['decisionsMade'] }, null);
   assert.ok(parentView.decisionsMade?.some(decision => decision.origin === 'own_done'));
 
-  await readWorkspaceProjection(f.root, async ({ frame }) => {
+  await readWorkspaceProjection(f.root, ({ frame }) => withFrozenReads(async () => {
     const history = new ProjectedHistory();
     const task = use!.id;
     const keys = Object.keys(history.read(frame, task).turns);
@@ -127,7 +128,7 @@ test('a parent adopts only unjudged completed direct results, and a released chi
     const continuedTurns = taskTurnsSchema.parse(await history.work(frame, continued!.id,
       Object.keys(history.read(frame, continued!.id).turns), new RunTallyCache(f.root)));
     assert.ok(Object.values(continuedTurns.turns).some(turn => turn.verdicts.some(verdict => verdict.code === 'continue')));
-  });
+  }));
 });
 
 test('the parent can decline the result of a child that must retain a responsible', async t => {
