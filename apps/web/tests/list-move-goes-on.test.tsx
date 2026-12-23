@@ -321,6 +321,28 @@ test("a work's new row comes in as a History row does: fading in, down the shift
   expect(entries).toEqual([["b", [{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }]]]);
 });
 
+test("a list with an edge of its own grows with its new row: what follows it glides down from where it stood", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return this.children.length * 30; });
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 0, 100, 30));
+  const glided: Keyframe[][] = [];
+  const animate = Element.prototype.animate;
+  onTestFinished(() => { Element.prototype.animate = animate; });
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[]) {
+    if (this.id === "after") glided.push(frames);
+    return { cancel() {}, finished: new Promise(() => {}) } as unknown as Animation;
+  } as unknown as Element["animate"];
+  function Edged({ rows }: { rows: string[] }) {
+    const list = useRef<HTMLDivElement>(null);
+    useRowsMove(list, rows.join());
+    return <><div ref={list} data-fold-surface="">{rows.map(row => <div key={row} data-moving-row={row} />)}</div><div id="after" /></>;
+  }
+  const { rerender } = render(<Edged rows={["a"]} />);
+  rerender(<Edged rows={["a", "b"]} />);
+  expect(glided).toHaveLength(1);
+  expect(JSON.stringify(glided[0]![0])).toContain("-30px");
+});
+
 /** A list that watches what is drawn into it, its first row holding a disclosure. */
 function Watched({ rows, words }: { rows: string[]; words: string }) {
   const box = useRef<HTMLDivElement>(null);

@@ -21,12 +21,12 @@ const wrote = (task: string, kind: "created" | "request_accepted", words?: strin
 
 test("a message lists the Tasks its words went to while it works, and keeps the same list under its answer", () => {
   vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(new Response(snapshotJson(useConversation.getState().conversation)))));
-  const data = screenData(tree({ tasks: [made("T1", "ask"), made("T2", "added", { state: "doing" }), made("T3", "earlier")],
-    home: homeFixture([{ taskId: "T1", section: "todo" }, { taskId: "T2", section: "doing" }]),
-    runs: [run("R1", { taskId: "T2", state: "running", endedAt: null })], runningRuns: { T2: 1 } }));
-  const working = data.tasks.find(task => task.id === "T2")!;
-  working.rowFacts = { ...working.rowFacts, status: { kind: "running", since: Date.parse(at) } };
-  const mine = [wrote("T1", "created")], theirs = [wrote("T2", "created"), wrote("T2", "request_accepted", "Fix the margin.")];
+  const data = screenData(tree({ tasks: [made("T1", "ask"), made("T2", "added", { state: "doing" }), made("T3", "earlier"), made("T4", "added")],
+    home: homeFixture([{ taskId: "T1", section: "todo" }, { taskId: "T2", section: "doing" }, { taskId: "T4", section: "todo" }]),
+    runs: [run("R1", { taskId: "T2", state: "running", endedAt: null }), run("R2", { taskId: "T4", state: "running", endedAt: null })], runningRuns: { T2: 1, T4: 1 } }));
+  // T4's Run has started before its Task's state says so: it is at work, not back to only created.
+  for (const working of data.tasks.filter(task => task.id === "T2" || task.id === "T4")) working.rowFacts = { ...working.rowFacts, status: { kind: "running", since: Date.parse(at) } };
+  const mine = [wrote("T1", "created")], theirs = [wrote("T2", "created"), wrote("T2", "request_accepted", "Fix the margin."), wrote("T4", "created")];
   const show = (status: CoordinatorTurn["status"]) => {
     const receipt = (writes: typeof mine) => status === "running" ? { written: writes } : { result: { writes, refused: [], automations: [] } };
     const turns = [turn("ask", { status, ...(status === "succeeded" && { answer: "Done.", answeredAt: at }), ...receipt(mine) }),
@@ -39,12 +39,13 @@ test("a message lists the Tasks its words went to while it works, and keeps the 
   const gliding = () => list().querySelectorAll(".motion-safe\\:animate-plane-glide").length;
   show("running");
   render(<TestWorkspace data={data}><TestCoordinatorCard /></TestWorkspace>);
-  expect(rows().map(row => row.dataset.handoffLive)).toEqual(["T1", "T2"]);
+  expect(rows().map(row => row.dataset.handoffLive)).toEqual(["T1", "T2", "T4"]);
   expect(rows()[0]!.textContent).toBe(`T1Title of T1${i18n.t("ui:coordinatorCard.created")}`);
   expect(rows()[1]!.textContent).toBe(`T2Title of T2${i18n.t("ui:state.doing")}`);
+  expect(rows()[2]!.textContent).toBe(`T4Title of T4${i18n.t("ui:state.doing")}`);
   // Only the plane of a Task at work moves, and only a Task that was told something unfolds it.
-  expect(gliding()).toBe(1);
-  expect(rows().map(row => row.querySelectorAll("[aria-expanded]").length)).toEqual([0, 1]);
+  expect(gliding()).toBe(2);
+  expect(rows().map(row => row.querySelectorAll("[aria-expanded]").length)).toEqual([0, 1, 0]);
   fireEvent.click(rows()[1]!.querySelector("[aria-expanded]")!);
   expect(list().textContent).toContain("Fix the margin.");
   const before = list();
@@ -55,5 +56,5 @@ test("a message lists the Tasks its words went to while it works, and keeps the 
   expect(list().compareDocumentPosition(document.querySelector("[data-ask-answer]")!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   expect([gliding(), list().querySelectorAll("[data-handoff-live]").length]).toEqual([0, 0]);
   act(() => show("failed"));
-  expect(rows()).toHaveLength(2);
+  expect(rows()).toHaveLength(3);
 });

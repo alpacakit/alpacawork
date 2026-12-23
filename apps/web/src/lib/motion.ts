@@ -1135,24 +1135,28 @@ export function growChart(chart: Element | null) {
 /**
  * A short list's rows (`data-moving-row`) when what it lists changes (`keys`): a new one fades in where it lands, coming
  * down the shift into it as a History row does (useListMotion), and the rest glide from where they were. Where they
- * were is read as the change is drawn, so a row opened or folded since moves nothing.
+ * were is read as the change is drawn, so a row opened or folded since moves nothing. A list with an edge of its own
+ * (`data-fold-surface`) has it, and what follows the list, glide with them, on the curve the reading glides
+ * (glideReading): a thread following its end carries them one way only.
  */
 export function useRowsMove(list: RefObject<HTMLElement | null>, keys: string) {
-  const drawn = useRef<string | null>(null), before = useRef<Map<string, number> | null>(null);
+  const drawn = useRef<string | null>(null), before = useRef<{ rows: Map<string, number>; height: number } | null>(null);
   const tops = () => new Map([...list.current?.querySelectorAll<HTMLElement>(":scope > [data-moving-row]") ?? []].map(row => [row.dataset.movingRow!, row.offsetTop]));
-  if (drawn.current !== null && drawn.current !== keys && !before.current) before.current = tops();
+  if (drawn.current !== null && drawn.current !== keys && !before.current) before.current = { rows: tops(), height: list.current?.offsetHeight ?? 0 };
   useLayoutEffect(() => {
     const was = before.current, root = list.current;
     drawn.current = root ? keys : null;
     before.current = null;
-    if (!was?.size || !root || !canAnimate(root)) return;
-    const timing = { duration: duration("base"), easing: easing("out") }, still = reducedMotion(), rise = distance("shift");
+    if (!was?.rows.size || !root || !canAnimate(root)) return;
+    const edged = root.hasAttribute("data-fold-surface");
+    const timing = { duration: duration("base"), easing: easing(edged ? "move" : "out") }, still = reducedMotion(), rise = distance("shift");
     const now = tops();
     for (const row of root.querySelectorAll<HTMLElement>(":scope > [data-moving-row]")) {
-      const from = was.get(row.dataset.movingRow!), by = from === undefined ? 0 : from - now.get(row.dataset.movingRow!)!;
+      const from = was.rows.get(row.dataset.movingRow!), by = from === undefined ? 0 : from - now.get(row.dataset.movingRow!)!;
       if (from === undefined) row.animate(rise ? [{ opacity: 0, transform: `translateY(${-rise}px)` }, { opacity: 1, transform: "none" }] : [{ opacity: 0 }, { opacity: 1 }], timing);
       else if (Math.abs(by) >= 1 && !still) flipTranslateY(row, by, timing);
     }
+    if (edged && !still) glideFlowAround(root.lastElementChild as HTMLElement, { from: was.height - root.offsetHeight, to: 0 }, timing);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keys]);
 }

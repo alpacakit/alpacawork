@@ -69,6 +69,9 @@ export function refuse(db: DatabaseSync, request: string, taskId: string, proble
   }
 }
 
+/** What makes a Task's record a message's: its own actor (`l`), or the author of the Request it carries (`q`). */
+const ACTED = "json_extract(l.entry,'$.actor.kind')='main' AND json_extract(l.entry,'$.actor.message') IS NOT NULL";
+const ASKED = "json_extract(q.author,'$.kind')='main' AND json_extract(q.author,'$.message') IS NOT NULL";
 type Write = CoordinatorResult['writes'][number];
 /** Successes come solely from effect logs (automations' from their change records); refuses from complete immutable Problem snapshots. */
 export function resultsOf(db: DatabaseSync, requestIds: readonly string[]): Map<string, CoordinatorResult> {
@@ -82,12 +85,12 @@ export function resultsOf(db: DatabaseSync, requestIds: readonly string[]): Map<
     SELECT l.rowid AS sequence,l.id,json_extract(l.entry,'$.actor.message') AS request_id,k.external_id AS task,
       (SELECT text FROM log_texts WHERE log_id=l.id) AS words
       FROM task_log l JOIN tasks k ON k.id=l.task_id
-      WHERE json_extract(l.entry,'$.actor.kind')='main' AND json_extract(l.entry,'$.actor.message') IS NOT NULL
+      WHERE ${ACTED}
         AND json_extract(l.entry,'$.actor.message') IN (SELECT value FROM json_each(?))
     UNION ALL
     SELECT l.rowid AS sequence,l.id,json_extract(q.author,'$.message') AS request_id,k.external_id AS task,q.body AS words
       FROM requests q JOIN task_log l ON l.request_id=q.id JOIN tasks k ON k.id=l.task_id
-      WHERE json_extract(q.author,'$.kind')='main' AND json_extract(q.author,'$.message') IS NOT NULL
+      WHERE ${ASKED}
         AND json_extract(q.author,'$.message') IN (SELECT value FROM json_each(?))
     ) ORDER BY sequence`).all(ids,ids);
   const events = new TaskRepository('', db).events(records.map(row => String(row.id)));
@@ -112,7 +115,7 @@ export function resultsOf(db: DatabaseSync, requestIds: readonly string[]): Map<
 /** Whether a Task's record was left by a message: resultsOf reads it into that message's writes. */
 export const messageWrote = (db: DatabaseSync, log: string): boolean => !!db.prepare(`SELECT 1 FROM task_log l
   LEFT JOIN requests q ON q.id=l.request_id WHERE l.id=? AND
-  (json_extract(l.entry,'$.actor.message') IS NOT NULL OR json_extract(q.author,'$.message') IS NOT NULL)`).get(log);
+  (${ACTED} OR ${ASKED})`).get(log);
 
 export function saidAt(db: DatabaseSync, requestIds: readonly string[]): Map<string, string> {
   return new Map(db.prepare('SELECT id,submitted_at FROM requests WHERE id IN (SELECT value FROM json_each(?))')

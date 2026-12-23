@@ -9,7 +9,7 @@ import type { CoordinatorTurn } from "@/data/coordinator";
 export type HandoffSlip = { task: string; handed: true; words?: string; answer?: true } | { task: string; handed: false; resent: boolean };
 /**
  * Whether a message's words reached a Task, read from serve's record of its turn alone: what it has written so far while
- * it is at work (`written`), its receipt once it has ended (`result`), in the same order, so a Task keeps its place. No
+ * it is at work (`written`), its receipt once it has ended (`result`), in the same order. No
  * slips: it was answered and nothing was written. Null while there is nothing to say: at work or failed with nothing
  * written, on its way, or answered before receipts were kept. What was refused is said once it is answered: until then
  * the coordinator may still get it through.

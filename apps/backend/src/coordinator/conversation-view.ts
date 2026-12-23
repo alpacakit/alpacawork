@@ -157,7 +157,7 @@ function draw(db: DatabaseSync, store: RunStore, conversation: string, requests:
     const latest = trials.get(request.id)?.at(-1);
     return latest ? [{ request, ...latest }] : [];
   });
-  const receipts = resultsOf(db, last.filter(({ run }) => run.state !== 'queued').map(({ run }) => run.requestId));
+  const receipts = resultsOf(db, last.map(({ run }) => run.requestId));
   const settled = ({ run, row }: (typeof last)[number]) => isEnded(run) &&
     (run.state !== 'joined' || !['queued', 'running', 'needs_review'].includes(String(row.carrier_state)));
   const messageOf = new Map<string, string>();
