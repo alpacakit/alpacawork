@@ -404,25 +404,36 @@ export function glideFlowAround(
   // Whether a sibling already moves elsewhere is read for the whole set before any glide starts, so the checks do not
   // each flush style after the previous sibling's animation was added.
   const moved = siblingTiming.composite === "add" ? new Map(siblings.map(sibling => [sibling, movedByOthers(sibling)])) : null;
-  for (const sibling of siblings) {
-    if (typeof sibling.animate !== "function") continue;
+  const glide = (sibling: HTMLElement) => {
+    if (typeof sibling.animate !== "function") return null;
     const animation = flipTranslateY(sibling, fromY, siblingTiming, { to: toY, moved: moved?.get(sibling) });
     flowGlides.set(animation, { from: fromY, to: toY });
-    animations.push(animation);
     siblingGlides.push({ element: sibling, animation, fromY, toY });
+    return animation;
+  };
+  for (const sibling of siblings) {
+    const animation = glide(sibling);
+    if (animation) animations.push(animation);
   }
 
+  const take = (sibling: HTMLElement) => {
+    if (siblingGlides.some(each => each.element === sibling) || !(element.compareDocumentPosition(sibling) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
+    const animation = glide(sibling);
+    if (animation) surfaceCleanups.push(() => animation.cancel());
+  };
   const surfaceTiming: KeyframeAnimationOptions = {
     ...baseTiming,
     ...(options.surfaceId ? { id: options.surfaceId } : {}),
   };
   for (const { element: surface } of surfaces) {
-    const ends = surfaceEnds.get(surface) ?? new Map<HTMLElement, number>();
+    const moves = surfaceMoves.get(surface) ?? new Map<HTMLElement, SurfaceMove>();
+    // A row one of them draws into sight goes the way of them all, also where another alone would leave it unseen.
+    for (const [holder, move] of moves) if (holder !== element) for (const sibling of siblings) move.take(sibling);
     if (options.adds) {
-      surfaceEnds.set(surface, ends.set(element, toY));
-      surfaceCleanups.push(() => ends.delete(element));
+      surfaceMoves.set(surface, moves.set(element, { end: toY, take }));
+      surfaceCleanups.push(() => moves.delete(element));
     }
-    const others = [...ends].reduce((sum, [holder, end]) => holder === element ? sum : sum + end, 0);
+    const others = [...moves].reduce((sum, [holder, move]) => holder === element ? sum : sum + move.end, 0);
     const edge = glideSurfaceEdge(surface, fromY, toY + others, surfaceTiming);
     if (!edge) continue;
     animations.push(...edge.animations);
@@ -567,8 +578,12 @@ function glideSurfaceEdge(
   void animations[0]!.finished.then(() => { if (!keepFill) stop(); }, stop);
   return { animations, stop };
 }
-/** Where each move under way in a surface leaves its bottom edge, against where it is laid out until that move ends. */
-const surfaceEnds = new WeakMap<HTMLElement, Map<HTMLElement, number>>();
+/**
+ * A move under way in a surface: where it leaves the surface's bottom edge, against where it is laid out until the move
+ * ends, and how a row below it that it left out as unseen is taken along.
+ */
+type SurfaceMove = { end: number; take: (sibling: HTMLElement) => void };
+const surfaceMoves = new WeakMap<HTMLElement, Map<HTMLElement, SurfaceMove>>();
 const activeSurfaceEdges = new WeakMap<HTMLElement, { stop: () => void; drawnBottom: () => number }>();
 
 /** `rect` cut out of `box`: a clip-path inset that shows only `rect` with its rounded corners (0 layout per frame). */

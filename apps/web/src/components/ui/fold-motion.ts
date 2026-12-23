@@ -44,8 +44,6 @@ export type FoldAnchorHost = {
 type FoldRecord = { from: number; to: number; at: number; time: number; curve: string };
 type FoldSession = {
   body: HTMLElement;
-  clip: HTMLElement;
-  held: HTMLElement;
   animations: Animation[];
   siblingGlides: FlowSiblingGlide[];
   clipAnimation: Animation;
@@ -53,8 +51,7 @@ type FoldSession = {
   to: number;
   time: number;
   finalHeight: string;
-  onFinish?: () => void;
-  closing: boolean;
+  shrinks: boolean;
   finished: boolean;
   cancel: () => void;
 };
@@ -224,7 +221,6 @@ function commitFolds(sessions: FoldSession[]): void {
   }
   for (const host of hosts) host.onHeightCommit();
   for (const session of sessions) {
-    session.onFinish?.();
     for (const listener of [...settledListeners]) listener(session.body);
   }
 }
@@ -239,7 +235,7 @@ export function closingFoldSummary(scope: HTMLElement | null | undefined): { hei
   let maxDuration = 0;
   for (const body of scope.querySelectorAll<HTMLElement>("[data-disclosure-body]")) {
     const session = activeFolds.get(body);
-    if (!session || session.finished || !session.closing) continue;
+    if (!session || session.finished || !session.shrinks) continue;
     height += Math.max(0, session.from - session.to);
     maxDuration = Math.max(maxDuration, session.time);
   }
@@ -272,7 +268,6 @@ export function startFold({
   over = 0,
   carries = false,
   finalHeight,
-  onFinish,
 }: {
   body: HTMLElement;
   clip: HTMLElement;
@@ -287,7 +282,6 @@ export function startFold({
   carries?: boolean;
   /** Inline `style.height` to apply once the fold completes (`""` for open/auto, `"0px"` or `"<least>px"` for closed). */
   finalHeight: string;
-  onFinish?: () => void;
 }): FoldSession | null {
   const prevSession = activeFolds.get(body);
   const prevRecord = lastRecord.get(body);
@@ -299,13 +293,14 @@ export function startFold({
   prevSession?.cancel();
 
   const anchor = findFoldAnchor(body);
-  const opening = to > from;
+  // Which way the height goes, not which way the row turns: a heading that gives way to a taller line grows as it closes.
+  const grows = to > from;
   const scrollRoot = findScrollContainer(body, anchor?.scope);
   // The part of the screen this fold keeps to, when its scrollport's owner asks for one.
   const seen = anchor?.host.foldsWhereSeen ? flowView(body, anchor.scope, scrollRoot) : null;
   // A close whose edge ends above the screen would carry what is seen out of sight: it lands at once instead, and the
   // owner holds the first row seen below it where it stands.
-  const landsOutOfView = !!seen && !opening && body.getBoundingClientRect().top + to < seen.top;
+  const landsOutOfView = !!seen && !grows && body.getBoundingClientRect().top + to < seen.top;
   const kept = seen && landsOutOfView ? firstFlowInView(body, seen, anchor?.scope) : null;
   if (kept) anchor?.host.keepRow(kept);
   if (!carries && Math.abs(to - from) < 1 || landsOutOfView || reducedMotion() || typeof clip.animate !== "function" || typeof held.animate !== "function" || body.ownerDocument.hidden) {
@@ -319,15 +314,15 @@ export function startFold({
 
   // Keep layout at the height this move was measured against. The content can resize before its observer retargets
   // the fold, but the clip, surface and following rows must keep the same reference height until then.
-  const laidOut = opening ? to : from;
+  const laidOut = grows ? to : from;
   body.style.height = `${laidOut}px`;
   if (over) body.style.marginTop = `${-over}px`;
   trackOwnHeight(body, from);
-  if (opening) anchor?.host.onHeightCommit();
+  if (grows) anchor?.host.onHeightCommit();
   // Where the body's edge is drawn against its laid-out bottom, at the start and at the end. A close kept to what is
   // seen starts there: the part of its move below the screen is not drawn, so its edge starts at the screen's bottom.
   const below = seen ? Math.min(0, seen.bottom - body.getBoundingClientRect().bottom) : 0;
-  const edge = opening ? { from: from - to, to: 0 } : { from: Math.max(to - from, below), to: to - from };
+  const edge = grows ? { from: from - to, to: 0 } : { from: Math.max(to - from, below), to: to - from };
   const distance = Math.abs(edge.to - edge.from);
   if (!carries && distance < 1) {
     trackOwnHeight(body, null);
@@ -347,7 +342,7 @@ export function startFold({
   const clipFrames: Keyframe[] = [edge.from, edge.to].map(y => ({ transform: `translate3d(0px, ${y}px, 0px)` }));
   const heldFrames: Keyframe[] = [edge.from, edge.to].map(y => ({ transform: `translate3d(0px, ${-y - contentShift}px, 0px)` }));
 
-  const fill: FillMode = opening ? "none" : "forwards";
+  const fill: FillMode = grows ? "none" : "forwards";
   const options: KeyframeAnimationOptions = { duration: time, easing: curve, fill };
 
   const clipAnimation = clip.animate(clipFrames, { ...options, id: FOLD_CLIP_ID });
@@ -374,8 +369,6 @@ export function startFold({
 
   const session: FoldSession = {
     body,
-    clip,
-    held,
     animations,
     siblingGlides,
     clipAnimation,
@@ -383,8 +376,7 @@ export function startFold({
     to,
     time,
     finalHeight,
-    onFinish,
-    closing: !opening,
+    shrinks: !grows,
     finished: false,
     cancel() {
       if (session.finished) return;
@@ -405,7 +397,7 @@ export function startFold({
 
   // A close near the foot of its scroller leaves it less to scroll than where it stands, so what is above comes down:
   // carried back along the fold's own curve, rather than at once as the height goes.
-  const scroller = !opening && scrollRoot && scrollRoot !== body.ownerDocument.body ? scrollRoot : null;
+  const scroller = !grows && scrollRoot && scrollRoot !== body.ownerDocument.body ? scrollRoot : null;
   if (scroller && scroller.scrollTop > 0) {
     const owner = anchor && scroller === anchor.scope ? anchor.host.footScroll : undefined;
     const shrink = from - to;

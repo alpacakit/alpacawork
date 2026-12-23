@@ -1458,7 +1458,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
           <RowFold label={t("reportFeed.sentBody")}><RecordBody report={report} {...context} copy /></RowFold></>
         : <RecordBody report={report} {...context}>
           {asks && <FeedWaitingActions question={asks} framed={framed} gallery={gallery} galleryReportKey={report.key} onFollow={onFollow} />}
-          {frozen && open && <ClosedQuestion task={task} asked={frozen} answer={row.answer} framed={framed} gallery={gallery} galleryReportKey={report.key} onFollow={onFollow} />}
+          {frozen && <ClosedQuestion task={task} asked={frozen} answer={row.answer} framed={framed} gallery={gallery} galleryReportKey={report.key} onFollow={onFollow} />}
         </RecordBody>}
       {/* Where it leads (another Task it names) or that it was taken in: a line of its own under what it says. */}
       {(received || elsewhere.length > 0) && <div data-row-ways className="mt-2">{received && <p data-row-received className="m-0 text-xs text-muted">{received}</p>}
@@ -1688,7 +1688,7 @@ const GROUND: Record<RowGround, string> = { plain: RECORD, yours: YOUR_RECORD, "
  * Pointed at or pressed (through its press), the whole band takes the ground (reader.css). */
 const RECORD_HEAD_FRAME = "group/row focus-inset rounded-(--corner-inner) relative grid grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] content-start items-baseline px-card py-2 transition-colors narrow:py-3";
 /** Only row 1's phrasing content sits inside the trigger button; its ::after stretches across [data-record-head] so sibling
- * controls (HistoryTurnTrigger, CloseRun) and folding disclosures (saidWords, foot) never nest inside a <button>.
+ * controls (HistoryTurnTrigger, CloseRun) and what folds (the closed line, the heading, the foot) never nest inside a <button>.
  * The head band takes its hover and press (reader.css) and the press's ring (`data-ring-parent` on the press, `data-ring-band` on the band, base.css). */
 const RECORD_PRESS_BASE = "col-start-1 col-end-5 row-start-1 grid min-w-0 grid-cols-subgrid items-baseline text-left narrow:min-h-5";
 const RECORD_PRESS = `${RECORD_PRESS_BASE} after:absolute after:inset-0 after:content-['']`;

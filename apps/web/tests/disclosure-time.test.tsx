@@ -2,6 +2,7 @@ import { act, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { DisclosureBody, registerFoldAnchor, unfoldTime } from "@/components/ui/disclosure";
 import { HandedLine, useHandOver } from "@/components/ui/hand-over";
+import { glideFlowAround } from "@/lib/motion";
 
 type RecordedAnimation = {
   target: HTMLElement;
@@ -506,7 +507,11 @@ test("a handed line dissolves into the body that unfolds from its room, by compo
   expect(line()!.closest("[data-leaving]")).not.toBeNull();
   expect(folds()).toHaveLength(1);
   expect(verticalSpan(folds()[0]!)).toEqual({ startY: previewHeight - openHeight, endY: 0, distance: openHeight - previewHeight });
-  for (const part of [line(), body]) expect(recorded.some(entry => entry.target === part && "opacity" in entry.frames[0]!)).toBe(true);
+  // Their words differ, so they take turns: at half way neither is drawn.
+  for (const part of [line(), body]) {
+    const fade = recorded.find(entry => entry.target === part && "opacity" in entry.frames[0]!)!;
+    expect(fade.frames.find(frame => frame.offset === 0.5)?.opacity).toBe("0");
+  }
 
   const allowed = new Set(["transform", "clipPath", "opacity", "offset", "easing", "composite"]);
   for (const entry of recorded) {
@@ -639,6 +644,24 @@ test("a data-fold-surface's ground follows the fold's edge by transform alone, o
     expect(lining.getAnimations({ subtree: true })).toEqual([]);
     expect(surface.style.backgroundColor).toBe("rgb(240, 240, 240)");
   }
+});
+
+test("a row that only the taller of two folds draws into sight moves with both, so it keeps its place under their surface", () => {
+  installWaapiHarness();
+  const view = render(<div>
+    <div data-fold-surface="" style={{ backgroundColor: "rgb(240, 240, 240)" }}><div data-short /><div data-tall /></div>
+    <div data-next />
+  </div>);
+  const at = (name: string) => view.container.querySelector<HTMLElement>(`[${name}]`)!;
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const [top, height] = this.hasAttribute("data-next") ? [3000, 40] : this.hasAttribute("data-tall") ? [40, 2960] : this.hasAttribute("data-short") ? [0, 40] : [0, 3000];
+    return DOMRect.fromRect({ x: 0, y: top, width: 300, height });
+  });
+  const options = { duration: 240, easing: "linear", adds: true };
+  const short = glideFlowAround(at("data-short"), { from: -22, to: 0 }, options);
+  expect(short.siblingGlides.map(glide => glide.element)).not.toContain(at("data-next"));
+  const tall = glideFlowAround(at("data-tall"), { from: 0, to: -2900 }, options);
+  for (const flow of [short, tall]) expect(flow.siblingGlides.map(glide => glide.element)).toContain(at("data-next"));
 });
 
 test("DisclosureBody clips only vertically by default so horizontal rings stay intact, while callers can opt into overflow-clip", () => {

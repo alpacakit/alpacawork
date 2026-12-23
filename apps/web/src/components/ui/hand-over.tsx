@@ -21,8 +21,9 @@ export type HandOver = {
 /**
  * A line a row hands over as it opens, to its body or to a heading over it (a History row's words, the first line a done
  * person's report opens onto). What takes it over (`DisclosureBody`'s `takes`) unfolds from the line's own room and folds
- * back into it, while the two dissolve into each other with their first lines on one place, so the words are never
- * swapped in a frame nor drawn one above the other. The line stands in a HandedLine.
+ * back into it. Words drawn alike in both dissolve on one place; words that differ (a bolder heading, another line first,
+ * a narrower wrap beside a picture) take turns, one gone before the other shows, so two sets are never read through each
+ * other. The line stands in a HandedLine.
  * `still`: the change is no move of the row (its first measure came), and is taken at once.
  */
 export function useHandOver(handed: boolean, still = false): HandOver {
@@ -35,7 +36,8 @@ export function useHandOver(handed: boolean, still = false): HandOver {
       stopLast.current = dissolve(line.current, body, opening, stopLast.current, () => { stopLast.current = null; away.current?.(); });
     },
   }), [handed, still]);
-  // What takes it over did not move (too far off the screen, drawn open at once): the line is gone at once too.
+  // What takes it over did not move (too far off the screen, drawn open at once): the line is gone at once too. React
+  // runs the layout effects of what a component draws before its own, so a body that moved has called `start` by now.
   useLayoutEffect(() => { if (handed && !stopLast.current) away.current?.(); }, [handed]);
   return hand;
 }
@@ -58,8 +60,8 @@ export function HandedLine({ hand: { handed, still, away }, className, children 
 }
 
 /**
- * Fades `line` and `body` into each other, both moving by the distance between their first lines so the words stay on one
- * place on the way. A turn on the way goes on from what is drawn. `ended` is told once nothing of it is left. Returns
+ * Fades `line` and `body` over: words drawn alike into each other, both moving by the distance between them so they stay
+ * on one place; words that differ one after the other, each where it stands. A turn on the way goes on from what is drawn. `ended` is told once nothing of it is left. Returns
  * how to drop it.
  */
 function dissolve(line: HTMLElement, body: HTMLElement, opening: boolean, stopLast: (() => void) | null, ended: () => void): () => void {
@@ -68,29 +70,63 @@ function dissolve(line: HTMLElement, body: HTMLElement, opening: boolean, stopLa
     return { opacity, transform };
   });
   stopLast?.();
-  const apart = firstLineTop(body) - firstLineTop(line);
+  const said = words(line), taking = words(body), alike = !!said && !!taking && drawnAlike(said, taking);
+  const apart = alike ? taking.lines[0]!.top - said.lines[0]!.top : 0;
   const seen = { opacity: "1", transform: "translateY(0px)" };
   const lineAway = { opacity: "0", transform: `translateY(${apart}px)` };
   const bodyAway = { opacity: "0", transform: `translateY(${-apart}px)` };
   // Both on one curve, so their words stay on one place. Closing, it keeps to the fold's pace: the room the body still
   // holds never stands empty. What faded stays so until the fold ends, and nothing of the fade outlives it.
   const timing: KeyframeAnimationOptions = { duration: duration(opening ? "base" : "unfold"), easing: easing(opening ? "out" : "in-out"), fill: "forwards" };
-  const fades = [
-    line.animate([drawn?.[0] ?? (opening ? seen : lineAway), opening ? lineAway : seen], timing),
-    body.animate([drawn?.[1] ?? (opening ? bodyAway : seen), opening ? seen : bodyAway], timing),
-  ];
+  const lineFrom = drawn?.[0] ?? (opening ? seen : lineAway), bodyFrom = drawn?.[1] ?? (opening ? bodyAway : seen);
+  const [goes, comes] = opening ? [lineFrom, bodyFrom] : [bodyFrom, lineFrom];
+  const [gone, come] = opening ? [lineAway, seen] : [bodyAway, seen];
+  // Taking turns, one is gone half the way through and the other comes from there; turned back before the other showed,
+  // there is nothing to wait for.
+  const turns = !alike && Number(goes.opacity) > 0;
+  const leave = [goes, ...(turns ? [{ ...gone, offset: 0.5 }] : []), gone];
+  const enter = [comes, ...(turns ? [{ ...comes, offset: 0.5 }] : []), come];
+  const fades = [line.animate(opening ? leave : enter, timing), body.animate(opening ? enter : leave, timing)];
   const unsubscribe = onFoldSettled(body, settled => { if (settled === body) stop(); });
   const stop = () => { unsubscribe(); for (const fade of fades) fade.cancel(); ended(); };
   return stop;
 }
 
-function firstLineTop(box: HTMLElement): number {
-  const texts = document.createTreeWalker(box, NodeFilter.SHOW_TEXT, node => node.nodeValue?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP);
-  const first = texts.nextNode();
-  if (!first) return box.getBoundingClientRect().top;
-  const range = document.createRange();
-  range.selectNodeContents(first);
-  return range.getClientRects()[0]?.top ?? box.getBoundingClientRect().top;
+type Line = { left: number; right: number; top: number; bottom: number };
+type Words = { text: string; type: string; lines: Line[] };
+
+/** The first paragraph a box draws: its text, its type and the lines it is broken into. */
+function words(box: HTMLElement): Words | null {
+  let block = textIn(box).nextNode()?.parentElement;
+  if (!block) return null;
+  const { fontWeight, fontSize } = getComputedStyle(block);
+  while (block !== box && getComputedStyle(block).display.startsWith("inline")) block = block.parentElement!;
+  const lines: Line[] = [], foot = block.getBoundingClientRect().bottom, range = document.createRange(), texts = textIn(block);
+  // By its text alone: a link or a piece of code has a box of another height around its words.
+  while (texts.nextNode()) {
+    range.selectNodeContents(texts.currentNode);
+    for (const { left, right, top, bottom } of range.getClientRects()) {
+      // Words cut to a few lines keep the rest laid out under their box, undrawn.
+      if (top >= foot - 1) break;
+      const last = lines.at(-1);
+      if (last && top < (last.top + last.bottom) / 2) { last.left = Math.min(last.left, left); last.right = Math.max(last.right, right); }
+      else lines.push({ left, right, top, bottom });
+    }
+  }
+  return { text: block.textContent.replace(/\s+/g, ""), type: `${fontWeight} ${fontSize}`, lines };
+}
+
+const textIn = (box: HTMLElement) => document.createTreeWalker(box, NodeFilter.SHOW_TEXT,
+  node => node.nodeValue?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP);
+
+/** Whether `body` begins with what `line` says, in the same type and broken into the same lines (its last may be cut short). */
+function drawnAlike(line: Words, body: Words): boolean {
+  const near = (a: number, b: number) => Math.abs(a - b) < 2;
+  return line.lines.length > 0 && line.type === body.type && (line.text.startsWith(body.text) || body.text.startsWith(line.text))
+    && line.lines.every((each, n) => {
+      const other = body.lines[n];
+      return !!other && near(each.left, other.left) && (n === line.lines.length - 1 || near(each.right, other.right));
+    });
 }
 
 function outerHeight(box: HTMLElement): number {

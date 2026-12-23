@@ -53,8 +53,8 @@ import { EntryTimelineRow, TimelineRow } from "./TimelineRow";
 
 /** The two filters share one width; on a phone they split their line. */
 const FILTER_SELECT = "w-40 min-w-0 text-sm narrow:w-auto narrow:flex-1 narrow:basis-0";
-/** Every day's heading line, on the line the rows' words start on. */
 const DAY_HEAD = "m-0 border-b border-line text-xs font-normal tabular-nums";
+/** Every day's heading line, on the line the rows' words start on. */
 const DAY_HEAD_LINE = "flex min-h-8 items-center gap-2 narrow:min-h-11";
 
 export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {

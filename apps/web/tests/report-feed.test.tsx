@@ -1122,6 +1122,20 @@ test("an open question stands pinned by History's open, whoever's turn it is; on
   expect(shut.pinned).toBeUndefined(); expect(shut.question).toBeUndefined();
 });
 
+test("a closed question's row keeps what it asked in its body as it folds, so nothing leaves it in a frame", async () => {
+  const data = screenData(tree({ tasks: [taskFixture({ state: "doing" })],
+    questions: [questionFixture({ id: "Q1", state: "answered", decide: [decideItem("Storage location", [["OptionA", "Local"], ["OptionB", "Shared"]])] })],
+    history: { T1: historyFixture([{ id: "Q1", kind: "question", open: false, askedTo: "user", title: "Where to keep it?" }]) } }));
+  useViewStore.setState(useViewStore.getInitialState());
+  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  const toggle = document.querySelector<HTMLElement>("[data-record-toggle]")!;
+  if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+  const choice = await screen.findByText("OptionA");
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(choice.isConnected).toBe(true);
+});
+
 test("the choices drawn are those of the question the record is, by its ID; a question asked of the parent offers none", () => {
   const data = screenData(tree({ tasks: [taskFixture({ state: "doing", ball: userBall("question", "Q1", at, { questionId: "Q1" }) })],
     questions: [questionFixture({ id: "Q1", decide: [decideItem("Storage location", [["OptionA", "Local"], ["OptionB", "Shared"]])] }),
