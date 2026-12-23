@@ -734,7 +734,6 @@ describe("ChangeHistoryFace screen behavior", () => {
       await waitFor(() => expect(document.querySelector('[data-change-row-toggle="102"]')).toBeTruthy());
       fireEvent.click(document.querySelector('[data-change-row-toggle="102"]')!);
       await waitFor(() => expect(document.querySelector('[data-change-detail="102"]')).toBeTruthy());
-      expect(document.querySelector('[data-change-detail="102"] [data-change-git-ref]')).toBeNull();
       expect(document.querySelector('[data-change-detail="102"]')?.textContent).not.toContain("Status unknown");
       expect(document.querySelector('[data-change-detail="102"]')?.textContent).not.toContain("No field-level diff");
 

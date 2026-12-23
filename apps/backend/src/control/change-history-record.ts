@@ -314,8 +314,9 @@ export function recordModelRuleHistory(db: DatabaseSync, input: {
 }
 
 /**
- * Records a commit or pull request that a Run made or a deliverable version added. `ref` is its full identity (the
- * commit's SHA, the pull request's address); the rest is read from the source. A Run's occurrence is recorded once.
+ * Records a commit or pull request that a Run made or a deliverable version added. `ref` is what the source
+ * recorded: the pull request's address, or the commit's SHA, which a Run may know only in short. The rest is read from
+ * the source. A Run's occurrence is recorded once.
  */
 export function recordGitReference(db: DatabaseSync, input: {
   at: number;

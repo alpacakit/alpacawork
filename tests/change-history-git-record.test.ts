@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { HistoryDetail } from '@alpacawork/contract';
@@ -20,7 +21,7 @@ import { RunGitScanner } from '@alpacawork/backend/test-dist/runs/run-git-scan.j
 import { observedRunGit } from '@alpacawork/backend/test-dist/runs/run-step-evidence.js';
 import { startRunGitImport } from '@alpacawork/backend/test-dist/receiver/run-git-import.js';
 import { RunStore } from '@alpacawork/runs';
-import { ChangeLog, ControlStore } from '@alpacawork/db';
+import { ChangeLog, ControlStore, controlDatabasePath } from '@alpacawork/db';
 import { createModelRowMigrationScene } from '../scripts/dev-fixtures/model-row-migration-scene.ts';
 import { initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
 import { createFixtureRun } from './helpers/run-fixture.ts';
@@ -40,6 +41,14 @@ const listGit = (db: Parameters<typeof listChangeHistory>[0], project: string) =
 test('the migration replaces the copy in saved Git entries with their source and keeps what they show', async t => {
   const home = mkdtempSync(join(tmpdir(), 'change-history-git-migration-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
+  const unsourced = join(home, 'unsourced');
+  createModelRowMigrationScene(unsourced);
+  const old = new DatabaseSync(controlDatabasePath(unsourced));
+  old.exec(`INSERT INTO change_history(at,kind,target_id,title,action,git_json)
+    VALUES (1,'git','ccccccc','Commit','referenced','{"type":"commit","ref":"ccccccc"}')`);
+  old.close();
+  await assert.rejects(maintenance(unsourced, 'migrate'), /existing database is preserved/, 'an entry without a source stops it');
+
   const root = join(home, 'workspace');
   createModelRowMigrationScene(root);
   await maintenance(root, 'migrate');

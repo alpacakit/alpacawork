@@ -54,7 +54,6 @@
     "cwd": "工作目录",
     "fields": "字段",
     "status": "状态",
-    "ref": "引用",
     "branch": "分支",
     "files": "文件",
     "version": "版本",
