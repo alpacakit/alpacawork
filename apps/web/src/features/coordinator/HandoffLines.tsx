@@ -9,12 +9,12 @@ import { useRowsMove } from "@/lib/motion";
 import { useSeen } from "@/lib/use-seen";
 import { cn } from "@/lib/utils";
 import { followTask } from "./follow-task";
-import type { Handoff, HandoffSlip } from "./handoff";
+import { toldSlip, type Handoff, type HandoffSlip } from "./handoff";
 
 /*
  * Hallmark · component: where a message's words went, from the first it sends while at work until long after its answer
  * (folded: under its first line) · states: at work (the plane in the working colour, gliding until the answer comes) ·
- * handed (History's box, filled, pressed to read what the Task was told) · refused (to be sent again, in the turn's colour;
+ * handed (History's box, filled, pressed to read what the Task was told) · created or changed and told nothing (the same box) · refused (to be sent again, in the turn's colour;
  * quiet once a later message reached that Task) · none. Every state is a slip, so none of them reads as one more line of
  * the answer: a handed one is filled, one that reached no Task is only outlined, in a line of the screen's own (no
  * see-through). Its words sit midway in it by their capitals and baseline, and its mark stays level with their first line
@@ -75,8 +75,8 @@ const SlipWords = ({ task, answer, own = false, live = false }: { task: string; 
  * `bare`: in a History row, its words and mark alone, with no ground of its own: the row's ground is its ground, so
  * pointing at the row neither hides it nor lights a box in the box.
  */
-export const TaskSlip = ({ task, answer, own, live, bare = false }: { task: string; answer?: boolean; own?: boolean; live?: boolean; bare?: boolean }) =>
-  <span data-task-slip className={cn(bare ? BARE_SLIP : SLIP, "text-muted")}><SlipWords task={task} answer={answer} own={own} live={live} /></span>;
+export const TaskSlip = ({ task, answer, own, bare = false }: { task: string; answer?: boolean; own?: boolean; bare?: boolean }) =>
+  <span data-task-slip className={cn(bare ? BARE_SLIP : SLIP, "text-muted")}><SlipWords task={task} answer={answer} own={own} /></span>;
 
 /** History's slip for one Task, and beside it the way to that Task: the slip opens what the Task was told under itself. */
 function HandedSlip({ slip, live }: { slip: Extract<HandoffSlip, { handed: true }>; live: boolean }) {
@@ -84,13 +84,16 @@ function HandedSlip({ slip, live }: { slip: Extract<HandoffSlip, { handed: true 
   const row = useRef<HTMLDivElement>(null), seen = useSeen(row);
   // A Task the list no longer holds (done long ago) is read by its ID, once its slip is looked at.
   const held = useTask(slip.task), { task: read } = useReferenceTask(slip.task, seen && !held);
+  const { t } = useTranslation("ui");
+  const say = toldSlip(slip) ? <SlipWords task={slip.task} answer={slip.did === "answer"} live={live} />
+    : <><Icon name={slip.did === "created" ? "plus" : "edit"} className={MARK} /><span className="min-w-0 cap-box">{t(slip.did === "created" ? "coordinatorCard.handoff.created" : "coordinatorCard.handoff.changed", { task: slip.task })}</span></>;
   return <div ref={row} data-moving-row={slip.task} data-handoff="handed" data-handoff-live={live ? slip.task : undefined}
     className="col-span-full grid grid-cols-subgrid items-center [--touch-room-y:--spacing(1.5)]">
     {slip.words
       ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
         className={cn(SLIP, "text-muted", REACH, "group/row hover:text-ink")}>
-        <SlipWords task={slip.task} answer={slip.answer} live={live} /><span className="ms-auto"><DisclosureChevron open={open} /></span></button>
-      : <TaskSlip task={slip.task} answer={slip.answer} live={live} />}
+        {say}<span className="ms-auto"><DisclosureChevron open={open} /></span></button>
+      : <span className={cn(SLIP, "text-muted")}>{say}</span>}
     <OpenTask task={slip.task} title={(held ?? read)?.title} />
     {slip.words && <DisclosureBody open={open} className="col-span-full">
       <div className="mt-1 rounded-control bg-well px-3 py-2 text-sm text-ink">

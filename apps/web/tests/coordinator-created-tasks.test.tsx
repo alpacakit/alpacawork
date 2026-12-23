@@ -52,15 +52,15 @@ test("a message shows a slip for each Task it has told something while it works,
   expect([gliding(), list().querySelectorAll("[data-handoff-live]").length]).toEqual([0, 0]);
 });
 
-test("words coming in while it works carry the line and the slips under them, and standing on as the answer show nothing anew", () => {
+test("words coming in at work move the slips under them, never the work's line; standing on as the answer they move nothing", () => {
   vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(new Response(snapshotJson(useConversation.getState().conversation)))));
-  // Laid out: the words 100px tall, over the line and the slips; the answer's words 3px off the working ones.
-  const has = (selector: string) => document.querySelector(selector) !== null;
-  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(() => has("[data-working-words]") ? 100 : has("[data-ask-answer]") ? 103 : 0);
-  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(100);
-  const moved: [Element, string][] = [], native = Object.getOwnPropertyDescriptor(Element.prototype, "animate");
+  // Laid out: the words 100px tall, over the slips.
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(() => document.querySelector("[data-working-words], [data-ask-answer]") ? 100 : 0);
+  vi.stubGlobal("DOMMatrixReadOnly", class { m42 = 0; });
+  const moved: [Element, Keyframe][] = [], own = (name: string) => Object.getOwnPropertyDescriptor(Element.prototype, name), native = { animate: own("animate"), getAnimations: own("getAnimations") };
+  Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [] });
   Object.defineProperty(Element.prototype, "animate", { configurable: true, writable: true, value(this: Element, frames: Keyframe[]) {
-    moved.push([this, String(frames[0]!.transform ?? `opacity ${frames[0]!.opacity}`)]);
+    moved.push([this, frames[0]!]);
     return { id: "", cancel() {}, finished: new Promise(() => {}), addEventListener() {} };
   } });
   try {
@@ -75,17 +75,17 @@ test("words coming in while it works carry the line and the slips under them, an
     const page = (words: string | null) => <TestWorkspace data={working(words)}><TestCoordinatorCard /></TestWorkspace>;
     show({ written: writes });
     const view = render(page(null));
-    const slips = document.querySelector("[data-coordinator-handoff]")!, of = (element: Element) => moved.filter(each => each[0] === element).map(each => each[1]);
+    const slips = document.querySelector("[data-coordinator-handoff]")!;
     moved.length = 0;
     view.rerender(page("Done."));
-    expect(of(slips)).toEqual(["translateY(-100px)"]);
-    expect(of(document.querySelector("[data-working-words]")!)).toEqual(["opacity 0"]);
+    const words = document.querySelector("[data-working-words]")!.parentElement!;
+    expect(moved).toEqual([[slips, { transform: "translateY(-100px)" }], [words, { clipPath: "inset(0px 0px 100px 0px)" }], [words, { opacity: 0 }]]);
     moved.length = 0;
     act(() => show({ status: "succeeded", answer: "Done.", answeredAt: at, result: { writes, refused: [], automations: [] } }));
-    expect(of(slips)).toEqual(["translateY(-3px)"]);
-    expect(of(document.querySelector("[data-ask-answer]")!.parentElement!)).toEqual([]);
+    expect(document.querySelector("[data-ask-answer]")!.parentElement).toBe(words);
+    expect(moved.filter(([element]) => element === slips || element === words)).toEqual([]);
   } finally {
-    if (native) Object.defineProperty(Element.prototype, "animate", native); else Reflect.deleteProperty(Element.prototype, "animate");
+    for (const [name, had] of Object.entries(native)) if (had) Object.defineProperty(Element.prototype, name, had); else Reflect.deleteProperty(Element.prototype, name);
     vi.restoreAllMocks();
   }
 });

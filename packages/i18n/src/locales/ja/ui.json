@@ -81,6 +81,8 @@
     "foldHint": "会話を閉じる（Esc）",
     "goToReply": "元の返答へ",
     "handoff": {
+      "changed": "{{task}} を更新",
+      "created": "{{task}} を作成",
       "none": "タスクへの指示なし",
       "openTask": "タスクを開く",
       "openTaskNamed": "{{task}} のタスクを開く",

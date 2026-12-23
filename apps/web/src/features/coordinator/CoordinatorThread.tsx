@@ -1,9 +1,9 @@
-import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useState, useRef, type ReactNode, type Ref } from "react";
+import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useState, useRef, type ReactNode, type Ref, type RefObject } from "react";
 import { COORDINATOR_HISTORY_LIMIT } from "@/data/coordinator-history";
 import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "react-i18next";
 import { CopyButton } from "@/components/ui/copy-button";
-import { wordsArrive } from "@/lib/motion";
+import { makeRoomForWords, wordsFade } from "@/lib/motion";
 import { textClip } from "@/lib/clipboard";
 import { InlineDisclosureMark } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
@@ -20,7 +20,7 @@ import { opening } from "./read-boundary";
 import { firstSentence } from "./foot";
 import { answerBodyFiles, MessageFiles, type OpenMessageImages } from "./MessageFiles";
 import { SentMessage, useMessageCopy, useMessageParts } from "./SentMessage";
-import { Attempts, coordinatorErrorReason, Thinking, TurnWork, useCarried } from "./parts";
+import { Attempts, coordinatorErrorReason, Thinking, TurnWork, useWorkOf } from "./parts";
 import { AutomationResults } from "./AutomationResults";
 import { partitionTurns, useShownConversation, type LocalTurn, type SentTurn } from "./shown";
 import { ReplyLabel } from './ReplyLabel';
@@ -101,23 +101,40 @@ const ANSWER_FOOT = { words: "mt-type-close", slips: "mt-type-block" };
 /** On its way or at work: said on the message's one delivery line, not an answer yet. */
 const delivering = (turn: CoordinatorTurn) => turn.status === "queued" || turn.status === "sending" || turn.status === "running";
 /**
- * The reply place of a message serve has taken: its work, its answer's words, the Tasks its words went to, and at its foot
- * how it stands (on its way, at work, answered, failed). Each keeps its place here throughout, so the slips of what a
- * message sent while at work are the same elements under its answer, with what was unfolded in them: as the answer's words
- * come in over them, they slide from where they stood to under them (wordsArrive).
+ * The reply place of a message serve has taken: its work, its words (the latest at work, then the answer's), the Tasks its
+ * words went to, and at its foot how it stands (on its way, at work, answered, failed). Each keeps its place here
+ * throughout: the work's line never moves, the last words at work stand on as the answer, and the slips of what a message
+ * sent while at work are the same elements under its answer, with what was unfolded in them.
  */
 function Reply({ turn, joined, retry, handoff }: { turn: CoordinatorTurn; joined: readonly CoordinatorTurn[]; retry: (turn: CoordinatorTurn) => void; handoff: Handoff }) {
-  const answered = turn.status === "succeeded" && turn.answer !== null;
+  const answered = turn.status === "succeeded" && turn.answer !== null, work = useWorkOf(turn);
+  const said = answered ? turn.answer! : turn.status === "running" ? work?.words ?? null : null;
   const words = useRef<HTMLDivElement>(null), slips = useRef<HTMLDivElement>(null), foot = useRef<HTMLDivElement>(null);
-  useCarried(slips, answered, by => { if (answered) wordsArrive(words.current, [slips.current, foot.current], by); });
+  useWordsArrive(said, words, slips, foot);
   return <>
-    <TurnWork turn={turn} />
-    {answered && <div ref={words}><AnswerBody id={turn.id} answer={turn.answer!} answerFiles={turn.answerFiles} filesExpired={turn.filesExpired} /></div>}
-    {handoff && <HandoffLines ref={slips} handoff={handoff} live={delivering(turn)} apart={answered} />}
+    <TurnWork turn={turn} work={work} />
+    {said !== null && <div ref={words}>{answered
+      ? <AnswerBody id={turn.id} answer={said} answerFiles={turn.answerFiles} filesExpired={turn.filesExpired} />
+      : <div data-working-words dir="auto" className="[overflow-wrap:anywhere]"><MarkdownBody text={said} task={null} variant="note" onFollow={followTask} /></div>}</div>}
+    {handoff && <HandoffLines ref={slips} handoff={handoff} live={delivering(turn)} apart={said !== null} />}
     {delivering(turn) ? <MessageDelivery turn={turn} /> : answered ? <AnswerFoot ref={foot} turn={turn} under={handoff ? "slips" : "words"} /> : <Failure turn={turn} retry={retry} />}
     <Attempts turn={turn} />
     <AutomationResults turn={turn} joined={joined} />
   </>;
+}
+/** New words (`said`) fade in, and the slips under them go from where they stood to their place. The last words at work are
+ * the answer's already, so nothing moves as it comes. */
+function useWordsArrive(said: string | null, words: RefObject<HTMLDivElement | null>, slips: RefObject<HTMLDivElement | null>, foot: RefObject<HTMLDivElement | null>) {
+  // Where the slips stood is read as the change is drawn, before the thread is laid out for it.
+  const drawn = useRef(said), stood = useRef<number | null>(null);
+  if (drawn.current !== said) stood.current ??= slips.current?.offsetTop ?? null;
+  useLayoutEffect(() => {
+    const from = stood.current, changed = drawn.current !== said;
+    drawn.current = said; stood.current = null;
+    if (from !== null && slips.current) makeRoomForWords(words.current, [slips.current, foot.current], from - slips.current.offsetTop);
+    // Each time but the first: words the conversation opens with stand there.
+    if (changed) wordsFade(words.current);
+  }, [said]);
 }
 /** Who answered, when, and what can be done with the answer. */
 function AnswerFoot({ turn, under, ref }: { turn: CoordinatorTurn; under: keyof typeof ANSWER_FOOT; ref: Ref<HTMLDivElement> }) {

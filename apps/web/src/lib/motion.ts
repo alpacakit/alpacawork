@@ -1669,18 +1669,25 @@ export function glideReading(element: HTMLElement, by: number, curve: Curve = "m
   return element.animate([{ transform: `translateY(${from}px)` }, { transform: "none" }], { id: "reading-glide", duration: duration("base"), easing: easing(curve) });
 }
 
+/** Words new in their place fade in, in the time what is under them makes room (makeRoomForWords). */
+export function wordsFade(words: HTMLElement | null) {
+  if (canAnimate(words)) words.animate([{ opacity: 0 }, { opacity: 1 }], { duration: duration("base"), easing: easing("move") });
+}
 /**
- * Words coming in over what stood in their place (a turn's words while at work, or its answer): what stands `under` them
- * slides from `by` px away, where it stood, to its place, and the `words` fade in. It goes in the time and on the curve the
- * reading glides (glideReading), so a thread following its end at the same time carries it one way only, and words coming in
- * while it still slides carry it on from where it is drawn. The last words at work standing on as the answer are not shown
- * anew. Reduced motion: nothing slides.
+ * A reply's `words` changed over what stands `under` them, which now stands `by` px from where it was laid out. All of it
+ * slides to its place in the time and on the curve the reading glides (glideReading), so a thread following its end carries
+ * it one way only, and the words show only as far as it has made room (a clip, which lays nothing out), so it never passes
+ * over them. A change on the way goes on from where it is drawn. Reduced motion: nothing slides.
  */
-export function wordsArrive(words: HTMLElement | null, under: Iterable<HTMLElement | null>, by: number) {
-  if (Math.abs(by) < 1) return;
-  // Words that made the room they take are new; ones that only shifted what is under them stood there already.
-  if (canAnimate(words) && Math.abs(by) > (words as HTMLElement).offsetHeight / 2) words.animate([{ opacity: 0 }, { opacity: 1 }], { duration: duration("base"), easing: easing("move") });
-  for (const element of under) if (element) glideReading(element, by);
+export function makeRoomForWords(words: HTMLElement | null, under: readonly (HTMLElement | null)[], by: number) {
+  const first = under[0];
+  if (!first || !canAnimate(words) || !canAnimate(first) || Math.abs(by) < 1) return;
+  const drawn = new DOMMatrixReadOnly(getComputedStyle(first).transform).m42, from = by + drawn;
+  for (const element of [words, ...under]) element?.getAnimations().filter(each => each.id === "words-room").forEach(each => each.cancel());
+  if (reducedMotion() || Math.abs(from) < 1) return;
+  const timing = { id: "words-room", duration: duration("base"), easing: easing("move") };
+  for (const element of under) if (element) flipTranslateY(element, from, timing);
+  if (from < 0) clipBottom(words as HTMLElement, -from, 0, timing);
 }
 
 /** What a surface looks like, for the one that takes its place: its height and its corners (top left, top right, bottom

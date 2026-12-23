@@ -15,7 +15,7 @@ test("a message is handed to each Task it wrote on, with what each was told; one
     turn("made", { writes: [write("T5", "created"), write("T5", "responsible_changed"), write("T5", "request_accepted", "Review the settings words.")], refused: [], automations: [] }),
     turn("asked", { writes: [], refused: [], automations: [] }),
   ], NONE);
-  expect(read.get("made")).toEqual({ slips: [{ task: "T5", handed: true, words: "Review the settings words." }] });
+  expect(read.get("made")).toEqual({ slips: [{ task: "T5", handed: true, did: "request", words: "Review the settings words." }] });
   expect(read.get("asked")).toEqual({ slips: [] });
 });
 
@@ -27,18 +27,23 @@ test("a refusal stays to be sent again until a later message reaches that Task",
   // A Task written on in the same message is handed, not refused; a turned-down write elsewhere stays to be sent again.
   const mixed = handoffs([turn("both", { writes: [write("T1", "answered", "1-A")], refused: [refusal("T1"), refusal("T2")], automations: [] })], NONE).get("both")!;
   // What was written is an answer: its slip says so, as the Task's History does.
-  expect(mixed).toEqual({ slips: [{ task: "T1", handed: true, words: "1-A", answer: true }, { task: "T2", handed: false, resent: false }] });
+  expect(mixed).toEqual({ slips: [{ task: "T1", handed: true, did: "answer", words: "1-A" }, { task: "T2", handed: false, resent: false }] });
 });
 
 test("what a message sent into another while it worked reached is that row's", () => {
   const joined = turn("joined", { writes: [write("T7", "request_accepted", "Also check the phone width.")], refused: [], automations: [] }, "joined");
   const head = turn("head", { writes: [], refused: [], automations: [] });
-  expect(handoffs([head, joined], new Map([["head", [joined]]])).get("head")).toEqual({ slips: [{ task: "T7", handed: true, words: "Also check the phone width." }] });
+  expect(handoffs([head, joined], new Map([["head", [joined]]])).get("head")).toEqual({ slips: [{ task: "T7", handed: true, did: "request", words: "Also check the phone width." }] });
 });
 
 test("while it is at work a message says what it has sent so far, not what it only created or what was refused; with nothing to say, nothing", () => {
   const working = { ...turn("working", null, "running"), written: [write("T7", "created"), write("T8", "created"), write("T8", "request_accepted", "Fix it.")] };
   const failed = turn("failed", { writes: [write("T9", "created")], refused: [refusal("T4")], automations: [] }, "failed");
   const read = handoffs([working, failed, turn("started", null, "running"), turn("nothing", { writes: [], refused: [], automations: [] }, "failed"), turn("old", null)], NONE);
-  expect([...read.values()].reverse()).toEqual([{ slips: [{ task: "T8", handed: true, words: "Fix it." }] }, { slips: [{ task: "T9", handed: true }] }, null, null, null]);
+  expect([...read.values()].reverse()).toEqual([{ slips: [{ task: "T8", handed: true, did: "request", words: "Fix it." }] }, { slips: [{ task: "T9", handed: true, did: "created" }] }, null, null, null]);
+});
+
+test("a Task told nothing is said to be created or changed, never sent a request", () => {
+  const read = handoffs([turn("wrote", { writes: [write("T1", "created"), write("T1", "responsible_changed"), write("T2", "retitled")], refused: [], automations: [] })], NONE);
+  expect(read.get("wrote")).toEqual({ slips: [{ task: "T1", handed: true, did: "created" }, { task: "T2", handed: true, did: "changed" }] });
 });

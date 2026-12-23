@@ -87,6 +87,8 @@
     "foldHint": "Fechar a conversa (Esc)",
     "goToReply": "Ir para a resposta original",
     "handoff": {
+      "changed": "{{task}} atualizada",
+      "created": "{{task}} criada",
       "none": "Sem instrução a uma tarefa",
       "openTask": "Abrir tarefa",
       "openTaskNamed": "Abrir tarefa {{task}}",

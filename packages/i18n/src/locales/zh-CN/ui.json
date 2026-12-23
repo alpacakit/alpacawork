@@ -81,6 +81,8 @@
     "foldHint": "关闭对话（Esc）",
     "goToReply": "前往原回复",
     "handoff": {
+      "changed": "已更新 {{task}}",
+      "created": "已创建 {{task}}",
       "none": "未向任务发出指示",
       "openTask": "打开任务",
       "openTaskNamed": "打开任务 {{task}}",

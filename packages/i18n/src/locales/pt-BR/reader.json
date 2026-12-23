@@ -870,10 +870,10 @@
     },
     "skills": "Skills",
     "slip": {
-      "answer": "Resposta enviada para {{task}}",
+      "answer": "Resposta para {{task}}",
       "ownAnswer": "Resposta enviada ao responsável",
       "ownTo": "Solicitação enviada ao responsável",
-      "to": "Solicitação enviada para {{task}}"
+      "to": "Solicitação para {{task}}"
     },
     "stats": {
       "checksUnrecorded": "Sem tempo registrado:",

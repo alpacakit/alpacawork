@@ -84,6 +84,8 @@
     "foldHint": "Close the conversation (Esc)",
     "goToReply": "Go to the original reply",
     "handoff": {
+      "changed": "{{task}} updated",
+      "created": "{{task}} created",
       "none": "No instruction to a task",
       "openTask": "Open task",
       "openTaskNamed": "Open task {{task}}",
