@@ -53,7 +53,7 @@ function toWorkspaceData(index: ProjectedIndexDTO): WorkspaceData {
       root: index.root,
       rev: index.rev,
       checkpointAt: "",
-      automationsVersion: index.automationsVersion,
+      automationsVersion: index.automationsVersion, scopedSettingsVersion: index.scopedSettingsVersion,
       writable: true,
       migrationVerify: false,
       errors: [],

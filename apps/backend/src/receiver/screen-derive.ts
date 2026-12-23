@@ -569,8 +569,9 @@ function keyRelations(key: ChangeKey, change: RecordsChange, gather: Gather, own
       gather.meta = true;
       return;
     case 'scoped_settings':
-      // The automatic limit every seat reads, and the automations' approval setting.
-      gather.addAll(new Set([...before.taskIds(), ...after.taskIds()]), BALL);
+      // Every seat reads the automatic limits; the other settings reach the screen through the index's versions.
+      if (!isDeepStrictEqual(before.seatSettings().automaticLimits, after.seatSettings().automaticLimits))
+        gather.addAll(new Set([...before.taskIds(), ...after.taskIds()]), BALL);
       gather.meta = true;
       return;
     case 'person': case 'conversation': case 'automation': case 'automation_run':

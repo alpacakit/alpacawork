@@ -555,6 +555,8 @@ const indexFields = {
   projectShelfVersion: digestSchema,
   /** Moves whenever an automation or one of its runs is written: a screen rereads the automations it shows. */
   automationsVersion: z.string(),
+  /** Moves whenever a scope's settings are saved: a screen rereads the scoped settings it shows. */
+  scopedSettingsVersion: z.string(),
   projects: z.array(z.object({ id: projectIdSchema, title: z.string().min(1), alias: projectAliasSchema.optional(), parentId: projectIdSchema.nullable(),
     color: projectColorSchema, cwd: z.string().nullable(), depth: z.number().int().nonnegative(), counts: menuCountsSchema }).strict()),
   profiles: controlTreeSchema.shape.profiles,

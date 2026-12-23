@@ -363,7 +363,7 @@ test('N5 required session rebinds root, same-root generation and clear with actu
   const counts = new Map<string, number>();
   vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
     const path = String(url); counts.set(path, (counts.get(path) ?? 0) + 1);
-    return response(path.endsWith('/settings/get') ? { values: defaultSettings(), revision: 's1' } : { state: null, revision: null });
+    return response(path.endsWith('/settings/get?own=true') ? { values: defaultSettings(), revision: 's1' } : { state: null, revision: null });
   });
   cleanups.push(startRequiredReadSession(queryClient));
   const initial = indexOf(tree()); initial.person.settings = 's1'; initial.person.notices = null;
@@ -372,13 +372,13 @@ test('N5 required session rebinds root, same-root generation and clear with actu
   expect([...counts.values()]).toEqual([1, 1]);
   for (const query of queryClient.getQueryCache().getAll().filter(query => String(query.queryKey[0]).startsWith('person-'))) expect(query.isActive()).toBe(true);
   receiveFullIndex(queryClient, { ...initial, generation: 'new-gen' }); recoverReads(queryClient);
-  await vi.waitFor(() => expect(counts.get('/api/commands/settings/get')).toBe(2));
+  await vi.waitFor(() => expect(counts.get('/api/commands/settings/get?own=true')).toBe(2));
   expect(counts.get('/api/person/notices')).toBe(2);
   queryClient.clear(); receiveFullIndex(queryClient, { ...initial, generation: 'new-gen' }); recoverReads(queryClient);
-  await vi.waitFor(() => expect(counts.get('/api/commands/settings/get')).toBe(3));
+  await vi.waitFor(() => expect(counts.get('/api/commands/settings/get?own=true')).toBe(3));
   expect(counts.get('/api/person/notices')).toBe(3);
   receiveFullIndex(queryClient, { ...initial, root: '/other-root' }); recoverReads(queryClient);
-  await vi.waitFor(() => expect(counts.get('/api/commands/settings/get')).toBe(4));
+  await vi.waitFor(() => expect(counts.get('/api/commands/settings/get?own=true')).toBe(4));
   expect(counts.get('/api/person/notices')).toBe(4);
 });
 
@@ -388,13 +388,13 @@ test('N5 standard hydrate receives resource options and active observers before 
   for (const read of saved.queries) {
     const query = queryClient.getQueryCache().get(read.queryHash)!; recordReadProof(query, captureReadProof(index, read.queryKey));
   }
-  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async url => response(String(url).endsWith('/settings/get') ? { values: defaultSettings(), revision: 'new' } : { state: null, revision: null }));
+  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async url => response(String(url).endsWith('/settings/get?own=true') ? { values: defaultSettings(), revision: 'new' } : { state: null, revision: null }));
   cleanups.push(startRequiredReadSession(queryClient));
   const query = queryClient.getQueryCache().find({ queryKey: resources.personalSettings(index.root).queryKey, exact: true })!;
   expect(query.isActive()).toBe(true); expect(typeof query.options.queryFn).toBe('function'); expect(fetcher).not.toHaveBeenCalled();
   receiveFullIndex(queryClient, { ...index, rev: index.rev + 1, person: { ...index.person, settings: 'new' } }); recoverReads(queryClient);
   await vi.waitFor(() => expect((query.state.data as { revision: string }).revision).toBe('new'));
-  expect(fetcher.mock.calls.filter(([url]) => String(url).endsWith('/settings/get'))).toHaveLength(1);
+  expect(fetcher.mock.calls.filter(([url]) => String(url).endsWith('/settings/get?own=true'))).toHaveLength(1);
 });
 
 test('N6 response loss keeps the fixed intent; manual Check alone can resend its original body and opId after the read becomes obsolete', async () => {

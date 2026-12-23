@@ -795,11 +795,11 @@
       },
       "unit": {
         "run_minutes": "分钟",
-        "automatic_per_placement": "次"
+        "automatic_per_placement_other": "次"
       },
       "shown": {
         "run_minutes": "{{value}} 分钟",
-        "automatic_per_placement": "{{value}} 次",
+        "automatic_per_placement_other": "{{count}} 次",
         "unlimited": "不限"
       }
     }

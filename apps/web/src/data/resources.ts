@@ -226,7 +226,7 @@ export const resources = {
   },
   personalSettings: (root: string) => queryOptions({
     queryKey: ["person-settings", root] as const,
-    queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey, () => api.request(commandRoute("settings/get"), personalSettingsResponseSchema, signal)),
+    queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey, () => api.request(`${commandRoute("settings/get")}?own=true`, personalSettingsResponseSchema, signal)),
     staleTime: Infinity,
   }),
   /** This PC's config.yaml: its limits and agents. */

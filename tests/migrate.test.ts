@@ -41,6 +41,7 @@ import {
 } from '@alpacawork/backend/test-dist/migration/types.js';
 import { readWorkspaceIdentityRows } from '@alpacawork/backend/test-dist/migration/resolve.js';
 import { v020DataTransform } from '@alpacawork/backend/test-dist/migration/transform-v020.js';
+import { automaticLimits, resolveScopedSettings } from '@alpacawork/backend/test-dist/control/scoped-settings.js';
 
 const CONTROL_0_1_15_FIXTURE_SQL = readFileSync(new URL('./fixtures/control-0.1.15.sql', import.meta.url), 'utf8');
 
@@ -1360,8 +1361,9 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
   }
 
   // 0.1.15 kept the workspace-wide notification choices and two limits in files.
-  writeFileSync(join(workspace, 'config.yaml'), '# kept comment\nlimits:\n  run_minutes: 45\n  automatic_per_placement: 20\n  parallel_runs: 3\nagents: {}\n');
-  writeFileSync(join(workspace, '.alpacawork', 'personal-settings.json'), JSON.stringify({ value: { 'push.done': true, 'push.review': true, theme: 'dark' } }));
+  writeFileSync(join(workspace, 'config.yaml'), '# kept comment\nlimits:\n  run_minutes: 45\n  automatic_per_placement: 7\n  parallel: 3\nagents: {}\n');
+  writeFileSync(join(workspace, '.alpacawork', 'personal-settings.json'), JSON.stringify({ version: 1, revision: 'synthetic-revision',
+    value: { 'push.done': true, 'push.review': true, 'push.stopped': false, theme: 'dark' } }));
 
   // 1. Copy & Verify using the default v020DataTransform.
   const copy = await runMigrateCopy({ workspace, env });
@@ -1402,8 +1404,14 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
     assert.equal(nextDb.prepare('SELECT count(*) AS n FROM __drizzle_migrations').get()!.n, packagedMigrations('control').length);
     // The values that differ from the product default move into the workspace-wide row; config.yaml loses the two limits.
     const scoped = nextDb.prepare("SELECT * FROM scoped_settings WHERE scope='global'").get()!;
-    assert.deepEqual([scoped.run_minutes, scoped.automatic_per_placement, scoped.push_done, scoped.push_review], [45, null, 1, null]);
-    assert.equal(readFileSync(join(nextWorkspacePath(workspace), 'config.yaml'), 'utf8'), '# kept comment\nlimits:\n  parallel_runs: 3\nagents: {}\n');
+    assert.deepEqual([scoped.run_minutes, scoped.automatic_per_placement, scoped.push_done, scoped.push_review, scoped.push_stopped, scoped.push_question],
+      [45, 7, 1, null, 0, null]);
+    assert.equal(readFileSync(join(nextWorkspacePath(workspace), 'config.yaml'), 'utf8'), '# kept comment\nlimits:\n  parallel: 3\nagents: {}\n');
+    // What starts the work and what the screen shows read the migrated values through the settings' one reader.
+    assert.deepEqual(automaticLimits(nextDb), { global: 7, projects: {} });
+    const migrated = resolveScopedSettings(nextDb, null).settings;
+    assert.deepEqual([migrated['limits.run_minutes'].effective, migrated['push.done'].effective, migrated['push.stopped'].effective, migrated['push.review'].effective],
+      [45, true, false, true]);
     assert.deepEqual(nextDb.prepare('PRAGMA foreign_key_check').all(), []);
 
     // 8 deliverable tables exist & contents match (including converted composite/nested values).
@@ -1488,6 +1496,18 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
   }
 
   // Verify rejects a database whose __drizzle_migrations is missing any subsequent packaged migration.
+  // A migrated workspace that lost its config.yaml is not passed as one that never had any.
+  const migratedConfig = join(nextWorkspacePath(workspace), 'config.yaml'), keptConfig = readFileSync(migratedConfig);
+  rmSync(migratedConfig);
+  const lostConfig = v020DataTransform.verify({
+    sourceWorkspace: workspace, targetWorkspace: nextWorkspacePath(workspace),
+    sourceDbPath: join(workspace, '.alpacawork', 'alpacawork.sqlite'), targetDbPath: nextDbPath,
+    blobsDir: join(nextWorkspacePath(workspace), '.alpacawork', 'blobs'),
+    stagingPriorValuesDir: join(nextWorkspacePath(workspace), '.alpacawork', 'migration', 'prior-values'), summary,
+  });
+  assert.ok(lostConfig.failures.some(failure => /config\.yaml is missing/.test(failure)), lostConfig.failures.join('; '));
+  writeFileSync(migratedConfig, keptConfig, { mode: 0o600 });
+
   if (packagedMigrations('control').length > 1) {
     const partialPath = join(root, 'partial-history.sqlite');
     const copyBytes = readFileSync(nextDbPath);

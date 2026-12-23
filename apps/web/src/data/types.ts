@@ -126,5 +126,6 @@ export type WorkspaceInfo = {
   checkpointAt: string;
   /** Moves whenever an automation or one of its runs is written: the automation reads are keyed by it. */
   automationsVersion: string;
+  scopedSettingsVersion: string;
 };
 

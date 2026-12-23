@@ -53,8 +53,8 @@ function useShownValue() {
   return (key: ScopedSettingKey, value: ScopedSettingValue) => {
     if (typeof value === "boolean") return t(value ? "panels:settings.scoped.on" : "panels:settings.scoped.off");
     if (typeof value === "string") return t(`automations:approval.${value}`);
-    const name = limitName(key as ScopedLimitKey);
-    return name === "run_minutes" && value === 0 ? t("panels:settings.scoped.shown.unlimited") : t(`panels:settings.scoped.shown.${name}`, { value });
+    if (key === "limits.automatic_per_placement") return t("panels:settings.scoped.shown.automatic_per_placement", { count: value });
+    return value === 0 ? t("panels:settings.scoped.shown.unlimited") : t("panels:settings.scoped.shown.run_minutes", { value });
   };
 }
 /** What applies when the project decides nothing: the scope above's value and whose it is. */
@@ -114,7 +114,8 @@ function ScopedLimitRow({ settingKey, resolved, projects, draft, onChange }: Pro
           inputMode={settingKey === "limits.run_minutes" ? "decimal" : "numeric"} aria-label={name(settingKey)} aria-invalid={unreadable}
           className={cn("w-24 flex-none text-right tabular-nums", !unreadable && OWN)} value={typed}
           onChange={(event) => onChange({ ...draft, [settingKey]: event.target.value })} />
-        <span className="flex-none text-sm text-soft">{t(`settings.scoped.unit.${key}`)}</span>
+        <span className="flex-none text-sm text-soft">{settingKey === "limits.run_minutes" ? t("settings.scoped.unit.run_minutes")
+          : t("settings.scoped.unit.automatic_per_placement", { count: Number(typed) })}</span>
       </>}
     </div>
   </SettingRow>;
@@ -163,7 +164,7 @@ function useWorkspaceScoped() {
     const sending = save.isPending ? save.variables.values[key] : undefined;
     return (sending ?? query.data?.settings[key]?.effective ?? scopedSettingDefaults[key]) as (typeof scopedSettingDefaults)[Key];
   };
-  return { query, save, shown, locked: denied || save.isPending || !query.data };
+  return { query, save, shown, denied, locked: denied || save.isPending || !query.data };
 }
 type WorkspaceScoped = ReturnType<typeof useWorkspaceScoped>;
 
@@ -198,7 +199,7 @@ export function WorkspaceBehaviorRows() {
   if (!scoped.query.data) return <ScopedReadState scoped={scoped} rows={3} />;
   return <>
     <WorkspaceApprovalRow scoped={scoped} />
-    {SCOPED_LIMIT_KEYS.map((key) => <WorkspaceLimitRow key={`${key}:${scoped.shown(key)}`} settingKey={key} scoped={scoped} />)}
+    {SCOPED_LIMIT_KEYS.map((key) => <WorkspaceLimitRow key={key} settingKey={key} scoped={scoped} />)}
   </>;
 }
 
@@ -232,26 +233,38 @@ function WorkspaceApprovalRow({ scoped }: { scoped: WorkspaceScoped }) {
   </SettingRow>;
 }
 
-/** A limit for every project. What is typed and cannot be read is not saved, and the row says so. */
+/**
+ * A limit for every project. The box shows the saved value until it is typed in; what is typed stays until it is
+ * saved, also when the save is refused or the saved value changes elsewhere, and the row says why it is not saved.
+ */
 function WorkspaceLimitRow({ settingKey, scoped }: { settingKey: ScopedLimitKey; scoped: WorkspaceScoped }) {
   const { t } = useTranslation("panels");
   const name = useScopedSettingName();
-  const saved = scoped.shown(settingKey), key = limitName(settingKey), id = `setting-${key.replaceAll("_", "-")}`;
-  const [typed, setTyped] = useState(String(saved));
-  const [refused, setRefused] = useState(false);
+  const { save } = scoped;
+  const saved = scoped.query.data?.settings[settingKey]?.effective ?? scopedSettingDefaults[settingKey];
+  const key = limitName(settingKey), id = `setting-${key.replaceAll("_", "-")}`;
+  const [typed, setTyped] = useState<string | null>(null);
+  const [unreadable, setUnreadable] = useState(false);
+  const mine = save.variables !== undefined && settingKey in save.variables.values;
   const commit = () => {
+    if (typed === null || save.isPending) return;
     const value = readScopedLimit(settingKey, typed);
-    setRefused(value === null);
-    if (value !== null && value !== saved) scoped.save.mutate({ values: { [settingKey]: value } });
+    setUnreadable(value === null);
+    if (value === null) return;
+    if (value === saved) setTyped(null);
+    else save.mutate({ values: { [settingKey]: value } }, { onSuccess: () => setTyped(null) });
   };
+  const problem = unreadable ? t(`settings.scoped.problem.${key}`) : typed !== null && mine && save.isError ? problemText(save.error) : null;
   return <SettingRow id={id} label={name(settingKey)}
     hint={t(`settings.scoped.workspaceHint.${key}`, { value: scopedSettingDefaults[settingKey] })}
-    status={scoped.save.isPending && settingKey in scoped.save.variables.values ? t("settings.personal.saving") : undefined}
-    error={refused ? t("settings.scoped.notSaved", { problem: t(`settings.scoped.problem.${key}`) }) : undefined}>
+    status={save.isPending && mine ? t("settings.personal.saving") : undefined}
+    error={problem ? t("settings.scoped.notSaved", { problem }) : undefined}>
+    {/* Read-only, not disabled, while a save runs: the box keeps the focus Enter was pressed in. */}
     <Input id={id} type="number" min={0} step={settingKey === "limits.run_minutes" ? "any" : 1}
-      inputMode={settingKey === "limits.run_minutes" ? "decimal" : "numeric"} aria-invalid={refused} disabled={scoped.locked}
-      className="w-24 text-right tabular-nums" value={typed} data-workspace-limit={settingKey}
-      onChange={(event) => { setTyped(event.target.value); if (readScopedLimit(settingKey, event.target.value) !== null) setRefused(false); }}
+      inputMode={settingKey === "limits.run_minutes" ? "decimal" : "numeric"} aria-invalid={problem !== null}
+      disabled={scoped.denied} readOnly={save.isPending}
+      className="w-24 text-right tabular-nums" value={typed ?? String(saved)} data-workspace-limit={settingKey}
+      onChange={(event) => { setTyped(event.target.value); if (readScopedLimit(settingKey, event.target.value) !== null) setUnreadable(false); }}
       onBlur={commit} onKeyDown={(event) => { if (event.key === "Enter") commit(); }} />
   </SettingRow>;
 }

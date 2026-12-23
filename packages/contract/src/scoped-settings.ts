@@ -50,7 +50,6 @@ export type ScopedSettingKey = ScopedSettingDefinition['key'];
 export type ScopedSettingValue = boolean | number | z.infer<typeof scopedEditApprovalSchema>;
 export type ScopedSettingValues = { [Definition in ScopedSettingDefinition as Definition['key']]: z.infer<Definition['value']> };
 export const SCOPED_SETTING_KEYS = scopedSettings.map(definition => definition.key) as [ScopedSettingKey, ...ScopedSettingKey[]];
-export const scopedSettingKeySchema = z.enum(SCOPED_SETTING_KEYS);
 export const scopedSetting = <Key extends ScopedSettingKey>(key: Key) =>
   scopedSettings.find(definition => definition.key === key) as Extract<ScopedSettingDefinition, { key: Key }>;
 export const isScopedSettingKey = (key: string): key is ScopedSettingKey => scopedSettings.some(definition => definition.key === key);
@@ -114,14 +113,21 @@ export function readScopedSettingValue(key: ScopedSettingKey, value: unknown): u
 
 /** Automatic requests a placement takes, as every seat reads it: the workspace's value and each project's explicit one. */
 export type AutomaticLimits = { readonly global: number; readonly projects: Readonly<Record<string, number>> };
-/** The limit for a Task from the Tasks above it, nearest first (its own ID first when it is a project). */
-export function automaticLimitFor(limits: AutomaticLimits, ancestry: readonly string[]): number {
-  for (const id of ancestry) {
-    const explicit = limits.projects[id];
-    if (explicit !== undefined) return explicit;
+/**
+ * The inheritance rule, in one place: going up from the nearest scope, the first one that decides wins. Null when none
+ * of them decides, which leaves the workspace's value.
+ */
+export function nearestDecision<Scope, Value>(scopes: readonly Scope[],
+  decisionOf: (scope: Scope) => Value | null | undefined): { scope: Scope; value: Value } | null {
+  for (const scope of scopes) {
+    const value = decisionOf(scope);
+    if (value !== null && value !== undefined) return { scope, value };
   }
-  return limits.global;
+  return null;
 }
+/** The limit for a Task from the Tasks above it, nearest first (its own ID first when it is a project). */
+export const automaticLimitFor = (limits: AutomaticLimits, ancestry: readonly string[]): number =>
+  nearestDecision(ancestry, id => limits.projects[id])?.value ?? limits.global;
 
 /**
  * What `settings get` and `settings set` answer: the person's own settings with their revision for whoever speaks for

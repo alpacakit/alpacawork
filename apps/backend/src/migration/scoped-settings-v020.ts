@@ -6,6 +6,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import type { DatabaseSync } from 'node:sqlite';
 import { parseDocument } from 'yaml';
 import { scopedSetting, scopedSettings, type ScopedSettingKey, type ScopedSettingValue } from '@alpacawork/contract';
@@ -61,14 +62,19 @@ export function writeLegacyScopedSettings(target: DatabaseSync, sourceWorkspace:
 }
 
 /** config.yaml for the new workspace: the old one without the two limits, its comments and other fields kept. */
-export function writeMigratedConfig(sourceWorkspace: string, targetWorkspace: string): void {
+function migratedConfig(sourceWorkspace: string) {
   const document = configDocument(sourceWorkspace);
-  if (!document) return;
+  if (!document) return null;
   for (const key of CONFIG_KEYS) if (document.hasIn(['limits', key])) document.deleteIn(['limits', key]);
-  platform.files.writePrivate(join(targetWorkspace, CONFIG_FILE), document.toString());
+  return document;
 }
 
-/** The new row holds exactly what the old files decide, and the new config.yaml no longer names the two limits. */
+export function writeMigratedConfig(sourceWorkspace: string, targetWorkspace: string): void {
+  const document = migratedConfig(sourceWorkspace);
+  if (document) platform.files.writePrivate(join(targetWorkspace, CONFIG_FILE), document.toString());
+}
+
+/** The new row holds exactly what the old files decide, and the new config.yaml is the old one without the two limits. */
 export function verifyMigratedScopedSettings(db: DatabaseSync, sourceWorkspace: string, targetWorkspace: string): string[] {
   const failures: string[] = [];
   const expected = legacyScopedValues(sourceWorkspace);
@@ -81,8 +87,9 @@ export function verifyMigratedScopedSettings(db: DatabaseSync, sourceWorkspace: 
     if (got !== want)
       failures.push(`scoped_settings ${definition.key}: migrated ${JSON.stringify(got)}, the 0.1.x files decide ${JSON.stringify(want)}`);
   }
-  const limits = (configDocument(targetWorkspace)?.toJS()?.limits ?? {}) as Record<string, unknown>;
-  for (const key of CONFIG_KEYS)
-    if (key in limits) failures.push(`${CONFIG_FILE} still names limits.${key}`);
+  const wanted = migratedConfig(sourceWorkspace), migrated = configDocument(targetWorkspace);
+  if (wanted && !migrated) failures.push(`${CONFIG_FILE} is missing from the migrated workspace`);
+  else if (!isDeepStrictEqual(migrated?.toJS() ?? null, wanted?.toJS() ?? null))
+    failures.push(`${CONFIG_FILE} is not the 0.1.x file without ${CONFIG_KEYS.map(key => `limits.${key}`).join(' and ')}`);
   return failures;
 }

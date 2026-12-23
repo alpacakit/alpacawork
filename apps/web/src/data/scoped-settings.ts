@@ -15,11 +15,11 @@ const scopedKey = (root: string, project: string | null) => ["scoped-settings", 
 
 /**
  * The settings a project can decide, as one scope resolves them: workspace-wide (`null`) or one project's. Read again
- * whenever any scope's settings change, since a project's values follow the scopes above it.
+ * whenever any scope's settings are saved, here or elsewhere, since a project's values follow the scopes above it.
  */
 export function useScopedSettings(project: string | null, enabled = true) {
   const root = useWorkspaceInfo(info => info.root);
-  const version = useWorkspaceInfo(info => info.automationsVersion);
+  const version = useWorkspaceInfo(info => info.scopedSettingsVersion);
   return useQuery<ScopedSettingsResult>({
     queryKey: [...scopedKey(root, project), version],
     enabled: enabled && !!root,
@@ -36,10 +36,8 @@ export async function saveScopedSettings(client: QueryClient, root: string,
   const { project, reason, ...rest } = input;
   const answer = await api.request(commandRoute("scoped-settings/set"), scopedSettingsResultSchema, undefined,
     { ...rest, ...(project ? { project } : {}), ...(reason?.trim() ? { reason: reason.trim() } : {}) }, opId, workspaceWriteBasis());
+  // Shown at once; the save moves the index's versions, which reread every scope and automation on screen.
   client.setQueriesData({ queryKey: scopedKey(root, project) }, () => answer);
-  // The scopes under this one follow it, and an automation shows the approval it inherits.
-  void client.invalidateQueries({ queryKey: ["scoped-settings", root] });
-  void client.invalidateQueries({ queryKey: ["automation", root] });
   return answer;
 }
 

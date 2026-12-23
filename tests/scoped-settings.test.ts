@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { packagedMigrations, prepareControlConnection } from '@alpacawork/db';
 import { automaticLimitFor, type ScopedSettingChanges } from '@alpacawork/contract';
 import {
-  automaticLimits, readScopedSettings, scopedSettingsOfTask, scopedSettingsWriteAction, writeScopedSettings,
+  automaticLimits, readScopedSettings, resolveScopedSettings, scopedSettingsOfTask, scopedSettingsWriteAction, writeScopedSettings,
 } from '@alpacawork/backend/test-dist/control/scoped-settings.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { readControl } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
+import { stopAutomaticRequests } from '../scripts/dev-fixtures/fixture.ts';
 import { taskFlow } from './task-flow.fixture.ts';
 
 const human = { kind: 'human' } as const;
@@ -86,4 +91,40 @@ test('a Run reads the settings that decide its own work, for its own project; th
 
   assert.deepEqual(scopedSettingsWriteAction({ 'push.done': true, [LIMIT]: 3 }), { name: 'scoped-settings.set' });
   assert.deepEqual(scopedSettingsWriteAction({ 'push.done': true, 'automations.edit_approval': 'auto' }), { name: 'scoped-settings.set.person' });
+});
+
+test('the approval decisions saved before the settings table keep deciding for the workspace, a project and a project below it', () => {
+  const approvalOf = (workspace: 'manual' | 'auto') => {
+    const db = prepareControlConnection(new DatabaseSync(':memory:'));
+    const at = '2026-01-01T00:00:00Z';
+    for (const item of packagedMigrations('control')) {
+      if (item.name.endsWith('_scoped_settings')) {
+        db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,revision,created_at,updated_at)
+          VALUES('p','project',1,NULL,NULL,'Parent','active','todo',0,1,?,?),('c','project',2,'p',NULL,'Child','active','todo',0,1,?,?),
+            ('o','project',3,NULL,NULL,'Other','active','todo',0,1,?,?)`).run(at, at, at, at, at, at);
+        db.prepare(`INSERT INTO automation_approval_settings(scope,project_task_id,edit_approval,updated_at)
+          VALUES('global',NULL,?,?),('p','p','auto',?),('c','c','manual',?)`).run(workspace, at, at, at);
+      }
+      db.exec(readFileSync(`packages/db/drizzle/control/${item.name}/migration.sql`, 'utf8'));
+    }
+    try {
+      return ['c', 'p', 'o', null].map(project => {
+        const { setting, effective } = resolveScopedSettings(db, project).settings['automations.edit_approval'];
+        return [setting, effective];
+      });
+    } finally { db.close(); }
+  };
+  assert.deepEqual(approvalOf('auto'), [['manual', 'manual'], ['auto', 'auto'], [null, 'auto'], ['auto', 'auto']]);
+  // The workspace's row keeps only what differs from the product default; the projects' own decisions stay explicit.
+  assert.deepEqual(approvalOf('manual'), [['manual', 'manual'], ['auto', 'auto'], [null, 'manual'], [null, 'manual']]);
+});
+
+test('the fixtures\' switch for automatic requests writes only a workspace that enables no agents', async t => {
+  const { root, parent, save } = await scopes(t);
+  save({ [LIMIT]: 9 }, parent);
+  assert.throws(() => stopAutomaticRequests(root), /only turned off in a fixture copy or a rehearsal directory/);
+  assert.deepEqual(readControl(root, automaticLimits), { global: 20, projects: { [parent]: 9 } });
+  writeFileSync(join(root, 'config.yaml'), 'agents: {}\n');
+  stopAutomaticRequests(root);
+  assert.deepEqual(readControl(root, automaticLimits), { global: 0, projects: {} });
 });

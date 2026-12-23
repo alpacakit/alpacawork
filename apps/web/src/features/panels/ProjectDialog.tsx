@@ -73,7 +73,8 @@ function EditProject({ id }: { id: string }) {
         {PROJECT_TABS.map(value => <TabsTrigger key={value} value={value}>{t(`project.tabs.${value}`)}</TabsTrigger>)}
       </TabsList>
     </SettingsBar>
-    <SettingsBody heading={<ProjectHeading project={project} />} examples>
+    {/* The words to ask an agent are about the Basic tab's fields; like Settings' tabs, a tab without its own shows none. */}
+    <SettingsBody heading={<ProjectHeading project={project} />} examples={tab === "basic"}>
       <ProjectSettings key={project.id} project={project} projects={projects} actions={actions} tab={tab} onTab={show} onArchived={onArchived} />
       <TabsContent value="models">
         <FieldHint className="mt-0 mb-6 [word-break:auto-phrase]">{t("models.projectLead")}</FieldHint>

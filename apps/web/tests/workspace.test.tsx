@@ -103,7 +103,7 @@ const serveSettings = () => {
     if (target.pathname === "/api/task/search") return new Response(snapshotJson(searchAnswer(served.tasks.filter((task) => task.kind === "task").map((task) => task.id))));
     // The coordinator's input stands at the screen's foot from the start, so its conversation is read with the page.
     if (path === "/api/coordinator") return new Response(snapshotJson({ id: "conversation-1", nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] }));
-    if (path === "/api/commands/settings/get") return new Response(snapshotJson({ values, revision: "person-1" }));
+    if (path === "/api/commands/settings/get?own=true") return new Response(snapshotJson({ values, revision: "person-1" }));
     if (path === "/api/person/notices") return new Response(snapshotJson({ state: notices, revision: revision ? String(revision) : null, ...(!notices ? { initialBaselines: Object.fromEntries(indexOf(served).tasks.map(row => [row.id, taskBaseline(row)])) } : {}) }));
     if (path === "/api/person/notices/save") {
       const input = JSON.parse(String(init?.body));
@@ -412,7 +412,7 @@ test("a failed initial read says the screen could not be shown and reads both ag
   const respond = fetcher.getMockImplementation()!;
   let personal = 0, notices = 0;
   fetcher.mockImplementation(async (url, init) => {
-    if (String(url) === "/api/commands/settings/get" && personal++ === 0 ||
+    if (String(url) === "/api/commands/settings/get?own=true" && personal++ === 0 ||
         String(url) === "/api/person/notices" && notices++ === 0)
       return problemResponse("unavailable");
     return respond(url, init);
@@ -472,14 +472,14 @@ test("a personal settings revision reloads once and an unchanged revision does n
   const fetcher = serveSettings();
   const respond = fetcher.getMockImplementation()!;
   let revision = 'person-1', theme = 'light';
-  fetcher.mockImplementation((url, init) => String(url) === '/api/commands/settings/get'
+  fetcher.mockImplementation((url, init) => String(url) === '/api/commands/settings/get?own=true'
     ? Promise.resolve(new Response(snapshotJson({ values: { ...defaultSettings(), theme }, revision })))
     : respond(url, init));
   mount();
   await waitFor(() => expect(fetchEventSource).toHaveBeenCalled());
   await send(listing(), 'a:1', { settings: revision, notices: null, coordinator: { id: 'conversation-1', revision: '0'.repeat(64) } });
   await listed();
-  const calls = () => fetcher.mock.calls.filter(([url]) => String(url) === '/api/commands/settings/get').length;
+  const calls = () => fetcher.mock.calls.filter(([url]) => String(url) === '/api/commands/settings/get?own=true').length;
   expect(calls()).toBe(1);
   revision = 'person-2'; theme = 'dark';
   await send(listing(), 'a:2', { settings: revision, notices: null, coordinator: { id: 'conversation-1', revision: '0'.repeat(64) } });
@@ -780,7 +780,7 @@ test('a conversation transport failure stays with the offline surface and reread
 function refuseFirstReads(refusal: () => Response) {
   const fetcher = serveSettings(), respond = fetcher.getMockImplementation()!;
   const state = { failing: true };
-  fetcher.mockImplementation(async (url, init) => state.failing && String(url) === '/api/commands/settings/get' ? refusal() : respond(url, init));
+  fetcher.mockImplementation(async (url, init) => state.failing && String(url) === '/api/commands/settings/get?own=true' ? refusal() : respond(url, init));
   return state;
 }
 
@@ -833,7 +833,7 @@ test('mark all read failure uses the adopted honest notice', async () => {
 
 test('one actual native recovery joins required settings/notices reads and conversation refresh once', async () => {
   const fetcher = serveSettings(), respond = fetcher.getMockImplementation()!;
-  const paths = ['/api/commands/settings/get', '/api/person/notices', '/api/coordinator'];
+  const paths = ['/api/commands/settings/get?own=true', '/api/person/notices', '/api/coordinator'];
   let failed = false;
   fetcher.mockImplementation(async (url, init) => failed && paths.includes(String(url)) ? problemResponse('unavailable') : respond(url, init));
   mount(); await feed(); await listed();
@@ -871,20 +871,20 @@ test("a workspace held by an update comes back by itself once it can be read aga
   fetcher.mockImplementation(async (url,init) => {
     const path=String(url);
     if(path==="/api/update/status") return Response.json(status);
-    if(maintenance && ["/api/commands/settings/get","/api/person/notices"].includes(path))
+    if(maintenance && ["/api/commands/settings/get?own=true","/api/person/notices"].includes(path))
       return Response.json({error:{code:"unavailable",message:"maintenance",retry:"later",reason:{kind:"release_maintenance_incomplete"}}},{status:503});
     return respond(url,init);
   });
   mount(); await feed();
   await waitFor(()=>expect(usePersonalSettings.getState().status).toBe("error"));
   await waitFor(()=>expect(document.querySelector("[data-update-state]")?.textContent).toContain("0.10.0"));
-  const before=fetcher.mock.calls.filter(([url])=>["/api/commands/settings/get","/api/person/notices"].includes(String(url))).length;
+  const before=fetcher.mock.calls.filter(([url])=>["/api/commands/settings/get?own=true","/api/person/notices"].includes(String(url))).length;
   // Put back, the release may still say it needs the person (no reason told): the page asks again by itself.
   maintenance=false;
   status = updateStatus({ kind: "attention", opId: updateOp, version: "0.10.0" });
   await act(async()=>{queryClient.setQueryData(["update-status"],status);});
   await act(async()=>{await vi.advanceTimersByTimeAsync(10_500);});
-  const after=fetcher.mock.calls.filter(([url])=>["/api/commands/settings/get","/api/person/notices"].includes(String(url))).length;
+  const after=fetcher.mock.calls.filter(([url])=>["/api/commands/settings/get?own=true","/api/person/notices"].includes(String(url))).length;
   expect(after).toBeGreaterThan(before);
   await listed();
 });
@@ -900,7 +900,7 @@ const heldConversationR3 = async () => {
   fetcher.mockImplementation(async(url,init)=>{
     const path=String(url);
     if(path==="/api/update/status")return Response.json(status);
-    if(maintenance && ["/api/commands/settings/get","/api/person/notices"].includes(path))return refused();
+    if(maintenance && ["/api/commands/settings/get?own=true","/api/person/notices"].includes(path))return refused();
     return respond(url,init);
   });
   mount();await feed();
@@ -938,7 +938,7 @@ test("an update refusal adds a waiting surface without remounting a displayed wo
   fetcher.mockImplementation(async (url, init) => {
     const path = String(url);
     if (path === "/api/update/status") return Response.json(updateStatus({ kind: "attention", opId: updateOp, version: "0.10.0" }));
-    if (maintenance && ["/api/commands/settings/get", "/api/person/notices"].includes(path))
+    if (maintenance && ["/api/commands/settings/get?own=true", "/api/person/notices"].includes(path))
       return Response.json({ error: { code: "unavailable", message: "maintenance", retry: "later", reason: { kind: "release_maintenance_incomplete" } } }, { status: 503 });
     return respond(url, init);
   });
@@ -957,7 +957,7 @@ test("the held page still says what it waits for while the update status cannot 
   fetcher.mockImplementation(async (url, init) => {
     const path = String(url);
     if (path === "/api/update/status") return problemResponse("unavailable", "status unreadable");
-    if (["/api/commands/settings/get", "/api/person/notices"].includes(path))
+    if (["/api/commands/settings/get?own=true", "/api/person/notices"].includes(path))
       return Response.json({ error: { code: "unavailable", message: "maintenance", retry: "later", reason: { kind: "release_maintenance_incomplete" } } }, { status: 503 });
     return respond(url, init);
   });
@@ -974,7 +974,7 @@ test("a held page that showed earlier values reads the refused settings again an
   fetcher.mockImplementation(async (url, init) => {
     const path = String(url);
     if (path === "/api/update/status") return Response.json(updateStatus({ kind: "attention", opId: updateOp, version: "0.10.0" }));
-    if (maintenance && ["/api/commands/settings/get", "/api/person/notices"].includes(path))
+    if (maintenance && ["/api/commands/settings/get?own=true", "/api/person/notices"].includes(path))
       return Response.json({ error: { code: "unavailable", message: "maintenance", retry: "later", reason: { kind: "release_maintenance_incomplete" } } }, { status: 503 });
     return respond(url, init);
   });
@@ -983,10 +983,10 @@ test("a held page that showed earlier values reads the refused settings again an
   maintenance = true;
   await act(async () => { await queryClient.refetchQueries({ type: "active" }); });
   await waitFor(() => expect(queryClient.getQueryState(["person-settings", "/fixture"])?.status).toBe("error"));
-  const before = fetcher.mock.calls.filter(([url]) => String(url) === "/api/commands/settings/get").length;
+  const before = fetcher.mock.calls.filter(([url]) => String(url) === "/api/commands/settings/get?own=true").length;
   maintenance = false;
   await act(async () => { await vi.advanceTimersByTimeAsync(10_500); });
-  expect(fetcher.mock.calls.filter(([url]) => String(url) === "/api/commands/settings/get").length, "10-second retry must reach the server despite retained settings data").toBeGreaterThan(before);
+  expect(fetcher.mock.calls.filter(([url]) => String(url) === "/api/commands/settings/get?own=true").length, "10-second retry must reach the server despite retained settings data").toBeGreaterThan(before);
   await listed();
   expect(document.querySelector("[data-version-line]")).toBeNull();
 });

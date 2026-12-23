@@ -1,4 +1,4 @@
-import { stringify } from 'yaml';
+import { parse as parseYaml, stringify } from 'yaml';
 import { runRecordSchema } from '@alpacawork/contract/run';
 import { fixtureAgentSetting, inertFixtureLaunch } from '../../tests/helpers/agent-stub.ts';
 /** Development-only synthetic workspaces. No production workspace is ever an input. */
@@ -192,14 +192,36 @@ export function createOriginal(spec: Spec, cache = join(homedir(), '.cache', 'al
   }
 }
 
-/** Turns automatic requests off for the workspace and every project in it, so that nothing pending launches an agent once served. */
+/** A directory this command may write: a marked fixture copy, or a rehearsal directory whose config.yaml enables no agents. */
+function testOnlyWorkspace(root: string): boolean {
+  if (existsSync(join(root, marker))) return manifest(root).kind === 'copy';
+  const config = join(root, 'config.yaml');
+  const agents: unknown = existsSync(config) ? parseYaml(readFileSync(config, 'utf8'))?.agents : undefined;
+  return typeof agents === 'object' && agents !== null && Object.keys(agents).length === 0;
+}
+
+/**
+ * Turns automatic requests off for a test workspace and every project in it, so that nothing pending launches an agent
+ * once served. Refuses a workspace that is not test-only or that a server holds.
+ */
 export function stopAutomaticRequests(root: string): void {
-  const db = openControlDatabase(resolve(root), { busyTimeoutMs: 1000 });
+  root = resolve(root); realDirectory(root);
+  if (!testOnlyWorkspace(root))
+    throw Error('Automatic requests are only turned off in a fixture copy or a rehearsal directory whose config.yaml enables no agents');
+  const release = holdControlWriter(root);
   try {
-    db.prepare(`INSERT INTO scoped_settings(scope,automatic_per_placement,updated_at) VALUES('global',0,?)
-      ON CONFLICT(scope) DO UPDATE SET automatic_per_placement=0, revision=revision+1`).run(new Date().toISOString());
-    db.exec("UPDATE scoped_settings SET automatic_per_placement=NULL, revision=revision+1 WHERE scope<>'global' AND automatic_per_placement IS NOT NULL");
-  } finally { db.close(); }
+    const db = openControlDatabase(root, { busyTimeoutMs: 1000 });
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      db.prepare(`INSERT INTO scoped_settings(scope,automatic_per_placement,updated_at) VALUES('global',0,?)
+        ON CONFLICT(scope) DO UPDATE SET automatic_per_placement=0, revision=revision+1`).run(new Date().toISOString());
+      db.exec("UPDATE scoped_settings SET automatic_per_placement=NULL, revision=revision+1 WHERE scope<>'global' AND automatic_per_placement IS NOT NULL");
+      db.exec('COMMIT');
+    } catch (error) {
+      if (db.isTransaction) db.exec('ROLLBACK');
+      throw error;
+    } finally { db.close(); }
+  } finally { release(); }
 }
 
 export function copyWorkspace(source: string, destination: string) {
@@ -240,7 +262,7 @@ export function removeWorkspace(root: string) {
 export function main(argv = process.argv.slice(2)) {
   const [command, ...args] = argv;
   if (!command || command === '--help') {
-    console.log('node scripts/dev-fixtures/fixture.ts create [--profile small|perf] [--tasks N --logs N --runs N --seed TEXT --cache PATH]\nnode scripts/dev-fixtures/fixture.ts copy --source ORIGINAL --dest NEW_ROOT\nnode scripts/dev-fixtures/fixture.ts stop-automatic --root ROOT\nnode scripts/dev-fixtures/fixture.ts remove --root EXACT_ROOT'); return;
+    console.log('node scripts/dev-fixtures/fixture.ts create [--profile small|perf] [--tasks N --logs N --runs N --seed TEXT --cache PATH]\nnode scripts/dev-fixtures/fixture.ts copy --source ORIGINAL --dest NEW_ROOT\nnode scripts/dev-fixtures/fixture.ts stop-automatic --root TEST_ROOT\nnode scripts/dev-fixtures/fixture.ts remove --root EXACT_ROOT'); return;
   }
   const allowed: Record<string, string[]> = { create: ['profile', 'tasks', 'logs', 'runs', 'seed', 'cache'], copy: ['source', 'dest'], 'stop-automatic': ['root'], remove: ['root'] };
   const parsed = parseArgs({ args, options: Object.fromEntries(Object.values(allowed).flat().map(name => [name, { type: 'string' as const }])) }).values;

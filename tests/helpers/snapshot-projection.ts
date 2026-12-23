@@ -1,6 +1,6 @@
 /** Translate synthetic input facts to a reader; every screen rule is the production projection's. */
 import type { ControlTreeDTO, ProjectionVersion, HistoryWindowRequest } from '@alpacawork/contract/control';
-import { fieldCatalog, type TaskValues } from '@alpacawork/contract';
+import { fieldCatalog, scopedSettingDefaults, type TaskValues } from '@alpacawork/contract';
 import { record } from '../runs-fixtures.ts';
 import { bundle, FakeRecords } from './projection-read-fixture.ts';
 import { deriveTask } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
@@ -49,7 +49,8 @@ export function snapshotFrame(tree: ControlTreeDTO, pv: ProjectionVersion): Publ
   for (const parent of new Set(items.map(item => item.task.meta.parentId)))
     if (parent && !items.some(item => item.task.id === parent)) items.push(bundle(parent));
   const records = new FakeRecords(items, pv);
-  records.seatSettings = () => seatSettings(readAgentsSettings(tree.root));
+  records.seatSettings = () => seatSettings(readAgentsSettings(tree.root),
+    { global: scopedSettingDefaults['limits.automatic_per_placement'], projects: {} });
   records.environment = () => tree;
   records.catalog = () => fieldCatalog(tree.fieldCatalog);
   records.schemaOf = (id?: string) => {

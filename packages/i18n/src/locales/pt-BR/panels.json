@@ -815,11 +815,15 @@
       },
       "unit": {
         "run_minutes": "min",
-        "automatic_per_placement": "solicitações"
+        "automatic_per_placement_one": "solicitação",
+        "automatic_per_placement_many": "solicitações",
+        "automatic_per_placement_other": "solicitações"
       },
       "shown": {
         "run_minutes": "{{value}} min",
-        "automatic_per_placement": "{{value}} solicitações",
+        "automatic_per_placement_one": "{{count}} solicitação",
+        "automatic_per_placement_many": "{{count}} solicitações",
+        "automatic_per_placement_other": "{{count}} solicitações",
         "unlimited": "sem limite"
       }
     }

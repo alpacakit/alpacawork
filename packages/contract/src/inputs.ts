@@ -344,7 +344,9 @@ export const taskFinishedInput = z.object({ parent: z.union([taskIdSchema, z.lit
   after: z.string().min(1).max(1024).optional(), limit: pageLimit.optional() });
 export const taskShelvedInput = z.object({ scope: projectScope,
   after: z.string().min(1).max(1024).optional(), limit: pageLimit.optional() });
-export const settingsGetInput = scopedSettingsGetInput;
+/** The screen reads the person's own settings alone (`own`): it reads each scope's settings where they are shown. */
+export const settingsGetInput = scopedSettingsGetInput.extend({ own: z.boolean().optional() })
+  .refine(input => !input.own || input.project === undefined, 'A project names the scoped settings to read');
 export const personSettingsSetShape = z.object({ key: nonempty, value: z.union([z.string(), z.boolean(), z.number(), z.null()]),
   expectedRevision: nonempty, timeZone: z.string().optional(),
   project: scopedSettingsGetInput.shape.project, reason: scopedSettingsSetInput.shape.reason });

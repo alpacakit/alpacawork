@@ -795,11 +795,11 @@
       },
       "unit": {
         "run_minutes": "分",
-        "automatic_per_placement": "件"
+        "automatic_per_placement_other": "件"
       },
       "shown": {
         "run_minutes": "{{value}} 分",
-        "automatic_per_placement": "{{value}} 件",
+        "automatic_per_placement_other": "{{count}} 件",
         "unlimited": "上限なし"
       }
     }

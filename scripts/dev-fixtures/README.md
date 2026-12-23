@@ -151,7 +151,7 @@ Use this procedure only with approved production data to rehearse a migration in
    node apps/backend/dist/backend.js --workspace /absolute/private-rehearsal workspace serve --port 0
    ```
 
-   Between the two commands, turn automatic requests off in the migrated copy (the workspace's limit becomes 0 and every project's own limit is cleared):
+   Between the two commands, turn automatic requests off in the migrated copy (the workspace's limit becomes 0 and every project's own limit is cleared). The command only writes a directory whose `config.yaml` enables no agents, as the one above, and that no server holds:
 
    ```sh
    node scripts/dev-fixtures/fixture.ts stop-automatic --root /absolute/private-rehearsal

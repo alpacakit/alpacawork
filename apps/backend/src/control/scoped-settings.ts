@@ -5,7 +5,7 @@
  */
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import {
-  SCOPED_SETTING_KEYS, scopedSettingDefaults, scopedSettings,
+  nearestDecision, SCOPED_SETTING_KEYS, scopedSettingDefaults, scopedSettings,
   type AutomaticLimits, type ResolvedScopedSetting, type ResolvedScopedSettings, type ScopedSettingChanges,
   type ScopedSettingKey, type ScopedSettingsResult, type ScopedSettingValue, type ScopedSettingValues, type ScopedSource,
 } from '@alpacawork/contract';
@@ -48,30 +48,28 @@ function projectScopes(db: DatabaseSync, projectUuid: string): Scope[] {
     SELECT c.id, c.external_id, coalesce(s.revision, 0) AS revision, ${COLUMNS}
     FROM chain c LEFT JOIN scoped_settings s ON s.scope=c.id
     ORDER BY c.depth ASC`).all(projectUuid);
-  if (!rows.length) throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist');
+  if (!rows.length) throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist', undefined, { reason: { kind: 'project_does_not_exist' } });
   return rows.map(row => ({ uuid: String(row.id), project: String(row.external_id), revision: Number(row.revision), values: decode(row) }));
 }
 
 function resolveScopes(global: Scope, chain: readonly Scope[]): ResolvedScopedSettings {
   return Object.fromEntries(SCOPED_SETTING_KEYS.map(key => {
     const workspace = { value: global.values[key] ?? scopedSettingDefaults[key], source: { kind: 'global' } as ScopedSource };
-    const self = chain[0];
-    if (!self) return [key, { setting: global.values[key], effective: workspace.value, source: workspace.source, inherited: null }];
-    const above = chain.slice(1).find(scope => scope.values[key] !== null);
-    const inherited = above
-      ? { value: above.values[key]!, source: { kind: 'project', project: above.project! } as ScopedSource }
-      : workspace;
-    const setting = self.values[key];
-    const resolved: ResolvedScopedSetting = setting === null
-      ? { setting, effective: inherited.value, source: inherited.source, inherited }
-      : { setting, effective: setting, source: { kind: 'project', project: self.project! }, inherited };
+    const decided = (scopes: readonly Scope[]) => {
+      const nearest = nearestDecision(scopes, scope => scope.values[key]);
+      return nearest ? { value: nearest.value, source: { kind: 'project', project: nearest.scope.project! } as ScopedSource } : workspace;
+    };
+    const self = chain[0], own = decided(chain);
+    const resolved: ResolvedScopedSetting = self
+      ? { setting: self.values[key], effective: own.value, source: own.source, inherited: decided(chain.slice(1)) }
+      : { setting: global.values[key], effective: workspace.value, source: workspace.source, inherited: null };
     return [key, resolved];
   })) as ResolvedScopedSettings;
 }
 
 function projectUuidOf(db: DatabaseSync, project: string): string {
   const row = db.prepare("SELECT id FROM tasks WHERE external_id=? AND kind='project'").get(project);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist');
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist', undefined, { reason: { kind: 'project_does_not_exist' } });
   return String(row.id);
 }
 
@@ -87,13 +85,27 @@ export function resolveScopedSetting<Key extends ScopedSettingKey>(db: DatabaseS
   return resolveScopedSettings(db, projectUuid).settings[key];
 }
 
-/** The values in effect for one Task (or project), named by its public ID: those of the project it belongs to. */
-export function scopedSettingsOfTask(db: DatabaseSync, task: string): ScopedSettingValues {
-  const row = db.prepare('SELECT coalesce(project_task_id, id) AS project FROM tasks WHERE external_id=?').get(task);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task }, { reason: { kind: 'task_does_not_exist' } });
-  const { settings } = resolveScopedSettings(db, String(row.project));
-  return Object.fromEntries(SCOPED_SETTING_KEYS.map(key => [key, settings[key].effective])) as ScopedSettingValues;
+/**
+ * The values in effect for Tasks (or projects), named by their public IDs: those of the project each belongs to.
+ * Tasks of one project share one resolution.
+ */
+export function scopedSettingsOfTasks(db: DatabaseSync, tasks: readonly string[]): Map<string, ScopedSettingValues> {
+  const global = globalScope(db), byProject = new Map<string, ScopedSettingValues>();
+  const projectOf = db.prepare('SELECT coalesce(project_task_id, id) AS project FROM tasks WHERE external_id=?');
+  return new Map(tasks.map(task => {
+    const row = projectOf.get(task);
+    if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task }, { reason: { kind: 'task_does_not_exist' } });
+    const project = String(row.project);
+    let values = byProject.get(project);
+    if (!values) {
+      const settings = resolveScopes(global, projectScopes(db, project));
+      values = Object.fromEntries(SCOPED_SETTING_KEYS.map(key => [key, settings[key].effective])) as ScopedSettingValues;
+      byProject.set(project, values);
+    }
+    return [task, values];
+  }));
 }
+export const scopedSettingsOfTask = (db: DatabaseSync, task: string): ScopedSettingValues => scopedSettingsOfTasks(db, [task]).get(task)!;
 
 /** The automatic-request limit as every seat reads it: the workspace's value and each project's own decision. */
 export function automaticLimits(db: DatabaseSync): AutomaticLimits {
@@ -111,7 +123,7 @@ export function automaticLimits(db: DatabaseSync): AutomaticLimits {
 export function readScopedSettings(db: DatabaseSync, caller: Caller, project: string | undefined): ScopedSettingsResult {
   const decision = authorize(db, caller, { name: 'scoped-settings.read' }, { task: project ?? null, quote: null });
   if (project !== undefined && decision.readScope !== null && decision.readScope !== project)
-    throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist');
+    throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist', undefined, { reason: { kind: 'project_does_not_exist' } });
   const user = decision.actor !== undefined && speaksForUser(decision.actor);
   const { revision, settings } = resolveScopedSettings(db, project === undefined ? null : projectUuidOf(db, project));
   return {
@@ -137,7 +149,7 @@ export function writeScopedSettings(db: DatabaseSync, input: {
   if (!db.isTransaction) throw new Error('Scoped settings are saved inside a write transaction');
   const scope = input.project === null ? globalScope(db) : projectScopes(db, projectUuidOf(db, input.project))[0]!;
   const conflict = () => new Problem(PROBLEM_CODE.conflict, 'These settings changed. Read the current revision with settings get.',
-    { expectedRevision: input.expectedRevision, revision: scope.revision });
+    { expectedRevision: input.expectedRevision, revision: scope.revision }, { reason: { kind: 'settings_changed' } });
   if (input.expectedRevision !== scope.revision) throw conflict();
   const changed = scopedSettings.flatMap(definition => {
     const requested = input.changes[definition.key];

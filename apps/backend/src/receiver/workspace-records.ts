@@ -1344,8 +1344,9 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       return { owners: extraOwners, reads: [], runs: [], fence: 'all' as const };
     }
     if (key.kind === 'scoped_settings') {
-      // Every seat reads the automatic limits through the settings; no Task bundle holds them.
-      return { owners: empty, reads: [], runs: [], fence: 'all' as const };
+      // Every seat reads the automatic limits through the settings; no Task bundle holds the other settings.
+      const limitsHeld = isDeepStrictEqual(this.config?.settings.automaticLimits, automaticLimits(db));
+      return { owners: empty, reads: [], runs: [], fence: limitsHeld ? 'targets' as const : 'all' as const };
     }
     if (key.kind === 'automation' || key.kind === 'automation_run' || key.kind === 'automation_signal' || key.kind === 'person' || key.kind === 'tally')
       return { owners: empty, reads: [], runs: [], fence: 'targets' as const };

@@ -805,11 +805,13 @@
       },
       "unit": {
         "run_minutes": "min",
-        "automatic_per_placement": "requests"
+        "automatic_per_placement_one": "request",
+        "automatic_per_placement_other": "requests"
       },
       "shown": {
         "run_minutes": "{{value}} min",
-        "automatic_per_placement": "{{value}} requests",
+        "automatic_per_placement_one": "{{count}} request",
+        "automatic_per_placement_other": "{{count}} requests",
         "unlimited": "no limit"
       }
     }

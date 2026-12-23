@@ -37,6 +37,9 @@ function saveScopedSettings(root: string, context: TaskContext,
   const caller = requireCaller(context), actor = requireActor(context);
   return withControlWrite(root, (_tx, db) => {
     const recorded = scopedSettings.some(definition => definition.history && input.values[definition.key] !== undefined);
+    if (!recorded && input.reason !== undefined)
+      throw new Problem(PROBLEM_CODE.invalidInput, 'No reason is kept for these settings. Leave the reason out.',
+        { reasonKeptFor: scopedSettings.filter(definition => definition.history).map(definition => definition.key) });
     writeScopedSettings(db, { project: input.project ?? null, expectedRevision: input.expectedRevision, changes: input.values,
       reason: recorded ? validateChangeReason(caller, input.reason) : null, actor, at: new Date().toISOString() });
     return readScopedSettings(db, caller, input.project);
@@ -473,6 +476,10 @@ const implementations = {
   // The person's own settings for whoever speaks for the user, and under `scoped` the settings a project can decide.
   'settings/get': {
     run: (root, input, context) => {
+      if (input.own) {
+        authorizeRead(root, context, { name: 'settings.read' }, null);
+        return context.personSettings!.get();
+      }
       const scoped = readControl(root, db => readScopedSettings(db, requireCaller(context), input.project));
       return { ...(mayRead(root, context, { name: 'settings.read' }) ? context.personSettings!.get() : {}), scoped };
     },

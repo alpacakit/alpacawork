@@ -187,10 +187,11 @@ test('required-read observer applies an admitted language after proof publicatio
 test('the workspace-wide automation review asks for a reason before it is saved, and a limit is saved as its box is left', async () => {
   seedPersonal({ root: '/fixture', status: 'ready', fresh: true, values: defaultSettings(), revision: 'r1' });
   const server = scopedServer();
-  let releaseGet!: () => void;
+  let releaseGet!: () => void, refuseSet = false;
   const getGate = new Promise<void>(resolve => { releaseGet = resolve; });
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
     if (String(url).includes('/api/commands/scoped-settings/get')) await getGate;
+    if (refuseSet && String(url).includes('/api/commands/scoped-settings/set')) return problemResponse('conflict');
     return server.reply(url, init) ?? problemResponse('unavailable');
   });
   render(<TestWorkspace><GeneralSettingsTab /></TestWorkspace>);
@@ -226,4 +227,17 @@ test('the workspace-wide automation review asks for a reason before it is saved,
   fireEvent.blur(limit());
   await waitFor(() => expect(server.sets[1]).toEqual({ expectedRevision: 1, values: { 'limits.automatic_per_placement': 0 } }));
   await waitFor(() => expect(limit().value).toBe('0'));
+  // A refused save keeps the box, what was typed in it and the focus, and the row says it is not saved.
+  const box = limit();
+  box.focus();
+  refuseSet = true;
+  fireEvent.change(box, { target: { value: '7' } });
+  fireEvent.keyDown(box, { key: 'Enter' });
+  expect(await screen.findByText(/\(not saved\)/)).toBeTruthy();
+  expect(limit()).toBe(box);
+  expect(box.value).toBe('7');
+  expect(document.activeElement).toBe(box);
+  refuseSet = false;
+  fireEvent.keyDown(box, { key: 'Enter' });
+  await waitFor(() => expect(server.sets[2]).toEqual({ expectedRevision: 2, values: { 'limits.automatic_per_placement': 7 } }));
 });

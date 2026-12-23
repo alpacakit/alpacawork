@@ -975,7 +975,8 @@ const definitions = {
     'Saved choices are checked independently of list availability. Model and off entries absent from the current list stay as written.',
     'A new request or conversation uses the saved agents; a Run already accepted keeps the launch it was accepted with.') }),
   'settings/get': command('read', 'Read the shared settings and the settings a project can decide', settingsGetInput,
-    [text('project', 'Project whose values to read under scoped (workspace-wide when omitted)')],
+    [text('project', 'Project whose values to read under scoped (workspace-wide when omitted)'),
+      boolean('own', 'Only the person\'s own settings, without scoped')],
     { output: settingsResultSchema, help: help(settingsHelp, scopedSettingsHelp) }),
   'settings/set': command('write', 'Save one setting', personSettingsSetShape, [
     text('key', 'Setting key, as settings get lists it'),
