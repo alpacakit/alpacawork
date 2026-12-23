@@ -25,7 +25,8 @@ const subject = 'T1';
 afterEach(() => { for (const offer of useUndoOffers.getState().offers) endSendGrace(offer.id); });
 function Surface({kind,data}:{kind:Kind;data:ReturnType<typeof screenData>}) {
   useDirectWriteRecovery();
-  const dialog = useDialogStore(state=>state.dialog), task=data.tasks[0]!;
+  useDialogStore(state=>state.dialog);
+  const task=data.tasks[0]!;
   return <><DialogHost />
     {kind==='move' && <MoveSection task={task}/>}
     {kind==='responsible' && <ResponsibleSection task={task}/>}
@@ -156,7 +157,7 @@ for (const path of ['check', 'reload'] as const) {
 
 
 test.each(draftedKinds)('%s reopened while pending permits new input and saving after the older admission confirms', async kind => {
-  const { key, fetcher, data } = await admitForm(kind);
+  const { key, fetcher } = await admitForm(kind);
   act(() => {
     useDialogStore.getState().openProject();
   });

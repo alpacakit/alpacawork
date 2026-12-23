@@ -8,7 +8,7 @@ function groundOf(element: Element | null): string {
     const colour = getComputedStyle(at).backgroundColor;
     if (colour && colour !== "transparent" && !/rgba\(.*,\s*0\)$/.test(colour)) return colour;
   }
-  return "var(--lit)";
+  return "var(--surface)";
 }
 /**
  * The custom properties an element's place gives it (a held task's grey turn, say), as they differ from the body's.
@@ -55,7 +55,7 @@ export function shapeOf(key: string, card: Look, chip: Look) {
   // The one shadow (styles.css), shown as much as the shape has lifted.
   const shadow = part(shape);
   shadow.className = "shadow-float";
-  const surface = { borderStyle: "solid", borderWidth: "1px", boxSizing: "border-box", backgroundColor: "var(--lit)" };
+  const surface = { borderStyle: "solid", borderWidth: "1px", boxSizing: "border-box", backgroundColor: "var(--surface)" };
   const parts = { shape, shadow, chip: part(shape, surface), card: part(shape, surface), clip: part(shape, { overflow: "hidden" }) };
   const words = part(parts.clip);
   const layer = (look: Look) => {

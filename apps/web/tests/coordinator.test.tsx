@@ -9,7 +9,6 @@ import { useConversation } from "../src/features/coordinator/coordinator";
 import { useViewStore } from "../src/state/view-store";
 import { analysisHome } from "../src/features/analysis/place";
 import { coordinatorErrorReason } from "../src/features/coordinator/parts";
-import { notify } from "../src/lib/notify";
 import { markCoordinatorSeen, type CoordinatorTurn } from "../src/data/coordinator";
 import { rememberWriteIdentity } from "../src/data/write-identity";
 import { useConnection } from "../src/data/connection";

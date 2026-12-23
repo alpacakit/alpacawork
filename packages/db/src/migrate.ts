@@ -14,7 +14,7 @@ function unavailable(message: string, reason: ProblemReason): never {
   throw new Problem(PROBLEM_CODE.databaseUnavailable, message + '; existing database is preserved', undefined, { reason });
 }
 export class ExplicitMigrationRequired extends Problem {
-  constructor(_kind: DatabaseKind) {
+  constructor() {
     super(PROBLEM_CODE.databaseUnavailable, 'Database requires explicit stopped-server maintenance migration; existing database is preserved', undefined,
       { reason: { kind: 'database_migration_required' } });
   }
@@ -87,7 +87,7 @@ export function databaseMigrationHistory(raw: DatabaseSync, kind: DatabaseKind):
 export function assertCurrentMigrations(raw: DatabaseSync, kind: DatabaseKind): void {
   const history = databaseMigrationHistory(raw, kind);
   if (kind === 'control') assertControlReaderHistory(raw);
-  if (history.length !== packaged(kind).length) throw new ExplicitMigrationRequired(kind);
+  if (history.length !== packaged(kind).length) throw new ExplicitMigrationRequired();
 }
 export function migrateDatabase(db: NodeSQLiteDatabase & { $client: DatabaseSync }, kind: DatabaseKind): void {
   const raw = db.$client;

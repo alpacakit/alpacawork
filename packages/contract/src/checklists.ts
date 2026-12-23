@@ -3,7 +3,7 @@ import { changeReasonInputSchema } from './change-reason.js';
 import { z } from 'zod';
 import { TRIGGERS } from '@alpacawork/raw/reasons';
 import { taskIdSchema } from './fields.js';
-import { agentNameSchema, runRoleSchema, runWorkSummarySchema, taskRunRoleSchema } from './run-contract.js';
+import { agentNameSchema, runWorkSummarySchema, taskRunRoleSchema } from './run-contract.js';
 
 const text = z.string().trim().min(1).max(8000);
 const line = z.string().trim().min(1).max(500).regex(/^[^\r\n]+$/u);
@@ -146,7 +146,6 @@ const eventSchema = <Extra extends z.ZodRawShape>(extra: Extra) => z.discriminat
 ]);
 export const checklistEventSchema = eventSchema({});
 export type CheckMethod = z.infer<typeof how>;
-export type CheckDefinition = { text: string; pass: string; how: CheckMethod; command?: string };
 export type CatalogCheck = z.output<typeof catalogCheckSchema>;
 export type ChecklistDefinition = z.output<typeof checklistDefinitionSchema>;
 export type CheckStatus = z.output<typeof checklistStatus>;
@@ -204,7 +203,6 @@ export type TaskChecklistView = z.output<typeof taskChecklistViewSchema>;
 export const checklistPreviewSchema = z.strictObject({ summary: checklistSummarySchema, items: z.array(checklistItemSchema) });
 
 export const taskChecklistTimelineInput = z.strictObject({ task: taskIdSchema, item: checklistIdSchema });
-export type TaskChecklistTimelineInput = z.output<typeof taskChecklistTimelineInput>;
 
 /** Who acted in a checklist item's timeline, recorded from its Run, placement, or user/parent record. */
 export const checklistTimelineActorSchema = z.strictObject({

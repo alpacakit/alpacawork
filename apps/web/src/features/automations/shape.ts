@@ -78,7 +78,6 @@ export type Version = z.infer<typeof versionSchema>;
 
 /** What a run came to. Skipped: `run` never began; stopped: it began and was stopped. */
 export const runStateSchema = z.enum(["waiting", "skipped", "running", "done", "failed", "stopped"]);
-export type RunState = z.infer<typeof runStateSchema>;
 
 /** One run, as listed: its event, how far it went, what `condition` said, the line `run` returned or why it failed. */
 export const runSchema = z.object({
@@ -123,7 +122,6 @@ export const daySchema = z.object({ arrivals: z.number(), done: z.number(), fail
 
 /** Cumulative live usage: total invocations, total execution time (ms), and total tokens. */
 export const statsSchema = z.object({ calls: z.number(), durationMs: z.number(), tokens: z.number() });
-export type AutomationStats = z.infer<typeof statsSchema>;
 
 /** The last 7 days of runs: those its event matched, those that went on to `run`, failed, skipped (and why, counted). */
 export const weekSchema = z.object({ matched: z.number(), started: z.number(), done: z.number(), failed: z.number(), stopped: z.number(), skipped: z.number(),
@@ -171,11 +169,3 @@ export type AutomationList = {
   automations: ListedAutomation[];
   cursor?: string;
 };
-
-export const automationGetSchema = z.object({ automation: automationSchema });
-export const runsSchema = z.object({ runs: z.array(runSchema) });
-export const runDetailResultSchema = z.object({ run: runDetailSchema });
-export const tryResultSchema = z.object({ run: runSchema });
-export const automationResultSchema = z.object({ automation: automationSchema });
-/** A version's files, read when a person opens one. */
-export const filesSchema = z.object({ files: z.array(z.object({ path: z.string(), text: z.string() })) });

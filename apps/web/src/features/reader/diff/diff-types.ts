@@ -48,7 +48,6 @@ export type DiffDocument =
   | { kind: 'structured'; text: string; lines: readonly SourceLine[]; files: readonly DiffFile[]; parts: readonly DiffPart[] };
 
 export type StructuredDiffDocument = Extract<DiffDocument, { kind: 'structured' }>;
-export type LinesDiffDocument = Extract<DiffDocument, { kind: 'lines' }>;
 /** UTF-16 offsets relative to the original source line, including its prefix at zero. */
 export type DiffSpan = readonly [start: number, end: number, light: string, dark: string];
 /** Original line indices; only body rows can carry colour spans. */

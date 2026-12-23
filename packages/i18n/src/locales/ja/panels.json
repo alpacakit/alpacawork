@@ -20,8 +20,7 @@
     "enableModel": "モデルを1件以上有効にしてください。",
     "removed": "初期のモデル {{old}} は一覧からなくなりました。",
     "removedFallback": "初期のモデル {{old}} は一覧からなくなりました。代わりに {{model}} を使います。",
-    "unused_one": "使わないモデル {{count}} 件",
-    "unused_other": "使わないモデル {{count}} 件",
+    "unused": "使わないモデル",
     "refreshing": "更新中",
     "stale": "最新の一覧を取得できませんでした。{{date}} の一覧を使っています。",
     "unavailable": "最新の一覧を取得できませんでした。組み込みの一覧を使っています。",
@@ -1118,6 +1117,7 @@
     "chooseTarget": "チェックかカテゴリを選ぶ",
     "excludedCount_other": "使わない AI {{count}} 件",
     "versionCount_other": "{{count}} 件",
-    "olderVersions_other": "以前の {{count}} 件を表示"
+    "olderVersions_other": "以前の {{count}} 件を表示",
+    "lead": "モデルの変更は、保存すると反映されます。"
   }
 }

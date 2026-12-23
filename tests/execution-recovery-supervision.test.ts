@@ -10,7 +10,7 @@ import {recoverExecution} from '@alpacawork/backend/test-dist/runs/recovery.js';
 import {attemptOf,StopDeliveryOwner} from '@alpacawork/backend/test-dist/runs/execution-control.js';
 import {executionFolder,messageName} from '@alpacawork/backend/test-dist/runs/execution-files.js';
 import {requestStop} from '@alpacawork/backend/test-dist/runs/entry.js';
-import {platform,sameProcess} from '@alpacawork/core';
+import {sameProcess} from '@alpacawork/core';
 const alive=(pid:number)=>{try{process.kill(pid,0);return true}catch{return false}};
 const files=(folder:string)=>existsSync(join(folder,'events'))?readdirSync(join(folder,'events')).filter(n=>/^\d{12}\.json$/.test(n)):[];
 

@@ -14,7 +14,7 @@ import { useHoldReload } from '@/features/update/reload-holds';
 import { useAgentSettingsDisabled } from './agent-settings-editing';
 import { draftAdapter, editDraftEnv, followsDefaultEnv, newAgentDraft, resetDraftEnv, validateAgentsDraft, type AgentDraft, type AgentDraftIssue } from './agent-settings-draft';
 import { agentDraftIssueText } from './agent-settings-issues';
-import { AgentSettingsExplained, AgentSettingsLock } from './AgentSettingsLock';
+import { AgentSettingsLock } from './AgentSettingsLock';
 
 /** A way back to the adapter's default for a field that no longer follows it; the restore returns focus to the field. */
 export function AgentDefaultMark({ isDefault, name, field, onRestore }: {
@@ -24,7 +24,7 @@ export function AgentDefaultMark({ isDefault, name, field, onRestore }: {
   if (isDefault) return null;
   // On a phone the restore is a fingertip's height and stands clear of the fields around it.
   return <div className="mt-1 flex min-h-6 items-center narrow:mt-2 narrow:mb-1 narrow:min-h-control-sm">
-    <Button type="button" variant="ref" className="text-sm narrow:min-h-control-sm narrow:pr-4" aria-label={t('agentSettings.restoreDefaultFor', { name })}
+    <Button type="button" variant="quiet" size="small" className="touch-target-y -ms-2 narrow:min-h-control-sm" aria-label={t('agentSettings.restoreDefaultFor', { name })}
       onClick={() => { onRestore(); document.getElementById(field)?.focus(); }}>{t('agentSettings.restoreDefault')}</Button>
   </div>;
 }
@@ -69,16 +69,16 @@ export function AddAgentControl({ onAdd, nextId, names, environmentFile }: {
   const choose = (adapter: BuiltinAdapterId) => { setAdapter(adapter); setName(names.includes(adapter) ? '' : adapter); setIssues([]); };
   return <Popover open={open} onOpenChange={shown => { if (shown) choose(BUILTIN_ADAPTER_IDS.find(id => !names.includes(id)) ?? adapter); setOpen(shown); }}>
     <PopoverTrigger asChild><AddButton className="self-start">{t('agentSettings.addAgent')}</AddButton></PopoverTrigger>
-    <PopoverContent side="bottom" align="end" className="phone-controls w-96 space-y-3" style={{ animation: 'none' }} aria-label={t('agentSettings.addAgent')}>
+    <PopoverContent side="bottom" align="end" className="w-96 space-y-3" style={{ animation: 'none' }} aria-label={t('agentSettings.addAgent')}>
       <fieldset disabled={disabled} className="space-y-3 border-0 p-0">
       <div><p className="mb-2 text-sm text-muted">{t('agentSettings.adapter')}</p><div className="grid grid-cols-3 gap-1 narrow:grid-cols-2">
-        {/* Each kind by its logo and the service's name; the chosen one keeps its logo's inks on the pressed ground. */}
+        {/* Each kind by its logo and the service's name; the chosen one keeps its logo's inks on the tint. */}
         {BUILTIN_ADAPTER_IDS.map(id => <Button type="button" variant="outline" key={id} aria-pressed={id === adapter} onClick={() => choose(id)}
-          data-adapter-choice className="w-full justify-start aria-pressed:border-press-line aria-pressed:bg-press aria-pressed:font-semibold">
+          className="w-full justify-start aria-pressed:font-semibold">
           <AgentMark name={id} kind={id} /><span className="cap-truncate min-w-0">{AGENT_NAMES[id].short}</span></Button>)}
       </div>
       <AddAgentGuideLines adapter={adapter} environmentFile={environmentFile} /></div>
-      <div><label htmlFor={id} className="mb-1 block text-sm text-muted">{t('agentSettings.name')}</label><div className="field-action-row flex items-center gap-2">
+      <div><label htmlFor={id} className="mb-1 block text-sm text-muted">{t('agentSettings.name')}</label><div className="flex items-center gap-2">
         <Input id={id} className="min-w-0 flex-1" value={name} aria-invalid={duplicate || issues.length > 0}
           aria-describedby={duplicate || issues.length ? `${id}-error` : undefined} onChange={event => { setName(event.target.value); setIssues([]); }} />
         <Button type="button" disabled={name.trim() === '' || duplicate} onClick={() => {

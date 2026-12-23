@@ -19,12 +19,12 @@ export function CheckCatalog({ task, owner, view }: { task: Pick<Task, "id" | "p
   const source = owner === task.id ? task : reference.task;
   if (source) {
     const destination = checkCatalogAddress(owner, { check: view.check, path: view.path });
-    return <CatalogPanel key={destination} project={source.projectId} view={view}
+    return <CatalogPanel key={destination} className="pane-read" project={source.projectId} view={view}
       onScopeChange={scope => navigate(() => {
         useViewStore.getState().setView(checkCatalogAddress(owner, { ...view, scope }));
       }, { bound: true, write: "over" })} />;
   }
-  return <div className="p-4">
+  return <div className="pane-read px-pane py-4">
     {reference.error ? <ReadFailure what={t("checkCatalog.unread")} error={reference.error} retry={reference.retry} />
       : <RegionSkeleton shape="text" />}
   </div>;

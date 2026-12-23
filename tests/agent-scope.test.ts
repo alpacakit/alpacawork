@@ -60,7 +60,7 @@ test('retired kinds keep ended Run history readable in the tree, task and run co
     const listed = await cliRun(server.url, ['task', 'list']);
     assert.equal(listed.code, 0, listed.stderr);
     assert.deepEqual(JSON.parse(listed.stdout).errors, []);
-    for (const [index, adapter] of retired.entries()) {
+    for (const index of retired.keys()) {
       const task = await cliRun(server.url, ['task', 'get', '--task', `T${index + 2}`, '--runs', '10']);
       assert.equal(task.code, 0, task.stderr);
       const data = JSON.parse(task.stdout);

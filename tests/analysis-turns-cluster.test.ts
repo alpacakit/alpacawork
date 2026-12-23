@@ -11,7 +11,7 @@ import { openControlDatabase, openReadPointObserver, taskHash, type ChangeKey } 
 import { resultDecisionSchema } from '@alpacawork/raw';
 import { storedTaskLogSchema, type TaskActor, type TaskLog } from '@alpacawork/raw/task-log-schema';
 import { TALLY_VERSION, type Tally } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
-import { AnalysisTurnReader, readFullAnalysisTurns, type AnalysisTurnReaderHooks } from '@alpacawork/backend/test-dist/analysis/turn-reads.js';
+import { AnalysisTurnReader, type AnalysisTurnReaderHooks } from '@alpacawork/backend/test-dist/analysis/turn-reads.js';
 import type { Turn, TurnIndex } from '@alpacawork/backend/test-dist/analysis/turns.js';
 import { insertDecision } from '@alpacawork/backend/test-dist/control/result-decisions.js';
 import { withFrozenReads } from '@alpacawork/backend/test-dist/receiver/frozen-records.js';
@@ -24,6 +24,9 @@ import { createAnalysisTraceScene } from '../scripts/dev-fixtures/analysis-trace
 import { removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 import { inertFixtureLaunch } from './helpers/agent-stub.ts';
 import { coordinatorRecord, record } from './runs-fixtures.ts';
+
+/** The reference read: a new reader has no unit to reuse. */
+const readFresh = (...args: Parameters<AnalysisTurnReader['read']>) => new AnalysisTurnReader().read(...args);
 
 const pv = (n: number) => n as ProjectionVersion;
 const human: TaskActor = { kind: 'human' };
@@ -481,7 +484,7 @@ async function assertEquivalent(
 ) {
   const [actual, expected] = await withFrozenReads(() => Promise.all([
     captureOutcome(() => reader.read(frame, input, ownProject, TIME_ZONE, models, tallies)),
-    captureOutcome(() => readFullAnalysisTurns(frame, input, ownProject, TIME_ZONE, models, tallies)),
+    captureOutcome(() => readFresh(frame, input, ownProject, TIME_ZONE, models, tallies)),
   ]));
   if (expected.ok) {
     assert.equal(actual.ok, true, `${label}: expected success, got error ${!actual.ok ? JSON.stringify(actual.error) : ''}`);
@@ -1293,8 +1296,8 @@ test('concurrent out-of-order reads never let an older version overwrite a newer
 
     // Verify both v1 and v2 match their own version's full-scope oracle.
     const [oracle1, oracle2] = await withFrozenReads(() => Promise.all([
-      readFullAnalysisTurns(frame1, input, null, TIME_ZONE, h.models, h.tallies),
-      readFullAnalysisTurns(frame2, input, null, TIME_ZONE, h.models, h.tallies),
+      readFresh(frame1, input, null, TIME_ZONE, h.models, h.tallies),
+      readFresh(frame2, input, null, TIME_ZONE, h.models, h.tallies),
     ]));
     assert.equal(JSON.stringify(v1Result), JSON.stringify(oracle1), 'v1 must match v1 oracle');
     assert.equal(JSON.stringify(v2Result), JSON.stringify(oracle2), 'v2 must match v2 oracle');
@@ -1351,8 +1354,8 @@ test('concurrent out-of-order reads never let an older version overwrite a newer
     const earlierResult = await earlierPromise;
 
     const [oracleEarlier, oracleLater] = await withFrozenReads(() => Promise.all([
-      readFullAnalysisTurns(baseFrame, input, null, TIME_ZONE, h.models, h.tallies),
-      readFullAnalysisTurns(laterFrame, input, null, TIME_ZONE, h.models, h.tallies),
+      readFresh(baseFrame, input, null, TIME_ZONE, h.models, h.tallies),
+      readFresh(laterFrame, input, null, TIME_ZONE, h.models, h.tallies),
     ]));
     assert.equal(JSON.stringify(earlierResult), JSON.stringify(oracleEarlier), 'earlier read must match its own oracle');
     assert.equal(JSON.stringify(laterResult), JSON.stringify(oracleLater), 'later read must match its own oracle');
@@ -1994,8 +1997,8 @@ test('fragment scenarios S1-S7: retries, per-link-kind isolation, state updates,
     const v1Result = await v1Promise;
 
     const [oracle1, oracle2] = await withFrozenReads(() => Promise.all([
-      readFullAnalysisTurns(frame1, input, null, TIME_ZONE, h.models, h.tallies),
-      readFullAnalysisTurns(frame2, input, null, TIME_ZONE, h.models, h.tallies),
+      readFresh(frame1, input, null, TIME_ZONE, h.models, h.tallies),
+      readFresh(frame2, input, null, TIME_ZONE, h.models, h.tallies),
     ]));
     assert.equal(JSON.stringify(v1Result), JSON.stringify(oracle1));
     assert.equal(JSON.stringify(v2Result), JSON.stringify(oracle2));
@@ -2459,8 +2462,8 @@ test('message row cache & invalidation S11-S16 over real DatabaseWorkspaceRecord
     }
     const gen1Result = await gen1Promise;
     const [oracleGen1, oracleGen2] = await withFrozenReads(() => Promise.all([
-      readFullAnalysisTurns(gen1Frame, { turn: 's14-msg' }, null, TIME_ZONE, h.models, h.tallies),
-      readFullAnalysisTurns(gen2Frame, { turn: 's14-msg' }, null, TIME_ZONE, h.models, h.tallies),
+      readFresh(gen1Frame, { turn: 's14-msg' }, null, TIME_ZONE, h.models, h.tallies),
+      readFresh(gen2Frame, { turn: 's14-msg' }, null, TIME_ZONE, h.models, h.tallies),
     ]));
     assert.equal(JSON.stringify(gen1Result), JSON.stringify(oracleGen1));
     assert.equal(JSON.stringify(gen2First), JSON.stringify(oracleGen2));

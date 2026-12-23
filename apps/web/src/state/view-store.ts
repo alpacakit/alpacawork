@@ -237,10 +237,12 @@ export function currentReader() {
   return visibleReader(useViewStore.getState(), covered);
 }
 
-export function useCurrentReader<T>(select: (reader: CurrentReader) => T): T {
-  const narrow = useNarrow();
-  const covered = useDialogStore(state => settingsFaceKind(state.dialog, narrow) !== null);
-  return useViewStore(state => select(visibleReader(state, covered)));
+/**
+ * One subscription over the view, the dialog and the width, so a part redraws only when what it selects changes, not
+ * whenever the reader is covered or uncovered. `select` returns a primitive.
+ */
+export function useCurrentReader<T extends string | number | boolean | null>(select: (reader: CurrentReader) => T): T {
+  return useSyncExternalStore(subscribeCurrentReader, () => select(currentReader()));
 }
 
 export function subscribeCurrentReader(onChange: () => void) {

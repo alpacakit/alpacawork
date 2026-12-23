@@ -6,6 +6,7 @@ import { CopyButton } from "@/components/ui/copy-button";
 import type { FenceMedium } from "@/domain/markdown";
 import { textClip } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
+import { SMALL_MARK } from "./CodeBlock";
 import { MermaidImage } from "./MermaidImage";
 import { DiffBlock } from "./diff/DiffBlock";
 import { readDiffCommand } from "@alpacawork/contract/report-diff";
@@ -57,7 +58,7 @@ function Diagram({ medium, space, plain, figureClassName, captionClassName, gall
         className="block max-w-full cursor-zoom-in">{image}</button>
         {/* The name and the source's copy stand under the drawing, as an image's caption does, so the copy covers none of it. */}
         <figcaption className={cn("flex items-center justify-between gap-2", captionClassName)}><span>{alt}</span>
-          <CopyButton clip={() => textClip(medium.source)} label={t("markdownBody.copyCode")} className="-my-1.5 size-7 min-h-7" /></figcaption></figure>} />
+          <CopyButton clip={() => textClip(medium.source)} label={t("markdownBody.copyCode")} className={cn(SMALL_MARK, "-my-1.5")} /></figcaption></figure>} />
   </div>;
 }
 

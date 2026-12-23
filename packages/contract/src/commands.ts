@@ -40,8 +40,8 @@ import { attachmentResultSchema, taskGetPlacementSchema, startOrderSchema, taskL
   taskRequestResultSchema, taskPlacementResultSchema, taskGetRunSchema, controlRunFilesSchema, workspaceUrlSchema } from './control-contract.js';
 import { serverAgentChoicesSchema, serverInspectionSchema, serverSettingsSchema } from './server-settings.js';
 import {
-  automationIdSchema, automationListInput,
-  AUTOMATION_SIGNAL_DATA_BYTES, automationHookResultSchema, automationInputInput, automationInputResultSchema, automationRunStopInput,
+  automationListInput,
+  automationHookResultSchema, automationInputInput, automationInputResultSchema, automationRunStopInput,
   automationSignalResultSchema, automationRunInput, automationTargetInput,
 } from './automation.js';
 import {
@@ -58,7 +58,7 @@ import { taskValuesAtSchema, taskValuesChangeSchema, fieldGetResultSchema, field
   fieldDeleteResultSchema, PROJECT_SCHEMA, PROJECT_SUMMARY, DEFAULT_DIRECTION_FIELDS } from './task-schema.js';
 import { ESTIMATE_MINUTES, MAX_CONTROL_BODY, MAX_DETAIL_LENGTH, MAX_INSTRUCTION_BYTES } from '@alpacawork/raw/values';
 import { ASPECTS, CAUSES, PLACED_AS, REQUEST_DECISIONS, TAKEN, TRIGGERS, REASON_MEANINGS, placedReasonSchema, takenReasonSchema, triggerReasonSchema } from '@alpacawork/raw/reasons';
-import { digestSchema, REPORT_TITLE_GUIDE_WIDTH, REPORT_TITLE_MAX_WIDTH, reportStateSchema, runIdSchema, taskIdSchema, titleSchema, instructionSchema,
+import { digestSchema, REPORT_TITLE_GUIDE_WIDTH, REPORT_TITLE_MAX_WIDTH, reportStateSchema, runIdSchema, taskIdSchema,
   taskKindSchema, taskStateSchema } from './fields.js';
 import {
   dependencySetInput, dependencyClearInput, taskReturnsInput, taskValuesInput, taskListInput, taskGetInput, taskCreateInput, taskUpdateInput, taskReportInput,
@@ -1087,7 +1087,6 @@ export function byteBinding(id: ByteCommand): FileBinding {
   return binding;
 }
 export type CommandInput<Name extends CommandName> = z.output<(typeof definitions)[Name]['schema']>;
-export type CommandOutput<Name extends CommandName> = z.output<(typeof definitions)[Name]['output']>;
 export type CommandHandler<Context> = (input: Record<string, unknown>, context: Context) => unknown;
 export type Command = ReturnType<typeof command> & {
   id: CommandName;

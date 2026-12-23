@@ -5,12 +5,12 @@ import { measureScrollGutter } from "@/lib/scroll-gutter";
 
 export function Bar({ className }: { className?: string }) {
   // Placeholder containers own the single fade-in animation; individual bars stay static to avoid per-bar animation work.
-  return <span className={cn("block rounded-sm bg-placeholder", className)} />;
+  return <span className={cn("block rounded-control bg-placeholder", className)} />;
 }
 
 /** A placeholder that fits the text's own width and follows its line breaks. */
 export function PlaceholderText({ children, className }: { children: ReactNode; className?: string }) {
-  return <span aria-hidden className={cn("rounded-sm bg-placeholder text-transparent select-none box-decoration-clone", className)}>{children}</span>;
+  return <span aria-hidden className={cn("rounded-control bg-placeholder text-transparent select-none box-decoration-clone", className)}>{children}</span>;
 }
 
 /**
@@ -33,14 +33,14 @@ const length = (row: number) => LENGTHS[row % LENGTHS.length];
 /** One row of the icon-free, single-rail inbox task list: flush-left two-line title and aligned micro-grid metadata. */
 function InboxListRow({ row }: { row: number }) {
   return (
-    <li className="min-w-0 px-(--inbox-row-pad) py-(--inbox-row-py)">
-      <div className="flex h-5 items-center gap-(--inbox-sp-3)">
+    <li className="min-w-0 px-pane py-2">
+      <div className="flex h-lh items-center gap-3 text-base">
         <Bar className={cn("h-3.5", length(row))} />
         <Bar className="ms-auto h-3 w-10 flex-none" />
       </div>
-      <div className="mt-(--inbox-sp-0) flex h-4 items-center gap-(--inbox-sp-3) text-xs">
+      <div className="mt-0.5 flex h-lh items-center gap-3 text-xs">
         <Bar className="h-3 w-6 flex-none" />
-        <div className="w-(--inbox-col-id) flex-none"><Bar className="h-3 w-8" /></div>
+        <div className="w-(--layout-col-id) flex-none"><Bar className="h-3 w-8" /></div>
         <Bar className="h-3 w-16 flex-none" />
       </div>
     </li>
@@ -55,31 +55,31 @@ function InboxListFace() {
   return (
     <div data-inbox-list-skeleton className="flex min-h-0 flex-1 flex-col">
       <div ref={measureScrollGutter} data-inbox-list-scroll className="min-h-0 flex-1 overflow-hidden">
-        <section data-inbox-section="doing">
+        <section data-inbox-section="doing" className="mb-4">
           <div data-inbox-doing-card>
-            <div data-inbox-doing-head className="flex items-center justify-between gap-(--inbox-sp-3) px-[calc(var(--inbox-row-pad)-var(--inbox-hair))]">
-              <div className="flex items-center gap-(--inbox-sp-1)">
+            <div data-inbox-doing-head className="flex items-center justify-between gap-3 px-[calc(var(--pane-inset)-1px)]">
+              <div className="flex items-center gap-1">
                 <Bar className="h-3.5 w-14" />
                 <Bar className="h-3 w-4" />
               </div>
-              <div className="flex items-center gap-(--inbox-sp-2)">
+              <div className="flex items-center gap-2">
                 <Bar className="h-3 w-8" />
-                <Bar className="h-3 w-(--inbox-col-rate)" />
-                <Bar className="h-3 w-(--inbox-col-bars)" />
+                <Bar className="h-3 w-(--layout-col-rate)" />
+                <Bar className="h-3 w-(--layout-col-bars)" />
               </div>
             </div>
           </div>
         </section>
-        <div data-inbox-mode-bar className="flex items-center gap-(--inbox-sp-1)">
-          <Bar className="h-(--inbox-ctrl-sm-h) w-22 rounded-(--inbox-r-sm)" />
-          <Bar className="h-(--inbox-ctrl-sm-h) w-24 rounded-(--inbox-r-sm)" />
+        <div data-inbox-mode-bar className="mb-3 flex items-center gap-1">
+          <Bar className="h-7 w-22 rounded-control narrow:h-9" />
+          <Bar className="h-7 w-24 rounded-control narrow:h-9" />
         </div>
         <section data-inbox-section="review">
-          <div data-inbox-day-line className="flex items-center gap-(--inbox-sp-2)">
+          <div data-inbox-day-line className="mx-pane mb-0.5 box-content flex h-lh items-center gap-2 border-b border-line/75 pb-1 text-xs">
             <Bar className="h-3 w-10" />
             <Bar className="ms-auto h-3 w-14" />
           </div>
-          <ul data-inbox-rows="review" className="m-0 flex list-none flex-col p-0">
+          <ul data-inbox-rows="review" className="m-0 flex list-none flex-col gap-0.5 p-0">
             {[0, 1, 2, 3].map((row) => (
               <InboxListRow key={row} row={row} />
             ))}
@@ -90,25 +90,26 @@ function InboxListFace() {
   );
 }
 
-/** An overview widget block matching the right panel / phone details sections (caption, figure or bar, scan rows). */
+/** An overview widget block matching the right panel / phone details sections (caption, figure or bar, scan rows).
+ *  A phone row is as tall as a file's: its thumbnail with the sheet's row padding. */
 export function OverviewWidgetFace({ primary }: { primary: boolean }) {
   return (
     <div className="flex flex-col">
-      <div data-widget-caption className="flex items-center gap-(--inbox-sp-2)">
-        <Bar className="size-(--inbox-list-icon) flex-none rounded-xs" />
+      <div data-widget-caption className="flex items-center gap-2">
+        <Bar className="size-4 flex-none rounded-mark" />
         <Bar className={cn("h-3.5", primary ? "w-20" : "w-16")} />
         {primary && <Bar className="ms-auto h-3 w-8" />}
       </div>
       {primary && (
-        <div className="mt-(--inbox-sp-2) space-y-(--inbox-sp-2)">
+        <div className="mt-2 space-y-2">
           <Bar className="h-5 w-16" />
-          <Bar className="h-(--inbox-sp-1) w-full rounded-full" />
+          <Bar className="h-1 w-full rounded-full" />
         </div>
       )}
-      <div className="mt-(--inbox-sp-2) flex flex-col">
+      <div className="mt-2 flex flex-col">
         {[0, 1].map((row) => (
-          <div key={row} className="flex h-(--inbox-row-h) items-center gap-(--inbox-sp-2)">
-            <Bar className="size-(--inbox-list-icon) flex-none rounded-full" />
+          <div key={row} className="flex h-(--control) items-center gap-2 narrow:h-13">
+            <Bar className="size-4 flex-none rounded-full" />
             <Bar className={cn("h-3.5", length(row + (primary ? 0 : 2)))} />
           </div>
         ))}
@@ -123,7 +124,7 @@ export function OverviewWidgetFace({ primary }: { primary: boolean }) {
  * which leaves about as much room under the title as over the ID.
  */
 function ListRow({ row }: { row: number }) {
-  return <div data-skeleton-row className="flex h-7.75 items-center gap-1.5 border-b border-rule pr-2 pl-5.5 narrow:h-12 narrow:items-start narrow:gap-2 narrow:pt-1 narrow:pr-3">
+  return <div data-skeleton-row className="flex h-7.75 items-center gap-1.5 border-b border-line pr-2 pl-5.5 narrow:h-12 narrow:items-start narrow:gap-2 narrow:pt-1 narrow:pr-3">
     <Bar className="size-3.5 flex-none narrow:size-4" />
     <div className="flex min-w-0 flex-1 items-center gap-1.5 narrow:flex-col narrow:items-stretch">
       <div className="flex flex-none items-center gap-2 narrow:h-4"><Bar className="h-3 w-10" /><Bar className="hidden h-3.5 flex-1 narrow:block" /><Bar className="hidden h-3.5 w-12 narrow:block" /></div>
@@ -134,8 +135,8 @@ function ListRow({ row }: { row: number }) {
 
 /** A group's heading: its coloured square and its name (on a computer it sits low, over the rows, and groups stand apart). */
 function GroupHead({ first }: { first: boolean }) {
-  return <div className={cn("flex h-8 items-end border-b border-rule pb-2 pl-2 narrow:h-11 narrow:items-center narrow:pb-0", !first && "mt-3 narrow:mt-0")}>
-    <div className="flex items-center gap-1.5"><Bar className="size-2 rounded-xs" /><Bar className="h-3.5 w-14" /></div>
+  return <div className={cn("flex h-8 items-end border-b border-line pb-2 pl-2 narrow:h-11 narrow:items-center narrow:pb-0", !first && "mt-3 narrow:mt-0")}>
+    <div className="flex items-center gap-1.5"><Bar className="size-2 rounded-mark" /><Bar className="h-3.5 w-14" /></div>
   </div>;
 }
 
@@ -143,7 +144,7 @@ function GroupHead({ first }: { first: boolean }) {
 function SettingLine({ row }: { row: number }) {
   return <div className="flex min-h-13 items-center gap-6 border-t border-line py-2 first:border-t-0 narrow:min-h-14">
     <div className="flex-1 space-y-2"><Bar className={cn("h-4", ["w-28", "w-36", "w-24", "w-32"][row % 4])} /><Bar className={cn("h-3", length(row + 2))} /></div>
-    <Bar className="h-8 w-28 flex-none rounded-md" />
+    <Bar className="h-8 w-28 flex-none rounded-control" />
   </div>;
 }
 
@@ -171,7 +172,7 @@ const QuietRow = ({ row }: { row: number }) => <HistoryRow><div className="mt-1 
 
 /** A turn's work, folded: its head over the one line of its box (WorkRow). */
 const WorkRow = () => <HistoryRow words={false}>
-  <div className="mt-2.25 flex h-10 items-center rounded-md bg-work-frame px-4 narrow:px-3"><Bar className="h-3 w-16" /><Bar className="ml-auto size-3" /></div>
+  <div className="mt-2.25 flex h-10 items-center rounded-control bg-well px-4 narrow:px-3"><Bar className="h-3 w-16" /><Bar className="ml-auto size-3" /></div>
 </HistoryRow>;
 
 /**
@@ -181,9 +182,9 @@ const WorkRow = () => <HistoryRow words={false}>
 function TurnWorkFace({ rows = 2 }: { rows?: number }) {
   return <div className="flex flex-col">
     <div className="flex h-14.5 items-end gap-3 px-4 pb-3 narrow:px-3 @xl:h-10"><div className="flex flex-1 flex-col items-start gap-2 @xl:flex-row @xl:items-center @xl:gap-3"><Bar className="h-3 w-16" /><Bar className="h-3 w-36" /></div><Bar className="h-3 w-24 flex-none" /></div>
-    {Array.from({ length: rows }, (_, row) => <div key={row} className="flex h-9.25 items-center gap-2 border-t border-rule px-4 narrow:px-3">
+    {Array.from({ length: rows }, (_, row) => <div key={row} className="flex h-9.25 items-center gap-2 border-t border-line px-4 narrow:px-3">
       <Bar className="size-2.5 flex-none rounded-full" /><Bar className="h-3 w-32" /><Bar className="ml-auto h-3 w-20" /></div>)}
-    <div className="flex h-10 items-center border-t border-rule px-4 narrow:h-11 narrow:px-3"><Bar className="h-3 w-40" /></div>
+    <div className="flex h-10 items-center border-t border-line px-4 narrow:h-11 narrow:px-3"><Bar className="h-3 w-40" /></div>
   </div>;
 }
 /** The same room with nothing drawn in it, inside an @container as wide. */
@@ -194,7 +195,7 @@ export const turnWorkRoom = (rows: number) => ({ className: "h-[calc(var(--room)
 export const WORK_LINE_ROOM = "h-10 narrow:h-11";
 /** A turn's work that is one line until it is opened. */
 const TurnWorkLine = () => (
-  <div className={cn("flex items-center px-[var(--card-px,var(--history-inset))]", WORK_LINE_ROOM)}>
+  <div className={cn("flex items-center px-card", WORK_LINE_ROOM)}>
     <Bar className="h-3 w-20" />
     <Bar className="ml-auto size-2.5" />
   </div>
@@ -204,7 +205,7 @@ const TurnWorkLine = () => (
 export const ANALYSIS_LEADS = "grid grid-cols-2 gap-x-3 @min-[40rem]/analysis:grid-cols-4 @min-[40rem]/analysis:gap-x-6 @max-[40rem]/analysis:[&>*:nth-child(n+3)]:mt-5";
 export const ANALYSIS_GRID = "grid grid-cols-1 gap-x-6 @min-[36rem]/analysis:grid-cols-[minmax(15rem,calc(33.333%_-_16px))_minmax(0,1fr)] @min-[64rem]/analysis:grid-cols-[minmax(15rem,calc(25%_-_18px))_minmax(0,1fr)]";
 export const ANALYSIS_GRID_BODY = "col-start-1 row-start-2 mt-3 min-w-0 @min-[36rem]/analysis:col-start-2 @min-[36rem]/analysis:row-start-1 @min-[36rem]/analysis:mt-0";
-export const ANALYSIS_ROW = "border-t border-rule py-6 narrow:py-5";
+export const ANALYSIS_ROW = "border-t border-line py-6 narrow:py-5";
 
 /**
  * Coarse analysis placeholder: four lead metric blocks (two by two on mobile), the chart header row, and rows showing
@@ -233,7 +234,7 @@ function AnalysisSection() {
         <Bar className="h-3 w-28 max-w-3/5" />
       </div>
       <div className={ANALYSIS_GRID_BODY}>
-        <Bar className="h-36 w-full rounded-md narrow:h-26" />
+        <Bar className="h-36 w-full rounded-control narrow:h-26" />
       </div>
     </div>)}
   </div>;
@@ -241,7 +242,7 @@ function AnalysisSection() {
 
 /** A list over the analysis: its title and days, its columns' names, then its rows (ID, title, day, value). */
 function AnalysisListRow({ row }: { row: number }) {
-  return <div className="grid h-8.75 grid-cols-[44px_minmax(0,1fr)_48px_minmax(64px,auto)] items-center gap-x-3 border-b border-rule">
+  return <div className="grid h-8.75 grid-cols-[44px_minmax(0,1fr)_48px_minmax(64px,auto)] items-center gap-x-3 border-b border-line">
     <Bar className="h-3 w-9" /><Bar className={cn("h-3.5", length(row))} /><Bar className="ms-auto h-3 w-8" /><Bar className="ms-auto h-3.5 w-14" />
   </div>;
 }
@@ -253,7 +254,7 @@ const SHAPES = {
   // The tasks behind a number: its days, its title, then its rows under their column names.
   analysisList: () => <div className="mt-1">
     <Bar className="h-6 w-48" /><Bar className="mt-2 h-3 w-32" />
-    <div className="mt-4 flex h-7 items-center gap-3 border-b border-rule"><Bar className="h-2.5 w-9" /><Bar className="ms-auto h-2.5 w-20" /></div>
+    <div className="mt-4 flex h-7 items-center gap-3 border-b border-line"><Bar className="h-2.5 w-9" /><Bar className="ms-auto h-2.5 w-20" /></div>
     {[0, 1, 2, 3, 4, 5, 6, 7].map(row => <AnalysisListRow key={row} row={row} />)}
   </div>,
   // More rows of such a list coming (its next page).
@@ -261,8 +262,8 @@ const SHAPES = {
   // The share card: its date, lead number and smaller values, within the preview's aspect ratio.
   analysisCard: () => <div className="flex h-full flex-col justify-between p-1">
     <Bar className="h-2.5 w-2/5" />
-    <Bar className="h-1/4 w-2/5 rounded-md" />
-    <div className="grid grid-cols-3 gap-3 border-t border-rule pt-2.5">
+    <Bar className="h-1/4 w-2/5 rounded-control" />
+    <div className="grid grid-cols-3 gap-3 border-t border-line pt-2.5">
       {LENGTHS.slice(0, 3).map((width, index) => <div key={width} className="space-y-1.5">
         <Bar className={cn("h-2", width)} />
         <Bar className={cn("h-3", length(index + 2))} />
@@ -271,12 +272,12 @@ const SHAPES = {
   </div>,
   // Automations: group headings and names alongside the schedule.
   automations: () => <div className="relative min-h-75 flex-1 basis-0 overflow-hidden narrow:min-h-67.5">
-    <div className="flex h-7.5 border-b border-rule narrow:hidden"><div className="w-90 border-r border-rule max-[900px]:w-82.5" /></div>
+    <div className="flex h-7.5 border-b border-line narrow:hidden"><div className="w-90 border-r border-line max-[900px]:w-82.5" /></div>
     {[2, 5, 3].map((count, group) => <div key={group}>
       <GroupHead first={group === 0} />
       {Array.from({ length: count }, (_, at) => <div key={at} className="flex">
-        <div className="w-90 flex-none border-r border-rule max-[900px]:w-82.5 narrow:w-full narrow:border-r-0"><ListRow row={group + at} /></div>
-        <div className="flex flex-1 items-center justify-end border-b border-rule pr-12 narrow:hidden"><Bar className={cn("h-0.5", length(group * 2 + at + 1))} /></div>
+        <div className="w-90 flex-none border-r border-line max-[900px]:w-82.5 narrow:w-full narrow:border-r-0"><ListRow row={group + at} /></div>
+        <div className="flex flex-1 items-center justify-end border-b border-line pr-12 narrow:hidden"><Bar className={cn("h-0.5", length(group * 2 + at + 1))} /></div>
       </div>)}
     </div>)}
   </div>,
@@ -290,25 +291,25 @@ const SHAPES = {
   // Desktop detail column before a URL-addressed task is known: 44px tab bar, reader header row, title, then reports.
   reader: () => <>
     <div data-inbox-tabbar className="flex flex-none items-center">
-      <div className="flex h-(--inbox-ctrl-h) items-center gap-(--inbox-sp-1) px-(--inbox-sp-2)">
-        <Bar className="size-(--inbox-list-icon) flex-none rounded-xs" />
+      <div className="flex h-(--control) items-center gap-1 px-2">
+        <Bar className="size-4 flex-none rounded-mark" />
         <Bar className="h-3.5 w-10" />
       </div>
     </div>
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="flex-none border-b border-rule px-(--inbox-pad-read) pt-(--inbox-sp-2) pb-(--inbox-sp-3)">
+    <div className="pane-read flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="flex-none border-b border-line px-pane pt-2 pb-3">
         <div className="flex h-head items-center gap-2">
           <Bar className="h-3.5 w-12" />
-          <Bar className="size-4 rounded-xs" />
+          <Bar className="size-4 rounded-mark" />
           <div className="ml-auto flex items-center gap-2">
-            <Bar className="size-4 rounded-xs" />
-            <Bar className="size-4 rounded-xs" />
-            <Bar className="ml-2 size-4 rounded-xs" />
+            <Bar className="size-4 rounded-mark" />
+            <Bar className="size-4 rounded-mark" />
+            <Bar className="ml-2 size-4 rounded-mark" />
           </div>
         </div>
         <div className="mt-2 pr-8"><Bar className="h-5.5 w-3/5" /></div>
       </div>
-      <div className="min-h-0 flex-1 overflow-hidden px-(--inbox-pad-read) py-2">{SHAPES.reports()}</div>
+      <div className="min-h-0 flex-1 overflow-hidden px-pane py-2">{SHAPES.reports()}</div>
     </div>
   </>,
   // Desktop center column when no task is addressed in the URL: quiet empty-state placeholder matching InboxReader.
@@ -322,32 +323,32 @@ const SHAPES = {
   // Phone bottom sheet before a URL-addressed task is known: grip, 44px header (+1px hairline), title, 44px unified tab strip, reports.
   sheetReader: () => <>
     <div className="flex h-3 flex-none items-end justify-center">
-      <Bar className="h-1 w-9 rounded-sm" />
+      <Bar className="h-1 w-9 rounded-control" />
     </div>
     <div className="flex-none border-b border-transparent px-3">
       <div className="flex min-h-11 items-center gap-2">
         <Bar className="h-3.5 w-12" />
-        <Bar className="size-4 rounded-xs" />
+        <Bar className="size-4 rounded-mark" />
         <div className="ml-auto flex items-center gap-3">
-          <Bar className="size-4 rounded-xs" />
-          <Bar className="size-4 rounded-xs" />
-          <Bar className="size-4 rounded-xs" />
-          <Bar className="size-4 rounded-xs" />
+          <Bar className="size-4 rounded-mark" />
+          <Bar className="size-4 rounded-mark" />
+          <Bar className="size-4 rounded-mark" />
+          <Bar className="size-4 rounded-mark" />
         </div>
       </div>
     </div>
     <div className="flex-none px-3">
-      <div className="mb-1 flex h-[calc(var(--app-text-lg)*var(--app-text-lg--line-height))] items-center">
+      <div className="mb-1 flex h-[calc(var(--text-lg)*var(--text-lg--line-height))] items-center">
         <Bar className="h-5 w-4/5" />
       </div>
       <div data-phone-nav>
-        <div className="flex min-h-(--inbox-bar-h) items-center gap-(--inbox-sp-2)">
-          <div className="flex h-(--inbox-sp-8) items-center gap-(--inbox-sp-1) px-(--inbox-sp-2)">
-            <Bar className="size-(--inbox-list-icon) flex-none rounded-xs" />
+        <div className="flex min-h-(--header-h) items-center gap-2">
+          <div className="flex h-8 items-center gap-1 px-2">
+            <Bar className="size-4 flex-none rounded-mark" />
             <Bar className="h-3.5 w-8" />
           </div>
-          <div className="flex h-(--inbox-sp-8) items-center gap-(--inbox-sp-1) px-(--inbox-sp-2)">
-            <Bar className="size-(--inbox-list-icon) flex-none rounded-xs" />
+          <div className="flex h-8 items-center gap-1 px-2">
+            <Bar className="size-4 flex-none rounded-mark" />
             <Bar className="h-3.5 w-8" />
           </div>
           <Bar className="ms-auto h-3 w-16" />
@@ -357,31 +358,31 @@ const SHAPES = {
     <div className="min-h-0 flex-1 overflow-hidden px-3 py-2">{SHAPES.reports()}</div>
   </>,
   // A task's History along its rail: the latest report open, a turn's work folded, then quiet rows.
-  reports: () => <ol className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 pt-4">
+  reports: () => <ol className="m-0 ml-2 flex list-none flex-col border-l border-line p-0 pt-4">
     <ReportRow /><WorkRow /><QuietRow row={1} /><QuietRow row={3} />
   </ol>,
   // Only the unread History range, below the latest report or at the end of the pages already read: a turn's end, its work and what was asked.
-  reportLines: () => <ol className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0">
+  reportLines: () => <ol className="m-0 ml-2 flex list-none flex-col border-l border-line p-0">
     <QuietRow row={0} /><WorkRow /><QuietRow row={1} /><QuietRow row={2} />
   </ol>,
   // A turn's work being read, with as many rows as it lists; and one that is a line until it is opened.
   turnWork: (rows = 2) => <TurnWorkFace rows={rows} />,
   turnWorkLine: () => <TurnWorkLine />,
   // The Task's figures on its Stats page: scope toggle, totals, token breakdown box, then models a row each.
-  stats: () => <div className="pt-1"><Bar className="h-8 w-56 rounded-md" />
+  stats: () => <div className="pt-1"><Bar className="h-8 w-56 rounded-control" />
     <div className="mt-4 flex gap-x-10">{[0, 1].map(each => <div key={each}><Bar className="h-3 w-14" /><Bar className="mt-2 h-8 w-36" /></div>)}</div>
     <Bar className="mt-2.5 h-3 w-16" />
-    <div className="mt-5 rounded-lg border border-rule bg-well px-3.5 py-3">
+    <div className="mt-5 rounded-box border border-line bg-well px-3.5 py-3">
       <Bar className="h-3.5 w-24" />
       <Bar className="mt-2.5 h-1.5 w-full rounded-full" />
-      <div className="mt-2.5 flex flex-col gap-1.5">{[0, 1, 2, 3].map(part => <div key={part} className="flex items-center gap-2"><Bar className="size-2 flex-none rounded-xs" /><Bar className="h-3 w-24" /><Bar className="ms-auto h-3 w-16" /></div>)}</div>
+      <div className="mt-2.5 flex flex-col gap-1.5">{[0, 1, 2, 3].map(part => <div key={part} className="flex items-center gap-2"><Bar className="size-2 flex-none rounded-mark" /><Bar className="h-3 w-24" /><Bar className="ms-auto h-3 w-16" /></div>)}</div>
     </div>
     <Bar className="mt-6 mb-2 h-3.5 w-28" />
-    {[0, 1, 2].map(row => <div key={row} className={cn("py-3 pe-6", row && "border-t border-rule")}><div className="flex h-5 items-center gap-3"><Bar className={cn("h-3.5", length(row))} /><Bar className="ms-auto h-3.5 w-14 flex-none" /></div>
+    {[0, 1, 2].map(row => <div key={row} className={cn("py-3 pe-6", row && "border-t border-line")}><div className="flex h-5 items-center gap-3"><Bar className={cn("h-3.5", length(row))} /><Bar className="ms-auto h-3.5 w-14 flex-none" /></div>
       <div className="mt-1.5 flex h-4 items-center"><Bar className="h-3 w-24" /><Bar className="ms-auto h-3 w-12" /></div><Bar className="mt-2.5 h-0.5 w-full rounded-full" /></div>)}</div>,
   // The Task's checklist on its Context page: a line for each check, its mark then its words.
   // Its folder's line, then its checks' lines at their own heights.
-  checklist: () => <div className="border-y border-rule py-1"><div className="flex h-9 items-center narrow:h-11"><Bar className="h-3.5 w-28" /></div>
+  checklist: () => <div className="border-y border-line py-1"><div className="flex h-9 items-center narrow:h-11"><Bar className="h-3.5 w-28" /></div>
     {[0, 1, 2].map(row => <div key={row} className="flex h-8 items-center gap-2 pl-3 narrow:h-11"><Bar className="size-4 flex-none rounded-full" /><Bar className={cn("h-3.5", length(row))} /></div>)}</div>,
   // A branch's rows coming in the task tree's panel (FamilyTree's FamilyRow): its state icon, ID and title, past where a fold mark stands.
   familyRows: (rows = 1) => <div>{Array.from({ length: rows }, (_, row) => <div key={row} data-skeleton-row className="my-0.5 flex h-7.5 items-center gap-2 pl-7.5 narrow:h-10 narrow:pl-10.5">
@@ -389,35 +390,35 @@ const SHAPES = {
   // More rows of the list coming (a page scrolled to), in the title column.
   rows: (rows = 2) => <div className="flex flex-col">{Array.from({ length: rows }, (_, row) => <ListRow key={row} row={row} />)}</div>,
   // A Run's steps in their box: a line each, its mark then what it ran (RunSteps' StepList).
-  runSteps: () => <div className="space-y-2 rounded-md border border-line bg-well px-2.5 py-2.5">
+  runSteps: () => <div className="space-y-2 rounded-control border border-line bg-well px-2.5 py-2.5">
     {[0, 1, 2].map(row => <div key={row} className="flex items-center gap-1.5"><Bar className="size-2.5 flex-none rounded-full" /><Bar className={cn("h-3", length(row + 1))} /></div>)}
   </div>,
   // What one step ran and got back, in its own box (RunSteps' StepRow).
-  runStep: () => <div className="space-y-2 rounded-sm border border-line bg-bg px-2.5 py-2.5">
+  runStep: () => <div className="space-y-2 rounded-control border border-line bg-well px-2.5 py-2.5">
     {[0, 1, 2].map(row => <Bar key={row} className={cn("h-3", length(row))} />)}
   </div>,
   // A list of settings (General, Notifications, Advanced options): rows of a name over its hint, the control at the right.
   settingRows: (rows = 4) => <div>{Array.from({ length: rows }, (_, row) => <SettingLine key={row} row={row} />)}</div>,
   // AI: the two stacks in their boxes (a title, what it does, an add button), then the agents' heading and one agent.
   settingsAi: () => <div className="space-y-6">
-    {[0, 1].map(box => <div key={box} className="rounded-lg border border-line">
+    {[0, 1].map(box => <div key={box} className="rounded-box border border-line">
       <div className="space-y-2.5 px-5 pt-5 pb-4"><Bar className="h-4.5 w-40" /><Bar className={cn("h-3.5", length(box + 1))} /></div>
-      <div className="border-t border-line px-5 py-4"><Bar className="h-8 w-36 rounded-md" /></div>
+      <div className="border-t border-line px-5 py-4"><Bar className="h-8 w-36 rounded-control" /></div>
     </div>)}
     <div className="space-y-2.5"><Bar className="h-4.5 w-44" /><Bar className="h-3.5 w-2/3" /></div>
-    <div className="flex h-17 items-center gap-3 rounded-lg border border-line px-5"><Bar className="h-4 w-20" /><Bar className="h-3.5 w-24" /><Bar className="ms-auto h-6 w-11 rounded-full" /></div>
+    <div className="flex h-17 items-center gap-3 rounded-box border border-line px-5"><Bar className="h-4 w-20" /><Bar className="h-3.5 w-24" /><Bar className="ms-auto h-6 w-11 rounded-full" /></div>
   </div>,
   // The offered skills, as setup and Settings list them: what it changes, how, its name; its action at the right.
   skills: () => <div>{[0, 1, 2].map(row => <div key={row} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 border-b border-line py-5 last:border-b-0 narrow:grid-cols-1">
     <div className="space-y-2.5"><Bar className={cn("h-4.5", ["w-56", "w-48", "w-64"][row])} /><Bar className="h-3.5 w-full" /><Bar className={cn("h-3.5", length(row))} /><Bar className="h-3 w-32" /></div>
-    <Bar className="h-9 w-24 rounded-md narrow:hidden" />
+    <Bar className="h-9 w-24 rounded-control narrow:hidden" />
   </div>)}</div>,
   // Settings' Resources (HostTab): whether the PC keeps up and what it is, its numbers in small frames (three across, two
   // where the page is narrow; the last widens over what its row leaves), then what is heavy now and when it was tight before.
   host: () => <div>
     <Bar className="mt-1 h-5 w-24" /><Bar className="mt-2.5 mb-3 h-3 w-64 max-w-full" />
     <div className="@container/host-tiles"><div className="grid grid-cols-3 gap-2 @max-[36rem]/host-tiles:grid-cols-2">
-      {[0, 1, 2, 3].map(tile => <div key={tile} className={cn("h-32 space-y-2.5 rounded-lg border border-line px-3 pt-3", tile === 3 && "col-span-3 @max-[36rem]/host-tiles:col-span-1")}>
+      {[0, 1, 2, 3].map(tile => <div key={tile} className={cn("h-32 space-y-2.5 rounded-box border border-line px-3 pt-3", tile === 3 && "col-span-3 @max-[36rem]/host-tiles:col-span-1")}>
         <Bar className="h-3 w-12" /><Bar className="h-6 w-20" /><Bar className="h-1.5 w-full" /></div>)}
     </div></div>
     <Bar className="mt-8 mb-3 h-4 w-28" />
@@ -427,7 +428,7 @@ const SHAPES = {
   </div>,
   // A written body (a request's text).
   // A picture not yet read: one block about as tall as a screenshot is shown, so what follows it moves little when it comes.
-  picture: () => <Bar className="h-72 w-full rounded-md" />,
+  picture: () => <Bar className="h-72 w-full rounded-control" />,
   text: () => <div className="space-y-2.5"><Bar className="h-4 w-full" /><Bar className="h-4 w-11/12" /><Bar className="h-4 w-4/6" /></div>,
 };
 

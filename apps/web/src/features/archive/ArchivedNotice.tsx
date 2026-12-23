@@ -5,6 +5,7 @@ import { Message } from "@/components/ui/message";
 import { ReadFailure } from "@/components/ui/loadable";
 import { ProjectTile } from "@/components/ui/project-tile";
 import { cn } from "@/lib/utils";
+import { Tag } from "@/components/ui/tag";
 import { TextMark } from "@/components/ui/text-mark";
 import type { ShelfTarget } from "./archive-types";
 
@@ -57,6 +58,6 @@ export function ArchivedNotice({ title, shelf, placement, onRestore, onOpenArchi
 /** The mark beside a project's name that says it is archived or deleted (the settings' project list, a notice's path). */
 export function ShelfMark({ lifecycle, className }: { lifecycle: string; className?: string }) {
   const { t } = useTranslation("panels");
-  return <span data-shelf-mark={lifecycle} className={cn("inline-block rounded-xs border border-line px-1.5 text-xs text-muted", className)}>
-    {lifecycle === "deleted" ? t("archive.notice.deleted") : t("archive.notice.archived")}</span>;
+  return <Tag data-shelf-mark={lifecycle} className={className}>
+    {lifecycle === "deleted" ? t("archive.notice.deleted") : t("archive.notice.archived")}</Tag>;
 }

@@ -3,6 +3,7 @@ import { Trans } from "react-i18next";
 import type { TurnJob, TurnSeat, TurnVerdict } from "@alpacawork/contract";
 import { settlesResult } from "@alpacawork/raw/reasons";
 import { Icon, type IconName } from "@/components/ui/icon";
+import { Tag } from "@/components/ui/tag";
 import { UseMark } from "@/components/ui/use-mark";
 import { agentModelName, modelLabel } from "@/domain/agent-label";
 import { causeReason } from "@/domain/run-labels";
@@ -108,25 +109,13 @@ export function EndWord({ end, chained, quiet }: { end: End; chained?: boolean; 
     <span className="inline-flex" style={{ color: tone }}><Icon name={END_ICON[end]} className="size-3.5" /></span>{word}</span>;
 }
 
-/** Skills and MCP, named: the mark, what they are, and their names. */
-export function Uses({ skills, mcp }: { skills: readonly string[]; mcp: readonly { name: string; calls: number }[] }) {
-  const { reader: t } = useFeedWords();
-  return <>{skills.length > 0 && <Use kind="skill" flow="hang" names={skills.join(t("turns.and"))} />}
-    {mcp.length > 0 && <Use kind="mcp" flow="hang" names={mcp.map(each => each.calls > 1 ? `${each.name} ×${each.calls}` : each.name).join(t("turns.and"))} />}</>;
-}
 /**
- * A skill or MCP where a record names it: its mark, what it is, then its names, or what is known in their place (`said`,
- * quieter than names), and `then` after a dot. Every record draws it so, by its room: `line` runs on in a line of words,
- * `hang` wraps its words beside the mark, `one` keeps one line and cuts it.
+ * A skill or MCP where a record names it: its mark, what it is, then its names, on one line, cut where it does not fit.
  */
-export function Use({ kind, names, said, then, flow, className = "" }: {
-  kind: "skill" | "mcp"; names?: string; said?: string; then?: string; flow: "line" | "hang" | "one"; className?: string;
-}) {
+export function Use({ kind, names, className = "" }: { kind: "skill" | "mcp"; names: string; className?: string }) {
   const { reader: t } = useFeedWords();
-  const words = <>{kind === "skill" ? t("turns.skills") : "MCP"} {names ? <span className="text-row-words">{names}</span> : said}{then && ` · ${then}`}</>;
-  if (flow === "line") return <span className={`text-soft ${className}`}><UseMark kind={kind} /> {words}</span>;
-  return <span className={`inline-flex min-w-0 gap-1 text-soft ${flow === "hang" ? "items-start" : "items-center"} ${className}`}>
-    <UseMark kind={kind} /><span className={`min-w-0 ${flow === "one" ? "cap-truncate" : ""}`}>{words}</span></span>;
+  return <span className={`inline-flex min-w-0 items-center gap-1 text-soft ${className}`}>
+    <UseMark kind={kind} /><span className="min-w-0 cap-truncate">{kind === "skill" ? t("turns.skills") : "MCP"} <span className="text-row-words">{names}</span></span></span>;
 }
 /** How a Run ended without a result, as its record says: who stopped it, or what went wrong. */
 export type Ending = NonNullable<TurnJob["ending"]>["outcome"];
@@ -142,15 +131,18 @@ export function useEndingWords() {
 
 const RESULT_ICONS = { adopted: "check", sentBack: "reply", dropped: "close" } as const;
 export const resultIcon = (kind: Exclude<ResultKind, "held">) => RESULT_ICONS[kind];
+const RESULT_TONES = { adopted: "ok-tint", sentBack: "ng-tint", dropped: "neutral-tint" } as const;
 
 export function ResultTag({ kind, judge }: { kind: ResultKind; judge?: string }) {
   const { t } = useTurnWords();
   const word = kind === "sentBack" ? t("turns.took.fix") : kind === "held" ? t("turns.flow.held")
     : kind === "adopted" ? t("turns.took.adopted") : t("turns.took.dropped");
-  return <span data-flow-result={kind} className={`flow-result text-xs flow-result-${kind}`}
-    aria-label={judge ? t("turns.flow.judgedBy", { judge, result: word }) : undefined}>
-    {kind !== "held" && <Icon name={resultIcon(kind)} className="size-3" />}{word}
-  </span>;
+  const label = judge ? t("turns.flow.judgedBy", { judge, result: word }) : undefined;
+  // Held is no judgement yet: plain words.
+  if (kind === "held") return <span data-flow-result={kind} aria-label={label} className="inline-flex min-h-5 flex-none items-center text-xs whitespace-nowrap text-soft">{word}</span>;
+  return <Tag data-flow-result={kind} aria-label={label} tone={RESULT_TONES[kind]}>
+    <Icon name={resultIcon(kind)} className="size-3" />{word}
+  </Tag>;
 }
 
 export function WorkingTag({ since }: { since: string }) {

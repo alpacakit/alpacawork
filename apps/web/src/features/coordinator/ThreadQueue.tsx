@@ -8,10 +8,9 @@ import { sizeObserver, useSurfaceDocument } from "@/lib/surface";
 import { growBack, growOut, shapeOf } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useImageViewer } from "@/features/reader/ImageSlider";
-import { useConversation } from "./coordinator";
 import { useWaiting, WaitingRows, type Waiting } from "./CoordinatorQueue";
 import { useFoldOnPressAway } from "./fold-on-press-away";
-import { conversationTool, useToolsHere } from "./task-action-slot";
+import { conversationTool, quietTool, useToolsHere } from "./task-action-slot";
 import { useShownConversation } from './shown';
 
 /* Hallmark · component: the conversation's queue · genre: modern-minimal · theme: the app's own tokens (the panel's paper)
@@ -42,7 +41,7 @@ export function ThreadQueue({ area }: { area: RefObject<HTMLDivElement | null> }
           else if (area.current) setOpen({ area: area.current, byKey: event.detail === 0 });
         }}
         style={open ? { visibility: "hidden" } : undefined}
-        className={cn(conversationTool, "pointer-events-auto whitespace-nowrap")}>
+        className={cn(quietTool, "pointer-events-auto")}>
         <span className="cap-box">{label}</span><Icon name="up" className="size-3.5 flex-none" />
       </button>);
   return <>
@@ -116,10 +115,10 @@ function QueueOver({ queue, from, area, byKey, close }: { queue: Waiting; from: 
   }, [from, area, at]);
   return <div ref={root} inert={closing} aria-busy={closing || undefined} data-coordinator-queue-over role="dialog" aria-label={t("coordinatorCard.waitingMessages")}
     className="pointer-events-auto absolute inset-x-0 [--queue-bottom:clamp(0px,var(--queue-anchor,0.375rem),calc(100%-var(--queue-height,0px)))] bottom-(--queue-bottom) z-20 isolate flex max-h-[calc(100%-var(--queue-bottom))] flex-col">
-    <div ref={surface} aria-hidden className="absolute -inset-px -z-10 rounded-pane border border-lit-line bg-raised shadow-float" />
+    <div ref={surface} aria-hidden className="absolute -inset-px -z-10 rounded-surface border border-lit-line bg-raised shadow-float" />
     <div ref={content} className="flex min-h-0 flex-col justify-end">
       <WaitingRows queue={queue} open={viewer.open} className="min-h-0 overflow-y-auto overscroll-contain py-1 [&>li:first-child]:border-t-0" />
-      <div className="flex flex-none items-center border-t border-rule px-0.5 py-0.5 pointer-coarse:py-0">
+      <div className="flex flex-none items-center border-t border-line px-0.5 py-0.5 pointer-coarse:py-0">
         <button type="button" data-coordinator-queue-fold aria-expanded onPointerDown={event => event.preventDefault()} onClick={close}
           style={{ marginLeft: "var(--queue-fold-left, 0px)" }}
           className={cn(conversationTool, "border-transparent")}>

@@ -1,49 +1,24 @@
 import { createContext, useContext, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { SheetGrip, useBottomSheet, type SheetControl } from "@/components/ui/bottom-sheet";
-import { fingerMark, offerWhileFree, playSteps, sheetShowWay, SHOW_STEPS } from "@/lib/show-how";
 import { setSheetShare, sheetShare, useSheetCover } from "@/state/sheets";
 import { useDeviceValue } from "@/lib/device-storage";
 import { useTaskActionSlot } from "@/features/coordinator/task-action-slot";
 import { useNarrow } from "@/state/view-store";
 import { unnameReader } from "./reader-copy";
 
-/** The reader remembers its height, makes room in the list behind it, and offers the grip demonstration. */
+/** The reader remembers its height and makes room in the list behind it. */
 export function useTaskSheet({ whole, onWhole, onAway, rising, on = true }: {
   whole: boolean; onWhole: (whole: boolean) => void; onAway: () => void; rising: boolean; on?: boolean;
 }): SheetControl {
   const share = useDeviceValue(sheetShare);
   const control = useBottomSheet({ share, whole, onWhole, onRest: setSheetShare, onAway, rising, on, unname: unnameReaders });
-  const { frame, motion, height } = control;
+  const { height } = control;
   useEffect(() => {
     if (!on || height === null) return;
     useSheetCover.setState({ height });
     return () => { useSheetCover.setState({ height: 0 }); };
   }, [height, on]);
-
-  // Showing how its height is changed (show-how): held as a finger holds it, it grows (or, with no room over it,
-  // shrinks) and comes back where it stands, a finger mark on its grip; then back at rest at the height kept, which it
-  // never changes. Offered while no finger is on the sheet; withdrawn, and stopped if it plays, as the sheet goes or
-  // stops being one.
-  useEffect(() => {
-    const el = frame.current;
-    if (!on || !el) return;
-    let playing: (() => void) | undefined;
-    const withdraw = offerWhileFree("sheet", el, ended => {
-      const grip = el.querySelector("[data-task-sheet-grip]");
-      if (!grip) { ended(); return () => {}; }
-      const hand = motion(), from = hand.shown(), way = sheetShowWay(from, innerHeight), finger = fingerMark();
-      const bar = grip.getBoundingClientRect();
-      hand.hold(from);
-      const stop = playSteps(SHOW_STEPS.sheet, reach => {
-        hand.follow(from + way * reach);
-        finger.at(bar.left + bar.width / 2, bar.top + bar.height / 2 - way * reach);
-      }, () => { finger.remove(); if (el.dataset.sheetHeld !== undefined) hand.stop(); playing = undefined; ended(); });
-      playing = stop;
-      return stop;
-    });
-    return () => { playing?.(); withdraw(); };
-  }, [on, frame, motion]);
 
   return control;
 }
@@ -98,7 +73,7 @@ export function StandingGrip() {
  * window is: what stands raised inside it (its reading header) stays inside it, under what lies over the surface (a
  * still copy of it fading away, the swipe's stamp).
  */
-export const SHEET_SURFACE = "absolute inset-0 isolate flex flex-col overflow-hidden border-t-hairline border-lit-line bg-lit shadow-float [[data-whole]:not([data-sheet-held])>&]:border-transparent [[data-whole]:not([data-sheet-held])>&]:shadow-none";
+export const SHEET_SURFACE = "absolute inset-0 isolate flex flex-col overflow-hidden border-t-hairline border-lit-line surface-sheet shadow-float [[data-whole]:not([data-sheet-held])>&]:border-transparent [[data-whole]:not([data-sheet-held])>&]:shadow-none";
 
 /**
  * While the sheet is up, a press on nothing behind it (on the page, not inside the sheet, not a row, a link, a button

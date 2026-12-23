@@ -1,11 +1,9 @@
 import type { ComponentProps, ReactNode } from "react";
-import { Icon } from "@/components/ui/icon";
+import { DisclosureChevron } from "@/components/ui/disclosure";
 import { TextMark } from "@/components/ui/text-mark";
 import { cn } from "@/lib/utils";
 
-const HEAD_PRESS = "rounded-sm hover:underline hover:underline-offset-3 active:text-muted";
-
-export const SECTION_MARK = { error: "bg-error", muted: "bg-muted", working: "bg-working" } as const;
+const HEAD_PRESS = "rounded-control hover:underline hover:underline-offset-3 active:text-muted";
 
 /**
  * Heading label shared across section headers and list disclosures: optional square mark, name, tabular count,
@@ -27,31 +25,18 @@ export function DisclosureLabel({
   truncate?: boolean;
 }) {
   return (
-    <span className={cn("flex min-w-0 items-baseline", quiet ? "gap-(--inbox-sp-1)" : "gap-1.5")}>
-      {/* The square stands on the list's mark line; the name starts on the rows' icons. */}
+    <span className={cn("flex max-w-full min-w-0 items-baseline", quiet ? "gap-1" : "gap-1.5")}>
+      {/* The square hangs in the lead column in front of the name, which starts where the rows' words do. */}
       {mark && (
-        <TextMark className="-mr-1.5 w-0">
-          <i className={cn("relative left-[calc(var(--spacing-list-mark)-var(--spacing-list-text))] size-2 flex-none -translate-x-1/2 rounded-xs", mark)} />
+        <TextMark className="-me-1.5 w-0">
+          <i className={cn("relative -left-4 size-2 flex-none -translate-x-1/2 rounded-mark", mark)} />
         </TextMark>
       )}
       <span data-disclosure-name className={truncate ? "truncate" : quiet ? "shrink-0 whitespace-nowrap" : undefined}>{name}</span>
       {count !== undefined && (
         <span data-disclosure-count className={cn("flex-none font-normal tabular-nums", !quiet && "text-muted")}>{count}</span>
       )}
-      {open !== undefined && (
-        <TextMark>
-          <span
-            data-disclosure-chevron
-            className={cn(
-              "block size-3 transition-transform motion-reduce:transition-none",
-              !quiet && "text-muted",
-              open && "rotate-90",
-            )}
-          >
-            <Icon name="right" className="block size-full" />
-          </span>
-        </TextMark>
-      )}
+      {open !== undefined && <TextMark><DisclosureChevron open={open} /></TextMark>}
     </span>
   );
 }
@@ -128,7 +113,9 @@ export function SectionHead({
         <div data-section-bar className="flex min-w-0 items-center">
           <h2 className="m-0 flex min-w-0 flex-1 items-center">
             {onToggle ? (
-              <DisclosureButton name={name} count={count} open={Boolean(open)} onToggle={onToggle} quiet />
+              // A finger reaches a section's name from the gap above it, so the name can stay on its rule.
+              <DisclosureButton name={name} count={count} open={Boolean(open)} onToggle={onToggle} quiet
+                className="touch-target-y [--touch-room-y:--spacing(3)] pointer-coarse:[--touch-shift:--spacing(-1.75)]" />
             ) : (
               <DisclosureLabel name={name} count={count} quiet />
             )}
@@ -141,9 +128,9 @@ export function SectionHead({
   }
 
   return (
-    <div data-section={id} data-motion-key={`section:${id}`} className="flex border-b border-rule">
+    <div data-section={id} data-motion-key={`section:${id}`} className="flex border-b border-line">
       <div className={cn(
-        "sticky left-0 flex min-w-0 bg-bg pl-list-text text-base font-semibold text-ink",
+        "sticky left-0 flex min-w-0 bg-surface ps-6 text-base font-semibold text-ink",
         "h-8 items-baseline-last pb-1.5 narrow:h-11 narrow:items-center narrow:pb-0",
         !first && "h-12 pt-4 narrow:h-13 narrow:pt-2",
       )}>

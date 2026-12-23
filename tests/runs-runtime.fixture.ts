@@ -5,7 +5,7 @@ import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-impor
 import { coordinatorCwd, planInputs, publishCommands } from '@alpacawork/backend/test-dist/runs/execution-control.js';
 import { grantFixtureRequest, initializeControlFixture } from './helpers/control-fixture.ts';
 /** Exercise the built internal manager with isolated roots and fake agents only. */
-import { test, type TestContext } from 'node:test';
+import { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
@@ -15,13 +15,13 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renam
 import { cleanupGroups } from './helpers/process-groups.ts';
 export { processes } from './helpers/process-groups.ts';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { stringify } from 'yaml';
 import { randomUUID } from 'node:crypto';
 import { RunStore, type CreateRunFields, type RunTransaction } from '@alpacawork/runs';
 import type { CoordinatorRunRecord, RunRecord, RuntimeRunRecord } from '@alpacawork/contract/run';
-import { AGENTS_TEMPLATE, launchSnapshot, parseAgentsSettings, readAgentsSettings, type AgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { launchSnapshot, readAgentsSettings, type AgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { launch, settle, settleTransaction } from '@alpacawork/backend/test-dist/runs/scheduler.js';
 import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
 import { ReturnLifecycle } from '@alpacawork/backend/test-dist/control/return-lifecycle.js';
@@ -56,7 +56,7 @@ export function receipts(root: string): Receipt[] {
   return readdirSync(dir).flatMap(name => { try { return [JSON.parse(readFileSync(join(dir, name), 'utf8'))]; } catch { return []; } });
 }
 const readOrManager=(path:string)=>{try{return readFileSync(path,'utf8').slice(-5000)}catch{return null}};
-export async function setup(t: TestContext, limits: Partial<AgentsSettings['limits']> = {}, refusedPath?: string) {
+export async function setup(t: TestContext, limits: Partial<AgentsSettings['limits']> = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-b2-')));
   const { taskId, ownerPlacementId, memberPlacementId, memberPlacementIds } = await initializeRuntimeParticipants(root);
   const store = new RunStore(root, { busyTimeoutMs: 3000 });
@@ -249,7 +249,7 @@ async function initializeRuntimeParticipants(root: string) {
   const people = new PlacementStore(root);
   try {
     const owner = people.createAndPlace({ taskId, profileKey: 'claude', responsible: true });
-    const members = Array.from({ length: 4 }, (_, index) => people.createAndPlace({ taskId,
+    const members = Array.from({ length: 4 }, () => people.createAndPlace({ taskId,
       profileKey: 'plain', responsible: false }));
     return { taskId, ownerPlacementId: owner.placement.id, memberPlacementId: members[0]!.placement.id,
       memberPlacementIds: members.map(item => item.placement.id) };

@@ -12,7 +12,7 @@ import { Fragment, Slice } from '@tiptap/pm/model';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { useTranslation } from 'react-i18next';
 import { userTurn } from '@alpacawork/contract';
-import { Button, HEAD_MARK } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Message } from '@/components/ui/message';
 import { TaskIcon } from '@/components/ui/state-label';
@@ -26,7 +26,7 @@ import { useSurfaceDocument } from '@/lib/surface';
 import { bringIntoRow, useScrollMore } from '@/lib/scroll-more';
 import { cn } from '@/lib/utils';
 import { formatTask, taskTokens, TASK_TRIGGERS, SKILL_TRIGGERS } from './wire';
-import { parseDocument, draftDocument, type Document } from './document';
+import { parseDocument, draftDocument } from './document';
 import { useDraftStore } from '@/features/forms/draft-store';
 import { draftPlaceholder } from './draft-placeholder';
 import { atomSurface, labelView, type LabelProps } from './atom-surface';
@@ -48,7 +48,6 @@ import { afterAtom, changeInputDraft, currentInputDraftDocument, currentInputDra
 import { VOICE_TRANSACTION } from '@/features/reader/VoiceInput';
 import { resolveReference, taskAtAddress } from '@/domain/tasks';
 import { skillsUnverified, type SkillCatalog } from './skills';
-import { useProjectMarks } from '@/data/project-marks';
 import { SNIPPET_MARK, SNIPPET_MARKS, type Snippet } from '@alpacawork/contract';
 import { callsSnippet, categoriesOf, ENDS_STATEMENT, findSnippets, inUseOrder } from '@/domain/snippets';
 import { SNIPPET_COLUMNS, SnippetFace, useSnippetExample } from '@/features/snippets/SnippetFace';
@@ -595,13 +594,13 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       <SkillAvailability value={catalog}><EditorContent editor={editor} className="col-start-1 row-start-1 min-w-0" /></SkillAvailability>
       <div ref={labelLayer} data-label-layer className={LABEL_LAYER_CLASS} />
     </div>
-    {menu && createPortal(<div ref={list} role="listbox" data-label-suggestions aria-label={menuName[menu.kind]} style={position} onMouseDown={e => e.preventDefault()} className={cn('fixed z-(--layer-popover) rounded-md border border-lit-line bg-raised text-sm text-ink shadow-float', menu.kind === 'snippet' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto')}>
+    {menu && createPortal(<div ref={list} role="listbox" aria-label={menuName[menu.kind]} style={position} onMouseDown={e => e.preventDefault()} className={cn('fixed z-(--layer-popover) rounded-box border border-lit-line surface-raised p-1 text-sm text-ink shadow-float', menu.kind === 'snippet' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto')}>
       {/* The snippets' head holds the gear's whole 32px circle: 4px clear of the list's edge above and right and of
           the first row below, its name centred on it. */}
       <div className={cn('flex flex-none items-center justify-between gap-3 px-2 text-xs text-muted', menu.kind === 'snippet' ? 'pb-1' : 'py-1')}>{menuName[menu.kind]}
         {/* The gear that opens the snippets in Settings, as the gear in other heads opens theirs. */}
-        {menu.kind === 'snippet' && <Button variant="ghost" size="icon" data-manage-snippets aria-label={t('input.snippetsManage')} title={t('input.snippetsManage')}
-          onClick={() => manageSnippets(menu)} className={cn(HEAD_MARK, '-mr-2 text-muted hover:text-ink')}><Icon name="settings" className="size-3.5" /></Button>}</div>
+        {menu.kind === 'snippet' && <Button variant="quiet" size="icon" data-manage-snippets aria-label={t('input.snippetsManage')} title={t('input.snippetsManage')}
+          onClick={() => manageSnippets(menu)} className="-mr-2"><Icon name="settings" className="size-3.5" /></Button>}</div>
       {!menu.items.length && (menu.kind === 'skill' && (menu.skillLimitReached || catalog.status !== 'ready')
         ? <Message tone="caution" size="line" live className="px-3 py-2" title={menu.skillLimitReached ? t('input.skillLimitReached') : skillsUnverified(t, catalog)} />
         : menu.kind === 'snippet' && !saved && !snippets.isError ? <Message tone="waiting" size="line" live className="px-3 py-2" title={t('loading')} />
@@ -611,17 +610,17 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       {menu.items.some(item => item.project) && <div className="border-b border-line pb-1">
         <div role="group" aria-label={t('input.projects')} data-project-row {...chipRowProps}>
         {menu.items.map((item, index) => item.project && <button key={item.id} type="button" role="option" aria-selected={index === menu.index} title={item.id} onClick={() => menu.pick(item)}
-          className="inline-flex flex-none items-center gap-1.5 rounded-sm border border-line px-2 py-1 aria-selected:border-muted pointer-coarse:min-h-10">{item.label}</button>)}
+          className="inline-flex flex-none items-center gap-1.5 rounded-control border border-line min-h-(--control) px-2 py-1 aria-selected:border-muted aria-selected:bg-tint pointer-coarse:min-h-10">{item.label}</button>)}
         </div>
       </div>}
       {/* The ; list's rows scroll between its name and its categories. These stand by the input, so narrowing the list does not move them. */}
       <div className={menu.kind === 'snippet' ? cn('grid max-h-84 min-h-0 overflow-y-auto', SNIPPET_COLUMNS) : 'contents'}>
-      {menu.items.map((item, index) => !item.project && <button key={item.id} type="button" role="option" aria-selected={index === menu.index} onClick={() => menu.pick(item)} className={cn('w-full items-center gap-2 rounded-(--inbox-r-sm) px-2 py-1.5 text-left pointer-coarse:min-h-11', menu.kind === 'snippet' ? 'col-span-full grid grid-cols-subgrid' : 'flex')}>{item.label}{menu.kind === 'task' && item.id === viewing && <span data-viewing className="flex-none text-xs text-muted">{t('input.viewing')}</span>}</button>)}
+      {menu.items.map((item, index) => !item.project && <button key={item.id} type="button" role="option" aria-selected={index === menu.index} onClick={() => menu.pick(item)} className={cn('min-h-(--control) w-full items-center gap-2 rounded-control px-2 py-1.5 text-left aria-selected:bg-tint pointer-coarse:min-h-11', menu.kind === 'snippet' ? 'col-span-full grid grid-cols-subgrid' : 'flex')}>{item.label}{menu.kind === 'task' && item.id === viewing && <span data-viewing className="flex-none text-xs text-muted">{t('input.viewing')}</span>}</button>)}
       </div>
       {!!menu.categories?.length && <div className="mt-1 flex-none border-t border-line pt-1">
-        <div role="group" aria-label={t('input.snippetCategories')} data-snippet-categories {...chipRowProps}>
+        <div role="group" aria-label={t('input.snippetCategories')} {...chipRowProps}>
           {[null, ...menu.categories].map(name => <button key={name ?? ''} type="button" dir="auto" aria-pressed={menu.category === name} onClick={() => narrowTo(menu, name)}
-            className="max-w-[12em] flex-none truncate rounded-sm border border-line px-2 py-1 aria-pressed:border-muted pointer-coarse:min-h-10">{name ?? t('input.snippetsAll')}</button>)}
+            className="max-w-[12em] flex-none truncate rounded-control border border-line px-2 py-1 aria-pressed:border-muted aria-pressed:bg-tab-shown pointer-coarse:min-h-10">{name ?? t('input.snippetsAll')}</button>)}
         </div>
       </div>}
     </div>, at.body)}

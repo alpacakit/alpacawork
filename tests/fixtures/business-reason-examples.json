@@ -289,12 +289,6 @@
   },
   {
     "reason": {
-      "kind": "database_could_not_read_existing_files_preserved"
-    },
-    "en": "Could not read the database. Existing files are kept"
-  },
-  {
-    "reason": {
       "kind": "settings_changed"
     },
     "en": "Settings changed. Reload and try again"

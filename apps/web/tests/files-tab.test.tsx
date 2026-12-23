@@ -20,7 +20,7 @@ const sheet = (names: string[], path = "") => {
 test("task folder files count towards the folder chip; only work/ files are listed apart", () => {
   sheet(["shots/demo.webm", "work/log.txt", "report.md", "memo.txt"]);
   expect(document.querySelector('[data-files-folders] [data-seg=""]')?.textContent).toMatch(/^Task files\s*3$/);
-  expect(document.querySelector("[data-files-disclosure]")).toBeNull();
+  expect(document.querySelector("[data-files-other]")).toBeNull();
   // Every file outside work/ is shown in task files; work/ files stay under Work files.
   const rows = [...document.querySelectorAll("[data-file-row]")].map(row => row.getAttribute("data-file-row"));
   expect(rows).toEqual(["report.md", "memo.txt"]);

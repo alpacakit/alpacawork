@@ -10,6 +10,7 @@ import { messageTime } from './message-time';
 import { goToReply, type ReplyOrigin } from './reply-navigation';
 import { answerBodyFiles } from './MessageFiles';
 import { labelHoldClass } from './label-style';
+import { Button } from '@/components/ui/button';
 
 const useReplyDisplay = (answeredAt: string) => {
   const { t, i18n } = useTranslation('ui');
@@ -35,9 +36,9 @@ export function ReplyLabel({ reply, origin, remove }: {
     <LabelPopover kind="reply" name={t('coordinatorCard.replySource')} face={<ReplyLabelFace name={name} />}
       tail={remove && <LabelRemove name={t('coordinatorCard.removeContext', { id: name })} remove={remove} />}
       header={<><Icon name="reply" className="size-3.5" />{time} {t('coordinatorCard.replySource')}</>}
-      actions={close => <><button type="button" className="rounded-sm border border-line px-2 py-1" disabled={!reply.answeredAt}
-        onClick={() => { close(); goToReply(reply.id, origin ?? { at: new Date().toISOString() }); }}>{t('coordinatorCard.goToReply')}</button>
-        {remove && <button type="button" className="px-2 py-1 text-muted" onClick={() => { close(); remove(); }}>{t('input.remove')}</button>}</>}>
+      actions={close => <><Button type="button" variant="outline" size="small" disabled={!reply.answeredAt}
+        onClick={() => { close(); goToReply(reply.id, origin ?? { at: new Date().toISOString() }); }}>{t('coordinatorCard.goToReply')}</Button>
+        {remove && <Button type="button" variant="quiet" size="small" onClick={() => { close(); remove(); }}>{t('input.remove')}</Button>}</>}>
       <div data-reply-preview className="mt-1 max-h-[9.6em] overflow-hidden [mask-image:linear-gradient(black_70%,transparent)]">
         {text ? <MarkdownBody text={text} task={null} variant="note" onFollow={followTask} files={files} /> : <span className="text-muted">{t('coordinatorCard.replyUnavailable')}</span>}
       </div>

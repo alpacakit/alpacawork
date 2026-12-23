@@ -4,7 +4,7 @@ import { initialControlDocument, type ControlTask, type TaskLog } from '@alpacaw
 import { taskRowFields, taskViewRowSchema, type ProjectionVersion } from '@alpacawork/contract/control';
 import { ProjectShelf } from '@alpacawork/backend/test-dist/control/project-shelf.js';
 import { controlTaskView } from '@alpacawork/backend/test-dist/control/task-dto.js';
-import { projectedSummaryOf, runErrorCauseOfTask, summarizeTask, taskFactOf } from '@alpacawork/backend/test-dist/receiver/task-summary.js';
+import { projectedSummaryOf, summarizeTask, taskFactOf } from '@alpacawork/backend/test-dist/receiver/task-summary.js';
 import { rowPresentation } from '@alpacawork/backend/test-dist/receiver/row-facts.js';
 import { recordVersionOf } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
 import { messageRowOf } from '@alpacawork/backend/test-dist/receiver/record-queries.js';
@@ -45,7 +45,7 @@ export class FakeRecords implements RecordsReader {
     return bundle && summarizeTask(bundle);
   }
   taskFact<K extends keyof TaskSummaryFacts>(id: string, fact: K) { return taskFactOf(this.bundle(id), fact); }
-  runErrorCause(id: string, run: Parameters<RecordsReader['runErrorCause']>[1]) { return runErrorCauseOfTask(this.bundle(id), run); }
+  runErrorCause(id: string, run: Parameters<RecordsReader['runErrorCause']>[1]) { return this.bundle(id)?.runFiles?.get(run)?.errorCause; }
   bundle(id: string) { return this.bundles.get(id); }
   recordParts(id: string) { return this.bundle(id); }
   recordVersion(id: string) { return recordVersionOf(this.bundle(id)); }

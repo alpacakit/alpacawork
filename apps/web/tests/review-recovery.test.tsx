@@ -5,7 +5,7 @@ import { getReadProof, readQuery, recordReadProof } from '../src/data/read-model
 import { requestRead } from '../src/data/read-demand';
 import { resources } from '../src/data/resources';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { startI18n, i18n } from '@alpacawork/i18n';
 import { CoordinatorInput } from '../src/features/coordinator/CoordinatorInput';
 import { useConversation } from '../src/features/coordinator/coordinator';

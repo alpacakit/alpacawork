@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import {
-  automationProgramPreviewSchema, automationProgramRunViewSchema, automationProgramSaveResultSchema,
+  automationProgramPreviewSchema, automationProgramSaveResultSchema,
   automationProgramViewResultSchema, automationTrialPreviewSchema,
 } from '@alpacawork/contract/automation-program';
 import { decide, type Caller, type TaskFacts } from '@alpacawork/contract/command-access';
@@ -17,7 +17,7 @@ import {
 import { pruneBundleHistory } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { type AutomationAiStubOptions } from './helpers/automation-ai-stub.ts';
 import {
-  automationServerFixture, DEFAULT_SCHEDULE_TRIGGER as scheduled, waitFor,
+  automationServerFixture, DEFAULT_SCHEDULE_TRIGGER as scheduled,
 } from './helpers/automation-fixture.ts';
 import { taskFlow } from './task-flow.fixture.ts';
 

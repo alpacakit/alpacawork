@@ -316,8 +316,7 @@
     },
     "judged": "AI 调用",
     "noLine": "—",
-    "output": "查看输出末尾",
-    "outputHide": "隐藏输出末尾",
+    "output": "输出末尾",
     "pending_other": "{{count}} 次外部调用正在等待，就绪后将合并执行 1 次。",
     "reason": {
       "aborted": "操作已中止",

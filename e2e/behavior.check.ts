@@ -2,9 +2,9 @@ import { projectRows, questionRow } from './fixture/list-rows.ts';
 import { readSnapshot } from './read-evidence.ts';
 import { commandFetch as fetch } from "../tests/helpers/command-fetch.ts";
 import { holdFixtureControl } from './fixture-writes.ts';
-import type { Locator, Page, Request } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { setTimeout as delay } from "node:timers/promises";
-import { test, expect, open, openDiagnostics, taskKey } from "./fixtures.ts";
+import { test, expect, open, taskKey } from "./fixtures.ts";
 import type { Runtime } from "./server.ts";
 import { startFakeCoordinator } from "./coordinator-fixture.ts";
 import { seedReview } from "./fixture/task-state.ts";
@@ -15,48 +15,8 @@ import { readTaskLog } from "./task-history.ts";
 // e2e one, which carries out what the screen sends it.
 test.use({ isolated: true, runtimePrepare: async ({}, use) => { await use(root => { projectRows(root, ['T111']); questionRow(root, 'T112'); }); } });
 
-async function watchFeed(page: Page) {
-  const requests: string[] = [];
-  const closed: string[] = [];
-  const path = (request: Request) => new URL(request.url()).pathname;
-  // The control tree (`/api/workspace/live`) is read again after every snapshot; only a new subscription would be a restart.
-  page.on("request", (request) => {
-    if (path(request) === "/api/events") requests.push(path(request));
-  });
-  page.on("requestfailed", (request) => { if (path(request) === "/api/events") closed.push("failed"); });
-  page.on("requestfinished", (request) => { if (path(request) === "/api/events") closed.push("finished"); });
-  await page.evaluate(() => {
-    const seen = new Set<string>();
-    // Any phase of the progress line but the fill that ends the first load says the feed was not live.
-    const record = () => {
-      const phase = document.querySelector("[data-progress-line]")?.getAttribute("data-progress-line");
-      seen.add(phase && phase !== "done" ? phase : "connected");
-    };
-    new MutationObserver(record).observe(document.body, { subtree: true, childList: true, characterData: true,
-      attributes: true, attributeFilter: ["data-progress-line"] });
-    record();
-    (window as unknown as { feedSeen: Set<string> }).feedSeen = seen;
-  });
-  return async () => {
-    expect(requests).toEqual([]);
-    expect(closed).toEqual([]);
-    expect(await page.evaluate(() => [...(window as unknown as { feedSeen: Set<string> }).feedSeen])).toEqual(["connected"]);
-    await openDiagnostics(page);
-    await expect(page.getByRole("dialog").getByText("Receiving updates", { exact: true })).toBeVisible();
-  };
-}
-
-async function confirmLive(page: Page) {
-  await openDiagnostics(page);
-  await expect(page.getByRole("dialog").getByText("Receiving updates", { exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
-}
-
 /** T112 keeps its parent; the fixture's explicit user question makes its own row available for title keys. */
 const ROW_T112 = "?task=T112";
-const actionRefused = "Another change conflicts with this one.";
-
-
 
 /**
  * A save made on the screen, followed as the person sees it. The served copy's own work can hold the

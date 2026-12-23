@@ -1,12 +1,15 @@
 import { memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon, type IconName } from "@/components/ui/icon";
+import { HEADER_CONTROL_SIZE } from "@/features/chrome/header-layout";
 import { useUnreadWaitingInView } from "@/features/inbox/use-unread-waiting";
 import { useSettingsFaceKind } from "@/features/panels/settings-face";
 import { faceOf, gathering, useViewStore } from "@/state/view-store";
 import { BADGE_COUNT_MAX, formatBadgeCount } from "./badge-count";
 import { pickInboxTarget, type InboxNavTarget } from "./state";
 import { inboxTip } from "./ui/tooltip";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 /** Upper-right count badge shared by header icon buttons (automations attention, overflow trigger). */
 export function CountBadge({ count, automationsAttention }: { count: number; automationsAttention?: boolean }) {
@@ -41,22 +44,24 @@ export function InboxViewButton({
 }) {
   const settingsOpen = useSettingsFaceKind() !== null;
   return (
-    <button
+    <Button
       type="button"
-      data-inbox-icon-button
+      variant="quiet"
+      size="icon"
       data-face={target}
       data-header-action={target}
       aria-pressed={pressed && !settingsOpen}
       aria-label={label}
       onClick={() => pickInboxTarget(target)}
-      className="relative flex flex-none cursor-pointer items-center justify-center"
+      // The open view is a place, not a switch: pressing it shows no press.
+      className={cn("relative aria-pressed:active:bg-tint", HEADER_CONTROL_SIZE)}
       {...inboxTip(label)}
     >
-      <span data-inbox-waiting-face={target === "inbox" || undefined} className="relative flex size-full items-center justify-center">
-        <Icon name={icon} className="size-(--inbox-sp-4)" />
+      <span className="relative flex size-full items-center justify-center">
+        <Icon name={icon} className="size-4" />
         {badge}
       </span>
-    </button>
+    </Button>
   );
 }
 

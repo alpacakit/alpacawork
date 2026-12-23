@@ -304,7 +304,7 @@ export function useUrlBootstrap() {
       const index = currentIndex();
       for (const address of unresolved(url, index).filter((address) => !pending.has(address))) {
         pending.add(address);
-        void queryClient.fetchQuery(resources.taskView(root, address)).then((view) => {
+        void queryClient.fetchQuery(resources.taskView(root, address)).then(() => {
           pending.delete(address);
           // The page row enters the workspace index on the query notification.
           if (live) navigate(refresh.current);

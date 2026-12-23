@@ -5,10 +5,10 @@ import { prepareUpdateFixtureRuntime, writeUpdateServiceAdapter, stopUpdateFixtu
 import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 import { preserveTestFailure } from './failure-workspace.ts';
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { cpSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, lstatSync,
-  writeFileSync, symlinkSync, rmSync, statSync, existsSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, lstatSync,
+  writeFileSync, symlinkSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';

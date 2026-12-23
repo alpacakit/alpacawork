@@ -38,7 +38,7 @@ export type MessageAction = { label: string; run: () => unknown; icon?: IconName
 
 const FELT_MS = 800;
 /** A press, turning while what it started runs, and not pressed again meanwhile. */
-function ActionButton({ action, size, variant }: { action: MessageAction; size: MessageSize; variant: "default" | "outline" }) {
+function ActionButton({ action, size, variant }: { action: MessageAction; size: MessageSize; variant: "primary" | "outline" }) {
   const [busy, setBusy] = useState(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -52,9 +52,9 @@ function ActionButton({ action, size, variant }: { action: MessageAction; size: 
     void Promise.resolve(result).catch(() => undefined).then(() =>
       setTimeout(() => { if (alive.current) setBusy(false); }, Math.max(0, FELT_MS - (Date.now() - started))));
   };
-  return <Button type="button" {...action.data} data-message-action={variant === "default" ? "main" : "second"} variant={variant} disabled={action.disabled}
+  return <Button type="button" {...action.data} data-message-action={variant === "primary" ? "main" : "second"} variant={variant} disabled={action.disabled}
     aria-disabled={busy || action.busy || undefined} onClick={press}
-    className={cn("max-w-full whitespace-normal text-center [overflow-wrap:anywhere] aria-disabled:cursor-default", size === "page" || size === "region" ? "min-h-10 px-4 text-base narrow:min-h-11" : "narrow:min-h-11")}>
+    className={cn("max-w-full whitespace-normal text-center [overflow-wrap:anywhere] aria-disabled:cursor-default", (size === "page" || size === "region") && "px-4 text-base")}>
     {busy || action.busy ? <Icon name="pending" className="size-3.5 animate-spin" /> : action.icon && <Icon name={action.icon} className="size-3.5" />}{action.label}
   </Button>;
 }
@@ -78,17 +78,17 @@ export function Message({ tone, size = "region", title, description, action, sec
   const role = quiet ? undefined : live ? "status" : tone === "error" ? "alert" : size === "page" || size === "region" ? "status" : undefined;
   const block = size === "page" || size === "region";
   const mark = <Icon name={icon ?? look.icon} aria-hidden="true"
-    className={cn("flex-none", look.color, tone === "waiting" && "animate-spin [animation-duration:1.4s]", size === "page" ? "size-7" : block ? "size-5" : "size-4")} />;
-  // Narrow band actions stack below the text, indented by icon (size-4) + gap-x-2.5 = 6.5 to align with the text column.
-  const buttons = (action || secondary) && <div data-message-actions className={cn("flex flex-wrap gap-2", block && "justify-center", size === "band" && "narrow:ps-6.5")}>
-    {action && <ActionButton action={action} size={size} variant={block ? "default" : "outline"} />}
+    className={cn("flex-none", look.color, tone === "waiting" && "animate-spin-slow", size === "page" ? "size-7" : block ? "size-5" : "size-4")} />;
+  // Narrow band actions stack below the text, indented by the icon (size-4) and the gap beside it (gap-x-2), 6 in all, to align with the text column.
+  const buttons = (action || secondary) && <div data-message-actions className={cn("flex flex-wrap gap-2", block && "justify-center", size === "band" && "narrow:ps-6")}>
+    {action && <ActionButton action={action} size={size} variant={block ? "primary" : "outline"} />}
     {secondary && <ActionButton action={secondary} size={size} variant="outline" />}
   </div>;
   const common = { ...data, role, "aria-live": live ? "polite" as const : undefined, "data-message": tone, "data-message-size": size };
   // The mark stands on the words' first line. On wide viewports (and line messages), presses sit beside and centered on the words; on narrow bands they stack below the text.
-  if (!block) return <div {...common} className={cn("flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 text-sm",
+  if (!block) return <div {...common} className={cn("flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2 text-sm",
       size === "band" && "border border-line bg-[color:color-mix(in_oklab,var(--ink)_4%,transparent)] px-3 py-2 narrow:flex-col narrow:items-stretch", className)}>
-    <div className={cn("flex min-w-0 flex-1 basis-54 items-baseline gap-x-2.5", size === "band" && "narrow:basis-auto")}>
+    <div className={cn("flex min-w-0 flex-1 basis-54 items-baseline gap-x-2", size === "band" && "narrow:basis-auto")}>
       <TextMark>{mark}</TextMark>
       <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         <span className="text-ink">{title}</span>
@@ -99,7 +99,7 @@ export function Message({ tone, size = "region", title, description, action, sec
   </div>;
   return <div {...common} className={cn("mx-auto flex w-full min-w-0 flex-col items-center gap-4 text-center",
       size === "page" ? "max-w-md" : "max-w-sm py-8", className)}>
-    <span className={cn("grid place-items-center rounded-full bg-lit", size === "page" ? "size-14" : "size-10")}>{mark}</span>
+    <span className={cn("grid place-items-center rounded-full bg-surface", size === "page" ? "size-14" : "size-10")}>{mark}</span>
     <div className="flex min-w-0 flex-col gap-1">
       {size === "page" ? <h2 className="m-0 text-lg font-semibold text-ink [overflow-wrap:anywhere] [word-break:auto-phrase]">{title}</h2>
         : <p className="m-0 text-md font-medium text-ink [overflow-wrap:anywhere] [word-break:auto-phrase]">{title}</p>}

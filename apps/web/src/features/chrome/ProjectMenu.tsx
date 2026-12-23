@@ -17,13 +17,13 @@ import { cn } from "@/lib/utils";
 import { menuRow } from "@/components/ui/menu-rows";
 import { inboxTip } from "@/features/inbox/ui/tooltip";
 import { UpdateMark } from "@/features/update/UpdateView";
-import { HEADER_SPECS } from "./header-layout";
+import { HEADER_CONTROL_H, HEADER_SPECS } from "./header-layout";
 import { moveMenuFocus } from "./menu-move";
 import { commandKey } from "./shortcut-label";
 import { usePresenceActivity } from "@/data/presence";
 import { countUse } from "@/features/telemetry/count";
 import { openSearchAndFocus } from "./search-ref";
-import { MENU_ACTION_MARK, MENU_ACTION_SPACE, useMenuUtilities } from "./MenuUtilities";
+import { MENU_ACTION_MARK, useMenuUtilities } from "./MenuUtilities";
 import type { ProjectHeaderKind, ProjectHeaderStage } from "./project-header-display";
 
 /** The name of what the list shows: the project in view, else every project (the only one's name while there is one). */
@@ -46,10 +46,10 @@ const COUNT_MARKS = [["turn", "bg-turn", "text-turn"], ["running", "bg-working",
  */
 export function CountMarks({ counts, className }: { counts: ProjectCounts; className?: string }) {
   const { t } = useTranslation("tree");
-  return <span className={cn("flex flex-none items-center gap-2.5 tabular-nums", className)}>
+  return <span className={cn("flex flex-none items-center gap-2 tabular-nums", className)}>
     {COUNT_MARKS.map(([group, mark, tone]) => counts[group] > 0 &&
       <span key={group} data-count={group} title={`${group === "turn" ? t("home.turn") : t("home.running")} ${counts[group]}`} className={cn("flex items-center gap-1", tone)}>
-        <i aria-hidden="true" className={cn("size-2 rounded-xs", mark)} /><span className="cap-box">{counts[group]}</span>
+        <i aria-hidden="true" className={cn("size-2 rounded-mark", mark)} /><span className="cap-box">{counts[group]}</span>
       </span>)}
   </span>;
 }
@@ -139,15 +139,17 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef, display }
         aria-label={name || undefined}
         aria-description={elsewhere ? t("projects.elsewhereUnread") : undefined}
         onClick={() => onOpen ? onOpen() : setOpen((value) => !value)}
-        className="flex min-w-0 items-center text-left hover:bg-hover aria-expanded:bg-hover"
+        className={cn(HEADER_CONTROL_H, "touch-target-y flex max-w-full min-w-0 items-center gap-(--project-gap) rounded-control px-(--header-project-pad) text-left text-ink transition-colors duration-(--motion-fast) ease-out hover:bg-hover aria-expanded:bg-hover")}
         {...inboxTip(tip)}
       >
         <span className="relative me-(--project-menu-sep) inline-flex flex-none items-center justify-center text-muted">
           <Icon name="menu" className="size-(--project-menu-size)" />
           <UpdateMark />
           {elsewhere && (
+            // On the icon's upper shoulder, opposite the inbox count's corner; the update mark sharing that shoulder
+            // moves it to the lower one, so both stay whole and apart.
             <i data-turn-elsewhere aria-hidden="true"
-              className="size-(--project-dot-size) rounded-full bg-changed ring-2 ring-bg" />
+              className="absolute -top-px -end-0.5 z-1 size-(--project-dot-size) rounded-full bg-changed ring-2 ring-surface [[data-update-mark]~&]:top-auto [[data-update-mark]~&]:-bottom-px" />
           )}
         </span>
         {kind === "single" && activeMark && (
@@ -158,7 +160,7 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef, display }
             aria-hidden="true"
             data-all-projects-mark=""
             style={{ width: markSize, height: markSize }}
-            className="inline-flex flex-none items-center justify-center rounded-sm border border-(--inbox-line) bg-(--inbox-sheet) text-ink"
+            className="inline-flex flex-none items-center justify-center rounded-control border border-line bg-sheet text-ink"
           >
             <Icon name="rows" className={markSize === 24 ? "size-3.5" : "size-3"} />
           </span>
@@ -181,7 +183,7 @@ function DesktopMenu({ open, setOpen, trigger }: { open: boolean; setOpen: (open
     search: () => { countUse("search"); openSearchAndFocus(close, "tasks"); },
     searchLabel: t("toolbar.searchLabel"), searchKey: `${commandKey()}K` });
   return <>
-    {open && <Popup open onOpenChange={setOpen} label={t("projects.menu")} className="w-80 p-0" anchorRef={trigger}>
+    {open && <Popup open onOpenChange={setOpen} label={t("projects.menu")} pad="groups" className="w-80" anchorRef={trigger}>
       <div role="menu" aria-label={t("projects.menu")} onKeyDown={moveMenuFocus}>
         <div className="p-1"><ProjectChoices onDone={close} focusBack={trigger} /></div>
         {rows}
@@ -225,41 +227,41 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
     ];
     const rowLabel = parts.join(", ");
     const hasSlot = multi || settings;
-    const trailingSlot = "flex w-9 flex-none items-center justify-end narrow:w-10";
+    const trailingSlot = "flex w-10 flex-none items-center justify-end";
     const rowBody = <>
-      <span className="flex size-5 flex-none items-center justify-center" style={depth ? { marginInlineStart: `${Math.min(depth, 3)}em` } : undefined}>{tile}</span>
+      <span className="lead" style={depth ? { marginInlineStart: `${Math.min(depth, 3)}em` } : undefined}>{tile}</span>
       <span className="flex min-w-0 flex-1 items-baseline gap-1.5" title={value === null ? title : `${title} (${value})`}>
         <span dir="auto" className="min-w-0 truncate">{title}</span>
         {value !== null && sameName(value, title) && <span data-project-id className="flex-none text-xs font-normal text-soft">{" "}{value}</span>}
       </span>
       <span className="flex flex-none items-center gap-2 text-sm font-normal tabular-nums">
-        <CountMarks counts={count} className="gap-2" />
+        <CountMarks counts={count} />
         {waiting > 0 && <span data-count="unread" title={tt("home.unreadCount", { count: waiting })} className="flex items-center gap-1 text-changed">
-          <i aria-hidden="true" className="size-1.5 rounded-full bg-(--inbox-unread-badge)" /><span className="cap-box">{waiting}</span></span>}
+          <i aria-hidden="true" className="size-1.5 rounded-full bg-changed" /><span className="cap-box">{waiting}</span></span>}
       </span>
     </>;
     const itemBtn = (trailing?: ReactNode) => (
       <button type="button" role="menuitemradio" aria-checked={current} aria-label={rowLabel} data-project-item={value ?? "all"} onClick={() => choose(multi ? value : null)}
         className={cn(menuRow(false), "min-w-0 flex-1 gap-0 bg-transparent px-0 hover:bg-transparent", current && "font-semibold")}>
-        <span className={cn("flex min-w-0 flex-1 items-center", MENU_ACTION_SPACE, hasSlot && "pe-1")}>{rowBody}</span>
+        <span className={cn("flex min-w-0 flex-1 items-center gap-2 px-2", hasSlot && "pe-1")}>{rowBody}</span>
         {trailing}
       </button>
     );
     return <div key={value ?? "all"} role="none"
-      className={cn("flex items-center rounded-sm", hasSlot && "pe-1 narrow:pe-0", current ? "bg-(--inbox-selected)" : "hover:bg-hover")}>
+      className={cn("flex items-center rounded-control", hasSlot && "pe-1 narrow:pe-0", current ? "bg-tint" : "hover:bg-hover")}>
       {settings ? <>
         {itemBtn()}
         {/* Fixed trailing slot in normal flow shared by every row so counts never shift when selection changes. */}
         <span className={trailingSlot}>
           <button type="button" role="menuitem" data-project-settings="" aria-label={t("projects.settings", { name: title })} title={t("projects.settings", { name: title })}
             {...preloadOnIntent(projectDialogSurface)} onClick={() => dialog(value)}
-            className="flex size-7 items-center justify-center rounded-sm text-muted hover:bg-hover hover:text-ink narrow:size-10">
+            className="flex size-7 items-center justify-center rounded-control text-muted hover:bg-hover hover:text-ink narrow:size-10">
             <Icon name="settings" className="size-3.5" />
           </button>
         </span>
       </> : itemBtn(multi && (
         <span className={trailingSlot}>
-          {shortcut <= 9 && <kbd className="pe-1.5 font-sans text-xs font-normal text-soft narrow:hidden">{`${key}${shortcut}`}</kbd>}
+          {shortcut <= 9 && <kbd className="pe-1 font-sans text-xs font-normal text-soft narrow:hidden">{`${key}${shortcut}`}</kbd>}
         </span>
       ))}
     </div>;
@@ -269,10 +271,10 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
     <div className="max-h-[50vh] min-h-0 overflow-y-auto overscroll-contain narrow:max-h-none">
       {multi && row(null, t("projects.all"), <Icon name="rows" className="size-4 text-muted" />, all, unread.all, 0)}
       {projects.map(({ id, title, counts, depth }, at) => row(id, title,
-        marks.get(id) && <ProjectTile name={marks.get(id)!.name} color={marks.get(id)!.color} size={20} />, counts, unread.projects.get(id) ?? 0, at + 1, depth))}
+        marks.get(id) && <ProjectTile name={marks.get(id)!.name} color={marks.get(id)!.color} size={16} />, counts, unread.projects.get(id) ?? 0, at + 1, depth))}
     </div>
     <button type="button" role="menuitem" data-project-new="" {...preloadOnIntent(projectDialogSurface)} onClick={() => dialog()}
-      className={cn(menuRow(false), MENU_ACTION_SPACE, "flex-none text-muted")}>
+      className={cn(menuRow(false), "flex-none text-muted")}>
       <span className={MENU_ACTION_MARK}><Icon name="plus" className="size-4" /></span>{t("projects.new")}
     </button>
   </div>;

@@ -33,6 +33,12 @@ export type FoldAnchorHost = {
   foldsWhereSeen: boolean;
   /** Synchronously settles scrollTop right after a fold commits a layout height change. */
   onHeightCommit: () => void;
+  /**
+   * For a close the scrollport cannot stand through: `lost` is how far back from where it stands it will have to go
+   * once `body` is `shrink` shorter, asked on each frame of the move, and `moveTo` takes it along, so the fold carries
+   * it on its own curve rather than it going at the end. Without it, as far as the browser's clamp takes it.
+   */
+  footScroll?: { lost: (body: HTMLElement, shrink: number) => number; moveTo: (top: number) => void };
 };
 
 type FoldRecord = { from: number; to: number; at: number; time: number; curve: string };
@@ -57,8 +63,9 @@ const activeFolds = new WeakMap<HTMLElement, FoldSession>();
 const runningFolds = new Set<FoldSession>();
 const lastRecord = new WeakMap<HTMLElement, FoldRecord>();
 const foldAnchors = new WeakMap<HTMLElement, FoldAnchorHost>();
-type FoldSettledListener = (body: HTMLElement) => void;
-const settledListeners = new Set<FoldSettledListener>();
+type FoldListener = (body: HTMLElement) => void;
+const settledListeners = new Set<FoldListener>();
+const frameListeners = new Set<FoldListener>();
 
 /** Registers the scrollport's single reading-position owner so folds query the pinned row and commit height symmetrically. */
 export function registerFoldAnchor(scope: HTMLElement, host: FoldAnchorHost): () => void {
@@ -146,17 +153,29 @@ export function onArrival(scope: Element | null | undefined, then: () => void) {
   return () => { live = false; cancelFrame?.(); cancelFrame = null; };
 }
 
+function subscribe(listeners: Set<FoldListener>, scope: Element | null | undefined, listener: FoldListener): () => void {
+  if (!scope) return () => {};
+  const entry: FoldListener = body => {
+    if (scope === body || scope.contains(body)) listener(body);
+  };
+  listeners.add(entry);
+  return () => { listeners.delete(entry); };
+}
+
 /**
  * Subscribes to completed fold transitions inside `scope` (itself and descendants), invoked right after `fold-motion`
  * cancels its compositor animations and commits the final height. Returns an unsubscribe function.
  */
-export function onFoldSettled(scope: Element | null | undefined, listener: (body: HTMLElement) => void): () => void {
-  if (!scope) return () => {};
-  const entry: FoldSettledListener = body => {
-    if (scope === body || scope.contains(body)) listener(body);
-  };
-  settledListeners.add(entry);
-  return () => { settledListeners.delete(entry); };
+export function onFoldSettled(scope: Element | null | undefined, listener: FoldListener): () => void {
+  return subscribe(settledListeners, scope, listener);
+}
+
+/**
+ * Subscribes to the frames of folds under way inside `scope`, for what draws itself from where things stand: a move
+ * changes no size, so nothing else tells of it. Their end is `onFoldSettled`'s. Returns an unsubscribe function.
+ */
+export function onFoldFrame(scope: Element | null | undefined, listener: FoldListener): () => void {
+  return subscribe(frameListeners, scope, listener);
 }
 
 /**
@@ -301,7 +320,6 @@ export function startFold({
   body.style.height = `${laidOut}px`;
   trackOwnHeight(body, from);
   if (opening) anchor?.host.onHeightCommit();
-
   // Where the body's edge is drawn against its laid-out bottom, at the start and at the end. A close kept to what is
   // seen starts there: the part of its move below the screen is not drawn, so its edge starts at the screen's bottom.
   const below = seen ? Math.min(0, seen.bottom - body.getBoundingClientRect().bottom) : 0;
@@ -345,7 +363,8 @@ export function startFold({
   const siblingGlides = flow.siblingGlides;
   syncStartTimes(animations, clipAnimation.startTime);
 
-  lastRecord.set(body, { from: laidOut + edge.from, to: laidOut + edge.to, at: performance.now(), time, curve });
+  const record = { from: laidOut + edge.from, to: laidOut + edge.to, at: performance.now(), time, curve };
+  lastRecord.set(body, record);
 
   const session: FoldSession = {
     body,
@@ -376,6 +395,40 @@ export function startFold({
   };
   activeFolds.set(body, session);
   runningFolds.add(session);
+
+  // A close near the foot of its scroller leaves it less to scroll than where it stands, so what is above comes down:
+  // carried back along the fold's own curve, rather than at once as the height goes.
+  const scroller = !opening && scrollRoot && scrollRoot !== body.ownerDocument.body ? scrollRoot : null;
+  if (scroller && scroller.scrollTop > 0) {
+    const owner = anchor && scroller === anchor.scope ? anchor.host.footScroll : undefined;
+    const shrink = from - to;
+    let done = 0;
+    const follow = () => {
+      if (session.finished) return;
+      // The animation's own time: nothing has moved on screen while it waits to start.
+      const progress = eased(curve, Number(session.clipAnimation.currentTime ?? 0) / time);
+      // Asked on every frame, and from where it stands then: what the scroller holds may be laid out or let go while
+      // the fold moves, and it may be scrolled by hand.
+      const left = owner?.lost(body, shrink)
+        ?? scroller.scrollTop - Math.max(0, scroller.scrollHeight - shrink - scroller.clientHeight);
+      if (left >= 1 && progress > done) {
+        const at = scroller.scrollTop - left * Math.min(1, (progress - done) / (1 - done));
+        if (owner) owner.moveTo(at);
+        else scroller.scrollTop = at;
+      }
+      done = progress;
+      if (progress < 1) scheduleFrame(session, "write", follow);
+    };
+    scheduleFrame(session, "write", follow);
+  }
+
+  // Told after the scroll above has moved, so what draws from the frame reads where things stand in it.
+  const tell = () => {
+    if (session.finished) return;
+    for (const listener of [...frameListeners]) listener(body);
+    scheduleFrame(tell, "write", tell);
+  };
+  if (frameListeners.size) scheduleFrame(tell, "write", tell);
 
   void clipAnimation.finished.then(() => {
     if (session.finished) return;

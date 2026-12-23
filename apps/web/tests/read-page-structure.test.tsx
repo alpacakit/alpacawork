@@ -1,8 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { InfiniteQueryObserver, QueryClient, type QueryKey } from '@tanstack/react-query';
-import { z } from 'zod';
 import { taskProjectedPageSchema as taskPageSchema, taskProjectedSearchSchema as taskSearchSchema, type TaskProjectedSearchDTO as SearchDTO } from '@alpacawork/contract/control';
-import { captureReadProof, evaluateRead, observeReadProofs, readCodec, readNormalized, refuseRead } from '../src/data/read-model';
+import { captureReadProof, evaluateRead, observeReadProofs, readCodec, refuseRead } from '../src/data/read-model';
 import { assessRead, receiveFullIndex, resources } from '../src/data/resources';
 import { dto, indexOf, served0, tree } from './fixtures';
 
@@ -138,50 +137,6 @@ test('hostile JSON cannot enter the memo through a shallow freeze or invoke an a
   expect(evaluateRead(f.index, f.entry(bundle([shallow]))).state).toBe('current');
   expect(Object.isFrozen(shallow.rows)).toBe(true);
   expect(parse).toHaveBeenCalledTimes(1);
-});
-
-test('cold page normalization parses once; proof hits still produce detached, freshly normalized outputs', () => {
-  const f = fixture(), codec = readCodec(f.options.queryKey)!, parse = vi.spyOn(codec, 'safeParse');
-  const data = bundle([page()]);
-  const first = readNormalized(f.options.queryKey, data)!.data as typeof data;
-  expect(parse).toHaveBeenCalledTimes(1);
-  expect(first.pages[0]).not.toBe(data.pages[0]);
-  (first.pages[0] as SearchDTO).nextAfter = 'mutated output';
-  const second = readNormalized(f.options.queryKey, data)!.data as typeof data;
-  expect(second).toEqual(data); expect(second.pages[0]).not.toBe(first.pages[0]);
-  expect(parse).toHaveBeenCalledTimes(2);
-  const inspected = bundle([page('inspected')]);
-  expect(evaluateRead(f.index, f.entry(inspected)).state).toBe('current');
-  const third = readNormalized(f.options.queryKey, inspected)!.data as typeof inspected;
-  expect(third).toEqual(inspected); expect(third.pages[0]).not.toBe(inspected.pages[0]);
-  expect(parse).toHaveBeenCalledTimes(3);
-});
-
-test.each(['transform', 'default', 'strip', 'order', 'null-prototype'] as const)('page proof never substitutes raw or cached output for %s normalization', mode => {
-  const f = fixture(), data = bundle([page()]);
-  const codec = readCodec(f.options.queryKey)!;
-  // First take the optimized boolean path, then demand its actual codec output.
-  expect(evaluateRead(f.index, f.entry(data)).state).toBe('current');
-  const basePage = taskSearchSchema.clone();
-  const element = mode === 'default' ? basePage.extend({ normalizedDefault: z.string().default('ACTUAL DEFAULT') })
-    : mode === 'transform' ? basePage.transform(value => ({ ...value, nextAfter: 'TRANSFORMED' }))
-      : mode === 'order' ? basePage.transform(({ nextAfter, ...rest }) => ({ nextAfter, ...rest }))
-        : mode === 'strip' ? basePage.omit({ lines: true }).strip() : basePage;
-  const normalizedCodec = z.object({ pages: z.array(element), pageParams: z.array(z.string().nullable()) });
-  const expected = normalizedCodec.parse(data);
-  const parse = vi.spyOn(codec, 'safeParse').mockImplementation(value => normalizedCodec.safeParse(value));
-  const first = readNormalized(f.options.queryKey, data)!.data as typeof expected;
-  first.pages[0]!.nextAfter = 'MUTATED OUTPUT';
-  const second = readNormalized(f.options.queryKey, data)!.data as typeof expected;
-  expect(second).toEqual(expected); expect(second.pages[0]).not.toBe(data.pages[0]); expect(second.pages[0]).not.toBe(first.pages[0]);
-  expect(parse).toHaveBeenCalledTimes(2);
-  if (mode === 'order') expect(Object.keys(second.pages[0]!)[0]).toBe('nextAfter');
-  if (mode === 'null-prototype') {
-    // A separately acquired null-prototype page gets the normal codec prototype.
-    const raw = bundle([Object.assign(Object.create(null), page())]);
-    const normalized = readNormalized(f.options.queryKey, raw)!.data as typeof expected;
-    expect(Object.getPrototypeOf(normalized.pages[0])).toBe(Object.prototype);
-  }
 });
 
 test('successful page proofs lend no root, generation, demand or refusal qualification', () => {

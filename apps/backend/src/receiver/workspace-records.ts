@@ -46,7 +46,7 @@ import {
 } from './record-queries.js';
 export { requestIn } from './record-queries.js';
 import { historyNames } from './workspace-history-refs.js';
-import { heldResetPosition, runErrorCauseOfTask, summarizeTask, taskFactOf } from './task-summary.js';
+import { heldResetPosition, summarizeTask, taskFactOf } from './task-summary.js';
 import { RecordsMap, RecordsIndex } from './records-map.js';
 import { finishRecords, type RecordWork } from './record-work.js';
 import type { WatchedRun } from './workspace-file-thread.js';
@@ -1072,7 +1072,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       } else put('requests', store.readRequests(undefined, [id]).map(recorded).sort(rowOrder));
     }
     if (read.has('unclosedSent')) {
-      const candidates = unclosedSent(db, this.root, [id]).get(id)!;
+      const candidates = unclosedSent(db, [id]).get(id)!;
       const requests = store.getRequests(candidates);
       put('unclosedSent', candidates.flatMap(request => {
         const row = requests.get(request);

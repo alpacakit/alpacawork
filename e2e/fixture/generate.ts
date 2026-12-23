@@ -9,7 +9,7 @@ import { RunStore } from "@alpacawork/runs";
 import { TaskTransition } from "@alpacawork/backend/test-dist/control/task-transition.js";
 import { PlacementStore } from "@alpacawork/backend/test-dist/control/placements.js";
 import { saveChangeReason } from "@alpacawork/backend/test-dist/control/change-history-record.js";
-import { writeTaskValues } from "@alpacawork/backend/test-dist/control/task-values-store.js";
+import { writeTaskValues } from "../../tests/helpers/task-values.ts";
 import { stringify } from "yaml";
 import { createSampleRuns, createSampleTasks, sampleTaskId } from "./sample.ts";
 

@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from 'node:util';
 import { withResources } from './resource-scope.js';
 /** Write-once messages: publication keeps existing records and readers see complete bytes. */
 import { randomUUID, createHash } from 'node:crypto';
@@ -41,7 +40,10 @@ export class ImmutableSaveUnconfirmed extends Error {
   }
 }
 /** Completed files are published without replacing an existing business record. */
-function publish(path: string, name: string, bytes: Buffer, limit: number, equal: (read: Buffer) => boolean): void {
+export function publishImmutable(path: string, name: string, data: Uint8Array | string): void {
+  const bytes = Buffer.from(data);
+  // Read one extra byte so a longer prior input is an immutable conflict too.
+  const limit = bytes.length + 1;
   basename(name);
   const temporary = join(path, scratchPrefix + randomUUID());
   try { withResources(resources => {
@@ -62,7 +64,7 @@ function publish(path: string, name: string, bytes: Buffer, limit: number, equal
       const destination = openSync(join(path, name), constants.O_RDONLY);
       read.defer(() => closeSync(destination));
       if (fstatSync(destination).size > limit) throw new ImmutableConflict(path, name);
-      if (!equal(readImmutableFd(destination, limit))) throw new ImmutableConflict(path, name);
+      if (!readImmutableFd(destination, limit).equals(bytes)) throw new ImmutableConflict(path, name);
     });
     platform.files.syncFilePath(join(path, name));
     platform.files.syncDirectory(path);
@@ -70,16 +72,6 @@ function publish(path: string, name: string, bytes: Buffer, limit: number, equal
     if (error instanceof ImmutableConflict) throw error;
     throw new ImmutableSaveUnconfirmed(path, name, error);
   }
-}
-export function publishImmutable(path: string, name: string, data: Uint8Array | string): void {
-  const bytes = Buffer.from(data);
-  // Read one extra byte so a longer prior input is an immutable conflict too.
-  publish(path, name, bytes, Math.max(bytes.length + 1, 1), read => read.equals(bytes));
-}
-export function publishImmutableJson(path: string, name: string, value: unknown, limit: number): void {
-  const bytes = Buffer.from(JSON.stringify(value) + '\n');
-  if (bytes.length > limit) throw new Error('Oversized immutable JSON');
-  publish(path, name, bytes, limit, read => isDeepStrictEqual(JSON.parse(read.toString('utf8')), value));
 }
 /** JSON.parse accepts duplicate keys; protocol messages deliberately do not. */
 export { strictJson } from './json.js';

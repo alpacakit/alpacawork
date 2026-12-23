@@ -13,8 +13,9 @@ import {
 } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { bundleNowWrite } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
 import {
-  bundleLifecycle, createBundleAutomation, prepareAutomationVersion, systemChangeReason, type BundleAutomation,
+  bundleLifecycle, createBundleAutomation, prepareAutomationVersion, type BundleAutomation,
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { assignResponsible } from './helpers/control-fixture.ts';
@@ -307,7 +308,7 @@ test('the directory checkpoint returns changed rows and deletions, with a full r
 
 test('automation stats aggregate live runs, agent.run tokens, and descendant task runs, and refresh when a descendant run finishes', async t => {
   const flow = await taskFlow(t);
-  const { root, project, store, plan, task, request } = flow;
+  const { root, project, store, task, request } = flow;
   const journal = keepControlChanges(root);
   t.after(journal.close);
   const prepared = prepareAutomationVersion(root, [{

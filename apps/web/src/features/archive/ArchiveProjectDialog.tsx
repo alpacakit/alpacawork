@@ -41,7 +41,7 @@ export function ArchiveProjectDialog({ title, onOpenChange, onArchive, pending, 
       </> : <>
         <DialogHeading title={<span className="[word-break:auto-phrase]">{t("archive.confirm.title", { title })}</span>} />
         <DialogBody>
-          <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2.5 text-base narrow:grid-cols-1 narrow:gap-y-0">
+          <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 text-base narrow:grid-cols-1 narrow:gap-y-0">
             <dt className="font-medium whitespace-nowrap narrow:text-sm narrow:font-normal narrow:text-muted">{t("archive.confirm.leaves")}</dt>
             <dd className="m-0 narrow:mb-2">{t("archive.confirm.leavesValue")}</dd>
             <dt className="font-medium whitespace-nowrap narrow:text-sm narrow:font-normal narrow:text-muted">{t("archive.confirm.keeps")}</dt>

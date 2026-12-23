@@ -1,18 +1,10 @@
 import { copyFileSync } from 'node:fs';
 import { ControlStore } from '@alpacawork/db';
-import { coordinatorMessageDigest } from '@alpacawork/contract/coordinator';
-import type { CoordinatorConversation } from '../../apps/web/src/data/coordinator.ts';
 import { start } from '../server.ts';
 import { patchTask, taskFolder } from '../fixture/task-state.ts';
 import { SAMPLE_NOW } from '../fixture/sample.ts';
 import type { Page } from '@playwright/test';
 
-export const conversation: CoordinatorConversation = { id: 'render-motion', nextLaunch: { agent: 'claude', values: {} }, earlier: null, resets: [], context: null, autoReset: { tokens: 200000, percent: 50, floorTokens: 200000, floorPercent: 80 }, busy: false, takesInput: false, cancelled: [], admitted: {},
-  turns: Array.from({ length: 12 }, (_, i) => ({ id: `turn-${i}`, at: `2026-01-01T00:${String(i).padStart(2, '0')}:00Z`,
-    ask: `Measurement request ${i}`, attachments: [], status: 'succeeded', waiting: false, seen: true, error: null, result: null,
-    inputDigest: coordinatorMessageDigest({ conversationId: 'render-motion', id: `turn-${i}`, text: `Measurement request ${i}`, attachments: [] }),
-    answer: Array.from({ length: 25 }, (_, n) => `### Item ${n}\nText with explanations and **checks**. Compare load under the same conditions.\n\n- Result ${n}\n- Next review\n\n`).join(''),
-    answeredAt: `2026-01-01T00:${String(i).padStart(2, '0')}:30Z` })) };
 export const startPanelFixture = (heavy: boolean) => start(undefined, root => {
   const folder = taskFolder(root, 'T111');
   copyFileSync(new URL('../fixture/wide-report.png', import.meta.url), folder + '/screen.png');
@@ -46,24 +38,4 @@ export async function preparePanel(page: Page, heavy: boolean) {
   await page.waitForTimeout(400);
   await scope.locator('video').first().evaluate(video => video.scrollIntoView({ block: 'center' }));
   await page.waitForTimeout(300);
-}
-
-export const PANEL_DRAFT = 'Draft kept during resize';
-export const readPanelDraft = (page: Page) => page.locator('[data-one-input]').evaluate(field => {
-  type Node = { text?: string; content?: Node[] };
-  const editor = (field as HTMLElement & { editor?: { getJSON: () => Node } }).editor;
-  if (!editor) throw Error('The real rich-text editor is unavailable');
-  // Task/answer labels are atoms, not typed words. Opening a task may legitimately add its automatic context label.
-  const text = (node: Node): string => (node.text ?? '') + (node.content ?? []).map(text).join('');
-  return text(editor.getJSON()).trim();
-});
-/** Outside taps normally fold the conversation; reopen it after preparing the report, without replacing the draft. */
-export async function ensureConversation(page: Page, initialize = false) {
-  if (!await page.locator('[data-coordinator-panel]').isVisible()) await page.locator('[data-coordinator-expand]').first().click();
-  await page.locator('[data-coordinator-panel]').waitFor({ state: 'visible' });
-  const input = page.locator('[data-one-input]');
-  await input.waitFor();
-  if (initialize) await input.fill(PANEL_DRAFT);
-  else if (await readPanelDraft(page) !== PANEL_DRAFT) throw Error('The conversation draft was not retained');
-  await page.waitForTimeout(350);
 }

@@ -47,7 +47,7 @@ test('a reader send follows the next Task without resurrecting its recipient on 
     useDraftStore.getState().entries[key]!.values, { from: key },
     [{ taskId: 'T1', title: original.title, turn: 'Q1', phase: 'doing', kind: 'answer', answer: 'send', expectedWrites: null }]);
   mutateInput(key, values => observed(values, { panel: next, project: null }));
-  const visible = () => inlines(draftDocument(availableInput(useDraftStore.getState().entries, root, key)!));
+  const visible = () => inlines(draftDocument(availableInput(useDraftStore.getState().entries, key)!));
   expect(visible()).toEqual([{ type: 'taskLabel', attrs: next }]);
   reconcileOutbox(conversation([{ id, at: '2026-11-05T00:00:00Z', ask: 'T1 1-Yes', attachments: [],
     status: 'running', waiting: false, answer: null, seen: false, answeredAt: null, error: null }]), root, null);
@@ -70,7 +70,7 @@ for (const answer of [true, false]) test(`a refused reader ${answer ? 'choice' :
   mutateInput(key, values => observed(values, { panel: next, project: null }));
   returnReaderSubmission(root, id, 'refused');
   expect(restoreReaderDraft(root, cid, original.id)).toBe(true);
-  const restored = draftDocument(availableInput(useDraftStore.getState().entries, root, key)!);
+  const restored = draftDocument(availableInput(useDraftStore.getState().entries, key)!);
   expect([...taskReferencesIn(restored, [])]).toEqual([original.id]);
   expect(restored).toEqual(doc);
 });

@@ -5,7 +5,7 @@ import { readRunStep, readRunSteps } from "@/data/run-steps";
 import { ApiError } from "@/data/client";
 import { Message } from "@/components/ui/message";
 import { cn } from "@/lib/utils";
-import { DisclosureBody, isDisclosureMoving, onArrival } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureRow, isDisclosureMoving, onArrival } from "@/components/ui/disclosure";
 import { closingFoldSummary } from "@/components/ui/fold-motion";
 import { PassingLight } from "@/components/ui/passing-light";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -209,7 +209,7 @@ export function useRunSteps(run: string | undefined, shown: boolean, signal: str
   return useMemo(() => mine ? { ...state, earlier, again } : { listed: null, failed: false, earlier, again }, [mine, state, earlier, again]);
 }
 
-const BLOCK = "m-0 px-2.5 py-2 font-mono whitespace-pre-wrap [overflow-wrap:anywhere]";
+const BLOCK = "m-0 px-3 py-2 font-mono whitespace-pre-wrap [overflow-wrap:anywhere]";
 /** What a step ran or got back, as written, saying how much was left out past the limit. A command is said after `$`. */
 function StepText({ text, tone, prompt, ...data }: { text: RunStepText; tone: string; prompt?: boolean; "data-run-step-input"?: true; "data-run-step-output"?: true }) {
   const { t } = useTranslation("people");
@@ -279,8 +279,8 @@ const StepRow = memo(function StepRow({ run, step, generation, open, toggle, aga
     return onArrival(body, reveal);
   }, [shown]);
   return <li ref={item} data-run-step={step.state} className="min-w-0">
-    <button type="button" aria-expanded={open} onClick={event => toggle(step, event.currentTarget)}
-      className="@container box-content flex min-h-lh w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-sm py-0.5 text-left text-soft outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-ring narrow:py-1.5">
+    <DisclosureRow open={open} onClick={event => toggle(step, event.currentTarget)}
+      className="@container box-content min-h-lh w-full min-w-0 gap-1.5 py-0.5 text-soft hover:text-ink narrow:py-1.5">
       <span data-run-step-mark className={cn("w-2.5 flex-none cap-box text-center font-sans", step.state === "failed" ? "text-error" : step.state === "running" ? "text-working motion-safe:animate-pulse" : "text-muted")}>
         {/* The running step's dot is drawn, not a character: a ● sits where its font puts it, the row centres a box. */}
         {step.state === "running" ? <span aria-hidden className="mx-auto block size-1.25 rounded-full bg-current" />
@@ -288,10 +288,10 @@ const StepRow = memo(function StepRow({ run, step, generation, open, toggle, aga
         <span className="sr-only">{step.state === "running" ? t("now.step.state.running") : step.state === "failed" ? t("now.step.state.failed")
           : step.state === "unknown" ? t("now.step.state.unknown") : t("now.step.state.done")}</span></span>
       <LineWords line={step} />
-    </button>
-    <DisclosureBody open={unfolded} swap={detail?.value ? `read ${detail.value.changed}` : detail ? "failed" : "wait"}><div data-run-step-open={unfolded || undefined} className="mt-1 mb-2 ml-4 flex min-w-0 flex-col gap-1">
+    </DisclosureRow>
+    <DisclosureBody open={unfolded} swap={detail?.value ? `read ${detail.value.changed}` : detail ? "failed" : "wait"}><div data-run-step-open={unfolded || undefined} className="flex min-w-0 flex-col gap-1 pt-1 pb-2 pl-4">
       {detail?.value ? <>
-        <div className={cn("min-w-0 overflow-hidden rounded-sm border border-line bg-bg", step.state === "failed" && "border-l-2 border-l-error")}>
+        <div className={cn("min-w-0 overflow-hidden rounded-control border border-line bg-well", step.state === "failed" && "border-l-2 border-l-error")}>
           <StepText data-run-step-input text={detail.value.input} tone="text-ink" prompt={step.kind === "command"} />
           {detail.value.output && <StepText data-run-step-output text={detail.value.output} tone={cn("border-t border-line", step.state === "failed" ? "text-error" : "text-soft")} />}
         </div>
@@ -361,7 +361,7 @@ export const StepList = memo(function StepList({ steps, open, className }: { ste
     {listed && run ? (listed.steps.length
       ? <LogBox listed={listed} open={open} expanded={hasExpanded} className={className}><ol data-run-steps={open ? "open" : "folded"} className="m-0 flex list-none flex-col p-0 text-xs">
         {listed.from > 0 && <li><button type="button" data-run-steps-more onClick={steps.earlier}
-          className={cn("cursor-pointer rounded-sm underline-offset-2 outline-none hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-ring", NOTE)}>
+          className={cn("cursor-pointer rounded-control underline-offset-2 hover:text-ink hover:underline", NOTE)}>
           {t("now.step.older", { count: Math.min(EARLIER, listed.from), rest: listed.from })}</button></li>}
         {steps.failed && <li><Message tone="error" size="line" title={t("now.step.unreadable")} className={cn("text-xs", NOTE)} /></li>}
         {listed.steps.map(step => <StepRow key={`${step.n}:${step.id}`} run={run} step={step} generation={listed.generation}
@@ -461,11 +461,11 @@ function LogBox({ listed, open, expanded, className, children }: { listed: Liste
   }, [expanded, open, remember]);
   return <div ref={shell}
     className={cn(
-      "relative flex max-h-[min(19rem,45vh)] flex-col rounded-md border border-line bg-well narrow:max-h-[min(22rem,50vh)] data-above:[mask-image:linear-gradient(to_bottom,transparent,black_2rem)]",
+      "relative flex max-h-[min(19rem,45vh)] flex-col rounded-control border border-line bg-well narrow:max-h-[min(22rem,50vh)] data-above:[mask-image:linear-gradient(to_bottom,transparent,black_2rem)]",
       expanded && "max-h-[min(32rem,70vh)] narrow:max-h-[min(32rem,70vh)]",
       className,
     )}>
-    <div ref={box} data-run-log onScroll={remember} className="relative z-1 min-h-0 flex-1 overflow-y-auto px-2.5 py-1.5 [scrollbar-width:thin]">
+    <div ref={box} data-run-log onScroll={remember} className="relative z-1 min-h-0 flex-1 overflow-y-auto px-3 py-2 [scrollbar-width:thin]">
       {children}
     </div>
   </div>;

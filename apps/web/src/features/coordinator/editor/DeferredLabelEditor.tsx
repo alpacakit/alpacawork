@@ -785,7 +785,7 @@ export function DeferredLabelEditor({ activateWhen = false, triggerRef, ...props
     {failure && !effectiveReadyModule && (
       <LazyFailureView
         size="line"
-        className="mx-3 mt-2 flex-none border-b border-rule pb-2"
+        className="mx-3 mt-2 flex-none border-b border-line pb-2"
         failure={failure}
         retry={retryLoad}
         reload={reload}

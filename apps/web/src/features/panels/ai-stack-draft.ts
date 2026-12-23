@@ -1,6 +1,6 @@
 import { completeAiStack, type AiStackPrefix } from '@alpacawork/contract';
 import { InvalidAgentSelection, coordinatorStartValues, editOfferedSelection, offeredChoices, resolveOfferedSelection, type SelectionOffer } from '@alpacawork/contract/agent-selection';
-import { agentOffer, type AgentDraft, type AgentsDraft } from './agent-settings-draft';
+import { agentOffer, type AgentDraft } from './agent-settings-draft';
 
 /**
  * One row of the AI stack as the settings edit it: an agent and the value of each of its choices (null is "none", a
@@ -177,15 +177,6 @@ export function moveRow(rows: readonly StackRowDraft[], from: number, to: number
   if (to < 0 || to >= rows.length) return next;
   next.splice(to, 0, ...next.splice(from, 1));
   return next;
-}
-/** Keep saved rows with their agent card when renamed, and drop them if the card is removed. */
-export function followAgentCards(rows: StackRowDraft[], before: AgentsDraft, after: AgentsDraft): StackRowDraft[] {
-  const names = new Map(before.agents.map(was => [was.name, after.agents.find(agent => agent.id === was.id)?.name]));
-  return rows.flatMap(row => {
-    if (!names.has(row.agent)) return [row];
-    const name = names.get(row.agent);
-    return name === undefined ? [] : [{ ...row, agent: name }];
-  });
 }
 
 /** Explicit rows whose values the current agent settings do not offer. */

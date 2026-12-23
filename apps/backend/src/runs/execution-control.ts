@@ -17,7 +17,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
-import { AWAITING_RECEIPT_SQL, UNSETTLED_INPUTS_SQL, automationRunMinutes, type RunStore, type RunTransaction } from '@alpacawork/runs';
+import { AWAITING_RECEIPT_SQL, automationRunMinutes, type RunStore, type RunTransaction } from '@alpacawork/runs';
 import { digestBytes, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { aiStackSchema, type AiRow, type Limits } from '@alpacawork/contract';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
@@ -27,7 +27,7 @@ import { isAutomationRun, isCoordinatorRun, isTaskRun, RUN_ENDED_STATES, runNumb
 import { connectionPath, readConnection } from '@alpacawork/contract/connection';
 import { issueRunCredential } from '../control/credentials.js';
 import { invocationForRun, type AgentInvocation } from './launch-agent.js';
-import { identityOf, publishCommand, publishLaunch, executionFolder } from './execution-files.js';
+import { identityOf, publishCommand, publishLaunch } from './execution-files.js';
 import { releaseForEntry, packageVersionForEntry } from '@alpacawork/core';
 import { executionObligations, executionReference } from './execution-obligations.js';
 import { claimCompaction } from './compactions.js';

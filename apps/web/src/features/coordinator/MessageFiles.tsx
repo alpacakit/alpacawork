@@ -46,7 +46,7 @@ export function MessageFiles({ turn, open, all = false }: {
   const visible = !all && media.length > 4 ? media.slice(0, 3) : media;
   const rest = media.length - visible.length;
   const fileNames = turn.attachments.flatMap((name, index) => isMedia(name) ? [] : [{ name, href: fileUrl(turn, name, index) }]);
-  const tile = cn("relative flex-none overflow-hidden rounded-sm border border-line bg-lit focus-visible:outline-2 focus-visible:outline-ink",
+  const tile = cn("relative flex-none overflow-hidden rounded-control border border-line bg-surface",
     all ? "h-11 w-14" : "h-16 w-24");
   return <div data-coordinator-files className="flex flex-wrap gap-1.5">
     {visible.map((item, index) => <button type="button" key={item.id} className={tile}
@@ -59,7 +59,7 @@ export function MessageFiles({ turn, open, all = false }: {
       <span className="relative text-xs font-semibold tabular-nums">+{rest}</span>
     </button>}
     {fileNames.map(({ name, href }) => <a key={name} href={href} target="_blank" rel="noreferrer"
-      className="inline-flex min-h-7 min-w-0 items-center gap-1 rounded-sm border border-line px-1.5 py-1 text-xs text-muted [overflow-wrap:anywhere] narrow:min-h-11">
+      className="inline-flex min-h-7 min-w-0 items-center gap-1 rounded-control border border-line px-1.5 py-1 text-xs text-muted [overflow-wrap:anywhere] narrow:min-h-11">
       <Icon name="file" className="size-3.5 flex-none" /><span className="min-w-0 cap-box">{name}</span></a>)}
   </div>;
 }

@@ -7,7 +7,7 @@ import {attemptOf,StopDeliveryOwner} from '@alpacawork/backend/test-dist/runs/ex
 import {executionFolder,messageName} from '@alpacawork/backend/test-dist/runs/execution-files.js';
 import {requestStop} from '@alpacawork/backend/test-dist/runs/entry.js';
 import {recoverExecution} from '@alpacawork/backend/test-dist/runs/recovery.js';
-import {platform,digestBytes} from '@alpacawork/core';
+import {digestBytes} from '@alpacawork/core';
 const artifact=join(import.meta.dirname,'fixtures');
 
 // The manager's stop and timeout never read import health, and the blockage is the importer's alone: each value once.

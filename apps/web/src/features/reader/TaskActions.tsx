@@ -42,13 +42,15 @@ export function TaskActions({ task, phone, waitingQuestion = false }: { task: Ta
   const turn = shown ? answeringTurn(task) : null;
   // In the conversation's row, folded or open, on a computer they say their words where the row has room for them, else
   // (and on a phone) they are marks alone (useRowWords).
-  const labels = useTaskActionSlot(state => state.labels);
-  const look = phone || !labels ? 'mark' : 'tool';
+  const words = useTaskActionSlot(state => state.words);
+  const look = phone || words !== 'all' ? 'mark' : 'tool';
+  // While a question waits, Done keeps its word, where the row can hold it, even when the other tools are marks alone.
+  const doneLook = waitingQuestion && words !== 'none' ? 'tool' : look;
   return <>
     {usedReport && <SurfaceDocument value={page !== document ? page : null}>
       <span data-state-host aria-hidden inert className="pointer-events-none absolute right-4 bottom-4 opacity-0"><StateControl task={task} anchorRef={opener} /></span>
     </SurfaceDocument>}
-    {slot && createPortal(<>{shown && <>{turn && <AutoSwipe look={look} />}<OpenState task={task} look={look} ref={opener} />{complete && <ReviewApprove task={task} look={waitingQuestion ? "secondary" : look} />}</>}
+    {slot && createPortal(<>{shown && <>{turn && <AutoSwipe look={look} />}<OpenState task={task} look={look} ref={opener} />{complete && <ReviewApprove task={task} look={doneLook} />}</>}
       {finished && <ContinueTask task={task} look={look} />}</>, slot)}
   </>;
 }
@@ -83,8 +85,8 @@ function AutoSwipe({ look }: { look: ActionLook }) {
 /**
  * Continue: a finished task takes more instructions, which carry on its work. It puts the task's label in the input
  * and brings the input up with focus after it, as the reader head's insert mark does (taskInDraft); the input's hint
- * then says what sending does (inputPlaceholder). Nothing is sent by the press. Where the workspace takes no writes it
- * cannot be pressed, as that mark cannot.
+ * then says what sending does (useInputPlaceholder). Nothing is sent by the press. Where the workspace takes no writes
+ * it cannot be pressed, as that mark cannot.
  */
 function ContinueTask({ task, look }: { task: Task; look: ActionLook }) {
   const { t } = useTranslation('reader');

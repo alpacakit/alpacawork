@@ -38,9 +38,8 @@ import { monitorUpdates } from '../release/update-discovery.js';
 import { clientContract } from './client-contract.js';
 import { beforeRestoreOperationSchema,unknownAfterRestoreOperationSchema } from '@alpacawork/contract/recovery';
 import { priorRecoveryOperation,assertRestoredMutation } from '../release/recovery-operations.js';
-import { assertServeAdmission, assertMutationIdentity, restoreId, restoreIdentity, releaseAdmission, RESTORE_HEADER, RECOVERY_PROTOCOL, workspaceJournal } from '../release/journal.js';
+import { assertServeAdmission, restoreId, restoreIdentity, releaseAdmission, RESTORE_HEADER, RECOVERY_PROTOCOL } from '../release/journal.js';
 import { awaitRecoveryCommit } from '../release/recovery-readiness.js';
-import { readGroup } from '../release/recovery-data.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { publishedProjectLocations } from '../control/project-settings.js';
@@ -48,7 +47,6 @@ import { createServer, type IncomingHttpHeaders, type ServerResponse } from 'nod
 import { createHash, randomUUID } from 'node:crypto';
 import {
   readFileSync,
-  statSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { constants as zlib, createGzip, type Gzip } from 'node:zlib';
@@ -70,12 +68,11 @@ import { screenTree, serverCommandTree, serverCommands, PUBLIC_HOST_PATTERN, typ
 import { answerOnFrame, historyReads, requireListedTask } from './task-read-entries.js';
 import { claimOf, identify, jsonHeaders, requestScope, preflightEntryClaim, requireOperationId } from './request-scope.js';
 import { startReadThread, type ReadThread } from './read-thread.js';
-import { errorBody, failure, faultReason, platform, PROBLEM_CODE, Problem, RETRY } from '@alpacawork/core';
+import { errorBody, failure, faultReason, platform, PROBLEM_CODE, Problem } from '@alpacawork/core';
 import { CONFIG_FILE } from '@alpacawork/raw';
 import { entryActFor, entryExecutionFor, requestLimitFor, SCREEN } from '../entries.js';
 import { operationReadActions } from '@alpacawork/contract/access-boundaries';
 import { RunStore } from '@alpacawork/runs';
-import { controlDatabasePath } from '@alpacawork/db';
 import { ExplicitMigrationRequired } from '@alpacawork/db';
 import { refuseSandboxedCaller } from '../runs/entry.js';
 import { RunReviewState } from '../runs/reviews.js';
@@ -125,7 +122,7 @@ import { resolveCaller, type CallerClaim } from '../control/credentials.js';
 import { authorize, canReadModelRule, automationProgramCommands, reportTaskFacts, type Action, type Caller } from '../control/authorize.js';
 import { refuse, messageForRun, sourceMessage, deliveredMessages, pendingInput } from '../coordinator/messages.js';
 import { taskIdSchema, runIdSchema } from '@alpacawork/contract/fields';
-import { automationRunTitle, isAutomationRun, RUN_FILES, runFolder, runNumber } from '@alpacawork/contract/run';
+import { automationRunTitle, isAutomationRun, runNumber } from '@alpacawork/contract/run';
 import { POLL_INTERVAL_MS } from '../poll-interval.js';
 import { commitMigrationOpen, isMigrationVerifying } from '../migration/state.js';
 

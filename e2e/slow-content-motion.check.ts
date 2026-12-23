@@ -151,8 +151,15 @@ test("an opened history report uses the phone width across the participant lanes
   await button.click();
   const chart = row.getByRole("img", { name: "Synthetic chart" });
   await chart.scrollIntoViewIfNeeded();
-  await expect.poll(async () => (await chart.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(280);
   const track = flow.locator("[data-flow-graph]");
+  // The report takes the lanes' room as well as the words', and its picture fills it.
+  await expect.poll(async () => {
+    const box = async (part: Locator) => (await part.boundingBox())!;
+    const [report, picture, words, lanes] =
+      await Promise.all([box(row.locator("[data-turn-detail]")), box(chart), box(button), box(track)]);
+    return report.x - lanes.x <= 8 && Math.abs(report.x + report.width - words.x - words.width) <= 1
+      && picture.width >= report.width - 10;
+  }).toBe(true);
   await expect(track).toHaveAttribute("clip-path", /^url/);
   await button.click();
   await expect(track).not.toHaveAttribute("clip-path", /^url/);

@@ -14,7 +14,6 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { stringify } from 'yaml';
 import { ChangeLog, ControlStore, keepControlChanges, touch } from '@alpacawork/db';
 import { Problem, PROBLEM_CODE, digestBytes } from '@alpacawork/core';
 import { DEFAULT_SCHEMA, DEFAULT_LIMITS } from '@alpacawork/contract';
@@ -25,7 +24,8 @@ import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
-import { writeFieldDef, deleteFieldDef, writeProjectSchema, writeTaskValues } from '@alpacawork/backend/test-dist/control/task-values-store.js';
+import { writeFieldDef, deleteFieldDef, writeProjectSchema } from '@alpacawork/backend/test-dist/control/task-values-store.js';
+import { writeTaskValues } from './helpers/task-values.ts';
 import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { linkDeliverable, recordVerdictVersions } from '@alpacawork/backend/test-dist/control/deliverable-checks.js';
 import { runNumber } from '@alpacawork/contract/run';

@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
-import { CODE_CORNER, CodeCopy, CodeFrame } from "../CodeBlock";
+import { CODE_CORNER, CODE_CORNERS, CodeCopy, CodeFrame } from "../CodeBlock";
 import { LineRows, type DiffSigns, type Line } from "../viewer/LineRows";
 import { WrapToggle } from "../WrapToggle";
 import { DiffFileHeading, StructuredDiffRows } from "./DiffParts";
@@ -33,12 +33,12 @@ export function DiffBlock({ text, signs = "patch", className, codeClassName }: {
 
   const banded = diff.kind === "structured" && !preamble;
   const corner = banded ? CODE_CORNER : cn(CODE_CORNER, "hover:bg-hover");
-  const marks = <span data-diff-marks="" className="flex shrink-0 items-center gap-1.5">
+  const marks = <span data-diff-marks="" className={CODE_CORNERS}>
     <WrapToggle wrapped={wrapped} onWrap={setWrapped} className={corner} />
     <CodeCopy text={text} className={corner} />
   </span>;
-  return <CodeFrame ref={setFrame} className={cn(className, "overflow-hidden p-0 font-sans whitespace-normal")} data-diff-wrap={wrapped ? "" : undefined}>
-    {!banded && <div className="flex items-center justify-end border-b border-rule px-2.5 py-0.5 narrow:px-1.5">{marks}</div>}
+  return <CodeFrame ref={setFrame} className={cn(className, "pane-menu overflow-hidden p-0 font-sans whitespace-normal")} data-diff-wrap={wrapped ? "" : undefined}>
+    {!banded && <div className="flex items-center justify-end border-b border-line px-1 py-0.5">{marks}</div>}
     {preamble && <DiffCode><LineRows rows={preamble} wrap={wrapped} className={codeClassName} /></DiffCode>}
     {diff.kind === "structured" && diff.files.map((file, i) => <div key={file.id} data-diff-file="" className="border-t border-line first:border-t-0">
       <DiffFileHeading layout="stacked" file={{
@@ -52,7 +52,7 @@ export function DiffBlock({ text, signs = "patch", className, codeClassName }: {
     </div>)}
     {lines && <DiffCode><LineRows rows={lines} signs={signs} wrap={wrapped} className={codeClassName} /></DiffCode>}
     {diff.kind === "raw" && <DiffCode>
-      <pre className={cn("m-0 px-4 py-2 font-mono text-sm narrow:px-3", wrapped ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "w-max min-w-full whitespace-pre", codeClassName)}>{text}</pre>
+      <pre className={cn("m-0 px-pane py-2 font-mono text-sm", wrapped ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "w-max min-w-full whitespace-pre", codeClassName)}>{text}</pre>
     </DiffCode>}
   </CodeFrame>;
 }

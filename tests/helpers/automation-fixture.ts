@@ -1,11 +1,10 @@
 import { writeFixtureAgentConfig } from './model-rules-fixture.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { stringify } from 'yaml';
 import {
   automationProgramRunReceiptSchema, automationProgramRunViewSchema, automationProgramRunsViewSchema,
   automationProgramSaveResultSchema, automationProgramViewResultSchema,
@@ -20,9 +19,10 @@ import type { BundleOperationContext, OperatorDependencies } from '@alpacawork/b
 import { createBundleOperator } from '@alpacawork/backend/test-dist/automations/bundle-operations.js';
 import { enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import {
-  bundleLifecycle, createBundleAutomation, prepareAutomationVersion, readBundleAutomation, systemChangeReason,
+  bundleLifecycle, createBundleAutomation, prepareAutomationVersion, readBundleAutomation,
   type BundleAutomation,
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { fixtureAgentSetting } from './agent-stub.ts';
 import { installAutomationAiStub, type AutomationAiStubOptions } from './automation-ai-stub.ts';

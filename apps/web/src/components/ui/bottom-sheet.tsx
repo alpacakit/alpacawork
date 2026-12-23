@@ -116,7 +116,7 @@ export function useBottomSheet(options: SheetOptions) {
     if (saved !== null) return toRest(saved, saved * innerHeight);
     latest.current.onWhole(false);
   }, [toWhole, toRest]);
-  return { frame, grip: GRIP, height, motion, toggleWhole };
+  return { frame, grip: GRIP, height, toggleWhole };
 }
 
 /** The same fixed frame can be the content of a modal dialog or hold a non-modal panel. */
@@ -134,7 +134,7 @@ export function BottomSheetFrame({ on = true, whole, className, children, ...pro
 
 export function SheetGrip({ title }: { title: string }) {
   return <div {...GRIP} tabIndex={-1} data-sheet-handle data-task-sheet-grip title={title} className="flex h-3 flex-none items-end justify-center outline-none">
-    <span data-guide-part="grip" className="h-1 w-9 rounded-sm bg-line" />
+    <span data-guide-part="grip" className="h-1 w-9 rounded-control bg-line" />
   </div>;
 }
 

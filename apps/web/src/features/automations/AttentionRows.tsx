@@ -19,9 +19,8 @@ import { openAutomation, openAutomationsList } from "./open";
 export const useHomeAttention = () => (useAutomationsAttention().length > 0 ? 1 : 0);
 
 // Shaped and inset as the task rows under it, with the room a day heading keeps after a list.
-const HOME_ROWS = "m-0 mb-(--inbox-sp-6) list-none p-0";
-const HOME_ROW = "relative rounded-(--inbox-r-md)";
-const HOME_COVER = cn(ROW_COVER, "after:rounded-(--inbox-r-md)");
+const HOME_ROWS = "m-0 mb-6 list-none p-0";
+const HOME_ROW = "relative rounded-control";
 
 export function AutomationAttentionRows({ stacked = false }: { stacked?: boolean } = {}) {
   const { t } = useTranslation("automations");
@@ -32,7 +31,7 @@ export function AutomationAttentionRows({ stacked = false }: { stacked?: boolean
     const lazyFailure = lazyModuleFailure(readError);
     if (!lazyFailure) return null;
     return <ul data-home-automations className={HOME_ROWS}>
-      <li data-home-automations-error className="px-(--inbox-row-pad) py-2">
+      <li data-home-automations-error className="px-pane py-2">
         <LazyFailureView size="line" failure={lazyFailure} retry={retry} />
       </li>
     </ul>;
@@ -52,23 +51,23 @@ export function AutomationAttentionRows({ stacked = false }: { stacked?: boolean
     const builtin = automation.builtin && <BuiltinMark />;
     const status = <AttentionLabel attention={attention} />;
     return <ul data-home-automations className={HOME_ROWS}>
-      <li data-home-automation={automation.id} className={cn(HOME_ROW, current ? "bg-row-picked" : "hover:bg-row-hover")}>
+      <li data-home-automation={automation.id} className={cn(HOME_ROW, current ? "bg-tint" : "hover:bg-hover")}>
         {/* A narrow column takes the two lines of the task rows under it, set by the list's own row type. */}
-        {stacked ? <div className="relative px-(--inbox-row-pad) py-(--inbox-row-py)">
+        {stacked ? <div className="relative px-pane py-2">
           <button type="button" aria-current={current ? "true" : undefined} aria-describedby={metaId}
             {...preloadOnIntent(automationWindowSurface)} onClick={() => openAutomation(automation.id)}
-            className={cn("flex w-full min-w-0 text-start", HOME_COVER)}>
+            className={cn("flex w-full min-w-0 text-start", ROW_COVER)}>
             {/* Full ink on the name itself: the task rows' second ink means "read", which this row never is. */}
             <span data-inbox-row-title className="min-w-0 flex-1">
               <span dir="auto" className="block truncate text-ink">{automation.name}</span>
             </span>
           </button>
-          <div id={metaId} data-inbox-row-meta className="flex min-w-0 items-baseline gap-x-(--inbox-sp-3) text-xs">
+          <div id={metaId} data-inbox-row-meta className="flex min-w-0 items-baseline gap-x-3 text-xs">
             {status}<TaskId id={automation.id} className="flex-none tabular-nums" />{builtin}{mark}
           </div>
-        </div> : <div className="relative flex h-(--inbox-row-h) w-full min-w-0 items-center gap-1.5 px-(--inbox-row-pad)">
+        </div> : <div className="relative flex min-h-(--control) w-full min-w-0 items-center gap-2 px-pane">
           <button type="button" aria-current={current ? "true" : undefined} {...preloadOnIntent(automationWindowSurface)} onClick={() => openAutomation(automation.id)}
-            className={cn("flex min-w-0 items-center gap-1.5 text-start", HOME_COVER)}>
+            className={cn("flex min-w-0 items-center gap-1.5 text-start", ROW_COVER)}>
             {id}<span dir="auto" className="min-w-0 truncate text-base">{automation.name}</span>
           </button>
           {builtin}{mark}<span className="ms-auto min-w-0 truncate text-sm text-muted">{status}</span>
@@ -88,10 +87,10 @@ export function AutomationAttentionRows({ stacked = false }: { stacked?: boolean
   const summary = parts.flatMap((part, at) => at > 0 ? [<span key={`j-${at}`} className="text-muted">{t("join")}</span>, part] : [part]);
 
   return <ul data-home-automations className={HOME_ROWS}>
-    <li data-home-automation-summary className={cn(HOME_ROW, "hover:bg-row-hover")}>
-      <div className="relative flex h-(--inbox-row-h) w-full min-w-0 items-center gap-2 px-(--inbox-row-pad) narrow:h-auto narrow:min-h-11 narrow:py-2">
+    <li data-home-automation-summary className={cn(HOME_ROW, "hover:bg-hover")}>
+      <div className="relative flex min-h-(--control) w-full min-w-0 items-center gap-2 px-pane narrow:min-h-11 narrow:py-2">
         <button type="button" data-home-automations-open {...preloadOnIntent(automationsFaceSurface)} onClick={openAutomationsList}
-          className={cn("flex min-w-0 items-center gap-1.5 text-start", HOME_COVER)}>
+          className={cn("flex min-w-0 items-center gap-1.5 text-start", ROW_COVER)}>
           <span className="truncate text-base">{t("list.title")}</span>
         </button>
         <span className="min-w-0 truncate text-sm tabular-nums">{summary}</span>

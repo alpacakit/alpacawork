@@ -10,7 +10,6 @@ import { defaultSettings, noticeStateSchema, withNoticeRead, type NoticeRead, re
   type PauseChoice, type SettingDefinition, type SettingValues, type Snippet, type SnippetChange,
   type SnippetMark, type SnippetProblem, type SnippetsResponse } from '@alpacawork/contract';
 import { morningUntil, quietEnd } from '@alpacawork/contract';
-import { META_DIRECTORY } from '@alpacawork/raw';
 import { FileWriter } from '../raw/storage.js';
 import { applyFirstRun, firstRunSchema, type FirstRunChange, type FirstRunResponse } from '@alpacawork/contract';
 

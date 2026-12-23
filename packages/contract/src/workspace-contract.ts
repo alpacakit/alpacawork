@@ -1,6 +1,6 @@
 /** Browser-safe wire contract for this PC's folders, plus the Task ID forms owned by raw. */
 import { z } from "zod";
-export { TASK_ID_PATTERN, parseTaskId, publicTaskId, PUBLIC_TASK_ID_SQL } from "@alpacawork/raw/task-id";
+export { TASK_ID_PATTERN, parseTaskId, publicTaskId } from "@alpacawork/raw/task-id";
 /**
  * The folders in one folder of this PC, for a person choosing where a project's code is: names only, never files or
  * their contents. `path` is the folder listed (`~` read as `home`); `parent` is null at the top.

@@ -23,7 +23,7 @@ import { TASK_RECORD_COLUMNS, TASK_RECORD_JOINS, taskEvent } from '../control/ta
 import { withWaitingForPoint, waitingForOf, type TaskReadPoint } from '../control/waiting-for.js';
 import { boundedRunText } from '../runs/view.js';
 import {
-  automationTaskWriteConflict, evaluateAutomationTaskWrite, externalTaskCanRequest,
+  evaluateAutomationTaskWrite, externalTaskCanRequest,
   type AutomationTaskRow,
 } from './automation-task.js';
 import { wordsPrefix } from './bundle-events.js';

@@ -103,10 +103,13 @@ export function followReference(button: HTMLElement, id: string, follow: () => v
       if (place) {
         const scroll = content.scrollTop;
         noteReaderPosition({ ...place, scroll, ...atHeldScrollLimit(content, scroll) ? { heldRange: true as const } : {} });
+        // Kept before the row is written: an address naming a row, over a step that keeps no position, is a link to
+        // that row and jumps to it, which would later move the reader off where Back puts them.
+        keepReaderPosition();
       }
       const referenceScroll = button.closest<HTMLElement>("[data-turn-whole]")?.scrollTop;
       pendingReference = { task, referenceId: id, occurrence, ...referenceScroll ? { referenceScroll } : {} };
-      replaceStep(entry, setUrlValue("event", row));
+      replaceStep(currentEntry(), setUrlValue("event", row));
       showScreen();
     }
     follow();

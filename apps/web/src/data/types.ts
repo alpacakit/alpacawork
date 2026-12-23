@@ -1,4 +1,3 @@
-import type { WriteBasis } from './connection';
 import type { ProjectedIndexDTO, ControlReplyDTO, LiveRunDTO, ControlTaskDTO, RequestHeadDTO, StateLogEntryDTO, TaskProjectedViewDTO } from "@alpacawork/contract/control";
 
 /** The contract's TASK_STATE is the only list of task states; the screen shows them in its order. */

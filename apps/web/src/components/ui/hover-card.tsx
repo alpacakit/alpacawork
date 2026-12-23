@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type PointerEvent, type RefObject }
 import { useSurfaceDocument } from "@/lib/surface";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
 
-/* Hallmark · component: hover card · genre: modern-minimal · theme: the app's own tokens (bg-lit, lit-line, ink, muted)
+/* Hallmark · component: hover card · genre: modern-minimal · theme: the app's own tokens (bg-surface, lit-line, ink, muted)
  * states: resting (a task reference opens after REST_MS) · open · on the way to it (other cards wait) · leaving (closes after LEAVE_MS)
  */
 

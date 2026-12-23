@@ -1,9 +1,10 @@
 import { installAgentStub } from './agent-stub.ts';
 import { ControlStore } from '@alpacawork/db';
 import { initialControlDocument, type TaskValues } from '@alpacawork/raw';
-import { DEFAULT_FIELDS, DEFAULT_PROJECT_NAME } from '@alpacawork/contract';
+import { DEFAULT_FIELDS } from '@alpacawork/contract';
 import { writeFieldDef } from '@alpacawork/backend/test-dist/control/task-values-store.js';
-import type { PlaceAgentReceipt } from '@alpacawork/contract/control';
+import type { placeAgentReceiptSchema } from '@alpacawork/contract/control';
+import type { z } from 'zod';
 import { TaskRepository } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { TaskTransition } from '@alpacawork/backend/test-dist/control/task-transition.js';
@@ -31,7 +32,7 @@ export function initializeControlFixture(root: string): string {
       // Tests report done without writing the fields a done report needs; the required check has its own tests
       // (required-fields), which turn it back on.
       for (const def of DEFAULT_FIELDS) if (def.required) writeFieldDef(db, { ...def, required: false }, new Date().toISOString());
-      return project(project(null, DEFAULT_PROJECT_NAME), 'Test project');
+      return project(project(null, 'alpacawork'), 'Test project');
     });
   } finally { store.close(); }
 }
@@ -41,7 +42,7 @@ export function initializeControlFixture(root: string): string {
  * write that records the change on the Task, so the Task's hash moves. `profileKey` must be in config.yaml.
  */
 export async function assignResponsible(root: string, task: { id: string; hash: string },
-  profileKey: string): Promise<PlaceAgentReceipt['placement']> {
+  profileKey: string): Promise<z.infer<typeof placeAgentReceiptSchema>['placement']> {
   return (await new PlacementCommands(root).placeNewResponsible({ taskId: task.id, profileKey,
     expectedTaskHash: task.hash }, { kind: 'human' })).placement;
 }

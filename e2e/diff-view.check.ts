@@ -65,7 +65,7 @@ function shape(block: Locator) {
 }
 
 /**
- * Every word and painted letter's colour against the ground it is read on (its band's or row's, else the frame's), in
+ * Every word and painted letter's colour against the ground it is read on (its band's or row's, the frame's, the page's), in
  * sRGB through a canvas (a computed colour may be OKLCH), with the colour it should show in the applied theme: a painted
  * letter's is the diff's (--code-light, --code-dark), a +/- is its row's hue, a band's words and a quiet row their own.
  */
@@ -79,11 +79,11 @@ function letters(block: Locator) {
     const lum = (c: number[]) => c.map(x => x / 255).map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4).reduce((sum, x, i) => sum + x * [.2126, .7152, .0722][i]!, 0);
     const ratio = (a: number[], b: number[]) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x! + .05) / (y! + .05); };
     const dark = doc.documentElement.dataset.theme === "dark";
-    const frameGround = view.getComputedStyle(frame).backgroundColor;
+    // Down to the page: a frame's ground may be see-through too, so what it is read on is the whole stack.
     const grounds = (element: Element) => {
       const under: string[] = [];
-      for (let at: Element | null = element; at && at !== frame; at = at.parentElement) under.unshift(view.getComputedStyle(at).backgroundColor);
-      return [frameGround, ...under];
+      for (let at: Element | null = element; at; at = at.parentElement) under.unshift(view.getComputedStyle(at).backgroundColor);
+      return under;
     };
     // Every element holding a word of its own: a band's pieces, a quiet row, a +/- or a painted run.
     const words = [...frame.querySelectorAll<HTMLElement>("[data-diff-file-head] *, [data-line-band] *, [data-line] span")]

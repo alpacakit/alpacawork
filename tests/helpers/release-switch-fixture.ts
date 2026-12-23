@@ -32,7 +32,7 @@ export const NEXT = CURRENT;
 export const futureSchema = { version: NEXT, history: [...controlSchemaManifest().history, { name: '20990101000000_next', hash: 'b'.repeat(64) }] };
 
 import { workspaceIdentity } from '@alpacawork/backend/test-dist/installation/store.js';
-import { serviceDefinition, servicePath } from '@alpacawork/backend/test-dist/installation/setup.js';
+import { servicePath } from '@alpacawork/backend/test-dist/installation/setup.js';
 
 export function setup(t:TestContext,formats:Record<string,string>,future:readonly string[]=[]){
  const root=realpathSync(mkdtempSync(join(tmpdir(),'alpacawork-release-'))),releases=join(root,'releases'),workspace=join(root,'data');mkdirSync(join(workspace,'.alpacawork'),{recursive:true,mode:0o700});

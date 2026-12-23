@@ -1,9 +1,10 @@
+import { FreshBadge, NewDot } from "@/components/ui/new-mark";
 import { createPortal } from "react-dom";
 import { memo, useCallback, useContext, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { deliverablePartPath, totalTokenCounters, type ChecklistSummary, type ChecklistVerdictVersionRef, type TaskChecklistView } from "@alpacawork/contract";
 import { isFinished } from "@alpacawork/contract/branch";
-import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureChevron, MoreLine } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
 import { useWaited } from "@/components/ui/loadable";
@@ -20,6 +21,7 @@ import { formatLogTime } from "@/domain/time";
 import { tokenText } from "@/domain/tokens";
 import { useCachedAutomationList, useTaskAutomationRuns } from "@/features/automations/home-data";
 import { outcomeWord } from "@/features/automations/home-data";
+import { ROW_THUMB } from "@/features/reader/deliverable-look";
 import { FamilyTree } from "@/features/reader/FamilyTree";
 import { LiveWorkTime } from "@/features/reader/turns/TaskStats";
 import { Thumb } from "@/features/reader/files/FilesTab";
@@ -28,18 +30,19 @@ import { TurnWordsScope, useTaskMarks, useTaskRunStats } from "@/features/reader
 import { tries, useTaskTurnChecks, type TurnBoundary } from "@/features/reader/turns/turn-checks";
 import { TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
 import { useTurnWords } from "@/features/reader/turns/turn-words";
+import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
-import { useViewStore } from "@/state/view-store";
 import { iconForFile } from "./side-preview";
 import { useSideTaskData, type DeliverableSummary, type SideDeliverable } from "./side-shared";
-import { CHECK_MARK, CHECK_TONE, CHECK_RANK, CheckCatalogButton, countChecks } from "@/features/reader/turns/Checklist";
+import { CheckCatalogButton, countChecks } from "@/features/reader/turns/Checklist";
 import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import type { RightPlacement } from "./column-width";
+import { FILTER_TAB } from "@/components/ui/tabs";
 import { deskModel, DeskTabsContext, useVisibleTaskTab } from "./desk-tabs";
 import { RightDock, type DockContent } from "./RightDock";
-import { MoreLine, WidgetDisclosure } from "./WidgetDisclosure";
+import { OtherFiles } from "@/features/reader/files/OtherFiles";
 import { deliverableTurns, type TurnVersion } from "./deliverable-turns";
 import { DeliverableTurnList } from "./DeliverableTurnList";
 import { tabOwner, type TabRef } from "./tab-kinds";
@@ -50,12 +53,13 @@ import {
   openInboxFile,
   openInboxFiles,
   openInboxPage,
-  tabFromView,
   type InboxSectionKey,
   useInboxStore,
 } from "./state";
 import { TaskLine } from "./TaskLine";
 import { inboxTip } from "./ui/tooltip";
+import { Button } from "@/components/ui/button";
+import { CHECK_TONE, CHECK_MARK, CHECK_RANK } from "@/components/ui/check-look";
 
 type CheckItem = TaskChecklistView["groups"][number]["items"][number];
 type AutomationRun = NonNullable<ReturnType<typeof useTaskAutomationRuns>["data"]>[number];
@@ -140,9 +144,6 @@ const ITEM_SEP = "\n";
 const signatureOf = (items: readonly Item[], version: (item: Item) => string) =>
   items.map((item) => `${item.key}@${version(item)}`).join(ITEM_SEP);
 const signedKey = (line: string) => line.slice(0, line.lastIndexOf("@"));
-
-/** How far a level of the task tree stands in from the one above (--inbox-sp-3): the column is narrow, and the branch lines carry the levels. */
-const TREE_STEP = 12;
 
 function widget(key: InboxSectionKey, icon: IconName, items: Item[], extra: Partial<Widget> = {}, limit = AT_REST): Widget {
   return { key, icon, rows: items.slice(0, limit), rest: items.slice(limit), folded: [], ...extra };
@@ -459,12 +460,7 @@ export type Arrived = (card: InboxSectionKey, itemKey: string) => boolean;
 /** New-arrival pill for rows with records the user has yet to see. */
 function FreshMark() {
   const { t } = useTranslation("ui");
-  return (
-    <span data-inbox-fresh-badge className="inline-flex flex-none items-center gap-(--inbox-sp-1)">
-      <span data-inbox-new-dot aria-hidden="true" />
-      <span>{t("inbox.newBadge")}</span>
-    </span>
-  );
+  return <FreshBadge>{t("inbox.newBadge")}</FreshBadge>;
 }
 
 /** Placeholder right column before the first snapshot: pinned overview panel or 44px strip. */
@@ -473,13 +469,13 @@ export const RightPanelSkeleton = memo(function RightPanelSkeleton({ placement }
     return (
       <div aria-hidden="true" data-inbox-right="pinned" data-inbox-right-skeleton className="animate-placeholder">
         <div data-inbox-right-panel data-state="pinned">
-          <div data-inbox-right-head className="items-center">
+          <div data-inbox-right-head className="pane-side items-center">
             <Bar className="h-3.5 w-10" />
-            <span className="flex size-(--inbox-ctrl-h) flex-none items-center justify-center">
-              <Bar className="size-(--inbox-sp-4) rounded-xs" />
+            <span className="flex size-(--control) flex-none items-center justify-center">
+              <Bar className="size-4 rounded-mark" />
             </span>
           </div>
-          <div data-widget-right className="overflow-hidden">
+          <div data-widget-right className="pane-side overflow-hidden">
             <div data-inbox-widget-skeleton="primary"><OverviewWidgetFace primary /></div>
             <div data-inbox-widget-skeleton="secondary"><OverviewWidgetFace primary={false} /></div>
           </div>
@@ -490,13 +486,13 @@ export const RightPanelSkeleton = memo(function RightPanelSkeleton({ placement }
   return (
     <div aria-hidden="true" data-inbox-right="closed" data-inbox-right-skeleton className="animate-placeholder">
       <div data-inbox-right-strip>
-        <span className="flex size-(--inbox-ctrl-h) flex-none items-center justify-center">
-          <Bar className="size-(--inbox-sp-4) rounded-xs" />
+        <span className="flex size-(--control) flex-none items-center justify-center">
+          <Bar className="size-4 rounded-mark" />
         </span>
         <div data-inbox-right-strip-widgets>
           {[0, 1, 2, 3].map((index) => (
-            <span key={index} className="flex size-(--inbox-ctrl-h) flex-none items-center justify-center">
-              <Bar className="size-(--inbox-sp-4) rounded-xs" />
+            <span key={index} className="flex size-(--control) flex-none items-center justify-center">
+              <Bar className="size-4 rounded-mark" />
             </span>
           ))}
         </div>
@@ -523,7 +519,7 @@ export const InboxRightPanel = memo(function InboxRightPanel({ placement, desk }
     <TaskRightPanel placement={placement} data={openData} desk={desk} />
   ) : (
     <RightPanel placement={placement} widgets={EMPTY_WIDGETS} desk={desk}>
-      {() => <p data-widget-empty className="m-0">{t("inbox.nothingChosen")}</p>}
+      {() => <p className={EMPTY_NOTE}>{t("inbox.nothingChosen")}</p>}
     </RightPanel>
   );
 });
@@ -573,7 +569,7 @@ function TaskRightPanel({ data, placement, desk }: { data: OpenTaskData; placeme
           <div data-inbox-widget-skeleton="secondary"><RegionSkeleton shape="overviewSecondary" /></div>
         </>
       ) : !hasRightContent(shown.widgets, shown.detail) ? (
-        <p data-widget-empty className="m-0">{t("inbox.widgets.nothing")}</p>
+        <p className={EMPTY_NOTE}>{t("inbox.widgets.nothing")}</p>
       ) : (
         <TurnWordsScope>
           <Widgets
@@ -613,7 +609,7 @@ function RightPanel({
   children: (arrivals: ReturnType<typeof useArrivals>) => ReactNode;
 }) {
   const arrivals = useArrivals(arrivalsTask, widgets, desk?.overviewShown ?? placement === "pinned");
-  const overview = <div data-widget-right aria-busy={busy || undefined} inert={busy}>{children(arrivals)}</div>;
+  const overview = <div ref={measureScrollGutter} data-widget-right className="pane-side scroll-gutter-bleed" aria-busy={busy || undefined} inert={busy}>{children(arrivals)}</div>;
   const portal = desk?.overviewHost ? createPortal(overview, desk.overviewHost) : null;
   return <>
     <RightDock placement={placement} desk={desk} body={overview} widgets={(interaction) =>
@@ -666,6 +662,12 @@ export function stripButtonLabel(card: Pick<Widget, "key" | "brief" | "progress"
   return `${title} ${brief.value}`;
 }
 
+/** A section with nothing to list says so on the pane's line. */
+const EMPTY_NOTE = "m-0 px-pane py-4 text-sm text-soft";
+
+/** A strip button that carries a figure: the icon over it, from the top of a taller cell. */
+const STRIP_FIGURE_CELL = "h-(--layout-strip-cell-h) flex-col justify-start gap-0.5 pt-1.5";
+
 function WidgetStrip({
   widgets,
   fresh,
@@ -687,13 +689,13 @@ function WidgetStrip({
           const buttonLabel = busy ? cardLabel(card.key, t) : stripButtonLabel(card, t);
           const tone = busy ? undefined : card.brief?.tone;
           return (
-            <button
+            <Button
               key={card.key}
               type="button"
-              data-inbox-icon-button
-              data-inbox-right-icon-button
-              data-has-figure={card.brief ? "" : undefined}
+              variant="quiet"
+              size="icon"
               data-tone={tone}
+              className={card.brief ? STRIP_FIGURE_CELL : undefined}
               onClick={(event) => onOpen(card.key, event)}
               aria-label={buttonLabel}
               aria-expanded={peek}
@@ -701,14 +703,14 @@ function WidgetStrip({
               tabIndex={peek ? -1 : undefined}
               {...inboxTip(buttonLabel, "left")}
             >
-              <Icon name={tone === "ng" ? CHECK_MARK.ng : card.icon} data-inbox-right-strip-icon />
+              <Icon name={tone === "ng" ? CHECK_MARK.ng : card.icon} className={cn(tone === "ng" && "text-(--sent-back)", tone === "done" && "text-done")} />
               {card.brief && (
-                <span data-inbox-right-strip-figure aria-hidden="true">
+                <span aria-hidden="true" className={cn("text-center text-micro font-medium tabular-nums", tone === "ng" ? "text-(--sent-back)" : "text-muted")}>
                   {!busy && card.brief.value}
                 </span>
               )}
-              {!busy && fresh(card.key) && <span data-inbox-new-dot data-inbox-right-strip-dot aria-hidden="true" />}
-            </button>
+              {!busy && fresh(card.key) && <NewDot className="absolute end-1.5 top-1.5" aria-hidden="true" />}
+            </Button>
           );
         })}
       </div>
@@ -868,15 +870,7 @@ function FamilyWidgetCard({
   }, [taskId]);
   return (
     <WidgetSection card={card} label={label} count={childrenWords(card, t)} folds={phone}>
-      <div data-widget-tree>
-        <FamilyTree
-          step={TREE_STEP}
-          root={root}
-          current={taskId}
-          index={index}
-          onPick={onPick}
-        />
-      </div>
+      <FamilyTree root={root} current={taskId} index={index} onPick={onPick} phone={phone} />
     </WidgetSection>
   );
 }
@@ -892,7 +886,7 @@ function ContextWidgetCard({ taskId, card, label }: { taskId: string; card: Widg
       className="flex w-full cursor-pointer items-center text-left"
     >
       <Icon name={card.icon} data-widget-caption-icon />
-      <span data-widget-caption-name className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{label}</span>
       <Icon name="right" data-widget-caption-icon />
     </button>
   );
@@ -912,7 +906,7 @@ function FilesEntryButton({ taskId, phone }: { taskId: string; phone?: boolean }
       className="flex w-full cursor-pointer items-center text-left"
     >
       <Icon name="folder" data-widget-caption-icon />
-      <span data-widget-caption-name className="min-w-0 flex-1 truncate">{t("entries.files")}</span>
+      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{t("entries.files")}</span>
       <Icon name="right" data-widget-caption-icon />
     </button>
   );
@@ -961,7 +955,7 @@ function ChecklistWidgetCard({
     setOkOpen(true);
   }, [activeCheck, card.folded]);
 
-  const row = (_widget: Widget, item: Item) => {
+  const row = (item: Item) => {
     if (item.kind !== "check") return null;
     return (
       <CheckRow
@@ -984,13 +978,13 @@ function ChecklistWidgetCard({
   const flatList = (
     <>
       <ul className="m-0 flex list-none flex-col p-0">
-        {card.rows.map((item) => row(card, item))}
+        {card.rows.map(row)}
       </ul>
       {moreCount > 0 && (
         <>
           <DisclosureBody open={moreOpen}>
             <ul className="m-0 flex list-none flex-col p-0">
-              <Grouped card={card} items={card.rest} row={row} />
+              <Grouped items={card.rest} row={row} />
             </ul>
           </DisclosureBody>
           <MoreLine
@@ -1005,7 +999,7 @@ function ChecklistWidgetCard({
         <>
           <DisclosureBody open={okOpen}>
             <ul className="m-0 flex list-none flex-col p-0">
-              <Grouped card={card} items={card.folded} row={row} />
+              <Grouped items={card.folded} row={row} />
             </ul>
           </DisclosureBody>
           <MoreLine
@@ -1072,7 +1066,7 @@ function ArtifactsWidgetCard({
   const arrivedForFile = useCallback((name: string) => arrived(card.key, name), [arrived, card.key]);
   const onOpenFile = useCallback((path: string) => openInboxFile(taskId, path), [taskId]);
 
-  const row = (_widget: Widget, item: Item) => {
+  const row = (item: Item) => {
     const isFresh = arrived(card.key, item.key);
     if (item.kind === "file" && detail) {
       return (
@@ -1110,7 +1104,7 @@ function ArtifactsWidgetCard({
         <>
           <DisclosureBody open={!moreOpen}>
             <ul className="m-0 flex list-none flex-col p-0">
-              {card.rows.map((item) => row(card, item))}
+              {card.rows.map(row)}
             </ul>
           </DisclosureBody>
           <DisclosureBody open={moreOpen} release>
@@ -1125,12 +1119,12 @@ function ArtifactsWidgetCard({
       ) : (
         <>
           <ul className="m-0 flex list-none flex-col p-0">
-            {card.rows.map((item) => row(card, item))}
+            {card.rows.map(row)}
           </ul>
           {moreCount > 0 && (
             <DisclosureBody open={moreOpen}>
               <ul className="m-0 flex list-none flex-col p-0">
-                <Grouped card={card} items={card.rest} row={row} />
+                <Grouped items={card.rest} row={row} />
               </ul>
             </DisclosureBody>
           )}
@@ -1146,14 +1140,14 @@ function ArtifactsWidgetCard({
       )}
       {hasDeliverableEntities && artifactFiles && otherFilesCount > 0 && (
         // Another kind of thing than the rows above, not more of them: it stands a step apart, its name over what it opens.
-        <WidgetDisclosure label={`${t("reader:files.otherFiles")} (${otherFilesCount})`}>
+        <OtherFiles count={otherFilesCount} className="mt-2" bodyClassName="pt-1">
           <ArtifactsScanList
             {...artifactFiles}
             openPaths={openPaths}
             arrived={arrivedForFile}
             onOpenFile={onOpenFile}
           />
-        </WidgetDisclosure>
+        </OtherFiles>
       )}
     </WidgetSection>
   );
@@ -1162,7 +1156,7 @@ function ArtifactsWidgetCard({
 function ListWidgetCard({ taskId, card, label, arrived, phone }: { taskId: string; card: Widget; label: string; arrived: Arrived; phone?: boolean }) {
   const { t } = useTranslation("ui");
   const [moreOpen, setMoreOpen] = useState(false);
-  const row = (_widget: Widget, item: Item) => {
+  const row = (item: Item) => {
     const isFresh = arrived(card.key, item.key);
     switch (item.kind) {
       case "made":
@@ -1184,13 +1178,13 @@ function ListWidgetCard({ taskId, card, label, arrived, phone }: { taskId: strin
   return (
     <WidgetSection card={card} label={label} count={card.count} folds={phone}>
       <ul className="m-0 flex list-none flex-col p-0">
-        {card.rows.map((item) => row(card, item))}
+        {card.rows.map(row)}
       </ul>
       {moreCount > 0 && (
         <>
           <DisclosureBody open={moreOpen}>
             <ul className="m-0 flex list-none flex-col p-0">
-              <Grouped card={card} items={card.rest} row={row} />
+              <Grouped items={card.rest} row={row} />
             </ul>
           </DisclosureBody>
           <MoreLine
@@ -1236,16 +1230,16 @@ function ArtifactsScanList({
         data-active={current || undefined}
         aria-pressed={current}
         onClick={() => setFolder(path)}
-        className="inline-flex flex-none cursor-pointer items-center gap-(--inbox-sp-1)"
+        className={cn(FILTER_TAB, "group max-w-[min(var(--layout-file-tab-max),100%)]")}
       >
         <span className="min-w-0 truncate">{label}</span>
-        <span data-widget-meta className="flex-none tabular-nums">{count}</span>
+        <span data-widget-meta className="flex-none tabular-nums group-data-active:text-muted">{count}</span>
       </button>
     );
   };
 
   return (
-    <div className="flex flex-col gap-(--inbox-sp-1)">
+    <div className="flex flex-col gap-1">
       {(top.length > 0 || shelves.work.length > 0) && (
         <div role="toolbar" aria-label={t("files.path")} data-widget-tabs className="flex flex-wrap items-center">
           {shelves.folder.length > 0 && tab("", t("files.all"), shelves.folder.length)}
@@ -1255,13 +1249,13 @@ function ArtifactsScanList({
       )}
 
       {!inView.length && (
-        <div className="px-(--inbox-sp-2) py-(--inbox-sp-4)">
+        <div className="px-2 py-4">
           <Message tone="empty" icon="folder" title={t("files.empty")} />
         </div>
       )}
 
       {inView.length > 0 && (
-        <ul className="m-0 flex list-none flex-col gap-(--inbox-sp-0) p-0">
+        <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
           {inView.map((file) => (
             <li
               key={file.name}
@@ -1287,11 +1281,18 @@ function ArtifactsScanList({
   );
 }
 
+/** The mark of a row of two or more lines: in the lead column, centred on the first line. */
+const FIRST_LINE_MARK = "lead h-[calc(var(--text-base)*var(--text-base--line-height))]";
+
+/** The row's file or record stands open in a tab that is not the one being read. */
+function InTabDot({ className }: { className?: string }) {
+  return <span aria-hidden className={cn("size-1.5 flex-none rounded-full bg-lit-line", className)} />;
+}
+
 function ScanFileRow({
   task,
   file,
   title,
-  sub,
   inTab,
   fresh,
   onClick,
@@ -1299,7 +1300,6 @@ function ScanFileRow({
   task: TaskDetail;
   file: TaskFile;
   title: ReactNode;
-  sub?: string;
   inTab: boolean;
   fresh: boolean;
   onClick: () => void;
@@ -1314,30 +1314,24 @@ function ScanFileRow({
       data-active={active || undefined}
       aria-current={active ? "true" : undefined}
       onClick={onClick}
-      className="flex w-full min-w-0 cursor-pointer items-center gap-(--inbox-sp-2) text-left"
+      className="flex w-full min-w-0 cursor-pointer items-center gap-2 text-left"
     >
       {media ? (
-        <span className="block size-(--inbox-list-icon) flex-none overflow-hidden rounded-(--inbox-r-sm) border border-[var(--inbox-line)] bg-[var(--inbox-fill)]">
+        <span className="block size-4 flex-none overflow-hidden rounded-mark border border-line bg-well">
           <Thumb task={task} file={file} className="size-full" />
         </span>
       ) : (
-        <Icon name={iconForFile(file.name)} className="size-(--inbox-list-icon) flex-none text-muted" />
+        <Icon name={iconForFile(file.name)} className="text-muted" />
       )}
-      <span className="flex min-w-0 flex-1 flex-col gap-(--inbox-sp-0)">
-        <span className="flex min-w-0 items-center gap-(--inbox-sp-1)">
-          <span data-widget-row-title className={cn("min-w-0 truncate text-ink", !active && fresh && "font-(--inbox-fw-medium)")}>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-0 items-center gap-1">
+          <span data-widget-row-title className={cn("min-w-0 truncate text-ink", !active && fresh && "font-medium")}>
             {title}
           </span>
-          {inTab && !active && (
-            <span
-              aria-hidden
-              className="size-(--inbox-dot) flex-none rounded-(--inbox-r-full) bg-[var(--inbox-line-strong)]"
-            />
-          )}
+          {inTab && !active && <InTabDot />}
         </span>
-        {sub && <span data-widget-meta className="min-w-0 truncate font-mono">{sub}</span>}
       </span>
-      <span className="flex flex-none flex-col items-end gap-(--inbox-sp-0)">
+      <span className="flex flex-none flex-col items-end gap-0.5">
         {fresh && <FreshMark />}
         <span data-widget-meta className="tabular-nums">{formatLogTime(file.at, i18n.language)}</span>
       </span>
@@ -1402,7 +1396,7 @@ function Caption({ icon, label, count, figure, end, fold, action }: {
   const line = (
     <>
       <Icon name={icon} data-widget-caption-icon />
-      <span data-widget-caption-name className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{label}</span>
       {figure}
       {count !== undefined && <span data-widget-caption-count className="flex-none tabular-nums">{count}</span>}
       {end}
@@ -1447,9 +1441,9 @@ function GistFigure({ gist, hidden }: { gist: Gist; hidden: boolean }) {
   const { tally, marks } = gist;
   if (!tally && !marks) return null;
   return (
-    <span data-widget-gist-figure aria-hidden={hidden || undefined} className="flex flex-none items-center gap-(--inbox-sp-2) tabular-nums">
+    <span data-widget-gist-figure aria-hidden={hidden || undefined} className="flex flex-none items-center gap-2 tabular-nums">
       {marks && (
-        <span aria-hidden="true" className="flex items-center gap-(--inbox-sp-0)">
+        <span aria-hidden="true" className="flex items-center gap-0.5">
           {marks.map((mark) => <i key={mark.key} data-widget-run-mark data-failed={mark.failed || undefined} />)}
         </span>
       )}
@@ -1475,7 +1469,7 @@ function GistLine({ item, quiet }: Gist["lines"][number]) {
   const { t: ta } = useTranslation("automations");
   // A record that asks for attention carries the failed verdict's mark; a task says it by its own look.
   const marked = (calm: ReactNode) => (quiet ? calm : <VerdictSquare kind="ng" size="sm" />);
-  const icon = (name: IconName, tone = "text-muted") => <Icon name={name} className={cn("size-list-icon", tone)} />;
+  const icon = (name: IconName, tone = "text-muted") => <Icon name={name} className={tone} />;
   const time = (at: string) => <span data-widget-meta className="flex-none tabular-nums">{formatLogTime(at, i18n.language)}</span>;
   let mark: ReactNode;
   let name: ReactNode;
@@ -1519,14 +1513,14 @@ function GistLine({ item, quiet }: Gist["lines"][number]) {
       break;
     case "task":
     case "relative":
-      mark = <TaskIcon task={item.task} className="size-list-icon" />;
+      mark = <TaskIcon task={item.task} />;
       name = <><GistTaskWord task={item.task} /><TaskId id={item.task.id} data-widget-meta /> {item.task.title}</>;
       end = item.kind === "task" ? <span data-widget-meta className="flex-none">{t(`inbox.widgets.role.${item.role}`)}</span> : null;
       break;
   }
   return (
-    <div data-widget-gist-line data-quiet={quiet || undefined} className="flex min-w-0 items-center gap-(--inbox-sp-2)">
-      <span className="grid size-(--inbox-list-icon) flex-none place-items-center">{mark}</span>
+    <div data-widget-gist-line data-quiet={quiet || undefined} className="flex min-w-0 items-center gap-2">
+      <span className="lead">{mark}</span>
       <span dir="auto" className="min-w-0 flex-1 truncate">{name}</span>
       {end}
     </div>
@@ -1544,7 +1538,7 @@ function CheckFigure({ summary }: { summary: ChecklistSummary }) {
   const total = countChecks(summary);
   return (
     <div data-widget-check-figure>
-      <div className="flex items-baseline gap-(--inbox-sp-1)">
+      <div className="flex items-baseline gap-1">
         <span data-widget-meta>{t("reader:turns.checklist.status.ok")}</span>
         <span data-widget-big className="tabular-nums">
           {summary.ok}
@@ -1598,9 +1592,9 @@ const DeliverableEntityRow = memo(function DeliverableEntityRow({
         data-active={active || undefined}
         aria-current={active ? "true" : undefined}
         onClick={() => openInboxDeliverable(taskId, item.id, past ? { version: number! } : undefined)}
-        className="flex w-full min-w-0 cursor-pointer items-center gap-(--inbox-sp-2) text-left"
+        className="flex w-full min-w-0 cursor-pointer items-center gap-2 text-left"
       >
-        <span className="grid h-7 w-9 flex-none place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-[var(--inbox-line)] bg-[var(--inbox-fill)] text-micro font-semibold text-muted">
+        <span className={ROW_THUMB}>
           {hasThumb ? (
             <img
               alt=""
@@ -1612,24 +1606,19 @@ const DeliverableEntityRow = memo(function DeliverableEntityRow({
             <span className="font-mono">{badge}</span>
           )}
         </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-(--inbox-sp-0)">
-          <span className="flex min-w-0 items-baseline gap-(--inbox-sp-1)">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 items-baseline gap-1">
             <span
               data-widget-row-title
               className={cn(
                 "min-w-0 flex-1 truncate text-ink",
                 item.dropped_at && "line-through opacity-60",
-                !active && fresh && "font-(--inbox-fw-medium)",
+                !active && fresh && "font-medium",
               )}
             >
               {item.name}
             </span>
-            {inTab && !active && (
-              <span
-                aria-hidden
-                className="size-(--inbox-dot) flex-none self-center rounded-(--inbox-r-full) bg-[var(--inbox-line-strong)]"
-              />
-            )}
+            {inTab && !active && <InTabDot className="self-center" />}
             {at && (
               <time
                 dateTime={at}
@@ -1640,10 +1629,10 @@ const DeliverableEntityRow = memo(function DeliverableEntityRow({
               </time>
             )}
           </span>
-          <span data-widget-meta className="flex min-w-0 items-center gap-(--inbox-sp-1) tabular-nums">
+          <span data-widget-meta className="flex min-w-0 items-center gap-1 tabular-nums">
             {number !== null && <span className="flex-none">{t("deliverable.version", { n: number })}</span>}
             {ng > 0 && (
-              <span className="inline-flex flex-none items-center gap-(--inbox-sp-0) font-medium text-(--sent-back)">
+              <span className="inline-flex flex-none items-center gap-0.5 font-medium text-(--sent-back)">
                 <VerdictSquare kind="ng" />
                 <span>NG {ng}</span>
               </span>
@@ -1715,26 +1704,20 @@ function CheckRow({
         data-in-tab={inTab || undefined}
         aria-current={active ? "true" : undefined}
         onClick={onOpen}
-        className="flex w-full min-w-0 cursor-pointer items-start gap-(--inbox-sp-2) text-left"
+        className="flex w-full min-w-0 cursor-pointer items-start gap-2 text-left"
       >
         {item.status === "ok" || item.status === "ng" ? (
-          /* VerdictSquare is 1rem (16px); center it against the first line of body text. */
-          <VerdictSquare kind={item.status} className="mt-[calc((var(--inbox-lh-body)-1rem)/2)]" />
+          <span className={FIRST_LINE_MARK}><VerdictSquare kind={item.status} /></span>
         ) : (
-          <Icon name={CHECK_MARK[item.status]} className={cn("mt-[calc((var(--inbox-lh-body)-var(--inbox-list-icon))/2)] size-(--inbox-list-icon) flex-none", CHECK_TONE[item.status])} />
+          <span className={FIRST_LINE_MARK}><Icon name={CHECK_MARK[item.status]} className={CHECK_TONE[item.status]} /></span>
         )}
-        <span className="flex min-w-0 flex-1 flex-col gap-(--inbox-sp-0)">
-          <span className="flex min-w-0 items-start gap-(--inbox-sp-1)">
-            <span data-widget-row-title className={cn("min-w-0 flex-1 line-clamp-2 wrap-anywhere text-ink", !active && fresh && "font-(--inbox-fw-medium)")}>{item.text}</span>
-            {inTab && !active && (
-              <span
-                aria-hidden
-                className="mt-(--inbox-sp-1) size-(--inbox-dot) flex-none rounded-(--inbox-r-full) bg-[var(--inbox-line-strong)]"
-              />
-            )}
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 items-start gap-1">
+            <span data-widget-row-title className={cn("min-w-0 flex-1 line-clamp-2 wrap-anywhere text-ink", !active && fresh && "font-medium")}>{item.text}</span>
+            {inTab && !active && <InTabDot className="mt-1" />}
           </span>
           {(trail || subjectLabel || fresh) && (
-            <span data-widget-meta className="flex min-w-0 items-center gap-(--inbox-sp-1) tabular-nums">
+            <span data-widget-meta className="flex min-w-0 items-center gap-1 tabular-nums">
               {trail && <span className={cn("flex-none", item.status === "ng" && "text-(--sent-back)")}>{trail}</span>}
               {trail && subjectLabel && <span aria-hidden className="flex-none">·</span>}
               {subjectLabel && <span className="min-w-0 truncate text-soft">{subjectLabel}</span>}
@@ -1748,15 +1731,7 @@ function CheckRow({
 }
 
 /** Records shown after an expand, under the name of the group they belong to when they have one. */
-function Grouped({
-  card,
-  items,
-  row,
-}: {
-  card: Widget;
-  items: Item[];
-  row: (card: Widget, item: Item) => ReactNode;
-}) {
+function Grouped({ items, row }: { items: Item[]; row: (item: Item) => ReactNode }) {
   const groups = new Map<string, Item[]>();
   for (const item of items) {
     const path = item.kind === "check" ? (item.path ?? "") : "";
@@ -1767,11 +1742,11 @@ function Grouped({
       {[...groups].map(([path, list]) => (
         <li key={path || "-"} className="flex flex-col">
           {path && (
-            <span data-widget-group className="truncate pt-(--inbox-sp-2) pb-(--inbox-sp-1) font-(--inbox-fw-medium)">
+            <span data-widget-group className="truncate pt-2 pb-1 font-medium">
               {path}
             </span>
           )}
-          <ul className="m-0 flex list-none flex-col p-0">{list.map((item) => row(card, item))}</ul>
+          <ul className="m-0 flex list-none flex-col p-0">{list.map(row)}</ul>
         </li>
       ))}
     </>
@@ -1790,7 +1765,7 @@ function MadeRow({ taskId, name, automationId, runNumber, onOpen }: {
   return (
     <li>
       <button type="button" data-inbox-scan-row data-active={active || undefined} aria-current={active ? "true" : undefined} onClick={onOpen}
-        className="flex w-full min-w-0 cursor-pointer items-center gap-(--inbox-sp-2) text-left">
+        className="flex w-full min-w-0 cursor-pointer items-center gap-2 text-left">
         <span data-widget-meta className="flex-none">{ta("origin.chip")}</span>
         <span data-widget-row-title className="min-w-0 flex-1 truncate text-ink">{name}</span>
       </button>
@@ -1813,9 +1788,9 @@ function AutomationRunRow({ taskId, run, name, fresh, onOpen }: {
         data-active={active || undefined}
         aria-current={active ? "true" : undefined}
         onClick={onOpen}
-        className="flex w-full min-w-0 cursor-pointer items-center gap-(--inbox-sp-2) text-left"
+        className="flex w-full min-w-0 cursor-pointer items-center gap-2 text-left"
       >
-        <span data-widget-row-title className={cn("min-w-0 flex-1 truncate text-ink", !active && fresh && "font-(--inbox-fw-medium)")}>{name}</span>
+        <span data-widget-row-title className={cn("min-w-0 flex-1 truncate text-ink", !active && fresh && "font-medium")}>{name}</span>
         {fresh && <FreshMark />}
         <span data-widget-meta data-widget-ng={failed || undefined} className="flex-none">
           {outcomeWord(ta, run)}
@@ -1835,7 +1810,7 @@ function RelatedRow({ task, role }: { task: RelatedTask; role: DependencyRole })
       <div
         data-inbox-scan-row
         onClick={() => openTaskLink(task.id)}
-        className="flex min-w-0 cursor-pointer items-center gap-(--inbox-sp-1)"
+        className="relative flex min-w-0 cursor-pointer items-center gap-1"
       >
         <TaskLine task={task} end={<span data-widget-meta className="flex-none">{t(`inbox.widgets.role.${role}`)}</span>} />
       </div>
@@ -1889,10 +1864,10 @@ export function StatsCard({
         end={phone ? <Icon name="right" data-widget-caption-icon /> : undefined}
       />
       {phone ? (
-        <span data-widget-meta className="pt-(--inbox-sp-1) tabular-nums">{runsLine}</span>
+        <span data-widget-meta className="pt-1 tabular-nums">{runsLine}</span>
       ) : (
         <>
-          <dl data-widget-figures className="m-0 pt-(--inbox-sp-2)">
+          <dl data-widget-figures className="m-0 pt-2">
             <div className="contents">
               <dt data-widget-meta>{t("turns.columns.time")}</dt>
               <dd data-widget-figure className="m-0 tabular-nums">{worked}</dd>
@@ -1900,11 +1875,11 @@ export function StatsCard({
             <div className="contents">
               <dt data-widget-meta>{t("turns.columns.tokens")}</dt>
               <dd data-widget-figure className="m-0 tabular-nums">
-                {tokens ?? <span data-widget-meta className="font-(--inbox-fw-regular)">{tu("inbox.widgets.noRecord")}</span>}
+                {tokens ?? <span data-widget-meta className="font-normal">{tu("inbox.widgets.noRecord")}</span>}
               </dd>
             </div>
           </dl>
-          <span data-widget-meta className="pt-(--inbox-sp-1) tabular-nums">{runsLine}</span>
+          <span data-widget-meta className="pt-1 tabular-nums">{runsLine}</span>
         </>
       )}
     </button>

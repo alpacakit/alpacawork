@@ -40,9 +40,4 @@ export function readContextFacts(db: DatabaseSync, tree: ContextTree): ContextFa
   return { catalog: fieldCatalog(readStoredFields(db)), schemas: readProjectSchemas(db),
     values: readTaskValues(db, tree.tasks.map(task => task.id)) };
 }
-/** The contexts of a tree read with its values (a ControlSnapshot's Tasks and fields), as a write holds them. */
-export function snapshotContexts<T extends { id: string; meta: BranchTask & { kind: TaskKind }; values: TaskValues }>(tree: TaskTree<T>,
-  fields: Pick<ContextFacts, 'catalog' | 'schemas'>): TaskContexts {
-  return taskContexts(tree, { ...fields, values: new Map(tree.tasks.map(task => [task.id, task.values])) });
-}
 export const readTaskContexts = (db: DatabaseSync, tree: ContextTree): TaskContexts => taskContexts(tree, readContextFacts(db, tree));

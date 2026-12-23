@@ -1,5 +1,5 @@
-import { draftKey, updateDraft, discardDraft, useDraftStore } from '../src/features/forms/draft-store';
-import { freeze, returnReaderSubmission, outgoingKey, reconcileOutbox } from '../src/features/coordinator/editor/outbox';
+import { draftKey, updateDraft, useDraftStore } from '../src/features/forms/draft-store';
+import { cancelOutgoing, freeze, returnReaderSubmission, outgoingKey, reconcileOutbox } from '../src/features/coordinator/editor/outbox';
 import { readerTurn } from '../src/features/reader/submission';
 import { served, snapshotJson, SERVED } from './conversation-fixture';
 import { setConversationState } from './conversation-fixture';
@@ -12,8 +12,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { userTurn } from "@alpacawork/contract";
 import { isFinished } from "@alpacawork/contract/branch";
-import type { CoordinatorMessageInput, CoordinatorResult } from "@alpacawork/contract/coordinator";
-import type { CoordinatorConversation } from "../src/data/coordinator";
 import { Reader } from "../src/features/reader/Reader";
 import { EmptyDeck } from "../src/features/reader/NextQuestion";
 import { TaskActionSlot } from "../src/features/coordinator/task-action-slot";
@@ -21,7 +19,6 @@ import { CoordinatorInput } from "../src/features/coordinator/CoordinatorInput";
 import { TestCoordinatorCard } from "./coordinator-card-fixture";
 import { changeInputDraft, currentInputDraftDocument, useInputDraftKey } from "../src/features/coordinator/editor/draft";
 import { inlines } from "../src/features/coordinator/editor/document";
-import { useConversation } from "../src/features/coordinator/coordinator";
 import { useTitleKeys } from "../src/features/forms/title-keys";
 import type { Task } from "../src/data/types";
 import { Toaster } from "../src/components/ui/toaster";
@@ -200,7 +197,8 @@ test('reader shelf ignores editable drafts but follows submitted answer entries'
   expect(renders).toBeGreaterThan(submitted);
   expect(waiting).toEqual(['T1']);
   const returned = renders;
-  act(() => { discardDraft(outgoingKey(root, requestId)); });
+  act(() => { cancelOutgoing(root, requestId, null); });
+  expect(useDraftStore.getState().entries[outgoingKey(root, requestId)]).toBeUndefined();
   expect(renders).toBeGreaterThan(returned);
   expect(waiting).toEqual(['T1']);
   cleanup();
@@ -218,6 +216,15 @@ test("the questions up next are those below the answered one, then those from th
   // A task not in the order at all: from the top.
   expect(upNext(["T1", "T2"], ["T1", "T2"], "T7")).toEqual(["T1", "T2"]);
   expect(upNext(["T1"], ["T1"], "T1")).toEqual([]);
+});
+
+test('while a question waits, Done says its word where the other tools are marks alone', () => {
+  const done = () => document.querySelector('[data-task-done]')!.textContent;
+  const review = waits('T1', 1);
+  const { view } = show([review], 'T1');
+  expect(done()).toBe('');
+  publish(view, [taskFixture({ ...review.task, ball: userBall('question', 'T1@2', time(2), { questionId: 'Q1' }) })]);
+  expect(done()).not.toBe('');
 });
 
 test('answering follows the updated home order while the reader stays open, then wraps and finishes', async () => {

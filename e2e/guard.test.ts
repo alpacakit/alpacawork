@@ -6,7 +6,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { createHash } from "node:crypto";
-import { pathToFileURL } from "node:url";
 
 const root = mkdtempSync(join(tmpdir(), "alpacawork-guard-wiring-"));
 after(() => rmSync(root, { recursive: true, force: true }));

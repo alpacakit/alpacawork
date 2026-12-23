@@ -394,6 +394,37 @@ test("a tall disclosure closes only where it is seen where its scroller's owner 
   expect(recorded.filter(entry => entry.target === button).map(verticalSpan)).toEqual([{ startY: 0, endY: -1500, distance: 1500 }]);
 });
 
+// The height goes only once the move ends, or at once where the body is laid out shorter: without this the page
+// stays where it was and then drops by what its scroller can no longer hold.
+test("a close near the foot of its scroller scrolls back along the move rather than dropping at its end", () => {
+  let now = 0;
+  const frames: FrameRequestCallback[] = [];
+  installWaapiHarness(() => now);
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => frames.push(frame));
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => 300);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 0, 300, 300));
+  let tall = 1000;
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(() => tall);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => 500);
+  const shown = (open: boolean) => <section style={{ overflowY: "auto" }}><DisclosureBody open={open}><p>rows</p></DisclosureBody></section>;
+  const view = render(shown(true));
+  const scroller = view.container.querySelector("section")!;
+  scroller.scrollTop = 500;
+  view.rerender(shown(false));
+
+  const at = (time: number) => { now = time; act(() => { for (const frame of frames.splice(0)) frame(time); }); return scroller.scrollTop; };
+  const midway = at(60);
+  expect(midway).toBeLessThan(500);
+  expect(midway).toBeGreaterThan(200);
+  // What stands under it is laid out shorter on the way (a placeholder giving way to what it holds): 900 high less the
+  // 300 that go, in 500, it can scroll 100.
+  tall = 900;
+  expect(at(1000)).toBe(100);
+});
+
 test("a releasing disclosure awaits a started fold animation and releases on idle, or releases immediately when no animation starts", async () => {
   vi.useFakeTimers();
   try {

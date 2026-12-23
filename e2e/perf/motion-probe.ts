@@ -41,7 +41,7 @@ export async function installProbe(page: Page) {
   });
 }
 
-type TraceEvent = { name: string; ts: number; args?: { layerTreeId?: number } };
+type TraceEvent = { name: string; ts: number; args?: { layerTreeId?: number; elementCount?: number } };
 
 /** How long each drawn frame took, in ms: the vsync ticks (16.7ms at 60Hz) from the first at which the compositor wanted
  * it to the one it was drawn at. A tick it could not draw at (the main thread or the compositor still busy) makes the frame
@@ -63,8 +63,10 @@ function frameTimes(events: TraceEvent[]) {
 }
 
 /** Measures presses on `page` (its probe installed): each `run` is appended to `results` and written to `output`. */
-export async function measurer(page: Page, context: BrowserContext, { output, width, throttle, film = false, profile = false, extra = {} }:
-  { output: string; width: number; throttle: number; film?: boolean; profile?: boolean; extra?: Record<string, unknown> }, results: unknown[]) {
+export async function measurer(page: Page, context: BrowserContext, { output, width, throttle, film = false, profile = false, restyled = false, extra = {} }:
+  { output: string; width: number; throttle: number; film?: boolean; profile?: boolean;
+    /** Also counts the elements whose style was computed again. The fuller trace costs CPU: not for a run that reads times. */
+    restyled?: boolean; extra?: Record<string, unknown> }, results: unknown[]) {
   const cdp: CDPSession = await context.newCDPSession(page);
   await cdp.send('Performance.enable'); await cdp.send('Page.enable');
   const metrics = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(item => [item.name, item.value]));
@@ -90,7 +92,7 @@ export async function measurer(page: Page, context: BrowserContext, { output, wi
     // Named only, a disabled-by-default category still brings every default one with it (about 15× the events): rule those out.
     await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: keep
       ? { includedCategories: ['disabled-by-default-devtools.timeline.frame', 'devtools.timeline', 'disabled-by-default-devtools.timeline.stack'] }
-      : { includedCategories: ['disabled-by-default-devtools.timeline.frame'], excludedCategories: ['*'] } });
+      : { includedCategories: ['disabled-by-default-devtools.timeline.frame', ...(restyled ? ['devtools.timeline'] : [])], excludedCategories: ['*'] } });
     let after: Record<string, number>, sampled: Awaited<ReturnType<typeof stopProfiler>> | undefined;
     const stopProfiler = async () => (await cdp.send('Profiler.stop')).profile;
     try {
@@ -143,6 +145,7 @@ export async function measurer(page: Page, context: BrowserContext, { output, wi
       commits: probe.commits,
       cdp: { taskMs: delta('TaskDuration') * 1000, scriptMs: delta('ScriptDuration') * 1000, layoutMs: delta('LayoutDuration') * 1000,
         styleMs: delta('RecalcStyleDuration') * 1000, layouts: delta('LayoutCount'), styles: delta('RecalcStyleCount') },
+      ...(restyled ? { restyled: traced.reduce((sum, each) => sum + (each.name === 'UpdateLayoutTree' ? each.args?.elementCount ?? 0 : 0), 0) } : {}),
       animations: probe.animations, hot };
     results.push(result);
     writeFileSync(output, JSON.stringify({ version: 1, browser: browserVersion, throttle, results }, null, 2));

@@ -1,0 +1,291 @@
+@reference "../../styles.css";
+
+/* The list's pane: the In progress tray, the day and section headings, and the task rows. */
+
+@layer components {
+  /* The list's pane. Row 1 holds the list stage, the folded row, and the open conversation; Row 2 holds the composer. */
+  [data-inbox] [data-inbox-left] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  [data-inbox] [data-inbox-left-stage] {
+    container: inbox-left-stage / inline-size;
+  }
+
+  /* ── The task list and the search results ──
+     What both draw (frame, side room, rows) is keyed on `data-inbox-list`; the task list's own parts on
+     `data-inbox-task-list`. Waiting first, one line of words: headings, day names, titles and the line under them start on `px-pane`; a row's
+     ground and the In progress card's edge reach out to the edge of the list's box.
+     Line 2 sits one gap (12px) apart, its agents and their speed one step closer (8px); the task ID and the right-hand
+     speed (rate, waveform bars) keep a slot. */
+  [data-inbox-task-list] [data-inbox-list-scroll] { overflow-anchor: none; }
+  :is([data-inbox-list], [data-inbox-list-skeleton]) {
+    @apply pane-list;
+    /* The list's box already stands on the column's ground line, so its words are a hang in from its edge. */
+    --pane-inset: var(--hang);
+    /* Slots as wide as the words they hold: a five-character ID (T1601), and a rate of three digits or 1.2k. The folded
+       and the open heading share the rate's slot, so the agents before it stay put. */
+    --layout-col-id: 3em;
+    --layout-col-rate: 1.625rem;
+    --layout-col-bars: 48px;
+    --layout-list-top: --spacing(3);
+    /* The list's box reaches the column's end edge; the scroller gives that room back inside. */
+    margin-inline-end: calc(-1 * var(--list-line));
+  }
+  /* The end room the box was given back above, the list's line wide, so a bar stands in it and the rows' end matches the
+     header's and the composer's. */
+  :is([data-inbox-list], [data-inbox-list-skeleton]) [data-inbox-list-scroll] {
+    --scroll-room: var(--list-line);
+    --scroll-hang: 0px;
+    @apply scroll-gutter;
+    padding-inline-start: calc(var(--scroll-side) - var(--scroll-room));
+    padding-block-start: var(--layout-list-top);
+    scrollbar-width: thin;
+  }
+  [data-inbox] [data-scroll-fade] {
+    --pane-fade-ground: var(--surface);
+  }
+  :is([data-inbox-task-list], [data-inbox-pane]) [data-scroll-fade] {
+    --pane-fade-end: --spacing(3);
+  }
+  [data-inbox="sheet"] [data-scroll-fade] {
+    --pane-fade-top: var(--bar-h, 0px);
+  }
+
+  /* The list's fold buttons: In progress and the section names. */
+  [data-inbox-task-list] [data-disclosure-button] {
+    border-radius: var(--radius-control);
+    text-decoration: none;
+    transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
+  }
+  @media (hover: hover) {
+    [data-inbox-task-list] [data-disclosure-button]:hover {
+      color: var(--ink);
+    }
+    [data-inbox-task-list] [data-disclosure-button]:not([data-inbox-doing-toggle]):hover {
+      background: var(--hover);
+    }
+  }
+  [data-inbox-task-list] [data-disclosure-button]:not([data-inbox-doing-toggle]):active {
+    background: var(--press);
+  }
+  [data-inbox-task-list] [data-disclosure-count] {
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line-height);
+    color: var(--soft);
+  }
+  /* These sit flush against the scroller's clipped edges, so their focus ring is drawn inside them. */
+  :root[data-input="keyboard"] [data-inbox-task-list] :is([data-disclosure-button], [data-inbox-mode-bar] [data-seg]):focus-visible {
+    @apply focus-inset;
+  }
+
+  /* In progress: a framed card with an opaque fill, so `data-fold-surface` glides without flashing. Its edge stands on
+     the ground line and its words on the words line, the frame's 1px taken out of their padding. */
+  /* The card lies over the top fade, which would veil its stuck heading, and under the bottom one. */
+  [data-inbox-task-list] [data-scroll-fade] {
+    --pane-fade-end-layer: 3;
+  }
+  [data-inbox-doing-card] {
+    --layout-doing-head-h: calc(var(--header-sub-h) - 2 * 1px);
+    --corner-doing-inner: calc(var(--radius-box) - 1px);
+    /* History's quiet ground, so the picked row inside stays clear; opaque: the rows that scroll under the stuck heading must not show through. */
+    --doing-ground: var(--history-turn-ground);
+    position: relative;
+    z-index: 2;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-box);
+    background: var(--doing-ground);
+  }
+  [data-inbox-doing-head] {
+    position: relative;
+    z-index: 2;
+    min-height: var(--layout-doing-head-h);
+    border-radius: var(--corner-doing-inner);
+  }
+  /* The head's ground and the rule under it are drawn on the card's lining, not on the head and the body: the lining
+     has the frame's inside shape and moves with the frame's edge, so both follow its corners throughout a fold. It lies
+     over the rows, which pass under the head. It clips without becoming a scroll container, so its drawing can stick. */
+  [data-inbox-doing-card] > [data-surface-lining] {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    overflow: clip;
+    border-radius: 0 0 var(--corner-doing-inner) var(--corner-doing-inner);
+    pointer-events: none;
+  }
+  [data-inbox-doing-card] > [data-surface-lining] > div {
+    position: relative;
+    height: var(--layout-doing-head-h);
+    border-radius: var(--corner-doing-inner) var(--corner-doing-inner) 0 0;
+    background: var(--doing-ground);
+  }
+  /* The hover and press tints are see-through: they lie on their own layer over the ground. */
+  [data-inbox-doing-card] > [data-surface-lining] > div::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    transition: background-color var(--motion-fast) var(--ease-out);
+  }
+  /* The rule is its own box under the ground: as a border of it, the ground's rounded corners would be smoothed differently. */
+  [data-inbox-doing-card] > [data-surface-lining] > div::after {
+    content: "";
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 1px;
+    background: var(--line);
+  }
+  /* While its rows are drawn, folding included, the head and its ground stay in view over them. */
+  [data-inbox-doing-card]:has([data-inbox-doing-body]) :is([data-inbox-doing-head], [data-surface-lining] > div) {
+    position: sticky;
+    /* The scroller's own top room counts in the sticky line; the 1px covers the card's border. */
+    top: calc(var(--bar-h, 0px) - var(--layout-list-top) - 1px);
+    /* `top` rather than transform: only a stuck heading moves with the phone's bar, and CSS cannot tell that it is stuck. */
+    transition: top var(--motion-base) var(--ease-out);
+  }
+  [data-inbox="sheet"][data-bar-away="hidden"] [data-inbox-doing-card]:has([data-inbox-doing-body]) :is([data-inbox-doing-head], [data-surface-lining] > div) {
+    top: calc(var(--screen-top, 0px) - var(--layout-list-top) - 1px);
+    transition-timing-function: var(--ease-in-out);
+  }
+  /* Paint hover and press on the full header row while the interactive speed help stays outside the toggle button. */
+  @media (hover: hover) {
+    [data-inbox-task-list] [data-inbox-doing-card]:has([data-inbox-doing-toggle]:hover) > [data-surface-lining] > div::before {
+      background-color: var(--hover);
+    }
+  }
+  [data-inbox-task-list] [data-inbox-doing-card]:has([data-inbox-doing-toggle]:active) > [data-surface-lining] > div::before {
+    background-color: var(--press);
+  }
+  [data-inbox-doing-card] [data-inbox-doing-toggle] {
+    /* The tray keeps its old height while folding. The glow belongs to the toggle alone. */
+    position: relative;
+    min-height: var(--layout-doing-head-h);
+    padding-inline: calc(var(--pane-inset) - 1px);
+    border-radius: inherit;
+    color: var(--muted);
+  }
+  /* Open, the speed sits outside the toggle: the toggle's end padding stands for the gap between the agents and their
+     speed, so the agents do not move. */
+  [data-inbox-doing-card][data-open] [data-inbox-doing-toggle] {
+    padding-inline-end: --spacing(2);
+  }
+  [data-inbox-doing-toggle] [data-disclosure-name] {
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    font-weight: 500;
+  }
+  [data-inbox-doing-speed] {
+    padding-inline-end: calc(var(--pane-inset) - 1px);
+  }
+  /* The frame's line, this padding and a row's padding add up to the words line. The top also leaves room for the rule
+     the card's lining draws there. */
+  [data-inbox-doing-body] {
+    --hang: --spacing(2);
+    --pane-inset: var(--hang);
+    padding: calc(--spacing(1) - 1px);
+    padding-block-start: --spacing(1);
+  }
+
+  /* The rest of In progress follows the first rows at the same step; its button reads as a row's second line. */
+  [data-inbox-task-list] ul[data-inbox-rows] + [data-disclosure-body] ul[data-inbox-rows] {
+    padding-block-start: --spacing(0.5);
+  }
+  [data-inbox-task-list] [data-inbox-doing-rest] {
+    min-height: var(--control);
+    padding-inline: var(--pane-inset);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line-height);
+    color: var(--muted);
+  }
+
+  [data-inbox-view][data-view-enter="switch"] {
+    animation: motion-rise var(--motion-base) var(--ease-out) backwards;
+  }
+
+  /* Day names on the waiting list, each over a hairline on the words line. */
+  ul[data-inbox-rows] + [data-inbox-day-line] {
+    margin-block-start: --spacing(6);
+  }
+  [data-inbox-day-line] [data-disclosure-name] {
+    font-weight: 500;
+    color: var(--muted);
+  }
+  [data-inbox-day-date] {
+    font-feature-settings: "halt";
+  }
+
+  /* A section's name sits on its rule as a day's name does; the press area keeps the same room above, centred for the
+     hover fill. */
+  [data-inbox-other-sections] [data-section-variant="quiet"] [data-section-bar] {
+    padding-inline-end: var(--pane-inset);
+  }
+  [data-inbox-other-sections] [data-section-variant="quiet"] h2 {
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line-height);
+    font-weight: 500;
+    color: var(--muted);
+  }
+  [data-inbox-other-sections] [data-section-variant="quiet"] [data-disclosure-button] {
+    position: relative;
+    padding-block: --spacing(1);
+    padding-inline: var(--pane-inset);
+  }
+  [data-inbox-other-sections] [data-section-variant="quiet"] [data-section-rule] {
+    margin-inline: var(--pane-inset);
+    border-bottom: 1px solid color-mix(in oklab, var(--line) 75%, transparent);
+  }
+
+  /* Task rows: weight and ink together tell unread from read. A read title keeps its regular weight and takes the second
+     ink, whatever the Task's state, a step above its meta line. An unread title is bold in the full ink, as is the open
+     row's on its own tint. */
+  [data-inbox-list] [data-inbox-row-title]:not([data-unread]) {
+    color: var(--muted);
+  }
+  [data-inbox-list] :is([data-picked] [data-inbox-row-title], [data-inbox-row-title][data-unread]) {
+    font-weight: 600;
+    color: var(--ink);
+  }
+  /* A search result's third line, the body's words that hold the search, reads as quietly as the line above it. */
+  [data-inbox-row-time],
+  [data-inbox-row-meta],
+  [data-inbox-list] [data-hit] {
+    color: var(--soft);
+  }
+  /* Task IDs keep a minimum width, so the project names after them line up. */
+  [data-inbox] [data-inbox-list] [data-inbox-row-id] {
+    min-inline-size: var(--layout-col-id);
+    color: inherit;
+  }
+  [data-inbox-list] [data-picked] :is([data-inbox-row-id], [data-inbox-row-meta], [data-inbox-row-time], [data-hit]) {
+    color: var(--muted);
+  }
+
+  /* A phone: taller presses on the In progress head and the section names. */
+  [data-inbox="sheet"] [data-inbox-doing-card] {
+    --layout-doing-head-h: calc(var(--header-h) - 2 * 1px);
+  }
+  [data-inbox="sheet"] [data-inbox-task-list] [data-inbox-doing-rest] {
+    min-height: var(--header-h);
+  }
+
+  /* The folded heading's line for a task the conversation has just created, and its agent's start. */
+  [data-heading-arrival="shown"] { animation: motion-fade var(--motion-slow) var(--ease-out); }
+  [data-heading-arrival="leaving"], [data-arrival-leaving] { animation: arrival-out var(--motion-base) var(--ease-in) forwards; }
+  [data-inbox-doing-toggle]:has([data-heading-arrival]) > :first-child { flex: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    [data-heading-arrival] > svg { animation: agent-start var(--motion-slow) var(--ease-pop); }
+    /* The mark of the agent that took a sent message up pops as the frame lights, or as it is drawn a moment later. */
+    [data-row]:has(> [data-signal-ring="held"]) [data-row-running-runs] [data-agent-mark] {
+      animation: agent-take calc(var(--motion-slow) * 1.3) var(--ease-pop);
+    }
+  }
+}
+
+/* Outside the layer: each of these takes a look or a measure away from a shared part's own utilities. */
+/* The folded speed cell carries `flex`. */
+[data-inbox="sheet"] [data-inbox-doing-toggle]:has([data-heading-arrival]) [data-folded-speed] { display: none; }
+/* The bars carry `inline-grid`, the agent counts `flex`. */
+@container inbox-left-stage (inline-size < 460px) {
+  [data-inbox-doing-toggle]:has([data-heading-arrival]) [data-inbox-folded-bars] { display: none; }
+  [data-inbox-doing-toggle]:has([data-heading-arrival]) [data-heading-agents]:has([data-agent] + [data-agent]) { display: none; }
+}

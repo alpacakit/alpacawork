@@ -1,7 +1,7 @@
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { questionApplicable, questionSnapshot } from '../control/question-rules.js';
 
-import { answerPicks, type DeliverableOverviewTurn, type FiguresVersions, type ReadRunRecord, type RunId, reviewClosure, PARENT_VISIBLE_EVENTS, compareHistoryEvents, currentReview, eventOf, historyCount, historyCursor, renderContext, type TaskValues } from '@alpacawork/contract';
+import { answerPicks, type DeliverableOverviewTurn, type FiguresVersions, type ReadRunRecord, reviewClosure, PARENT_VISIBLE_EVENTS, compareHistoryEvents, currentReview, eventOf, historyCount, historyCursor, renderContext, type TaskValues } from '@alpacawork/contract';
 import type { DeliverableTurnInput } from '../entries.js';
 import { HISTORY_WINDOW_MAX, HISTORY_WINDOW_SIZE, historyWindowRequestSchema, viewReportLog, CONVERSATION_LIST_LIMIT, type HistoryWindowRequest, type TaskHistoryWindowDTO, type TaskProjectedViewDTO, type ControlIndexDTO, type ControlRunDTO, type ControlTreeDTO, type HistoryCrewDTO, type LiveTurnStartDTO, type LiveWorkingTurnDTO, type PlacementDTO, type TaskHistoryDTO, type TaskPageRowDTO, type TaskRowDTO, type TaskViewDTO } from '@alpacawork/contract/control';
 import { carrierOf, isRunEnded, isRunMoving, compactionCut, recordedConversationChanges, runIdOf } from '@alpacawork/contract/run';
@@ -345,10 +345,6 @@ function* questionNodeSteps(records: RecordsReader, id: string, selected: Return
 }
 
 /** The opened row reads no descendant aggregate. Its ancestor names do not require their list rows. */
-export function projectedView(frame: PublishedFrame, id: string): TaskProjectedViewDTO {
-  return finishRecords(projectedViewSteps(frame, id));
-}
-
 export function* projectedViewSteps(frame: PublishedFrame, id: string): RecordWork<TaskProjectedViewDTO> {
   const records = frame.records;
   const bundle = requireBundle(records, id, (records, id) => records.recordParts(id, viewParts));

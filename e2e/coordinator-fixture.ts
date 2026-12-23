@@ -53,26 +53,6 @@ export async function readyCoordinator(page: Page, runtime: Runtime) {
   }, { timeout: 20_000 }).toEqual({ agent: 'fake', busy: false });
 }
 
-/** The same real running and queued set backs every size comparison. */
-export async function expectCoordinatorQueue(page: Page, runtime: Runtime,
-  expected: { conversationId: string; running: string; waiting: string[] }, expanded = false) {
-  await expect.poll(async () => {
-    const response = await page.request.get(runtime.origin + '/api/coordinator');
-    expect(response.ok()).toBe(true);
-    const conversation = coordinatorSnapshotSchema.parse(await response.json()).conversation;
-    return { conversationId: conversation.id,
-      active: conversation.turns.filter(turn => ['running', 'queued', 'sending'].includes(turn.status))
-        .map(({ id, status }) => ({ id, status })) };
-  }).toEqual({ conversationId: expected.conversationId,
-    active: [{ id: expected.running, status: 'running' }, ...expected.waiting.map(id => ({ id, status: 'queued' }))] });
-  const queue = page.locator('[data-coordinator-queue-over]');
-  const button = page.locator('[data-coordinator-queue-button]');
-  await expect(button).toHaveText(`Waiting ${expected.waiting.length}`);
-  await expect(button).toHaveAttribute('aria-expanded', String(expanded));
-  await expect.poll(() => queue.locator('[data-coordinator-waiting]').evaluateAll(rows =>
-    rows.map(row => row.getAttribute('data-coordinator-waiting')))).toEqual(expanded ? expected.waiting : []);
-}
-
 /** The POSTs of messages, their bodies, and a gate each waits on until released (none: they go at once). */
 export async function holdCoordinatorPosts(page: Page) {
   const bodies: ReturnType<typeof coordinatorMessageInputSchema.parse>[] = [];

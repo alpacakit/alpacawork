@@ -1,7 +1,6 @@
 import { recordResultDecision, type DecisionOptions } from './result-decisions.js';
 import type { ActionReason } from '@alpacawork/raw';
 import { controlReadContext } from './read-context.js';
-import { TASK_POLICY, evaluate } from '@alpacawork/contract/task-policy';
 /**
  * The state a Task's reports and its responsible Runs make: a state report, a stop with its Runs, the
  * boundaries of the owner Runs, and the record of an accepted instruction. The actor is authorize's, which alone says
@@ -18,7 +17,7 @@ import { endedOwnWork } from './return-rules.js';
 import { TaskTree, assertActive, assertAtHash } from './task-store.js';
 import { TaskTransition, operationFingerprint, operationIdUse, returnsAt, tasksIn, type ControlTx } from './task-transition.js';
 
-import { routingContext, routingContextSteps, routingTasks, type RoutingTasks } from './routing-work.js';
+import { routingContextSteps, routingTasks, type RoutingTasks } from './routing-work.js';
 import type { RoutingTask } from './routing-facts.js';
 import { finishRoutingRead, type RoutingReadContext, type RoutingReadSteps } from './routing-read-work.js';
 
@@ -71,7 +70,7 @@ function applyBoundary(tx: ControlTx, transition: TaskTransition, task: Pick<Con
   return true;
 }
 /**
- * A Run reports on the Task as its own start made it: the start reconcileStateLinks has not applied yet goes first, so
+ * A Run reports on the Task as its own start made it: the start the router has not applied yet goes first, so
  * the report or the question of a Run that a Request sent to a stopped Task is not refused. reportState and
  * task-questions.ask call it.
  */
@@ -165,7 +164,7 @@ export function stateLinks(tx: StateLinkReads, work: RoutingTasks | string, cont
 export function* stateLinksSteps(tx: StateLinkReads, work: RoutingTasks | string, context: RoutingReadContext | undefined = controlReadContext(tx.store.connection)): RoutingReadSteps<StateLinkFacts> {
   const scope = routingTasks(tx.store.connection, work);
   yield;
-  const snapshot = { tasks: yield* routingContextSteps(tx.store.root, tx.store.connection, scope, context) }, tree = new TaskTree(snapshot.tasks);
+  const snapshot = { tasks: yield* routingContextSteps(tx.store.connection, scope, context) }, tree = new TaskTree(snapshot.tasks);
   yield;
   const working = snapshot.tasks.filter(task => scope.tasks.has(task.id) && task.meta.lifecycle === 'active' && task.meta.kind !== 'project');
   const taskFacts = new Map(working.map(task => [task.id, logFacts(task)]));
@@ -210,11 +209,4 @@ export function* stateLinksSteps(tx: StateLinkReads, work: RoutingTasks | string
 /** One boundary as TaskTransition's run_started or run_ended, on its Task as it is now: one applied before may have reopened it. */
 export function applyStateLink(tx: ControlTx, transition: TaskTransition, { taskId, boundary }: StateLink): void {
   applyBoundary(tx, transition, tasksIn(tx).get(taskId), boundary);
-}
-/** Apply a captured set of links in one transaction and return its current Tasks; eager test snapshots use this path. */
-export function reconcileStateLinks(tx: ControlTx, work: RoutingTasks | string, found = stateLinks(tx, work), context?: RoutingReadContext): { tasks: RoutingTask[] } {
-  if (!found.links.length) return found.snapshot;
-  const transition = new TaskTransition();
-  for (const link of found.links) applyStateLink(tx, transition, link);
-  return { tasks: routingContext(tx.store.root, tx.store.connection, routingTasks(tx.store.connection, work), context) };
 }

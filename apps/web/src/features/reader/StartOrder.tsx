@@ -4,7 +4,6 @@ import { TaskId } from "@/components/ui/task-id";
 import { useStartOrder, useWaiters } from "@/data/queries";
 import type { Task } from "@/data/types";
 import { asNamedItem, type NamedItem, type OrderItem } from "@/domain/start-order";
-import { cn } from "@/lib/utils";
 
 /** The list's and the tree's word in place of "Queued" while a task waits for others; null when it does not. */
 export function useOrderWord(task: Task): { shown: string; items: OrderItem[] } | null {
@@ -28,18 +27,20 @@ export function useWaitedWord(task: Task): { shown: string; items: NamedItem[] }
 }
 
 /** One task, as a press that opens it: its state icon, ID and title, then its state in words. */
-export function OrderLink({ item, onFollow, word = true, className }: { item: OrderItem | NamedItem; onFollow: (id: string) => void; word?: boolean; className?: string }) {
+export function OrderLink({ item, onFollow }: { item: OrderItem | NamedItem; onFollow: (id: string) => void }) {
   const { t } = useTranslation("reader");
   const prerequisite = item.kind === "prerequisite" ? item : null;
   return <button type="button" data-order-task={item.id} onClick={() => onFollow(item.id)}
-    className={cn("flex min-w-0 max-w-full items-center gap-1.5 rounded-sm text-left hover:underline", className)}>
-    <TaskIcon task={item} className="size-3.5 flex-none" />
-    <TaskId id={item.id} className="flex-none text-xs tabular-nums text-muted" />
-    <span className="min-w-0 truncate text-ink">{item.title}</span>
-    {word && <TaskLabel task={item} className="ms-1" />}
+    className="flex min-w-0 max-w-full items-center gap-2 rounded-control text-left hover:underline">
+    <span className="flex min-w-0 items-center gap-1.5">
+      <TaskIcon task={item} className="size-3.5 flex-none" />
+      <TaskId id={item.id} className="flex-none text-xs tabular-nums text-muted" />
+      <span className="min-w-0 truncate text-ink">{item.title}</span>
+    </span>
+    <TaskLabel task={item} />
     {/* Done or stopped, but a Run of it has not ended: it still waits for that. */}
-    {word && prerequisite && !prerequisite.finished && (item.state === "done" || item.state === "stopped")
-      && <span className="ms-1 flex-none text-xs text-ink">{t("order.runEnding")}</span>}
+    {prerequisite && !prerequisite.finished && (item.state === "done" || item.state === "stopped")
+      && <span className="flex-none text-xs text-ink">{t("order.runEnding")}</span>}
   </button>;
 }
 

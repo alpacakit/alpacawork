@@ -292,11 +292,10 @@ test("reopening a maximized desktop conversation keeps the button in its Restore
     mount();
     act(() => { useConversation.setState({ open: true, expanded: true }); });
     const maximizeButton = screen.getByRole("button", { name: "Maximize the conversation" });
-    expect(maximizeButton.getAttribute("aria-pressed")).toBe("false");
 
     panelHeight = stageHeight;
     fireEvent.click(maximizeButton);
-    expect(screen.getByRole("button", { name: "Restore the conversation size" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Restore the conversation size" })).toBeTruthy();
 
     act(() => { useConversation.setState({ expanded: false }); });
     await waitFor(() => expect(document.querySelector("[data-coordinator-panel]")).toBeNull());
@@ -304,7 +303,7 @@ test("reopening a maximized desktop conversation keeps the button in its Restore
     // Reopen while the panel is mid-arise (0.98 visual scale, 780px laid-out height).
     openingScale = 0.98;
     act(() => { useConversation.setState({ expanded: true }); });
-    expect(screen.getByRole("button", { name: "Restore the conversation size" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Restore the conversation size" })).toBeTruthy();
   } finally {
     if (heightProto) Object.defineProperty(HTMLElement.prototype, "offsetHeight", heightProto);
     localStorage.removeItem("alpacawork.inbox.chatHeight");

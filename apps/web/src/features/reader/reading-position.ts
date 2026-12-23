@@ -368,6 +368,12 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       if (!cachedReadingAnchors) cachedReadingAnchors = Array.from(feedEl.querySelectorAll<HTMLElement>("[data-reading-anchor]"));
       return cachedReadingAnchors;
     };
+    // The furthest the column scrolls on lent room for a row of `height` at `top`: some of the row's own words stay in view
+    // (not only trailing feed padding or sticky day headers), all of a row shorter than MIN_VISIBLE_CONTENT_PX.
+    const floorFor = (top: number, height: number) => {
+      const stickyHead = getFeed()?.querySelector<HTMLElement>(".day-head");
+      return Math.max(0, Math.floor(top + height - Math.min(height, MIN_VISIBLE_CONTENT_PX) - (stickyHead?.offsetHeight ?? 0)));
+    };
     const maxSafeScrollFloor = (anchorRow?: HTMLElement): number | null => {
       const feedEl = getFeed();
       let targetRow: HTMLElement | null = anchorRow && live(anchorRow) ? anchorRow : null;
@@ -380,13 +386,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       }
       if (!targetRow) return null;
       const height = targetRow.offsetHeight;
-      if (height <= 0) return null;
-      const stickyHead = feedEl?.querySelector<HTMLElement>(".day-head");
-      const stickyInset = stickyHead ? stickyHead.offsetHeight : 0;
-      // Keep actual row content (not trailing feed padding or sticky day headers) visible.
-      // For rows shorter than MIN_VISIBLE_CONTENT_PX, keep the entire row in view.
-      const keepVisible = Math.min(height, MIN_VISIBLE_CONTENT_PX);
-      return Math.max(0, Math.floor(topIn(targetRow) + height - keepVisible - stickyInset));
+      return height > 0 ? floorFor(topIn(targetRow), height) : null;
     };
     const keepScrollRange = (top: number, anchorRow?: HTMLElement) => {
       let next = foldFlow ? 0 : Math.ceil(Math.max(0, top));
@@ -829,10 +829,26 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     // Sole owner of which row stays pinned in this column and synchronous scroll settlement whenever a disclosure
     // commits a layout height change (opening immediately or closing upon completion).
     col.stopFoldAnchor?.();
+    const pinnedRow = () => (pressed && live(pressed) ? pressed : holding()?.row ?? null);
+    // A close leaves less under the held row. It stays where it is as far as the room lent under the end reaches
+    // (floorFor); the column goes the rest of the way along the fold's curve.
+    const footScroll = {
+      lost: (body: HTMLElement, shrink: number) => {
+        const row = pinnedRow();
+        // The inline flow glides there itself once the height goes (settle).
+        if (foldFlow && row) return 0;
+        const top = area.scrollTop;
+        const inside = !!row?.contains(body);
+        const above = !!row && !inside && !!(body.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING);
+        const height = row ? row.offsetHeight - (inside ? shrink : 0) : 0;
+        const lent = row && height > 0 ? floorFor(topIn(row) - (above ? shrink : 0), height) : 0;
+        return Math.max(0, (above ? top - shrink : top) - Math.max(area.scrollHeight - shrink - area.clientHeight, lent));
+      },
+      // The column's own move: the row stays held through it.
+      moveTo: (top: number) => { area.scrollTop = top; col.top = area.scrollTop; },
+    };
     col.stopFoldAnchor = registerFoldAnchor(area, {
-      pinnedRow: () => (pressed && live(pressed) ? pressed : holding()?.row ?? null),
-      keepRow: press,
-      onHeightCommit: settle,
+      pinnedRow, keepRow: press, onHeightCommit: settle, footScroll,
       foldsWhereSeen: !!foldFlow,
     });
     const stopMutations = observeSubtree(area, records => {

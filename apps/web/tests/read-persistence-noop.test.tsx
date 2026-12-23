@@ -194,7 +194,7 @@ test('a lawful timestamp-only raw difference remains the actual snapshot used on
 });
 
 test('inactive no-ops do not renew the retention deadline', async () => {
-  const h = await fixture(), raw = h.storage.read(); h.advance(READ_TASK_AGE + 1);
+  const h = await fixture(); h.advance(READ_TASK_AGE + 1);
   const before = await flush(h); writes(h, before, 0);
   expect(slot(h.storage.read())).toBeUndefined();
 });

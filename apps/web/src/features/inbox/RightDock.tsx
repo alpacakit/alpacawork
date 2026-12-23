@@ -1,10 +1,12 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { ColumnSlot } from "./column";
 import { ColumnEdge, type RightPlacement } from "./column-width";
 import { deskModel, useDeskPeekVisibility } from "./desk-tabs";
 import { useRightPeek } from "./right-peek";
 import { PinIcon } from "./ui/pin-icon";
 import { inboxTip } from "./ui/tooltip";
+import { Button } from "@/components/ui/button";
 
 export type DockContent = {
   key: string;
@@ -53,8 +55,8 @@ export function RightDock({ placement, desk, widgets, body }: {
         {desk ? <div className="contents" inert={deskExit === "pointer-leave"}>
           {desk.render(pinned ? pinButton : undefined, pinned || peek || !!deskExit)}
         </div> : <>
-          <header data-inbox-right-head>
-            <h2 data-inbox-right-title>{label}</h2>
+          <header data-inbox-right-head className="pane-side">
+            <h2 className="min-w-0 truncate text-sm font-medium text-muted">{label}</h2>
             {pinButton}
           </header>
           {(pinned || peek) && body}
@@ -63,10 +65,10 @@ export function RightDock({ placement, desk, widgets, body }: {
     </div>
   );
   if (!desk) return panel;
-  return <div data-inbox-col data-inbox-side={pinned ? "pinned" : "strip"} className="flex min-h-0 min-w-0 flex-col">
+  return <ColumnSlot data-inbox-side={pinned ? "pinned" : "strip"}>
     {pinned && desk.resize && <ColumnEdge column="right" desk={desk.key} />}
     {panel}
-  </div>;
+  </ColumnSlot>;
 }
 
 const PinButton = memo(function PinButton({
@@ -83,10 +85,10 @@ const PinButton = memo(function PinButton({
   const { t } = useTranslation("ui");
   const label = t(pinned ? "inbox.rightPin.unpin" : "inbox.rightPin.pin");
   return (
-    <button
+    <Button
       type="button"
-      data-inbox-icon-button
-      data-inbox-right-icon-button
+      variant="quiet"
+      size="icon"
       data-inbox-right-pin
       className="focus-inset"
       onClick={onClick}
@@ -96,6 +98,6 @@ const PinButton = memo(function PinButton({
       {...inboxTip(label, side)}
     >
       <PinIcon />
-    </button>
+    </Button>
   );
 });

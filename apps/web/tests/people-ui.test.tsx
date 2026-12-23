@@ -3,7 +3,7 @@ import { serverReadFacts, readerPresentation } from '../src/data/read-model';
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, beforeAll, beforeEach, afterEach, expect, vi } from "vitest";
-import { act, render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { startI18n, i18n } from "@alpacawork/i18n";
 import { notify, useToasts } from "../src/lib/notify";
 import { controlTreeSchema, type ProjectedIndexDTO, type ControlTreeDTO } from "@alpacawork/contract/control";
@@ -32,7 +32,7 @@ import { problemResponse } from "./problem";
 const fixture = (name: string): unknown => JSON.parse(readFileSync(join(import.meta.dirname, "../../../tests/fixtures/contract-examples", name), "utf8"));
 /** The canonical tree, in the fixture's project. */
 const canonical = tree(controlTreeSchema.parse(fixture("tree.json")));
-const request = fixture("request.json") as { input: unknown; receipt: unknown; rejection: unknown };
+const request = fixture("request.json") as { input: unknown; receipt: unknown };
 
 /** A tree with what the server projects of it, as a test gives it (fixtures' `tree`). */
 type Given = NonNullable<Parameters<typeof tree>[0]>;
@@ -55,7 +55,6 @@ function openReader(taskId: string, pane: ReaderPane | undefined = undefined, tr
   const data = fixtureScreen(tree);
   return render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
 }
-const composer = () => screen.getByRole("textbox", { name: "Request to codex(unknown)" });
 
 beforeAll(() => startI18n());
 beforeEach(() => {

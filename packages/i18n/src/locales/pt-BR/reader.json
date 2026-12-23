@@ -11,7 +11,7 @@
   },
   "deliverable": {
     "afterReport": "Adicionado após o relatório",
-    "beforeTurns": "Entregas anteriores a estes turnos ({{n}})",
+    "beforeTurns": "Entregas anteriores a estes turnos",
     "history": "Histórico de versões",
     "older": "Mostrar versões anteriores",
     "import": "Importada na migração",
@@ -277,10 +277,6 @@
       "stopped_before_start": "Foi parado antes de começar.",
       "timeout": "O limite de tempo foi atingido. O trabalho ficou inacabado.",
       "unknown": "Nenhum motivo de parada foi registrado."
-    },
-    "waiting": {
-      "held": "Adiada",
-      "review": "$t(ui:state.waitingReview)"
     }
   },
   "image": {
@@ -577,13 +573,6 @@
     "and": ", ",
     "anew": "Começou uma conversa nova",
     "answerNotReceived": "Ainda não recebido",
-    "asked": {
-      "none": "Solicitação"
-    },
-    "askedAgain": {
-      "none": "<b>Correção solicitada</b>"
-    },
-    "askedFrom": "Origem",
     "because": {
       "another_ai": " (outra IA assumiu)",
       "asked": " (a pedido)",
@@ -650,10 +639,9 @@
         "checksLabel_other": "{{count}} verificações",
         "currentTurn": "Em andamento",
         "noReport": "Sem relatório",
-        "olderTurns": "Turnos anteriores ({{n}})",
-        "olderTurnsMore": "Turnos anteriores ({{n}}+)",
+        "olderTurns": "Turnos anteriores",
         "loadOlder": "Carregar turnos anteriores",
-        "earlier": "Aprovadas anteriormente ({{n}})",
+        "earlier": "Aprovadas anteriormente",
         "openCheck": "Abrir detalhes de {{id}}"
       },
       "taskOnly": "Só esta tarefa",
@@ -675,7 +663,6 @@
       "failed": "Terminou com um erro",
       "interrupted": "Interrompido antes de concluir",
       "leftSentBack": "Ficou devolvido",
-      "reported": "Relatório recebido",
       "sentBack": "Devolvido novamente",
       "working": "Em correção"
     },
@@ -817,11 +804,7 @@
     "placedFor": "Por que {{model}}:",
     "placedWhy": "Por que este modelo:",
     "reason": "Motivo:",
-    "reported": {
-      "none": "Informou o resultado"
-    },
     "requestAnswer": "Respondeu à pergunta “{{title}}”",
-    "requestAt": "Solicitação às {{at}}",
     "responsible": {
       "released": "Responsável liberado",
       "replaced": "Responsável alterado"
@@ -973,14 +956,25 @@
       "onCompletion": "No relatório de conclusão",
       "question": "Pergunta “{{title}}”"
     },
-    "whole": {
-      "report": "Relatório completo",
-      "request": "Solicitação completa"
-    },
     "within": " ({{what}})",
     "work": "Detalhes do trabalho",
     "workUnread": "Não foi possível ler os detalhes do trabalho",
-    "you": "você"
+    "you": "você",
+    "legend": {
+      "label": "Sobre os agentes, as linhas e os símbolos",
+      "seats": "Agentes",
+      "lines": "Linhas e símbolos",
+      "working": "Tempo trabalhando",
+      "waiting": "Tempo esperando",
+      "compacted": "Conversa compactada",
+      "anew": "Começou em uma conversa nova",
+      "live": "Ainda trabalhando",
+      "handover": "Entregou um pedido, uma resposta etc.",
+      "report": "Relatou",
+      "question": "Fez uma pergunta",
+      "record": "Deixou um registro ou uma decisão",
+      "failed": "Erro ou parado"
+    }
   },
   "viewer": {
     "collapsePanel": "Recolher painel",

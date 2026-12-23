@@ -275,7 +275,7 @@ function VideoPosterSource({ src, className, badge = true, onError }: VideoPoste
       onLoadedMetadata={event => setDuration(event.currentTarget.duration)} onLoadedData={capture} onSeeked={capture}
       onError={() => { setFailed(true); onError?.(); }} />}
     <canvas ref={canvas} hidden={!captured} aria-hidden="true" className={frameClassName} />
-    {badge && !failed && <span aria-hidden="true" className="absolute bottom-1 left-1 flex items-center gap-1 rounded bg-scrim/70 px-1 py-0.5 text-xs leading-none tabular-nums text-white">
+    {badge && !failed && <span aria-hidden="true" className="absolute bottom-1 left-1 flex items-center gap-1 rounded-mark bg-scrim/70 px-1 py-0.5 text-xs leading-none tabular-nums text-white">
       <span>▶</span>{duration !== undefined && Number.isFinite(duration) ? durationText(duration) : null}
     </span>}
   </span>;
@@ -306,7 +306,7 @@ export function TaskAudio({ src, label, className, onError }: { src: string; lab
 
 /** A sound's still picture: its mark on a tile, where an image or a video shows a frame. */
 export function AudioTile({ className }: { className?: string }) {
-  return <span data-audio-tile className={cn("grid place-items-center bg-lit text-muted", className)}><Icon name="sound" className="size-5" /></span>;
+  return <span data-audio-tile className={cn("grid place-items-center bg-surface text-muted", className)}><Icon name="sound" className="size-5" /></span>;
 }
 
 /** A media file's still picture: a video's first frame, a sound's tile, or the image itself (a report row, a coordinator message). */
@@ -319,13 +319,13 @@ export function MediaThumb({ name, src, className, badge }: { name: string; src:
 }
 
 /** The small overlay opens a video in the common slider without taking over playback controls. */
-export function ExpandVideo({ onClick, className, buttonRef, triggerProps }: {
-  onClick: () => void; className?: string; buttonRef?: Ref<HTMLButtonElement>; triggerProps?: Record<string, string | undefined>;
+export function ExpandVideo({ onClick, buttonRef, triggerProps }: {
+  onClick: () => void; buttonRef?: Ref<HTMLButtonElement>; triggerProps?: Record<string, string | undefined>;
 }) {
   const { t } = useTranslation("reader");
   const label = t("imageSlider.expandVideo");
   return <button ref={buttonRef} type="button" aria-label={label} title={label} onClick={onClick} {...triggerProps}
-    className={cn("absolute right-2 top-2 z-10 grid size-7 place-items-center rounded-full border border-white/30 bg-scrim/55 text-white narrow:size-11", className)}>
+    className="absolute right-2 top-2 z-10 grid size-7 place-items-center rounded-full border border-white/30 bg-scrim/55 text-white narrow:size-11">
     <Icon name="expand" className="size-4" />
   </button>;
 }

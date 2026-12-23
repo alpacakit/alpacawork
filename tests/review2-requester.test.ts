@@ -35,7 +35,7 @@ test('the urgent target of a child the user asked directly stays the user after 
   const observe = () => {
     let target = '', live = false;
     assert.throws(() => withControlWrite(h.root, (tx, db) => {
-      live = liveRequestIds(db, h.root, [child.id]).includes(direct.id);
+      live = liveRequestIds(db, [child.id]).includes(direct.id);
       try { target = returnsAt(tx, child.id).urgentTarget(child.id); } catch (error) {
         if (!(error instanceof Problem) || error.code !== PROBLEM_CODE.urgentToUser) throw error;
         target = 'user';

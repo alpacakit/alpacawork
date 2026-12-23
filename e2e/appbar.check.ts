@@ -1,7 +1,7 @@
 import type { AgentLimits } from "@alpacawork/contract/agent-limits";
 import type { Page } from "@playwright/test";
 import { SAMPLE_NOW } from "./fixture/sample.ts";
-import { test, expect, open, openDiagnostics, settleMotion, touch } from "./fixtures.ts";
+import { test, expect, openDiagnostics } from "./fixtures.ts";
 
 /** Actual layout faults in a shared header row: controls overlap, fall outside it, or cut off their icons/marks. */
 const headerProblems = (target: Page, selector = "[data-inbox-left-head]") => target.locator(selector).evaluate(head => {
@@ -129,12 +129,12 @@ test("history, two limit rings, and progressive overflow stay on a single deskto
   await page.goto(runtime.origin);
   const header = page.locator("[data-inbox-left-head]");
   const overflowTrigger = header.locator("[data-header-overflow-trigger]");
-  const setWidth = (width: number) => page.locator("main#main").evaluate((main, width) => main.style.setProperty("--inbox-left-w", `${width}px`), width);
+  const setWidth = (width: number) => page.locator("main#main").evaluate((main, width) => main.style.setProperty("--layout-left-w", `${width}px`), width);
   const expectFits = (label: string, selector?: string) =>
     expect.poll(() => headerProblems(page, selector), { message: label }).toEqual([]);
   const expectSingleRow = (label: string, selector = "[data-inbox-left-head]") =>
     expect.poll(() => page.locator(selector).evaluate(head => {
-      const barH = parseFloat(getComputedStyle(head).getPropertyValue("--inbox-bar-h"));
+      const barH = parseFloat(getComputedStyle(head).getPropertyValue("--header-h"));
       const height = head.getBoundingClientRect().height;
       const centers = [...head.querySelectorAll<HTMLElement>("button")]
         .filter(button => button.getClientRects().length)
@@ -149,13 +149,15 @@ test("history, two limit rings, and progressive overflow stay on a single deskto
     await expectSingleRow(`single-row height and alignment at ${width}px`);
   }
 
-  // From 380px up, all primary views stand inline with no overflow trigger;
+  // From 364px of header up, all primary views stand inline with no overflow trigger;
   // narrow folds primary views into `⋯` before dropping a readable project name to mark-only,
-  // and the right-anchored inbox button never jumps horizontally across the fold-views <-> full boundary (379 -> 380px).
+  // and the right-anchored inbox button never jumps horizontally across the fold-views <-> full boundary.
+  // The column that leaves the header that much is wider by its side room: the list's line, which a scrollbar widens.
+  const full = 364 + await header.evaluate(head => 2 * parseFloat(getComputedStyle(head).paddingLeft));
   await setWidth(520);
   await expect(overflowTrigger).toHaveCount(0);
   await expect(header.locator('[data-face="analysis"]')).toBeVisible();
-  await setWidth(380);
+  await setWidth(full);
   await expect(header).toHaveAttribute("data-header-mode", "full");
   await expect(overflowTrigger).toHaveCount(0);
   await expect(header.locator('[data-face="analysis"]')).toBeVisible();
@@ -165,17 +167,17 @@ test("history, two limit rings, and progressive overflow stay on a single deskto
     return head.getBoundingClientRect().right - inbox.getBoundingClientRect().right;
   });
   const baseInboxInset = await inboxRightInset();
-  await setWidth(379);
+  await setWidth(full - 1);
   await expect(header).toHaveAttribute("data-header-mode", "fold-views");
-  const inbox379 = (await header.locator('[data-face="inbox"]').boundingBox())!;
-  const inset379 = await inboxRightInset();
-  await setWidth(380);
+  const inboxFolded = (await header.locator('[data-face="inbox"]').boundingBox())!;
+  const insetFolded = await inboxRightInset();
+  await setWidth(full);
   await expect(header).toHaveAttribute("data-header-mode", "full");
-  const inbox380 = (await header.locator('[data-face="inbox"]').boundingBox())!;
-  const inset380 = await inboxRightInset();
-  expect(Math.abs(inset379 - baseInboxInset)).toBeLessThanOrEqual(0.5);
-  expect(Math.abs(inset380 - baseInboxInset)).toBeLessThanOrEqual(0.5);
-  expect(Math.abs(inbox380.x - inbox379.x)).toBeLessThanOrEqual(2);
+  const inboxFull = (await header.locator('[data-face="inbox"]').boundingBox())!;
+  const insetFull = await inboxRightInset();
+  expect(Math.abs(insetFolded - baseInboxInset)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(insetFull - baseInboxInset)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(inboxFull.x - inboxFolded.x)).toBeLessThanOrEqual(2);
 
   await setWidth(300);
   await expect(overflowTrigger).toBeVisible();
@@ -191,12 +193,12 @@ test("history, two limit rings, and progressive overflow stay on a single deskto
     return head.contains(beside) && beside!.closest("[title], [data-inbox-tip]") === null;
   })).toBe(true);
 
-  // Keyboard focus survives width transitions that remove `⋯` (300 -> 380) and promote a focused overflow item inline.
+  // Keyboard focus survives width transitions that remove `⋯` (300 -> full) and promote a focused overflow item inline.
   await overflowTrigger.click();
   const overflowMenu = page.locator("[data-header-overflow-menu]");
   await expect(overflowMenu).toBeVisible();
   await expect(overflowMenu.locator('[data-header-overflow-face="analysis"]')).toBeFocused();
-  await setWidth(380);
+  await setWidth(full);
   await expect(overflowMenu).toHaveCount(0);
   await expect(header.locator('[data-face="analysis"]')).toBeFocused();
 
@@ -301,7 +303,7 @@ test("with every agent stopped, the header stays single-row across desktop and p
     expect.poll(() => headerProblems(target, selector), { message: label }).toEqual([]);
   const expectSingleRow = (target: Page, label: string, selector = "[data-inbox-left-head]") =>
     expect.poll(() => target.locator(selector).evaluate(head => {
-      const barH = parseFloat(getComputedStyle(head).getPropertyValue("--inbox-bar-h"));
+      const barH = parseFloat(getComputedStyle(head).getPropertyValue("--header-h"));
       const height = head.getBoundingClientRect().height;
       const centers = [...head.querySelectorAll<HTMLElement>("button")]
         .filter(button => button.getClientRects().length)
@@ -327,16 +329,16 @@ test("with every agent stopped, the header stays single-row across desktop and p
   const trigger = page.locator("header [data-limits-trigger]");
   await expect(trigger).toHaveAttribute("aria-label", /Stopped until /);
   for (const width of [520, 360, 300, 240]) {
-    await page.locator("main#main").evaluate((main, width) => main.style.setProperty("--inbox-left-w", `${width}px`), width);
+    await page.locator("main#main").evaluate((main, width) => main.style.setProperty("--layout-left-w", `${width}px`), width);
     await expectHeaderFits(page, `desktop stopped without history, left ${width}px`);
     await expectSingleRow(page, `desktop stopped single-row without history, left ${width}px`);
     await expectStoppedWholeIfShown(page, `desktop stopped without history, left ${width}px`);
   }
   await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
-  await page.locator("main#main").evaluate((main) => main.style.setProperty("--inbox-left-w", "520px"));
+  await page.locator("main#main").evaluate((main) => main.style.setProperty("--layout-left-w", "520px"));
   await expect(header.locator("[data-history-back]")).toBeEnabled();
   for (const width of [520, 360, 300, 240]) {
-    await page.locator("main#main").evaluate((main, width) => main.style.setProperty("--inbox-left-w", `${width}px`), width);
+    await page.locator("main#main").evaluate((main, width) => main.style.setProperty("--layout-left-w", `${width}px`), width);
     await expectHeaderFits(page, `desktop stopped with history, left ${width}px`);
     await expectSingleRow(page, `desktop stopped single-row with history, left ${width}px`);
     await expectStoppedWholeIfShown(page, `desktop stopped with history, left ${width}px`);
@@ -352,7 +354,7 @@ test("with every agent stopped, the header stays single-row across desktop and p
   await page.context().setOffline(true);
   await expect(page.locator("[data-inbox-left-head] [data-offline-mark]")).toBeVisible();
   for (const width of [520, 360, 300, 240]) {
-    await page.locator("main#main").evaluate((main, width) => main.style.setProperty("--inbox-left-w", `${width}px`), width);
+    await page.locator("main#main").evaluate((main, width) => main.style.setProperty("--layout-left-w", `${width}px`), width);
     await expectHeaderFits(page, `desktop stopped offline with history, left ${width}px`);
     await expectSingleRow(page, `desktop stopped offline single-row with history, left ${width}px`);
     await expectStoppedWholeIfShown(page, `desktop stopped offline with history, left ${width}px`);

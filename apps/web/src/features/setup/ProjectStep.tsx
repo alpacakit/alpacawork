@@ -63,14 +63,15 @@ function ProjectForm({ project, projects, busy, failed, onBack, onFinish }: {
     <div data-setup-panel="project">
       <span role="status" className="sr-only">{loading && loadingText}</span>
       {/* Settings' own rows, each stacked (its name, its hint, then the control): the panel is narrower than Settings. */}
-      <fieldset disabled={!hasDraft || working} className="m-0 -mt-3 min-w-0 border-0 p-0 [&_#project-policy]:min-h-40">
-        <div className="row-lines">
+      <fieldset disabled={!hasDraft || working} className="m-0 min-w-0 border-0 p-0">
+        {/* Like the other steps' lists, the first row has no room above it: the step's heading keeps that. */}
+        <div className="row-lines [&>:first-child]:pt-0">
           <ProjectNameRow stacked preview={hasDraft ? undefined : project.title} />
           <ProjectLocationRow stacked project={project} projects={projects} preview={hasDraft ? undefined : project.cwd ?? ""}
             rootHint={path => t("project.cwdHint", { path })} />
         </div>
         <div className="mt-8" />
-        <ProjectPolicySection project={project} projects={projects} note={t("project.policyNote")}
+        <ProjectPolicySection short project={project} projects={projects} note={t("project.policyNote")}
           unread={hasDraft ? undefined : loading ? loadingText : "—"} />
       </fieldset>
       {policyChanged && <ChangeReasonField id="setup-project-reason" className="mt-4"

@@ -6,15 +6,14 @@ import { /* DEFAULT_JEV_SETTINGS, */ DEFAULT_LIMITS, LIMIT_KEYS, LIMIT_MAXIMUM, 
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { SettingList } from "@/components/settings/SettingList";
 import { SettingSection } from "@/components/settings/SettingSection";
-import { SETTING_ROW_SIZE, SettingRow } from "@/components/settings/SettingRow";
+import { SettingRow } from "@/components/settings/SettingRow";
+import { SettingDisclosure } from "@/components/settings/SettingDisclosure";
+import { SettingFailure } from "@/components/settings/SettingReadFailure";
 import { Button } from "@/components/ui/button";
-import { DisclosureSummary } from "@/components/ui/caret";
-import { DisclosureChevron } from "@/components/ui/disclosure";
 import { SettingsActions } from "@/components/settings/SettingsActions";
 import { FieldError, FieldHint } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
-import { cn } from "@/lib/utils";
+import { PendingRegion } from "@/components/ui/loadable";
 import { useSettingsDraft } from "./settings-leave";
 import { AgentSettings } from './AgentSettings';
 import { AgentObservationsProvider } from './AgentSettingsExecutable';
@@ -234,9 +233,8 @@ export function ServerDraftProvider({ show, children }: {
   // Acquire the draft before offering save recovery. After that, the footer owns its action and any read failure.
   const unconfirmed = writes.unconfirmed || reloadKind === "check";
   const recoveringSave = ready && (form.blocked || unconfirmed);
-  const readFailure = readError && <ReadFailure what={t(fileError ? "settings.server.readError" : "settings.personal.loadError")} error={readError}
-    retry={recoveringSave ? undefined : () => void server.refetch()} disabled={server.isFetching || !actions.reread}
-    className="[&>[data-message-actions]]:ms-auto" />;
+  const readFailure = readError && <SettingFailure what={t(fileError ? "settings.server.readError" : "settings.personal.loadError")} error={readError}
+    retry={recoveringSave ? undefined : () => void server.refetch()} disabled={server.isFetching || !actions.reread} />;
   const recovery = recoveringSave ? { failure: readFailure, unconfirmed, unproven: writes.unproven } : null;
 
   return <ServerDraftContext.Provider value={{ form, ready, actions, reload,
@@ -282,7 +280,6 @@ export function ServerDraftFooter() {
  * Agent profiles and their executable settings.
  */
 export function AiSettingsTab() {
-  const { t } = useTranslation("panels");
   const { ready, readFailure, actions, environmentFile } = useServerDraft();
   if (!ready) return <>{readFailure ? <>{readFailure}<SettingList className="mt-4"><WorkspaceFolderLine /></SettingList></>
     : <SettingPlaceholder><PendingRegion pending shape="settingRows" /></SettingPlaceholder>}</>;
@@ -356,18 +353,15 @@ function AiFields({ disabled, environmentFile }: { disabled: boolean; environmen
 export function AdvancedServerOptions() {
   const { t } = useTranslation("panels");
   const { ready, readFailure, advancedOpen, setAdvancedOpen } = useServerDraft();
-  return <details id="server-advanced" open={advancedOpen}
-    onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}>
-    {/* Closed, the fold is a row of the list, opened as an agent's row is. */}
-    <DisclosureSummary className={cn(SETTING_ROW_SIZE, "row-press justify-between gap-4 text-base")}>
-      {t("settings.server.advanced")}<DisclosureChevron open={advancedOpen} /></DisclosureSummary>
+  // Closed, the fold is a row of the list, opened as an agent's row is.
+  return <SettingDisclosure id="server-advanced" eager open={advancedOpen} onOpenChange={setAdvancedOpen} summary={t("settings.server.advanced")}>
     {/* What it holds is a list of its own rows, set in like an opened agent's, so it reads apart from the rows outside. */}
     <SettingList className="ms-6 pb-2">
       <FieldHint className="row-inset my-0 py-2">{t("settings.server.advancedNote")}</FieldHint>
       {readFailure && <div className="row-inset py-2">{readFailure}</div>}
       {ready ? <LimitFields /> : <SettingPlaceholder><PendingRegion pending={!readFailure} shape="settingRows" /></SettingPlaceholder>}
     </SettingList>
-  </details>;
+  </SettingDisclosure>;
 }
 
 function LimitFields() {
@@ -400,10 +394,9 @@ function ServerYamlExample() {
   const draft = useWatch<ConfigDraft>() as ConfigDraft;
   const [open, setOpen] = useState(false);
   const agents = open ? serverAgentsYaml(draft) : undefined;
-  return <details open={open} onToggle={event => setOpen(event.currentTarget.open)}>
-    <DisclosureSummary className={cn(SETTING_ROW_SIZE, "row-press justify-between gap-4 text-base")}>{t('settings.server.yamlExample')}<DisclosureChevron open={open} /></DisclosureSummary>
+  return <SettingDisclosure open={open} onOpenChange={setOpen} swap="" summary={t('settings.server.yamlExample')}>
     {agents && <div className="row-inset">{agents.ok ? <YamlTab yaml={`${configYaml(draft)}${agents.value}`} /> : <FieldError>{t('agentSettings.errors.invalidValue')}</FieldError>}</div>}
-  </details>;
+  </SettingDisclosure>;
 }
 
 /** The rows of this server's folder and environment file: looked up, not set. */

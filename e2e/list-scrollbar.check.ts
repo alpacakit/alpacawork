@@ -46,3 +46,33 @@ test('scrolling leaves the task list’s right edge readable and clickable', asy
     expect(Math.abs((otherSection.x + otherSection.width) - (otherRow.x + otherRow.width))).toBeLessThanOrEqual(1);
   });
 });
+
+test('the analysis’s charts end before the scrollbar drawn over them', async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await open(page, runtime, '?agent=1&face=analysis');
+  const face = page.locator('[data-list-scroll]');
+  await expect(face.locator('[data-answer] [data-row]').first()).toBeVisible();
+  // The bar in a colour nothing on the face has, so what is painted of it can be found.
+  await face.evaluate(el => { el.style.scrollbarColor = 'rgb(255 0 0) transparent'; });
+  await face.hover({ position: { x: 100, y: 300 } });
+  // Where the painted bar starts on the screen: it shows while the face is scrolled, and fades after.
+  let bar: number | null = null;
+  await expect.poll(async () => {
+    await page.mouse.wheel(0, 60);
+    const box = (await face.boundingBox())!, width = 24;
+    const shot = await page.screenshot({ clip: { x: box.x + box.width - width, y: box.y, width, height: box.height }, scale: 'css' });
+    const column = await page.evaluate(async png => {
+      const image = new Image(); image.src = `data:image/png;base64,${png}`; await image.decode();
+      const paint = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }).getContext('2d')!;
+      paint.drawImage(image, 0, 0);
+      const { data } = paint.getImageData(0, 0, image.width, image.height);
+      const red = (at: number) => data[at]! > 180 && data[at + 1]! < 120 && data[at + 2]! < 120;
+      for (let x = 0; x < image.width; x++) for (let y = 0; y < image.height; y++) if (red((y * image.width + x) * 4)) return x;
+      return null;
+    }, shot.toString('base64'));
+    bar = column === null ? null : box.x + box.width - width + column;
+    return bar;
+  }).not.toBeNull();
+  const charts = await face.evaluate(el => Math.max(...[...el.querySelectorAll('[data-answer] *')].map(node => node.getBoundingClientRect().right)));
+  expect(charts).toBeLessThanOrEqual(bar!);
+});

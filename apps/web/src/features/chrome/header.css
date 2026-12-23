@@ -1,0 +1,119 @@
+@reference "../../styles.css";
+
+/* The first row of the screen: the project heading, the header's buttons and status, and the search line. */
+
+@layer components {
+  /* The header and the search line reach the pane's edges, so their hairline meets the middle's. Their buttons stand
+     on the list's ground line, as the rows under them do. */
+  [data-inbox-left] :is([data-inbox-left-head], [data-inbox-search]) {
+    margin-inline: calc(-1 * var(--list-line));
+  }
+  /* Single-row header layout: `HEADER_SPECS` / `headerLayoutVars` in `header-layout.ts` owns every dimension on `<header>`,
+     so CSS reads those custom properties directly and never wraps `[data-inbox-left-head]` or `[data-inbox-search]`. */
+  :is([data-inbox-left-head], [data-inbox-search]) {
+    flex-wrap: nowrap;
+    gap: var(--header-gap);
+    padding-inline: var(--list-line);
+  }
+  [data-inbox-header-status] {
+    gap: var(--header-cluster-gap);
+    --touch-room-x: calc(var(--header-cluster-gap) / 2);
+  }
+  [data-inbox-header-actions] {
+    display: flex;
+    flex: none;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--header-actions-gap);
+    margin-inline-start: auto;
+  }
+  [data-inbox-header-trailing] {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--header-cluster-gap);
+  }
+  /* Intrinsic text probes inherit exact heading typography inside the zero-footprint probe wrapper. */
+  [data-header-probe^="project-"] {
+    font-size: var(--text-md);
+    line-height: var(--text-md--line-height);
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+  [data-inbox-left-head] > [data-project-heading] {
+    min-inline-size: var(--project-mark-only-min);
+  }
+  [data-project-heading] {
+    --project-dot-size: 6px;
+    font-size: var(--text-md);
+    line-height: var(--text-md--line-height);
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+  [data-inbox-views] {
+    gap: var(--header-cluster-gap);
+  }
+  [data-inbox-view-count] {
+    position: absolute;
+    inset-block-start: calc(--spacing(0.5) * -1);
+    inset-inline-end: -3px;
+    z-index: 1;
+    height: --spacing(4);
+    min-width: --spacing(4);
+    padding-inline: --spacing(1);
+    border-radius: var(--radius-full);
+    font-size: var(--text-micro);
+    line-height: var(--text-micro--line-height);
+    font-weight: 600;
+    background: var(--turn);
+    color: var(--on-status);
+    outline: var(--focus-ring-width) solid var(--surface);
+    pointer-events: none;
+  }
+  /* The inbox button's unread dot, on the upper shoulder where the other views carry their counts. */
+  [data-inbox-view-dot] {
+    position: absolute;
+    inset-block-start: 1px;
+    inset-inline-end: 1px;
+    z-index: 1;
+    width: --spacing(2);
+    height: --spacing(2);
+    border-radius: var(--radius-full);
+    background: var(--changed);
+    outline: var(--focus-ring-width) solid var(--surface);
+    pointer-events: none;
+  }
+
+  /* Single-row search header: `resolveHeaderLayout` owns field padding/gap, shortcut visibility, and right-side priority. */
+  [data-inbox-search-field] {
+    flex: 1 1 0%;
+    min-inline-size: 0;
+  }
+
+  /* A phone's header buttons are 40px round a 16px icon: the count and the dot stand in toward the icon, clear of the
+     bar's top and end edges. */
+  [data-inbox="sheet"] [data-face="inbox"] [data-inbox-view-count] {
+    inset-block-start: 2px;
+    inset-inline-end: 1px;
+  }
+  [data-inbox="sheet"] [data-face="inbox"] [data-inbox-view-dot] {
+    inset-block-start: 5px;
+    inset-inline-end: 5px;
+  }
+  /* Keep the wider 99+ pill cleanly inside the bar's top and right safe edges. */
+  [data-inbox-view-count][data-badge-capped] {
+    inset-block-start: -3px;
+    inset-inline-end: -5px;
+    padding-inline: calc(--spacing(1) - 1px);
+  }
+  [data-inbox="sheet"] [data-face="inbox"] [data-inbox-view-count][data-badge-capped] {
+    inset-block-start: 1px;
+    inset-inline-end: -1px;
+  }
+  [data-inbox-search][data-header-search-compact] [data-inbox-search-field] > label > svg {
+    display: none;
+  }
+  [data-inbox-search] :is([data-limits-stopped], [data-inbox-header-actions]:empty) {
+    display: none;
+  }
+}

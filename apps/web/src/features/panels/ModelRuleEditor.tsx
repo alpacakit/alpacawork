@@ -6,13 +6,13 @@ import { commandRoute } from '@alpacawork/contract/command-path';
 import { api } from '@/data/resources';
 import { useWorkspaceInfo } from '@/data/queries';
 import { Button } from '@/components/ui/button';
-import { DisclosureSummary } from '@/components/ui/caret';
-import { DisclosureChevron } from '@/components/ui/disclosure';
+import { Disclosure } from '@/components/ui/disclosure';
 import { FieldHint } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
 import { Message } from '@/components/ui/message';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Tag } from '@/components/ui/tag';
 import { SettingList } from '@/components/settings/SettingList';
 import { SettingRow } from '@/components/settings/SettingRow';
@@ -46,7 +46,7 @@ const moment = (iso: string, locale: string) => `${formatCalendarDate(Date.parse
 /** The AIs of an order on one wrapping line, first to last. Two agents on the same model are told apart by their names. */
 function Trail({ rows, agents, className }: { rows: StackRowDraft[]; agents: AgentDraft[]; className?: string }) {
   const names = rows.map(row => candidateModelName(row, agents));
-  return <ol className={`flex min-w-0 list-none flex-wrap items-center gap-x-2 gap-y-1.5 p-0 text-sm ${className ?? ''}`}>
+  return <ol className={`flex min-w-0 list-none flex-wrap items-center gap-2 p-0 text-sm ${className ?? ''}`}>
     {rows.map((row, index) => <li key={row.id} data-trail-agent={row.agent} className="flex min-w-0 max-w-full items-center gap-2">
       {index > 0 && <Icon name="arrowRight" className="size-3 flex-none text-soft" />}
       <AgentLabel agent={row.agent} label={modelLabel(names[index]!.full, names)} />
@@ -56,16 +56,13 @@ function Trail({ rows, agents, className }: { rows: StackRowDraft[]; agents: Age
 }
 
 /** One of the parts folded under a row's order. Its heading says what of it differs from the usual. */
-export function Fold({ title, note, children, onToggle, ...details }: ComponentProps<'details'> & { title: string; note?: string }) {
-  const [opened, setOpened] = useState(!!details.open);
-  return <details {...details} className="min-w-0 border-t border-line" onToggle={event => { setOpened(event.currentTarget.open); onToggle?.(event); }}>
-    <DisclosureSummary className="min-h-11 gap-3 text-base narrow:min-h-11">
+export function Fold({ title, note, ...fold }: { title: string; note?: string }
+  & Omit<ComponentProps<typeof Disclosure>, 'summary' | 'count' | 'rowClassName' | 'bodyClassName' | 'className'>) {
+  return <Disclosure {...fold} className="min-w-0 border-t border-line" rowClassName="min-h-11 gap-3 text-base narrow:min-h-11" bodyClassName="grid min-w-0 gap-3 pt-1 pb-4"
+    summary={<>
       <span className="flex-none">{title}</span>
       <span className="min-w-0 flex-1 truncate text-end text-sm text-muted">{note}</span>
-      <DisclosureChevron open={opened} />
-    </DisclosureSummary>
-    <div className="grid min-w-0 gap-3 pt-1 pb-4">{children}</div>
-  </details>;
+    </>} />;
 }
 
 export function Description({ value, update }: { value: string; update: (text: string) => void }) {
@@ -78,8 +75,8 @@ export function Description({ value, update }: { value: string; update: (text: s
           {value.length} / {t('models.guide')}
         </span>
       </span>
-      <textarea
-        className="w-full rounded-md border border-line bg-bg p-2 text-base text-ink"
+      <Textarea
+        className="min-h-0 text-ink"
         rows={2}
         value={value}
         maxLength={400}
@@ -106,7 +103,7 @@ function History({ row, context }: { row: OrderDraft; context: EditorContext }) 
     queryFn: ({ signal }) =>
       api.request(commandRoute('model/rules/get') + '?' + new URLSearchParams({ key, history: 'all' }), modelRulesReadResultSchema, signal),
   });
-  if (history.isError) return <Button variant="ref" className="justify-self-start" onClick={() => history.refetch()}>{t('models.retry')}</Button>;
+  if (history.isError) return <Button variant="quiet" size="small" className="touch-target-y -ms-2 justify-self-start" onClick={() => history.refetch()}>{t('models.retry')}</Button>;
   const versions = [...history.data?.history ?? []].sort((a, b) => b.version - a.version);
   const shown = all ? versions : versions.slice(0, RECENT);
   return <>
@@ -169,13 +166,13 @@ function HistoryEntry({ version, previous, row, context }: {
   };
   const reason = version.reason.status === 'recorded' ? t('models.reasonGiven', { reason: version.reason.text })
     : version.reason.status === 'restricted' ? changes('detail.reasonRestricted') : undefined;
-  return <li className="grid gap-1.5 py-3 first:pt-0 wrap-anywhere">
+  return <li className="grid gap-1 py-3 first:pt-0 wrap-anywhere">
     <div className="flex min-h-6 items-center justify-between gap-3 text-sm text-muted">
       <span className="min-w-0"><time dateTime={version.createdAt}>{moment(version.createdAt, i18n.resolvedLanguage!)}</time>
         {' · '}{t('models.' + version.origin)}{' · '}v{version.version}</span>
       {current ? <Tag>{t('models.current')}</Tag>
         : version.version === row.restore ? <Tag>{t('models.restorePending')}</Tag>
-        : <Button variant="ref" className="flex-none narrow:min-h-11" disabled={unsaved(row, context)} aria-label={t('models.restoreVersion', { version: version.version })}
+        : <Button variant="quiet" size="small" className="touch-target -my-0.5 -me-2 flex-none [--touch-room-y:--spacing(4)]" disabled={unsaved(row, context)} aria-label={t('models.restoreVersion', { version: version.version })}
           onClick={() => change(fromVersion(row.key, row.base, version))}>{t('models.restore')}</Button>}
     </div>
     <ul className="list-none p-0 text-base">{said().map((line, index) => <li key={index}>{line}</li>)}</ul>
@@ -206,7 +203,7 @@ function Exclusions({ row, agents, change }: { row: OrderDraft; agents: AgentDra
         const text = exclusionText(rule);
         return <li key={index} className="flex min-h-10 items-center justify-between gap-2 text-base wrap-anywhere narrow:min-h-11">
           {text}
-          <Button type="button" variant="quiet" size="bar" aria-label={t('models.excludeRemove', { name: text })} title={t('models.excludeRemove', { name: text })}
+          <Button type="button" variant="quiet" size="icon" aria-label={t('models.excludeRemove', { name: text })} title={t('models.excludeRemove', { name: text })}
             onClick={() => set(row.order.exclude.filter((_, at) => at !== index))}><Icon name="close" className="size-4" /></Button>
         </li>;
       })}
@@ -249,7 +246,8 @@ function Advanced({ row, context }: { row: OrderDraft; context: EditorContext })
     ...(row.order.exclude.length ? [t('models.excludedCount', { count: row.order.exclude.length })] : []),
     ...(row.order.preferTo.length ? [t('models.preferred')] : []),
   ].join(' · ');
-  return <Fold title={t('models.advanced')} note={note} data-details>
+  // Held while closed: a refused save goes to the fields inside.
+  return <Fold title={t('models.advanced')} note={note} data-details eager>
     {/* Rows of the panel they stand in, so they take no room of their own at the sides. */}
     <SettingList className="[--row-inset:0px]">
       <SettingRow id={`${id}-mode`} layout="drop" label={t('models.mode')} hint={row.state === 'normal' ? undefined : t('models.untilHint')}>
@@ -272,7 +270,7 @@ function Advanced({ row, context }: { row: OrderDraft; context: EditorContext })
       <legend className="sr-only">{t('models.prefer')}</legend>
       <span aria-hidden className="text-base">{t('models.prefer')}</span>
       {preferable.map(scope => <label key={scope} className="flex min-h-8 items-center gap-2 text-base narrow:min-h-11">
-        <input type="checkbox" checked={row.order.preferTo.includes(scope)} onChange={(event) => change({ ...row, order: { ...row.order,
+        <input type="checkbox" name="prefer-to" checked={row.order.preferTo.includes(scope)} onChange={(event) => change({ ...row, order: { ...row.order,
           preferTo: event.target.checked ? [...row.order.preferTo, scope] : row.order.preferTo.filter((item) => item !== scope) } })} />
         {name(scope)}
       </label>)}
@@ -292,9 +290,9 @@ function AfterLast({ rule, order, context, onChange }: {
   const goesOn = names.length ? t('models.afterContinue', { names: new Intl.ListFormat(i18n.resolvedLanguage, { type: 'unit' }).format(names) }) : t('models.afterOthers');
   const stops = t('models.afterStop');
   const followers = order.fixed ? [] : table.followers(rule, order);
-  return <div className="grid gap-2 border-t border-line px-4 py-3 narrow:px-3">
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
-      <label htmlFor={onChange && id} className="text-base">{t('models.after')}</label>
+  return <div className="grid gap-2 border-t border-line p-3">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      {onChange ? <label htmlFor={id} className="text-base">{t('models.after')}</label> : <span className="text-base">{t('models.after')}</span>}
       {onChange ? <NativeSelect id={id} data-after-last className="narrow:w-full" value={order.fixed ? 'stop' : 'continue'}
         onChange={event => onChange(event.target.value === 'stop')}>
         <option value="continue">{goesOn}</option>
@@ -351,14 +349,14 @@ export function ModelRuleEditor({ rule, context, children }: { rule: ModelOrderK
           action={<Button variant="outline" onClick={copy}>{t('models.override')}</Button>}>
           <ol className="list-none p-0">
             {candidates.map((candidate, index) => (
-              <li className="flex min-h-11 items-center gap-3 border-t border-line px-4 py-2 text-base narrow:px-3" key={candidate.id}>
+              <li className="flex min-h-11 items-center gap-3 border-t border-line px-3 py-2 text-base" key={candidate.id}>
                 <span className="min-w-12 flex-none text-muted">{role(index)}</span>
                 <AgentLabel agent={candidate.agent} label={modelLabel(models[index]!.full, models)} />
               </li>
             ))}
           </ol>
           <AfterLast rule={rule} order={inherited} context={context} />
-          {inherited.fixed && !candidates.length && <Message size="line" tone="error" className="px-4 pb-3" title={t('models.unavailable')} />}
+          {inherited.fixed && !candidates.length && <Message size="line" tone="error" className="px-3 pb-3" title={t('models.unavailable')} />}
         </StackCard>
       ) : (
         <AiStack
@@ -370,12 +368,12 @@ export function ModelRuleEditor({ rule, context, children }: { rule: ModelOrderK
           excluded={each => excludes(row.order.exclude, each, agents)}
           onChange={(next) => change({ ...row, rows: pinStackOrder(next, rows, agents) })}
           footer={<>
-            {rows.length > visible.length && <p className="border-t border-line px-4 py-3 text-sm text-muted narrow:px-3">
+            {rows.length > visible.length && <p className="border-t border-line p-3 text-sm text-muted">
               {t('models.disabled', { names: [...new Set(rows.filter(each => !visible.includes(each)).map(each => each.agent))].join(', ') })}
             </p>}
             <AfterLast rule={rule} order={{ ...row, rows }} context={context}
               onChange={fixed => change({ ...row, fixed, rows: fixed ? pinRows(rows) : row.rows })} />
-            {row.fixed && visible.every(each => excludes(row.order.exclude, each, agents)) && <Message size="line" tone="error" className="px-4 pb-3" title={t('models.unavailable')} />}
+            {row.fixed && visible.every(each => excludes(row.order.exclude, each, agents)) && <Message size="line" tone="error" className="px-3 pb-3" title={t('models.unavailable')} />}
           </>}
         />
       )}
@@ -391,8 +389,7 @@ export function ModelRuleEditor({ rule, context, children }: { rule: ModelOrderK
 /** The versions are read only once the fold is opened. */
 function HistoryFold({ row, context }: { row: OrderDraft; context: EditorContext }) {
   const { t } = useTranslation('panels');
-  const [open, setOpen] = useState(false);
-  return <Fold title={t('models.history')} note={t('models.versionCount', { count: row.base!.latestVersion })} onToggle={event => setOpen(event.currentTarget.open)}>
-    {open && <History row={row} context={context} />}
+  return <Fold title={t('models.history')} note={t('models.versionCount', { count: row.base!.latestVersion })} swap="">
+    <History row={row} context={context} />
   </Fold>;
 }

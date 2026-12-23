@@ -28,6 +28,7 @@ import { ShelvedRow } from "@/features/tree/ShelvedRow";
 import { HeadingAgents, HeadingTokenSpeed } from "@/features/tree/token-speed";
 import { useWidthBucket } from "@/lib/element-width";
 import { useListMotion } from "@/lib/motion";
+import { cn } from "@/lib/utils";
 import { type TaskList, useViewStore } from "@/state/view-store";
 import { HeadingArrival, useChatArrivals } from "./ChatArrival";
 import { TaskRow } from "./TaskRow";
@@ -118,7 +119,8 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
         fade={overlaid ? "start" : "both"}
         data-inbox-list-scroll
         tabIndex={overlaid ? 0 : undefined}
-        className={overlaid ? "overscroll-y-none" : "pb-(--inbox-sp-4)"}
+        // A row the keyboard brings into view stops below the stuck In progress heading.
+        className={cn("has-data-inbox-doing-body:scroll-pt-[calc(var(--bar-h,0px)+var(--header-h))]", overlaid ? "overscroll-y-none" : "pb-4")}
       >
         <div ref={sheet} className="relative">
           {overlaid && <ListPull scroll={scrollRoot} sheet={sheet} />}
@@ -131,9 +133,9 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
             onToggle={() => toggleSection("doing")}
             onToggleRest={() => toggleSection("doing/rest")}
           />
-          <div data-inbox-mode-bar className="flex flex-none items-center">
+          <div data-inbox-mode-bar className="mb-3 flex flex-none items-center">
             <Seg
-              size="sm"
+              place
               label={t("inbox.view.inbox")}
               value={mode}
               onChange={setListMode}
@@ -141,7 +143,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
                 ["inbox", sectionName(tt, "review"), waitingCount],
                 ["other", t("inbox.otherHeading"), otherCount],
               ]}
-              className="gap-(--inbox-sp-1)"
+              className="gap-1"
             />
           </div>
           <div
@@ -203,7 +205,7 @@ function DoingSection({
   const shown = held.current;
   return (
     <DisclosureBody open={rows.length > 0} release>
-      <section data-inbox-section="doing">
+      <section data-inbox-section="doing" className="pb-4">
         <div data-inbox-doing-card data-fold-surface="" data-open={open || undefined}>
           <div
             data-section="doing"
@@ -218,11 +220,11 @@ function DoingSection({
               onToggle={onToggle}
               quiet
               truncate
-              className="min-w-0 flex-1 gap-(--inbox-sp-3)"
+              className="min-w-0 flex-1 gap-3"
             >
               {!open && arrival && <HeadingArrival key={arrival.task.id} arrival={arrival} />}
               {workingTops.length > 0 && (
-                <span className="ms-auto flex min-w-0 flex-none items-baseline gap-(--inbox-sp-2)">
+                <span className="ms-auto flex min-w-0 flex-none items-baseline gap-2">
                   <HeadingAgents tops={workingTops} />
                   {!open && <HeadingTokenSpeed tops={workingTops} folded />}
                 </span>
@@ -230,7 +232,7 @@ function DoingSection({
             </DisclosureButton>
             {/* Expanded speed includes the interactive SpeedHelp button, so it sits beside rather than inside DisclosureButton. */}
             {open && workingTops.length > 0 && (
-              <span data-inbox-doing-speed className="flex flex-none items-baseline">
+              <span data-inbox-doing-speed className="flex flex-none items-baseline empty:hidden">
                 <HeadingTokenSpeed tops={workingTops} />
               </span>
             )}
@@ -291,7 +293,7 @@ function RestToggle({ rest, open, onToggle }: { rest: readonly Listed[]; open: b
       open={open}
       onToggle={onToggle}
       quiet
-      className="w-full gap-(--inbox-sp-2)"
+      className="w-full gap-2"
     >
       {!open && overdue > 0 && <span className="text-ink tabular-nums">{t("home.restOverdue", { count: overdue })}</span>}
     </DisclosureButton>
@@ -318,7 +320,7 @@ function InboxView({
     <section ref={list} data-inbox-section="review">
       <AutomationAttentionRows stacked={stacked} />
       {waitingCount === 0 ? (
-        <p data-inbox-empty-review className="m-0 text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)] text-soft">
+        <p className="m-0 px-pane py-3 text-xs text-soft">
           {tt("home.turnNone")}
         </p>
       ) : (
@@ -358,9 +360,9 @@ function OtherView({
   const { t } = useTranslation("ui");
   const { t: tt } = useTranslation("tree");
   return (
-    <div data-inbox-other-sections>
+    <div data-inbox-other-sections className="flex flex-col gap-6">
       {sections.length === 0 && !closedCounts.shelved ? (
-        <p className="m-0 px-(--inbox-sp-4) py-(--inbox-sp-8) text-center text-(length:--inbox-fs-body)/[var(--inbox-lh-body)] text-soft">
+        <p className="m-0 px-pane py-8 text-center text-base text-soft">
           {t("inbox.none")}
         </p>
       ) : (
@@ -381,7 +383,7 @@ function OtherView({
                 {sec === "done" && <span className="ms-auto flex flex-none items-center"><TodayMarks /></span>}
               </SectionHead>
               <DisclosureBody open={isOpen} release>
-                <div data-inbox-section-body>
+                <div className="pt-0.5">
                   <AnimatedRows rows={items} section={sec} dated={sec === "done" && dated} />
                   {sec === "done" && <PageTail page={finished} read={finishedRead} root={scrollRoot} />}
                 </div>
@@ -390,11 +392,7 @@ function OtherView({
           );
         })
       )}
-      {closedCounts.shelved > 0 && (
-        <ul data-inbox-shelved-list className="m-0 list-none p-0">
-          <ShelvedRow />
-        </ul>
-      )}
+      {closedCounts.shelved > 0 && <ShelvedRow />}
     </div>
   );
 }
@@ -414,7 +412,7 @@ function AnimatedRows(props: TaskRowsProps) {
 
 function TaskRows({ rows, section, dated, listRef }: TaskRowsProps & { listRef?: RefObject<HTMLUListElement | null> }) {
   return (
-    <ul ref={listRef} data-inbox-rows={section} className="m-0 flex list-none flex-col p-0">
+    <ul ref={listRef} data-inbox-rows={section} className="flex list-none flex-col gap-0.5 p-0">
       {rows.map(({ task, row }) => (
         <TaskRow
           key={task.id}
@@ -440,8 +438,8 @@ function ListPull({ scroll, sheet }: { scroll: RefObject<HTMLDivElement | null>;
 function DayLine({ day, count }: { day: Day<Listed>; count?: number }) {
   const { name, date } = useDayWords(day);
   return (
-    <div data-inbox-day-line data-motion-key={`day-${day.key}`} className="flex items-center gap-(--inbox-sp-2)">
-      <h3 className="m-0 flex min-w-0 flex-1 items-baseline gap-(--inbox-sp-2)">
+    <div data-inbox-day-line data-motion-key={`day-${day.key}`} className="mx-pane mb-0.5 flex items-center gap-2 border-b border-line/75 pb-1 text-xs font-normal text-soft">
+      <h3 className="m-0 flex min-w-0 flex-1 items-baseline gap-2 font-normal">
         <DisclosureLabel name={name} count={count} quiet />
         {date && (
           <span data-inbox-day-date className="ms-auto shrink-0 whitespace-nowrap tabular-nums">

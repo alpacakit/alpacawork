@@ -23,6 +23,8 @@ const fresh = (tag: string, minute: number) => [
   { id: `detail-refresh-story-${tag}`, kind: 'reported' as const, at: `2026-09-25T14:${minute + 1}:00+09:00`, actor: { kind: 'human' }, fromState: 'waiting' as const, toState: 'doing' as const,
     title: 'Picked up again with the corrected invoice', description: 'The newest report, opened in place of the one read before.\n\nIt has a second paragraph, so it takes some room when it opens.' },
 ];
+/** A task the sample's list opens with a row of its own. */
+const TASK = 'T113';
 const settle = (page: Page) => page.evaluate(() => new Promise<void>(done => {
   const check = () => document.getAnimations().some(each => each.playState === 'running' && Number.isFinite(Number(each.effect?.getComputedTiming().endTime)))
     ? setTimeout(check, 50) : done();
@@ -40,7 +42,7 @@ try { for (const width of args.widths.split(',').map(Number)) {
     });
     const run = await measurer(page, context, { output, width, throttle: Number(args.throttle), film: args.film, extra: { reduced: args.reduced, hold: Number(args.hold) } }, results);
     await page.goto(runtime.origin + '/?agent=1');
-    const row = page.locator('[data-row="T111"] [data-row-title]').first();
+    const row = page.locator(`[data-row="${TASK}"] [data-inbox-line-open]`).first();
     await row.waitFor();
     const reader = page.locator('aside[data-reader-mode]');
     const close = async () => { await reader.getByRole('button', { name: 'Close details' }).click(); await reader.waitFor({ state: 'detached' }); await settle(page); };
@@ -50,12 +52,12 @@ try { for (const width of args.widths.split(',').map(Number)) {
     await close();
     for (let round = 0; round < Number(args.rounds); round++) {
       const tag = `${width}-${round}`;
-      patchTask(runtime.root, 'T111', { logs: fresh(tag, 20 + round * 2) });
+      patchTask(runtime.root, TASK, { logs: fresh(tag, 20 + round * 2) });
       await page.waitForTimeout(900);
       reads.length = 0;
       const diff = await run('open-diff-' + round, 1400, async () => {
         await row.click();
-        await reader.locator(`[data-report-key="log:T111:detail-refresh-story-${tag}"]`).waitFor();
+        await reader.locator(`[data-report-key="log:${TASK}:detail-refresh-story-${tag}"]`).waitFor();
       });
       Object.assign(diff, { historyReads: reads.length });
       await close();
@@ -70,8 +72,8 @@ try { for (const width of args.widths.split(',').map(Number)) {
       await page.waitForTimeout(600);
       reads.length = 0;
       const live = await run('open-live-' + round, 1400, async () => {
-        patchTask(runtime.root, 'T111', { logs: fresh(`${tag}-live`, 40 + round * 2) });
-        await reader.locator(`[data-report-key="log:T111:detail-refresh-story-${tag}-live"]`).waitFor();
+        patchTask(runtime.root, TASK, { logs: fresh(`${tag}-live`, 40 + round * 2) });
+        await reader.locator(`[data-report-key="log:${TASK}:detail-refresh-story-${tag}-live"]`).waitFor();
       });
       Object.assign(live, { historyReads: reads.length });
       writeFileSync(output, JSON.stringify({ version: 1, throttle: Number(args.throttle), browser: browser.version(), results }, null, 2));

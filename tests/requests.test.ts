@@ -4,7 +4,7 @@ import { initializeControlFixture, currentTaskHash } from './helpers/control-fix
 /** Request admission tests inspect saved records; launching is disabled in this fixture. */
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, realpathSync, rmSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, readdirSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -14,7 +14,7 @@ import { RunStore, depth } from '@alpacawork/runs';
 import { requestReceiptSchema } from '@alpacawork/contract/control';
 import { userTurn } from '@alpacawork/contract';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
-import { AGENTS_TEMPLATE } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { AGENTS_TEMPLATE } from './helpers/agents-template.ts';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';

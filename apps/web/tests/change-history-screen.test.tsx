@@ -237,7 +237,7 @@ describe("ChangeHistoryFace screen behavior", () => {
   });
 
   test("opens detail tabs while preserving timeline search query, expanded row, and DOM surface", async () => {
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       if (url.includes("/api/change-history/105")) return jsonResponse(detailsBySeq[105]);
       if (url.includes("/api/change-history?")) return jsonResponse({ entries: sampleEntries.slice(0, 4), nextBefore: null });
@@ -276,6 +276,9 @@ describe("ChangeHistoryFace screen behavior", () => {
     // Enter a search query and expand row 105.
     const searchInput = document.querySelector<HTMLInputElement>("[data-change-search]")!;
     fireEvent.change(searchInput, { target: { value: "error" } });
+    // The search applies after a pause in the typing and draws the timeline anew: the steps below start from its rows.
+    await waitFor(() => expect(fetcher.mock.calls.some(([call]) => String(call).includes("q=error"))).toBe(true));
+    await waitFor(() => expect(document.querySelector('[data-change-row-toggle="105"]')).toBeTruthy());
     fireEvent.click(document.querySelector('[data-change-row-toggle="105"]')!);
     await waitFor(() => expect(document.querySelector('[data-change-open-target="105"]')).toBeTruthy());
 

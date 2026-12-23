@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import icon from "../../../public/icons/icon-192-2c.png?inline";
+import { Button } from "@/components/ui/button";
 import { useWorked } from "@/components/ui/copy-button";
 import { Icon, shareIcon } from "@/components/ui/icon";
 import { TAB, TabLabel } from "@/components/ui/tabs";
@@ -37,10 +38,13 @@ const cardChoice = deviceValue("alpacawork.shareCard", jsonCodec(isChoice), CARD
 /** What the card's colours are read from: each theme's tokens (tokens.css) on a part of the page that takes that theme. */
 const PROBE = ["bg-bg", "text-ink", "text-muted", "bg-line", "bg-grass-0", "bg-grass-1", "bg-grass-2", "bg-grass-3", "bg-done"] as const;
 function readPalette(box: HTMLElement): CardPalette {
-  const [bg, ink, muted, line, ...grass] = PROBE.map(name => {
+  const read = (name: typeof PROBE[number], ground?: string) => {
     const style = getComputedStyle(box.querySelector(`[data-token="${name}"]`)!);
-    return srgb(name.startsWith("text-") ? style.color : style.backgroundColor, document);
-  });
+    return srgb(name.startsWith("text-") ? style.color : style.backgroundColor, document, ground);
+  };
+  // The line is see-through, so every colour is painted over the card's own ground.
+  const ground = read("bg-bg");
+  const [bg, ink, muted, line, ...grass] = PROBE.map(name => read(name, ground));
   return { bg: bg!, ink: ink!, muted: muted!, line: line!, grass: grass as CardPalette["grass"] };
 }
 /** Text widths, and where their glyphs are drawn, in the card's font, by the page's own measure. */
@@ -115,7 +119,7 @@ function Way({ name, label, face, disabled, onClick, describedBy, children }: {
   name: string; label?: string; face: string; disabled: boolean; onClick: () => void; describedBy?: string; children: ReactNode;
 }) {
   return <button type="button" disabled={disabled} onClick={onClick} aria-label={label} aria-describedby={describedBy}
-    className="group flex min-w-12 max-w-full flex-none cursor-pointer touch-manipulation flex-col items-center gap-1.5 rounded-md px-1 py-1 text-xs text-muted outline-offset-2 hover:text-ink disabled:cursor-default disabled:opacity-38 disabled:hover:text-muted">
+    className="group flex min-w-12 max-w-full flex-none cursor-pointer touch-manipulation flex-col items-center gap-1.5 rounded-control px-1 py-1 text-xs text-muted hover:text-ink disabled:cursor-default disabled:opacity-38 disabled:hover:text-muted">
     <span className={cn("relative grid size-12 place-items-center overflow-hidden rounded-full narrow:size-11 transition-transform group-active:translate-y-px after:pointer-events-none after:absolute after:inset-0 after:rounded-full after:bg-white/12 after:opacity-0 after:transition-opacity group-hover:after:opacity-100 group-disabled:after:opacity-0", face)}>{children}</span>
     <span className="max-w-full text-center [overflow-wrap:anywhere]">{name}</span>
   </button>;
@@ -167,22 +171,21 @@ function PostLead({ leaving: { to, url, picture }, card, done }: { leaving: Leav
   }, [left, counting]);
   const said = picture === "copied" ? t("card.postCopied", { name: to.name }) : picture === "saved" ? t("card.postSave", { name: to.name })
     : picture === "lost" ? t("card.drawFailed") : t("card.postPreparing");
-  const quiet = "rounded-sm px-1.5 py-0.5 text-xs text-muted hover:bg-hover hover:text-ink narrow:min-h-10 narrow:px-3";
   // The time left runs down as a line along the foot of the box, so the words and the two ways keep one line even on a
   // phone. Only what became of the picture is read out; the seconds are not read each time they change.
-  return <div className="relative mt-3 grid gap-1.5 overflow-hidden rounded-md border border-line px-3 pt-2.5 pb-2">
+  return <div className="relative mt-3 grid gap-2 overflow-hidden rounded-box border border-line px-3 pt-3 pb-2">
     <p role="status" className="flex items-baseline gap-2 text-sm text-ink">
       {picture === "copied" ? <TextMark><CopiedMark picture={card} className="size-4" /></TextMark>
         : picture === "saved" ? <TextMark><Icon name="check" className="size-4 flex-none" /></TextMark> : null}<span>{said}</span></p>
     <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
       {phase === "byHand" && picture !== null
-        ? <button type="button" onClick={open} className={cn("me-auto rounded-sm px-3 py-1 text-xs font-semibold narrow:min-h-10", MONOCHROME_POST)}>{t("card.postOpen", { name: to.name })}</button>
+        ? <button type="button" onClick={open} className={cn("touch-target-y me-auto min-h-control-xs [--touch-room-y:--spacing(2)] rounded-control px-3 py-1 text-xs font-semibold", MONOCHROME_POST)}>{t("card.postOpen", { name: to.name })}</button>
         : phase === "opened" ? <span className="me-auto" />
           : <>
             <span aria-hidden className="me-auto text-xs text-muted tabular-nums">{t("card.postOpensIn", { name: to.name, count: Math.max(left, 1) })}</span>
-            <button type="button" onClick={open} disabled={picture === null} className={cn(quiet, "disabled:opacity-38")}>{t("card.postOpenNow")}</button>
+            <Button type="button" variant="quiet" size="note" onClick={open} disabled={picture === null} className="[--touch-room-y:--spacing(2)]">{t("card.postOpenNow")}</Button>
           </>}
-      <button type="button" onClick={done} className={quiet}>{phase === "opened" ? t("card.postClose") : t("card.postCancel")}</button>
+      <Button type="button" variant="quiet" size="note" onClick={done} className="[--touch-room-y:--spacing(2)]">{phase === "opened" ? t("card.postClose") : t("card.postCancel")}</Button>
     </div>
     {counting && <span aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-ink motion-reduce:hidden motion-safe:animate-lead" style={{ animationDuration: `${LEAD_SECONDS}s` }} />}
   </div>;

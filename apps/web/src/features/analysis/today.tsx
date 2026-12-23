@@ -68,19 +68,26 @@ export function useCompleteMarks(pages: UnitList[] | undefined, whole: boolean, 
 
 /**
  * Today's finished tasks, for their marks beside Done on the list of tasks: every page of them (they come oldest first,
- * so the newest are on the last), read again when the server says the marks may have changed.
+ * so the newest are on the last), read again when the server says the marks may have changed. Each reading keeps the
+ * marks' version it was asked at, so one drawn anew is read again only when that version moved while it was off screen.
  */
 export function useTodayFinished(project: string | null) {
   const root = useWorkspaceInfo(info => info.root);
+  const workspace = useWorkspaceStore();
   const input = useMemo(() => ({ project, period: "today", set: "finished", limit: String(LIST_PAGE) }), [project]);
   const queryKey = useMemo(() => ["analysis", root, "list", input, "marks"] as const, [root, input]);
   usePublicationRefresh(queryKey, marksChanged);
   const query = useInfiniteQuery({ queryKey, initialPageParam: null as string | null,
-    queryFn: ({ signal, pageParam }) => api.request(
-      analysisRoute("list", { ...input, cursor: pageParam }),
-      analysisCodecsModule.load().then(mod => mod.analysisUnitListSchema),
-      signal,
-    ),
+    queryFn: async ({ signal, pageParam }) => {
+      const marks = workspace.getState().finishedMarksVersion;
+      const page = await api.request(
+        analysisRoute("list", { ...input, cursor: pageParam }),
+        analysisCodecsModule.load().then(mod => mod.analysisUnitListSchema),
+        signal,
+      );
+      return { ...page, marks };
+    },
+    staleTime: query => query.state.data?.pages[0]?.marks === workspace.getState().finishedMarksVersion ? Infinity : 0,
     getNextPageParam: page => page.cursor, retry: false });
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = query;
   // The next page is asked for once each: a page that failed is not asked again until the workspace changes.

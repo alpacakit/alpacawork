@@ -11,8 +11,8 @@ import { cn } from "@/lib/utils";
 export function BackButton({ label, labelClassName, className, ...props }: Omit<React.ComponentProps<typeof Button>, "children" | "variant"> & {
   label: string; labelClassName?: string;
 }) {
-  return <Button variant="ghost" aria-label={label} title={label} {...props}
-    className={cn("flex-none gap-0.5 rounded-full pr-2.5 pl-1.5 text-ink narrow:min-h-11 narrow:pl-0.5", className)}>
+  return <Button variant="quiet" aria-label={label} title={label} {...props}
+    className={cn("flex-none gap-0.5 pr-3 pl-1.5 text-ink narrow:min-h-11 narrow:pl-0.5", className)}>
     <Icon name="left" className="size-4 flex-none" /><span className={labelClassName}>{label}</span>
   </Button>;
 }

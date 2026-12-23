@@ -12,7 +12,7 @@ import { optionsBase } from '@alpacawork/contract/agent-adapters';
 import { RunStore } from '@alpacawork/runs';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
 import { initializeControlFixture } from './helpers/control-fixture.ts';
-import { defaultAgentSetting } from '@alpacawork/contract/agent-settings';
+import { defaultAgentSetting } from './helpers/agent-settings.ts';
 import { parseAgentsSettings, launchSnapshot, coordinatorLaunchSnapshot } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { launchArgv } from '@alpacawork/backend/test-dist/runs/launch-agent.js';
 import { createPersonSettings, languageLine } from '@alpacawork/backend/test-dist/receiver/person-state.js';

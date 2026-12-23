@@ -110,9 +110,3 @@ export function resolveLaunchArgv(argv: readonly string[], selection: Readonly<R
     return value;
   }));
 }
-/** One-shot form of the same admission/execution operations, for previews and pure callers. */
-export function resolveLaunchOptions(ast: LaunchOptions, selection: Readonly<Record<string, string | null>>,
-  system: Readonly<Partial<Record<SystemVariableName, string>>>): string[] {
-  const available = Object.entries(system).filter(([, value]) => value != null && value !== '').map(([name]) => name as SystemVariableName);
-  return resolveLaunchArgv(prepareLaunchOptions(ast, selection, available), selection, system);
-}

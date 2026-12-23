@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
 import { defineLazySurface } from "@/lib/lazy-surface";
 import { usePersonalSettings } from "@/data/personal-settings";
@@ -17,7 +18,7 @@ import { tokenText } from "@/domain/tokens";
 import { useNow } from "@/state/clock";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { exampleInDraft } from "@/features/coordinator/editor/draft";
-import { SECTION_MARK, SectionHead } from "@/features/tree/SectionHead";
+import { SectionHead } from "@/features/tree/SectionHead";
 import { automationAttention } from "./attention";
 import { AutomationFilters, isFiltering } from "./AutomationFilters";
 import { AutomationGuide } from "./AutomationGuide";
@@ -33,6 +34,8 @@ import { RunDays } from "./RunDays";
 import { RunMark, RunTasks } from "./RunParts";
 import type { ListedAutomation, Run } from "./shape";
 import { nextText, outcomeWord, runLine, runWeight, statsDurationText } from "./words";
+import { SECTION_MARK } from "@/components/ui/section-mark";
+import { measureScrollGutter } from "@/lib/scroll-gutter";
 
 const automationCalendarSurface = defineLazySurface(
   () => import("./AutomationCalendar"),
@@ -44,7 +47,7 @@ const AutomationCalendar = automationCalendarSurface.Surface;
 const isCompact = (width: number) => width < 544;
 type Layout = ReturnType<typeof useAutomationListLayout>;
 /** The mark column every row and heading starts with, and the room between it and the words. */
-const ROW_GRID = "grid min-w-0 flex-1 grid-cols-[--spacing(4)_minmax(0,1fr)] items-baseline gap-x-2 gap-y-0.5";
+const ROW_GRID = "grid min-w-0 flex-1 grid-cols-[var(--lead)_minmax(0,1fr)] items-baseline gap-x-2 gap-y-0.5";
 const ROW_NAME = "min-w-0 text-start text-base text-ink";
 
 // The group asking for a look is the person's turn; its rows say which of them failed.
@@ -56,6 +59,7 @@ export function AutomationsFace({ place, inlineSearch = false }: { place: Automa
   const writeDisabled = useWriteDisabled();
   const narrow = useNarrow();
   const paneRef = useRef<HTMLElement>(null);
+  const sectionRef = useComposedRefs<HTMLElement>(paneRef, measureScrollGutter);
   const compact = useWidthBucket(paneRef, isCompact, { initialWidth: narrow ? 360 : 960, ignoreZero: true });
   const [guideOpen, setGuideOpen] = useState(false);
   const startGuide = useCallback(() => {
@@ -67,9 +71,9 @@ export function AutomationsFace({ place, inlineSearch = false }: { place: Automa
   const hasExamples = !writeDisabled && (empty || (noCustom && !isFiltering(place, layout.query)));
   const hasRows = !!layout.automations && layout.shown.length > 0 && place.tab === "list";
   // Headings and rows stand on two left edges: their marks on the controls' edge, their words one mark column further.
-  return <section ref={paneRef} data-automations data-list-scroll aria-label={t("list.title")}
-    className="@container scroll-pb-(--list-foot) pane-scroll flex min-h-0 flex-1 flex-col overflow-auto px-5 pt-3 pb-(--list-foot) narrow:px-3 narrow:pt-2 [--spacing-list-mark:--spacing(1)] [--spacing-list-text:--spacing(6)]">
-    <div className="max-w-[1180px] pb-32">
+  return <section ref={sectionRef} data-automations data-list-scroll aria-label={t("list.title")}
+    className="@container pane-read scroll-pb-(--list-foot) scroll-body flex min-h-0 flex-1 flex-col pt-3 pb-(--list-foot) narrow:pt-2">
+    <div className="max-w-[1180px] pb-8">
       {place.tab === "runs"
         ? <AllRuns place={place} layout={layout} empty={empty} inlineSearch={inlineSearch} onStartGuide={startGuide} />
         : <AutomationDirectory place={place} layout={layout} empty={empty} noCustom={noCustom} inlineSearch={inlineSearch} compact={compact} onStartGuide={startGuide} />}
@@ -122,16 +126,16 @@ function AutomationsEmpty({ compact = false, onStartGuide }: { compact?: boolean
     <Message tone="empty" size="region" icon="activity" className={cn("pb-4", compact && "pt-5")}
       title={t(compact ? "empty.customTitle" : "empty.title")} description={t("empty.lead")} />
     <div data-automation-onboarding-actions className="mb-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
-      <Button type="button" variant="outline" data-automation-guide-start onClick={onStartGuide}
-        className="min-h-9 px-3.5 text-sm narrow:min-h-10">
+      <Button type="button" variant="outline" data-automation-guide-start onClick={onStartGuide}>
         <Icon name="play" className="size-3.5" />
         <span>{t("guide.start")}</span>
       </Button>
-      <a href={automationDocUrl(AUTOMATION_DOCS_ENTRY)} target="_blank" rel="noreferrer" data-automation-docs-entry
-        className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 text-sm text-muted no-underline transition-colors hover:bg-row-hover hover:text-ink narrow:min-h-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <Icon name="file" className="size-3.5 flex-none" />
-        <span>{docsLabel}</span>
-      </a>
+      <Button asChild variant="quiet" className="no-underline">
+        <a href={automationDocUrl(AUTOMATION_DOCS_ENTRY)} target="_blank" rel="noreferrer" data-automation-docs-entry>
+          <Icon name="file" className="size-3.5 flex-none" />
+          <span>{docsLabel}</span>
+        </a>
+      </Button>
     </div>
     {!writeDisabled && <div data-automation-examples className="w-full text-start">
       <p className="m-0 mb-2 text-xs font-medium text-muted">{t("empty.examplesTitle")}</p>
@@ -145,11 +149,11 @@ function BuiltinNotice() {
   const seen = usePersonalSettings(state => state.values["automations.builtinNoticeSeen"]);
   const fresh = usePersonalSettings(state => state.fresh);
   const save = usePersonalSettings(state => state.save);
-  return seen === false && <div data-automation-builtin-notice className="-mx-2 mb-2 flex items-center gap-2 rounded-lg bg-hover px-2 py-1 text-sm">
+  return seen === false && <div data-automation-builtin-notice className="-mx-2 mb-2 flex items-center gap-2 rounded-box bg-hover px-2 py-1 text-sm">
     <Icon name="info" aria-hidden="true" className="size-4 flex-none text-muted" />
     <p className="m-0 min-w-0 flex-1 wrap-break-word">{t("builtin.notice")}</p>
-    <Button type="button" variant="ghost" size="icon" aria-label={t("builtin.dismiss")} title={t("builtin.dismiss")} disabled={!fresh}
-      data-automation-builtin-dismiss className="relative flex-none after:absolute after:-inset-1.5 after:content-['']"
+    <Button type="button" variant="quiet" size="icon" aria-label={t("builtin.dismiss")} title={t("builtin.dismiss")} disabled={!fresh}
+      data-automation-builtin-dismiss className="flex-none"
       onClick={() => { void save("automations.builtinNoticeSeen", true); }}>
       <Icon name="close" className="size-3.5" />
     </Button>
@@ -200,13 +204,13 @@ function AutomationRow({ item, trigger, open, compact }: { item: AutomationFacts
   const marks = marked && <>{automation.builtin && <BuiltinMark />}<AutomationMark automation={automation} attention={attention} listed /></>;
   const hasRowToggle = canToggleInRow(automation);
   return <li ref={row} data-automation-row={automation.id} aria-current={open ? "true" : undefined}
-    className={cn(LIST_ROW, "flex items-center gap-2 py-2 hover:bg-row-hover aria-[current=true]:bg-row-picked")}>
+    className={cn(LIST_ROW, "flex items-center gap-2 py-2 hover:bg-hover aria-[current=true]:bg-tint")}>
     <div className={ROW_GRID}>
       <span className="flex"><AutomationScopeTile project={automation.project} /></span>
       <div className="flex min-w-0 items-baseline justify-between gap-x-4">
-        <div className="flex min-w-0 items-baseline gap-1.5">
+        <div className="flex min-w-0 items-baseline gap-2">
           <button type="button" data-automation-open={automation.id} aria-describedby={meta}
-            onClick={() => openAutomation(automation.id)} className={cn(ROW_NAME, ROW_COVER, "after:rounded-lg")}>
+            onClick={() => openAutomation(automation.id)} className={cn(ROW_NAME, ROW_COVER)}>
             <span dir="auto" className={cn("wrap-anywhere", compact ? "line-clamp-2" : "line-clamp-1")}>{automation.name}</span>
           </button>
           {!compact && marks}
@@ -221,7 +225,7 @@ function AutomationRow({ item, trigger, open, compact }: { item: AutomationFacts
         {!compact && statsText && <span data-automation-row-stats className="flex-none whitespace-nowrap tabular-nums" title={statsTitle}>{statsText}</span>}
       </div>
     </div>
-    <div className={cn("flex w-8.5 flex-none items-center justify-end", hasRowToggle && "relative z-1")}>
+    <div className={cn("flex w-8 flex-none items-center justify-end", hasRowToggle && "relative z-1")}>
       <AutomationToggle automation={automation} variant="row" />
     </div>
   </li>;
@@ -284,20 +288,20 @@ function AllRunsLine({ run, automation }: { run: Run; automation: ListedAutomati
   // A run with nothing more to say says its outcome, which the mark shows.
   const line = (body ?? outcomeWord(t, run)) + folded;
   return <li data-automation-run={`${run.automationId}:${run.number}`}
-    className={cn(LIST_ROW, "py-2 hover:bg-row-hover")}>
+    className={cn(LIST_ROW, "py-2 hover:bg-hover")}>
     <div className={ROW_GRID}>
       <span className="flex self-center"><RunMark run={run} /></span>
       <div className="flex min-w-0 items-baseline justify-between gap-x-4">
         <button type="button" aria-describedby={meta} onClick={() => openAutomation(run.automationId, "log", run.number)}
-          className={cn(ROW_NAME, ROW_COVER, "after:rounded-lg")}>
+          className={cn(ROW_NAME, ROW_COVER)}>
           <span dir="auto" className="line-clamp-1 wrap-anywhere">{automation.name}</span>
         </button>
-        <span className="flex flex-none items-baseline gap-1.5 text-xs text-muted tabular-nums">
+        <span className="flex flex-none items-baseline gap-2 text-xs text-muted tabular-nums">
           {run.kind === "trial" && <Tag data-automation-trial>{t("origin.trial")}</Tag>}
           {formatClock(run.at)}
         </span>
       </div>
-      <div id={meta} className="col-start-2 flex min-w-0 items-baseline gap-x-1.5 text-xs text-muted">
+      <div id={meta} className="col-start-2 flex min-w-0 items-baseline gap-x-2 text-xs text-muted">
         <AutomationScopeTile project={automation.project} />
         <TaskId id={automation.id} className="flex-none tabular-nums" />
         <span className={cn("min-w-0 truncate", run.state === "skipped" && "text-soft")} title={line}>{line}</span>

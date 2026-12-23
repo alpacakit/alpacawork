@@ -1,3 +1,30 @@
+/* The four surfaces. Each paints its ground and names it (--surface), so what stands on it (a sticky head, a mask,
+ * the ring round a dot) paints the same, with its solid hover; a corner handed down from outside stops here. */
+@utility surface-page {
+  --surface: var(--bg);
+  --surface-hover: color-mix(in oklab, var(--ink) 5%, var(--surface));
+  :where(&) { --corner-inner: initial; }
+  background-color: var(--surface);
+}
+@utility surface-list {
+  --surface: var(--list);
+  --surface-hover: color-mix(in oklab, var(--ink) 5%, var(--surface));
+  :where(&) { --corner-inner: initial; }
+  background-color: var(--surface);
+}
+@utility surface-sheet {
+  --surface: var(--sheet);
+  --surface-hover: color-mix(in oklab, var(--ink) 5%, var(--surface));
+  :where(&) { --corner-inner: initial; }
+  background-color: var(--surface);
+}
+@utility surface-raised {
+  --surface: var(--raised);
+  --surface-hover: color-mix(in oklab, var(--ink) 5%, var(--surface));
+  :where(&) { --corner-inner: initial; }
+  background-color: var(--surface);
+}
+
 /* The screen's edges: how far in from each edge of the screen the strips a phone keeps for itself reach (an iPhone's
  * home indicator, a notch or island in landscape, Android's gesture bar; the page covers them, index.html). This is the
  * one place that reads them: what stands against an edge of the screen keeps its content that far in, and its ground
@@ -53,7 +80,7 @@ html[data-page-coordinator-docked] main#main .min-h-75 { min-height: 0; }
 /* A phone's input, and its open conversation's foot, stand on the ground of what they stand over at the screen's foot
  * (CoordinatorCard): an open task's sheet, or else the list. */
 :is([data-coordinator-card], [data-coordinator-ground]) { --foot-ground: var(--bg); }
-html[data-page-reader-sheet] :is([data-coordinator-card], [data-coordinator-ground]) { --foot-ground: var(--lit); }
+html[data-page-reader-sheet] :is([data-coordinator-card], [data-coordinator-ground]) { --foot-ground: var(--sheet); }
 [data-list-scroll] {
   --list-foot: calc(max(var(--sheet-cover, 0px), var(--coordinator-foot, 0px)) + var(--foot-gap));
 }

@@ -145,7 +145,7 @@ test('setup forwards the unchanged v2 request to the common writer and keeps its
  const f = skillWriterFixture(t), request = f.request();
  const saved = newSetupSkills('/synthetic/workspace', f.root, request), messages: string[] = [];
  saveSetupSkills(f.release, saved);
- await finishSetupSkills(f.release, saved, f.writer, line => messages.push(line));
+ await finishSetupSkills(saved, f.writer, line => messages.push(line));
  assert.deepEqual(readSetupSkills(f.release), saved);
  assert.equal(f.store().read()!.receipt.operationId, request.operationId);
  assert.equal(f.store().read()!.receipt.state, 'complete');

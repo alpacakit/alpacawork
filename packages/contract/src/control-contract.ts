@@ -6,11 +6,11 @@ import { aiStackPrefixSchema } from './ai-stack.js';
 import { contextUsageSchema, contextViewSchema } from './agent-context.js';
 import { selectFields } from './project-fields.js';
 import { selectionSchema } from './agent-settings.js';
-import { runAvailabilitySchema, runErrorCauseSchema, runFailureSchema } from './run-failure.js';
+import { runAvailabilitySchema, runFailureSchema } from './run-failure.js';
 import { restoreIdSchema } from './recovery.js';
 import { answerFilesSchema } from './coordinator-files.js';
 import { projectAliasSchema, projectColorSchema, projectSettingsSchema } from '@alpacawork/raw/project-settings';
-import { launchChoicesSchema, selectionOfferSchema } from './agent-selection.js';
+import { selectionOfferSchema } from './agent-selection.js';
 import { coordinatorMarkerSchema } from './coordinator-contract.js';
 import { coordinatorWorkSchema, latestStepOf, runStepPreviewSchema } from './work-contract.js';
 import { absolutePathSchema } from './paths.js';
@@ -28,7 +28,7 @@ import { TASK_LIFECYCLES, TASK_STATE } from '@alpacawork/raw/task-enums';
 import { taskActorSchema as actorSchema, taskLogSchema } from '@alpacawork/raw/task-log-schema';
 import { agentNameSchema, runActivityKindSchema, runActivityViewSchema, runCallerSchema, runCompactionSchema, newConversationSchema, runReasonSchema, runResultStateSchema, runRoleSchema, runStateSchema, sessionProviderSchema, tokenCountersSchema } from './run-contract.js';
 import { bodyMarkSchema, descriptionSchema, reportTitleSchema, digestSchema, estimateMinutesSchema, logIdSchema, runIdSchema, taskIdSchema, projectIdSchema, taskKindSchema, taskStateSchema } from './fields.js';
-import { errorEntrySchema, problemErrorSchema } from './problem.js';
+import { errorEntrySchema } from './problem.js';
 import { hostNoticeSchema } from './host-contract.js';
 import { ballSchema, userTurn, type Ball } from './ball.js';
 import { HOME_SECTIONS, homeCountsSchema, homeRowSchema, taskActionSchema } from './home.js';
@@ -85,7 +85,6 @@ const TASK_ROW_COPIED = [...Object.keys(taskPlaceFields), ...Object.keys(taskSta
 /** One file of a Task's folder, as its list names it. */
 export const taskFileSchema = z.object({ name: z.string(), size: z.number().int().nonnegative(),
   revision: z.string().min(1), at: z.iso.datetime({ offset: true }), readable: z.literal(false).optional() }).strict();
-export type TaskFileDTO = z.infer<typeof taskFileSchema>;
 const controlTaskHeadFields = {
   ...taskPlaceFields,
   /** Whether the person asked for this Task (a project Task never is). */
@@ -356,7 +355,6 @@ export const startOrderSchema = z.object({
     finished: z.boolean() }).strict()),
   waiting: z.boolean(), started: z.boolean(),
 }).strict();
-export type StartOrderDTO = z.infer<typeof startOrderSchema>;
 export const controlTreeSchema = z.object({
   root: z.string(), tasks: z.array(controlTaskSchema), placements: z.array(controlTreePlacementSchema),
   runs: z.array(controlRunSchema), requests: z.array(controlRequestSchema),
@@ -793,15 +791,6 @@ export const taskRequestResultSchema = taskWriteResultSchema.extend({
     z.object({ kind: z.literal('answered'), opId: z.string().min(1) }).strict(),
   ]),
 }).strict();
-export const requestRejectionDetailSchema = z.object({
-  currentTaskHash: digestSchema.nullable(),
-  currentPlacementRevision: z.number().int().positive().nullable(), currentHeadRunId: runIdSchema.nullable(),
-  preserveDraft: z.literal(true),
-}).strict();
-/** Same Problem envelope used by every HTTP endpoint; detail is present when a current version is known. */
-export const requestRejectionSchema = z.object({ error: problemErrorSchema.extend({
-  detail: requestRejectionDetailSchema.optional(),
-}).strict() }).strict();
 export const agentRecordSchema = z.object({
   id: z.string().min(1), createdAt: z.iso.datetime({ offset: true }),
 }).strict();
@@ -880,9 +869,7 @@ export type RequestHeadDTO = z.infer<typeof requestHeadSchema>;
 export type TaskHistoryDTO = z.infer<typeof taskHistorySchema>;
 export type RequestInput = z.infer<typeof requestInputSchema>;
 export type RequestReceipt = z.infer<typeof requestReceiptSchema>;
-export type RequestRejection = z.infer<typeof requestRejectionSchema>;
 export type PlaceAgentInput = z.infer<typeof placeAgentInputSchema>;
-export type PlaceAgentReceipt = z.infer<typeof placeAgentReceiptSchema>;
 export type SetResponsibleInput = z.infer<typeof setResponsibleInputSchema>;
 export type ReleaseAgentInput = z.infer<typeof releaseAgentInputSchema>;
 export type PlaceMemberInput = z.infer<typeof placeMemberInputSchema>;

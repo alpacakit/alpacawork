@@ -4,7 +4,6 @@ import { taskReadState } from '../src/data/read-model';
 import { afterEach,beforeAll,beforeEach,expect,test,vi } from "vitest";
 import { waitFor,act,cleanup,fireEvent,render } from "@testing-library/react";
 import { i18n,startI18n } from "@alpacawork/i18n";
-import type { Ball } from "@alpacawork/contract";
 import { queryClient } from "../src/data/query-client";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { Reader } from "../src/features/reader/Reader";
@@ -17,7 +16,7 @@ import { useViewStore } from "../src/state/view-store";
 import { taskDetail } from "../src/data/queries";
 import { useDialogStore } from "../src/state/dialog-store";
 import {
-TestWorkspace,at,baselines,dto,homeFixture,indexOf,logEntry,narrowScreen,decideItem,questionFixture,run,screenData,
+TestWorkspace,at,baselines,dto,homeFixture,indexOf,logEntry,narrowScreen,run,screenData,
 taskFixture,tree,userBall,viewsOf
 } from "./fixtures";
 
@@ -31,8 +30,6 @@ function restOnTitle(label: Element) {
 
 const review = (key = "L2", when = at) => userBall("review", key, when, { aboutRunId: "R1" });
 const asking = (key = "L2", when = at) => userBall("question", key, when, { questionId: key });
-/** The question `id` asked of T1 (or `taskId`), listed on its row by `title`. */
-const listed = (title: string, taskId = "T1", id = "L2") => questionFixture({ id, taskId, title, decide: [decideItem(title, [["Yes", "Answer"]])] });
 const reported = logEntry({ id: "L2", kind: "reported", fromState: "doing", toState: "waiting" });
 
 /**

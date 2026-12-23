@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
-import { failure, platform } from "@alpacawork/core";
+import { platform } from "@alpacawork/core";
 import { controlSchemaManifest } from "@alpacawork/db";
 import { point } from "@alpacawork/backend/test-dist/release/layout.js";
 import { prune, switchTo } from "@alpacawork/backend/test-dist/release/switch.js";

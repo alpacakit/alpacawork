@@ -13,14 +13,14 @@ function WaitingMessage({ turn, local, index, open }: {
 }) {
   const [expanded, setExpanded] = useState(false);
   const media = messageMedia(turn)[0];
-  return <li data-coordinator-waiting={turn.id} data-coordinator-local={local?.stage} className="flex items-start gap-2 border-t border-rule pr-1 pl-2">
+  return <li data-coordinator-waiting={turn.id} data-coordinator-local={local?.stage} className="flex items-start gap-2 border-t border-line pr-1 pl-2">
     <span className="w-3 flex-none pt-1.5 text-center text-xs tabular-nums text-muted narrow:pt-3">{index + 1}</span>
     <MessageDelivery turn={turn} local={local} panel>
       {/* Its label comes first, as in a sent message. Not drawn in the conversation yet, the way back is to the input. */}
-      {turn.replyTo && <div className="pt-1 narrow:pt-2.5"><ReplyLabel reply={turn.replyTo} origin={{ at: turn.at }} /></div>}
+      {turn.replyTo && <div className="pt-1 narrow:pt-3"><ReplyLabel reply={turn.replyTo} origin={{ at: turn.at }} /></div>}
       <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
-        className="flex min-h-7 w-full min-w-0 items-center gap-1.5 py-1 text-left narrow:min-h-11">
-        {!expanded && media && <MediaThumb name={media.path} src={media.src} badge={false} className="size-5 flex-none rounded-xs border border-line" />}
+        className="flex min-h-(--control) w-full min-w-0 items-center gap-1.5 rounded-control py-1 text-left text-sm narrow:min-h-11">
+        {!expanded && media && <MediaThumb name={media.path} src={media.src} badge={false} className="size-5 flex-none rounded-mark border border-line" />}
         <span className={cn("min-w-0", expanded ? "whitespace-pre-wrap wrap-anywhere" : "truncate")}>{turn.ask || turn.attachments.join(", ")}</span>
       </button>
       {expanded && !!turn.attachments.length && <div className="pb-1.5"><MessageFiles turn={turn} open={open} all /></div>}

@@ -184,7 +184,6 @@
       "cwd_must_existing_directory": "cwd 必须是已存在的目录：{{cwd}}",
       "database_busy": "数据库正忙。请稍等片刻后重试",
       "database_could_not_opened_existing_files_preserved": "无法打开数据库。现有文件已保留",
-      "database_could_not_read_existing_files_preserved": "无法读取数据库。现有文件已保留",
       "database_initialization_busy_retry_after_current_opener": "数据库正在初始化。请等当前进程结束后重试",
       "database_migration_failed_existing_database_preserved": "数据库迁移失败。现有数据库已保留",
       "database_migration_required": "数据库需要显式迁移。现有数据库已保留",

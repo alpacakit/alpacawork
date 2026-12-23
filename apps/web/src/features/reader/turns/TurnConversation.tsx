@@ -2,8 +2,10 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { TurnJob } from "@alpacawork/contract";
 import { ConversationMark } from "@/components/ui/conversation-mark";
+import { POPOVER_FACE } from "@/components/ui/popover";
 import { tokenText } from "@/domain/tokens";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
+import { cn } from "@/lib/utils";
 import type { PlacedMark } from "@/domain/turn-flow-layout";
 import { useTurnWords } from "./turn-words";
 
@@ -30,7 +32,7 @@ export function ConversationEvents({ events }: { events: readonly Event[] }) {
   return <ul className="m-0 list-none space-y-1 p-0">{events.map((event, index) => {
     const { title, detail } = eventWords(event, words);
     return <li key={`${event.at}:${index}`} className="flex min-w-0 items-start gap-1.5">
-      <span className="mt-0.5"><ConversationMark kind={event.change.change} /></span>
+      <span className="flex h-lh flex-none items-center"><ConversationMark kind={event.change.change} /></span>
       <span className="min-w-0 wrap-anywhere tabular-nums">{title}{detail && <span className="block text-soft">{detail}</span>}</span>
     </li>;
   })}</ul>;
@@ -87,7 +89,7 @@ export function ConversationHit({ mark, x, narrow, label, model, hitHeight, near
   return <>
     <button ref={target} type="button" data-flow-conversation={mark.events[0]?.change.change} aria-label={[label, ...described].join(" · ")}
       aria-describedby={shown ? id : undefined} aria-expanded={shown} data-pressed={mode === "pressed" || undefined}
-      className="flow-conversation-hit" style={{ left: x, top: mark.y, height: hitHeight }}
+      className="flow-conversation-hit focus-inset" style={{ left: x, top: mark.y, height: hitHeight }}
       onPointerEnter={event => {
         if (event.pointerType !== "mouse" || mode !== "closed") return;
         const neighboringMark = event.relatedTarget instanceof Element && event.relatedTarget.hasAttribute("data-flow-conversation");
@@ -103,10 +105,12 @@ export function ConversationHit({ mark, x, narrow, label, model, hitHeight, near
     />
     {shown && target.current && createPortal(<>
       {narrow && <div aria-hidden className="fixed inset-0 z-(--layer-popover)" onPointerDown={event => event.preventDefault()} onClick={close} />}
-      <div ref={tip} id={id} role="tooltip" className="flow-conversation-tip text-xs shadow-float" data-narrow={narrow || undefined}>
+      <div ref={tip} id={id} role="tooltip" className={cn(POPOVER_FACE,
+        "fixed z-(--layer-popover) flex max-h-[calc(100dvh-16px)] w-max max-w-[min(--spacing(80),calc(100vw-16px))] flex-col gap-2 overflow-auto p-2 text-xs wrap-anywhere",
+        narrow && "w-[calc(100vw-16px)] max-w-none")}>
         {[{ label, model, events: mark.events }, ...nearby].map(({ label, model, events }, index) =>
-          <div key={index} className="not-first:mt-1.5 not-first:border-t not-first:border-line not-first:pt-1.5">
-            <div className="mb-1 font-semibold">{label}{model && <span className="font-normal text-soft"> · {model}</span>}</div>
+          <div key={index} className="flex flex-col gap-1 not-first:border-t not-first:border-line not-first:pt-2">
+            <div className="font-semibold">{label}{model && <span className="font-normal text-soft"> · {model}</span>}</div>
             <ConversationEvents events={events} />
           </div>)}
       </div>

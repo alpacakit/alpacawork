@@ -69,7 +69,7 @@ export function SettingsDraftNavigation({ kind, children }: { kind: "settings" |
       <DialogContent>
         <DialogHeading title={t("settings.leave.title")} description={t("settings.leave.description")} />
         <DialogBody>
-          <DialogFooter className="mt-0 flex-wrap border-t-0 pt-0 narrow:mt-0">
+          <DialogFooter className="flex-wrap">
             <Button type="button" onClick={dismiss}>{t("settings.leave.keepEditing")}</Button>
             <Button type="button" variant="outline" className="text-error" onClick={discard}>{t("settings.discard")}</Button>
           </DialogFooter>

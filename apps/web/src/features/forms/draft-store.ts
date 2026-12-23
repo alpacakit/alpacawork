@@ -117,14 +117,6 @@ export function transferDraft(sourceKey: string, targetKey: string, merge: (sour
   delete entries[sourceKey];
   return writeDrafts(entries);
 }
-export function discardDraft(key: string): boolean {
-  const state = useDraftStore.getState();
-  const entry = state.entries[key];
-  if (state.unavailable || !entry) return false;
-  const entries = { ...state.entries };
-  delete entries[key];
-  return writeDrafts(entries);
-}
 /** Open a stored draft entry once committed, creating or refreshing its editing revision without touching existing edits. */
 export function openStoredDraft(key: string, initial: () => Omit<DraftEntry, "status">): boolean {
   const existing = useDraftStore.getState().entries[key];

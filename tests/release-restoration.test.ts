@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
-import { failure, platform } from "@alpacawork/core";
+import { platform } from "@alpacawork/core";
 import { linkTarget } from "@alpacawork/backend/test-dist/release/layout.js";
 import { prune, switchTo } from "@alpacawork/backend/test-dist/release/switch.js";
 import { setup, diagnosticArtifacts } from './helpers/release-switch-fixture.ts';

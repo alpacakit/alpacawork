@@ -328,8 +328,7 @@
     },
     "judged": "AI call",
     "noLine": "—",
-    "output": "View end of output",
-    "outputHide": "Hide end of output",
+    "output": "End of output",
     "pending_one": "{{count}} external call waiting to run once ready.",
     "pending_other": "{{count}} external calls waiting to run together once ready.",
     "reason": {

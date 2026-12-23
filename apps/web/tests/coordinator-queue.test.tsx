@@ -1,5 +1,5 @@
 import { MessageDelivery } from '../src/features/coordinator/MessageDelivery';
-import { snapshotJson, messageJson, statusJson, SERVED, servedTurn } from './conversation-fixture';
+import { snapshotJson, messageJson, SERVED, servedTurn } from './conversation-fixture';
 import { setConversationState } from './conversation-fixture';
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";

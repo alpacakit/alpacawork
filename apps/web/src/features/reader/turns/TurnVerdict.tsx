@@ -25,22 +25,21 @@ const whyOf = (verdict: TurnVerdict, reason: ReturnType<typeof useTurnWords>["re
   ? reason(verdict.cause ? [[verdict.cause, 1]] : [], verdict.aspects.map(aspect => [aspect, 1] as const), verdict.note ? [verdict.note] : []) : "";
 
 /** Who took whose result, and how: the verdict in its colour and mark, as the turn's verdicts have it. `at`: its time, where its row does not say it. */
-export function VerdictHead({ verdict, ends, at }: { verdict: TurnVerdict; ends: Ends | null; at?: string }) {
-  const { t, clock } = useTurnWords();
+export function VerdictHead({ verdict, ends }: { verdict: TurnVerdict; ends: Ends | null }) {
+  const { t } = useTurnWords();
   // A result's own word when it was judged; else what was asked of it, said apart (to go on, or held).
   const said = useRowWords()(continued(verdict) ? "onward" : "verdict", ends, { took: t(`turns.took.${verdict.code}`) }, `turns.took.${verdict.code}`);
-  // The mark stays at the head of its words, which wrap beside it; what follows them (when, and a way to the record) wraps
+  // The mark stays at the head of its words, which wrap beside it; what follows them (a way to the record) wraps
   // whole, never one mark of it alone on a line. Only the verdict word is bold, wherever it is shown.
   return <span data-verdict={verdict.code} className="inline-flex min-w-0 items-baseline gap-1"><span className="flex-none self-start pt-[0.2em]" style={{ color: ink(verdict) }}><Icon name={verdictIcon(verdict)} className="size-3.5" /></span>
     <span className="flex min-w-0 flex-wrap items-baseline gap-x-2"><span className="min-w-0 [word-break:auto-phrase]"><Said k={said.k} values={said.values} tone={ink(verdict)} /></span>
-      <VerdictCompletion verdict={verdict} />
-      {at && <span className="whitespace-nowrap tabular-nums text-soft">{clock(at)}</span>}</span></span>;
+      <VerdictCompletion verdict={verdict} /></span></span>;
 }
 export function VerdictCompletion({ verdict }: { verdict: TurnVerdict }) {
   const { t } = useTurnWords();
   const { origin, source, actorTask } = verdict;
   if (origin !== "own_done" || !source || !actorTask) return null;
-  return <button type="button" className="whitespace-nowrap rounded-sm text-xs text-soft underline decoration-muted underline-offset-4 hover:text-ink"
+  return <button type="button" className="whitespace-nowrap rounded-control text-xs text-soft underline decoration-muted underline-offset-4 hover:text-ink"
     onClick={event => useViewStore.getState().openTask(actorTask, {
       reader: true, event: logKey(actorTask, source), returnTo: event.currentTarget,
     })}>{t("turns.verdict.onCompletion")}</button>;
@@ -76,7 +75,7 @@ export function AnswerPicks({ picks }: { picks: NonNullable<HistoryEvent["picks"
  * What the result's own line already says (who answered its question, and when) is not said again.
  */
 export function TurnVerdicts({ verdicts, byOf, result, taskId }: { verdicts: readonly TurnVerdict[]; byOf: (verdict: TurnVerdict) => string | null; /** The address of what its turn ended on, shown right above. */ result?: string; taskId: string }) {
-  return <div data-turn-verdicts className="mb-(--ground-room) ml-(--gutter) grid grid-cols-[max-content_1fr] gap-x-3 gap-y-2.5 text-xs">
+  return <div data-turn-verdicts className="mb-(--ground-room) ml-(--gutter) grid grid-cols-[max-content_1fr] gap-x-3 gap-y-2 text-xs">
     {verdicts.map((verdict, i) => <TurnVerdictRows key={i} verdict={verdict} by={byOf(verdict)} result={result} taskId={taskId} />)}</div>;
 }
 
@@ -108,6 +107,6 @@ function After({ next, jump, quiet }: { next: TurnFollow; jump?: () => void; qui
   // The fix stopped or went wrong before its result: said as its Run's end is said, never as set aside.
   const ended = next.end === "interrupted" && next.interruption ? <span className={meantEnding(next.interruption) ? "text-soft" : "text-error"}>{endingWords(next.interruption)}</span> : null;
   return <>{jump ? <button type="button" data-turn-jump onClick={jump}
-    className="-mx-1 min-h-6 min-w-0 max-w-full wrap-anywhere rounded-sm px-1 text-left tabular-nums underline decoration-muted underline-offset-4 hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:relative narrow:after:absolute narrow:after:inset-x-0 narrow:after:-inset-y-2.5 narrow:after:content-['']">{words}</button>
+    className="touch-target-y [--touch-room-y:--spacing(3)] -mx-1 min-h-6 min-w-0 max-w-full wrap-anywhere rounded-control px-1 text-left tabular-nums underline decoration-muted underline-offset-4 hover:bg-hover hover:text-ink">{words}</button>
     : <span className="tabular-nums">{words}</span>}{ended ?? <EndWord end={next.end} quiet={quiet} />}</>;
 }

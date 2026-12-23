@@ -9,7 +9,7 @@ import { Icon } from "@/components/ui/icon";
 import { Tag } from "@/components/ui/tag";
 import { TextMark } from "@/components/ui/text-mark";
 import { answerInDraft, currentInputDraftDocument, focusCoordinator, useInputDraftKey, useInputDraftLocked, useInputDraftSelector } from '@/features/coordinator/editor/draft';
-import { answersIn, toggleAnswer, choiceAnswer, sameAnswer, sameQuestion, type Answer } from '@/features/coordinator/editor/document';
+import { answersIn, toggleAnswer, choiceAnswer, sameAnswer, sameQuestion } from '@/features/coordinator/editor/document';
 import { useWriteDisabled } from '@/data/queries';
 import { MarkdownBody, type MarkdownTask, type ReadGallery } from "./MarkdownBody";
 import { questionChoiceKey, questionNoteKey } from "./markdown-gallery";
@@ -102,7 +102,7 @@ function useWaitingAnswer(task: TaskDetail, question: string | null) {
 }
 
 /** A choice's box, the same while it waits (a button) and once closed (a record of it). */
-const CHOICE_BOX = "min-h-control-sm px-2.5 py-1 text-left text-sm whitespace-normal";
+const CHOICE_BOX = "min-h-control-sm px-3 py-1 text-left text-sm whitespace-normal";
 /** The choice that was given as the answer: sent and on its way, or the one that closed the question. */
 const GIVEN = "border-party-you bg-you-ground";
 
@@ -127,20 +127,18 @@ function ChoiceItem({ task, onFollow, question, choice, selected, sent = false, 
   const face = <>
     {other && <Icon name="edit" className="size-3.5 flex-none text-muted" />}
     <span className={!press && !selected ? "text-soft" : undefined}>{choice.name}</span>
-    {recommended && (press
-      ? <span data-recommended className="ml-1.5 flex-none rounded-full border border-turn bg-lit px-1.5 text-xs whitespace-nowrap text-turn">{recommendedWord}</span>
-      : <Tag data-recommended className="ml-1.5">{recommendedWord}</Tag>)}
-    {isStop(question, choice) && <Icon name="close" aria-label={stopMarkWord} className="ml-1.5 size-3.5 flex-none text-muted" />}
-    {given && <><Icon name="check" className="ml-1.5 size-3.5 flex-none text-party-you" /><span className="sr-only">{chosenWord}</span></>}
+    {recommended && <Tag data-recommended tone={press ? "recommended" : undefined}>{recommendedWord}</Tag>}
+    {isStop(question, choice) && <Icon name="close" aria-label={stopMarkWord} className="size-3.5 flex-none text-muted" />}
+    {given && <><Icon name="check" className="size-3.5 flex-none text-party-you" /><span className="sr-only">{chosenWord}</span></>}
   </>;
   return <div className={cn("min-w-0", choice.text && "w-full")}>
     {press ? <Button variant="outline" aria-pressed={selected} className={cn(className,
       other && !selected && !given && "border-dashed bg-transparent text-muted hover:text-ink", selected && "border-turn bg-picked hover:bg-picked-hover", given && GIVEN)}
       disabled={press.disabled} onMouseDown={press.onMouseDown} onClick={press.onClick}>{face}</Button>
-      : <div data-answer-choice={selected || undefined} className={cn("inline-flex items-center justify-center gap-1.5 rounded-sm border border-solid", CHOICE_BOX,
+      : <div data-answer-choice={selected || undefined} className={cn("inline-flex items-center justify-center gap-1.5 rounded-control border border-solid", CHOICE_BOX,
         given ? GIVEN : "border-line")}>{face}</div>}
-    {choice.text ? <div className="mt-type-close pl-2.5"><MarkdownBody text={choice.text} task={task} onFollow={onFollow} report gallery={gallery} galleryReportKey={choiceGalleryKey} /></div> : null}
-    {choice.recommended ? <p data-recommended-why className={cn("m-0 mt-type-close pl-2.5 text-sm", press ? "text-turn" : "text-muted")}>{choice.recommended}</p> : null}
+    {choice.text ? <div className="mt-type-close pl-3"><MarkdownBody text={choice.text} task={task} onFollow={onFollow} report gallery={gallery} galleryReportKey={choiceGalleryKey} /></div> : null}
+    {choice.recommended ? <p data-recommended-why className={cn("m-0 mt-type-close pl-3 text-sm", press ? "text-turn" : "text-muted")}>{choice.recommended}</p> : null}
   </div>;
 }
 
@@ -161,10 +159,10 @@ function QuestionPanel({ mode, framed = false, questions, task, onFollow, galler
   const { t } = useTranslation("reader");
   const count = questions.length;
   return <div data-waiting-report-actions={mode === "waiting" || undefined} data-closed-question={mode === "closed" || undefined}
-    className={cn("scroll-my-20", framed ? "border-t border-rule pt-2" : "rounded-lg bg-well px-4 py-3 narrow:px-3",
+    className={cn("scroll-my-20", framed ? "border-t border-line pt-2" : "rounded-box bg-well px-4 py-3 narrow:px-3",
       mode === "waiting" ? "mt-type-close" : framed ? "mt-3" : "mt-4")}>
     {questions.map((question, at) => <section key={question.n} data-question={question.n} data-written={question.choices.length ? undefined : ""}
-      className={cn("scroll-my-20 py-2", at > 0 && "mt-1 border-t border-rule pt-3")}>
+      className={cn("scroll-my-20 py-2", at > 0 && "mt-1 border-t border-line pt-3")}>
       <p data-question-number className="m-0 text-xs text-muted tabular-nums">{t("answer.question", { total: count, n: at + 1 })}</p>
       <h3 className="m-0 mt-type-close text-md font-semibold">{question.ask}</h3>
       {(mode === "waiting" || question.choices.length > 0) && <div role="group" aria-label={question.ask} className={cn("flex flex-wrap gap-1.5", mode === "waiting" ? "mt-type-close" : "mt-type-block",
@@ -198,8 +196,8 @@ export function WaitingReportActions({ task, question, framed = false, gallery, 
   if (!asked) return null;
   const { questions } = asked;
   return <QuestionPanel mode="waiting" framed={framed} questions={questions} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={galleryReportKey}
-    choices={question => choices(question, cn(CHOICE_BOX, "h-auto bg-lit narrow:min-h-11"), onFollow, gallery, galleryReportKey)}
-    under={question => <p data-ask-hint role="status" className="m-0 text-sm text-turn not-empty:mt-2.5">
+    choices={question => choices(question, cn(CHOICE_BOX, "h-auto bg-surface narrow:min-h-11"), onFollow, gallery, galleryReportKey)}
+    under={question => <p data-ask-hint role="status" className="m-0 text-sm text-turn not-empty:mt-2">
       {!!refused && sameAnswer(refused, { task: task.id, question: asked.id, n: question.n }) && (refused.words
         ? <Button variant="ref" className="text-turn decoration-turn pointer-coarse:min-h-11" onClick={() => focusCoordinator({ task: task.id, question: asked.id, n: question.n })}>{t(refused.said ? "swipe.writeAfterOther" : "swipe.otherWords")}</Button>
         : !refused.said && t(question.choices.length ? "swipe.choose" : "swipe.write"))}</p>} />;
@@ -231,7 +229,7 @@ export function ClosedQuestion({ task, asked, answer, framed = false, gallery, g
       question={question} choice={choice} selected={said.picks.get(question.n) === choice.name}
       gallery={gallery} galleryReportKey={galleryReportKey}
       recommendedWord={t("brief.recommended")} stopMarkWord={t("answer.stopMark")} chosenWord={t("answer.chosen")} />)}
-    after={written && <div data-question-answer className="mt-3 rounded-md border border-solid border-party-you/30 bg-you-ground px-4 py-2.5 narrow:px-3">
+    after={written && <div data-question-answer className="mt-3 flex flex-col gap-1 rounded-control border border-solid border-party-you/30 bg-you-ground px-4 py-2 narrow:px-3">
       <p className="m-0 flex items-center gap-1.5 text-xs text-soft"><TextMark><Icon name="human" className="size-3.5 text-party-you" /></TextMark>{t("answer.yourAnswer")}</p>
-      <p className="m-0 mt-1 whitespace-pre-wrap text-base" dir="auto">{written}</p></div>} />;
+      <p className="m-0 whitespace-pre-wrap text-base" dir="auto">{written}</p></div>} />;
 }

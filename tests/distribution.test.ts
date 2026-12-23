@@ -1,7 +1,7 @@
 /** Producer boundary tests. Synthetic native headers are unit inputs, never OS/runtime acceptance. */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { assembleDistribution, copyDistribution, validateDistribution } from '@alpacawork/backend/test-dist/release/distribution.js';

@@ -2,7 +2,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { automationFolderPath, automationSignalTitleKeys, type AutomationTrialCandidate } from "@alpacawork/contract/automation-program";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
+import { InlineDisclosureMark } from "@/components/ui/disclosure";
 import { PendingRegion } from "@/components/ui/loadable";
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { formatLogTime } from "@/domain/time";
@@ -85,7 +87,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent data-automation-try-dialog className="max-h-[min(39rem,calc(var(--screen-height)-56px))] narrow:top-auto narrow:mb-0 narrow:max-h-[min(42rem,calc(var(--screen-height)-12px))] narrow:w-full narrow:max-w-none narrow:animate-sheet narrow:rounded-b-none">
       <DialogHeading title={t("try.open")} description={automation.name} />
-      <DialogBody className="mb-0 flex flex-col gap-4 pb-4">
+      <DialogBody className="flex flex-col gap-4 pb-4">
         {automation.awaitingEnable && <p className="m-0 text-sm text-muted">{t("try.newVersion")}</p>}
         {scheduled ? <p className="m-0 text-sm">{t("try.scheduleNow")}</p> : <>
           <fieldset className="m-0 min-w-0 border-0 p-0">
@@ -98,20 +100,19 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
               radio={id} selected={written === null && event === candidate.ref} onSelect={() => { setWritten(null); setEdited(null); setEvent(candidate.ref); }} />)}
           </fieldset>
           <div>
-            <Button variant="ref" data-automation-try-write className="text-sm narrow:min-h-9" aria-expanded={written !== null} onClick={() => {
+            <Button variant="ref" data-automation-try-write className="touch-target min-h-(--control) text-sm" aria-expanded={written !== null} onClick={() => {
               setEdited(null);
               if (written === null) { setEvent(null); setWritten(eventTemplate(facts.when, candidates.data?.example)); }
               else setWritten(null);
-            }}>{t("try.write")}</Button>
+            }}>{t("try.write")}<InlineDisclosureMark open={written !== null} /></Button>
             {/* Focus brings the field into view under a long list of events. */}
-            {written !== null && <textarea autoFocus data-automation-try-json aria-label={t("try.writeLabel")} value={written}
+            {written !== null && <Textarea autoFocus data-automation-try-json aria-label={t("try.writeLabel")} value={written}
               aria-invalid={checked?.value === null} onChange={change => setWritten(change.target.value)} rows={6}
-              className="mt-2 block w-full rounded-md border border-line bg-bg p-2 font-mono text-xs" />}
+              className="mt-2 block min-h-0 font-mono" />}
           </div>
         </>}
-        {agentRow && !directEffects && <p className="m-0 text-xs text-muted">{cost == null ? t("try.previewAi") : t("try.previewCost", { usd: usd(cost) })}</p>}
         {waiting && <PendingRegion pending shape="rows" />}
-        {shown && <SummaryGrid stackOnNarrow data-automation-try-result className="my-0 border-t border-rule pt-4 text-sm">
+        {shown && <SummaryGrid stackOnNarrow data-automation-try-result className="my-0 border-t border-line pt-4 text-sm">
           {!!input?.fields?.length && <Fact name={t("runs.arrived")}><Fields fields={input.fields} kind={input.kind} /></Fact>}
           <Fact name={t("try.passes")}>{shown.condition
             ? t(declined ? "runs.rejected" : "try.pass", { reason: shown.condition.reason })
@@ -126,8 +127,10 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
             <Fact key={at} name={t("runs.judged")}>{askText(t, judgment)}</Fact>)}
         </SummaryGrid>}
       </DialogBody>
-      <div className="flex-none px-(--pane-side) pb-5 narrow:pb-4">
-        <div aria-live="polite" className="min-h-6 pb-1 text-sm text-muted">
+      {/* What bears on pressing Run stands with the buttons, under the rule and clear of the body's fade. */}
+      <DialogFooter className="mt-0 flex-none flex-col items-stretch px-pane pt-3 pb-5 narrow:mt-0 narrow:pb-4">
+        <div aria-live="polite" className="flex min-h-5 flex-col gap-2 text-sm text-muted">
+          {agentRow && !directEffects && <p className="m-0 text-xs">{cost == null ? t("try.previewAi") : t("try.previewCost", { usd: usd(cost) })}</p>}
           {checked?.value === null && <p data-automation-try-input-error className="m-0 text-error">{t("try.badData")}</p>}
           {(read.error || expired && !waiting) && <p className="m-0 text-error">
             {t(expired ? "try.startFailed" : written !== null ? "try.badEvent" : "try.previewFailed")}{" "}
@@ -142,15 +145,15 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
           {go.checking ? <p role="status" className="m-0 text-error">{t("forms:writeFailure.operationUnconfirmed")}</p>
             : go.error && !trialPreviewExpired(go.error) && <p role="status" className="m-0 text-error">{t("try.startFailed")}</p>}
         </div>
-        <DialogFooter className="mt-0 narrow:mt-0">
+        <div className="flex items-center justify-end gap-2">
           <Button variant="outline" onClick={onClose}>{t("cancel")}</Button>
-          <Button data-automation-try-do className="h-auto min-h-control-sm whitespace-normal"
+          <Button data-automation-try-do className="whitespace-normal"
             disabled={writeDisabled || go.pending || !go.checking && (!ready || waiting)}
             onClick={() => go.mutate(go.checking ? null : shown!.hash, { onSuccess: onTried })}>
             {go.checking ? t("reader:recovery.check") : effects.length ? t("try.doWith", { effects: effects.join(t("try.effectsJoin")) }) : t("try.do")}
           </Button>
-        </DialogFooter>
-      </div>
+        </div>
+      </DialogFooter>
     </DialogContent>
   </Dialog>;
 }
@@ -201,11 +204,10 @@ function TrialEvent({ candidate, shared, automation, session, radio, selected, o
     return () => { stopTitle?.(); stopDetails?.(); };
   }, [expanded, title, details.length]);
   const time = formatLogTime(candidate.at, i18n.language);
-  return <div className="-mx-2 rounded-lg focus-within:bg-row-hover">
-    <label data-automation-try-event={candidate.ref}
-      className="flex cursor-pointer items-start gap-2 rounded-lg px-2 py-2 hover:bg-row-hover has-checked:bg-hover narrow:min-h-11">
-      <input type="radio" name={radio} className="m-0 mt-0.5 size-4 flex-none accent-ink" checked={selected} onChange={onSelect} />
-      <span className="min-w-0 flex-1 text-sm">
+  return <div className="hang rounded-control hover:bg-hover focus-within:bg-hover has-checked:bg-hover">
+    <label data-automation-try-event={candidate.ref} className="flex cursor-pointer items-start gap-2 py-2 text-sm narrow:min-h-11">
+      <span className="lead h-lh"><input type="radio" name={radio} className="accent-ink" checked={selected} onChange={onSelect} /></span>
+      <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
           {title && <span ref={titleBox} dir="auto" className={cn("min-w-0 wrap-anywhere", !expanded && "line-clamp-2")}>{title}</span>}
           <time dateTime={candidate.at} className="flex-none text-xs text-muted tabular-nums">{time}</time>
@@ -213,11 +215,11 @@ function TrialEvent({ candidate, shared, automation, session, radio, selected, o
         {!!details.length && <span ref={detailsBox} className={cn("block wrap-anywhere text-xs text-muted", !expanded && "line-clamp-2")}>{fieldsText(t, candidate.kind, details)}</span>}
       </span>
     </label>
-    {(candidate.hasMore || expanded || titleCut || detailsCut) && <Button variant="ref" data-automation-try-candidate-expand={candidate.ref}
-      className="ms-8 mb-1 text-xs" aria-expanded={expanded}
+    {(candidate.hasMore || expanded || titleCut || detailsCut) && <Button variant="ref" size="note" data-automation-try-candidate-expand={candidate.ref}
+      className="ms-6 mb-1" aria-expanded={expanded}
       onClick={() => setExpanded(!expanded)}>{t(expanded ? "try.hideText" : "try.fullText")}</Button>}
     {expanded && detail.isFetching && <PendingRegion pending shape="rows" />}
-    {expanded && detail.error && <Button variant="ref" className="ms-8 mb-1 text-xs"
+    {expanded && detail.error && <Button variant="ref" size="note" className="ms-6 mb-1"
       onClick={() => void detail.refetch()}>{t("translation:retry")}</Button>}
   </div>;
 }

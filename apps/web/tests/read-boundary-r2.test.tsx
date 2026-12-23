@@ -4,7 +4,7 @@ import { render } from '@testing-library/react';
 import { queryClient as client } from '../src/data/query-client';
 import { acceptCoordinatorSnapshot, receiveFullIndex, resources, assessRead, applyReadEvidence } from '../src/data/resources';
 import { captureReadProof, getReadProof, readQuery, taskReadState } from '../src/data/read-model';
-import { readDemandStamp, readRecoveryPending, requestReadRecovery, requestRead, readDemandPending } from '../src/data/read-demand';
+import { readRecoveryPending, requestReadRecovery, requestRead, readDemandPending } from '../src/data/read-demand';
 import { rowWriteBasis, detailWriteBasis, writeAccess, useConnection } from '../src/data/connection';
 import { requireWriteAccess } from '../src/data/client';
 import { dto, tree, indexOf, served0, viewsOf, screenData, TestWorkspace } from './fixtures';
@@ -17,7 +17,6 @@ for (const later of [false, true]) test(`coordinator receipt cannot complete a G
   const snapshot = conversationSnapshot({ id: 'C1', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] });
   const query = client.getQueryCache().build(client, { queryKey: key });
   requestRead(query); requestReadRecovery(query);
-  const served = readDemandStamp(query);
   await client.fetchQuery({ queryKey: key, queryFn: async () => {
     const proof = captureReadProof(index, key);
     if (later) { requestRead(query); requestReadRecovery(query); }

@@ -13,7 +13,7 @@ import { causeReason, limitName } from '@/domain/run-labels';
 import { agentLabel } from '@/domain/agent-label';
 import { StepList, WorkLine, stepCount, useRunSteps } from '@/features/people/RunSteps';
 import { tookSteps } from '@alpacawork/contract/run';
-import { Icon } from '@/components/ui/icon';
+import { DisclosureChevron } from '@/components/ui/disclosure';
 import { MarkdownBody } from '@/features/reader/MarkdownBody';
 import { followTask } from './follow-task';
 import { holdThreadPosition, scrollThreadTo } from './thread-position';
@@ -75,7 +75,7 @@ export function Thinking({ turn }: { turn: { id: string; at: string } }) {
 /* Hallmark · component: a turn's work in the open conversation, from its run to its answer · genre: modern-minimal ·
  * theme: the app's own tokens · states: at work with nothing run yet (the mark, "Working on it…", the seconds) · at work
  * (the latest words, then the mark, the step, the seconds, ⌄) · at work, open (the line counts the steps, every step so
- * far under it, ⌃) · answered (one quiet line at the answer's left edge: its words, then ›) · answered, open (the line
+ * far under it, ⌃) · answered (one quiet line at the answer's left edge: its words, then ⌄) · answered, open (the line
  * counts the steps, ⌄, the steps' box under it, then the answer) · reading · not readable */
 /**
  * A turn's work, where the conversation is open, as one thing from its start to its answer. At work: its latest words,
@@ -129,28 +129,25 @@ export function TurnWork({ turn }: { turn: Pick<CoordinatorTurn, 'id' | 'at' | '
     {!worked ? <WorkLine data-ask-thinking step={undefined} idle={t('coordinatorCard.thinking')} end={<WorkSeconds at={turn.at} />} className={STATE_LINE} />
       : <button type="button" data-turn-work-line data-working-steps={running ? '' : undefined} aria-expanded={open} onClick={toggle} className={cn(STATE_LINE, running ? STEPS_BUTTON : ANSWERED_LINE)}>
         {running ? <WorkLine data-ask-thinking step={mine?.latestStep ?? undefined} idle={t('coordinatorCard.thinking')} label={count === undefined ? undefined : p('now.step.count', { count })}
-          className="min-w-0 flex-1 group-hover/steps:text-ink" end={<><WorkSeconds at={turn.at} /><Chevron open={open} /></>} />
+          className="min-w-0 flex-1 group-hover/steps:text-ink" end={<><WorkSeconds at={turn.at} /><DisclosureChevron open={open} /></>} />
         : <><span className="min-w-0 cap-truncate">{count === undefined ? p('now.step.answered') : p('now.step.answeredCount', { count })}</span>
-          <Icon name="right" className={cn("size-3 flex-none text-muted transition-transform duration-(--motion-base) group-hover/steps:text-ink", open && "rotate-90")} /></>}</button>}
+          <DisclosureChevron open={open} /></>}</button>}
     {worked && <StepList steps={steps} open={open} className={CHAT_LOG} />}
   </div></div>;
 }
 /** A line that opens a Run's steps under it, at work: the line's whole width is the press. Focused, its ring is drawn over
  * the list beside it. */
-const STEPS_BUTTON = "group/steps relative -my-1 flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-sm py-1 text-left outline-none focus-visible:z-2 focus-visible:outline-2 focus-visible:outline-ring";
+const STEPS_BUTTON = "group/steps relative -my-1 flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-control py-1 text-left focus-inset focus-visible:z-2";
 /**
- * Answered: one quiet line, its words at the answer's left edge and › after them. Its focus ring is the app's own
+ * Answered: one quiet line, its words at the answer's left edge and ⌄ after them. Its focus ring is the app's own
  * (base.css: shown while the keyboard is in use), so nothing here turns the outline off.
  */
-const ANSWERED_LINE = "group/steps relative -my-1 flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-sm py-1 text-left text-muted hover:text-ink aria-expanded:text-ink focus-visible:z-2";
+const ANSWERED_LINE = "group/steps relative -my-1 flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-control py-1 text-left text-muted hover:text-ink aria-expanded:text-ink focus-visible:z-2";
 /**
  * The conversation is short: its steps' box keeps the answer under it in sight, a step opened in it too. It starts
  * below the line's press, which reaches half the answer's size under the line on a phone.
  */
 const CHAT_LOG = "mt-1 narrow:mt-[calc(var(--text-base)/2)] max-h-[min(14rem,35vh)] narrow:max-h-[min(16rem,40vh)] has-[[data-run-step-open]]:max-h-[min(14rem,35vh)] narrow:has-[[data-run-step-open]]:max-h-[min(16rem,40vh)]";
-function Chevron({ open }: { open: boolean }) {
-  return <Icon name="down" className={cn("size-3.5 flex-none self-center text-muted transition-transform duration-(--motion-base) group-hover/steps:text-ink", open && "rotate-180")} />;
-}
 /**
  * The steps are read after the press: once first drawn, the line and the list under it come into sight as one place
  * request, the list's head (the line, then "earlier") first. The conversation moves only as far as the list needs: one

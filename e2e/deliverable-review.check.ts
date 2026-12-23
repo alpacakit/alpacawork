@@ -70,7 +70,7 @@ test.use({ isolated: true, locale: 'ja-JP', reducedMotion: 'reduce' });
 test.describe('unchanged comparison on a phone', () => {
   test.use({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true });
 
-  test('comparison thumbnails reserve space and load when they come into view', async ({ page, runtime }, testInfo) => {
+  test('comparison thumbnails reserve space and load when they come into view', async ({ page, runtime }) => {
     const repo = mkdtempSync(join(tmpdir(), 'alpacawork-e2e-catalog-'));
     const session = await page.context().newCDPSession(page);
     try {
@@ -137,7 +137,7 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
       if (phone) {
         const growReader = page.locator('[data-reader-grow]:visible');
         await growReader.click();
-        await expect(growReader).toHaveAttribute('aria-pressed', 'true');
+        await expect(growReader).toHaveAccessibleName('シートに戻す');
       }
       const entry = page.getByText(name, { exact: true }).first();
       if (!await entry.isVisible()) await page.getByRole('button', { name: new RegExp(report) }).click();

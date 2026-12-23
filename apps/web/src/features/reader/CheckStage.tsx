@@ -11,6 +11,7 @@ import { isImage } from "@/domain/task-files";
 import { formatClock, formatLogTime } from "@/domain/time";
 import type { ChecklistViewerTarget, DeliverableViewerTarget, DeliverableView } from "@/domain/viewer-target";
 import { CheckVerification } from "@/features/checks/CheckVerification";
+import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 import type { CheckSubjectPosition } from "@/state/history-step";
 import { useNarrow } from "@/state/view-store";
@@ -20,15 +21,18 @@ import { useCheckItemHistory } from "./deliverable-data";
 import { collectAreaAnnotations, findTextEvidence } from "./deliverable-evidence";
 import { deliverableTypeBadge } from "./DeliverablePartView";
 import { DeliverableStage, type CheckSubjectOverlay } from "./DeliverableStage";
-import { COLUMN, STAGE_HISTORY_SPLIT, useStageHistoryLayout } from "./reading-column";
+import { COLUMN, useStageHistoryLayout } from "./reading-column";
 import { RUN_WORK_COLUMNS, RunWorkMetaRows } from "./RunWorkMeta";
 import { useChecklistTimeline } from "./turns/ChecklistTimeline";
-import { CHECK_MARK, CHECK_TONE, CheckSourceMeta } from "./turns/Checklist";
+import { CheckSourceMeta } from "./turns/Checklist";
 import { resultSkillNames } from "./turns/checklist-timeline-rows";
 import { ResultSkills } from "./turns/ResultSkills";
 import { TurnWordsScope } from "./turns/task-facts";
 import { useViewerReading } from "./viewer/reading";
 import { VerdictSquare } from "./VerdictSquare";
+import { OPEN_TINT, ROW_THUMB } from "./deliverable-look";
+import { STAGE_HISTORY_SPLIT } from "@/components/ui/reading";
+import { CHECK_TONE, CHECK_MARK } from "@/components/ui/check-look";
 
 type ChecklistItem = TaskChecklistView["groups"][number]["items"][number];
 
@@ -168,7 +172,7 @@ export function CheckStage({
 
   if (failure) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col bg-lit p-(--inbox-sp-4)">
+      <div className="flex min-h-0 flex-1 flex-col bg-surface p-4">
         <ReadFailure error={failure.error} what={failure.what} retry={failure.retry} size="region" />
       </div>
     );
@@ -216,20 +220,21 @@ export function CheckStage({
   const displayStatus = shownStatus ?? status;
 
   return (
-    <div ref={stage} data-check-stage={`${target.task}/${target.item}`} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
+    <div ref={stage} data-check-stage={`${target.task}/${target.item}`} className="flex min-h-0 flex-1 flex-col bg-surface text-ink">
       {/* Header stays full pane width (reading-column.ts) so the history toggle never shifts horizontally.
           When the surrounding sheet already shows this check's title, omit the header unless history is available. */}
       {showHeader && (
         <header
           data-check-header=""
           className={cn(
-            "flex-none border-b border-line bg-lit px-(--inbox-pad-read) narrow:px-(--inbox-sp-3)",
-            showTitle ? "py-2.5" : "py-1.5",
+            "flex-none border-b border-line bg-surface px-pane",
+            showTitle ? "py-2" : "py-1.5",
           )}
         >
-          <div className={cn("flex items-center gap-(--inbox-sp-2)", showTitle && "min-h-9")}>
+          {/* The history button stays beside the title and the title wraps. On a phone the title takes its width first. */}
+          <div className={cn("flex items-center gap-x-2 gap-y-1 narrow:flex-wrap", showTitle && "min-h-9")}>
             {showTitle && (
-              <h2 className="m-0 min-w-0 flex-1 text-base font-semibold text-ink text-balance wrap-anywhere narrow:text-sm">
+              <h2 className="m-0 min-w-0 text-base font-semibold text-ink text-balance wrap-anywhere narrow:text-sm">
                 {title}
               </h2>
             )}
@@ -237,11 +242,10 @@ export function CheckStage({
             {hasHistory && (
               <Button
                 variant="quiet"
-                data-stage-toggle=""
                 data-check-history-toggle=""
                 aria-expanded={historyOpen}
                 onClick={() => setHistoryOpen(prev => !prev)}
-                className="ms-auto min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 whitespace-nowrap"
+                className={cn("touch-target-y ms-auto shrink-0", OPEN_TINT)}
               >
                 <Icon name="history" className="size-3.5" />
                 <span>{t("entries.history")}</span>
@@ -254,26 +258,28 @@ export function CheckStage({
 
       {/* A narrow stage keeps history and detail in the same scrollport. */}
       <div
+        ref={measureScrollGutter}
         data-sheet-scroll={!useHistoryRail ? "" : undefined}
         className={cn(
           "min-h-0 flex-1",
           useHistoryRail
             ? cn("grid overflow-hidden", showHistoryStrip ? STAGE_HISTORY_SPLIT : "grid-cols-1")
-            : "overflow-y-auto",
+            : "overflow-y-auto scroll-gutter-bleed",
         )}
       >
         {showHistoryStrip && (
           <aside
+            ref={measureScrollGutter}
             aria-label={t("entries.history")}
             data-check-history-rail=""
             className={cn(
-              "flex min-w-0 flex-col bg-lit",
+              "flex min-w-0 flex-col bg-surface",
               useHistoryRail
-                ? "h-full overflow-y-auto border-r border-line"
-                : "border-b border-line pb-(--inbox-sp-1)",
+                ? "h-full overflow-y-auto border-r border-line scroll-gutter-bleed"
+                : "border-b border-line pb-1",
             )}
           >
-            <ol className="m-0 list-none space-y-(--inbox-sp-0) p-(--inbox-sp-2)">
+            <ol className="m-0 list-none space-y-0.5 p-2">
               {reversedVerdicts.map(({ verdict, round }) => {
                 const isSelected = activeEntry?.verdict.seq === verdict.seq;
                 const subj = verdict.subjects[0];
@@ -290,9 +296,9 @@ export function CheckStage({
                         openInboxCheck(target.task, target.item, verdict.seq);
                         if (narrow) setHistoryOpen(false);
                       }}
-                      className="flex min-h-11 w-full cursor-pointer items-center gap-(--inbox-sp-2) px-(--inbox-sp-2) py-1.5 text-left"
+                      className="flex min-h-11 w-full cursor-pointer items-center gap-2 px-2 py-2 text-left"
                     >
-                      {subj && <span className="grid h-8 w-10 shrink-0 place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-line bg-(--inbox-fill) text-micro font-semibold text-muted">
+                      {subj && <span className={ROW_THUMB}>
                         {subjIsImg ? (
                           <img
                             alt=""
@@ -313,7 +319,7 @@ export function CheckStage({
                             })}
                           </strong>
                           {!subj && (
-                            <time className="ml-auto shrink-0 tabular-nums text-soft">{formatClock(verdict.at)}</time>
+                            <time className="ml-auto shrink-0 tabular-nums text-soft in-aria-pressed:text-muted">{formatClock(verdict.at)}</time>
                           )}
                         </span>
                         {subj && (
@@ -323,7 +329,7 @@ export function CheckStage({
                               {t("deliverable.version", { n: subj.version })}
                               {extraSubjects > 0 ? ` (+${extraSubjects})` : ""}
                             </span>
-                            <time className="ml-auto shrink-0 text-soft">{formatClock(verdict.at)}</time>
+                            <time className="ml-auto shrink-0 text-soft in-aria-pressed:text-muted">{formatClock(verdict.at)}</time>
                           </span>
                         )}
                       </span>
@@ -335,8 +341,8 @@ export function CheckStage({
           </aside>
         )}
 
-        <div className={cn("@container/check-detail min-w-0 px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:p-(--inbox-sp-3)", useHistoryRail && "h-full overflow-y-auto")}>
-          <div data-reading-column={wide ? "wide" : ""} className={cn("flex min-w-0 flex-col gap-(--inbox-sp-4)", !wide && COLUMN.body)}>
+        <div ref={measureScrollGutter} className={cn("@container/check-detail min-w-0 py-4 narrow:py-3", useHistoryRail ? "h-full overflow-y-auto scroll-gutter" : "px-pane")}>
+          <div data-reading-column={wide ? "wide" : ""} className={cn("flex min-w-0 flex-col gap-4", !wide && COLUMN.body)}>
             {!detailReady ? (
               <RegionSkeleton shape="text" />
             ) : (
@@ -344,7 +350,7 @@ export function CheckStage({
                 {isPastVerdict && (
                   <div
                     data-past-verdict-banner=""
-                    className="flex flex-wrap items-center justify-between gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-lit-line bg-(--inbox-fill) px-(--inbox-sp-3) py-(--inbox-sp-2) text-xs"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-box border border-lit-line bg-well px-3 py-2 text-xs"
                   >
                     <span className="font-medium text-ink">
                       {activeEntry
@@ -355,8 +361,8 @@ export function CheckStage({
                         : t("deliverable.viewingPastState", { state: t(`turns.checklist.status.${shownStatus ?? "unchecked"}`) })}
                     </span>
                     <Button
-                      variant="ref"
-                      className="min-h-(--inbox-ctrl-h) px-1.5 text-xs narrow:min-h-11"
+                      variant="quiet" size="note"
+                      className="touch-target-y -my-1.5"
                       onClick={showLatest}
                     >
                       {latestEntry
@@ -373,7 +379,7 @@ export function CheckStage({
                   <>
                     {/* Active verdict header */}
                     <div data-check-verdict-row="" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-sm font-semibold">
                           <VerdictSquare kind={activeEntry.verdict.kind} />
                           <span className={CHECK_TONE[activeEntry.verdict.kind]}>
@@ -387,12 +393,7 @@ export function CheckStage({
                           {formatLogTime(activeEntry.verdict.at, i18n.language)}
                         </time>
                         {pairedComparison && activeEntry.verdict.kind === "ok" && !isPastVerdict && (
-                          <Tag
-                            className={cn(
-                              "whitespace-nowrap",
-                              pairedComparison.addressed && "border-verdict-ok-line bg-verdict-ok-wash text-done",
-                            )}
-                          >
+                          <Tag tone={pairedComparison.addressed ? "ok-tint" : undefined}>
                             {t(pairedComparison.addressed ? "deliverable.addressedByNg" : "deliverable.nextChecked")}
                           </Tag>
                         )}
@@ -409,7 +410,7 @@ export function CheckStage({
                       <div
                         data-verdict-note={activeEntry.verdict.kind}
                         className={cn(
-                          "rounded-r-(--inbox-r-md) border-l-2 px-(--inbox-sp-3) py-(--inbox-sp-2) text-sm text-ink",
+                          "rounded-r-box border-l-2 px-3 py-2 text-sm text-ink",
                           activeEntry.verdict.kind === "ng"
                             ? "border-(--sent-back) bg-verdict-ng-wash"
                             : "border-done bg-verdict-ok-wash",
@@ -432,11 +433,10 @@ export function CheckStage({
                             key={`${subj.deliverable}@${subj.version}`}
                             type="button"
                             variant="quiet"
-                            data-stage-toggle=""
                             data-check-subject={subj.deliverable}
                             aria-pressed={idx === safeSubjectIdx}
                             onClick={() => selectSubject({ verdict: activeEntry.verdict.seq, index: idx })}
-                            className="min-h-(--inbox-ctrl-h) max-w-full gap-1.5 px-2.5 text-xs narrow:min-h-10"
+                            className="touch-target-y max-w-full"
                           >
                             <span className="min-w-0 truncate font-medium">{subj.name}</span>
                             <span className="shrink-0 tabular-nums text-muted">
@@ -475,7 +475,7 @@ export function CheckStage({
 
                 {/* Pass criteria, reason, method and the skills confirmed before the shown verdict, open from the start */}
                 {checklistItem && (
-                  <div data-check-details className="border-t border-line pt-(--inbox-sp-2)">
+                  <div data-check-details className="border-t border-line pt-2">
                     <SummaryGrid className={cn(
                       "my-2 @max-[14rem]/check-detail:grid-cols-1 @max-[14rem]/check-detail:gap-y-0.5 @max-[14rem]/check-detail:[&>dt]:text-xs @max-[14rem]/check-detail:[&>dd:not(:last-child)]:mb-2",
                       RUN_WORK_COLUMNS,

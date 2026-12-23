@@ -1,25 +1,24 @@
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { readExecution, readPageFailed, requestOlder } from './read-demand';
 import { isPositionedHistory, type HistoryData } from './history-window';
-import { getReadProof, listedRun, readQuery, readIndex, serverReadFacts, isWrittenRead, readerPresentation, taskReadState, type TaskRead, requiredReadKeys, meetsRequiredVersion, subscribeReads } from './read-model';
+import { getReadProof, listedRun, readQuery, readIndex, serverReadFacts, isWrittenRead, readerPresentation, taskReadState, type TaskRead, meetsRequiredVersion, subscribeReads } from './read-model';
 import { fetchAcceptedResource, ensureReadAnchor, readerTaskRow, readState, recoverReads } from './resources';
 import type { ReadAssessment } from './read-model';
 import { sendDirectIntent } from "./direct-write";
 import { bindIntentTransport, intentKey } from "./write-intent";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, useSyncExternalStore, useState } from "react";
 import { skipToken, useMutation, useQueries, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { attachmentBytes, DEFAULT_LIMITS, modelRulesResultSchema, serverSettingsSchema, type ModelRuleEdit, type ServerSettings } from "@alpacawork/contract";
-import { taskRowFields, taskWriteResultSchema, type ProjectedIndexDTO, type LiveRunDTO, type LiveTurnStartDTO, type TaskProjectedFilesDTO } from "@alpacawork/contract/control";
+import { taskRowFields, type ProjectedIndexDTO, type LiveRunDTO, type LiveTurnStartDTO, type TaskProjectedFilesDTO } from "@alpacawork/contract/control";
 import { childProgress, childrenOf, descendants, indexTasks, pathTo, withinProjectFilter, type TaskIndex } from "@/domain/tasks";
 import { startOrderOf, waitersOf, type StartOrder } from "@/domain/start-order";
-import { agentProfilesFor, api, indexKey, readAgentLimits, resources } from "./resources";
+import { agentProfilesFor, api, readAgentLimits, resources } from "./resources";
 export { api } from "./resources";
 import { rowTask } from "./map";
 import { sameItems, useFrameSelector, useWorkspaceSelector, type WorkspaceData } from "./workspace-store";
 import { indexPeople, sameCrewApartFromWork, samePeopleApartFromWork, sameRunsApartFromWork } from "@/domain/people";
 import { sameValue } from "@/domain/history-rows";
 import type { PeopleIndex } from "@/domain/people";
-import { markRead, useReadStore } from "../state/read-store";
 import type { Task, TaskDetail, WorkspaceInfo } from "./types";
 import type { TaskProjectedViewDTO } from "@alpacawork/contract/control";
 import { canSendWrites, useConnection, basisForRead, workspaceWriteBasis, type WriteBasis } from "./connection";
@@ -787,12 +786,6 @@ export function taskViewDetail(task: Task, read: TaskRead): Omit<TaskDetail, "fi
 
 type WriteOptions = { errorToast?: false };
 
-/** The same object while its contents stay the same, so a reader of it is not redrawn for an equal read. */
-function useStable<T>(value: T): T {
-  const held = useRef(value);
-  if (JSON.stringify(held.current) !== JSON.stringify(value)) held.current = value;
-  return held.current;
-}
 /**
  * The AI tab reads this PC's config.yaml (its limits and agents) afresh each time it opens, with the cached copy
  * available while it reads. A save answers the file it wrote. A project's

@@ -3,7 +3,6 @@ import { countUse } from '@/features/telemetry/count';
 import { useReaderTurnHeld, useReaderCard, type ReaderAdmission } from "./next-question";
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { duration, reducedMotion, settle, settleTime } from "@/lib/motion";
-import { fingerMark, offerWhileFree, playSteps, SHOW_STEPS } from "@/lib/show-how";
 import { Stamp, stampPlace } from "./stamp";
 import { cn } from "@/lib/utils";
 import type { Task } from '@/data/types';
@@ -223,24 +222,6 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
     // that scrolls across, a link): told so on every move, listened to all along, as a sheet's press is (sheet-press).
     const keep = (event: TouchEvent) => { if (sideways && event.cancelable) event.preventDefault(); };
     const visibility = () => { if (document.visibilityState === 'hidden') reset(); };
-    // Showing how the card is swiped (show-how): carried right and back, then left and back where it can be held, with
-    // the stamp of each side and a finger mark, as a finger carries it; nothing is answered. Offered while the card can
-    // be swiped and no finger is on it; withdrawn, and stopped if it plays, as this card goes or stops being swipeable.
-    let showing: (() => void) | undefined;
-    const withdraw = offerWhileFree("swipe", aside, ended => {
-      reset();
-      const steps = [...SHOW_STEPS.swipeRight, ...latest.current.hold ? SHOW_STEPS.swipeLeft : []];
-      const box = area.getBoundingClientRect(), finger = fingerMark();
-      const x = box.left + box.width / 2, y = box.top + Math.min(box.height / 3, 160), line = reach(aside.offsetWidth);
-      const stop = playSteps(steps, (dx) => {
-        aside.style.transition = "none";
-        aside.style.transform = carried(dx);
-        if (dx) show(dx, dx / line); else hide();
-        finger.at(x + dx, y);
-      }, () => { finger.remove(); reset(); showing = undefined; ended(); });
-      showing = stop;
-      return stop;
-    });
     area.addEventListener("pointerdown", down);
     area.addEventListener("pointermove", move, { passive: false });
     area.addEventListener("pointerup", up);
@@ -250,8 +231,6 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('pagehide', reset);
     return () => {
-      showing?.();
-      withdraw();
       reset();
       area.removeEventListener("pointerdown", down);
       area.removeEventListener("pointermove", move);
@@ -312,9 +291,5 @@ export function ReaderSwipe({ task, box, reading, content, className, enabled }:
   // With no answer on the right to a question asked of the person, a swipe says why: the question left.
   if (!actions.answer && turn?.reason === 'question' && missing?.task === task.id) actions.refuse = refuse;
   useSwipeAnswer(box, reading, stamp, on, actions, `${task.id}:${task.hash}:${turn?.key ?? ""}`);
-  // The right stamp is the way this turn is answered, drawn even before it can be (shown when the swipe is shown, the
-  // answer not chosen yet); a swipe itself shows it only when it answers.
-  const right: StampMark | null = actions.answer ?? (turn?.reason === 'review' ? { kind: 'done', verb: t('nextQuestion.done') }
-    : turn?.reason === 'question' ? { kind: 'send', verb: t('swipe.send') } : null);
-  return on ? <SwipeStamp box={className} stamp={stamp} right={right} left={actions.hold} /> : null;
+  return on ? <SwipeStamp box={className} stamp={stamp} right={actions.answer} left={actions.hold} /> : null;
 }

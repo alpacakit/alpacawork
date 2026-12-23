@@ -1,0 +1,87 @@
+@reference "../../styles.css";
+
+/* Where the conversation and its input stand: the chat panel and its edge, the folded row and the input. */
+
+@property --layout-chat-tallest { syntax: "*"; inherits: false; }
+@property --layout-chat-first { syntax: "*"; inherits: false; }
+@property --layout-chat-asked { syntax: "*"; inherits: false; }
+@property --layout-chat-drawn { syntax: "*"; inherits: false; }
+
+@layer components {
+  /* Chat height intermediates stay on the panel that computes them, never cascading into its turns. */
+
+  /* Reserve --coordinator-head-room above the composer for the conversation or folded row (surfaces.css owns the rule).
+     LabelEditor caps ordinary growth at 10 lines; this clamps the card on short windows or when expanded tall, keeping
+     at least one input line plus the tools row visible without ever overflowing the column. */
+  [data-inbox] [data-inbox-left] > [data-coordinator-card] {
+    max-height: min(
+      85dvh,
+      calc(100dvh - 2 * var(--layout-gutter) - var(--layout-col-pad)),
+      max(
+        calc(var(--control) * 2 + var(--foot-gap)),
+        calc(100dvh - 2 * var(--layout-gutter) - var(--layout-col-pad) - var(--coordinator-head-room) - var(--foot-gap))
+      )
+    );
+  }
+  /* The conversation panel over the list, standing on the composer. The list under it is laid out as if it were not
+     there: it neither shrinks nor moves when the panel opens, grows or folds. The panel's height is the person's once
+     they pull its top edge or press ↗↙ (--layout-chat-h, chat-height.tsx), clamped between the least and the tallest
+     below the header. Until then it opens at a share of that room. */
+  [data-inbox] [data-inbox-left] > [data-coordinator-panel] {
+    --layout-chat-tallest: calc(100% - var(--header-h) - --spacing(1));
+    --layout-chat-first: max(min(var(--layout-chat-tallest), var(--layout-chat-min-h)), calc(var(--layout-chat-tallest) * var(--layout-chat-share)));
+    --layout-chat-asked: var(--layout-chat-h, var(--layout-chat-first));
+    --layout-chat-drawn: clamp(min(var(--layout-chat-tallest), var(--layout-chat-least-h)), var(--layout-chat-asked), var(--layout-chat-tallest));
+    height: var(--layout-chat-drawn);
+  }
+  /* Stop --layout-chat-h inheritance at content boundaries so dragging the chat edge does not restyle rows, turns, or editor. */
+  [data-inbox] [data-inbox-left] :is([data-coordinator-surface], [data-coordinator-card], [data-coordinator-fold-area], [data-inbox-mode-bar], [data-inbox-section]) {
+    --layout-chat-h: initial;
+  }
+  /* While the edge is held the pointer keeps its shape wherever it goes, and nothing gets selected under it. */
+  html[data-page-inbox-chat-held] [data-inbox] {
+    cursor: ns-resize;
+    user-select: none;
+  }
+  [data-inbox] [data-inbox-chat-edge-bar] {
+    width: var(--layout-chat-edge-bar-w-near);
+    height: 3px;
+    border-radius: var(--radius-full);
+    background: var(--lit-line);
+    transform: scaleX(var(--layout-chat-edge-bar-rest-scale));
+    transition:
+      transform var(--motion-fast) var(--ease-out),
+      background-color var(--motion-fast) var(--ease-out);
+  }
+  [data-inbox] [data-inbox-chat-edge]:is(:hover, :focus-visible, [data-held]) [data-inbox-chat-edge-bar] {
+    transform: scaleX(1);
+    background: var(--muted);
+  }
+
+  /* The folded row over the input. Keyed on the document root so the same rules apply in an owned PiP window. */
+  html[data-inbox-page] [data-coordinator-fold-row] {
+    height: var(--control);
+  }
+  html[data-inbox-page="columns"] {
+    --layout-fold-row-h: calc(var(--control) + --spacing(2) + 1px);
+    & [data-coordinator-fold-row] {
+      height: var(--layout-fold-row-h);
+      padding-block-start: --spacing(2);
+      border-top: 1px solid var(--line);
+    }
+  }
+  /* A way back on a line of its own (useRowWords): the row is as high as its two lines. */
+  html[data-inbox-page] [data-coordinator-fold-row][data-row-split] {
+    height: auto;
+  }
+}
+
+/* Writing surfaces: the outer frame owns the focus ring rather than its inner button or contenteditable box,
+   so the ring never collides with neighbouring controls inside the frame. */
+:root[data-input="keyboard"] [data-inbox] :is([data-coordinator-capsule], [data-composer-frame]):has(:is([data-coordinator-write], [data-one-input]):focus-visible) {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: -1px;
+}
+:root[data-input="keyboard"] [data-inbox] :is([data-coordinator-capsule] [data-coordinator-write], [data-composer-frame] [data-one-input]):focus-visible {
+  outline: none;
+}

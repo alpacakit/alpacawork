@@ -93,7 +93,6 @@ export function resolveAgentSetting(id: BuiltinAdapterId, input: WrittenAgentSet
   const without = Object.fromEntries(Object.entries(input.without ?? {}).map(([model, keys]) => [model, [...keys]]));
   return { ...input, params, options, ...(params !== undefined || input.without !== undefined ? { without } : {}), env: [...(input.env ?? adapter.defaultEnv)] };
 }
-export const defaultAgentSetting = (id: BuiltinAdapterId): ResolvedAgentSetting => resolveAgentSetting(id, {});
 
 export function sameSettingValues(left: readonly string[] | undefined, right: readonly string[] | undefined): boolean {
   return left !== undefined && right !== undefined && left.length === right.length && left.every((value, index) => value === right[index]);

@@ -22,7 +22,7 @@ export function DetailHeading({ title, days, children }: {
   title: ReactNode; days: { from: string; to: string }; children?: ReactNode;
 }) {
   return <header className="mb-4">
-    <h3 className="break-words text-heading font-semibold">{title}</h3>
+    <h3 className="break-words text-xl font-semibold">{title}</h3>
     <p className="mt-1 text-xs text-muted">{spanLabel(days.from, days.to)}</p>
     {children}
   </header>;
@@ -40,7 +40,7 @@ export function PageTail({ query }: { query: {
 
 export function TaskLink({ task, title, event, children }: { task: string; title?: string; event?: string; children?: ReactNode }) {
   return <button type="button" data-unit-row={task}
-    className="flex min-h-10 w-full items-baseline gap-x-2 rounded-sm py-2 text-start hover:bg-hover"
+    className="flex min-h-10 w-full items-baseline gap-x-2 rounded-control py-2 text-start hover:bg-hover"
     onClick={e => useViewStore.getState().openTask(task, { reader: true, event, returnTo: e.currentTarget })}>
     <span className="shrink-0 font-mono text-xs text-muted">{task}</span>
     {title && <span dir="auto" className="min-w-0 flex-1 break-words">{title}</span>}{children}
@@ -67,7 +67,7 @@ export function SubjectRow({ row, zone }: { row: AnalysisCheckSubject; zone: str
   const { t } = useTranslation(["analysis", "reader"]);
   const refs = [...new Set(row.subject.map(pair => pair.before))].map(ref => chip(ref, "subject"))
     .concat(row.evidence.map(ref => chip(ref, "evidence")));
-  return <li className="border-b border-rule py-2">
+  return <li className="border-b border-line py-2">
     <TaskLink task={row.task} event={String(row.event)} title={row.text}>
       <span className="shrink-0 text-xs text-muted">{row.item}</span>
     </TaskLink>
@@ -78,7 +78,7 @@ export function SubjectRow({ row, zone }: { row: AnalysisCheckSubject; zone: str
       {row.subject.map(pair => {
         const before = chip(pair.before, "subject");
         const after = pair.after && chip(pair.after, "subject");
-        return <span key={pair.before} className="flex flex-wrap items-center gap-1.5">
+        return <span key={pair.before} className="flex flex-wrap items-center gap-2">
           <span>{t(`analysis:overview.metric.${pair.status}`)}</span>
           {after && pair.status === "revisedOk" &&
             <Button type="button" variant="outline" onClick={() => openAnalysisItem(row.task, () => openInboxDeliverable(row.task, before.deliverable,
@@ -87,7 +87,7 @@ export function SubjectRow({ row, zone }: { row: AnalysisCheckSubject; zone: str
             </Button>}
         </span>;
       })}
-      <Button type="button" variant="ghost" onClick={() => openAnalysisItem(row.task, () => openInboxCheck(row.task, row.item, row.event))}>
+      <Button type="button" variant="quiet" onClick={() => openAnalysisItem(row.task, () => openInboxCheck(row.task, row.item, row.event))}>
         {t("analysis:overview.metric.history")}
       </Button>
     </div>

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TOKEN_COUNTER_KEYS, tokenCountersSchema, type RunUsage, type TokenCounters } from './run-contract.js';
+import { TOKEN_COUNTER_KEYS, tokenCountersSchema, type TokenCounters } from './run-contract.js';
 import { RUN_TOOL_ID_LIMIT } from './work-contract.js';
 
 export const partialTokenCountersSchema = tokenCountersSchema.extend({
@@ -49,26 +49,3 @@ export const runUsageEvidenceSchema = z.strictObject({
 });
 export type RunUsageEvidence = z.infer<typeof runUsageEvidenceSchema>;
 
-type Reconciliation = {
-  observed: number | null;
-  run: number | null;
-  unallocated: number | null;
-  reason: 'run_total_missing' | 'includes_earlier' | 'observed_exceeds_total' | null;
-};
-
-/** A signed residual keeps discrepancies visible. Earlier Runs' tokens cannot establish this Run's total. */
-export function reconcileRunUsage(evidence: RunUsageEvidence, usage: Pick<RunUsage, 'run' | 'includesEarlier'> | null):
-  Record<keyof TokenCounters, Reconciliation> {
-  return Object.fromEntries(TOKEN_COUNTER_KEYS.map(key => {
-    let observed = 0;
-    for (const row of evidence.observations) {
-      if (row.scope === 'run' && row.final) observed += row.counters[key] ?? 0;
-    }
-    const run = usage?.includesEarlier ? null : usage?.run?.[key] ?? null;
-    const observedCount = Number.isSafeInteger(observed) ? observed : null;
-    const unallocated = run === null || observedCount === null ? null : run - observedCount;
-    const reason = usage?.includesEarlier ? 'includes_earlier' : run === null ? 'run_total_missing'
-      : observedCount === null || observedCount > run ? 'observed_exceeds_total' : null;
-    return [key, { observed: observedCount, run, unallocated, reason }];
-  })) as Record<keyof TokenCounters, Reconciliation>;
-}

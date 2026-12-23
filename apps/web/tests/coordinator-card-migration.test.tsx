@@ -1,7 +1,6 @@
 import { readConversationThroughOwner, served, SERVED, type FixtureConversation } from './conversation-fixture';
 import { queryClient } from '../src/data/query-client';
 import { snapshotJson, statusJson } from './conversation-fixture';
-import { setConversationState } from './conversation-fixture';
 /** Full reader/card wiring. Geometry, focus motion and native History stay in browser checks. */
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -37,7 +36,7 @@ beforeEach(async () => {
   setAutoSwipe(true);
   useViewStore.setState(useViewStore.getInitialState()); useSitting.setState(useSitting.getInitialState());
   useDraftStore.setState({ entries: {}, unavailable: false }); useOutbox.setState({ live: new Set(), resend: null });
-  useReaderSend.setState({ receipts: new Map() }); useTaskActionSlot.setState({ element: null, inThread: false, page: null });
+  useReaderSend.setState({ receipts: new Map() }); useTaskActionSlot.setState({ element: null, page: null });
   queryClient.clear(); data();
   useConversation.setState({ root, open: false, expanded: false, engaged: false, error: null, wanted: false, focusRequested: false });
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {

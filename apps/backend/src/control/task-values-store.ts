@@ -181,19 +181,10 @@ export function readTaskValues(db: DatabaseSync, taskIds?: readonly string[]): M
   return values;
 }
 /**
- * Stores a Task's values whole as of `at` (the time of the log record the write goes with, else now): a row per field with a value,
+ * Stores a Task's values whole as of `at` (the time of the log record the write goes with): a row per field with a value,
  * none for the rest. Only the fields whose value changes are written, each through replaceValue, so the value it had
  * before stays in task_value_versions.
  */
-export function writeTaskValues(db: DatabaseSync, taskId: string, values: TaskValues, at: string = now(), changeLog: string | null = null,
-  history?: { actor?: TaskActor | string | null; action?: 'restored'; changeReason?: (at: string) => number | null }): number | null {
-  const row = db.prepare('SELECT id,kind,title FROM tasks WHERE external_id=?').get(taskId);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task: taskId }, { reason: { kind: 'task_does_not_exist' } });
-  return writeKnownTaskValues(db, { id: String(row.id), externalId: taskId, kind: String(row.kind), title: String(row.title) },
-    values, at, changeLog, history);
-}
-
-/** Applies the same value write when the enclosing Task save already has its current identity. */
 export function writeKnownTaskValues(db: DatabaseSync, task: { id: string; externalId: string; kind: string; title: string },
   values: TaskValues, at: string, changeLog: string | null = null,
   history?: { actor?: TaskActor | string | null; action?: 'restored'; changeReason?: (at: string) => number | null }): number | null {

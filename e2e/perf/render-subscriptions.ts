@@ -7,7 +7,7 @@ import { labelLayer } from '../editor-surface.ts';
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { chromium, expect, type Page } from '@playwright/test';
+import { chromium, expect } from '@playwright/test';
 import type { WorkspaceStore } from '../../apps/web/src/data/workspace-store';
 import type { useConversation } from '../../apps/web/src/features/coordinator/coordinator';
 import { start } from '../server.ts';

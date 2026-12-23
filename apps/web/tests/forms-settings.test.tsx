@@ -1,8 +1,7 @@
 import { useDialogStore } from "../src/state/dialog-store";
 import { problemResponse } from './problem';
 import { queryClient } from '../src/data/query-client';
-import { receiveFullIndex, resources } from '../src/data/resources';
-import { indexOf } from './fixtures';
+import { resources } from '../src/data/resources';
 import { test, expect, vi } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { parse } from "yaml";
@@ -16,7 +15,7 @@ import { SettingsDialog } from "./settings-fixture";
 import { Toaster } from "../src/components/ui/toaster";
 import { intentKey, useWriteIntentStore } from "../src/data/write-intent";
 import { TestWorkspace, dto, project, screenData, serverSettingsFixture, tree, viewsOf, PROJECT_TASK } from "./fixtures";
-import { setupForms, errorToasts, refusal, answer, written, deferred } from "./forms-fixture";
+import { setupForms, errorToasts, refusal, answer, deferred } from "./forms-fixture";
 
 setupForms();
 
@@ -83,8 +82,6 @@ const saveBody = (fetcher: ReturnType<typeof vi.spyOn>, index = 0) => JSON.parse
 const updateCalls = (fetcher: ReturnType<typeof vi.spyOn>) =>
   fetcher.mock.calls.filter(([url]: unknown[]) => String(url).includes("/api/commands/task/update"));
 
-const updateBody = (fetcher: ReturnType<typeof vi.spyOn>, index = 0) => JSON.parse(String((updateCalls(fetcher)[index]?.[1] as RequestInit).body));
-
 /** The save in the foot of the tab shown (AI's, or the one in General's Advanced options). */
 const save = () => screen.getByRole("button", { name: /^Save$/ }) as HTMLButtonElement;
 /** Whether there is anything to save: with nothing changed the foot is not drawn, and a drawn Save may be held. */
@@ -111,7 +108,8 @@ const openServer = async () => {
 const parallel = () => screen.getByLabelText("Max concurrent runs") as HTMLInputElement;
 
 /** General's Advanced options, where the limits stand. */
-const limitsFold = () => document.getElementById("server-advanced") as HTMLDetailsElement;
+const limitsFold = () => document.getElementById("server-advanced")!.querySelector<HTMLButtonElement>(":scope > button")!;
+const limitsOpen = () => limitsFold().getAttribute("aria-expanded") === "true";
 /** The tab shown: a save row's messages stand in both tabs that show the draft. */
 const shown = () => within(screen.getByRole("dialog", { name: "Settings" }));
 
@@ -181,7 +179,7 @@ test.each([
 test("a server save sends edited agent values with comments and limits, and the next save uses the returned hash", async () => {
   const fetcher = serverFetch([answer(serverSettings(SAVED_1)), answer(serverSettings(SAVED_2))]);
   await openServer();
-  expect(limitsFold().open).toBe(false);
+  expect(limitsOpen()).toBe(false);
   expect(agentsField().value).toBe("opus, sonnet");
   expect(savable()).toBe(false);
   fireEvent.change(agentsField(), { target: { value: 'temporary-model' } });
@@ -375,7 +373,7 @@ test('attachment limit: default, invalid 501 and save 80 MiB', async () => {
   fireEvent.change(field, { target: { value: '501' } }); fireEvent.click(save());
   await screen.findByText('Use a whole number from 1 to 500');
   expect(screen.getByRole('tab', { name: 'General', selected: true })).toBeTruthy();
-  expect(limitsFold().open).toBe(true);
+  expect(limitsOpen()).toBe(true);
   await waitFor(() => expect(document.activeElement).toBe(field));
   expect(saveCalls(fetcher)).toHaveLength(0);
   fireEvent.change(field, { target: { value: '80' } }); fireEvent.click(save());
@@ -387,7 +385,7 @@ test('attachment limit: default, invalid 501 and save 80 MiB', async () => {
 /** The foot of the tab shown, and a tab chosen as a person would. */
 const shownFoot = () => within(document.querySelector<HTMLElement>("[data-settings-foot]")!);
 const showTab = (name: string) => fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0, ctrlKey: false });
-const openAdvanced = () => { fireEvent.click(limitsFold().querySelector('summary')!); if (!limitsFold().open) { limitsFold().open = true; fireEvent(limitsFold(), new Event('toggle')); } };
+const openAdvanced = () => { if (!limitsOpen()) fireEvent.click(limitsFold()); };
 /** serve refusing a save for the field it names. */
 test('AI and Advanced options share a draft and can be saved together', async () => {
   const fetcher = serverFetch([answer(serverSettings(SAVED_1))]);

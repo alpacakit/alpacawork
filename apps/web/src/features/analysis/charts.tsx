@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { addDays, dayWithWeekday, monthLabel, weekdayLabel } from "./format";
@@ -13,7 +13,7 @@ const LABEL_PX = 34, LABEL_GAP_PX = 8;
  * a day chart names its first day, its last (drawn at the chart's end) and the Mondays between that have room; a week or
  * month chart names every bin that has room, each centred under its bin. The last is always named.
  */
-export function axisLabels(count: number, wide: boolean, candidate: (at: number) => boolean, width: number, must?: number): number[] {
+export function axisLabels(count: number, wide: boolean, candidate: (at: number) => boolean, width: number): number[] {
   if (count <= 1) return count ? [0] : [];
   const bin = width / count;
   const extent = (at: number): [number, number] => {
@@ -22,19 +22,15 @@ export function axisLabels(count: number, wide: boolean, candidate: (at: number)
     const from = Math.min(at * bin, width - LABEL_PX);
     return [from, from + LABEL_PX];
   };
-  const touches = (a: [number, number], b: [number, number]) => a[0] < b[1] + LABEL_GAP_PX && b[0] < a[1] + LABEL_GAP_PX;
-  // A name that must stand (where counting began) is placed first; the others keep clear of it, the last day too.
-  const fixed = must !== undefined && must >= 0 && must < count ? extent(must) : null;
-  const last = extent(count - 1), lastKept = must === count - 1 || !fixed || !touches(last, fixed);
+  const last = extent(count - 1);
   const kept: number[] = [];
   let end = -Infinity;
   for (let at = 0; at < count - 1; at++) {
-    if (at === must) { kept.push(at); end = fixed![1]; continue; }
     if (at !== 0 && !candidate(at)) continue;
     const span = extent(at);
-    if (span[0] >= end + LABEL_GAP_PX && (!lastKept || span[1] + LABEL_GAP_PX <= last[0]) && !(fixed && touches(span, fixed))) { kept.push(at); end = span[1]; }
+    if (span[0] >= end + LABEL_GAP_PX && span[1] + LABEL_GAP_PX <= last[0]) { kept.push(at); end = span[1]; }
   }
-  return lastKept ? [...kept, count - 1] : kept;
+  return [...kept, count - 1];
 }
 
 /** Levels of a day on the calendar: none, then four steps by the quarters of the days that had any. */
@@ -60,7 +56,7 @@ export const Grass = memo(function Grass({ from, counts, firstDay, today, span }
   // A month is named over its first week; the first column names its own only when the next does not name the next month.
   const monthStarts = (column: number) => !!weeks[column] && Number(weeks[column]![0]!.slice(8)) <= 7;
   const names = useMemo(() => [0, 3, 6].map(day => [day, weekdayLabel(addDays(from, day))] as const), [from]);
-  const cell = "block size-3.5 rounded-[3px]";
+  const cell = "block size-3.5 rounded-mark";
   // A long record is wider than the room: the calendar scrolls inside itself, and shows its latest weeks first.
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (box.current) box.current.scrollLeft = box.current.scrollWidth; }, [from, counts.length]);
@@ -85,7 +81,7 @@ export const Grass = memo(function Grass({ from, counts, firstDay, today, span }
       ])}
     </div>
     <p aria-hidden className="mt-2 flex items-center gap-0.75 text-xs text-soft">
-      {t("tasks.grassFew")}<span className="w-1" />{LEVEL.slice(1).map(color => <i key={color} className={cn("block size-2.5 rounded-xs", color)} />)}<span className="w-1" />{t("tasks.grassMany")}
+      {t("tasks.grassFew")}<span className="w-1" />{LEVEL.slice(1).map(color => <i key={color} className={cn("block size-2.5 rounded-mark", color)} />)}<span className="w-1" />{t("tasks.grassMany")}
     </p>
   </div>;
 });

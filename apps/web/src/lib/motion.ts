@@ -442,7 +442,8 @@ export function glideFlowAround(
  * passes over is at z -1, one that covers the content passing under it is above.
  * A move that takes over a running one starts where that one draws the edge now. The ground is drawn as a flat fill and
  * per-side borders without shadow, inside the surface's border box (a surface that clips its overflow would cut a
- * border drawn there): what every fold surface has.
+ * border drawn there): what every fold surface has. An outline drawn inside that box is drawn the same way by a second
+ * frame over the content, where the outline itself lies.
  */
 function glideSurfaceEdge(
   surface: HTMLElement,
@@ -463,11 +464,14 @@ function glideSurfaceEdge(
   const bottom = Number.parseFloat(computed.borderBottomWidth) || 0;
   const left = Number.parseFloat(computed.borderLeftWidth) || 0;
   const visible = hasVisibleSurface(computed);
+  // An outline drawn inside the surface is its line as a border is, but lies over what the surface holds.
+  const outlined = computed.outlineStyle && computed.outlineStyle !== "none" ? Number.parseFloat(computed.outlineWidth) || 0 : 0;
+  const rim = Number.parseFloat(computed.outlineOffset) <= -outlined ? outlined : 0;
   // A transparent element with only a top rule has no moving bottom or side edge to glide.
-  if (!visible && right <= 0 && bottom <= 0 && left <= 0) return null;
+  if (!visible && right <= 0 && bottom <= 0 && left <= 0 && rim <= 0) return null;
   const { width, height } = surface.getBoundingClientRect();
   const [, , br, bl] = parseRadii(computed.borderRadius);
-  const cap = Math.max(br, bl, bottom);
+  const cap = Math.max(br, bl, bottom, rim);
   if (width <= 0 || height + Math.min(fromY, toY) < cap) return null;
 
   // Read before the hand-over: the computed style is live and turns transparent with it.
@@ -490,36 +494,50 @@ function glideSurfaceEdge(
     borderBottomColor: computed.borderBottomColor,
     borderLeftColor: computed.borderLeftColor,
   };
+  const rimLine: Partial<CSSStyleDeclaration> | null = rim > 0 ? {
+    ...ground,
+    background: "transparent",
+    borderStyle: computed.outlineStyle,
+    borderWidth: `${rim}px`,
+    borderColor: computed.outlineColor,
+  } : null;
   const radius = computed.borderRadius;
   const restorePaint = handPaintToFrame(surface, computed.position === "static");
+  const outlineColor = surface.style.outlineColor;
+  if (rimLine) surface.style.outlineColor = "transparent";
   const doc = surface.ownerDocument;
-  const paint = (element: HTMLElement, styles: Partial<CSSStyleDeclaration>) => Object.assign(element.style, ground, styles);
-  const frame = doc.createElement("div");
-  frame.setAttribute("aria-hidden", "true");
-  frame.dataset.surfaceEdge = "";
-  Object.assign(frame.style, {
-    position: "absolute", left: `${-left}px`, top: `${-top}px`, width: `${width}px`, height: `${height}px`,
-    zIndex: "-2", pointerEvents: "none", contain: "layout style",
-  });
-  const reveal = doc.createElement("div");
-  Object.assign(reveal.style, {
-    position: "absolute", left: "0px", top: "0px", width: `${width}px`, height: `${height - cap}px`, overflow: "hidden",
-  });
-  const box = doc.createElement("div");
-  paint(box, { top: "0px", height: `${height}px`, borderRadius: radius });
-  const corners = doc.createElement("div");
-  paint(corners, {
-    top: `${height - cap}px`, height: `${cap}px`, borderTopWidth: "0px", borderRadius: `0px 0px ${br}px ${bl}px`,
-  });
-  reveal.append(box);
-  frame.append(reveal, corners);
-  surface.append(frame);
-
   const glide = (element: HTMLElement, sign: number) => element.animate(
     [fromY, toY].map(y => ({ transform: `translate3d(0px, ${sign * y}px, 0px)` })),
     timing,
   );
-  const animations = [glide(reveal, 1), glide(box, -1), glide(corners, 1)];
+  const animations: Animation[] = [];
+  const draw = (style: Partial<CSSStyleDeclaration>, zIndex: string) => {
+    const paint = (element: HTMLElement, styles: Partial<CSSStyleDeclaration>) => Object.assign(element.style, style, styles);
+    const frame = doc.createElement("div");
+    frame.setAttribute("aria-hidden", "true");
+    frame.dataset.surfaceEdge = "";
+    Object.assign(frame.style, {
+      position: "absolute", left: `${-left}px`, top: `${-top}px`, width: `${width}px`, height: `${height}px`,
+      zIndex, pointerEvents: "none", contain: "layout style",
+    });
+    const reveal = doc.createElement("div");
+    Object.assign(reveal.style, {
+      position: "absolute", left: "0px", top: "0px", width: `${width}px`, height: `${height - cap}px`, overflow: "hidden",
+    });
+    const box = doc.createElement("div");
+    paint(box, { top: "0px", height: `${height}px`, borderRadius: radius });
+    const corners = doc.createElement("div");
+    paint(corners, {
+      top: `${height - cap}px`, height: `${cap}px`, borderTopWidth: "0px", borderRadius: `0px 0px ${br}px ${bl}px`,
+    });
+    reveal.append(box);
+    frame.append(reveal, corners);
+    surface.append(frame);
+    animations.push(glide(reveal, 1), glide(box, -1), glide(corners, 1));
+    return { frame, corners };
+  };
+  const behind = draw(ground, "-2");
+  const over = rimLine ? draw(rimLine, "1") : null;
   for (const lining of surface.querySelectorAll<HTMLElement>("[data-surface-lining]")) {
     // One inside a surface within this one is moved by that surface.
     if (lining.closest("[data-fold-surface]") !== surface) continue;
@@ -531,10 +549,12 @@ function glideSurfaceEdge(
     stopped = true;
     if (activeSurfaceEdges.get(surface)?.stop === stop) activeSurfaceEdges.delete(surface);
     for (const animation of animations) animation.cancel();
-    frame.remove();
+    behind.frame.remove();
+    over?.frame.remove();
+    if (rimLine) surface.style.outlineColor = outlineColor;
     restorePaint();
   };
-  activeSurfaceEdges.set(surface, { stop, drawnBottom: () => corners.getBoundingClientRect().bottom });
+  activeSurfaceEdges.set(surface, { stop, drawnBottom: () => behind.corners.getBoundingClientRect().bottom });
   const keepFill = timing.fill === "both" || timing.fill === "forwards";
   void animations[0]!.finished.then(() => { if (!keepFill) stop(); }, stop);
   return { animations, stop };
@@ -2503,6 +2523,11 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     if (dirty.width) {
       dirty.width = false;
       width.current = root.clientWidth;
+      // A new width moves the items sideways, and a gone one is drawn from where it was last read. Only that side is read
+      // again: their places up and down, which moves are planned from, stay.
+      for (const spot of spots.current.values()) {
+        if (spot.item.isConnected) ({ left: spot.left, width: spot.width } = spot.item.getBoundingClientRect());
+      }
     }
     if (dirty.scroll) {
       dirty.scroll = false;

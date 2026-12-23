@@ -2,8 +2,7 @@
 /** Switch protocol through its real journal/files, with a local service adapter; systemd is exercised separately. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { once } from "node:events";
-import { chmodSync, existsSync, readlinkSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { platform } from "@alpacawork/core";

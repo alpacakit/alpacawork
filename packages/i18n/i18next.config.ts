@@ -55,7 +55,7 @@ export default defineConfig({
       "panels:settings.skills.updateReason.*", // The update reason comes from the server.
       "panels:settings.show.*", "panels:settings.showShort.*",
       "panels:settings.server.limit.*", "panels:settings.server.agentIssue.*",
-      "reader:history.waiting.*", "reader:history.reasons.*", "reader:files.facet.*",
+      "reader:history.reasons.*", "reader:files.facet.*",
       "reader:turns.*", // A turn's work says its figures, judgments and endings by the recorded codes (features/reader/turns).
       "reader:reportFeed.row.*", // A History row says its party, kind and ending by the record's own values.
       "translation:problem.*", "translation:validation.*",

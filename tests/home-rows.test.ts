@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TASK_BASE_STATES, type TaskBaseState } from '@alpacawork/raw';
-import { placeHome, projectHome, homeRowSchema, type Ball, type HomeSection } from '@alpacawork/contract';
+import { placeHome, homeRowSchema, type Ball, type HomeSection } from '@alpacawork/contract';
 
-type Task = Parameters<typeof projectHome>[0][number];
+type Task = Parameters<typeof placeHome>[0][number];
+/** The rows the home screen lists, without each Task's position. */
+const projectHome = (...args: Parameters<typeof placeHome>) => placeHome(...args).flatMap(({ row }) => row ? [row] : []);
 type Reason = Extract<Ball, { holder: 'user' }>['reason'];
 const task = (id = 'T1', fields: Partial<Task> = {}): Task => ({ id, parentId: 'P1', kind: 'task', lifecycle: 'active',
   baseState: 'doing', hold: false, summary: { done: 2, total: 3 }, ...fields });

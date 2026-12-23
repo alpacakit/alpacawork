@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
 import { coordinatorCwd } from '@alpacawork/backend/test-dist/runs/execution-control.js';
-import { messagePart, type View, records, fixture } from './helpers/coordinator-http-fixture.ts';
+import { messagePart, type View, fixture } from './helpers/coordinator-http-fixture.ts';
 
 test('card API runs a real server child without a credential in its own folder, resumes, clears and passes an attachment', async t => {
   const h = await fixture(t);

@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, waitFor } from '@testing-library/react';
 import * as attachments from '../src/data/attachments';
 import { readDrafts, useDraftStore } from '../src/features/forms/draft-store';
 import { useViewStore } from '../src/state/view-store';

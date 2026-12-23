@@ -5,7 +5,7 @@ import {usesSlot,conversationInUse} from '@alpacawork/runs';import {controlDatab
 import {alive,cli,driver,execute,receipts,setup,until,type Harness} from './harness.ts';
 // Top-level fault suites run once via test:node in all. Standalone acceptance
 // covers only its own cases; use test:node for those six fault groups.
-async function lost(h:Harness,run:{id:string;session?:any}){const summary=await h.tick();const current=h.getStore().get(run.id)!;assert.equal(current.state,'needs_review');assert.equal(current.reason,'manager_lost');assert.equal(usesSlot(current),true);assert.equal(conversationInUse(h.getStore().snapshot().records,run.session.id),true);return current;}
+async function lost(h:Harness,run:{id:string;session?:any}){await h.tick();const current=h.getStore().get(run.id)!;assert.equal(current.state,'needs_review');assert.equal(current.reason,'manager_lost');assert.equal(usesSlot(current),true);assert.equal(conversationInUse(h.getStore().snapshot().records,run.session.id),true);return current;}
 test('B1: HTTP receiver SIGKILL after admission COMMIT leaves one queued Run and Request', async t => {
   const h = await setup(t);
   assert.ok(h.task && h.placement);

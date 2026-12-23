@@ -21,7 +21,7 @@ type Memo = { state: "reading" } | { state: "read"; memo: { text: string; update
 export function ResetLine({ reset }: { reset: CoordinatorReset }) {
   const { t } = useTranslation("ui");
   const reason = resetReason(reset.reason, t);
-  return <li data-coordinator-reset-line={reset.reason.kind} className="relative flex min-h-11 items-center border-b border-rule py-2 pl-(--gutter)">
+  return <li data-coordinator-reset-line={reset.reason.kind} className="relative flex min-h-11 items-center border-b border-line py-2 pl-(--gutter)">
     <span className="relative flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-muted">
       {/* The mark hangs on the rail from a strut as high as the first line's capitals, so it centres on them. */}
       <span><span className="relative inline-block cap-strut"><span className={`${ON_RAIL} -ml-(--gutter) inset-y-0 flex items-center`}><Icon name="reload" className={`size-3.5 ${ON_DISC}`} /></span></span>{t("coordinatorCard.reset.done")}{reason && <> · {reason}</>}</span>
@@ -39,10 +39,10 @@ function MemoLink({ reset }: { reset: CoordinatorReset }) {
     setMemo({ state: "reading" });
     readResetMemo(reset.id).then(value => setMemo({ state: "read", memo: value }), error => { recordFailure(error, "coordinator reset memo"); setMemo({ state: "failed" }); });
   };
-  return <Tip data-coordinator-reset-memo-text align="start" collisionPadding={8} className="w-[min(32rem,calc(100vw-1rem))] max-w-none p-3"
+  return <Tip data-coordinator-reset-memo-text align="start" collisionPadding={8} className="w-120 max-w-[calc(100vw-1rem)] p-3"
     onOpenChange={open => { if (open) read(); }} body={<MemoText memo={memo} />}>
-    {/* Its press reaches 12px past its words, so a finger finds it without the row growing. */}
-    <button type="button" data-coordinator-reset-memo className="relative cursor-pointer whitespace-nowrap rounded-sm text-ink underline decoration-line underline-offset-3 outline-none before:absolute before:-inset-3 before:content-[''] hover:decoration-ink focus-visible:ring-2 focus-visible:ring-ink/40">
+    {/* A finger's press runs past its words, so it is found without the row growing. */}
+    <button type="button" data-coordinator-reset-memo className="touch-target cursor-pointer whitespace-nowrap rounded-control text-ink underline decoration-line underline-offset-3 [--touch-room-y:--spacing(4)] hover:decoration-ink">
       {t("coordinatorCard.reset.memo")}
     </button>
   </Tip>;

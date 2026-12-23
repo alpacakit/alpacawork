@@ -11,7 +11,7 @@
   },
   "deliverable": {
     "afterReport": "Added after the report",
-    "beforeTurns": "Deliverables before these turns ({{n}})",
+    "beforeTurns": "Deliverables before these turns",
     "history": "Version history",
     "older": "Show earlier versions",
     "import": "Imported on migration",
@@ -258,10 +258,6 @@
       "stopped_before_start": "Stopped before it began.",
       "timeout": "The time limit was reached. Work remains unfinished.",
       "unknown": "No stop reason was recorded."
-    },
-    "waiting": {
-      "held": "On hold",
-      "review": "$t(ui:state.waitingReview)"
     }
   },
   "image": {
@@ -553,13 +549,6 @@
     "and": ", ",
     "anew": "Started a new conversation",
     "answerNotReceived": "Not received yet",
-    "asked": {
-      "none": "Request"
-    },
-    "askedAgain": {
-      "none": "<b>Fix requested</b>"
-    },
-    "askedFrom": "From",
     "because": {
       "another_ai": " (another AI took over)",
       "asked": " (on request)",
@@ -625,10 +614,9 @@
         "checksLabel_other": "{{count}} checks",
         "currentTurn": "In progress",
         "noReport": "No report",
-        "olderTurns": "Earlier turns ({{n}})",
-        "olderTurnsMore": "Earlier turns ({{n}}+)",
+        "olderTurns": "Earlier turns",
         "loadOlder": "Load older turns",
-        "earlier": "Earlier passed items ({{n}})",
+        "earlier": "Earlier passed items",
         "openCheck": "Open details for {{id}}"
       },
       "taskOnly": "Task only",
@@ -650,7 +638,6 @@
       "failed": "Ended with an error",
       "interrupted": "Ended before completion",
       "leftSentBack": "Ended while sent back",
-      "reported": "Reported",
       "sentBack": "Sent back again",
       "working": "Fixing"
     },
@@ -775,11 +762,7 @@
     "placedFor": "Why {{model}}:",
     "placedWhy": "Why this model:",
     "reason": "Reason:",
-    "reported": {
-      "none": "Reported the result"
-    },
     "requestAnswer": "Answered the question “{{title}}”",
-    "requestAt": "Request at {{at}}",
     "responsible": {
       "released": "Owner released",
       "replaced": "Owner changed"
@@ -919,14 +902,25 @@
       "onCompletion": "On the completion report",
       "question": "Question “{{title}}”"
     },
-    "whole": {
-      "report": "Full report",
-      "request": "Full request"
-    },
     "within": " ({{what}})",
     "work": "Work details",
     "workUnread": "Could not load work details",
-    "you": "you"
+    "you": "you",
+    "legend": {
+      "label": "About the agents, lines and symbols",
+      "seats": "Agents",
+      "lines": "Lines and symbols",
+      "working": "Time at work",
+      "waiting": "Time waiting",
+      "compacted": "Conversation compacted",
+      "anew": "Started in a new conversation",
+      "live": "Still working",
+      "handover": "Handed over a request, an answer and the like",
+      "report": "Reported",
+      "question": "Asked a question",
+      "record": "Left a record or a decision",
+      "failed": "Error or stopped"
+    }
   },
   "viewer": {
     "collapsePanel": "Collapse panel",

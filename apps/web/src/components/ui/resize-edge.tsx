@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type HTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
 /** An edge's handle: quiet, shown while its band (`group/edge`) is pointed at. */
-const EDGE_HANDLE = "bg-muted/45 opacity-0 transition-opacity duration-100 group-hover/edge:opacity-100";
+const EDGE_HANDLE = "bg-muted/45 opacity-0 transition-opacity group-hover/edge:opacity-100";
 /** That handle along a side: a short, thin bar. */
 const SIDE_BAR = "h-14 max-h-full w-[3px] rounded-full";
 
@@ -38,8 +38,8 @@ export function ResizeEdge({ orientation = "vertical", children, label, onPointe
       event.preventDefault();
       onStep(at === 0 ? -1 : 1, event.currentTarget);
     }}
-    className={cn("group/edge absolute z-30 flex touch-pinch-zoom items-center justify-center outline-none",
-      horizontal ? "inset-x-0 top-0 h-3 cursor-ns-resize" : "inset-y-0 left-0 w-3 cursor-ew-resize", className)}>
+    className={cn("group/edge absolute z-30 flex touch-pinch-zoom items-center",
+      horizontal ? "resize-edge-top" : "resize-edge-side", className)}>
     {children ?? <span className={cn(horizontal ? "w-14 max-w-full h-[3px] rounded-full" : SIDE_BAR, EDGE_HANDLE, "group-focus-visible/edge:bg-ink group-focus-visible/edge:opacity-100 group-data-held/edge:opacity-100")} />}
   </div>;
 }

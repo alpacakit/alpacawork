@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DialogBody, DialogCloseButton, DialogTitle, Drawer, DrawerContent } from "@/components/ui/dialog";
-import { DisclosureChevron } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureRow } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
@@ -32,7 +32,7 @@ type PlanItem = HistoryRestorePlan["items"][number];
 
 /** The drawer's sections share one heading and one list of rows parted by lines. */
 const SECTION_HEAD = "m-0 text-xs font-semibold text-muted";
-const SECTION_LIST = "m-0 list-none divide-y divide-rule p-0";
+const SECTION_LIST = "m-0 list-none divide-y divide-line p-0";
 
 export function RestoreDrawer({
   request,
@@ -158,23 +158,23 @@ export function RestoreDrawer({
   return (
     <Drawer open onOpenChange={(next) => { if (!next && !apply.isPending) onClose(); }}>
       <DrawerContent side="end" data-change-restore-drawer>
-        <header className="flex flex-none items-start justify-between gap-2 border-b border-line px-5 pt-4 pb-3.5 narrow:px-4">
-          <div className="min-w-0 flex-1">
-            <DialogTitle className="text-base font-semibold">{heading}</DialogTitle>
+        <header className="flex flex-none items-start justify-between gap-2 border-b border-line px-pane pt-4 pb-3">
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <DialogTitle>{heading}</DialogTitle>
             {subtitle && (
-              <p className="m-0 mt-1 text-xs text-muted [overflow-wrap:anywhere]">{subtitle}</p>
+              <p className="m-0 text-xs text-muted [overflow-wrap:anywhere]">{subtitle}</p>
             )}
           </div>
           <DialogCloseButton />
         </header>
 
-        <DialogBody className="px-5 py-4 narrow:px-4">
+        <DialogBody className="py-4">
+          <div className="flex flex-col gap-3">
           {conflictNotice && (
             <Message
               data-change-restore-conflict
               tone="caution"
               size="band"
-              className="mb-3"
               title={t("restore.conflictTitle")}
               description={t("restore.conflictBody")}
             />
@@ -185,7 +185,6 @@ export function RestoreDrawer({
               data-change-restore-error
               tone="error"
               size="band"
-              className="mb-3"
               title={t("restore.applyFailed")}
               description={errorText(apply.error)}
             />
@@ -196,7 +195,6 @@ export function RestoreDrawer({
               data-change-restore-readonly
               tone="info"
               size="band"
-              className="mb-3"
               title={t("restore.writeDisabledTitle")}
               description={t("restore.writeDisabledBody")}
             />
@@ -211,7 +209,7 @@ export function RestoreDrawer({
           ) : planQuery.isPending || !plan ? (
             <RegionSkeleton shape="rows" />
           ) : (
-            <div className="space-y-4">
+            <div className="flex flex-col gap-4">
               {plan.items.length === 0 ? (
                 <Message
                   tone="empty"
@@ -220,7 +218,7 @@ export function RestoreDrawer({
                 />
               ) : (
                 <section aria-label={t("restore.itemsHeading")}>
-                  <div className="flex items-center justify-between gap-2 border-b border-rule pb-1.5">
+                  <div className="flex items-center justify-between gap-2 border-b border-line pb-2">
                     <h3 className={SECTION_HEAD}>{t("restore.itemsHeading")}</h3>
                     <span className="text-xs text-soft tabular-nums">
                       {t("restore.selectableCount", { count: selectableItems.length })}
@@ -238,12 +236,11 @@ export function RestoreDrawer({
                   )}
 
                   {minorItems.length > 0 && (
-                    <div data-change-restore-minor className="border-t border-rule first:border-t-0">
-                      <button
-                        type="button"
-                        aria-expanded={minorOpen}
+                    <div data-change-restore-minor className="border-t border-line first:border-t-0">
+                      <DisclosureRow
+                        open={minorOpen}
                         onClick={() => setMinorOpen((openState) => !openState)}
-                        className="focus-inset flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 text-left text-xs text-muted hover:bg-row-hover narrow:min-h-11"
+                        className="hang min-h-9 text-xs text-muted hover:bg-hover narrow:min-h-11"
                       >
                         <span>
                           {t("restore.minorToggle", {
@@ -251,11 +248,10 @@ export function RestoreDrawer({
                             selected: selectedMinorCount,
                           })}
                         </span>
-                        <DisclosureChevron open={minorOpen} />
-                      </button>
-                      {minorOpen && (
-                        <ul className={cn(SECTION_LIST, "border-t border-rule")}>{minorItems.map(itemRow)}</ul>
-                      )}
+                      </DisclosureRow>
+                      <DisclosureBody open={minorOpen} release>
+                        <ul className={cn(SECTION_LIST, "border-t border-line")}>{minorItems.map(itemRow)}</ul>
+                      </DisclosureBody>
                     </div>
                   )}
                 </section>
@@ -264,7 +260,7 @@ export function RestoreDrawer({
               {/* Git references are always displayed separately and excluded from app restore count */}
               {plan.git.length > 0 && (
                 <section data-change-restore-git aria-label={t("restore.gitHeading")}>
-                  <h3 className={cn(SECTION_HEAD, "border-b border-rule pb-1.5")}>{t("restore.gitHeading")}</h3>
+                  <h3 className={cn(SECTION_HEAD, "border-b border-line pb-2")}>{t("restore.gitHeading")}</h3>
                   <p className="m-0 pt-2 text-xs text-muted">{t("restore.gitNote")}</p>
                   <ul className={SECTION_LIST}>
                     {plan.git.map((gitEntry) => (
@@ -282,9 +278,10 @@ export function RestoreDrawer({
               )}
             </div>
           )}
+          </div>
         </DialogBody>
 
-        <footer className="flex flex-none flex-col gap-2 border-t border-line bg-raised px-5 py-3 narrow:px-4">
+        <footer className="flex flex-none flex-col gap-2 border-t border-line px-pane py-3">
           {showReason && (
             <ChangeReasonField id={`change-restore-reason-${request.seq}`} value={reason} onChange={setReason}
               disabled={apply.isPending} />
@@ -304,7 +301,6 @@ export function RestoreDrawer({
                 type="button"
                 variant="outline"
                 disabled={apply.isPending}
-                className="narrow:min-h-10"
                 onClick={onClose}
               >
                 {t("restore.cancel")}
@@ -319,7 +315,6 @@ export function RestoreDrawer({
                   writeDisabled ||
                   apply.isPending
                 }
-                className="narrow:min-h-10"
                 onClick={submitRestore}
               >
                 {apply.isPending
@@ -394,10 +389,11 @@ function RestoreItemRow({
       data-restore-effect={effect}
       className={cn("py-3 text-xs", !selectable && "text-muted")}
     >
-      <div className="flex items-start gap-2.5">
-        <label className={cn("pt-0.5 flex-none", selectable ? "cursor-pointer" : "cursor-default")}>
+      <div className="flex items-start gap-2">
+        <label className={cn("lead h-5", selectable ? "cursor-pointer" : "cursor-default")}>
           <input
             type="checkbox"
+            name="restore-entry"
             aria-label={historyEntryTitle(item.entry, t, projectNames)}
             checked={selectable && checked}
             disabled={!selectable}
@@ -405,12 +401,12 @@ function RestoreItemRow({
             className="size-4 accent-ink"
           />
         </label>
-        <div className="min-w-0 flex-1 space-y-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div
             onClick={selectable ? onToggle : undefined}
-            className={cn("space-y-1", selectable && "cursor-pointer")}
+            className={cn("flex flex-col gap-1", selectable && "cursor-pointer")}
           >
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               <span className={cn("text-sm font-medium [overflow-wrap:anywhere]", selectable && "text-ink")}>
                 {historyEntryTitle(item.entry, t, projectNames)}
               </span>
@@ -422,7 +418,7 @@ function RestoreItemRow({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-muted">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-muted">
               <span>{kindLabel(t, item.entry.target.kind)}</span>
               <span className="font-mono tabular-nums">{item.entry.target.id}</span>
               <span className="tabular-nums">
@@ -469,8 +465,8 @@ function RestoreItemRow({
           {(liveOnly || blockedLiveRemoval) && (
             <Button
               type="button"
-              variant="ghost"
-              className="gap-1.5 narrow:min-h-10"
+              variant="quiet"
+              className="self-start"
               onClick={() => onOpenAutomation(item.entry)}
             >
               <Icon name={targetOpenIcon("automation")} className="size-3.5 flex-none" />

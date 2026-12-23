@@ -8,7 +8,6 @@ import type { Boundary, HistoryTurnBoundaries } from './history-turn-boundaries.
 import type { TurnCauses, TurnRunChanges } from './history-turn-causes.js';
 import type { CoordinatorRunFact, RecordsReader } from './projection-contract.js';
 import { nameConversationReports } from './projected-records.js';
-import type { HistoryEvent } from './task-reads.js';
 import { requestRecipient } from './history-request-run.js';
 import { finishRecords } from './record-work.js';
 

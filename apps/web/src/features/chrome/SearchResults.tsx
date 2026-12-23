@@ -61,17 +61,21 @@ export function SearchResults() {
   // The count and what acts on the results head them and scroll away with them: only the bar (with the search's own
   // field) stays over the list, so a row reached by the keyboard is brought into view below the bar alone.
   return <div data-result-list>
-    {headed && <div data-results-head className="flex items-center gap-(--inbox-sp-2)">
-      <span className="flex min-w-0 flex-1 items-center gap-(--inbox-sp-2)">
-        {counted !== null && <span data-results-count role={loading ? "status" : undefined} className="shrink-0 tabular-nums">{counted}</span>}
-        {scope && <span data-search-project className="flex min-w-0 items-center gap-(--inbox-sp-1)" title={scope.title}>
+    {/* The head stands as a day's name does, on a rule on the words line. */}
+    {headed && <div data-results-head className="mx-pane mb-0.5 flex items-center gap-2 border-b border-line/75 pb-1 text-xs text-soft narrow:has-[[data-results-read]]:pt-3">
+      <span className="flex min-w-0 flex-1 items-center gap-2">
+        {counted !== null && <span data-results-count role={loading ? "status" : undefined} className="shrink-0 font-medium tabular-nums text-muted">{counted}</span>}
+        {scope && <span data-search-project className="flex min-w-0 items-center gap-1" title={scope.title}>
           <ProjectTile name={scope.title} color={scope.color} size={16} />
           <span dir="auto" className="min-w-0 truncate">{scope.alias?.trim() || scope.title}</span>
         </span>}
       </span>
-      {unread && <button type="button" data-results-read onClick={() => { countUse('markAllRead'); markShownRead(tasks!); }}>{t("gathered.markAllRead")}</button>}
+      {/* The press takes no height of the head's line. On a phone a finger's reach runs from its foot upwards, into the
+          head's room, so none of it lies over the first row. */}
+      {unread && <Button variant="quiet" size="note" data-results-read onClick={() => { countUse('markAllRead'); markShownRead(tasks!); }}
+        className="-my-1.5 -me-2 flex-none narrow:[--touch-room-y:--spacing(2)] narrow:[--touch-shift:calc(-1*--spacing(2))]">{t("gathered.markAllRead")}</Button>}
     </div>}
-    {tasks && <ul data-inbox-rows="search" className="m-0 flex list-none flex-col p-0" onKeyDown={onKeyDown}>
+    {tasks && <ul data-inbox-rows="search" className="m-0 flex list-none flex-col gap-0.5 p-0" onKeyDown={onKeyDown}>
       {tasks.map((task) => {
         const row = listed.get(task.id) ?? null;
         return <TaskRow key={task.id} task={task} row={row} dated={false} search={searchFor(lines[task.id])}
@@ -81,9 +85,9 @@ export function SearchResults() {
     {error && <ReadFailure size="region" what={t("search.failedFirst")} error={nextPageError} retry={() => void refetch()} />}
     {tasks?.length === 0 && !error && <Message tone="empty" icon="search" title={t("search.empty")} description={t("search.emptyHint")} />}
     {hasNextPage && <div ref={sentinel} className="py-3">
-      <Button variant="quiet" className="px-(--inbox-row-pad) [--inbox-button-pad:var(--inbox-row-pad)]" disabled={isFetching} onClick={() => void (!isFetching && fetchNextPage())}>{t("search.more")}</Button>
+      <Button variant="quiet" className="px-pane" disabled={isFetching} onClick={() => void (!isFetching && fetchNextPage())}>{t("search.more")}</Button>
     </div>}
-    {isFetchNextPageError && <ReadFailure className="px-(--inbox-row-pad) py-2" what={t("search.failedWhat")} error={nextPageError}
+    {isFetchNextPageError && <ReadFailure className="px-pane py-2" what={t("search.failedWhat")} error={nextPageError}
       retry={() => void (nextPageError instanceof ApiError && nextPageError.retry === "reread" ? refetch() : fetchNextPage())} />}
   </div>;
 }

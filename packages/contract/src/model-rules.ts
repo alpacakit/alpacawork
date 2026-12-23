@@ -198,7 +198,6 @@ export type ModelRuleOrder = z.infer<typeof modelRuleOrderSchema>;
 export type ModelRuleRow = z.infer<typeof modelRuleRowSchema>;
 export type ModelRuleState = z.infer<typeof modelRuleStateSchema>;
 export type ModelRuleOrigin = z.infer<typeof modelRuleOriginSchema>;
-export type ModelRuleTrial = z.infer<typeof modelRuleTrialSchema>;
 export type ModelRuleVersion = z.infer<typeof ruleVersion>;
 
 /** A temporary policy precedence must not become permanent on restore. */

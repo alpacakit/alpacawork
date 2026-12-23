@@ -6,23 +6,46 @@ import { sizeObserver } from "@/lib/surface";
 import { Tabs as TabsPrimitive } from "radix-ui";
 
 /**
- * The one look of a row of tabs, here and in a desk tab bar: quiet words, the tab shown in ink and
- * bold on a grey rounded ground. That ground is one mark for the row (TabMarker) which slides from the tab left to the
- * tab chosen, so the eye follows the choice; a pointer over a tab only inks it, so it is never taken for the one shown.
- * The row never wraps: where it does not fit it scrolls sideways.
+ * The one look of a row of tabs: quiet words, the tab shown in ink and bold on a rounded ground. That ground is one
+ * mark for the row (TabMarker) which slides from the tab left to the tab chosen, so the eye follows the choice. It is
+ * the tint where the tabs say where you are, and neutral where they only filter what is below.
+ * A tab is drawn 28px high (36 on a phone) and a finger reaches 44, and as wide where the row's gap leaves room. The row never wraps: where it does not fit it
+ * scrolls sideways. A box that scrolls sideways clips what stands past it up and down too, so the row keeps the 8px
+ * that reach takes above and below its tabs. It never moves up or down, even where a caller gives it less room (the
+ * reach is then cut to that room).
  */
-export const TAB_ROW = "relative flex flex-none items-center gap-1 overflow-x-auto px-1 [scrollbar-width:none]";
+export const TAB_ROW = "relative flex flex-none items-center gap-1 overflow-x-auto overflow-y-hidden px-1 py-2 [--touch-room-y:--spacing(2)] [scrollbar-width:none]";
 
 /**
  * A tab, whose state is read from what it says to a screen reader: the tab shown (`aria-selected` in a tab list,
  * `aria-current` among the reader's panes) is bold ink, and a button whose panel is open (`aria-expanded`) is ink.
- * The area a finger presses reaches past what is drawn, above and below.
  */
-const TAB_BUTTON = "relative inline-flex flex-none cursor-pointer items-center gap-1.5 rounded-md px-2 text-sm text-muted hover:text-ink aria-expanded:text-ink aria-selected:font-semibold aria-selected:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink";
-export const TAB = cn(TAB_BUTTON, "h-7 whitespace-nowrap after:absolute after:-inset-x-0.5 after:-inset-y-1.5 after:content-[''] narrow:h-8 narrow:after:-inset-y-2");
+const TAB_BUTTON = "inline-flex flex-none cursor-pointer items-center gap-1.5 rounded-control px-2 text-sm text-muted touch-target-y hover:text-ink aria-expanded:text-ink aria-selected:font-semibold aria-selected:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink";
+// A narrow tab (two letters) is reached into half the row's gap on each side, so none takes its neighbour's press.
+export const TAB = cn(TAB_BUTTON, "h-7 whitespace-nowrap touch-target [--touch-room-x:--spacing(0.5)] narrow:h-9");
+
+/**
+ * A tab of an opened item: its words pick it and its × closes it, so the look is the frame's. A pointer over a tab
+ * that is not shown gives it a ground, as these stand side by side with nothing between them; the press ends the
+ * moment the tab is chosen, where the row's mark is its ground.
+ */
+export const ITEM_TAB = cn(
+  "relative flex h-7 min-w-0 items-center rounded-control px-2 text-sm text-muted narrow:h-9",
+  "transition-[background-color,color,opacity] duration-(--motion-fast) ease-out data-active:font-medium data-active:text-ink data-active:transition-colors",
+  "not-data-active:hover:bg-hover not-data-active:hover:text-ink",
+  "[&:not([data-active]):not(:has([data-inbox-tab-close]:active)):active]:bg-press [&:not([data-active]):active]:duration-0",
+);
+/** An item tab's ×. */
+export const ITEM_TAB_CLOSE = "flex flex-none cursor-pointer items-center justify-center rounded-control text-muted transition-[background-color,color,opacity] duration-(--motion-fast) ease-out hover:bg-hover hover:text-ink active:bg-press";
+
+/**
+ * A folder or a kind to narrow what is below to: a tab that lays its own neutral ground (the tint is for where you
+ * are), for rows that wrap, where one sliding mark would cross the lines.
+ */
+export const FILTER_TAB = cn(TAB, "gap-1 data-active:bg-tab-shown data-active:font-medium data-active:text-ink");
 
 /** A count beside a tab's name, on a chip; on the tab shown it takes the surface's own ground, off the mark's grey. */
-export const TAB_COUNT = "rounded-full bg-hover px-1.5 py-0.5 text-xs tabular-nums group-aria-[current=page]:bg-lit";
+export const TAB_COUNT = "rounded-full bg-hover px-1.5 py-0.5 text-xs tabular-nums group-aria-[current=page]:bg-surface";
 
 /**
  * A tab's name, as wide as its bold self whether it is shown or not, so marking one never moves the tabs beside it:
@@ -42,7 +65,11 @@ export const TabLabel = React.memo(function TabLabel({ children }: { children: s
  * (mid-way, if it was still sliding) and takes its width, over the motion step for a move within its place. Only its
  * transform moves. It is placed at once, not slid, the first time, when a tab's size changes, and under reduced motion.
  */
-export const TabMarker = React.memo(function TabMarker({ current, scope }: { current: string; scope?: string }) {
+export const TabMarker = React.memo(function TabMarker({ current, scope, place }: {
+  current: string; scope?: string;
+  /** These tabs say where you are (a list, a view, a pane), not how what is below is filtered. */
+  place?: boolean;
+}) {
   const marker = React.useRef<HTMLSpanElement>(null);
   const requestPlacement = React.useRef<(() => void) | null>(null);
   const scopeRef = React.useRef(scope);
@@ -140,7 +167,7 @@ export const TabMarker = React.memo(function TabMarker({ current, scope }: { cur
     scopeRef.current = scope;
     requestPlacement.current?.();
   }, [scope]);
-  return <span ref={marker} hidden aria-hidden data-tab-marker className="pointer-events-none absolute top-0 left-0 origin-left rounded-md bg-tab-shown" />;
+  return <span ref={marker} hidden aria-hidden data-tab-marker className={cn("pointer-events-none absolute top-0 left-0 origin-left rounded-control", place ? "bg-tint" : "bg-tab-shown")} />;
 });
 
 /** shadcn's Tabs (Radix), drawn as the row above. */
@@ -164,10 +191,10 @@ function TabsList({ className, children, ...props }: React.ComponentProps<typeof
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
-      className={cn(TAB_ROW, "border-b border-line py-2", className)}
+      className={cn(TAB_ROW, "border-b border-line", className)}
       {...props}
     >
-      <TabMarker current='[role="tab"][aria-selected="true"]' />
+      <TabMarker place current='[role="tab"][aria-selected="true"]' />
       {children}
     </TabsPrimitive.List>
   );
@@ -190,38 +217,42 @@ function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPr
   return (
     <TabsPrimitive.Content
       data-slot="tabs-content"
-      className={cn("outline-none", className)}
+      className={cn("focus-inset", className)}
       {...props}
     />
   );
 }
 
 /**
- * Segmented switches share the tabs' appearance. Each button contains its own hit area so wrapped rows cannot steal
- * presses from one another, even on touch.
+ * Segmented switches share the tabs' look. A finger reaches 8px above and below a row of 28px choices; where the
+ * choices wrap on a phone, the gap between lines is the room each one's reach has.
  */
-function Seg<K extends string>({ label, items, value, onChange, onAgain, className, disabled, size = "base" }: {
+function Seg<K extends string>({ label, items, value, onChange, onAgain, className, disabled, place, track }: {
   label: string; items: readonly (readonly [K, string] | readonly [K, string, number])[]; value: K; onChange: (next: K) => void;
   /** What pressing the chosen one does, when it does something. */
   onAgain?: () => void; className?: string;
   /** Those that cannot be chosen now (a number with no value): drawn faint, out of reach. */
   disabled?: readonly K[];
-  /** Compact (`sm`) keeps the tab text size for secondary filters inside panes; `base` is for top-level view switches. */
-  size?: "base" | "sm";
+  /** The chosen one is where you are (a list), not a filter. */
+  place?: boolean;
+  /** Two or three ways to show one thing, in a sunk track (ViewToggle's words). */
+  track?: boolean;
 }) {
   // It stays within the width it has: where its choices do not fit on one line (a narrow phone, a longer language) they
   // go on to the next, and the chosen one's ground follows (TabMarker places it by its line too). Nothing scrolls sideways.
-  return <div role="group" aria-label={label} className={cn("relative flex max-w-full min-w-0 flex-none flex-wrap items-center gap-x-0.5 gap-y-1", className)}>
-    <TabMarker current='[aria-current="true"]' />
+  return <div role="group" aria-label={label} className={cn("relative flex max-w-full min-w-0 flex-none flex-wrap items-center",
+    track ? "frame-control-0.5 gap-0.5 bg-well [--touch-room-x:1px]" : "gap-x-0.5 gap-y-1 [--touch-room-y:--spacing(1)] narrow:gap-y-2 pointer-coarse:gap-y-2 pointer-coarse:[--touch-room-y:--spacing(2)]", className)}>
+    {!track && <TabMarker place={place} current='[aria-current="true"]' />}
     {items.map(([key, name, count]) => <button key={key} type="button" data-seg={key} aria-current={key === value ? "true" : undefined}
       disabled={disabled?.includes(key)}
       onClick={() => key !== value ? onChange(key) : onAgain?.()}
-      className={cn(TAB_BUTTON, "max-w-full min-w-0 py-1 text-left wrap-anywhere",
-        "[--seg-height:--spacing(7)] narrow:[--seg-height:--spacing(8)] pointer-coarse:[--seg-touch-height:--spacing(11)] min-h-[max(var(--seg-height),var(--seg-touch-height,0px))]",
-        size === "base" && "text-base",
-        "aria-[current=true]:font-semibold aria-[current=true]:text-ink disabled:cursor-default disabled:text-soft disabled:hover:text-soft")}>
+      className={cn(TAB_BUTTON, "max-w-full min-w-0 py-0.5 text-left wrap-anywhere",
+        "aria-[current=true]:font-semibold aria-[current=true]:text-ink disabled:cursor-default disabled:text-soft disabled:hover:text-soft",
+        track ? "min-h-6 rounded-inner narrow:min-h-8 pointer-coarse:min-h-8 aria-[current=true]:bg-tint aria-[current=true]:active:bg-tint-strong not-aria-[current=true]:hover:bg-hover not-aria-[current=true]:active:bg-press"
+          : "min-h-7 narrow:min-h-9",
+        place && "group px-3 not-aria-[current=true]:hover:bg-hover not-aria-[current=true]:active:bg-press not-aria-[current=true]:data-touch-press:bg-press")}>
       <TabLabel>{name}</TabLabel>
-      {count !== undefined && <span data-seg-count className="shrink-0 text-xs font-normal tabular-nums text-soft">{count}</span>}
+      {count !== undefined && <span className={cn("shrink-0 text-xs font-normal tabular-nums text-soft", place && "group-aria-[current=true]:text-muted")}>{count}</span>}
     </button>)}
   </div>;
 }

@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { parseLaunchOptions, resolveLaunchOptions, optionReferences, completeOptionReferences,
+import { parseLaunchOptions, optionReferences, completeOptionReferences,
   missingOptionParams, InvalidLaunchOptions, MissingOptionValue } from '@alpacawork/contract/launch-options';
+import { resolveLaunchOptions } from './helpers/launch-options.ts';
 const resolve = (source: string, values: Record<string, string | null> = {}, system = {}) =>
   resolveLaunchOptions(parseLaunchOptions(source), values, system);
 

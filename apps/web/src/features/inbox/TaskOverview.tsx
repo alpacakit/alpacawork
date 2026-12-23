@@ -1,4 +1,7 @@
 import { useCallback, type RefObject } from "react";
+import { useComposedRefs } from "radix-ui/internal";
+import { measureScrollGutter } from "@/lib/scroll-gutter";
+import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import type { Task } from "@/data/types";
@@ -20,19 +23,18 @@ export function useTaskOverview(task: Task) {
  * The Overview cards for one task: the same cards the right column and the phone's details tab show, without their
  * column frame. Used where the reader has its own tab row instead of a side column.
  */
-export function TaskOverviewView({ data, read, arrived = neverArrived, phone = false, foldFlow, hidden }: {
+export function TaskOverviewView({ data, read, phone = false, foldFlow }: {
   data: OpenTaskData;
   read: ReturnType<typeof useWidgets>;
-  arrived?: Arrived;
   phone?: boolean;
   foldFlow?: RefObject<HTMLDivElement | null>;
-  hidden?: boolean;
 }) {
+  const scroller = useComposedRefs<HTMLDivElement>(foldFlow, measureScrollGutter);
   const { t } = useTranslation("ui");
   const { widgets, checklist, loading, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = read;
   const loadOlder = useCallback(() => { void loadOlderTurns(); }, [loadOlderTurns]);
   return <TurnWordsScope>
-    <div ref={foldFlow} data-widget-right aria-busy={loading} hidden={hidden || undefined}>
+    <div ref={scroller} data-widget-right className="pane-side scroll-gutter-bleed" aria-busy={loading}>
       {loading && widgets.length === 0 ? (
         phone ? <>
           <div data-phone-skeleton><RegionSkeleton shape="overviewPrimary" /></div>
@@ -41,7 +43,7 @@ export function TaskOverviewView({ data, read, arrived = neverArrived, phone = f
           <div data-inbox-widget-skeleton="primary"><RegionSkeleton shape="overviewPrimary" /></div>
           <div data-inbox-widget-skeleton="secondary"><RegionSkeleton shape="overviewSecondary" /></div>
         </>
-      ) : !hasRightContent(widgets, data.detail) ? <p data-widget-empty className="m-0">{t("inbox.widgets.nothing")}</p>
+      ) : !hasRightContent(widgets, data.detail) ? <p className={cn("m-0 py-4 text-sm text-soft", !phone && "px-pane")}>{t("inbox.widgets.nothing")}</p>
         : <Widgets
           key={data.task.id}
           task={data.task}
@@ -55,7 +57,7 @@ export function TaskOverviewView({ data, read, arrived = neverArrived, phone = f
           hasOlderTurns={hasOlderTurns}
           loadOlderTurns={loadOlder}
           loadingOlderTurns={loadingOlderTurns}
-          arrived={arrived}
+          arrived={neverArrived}
           phone={phone}
         />}
     </div>

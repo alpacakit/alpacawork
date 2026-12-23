@@ -11,7 +11,7 @@
   },
   "deliverable": {
     "afterReport": "報告後に追加",
-    "beforeTurns": "それ以前の成果物 ({{n}})",
+    "beforeTurns": "それ以前の成果物",
     "history": "版の履歴",
     "older": "さらに前の版を表示",
     "import": "移行で取り込んだ版",
@@ -239,10 +239,6 @@
       "stopped_before_start": "開始前に停止しました。",
       "timeout": "制限時間を超過したため停止しました。作業は途中のままです。",
       "unknown": "終了理由が記録されていません。"
-    },
-    "waiting": {
-      "held": "保留",
-      "review": "$t(ui:state.waitingReview)"
     }
   },
   "image": {
@@ -530,13 +526,6 @@
     "and": "、",
     "anew": "新しい会話で開始",
     "answerNotReceived": "まだ届いていません",
-    "asked": {
-      "none": "依頼"
-    },
-    "askedAgain": {
-      "none": "<b>修正依頼</b>"
-    },
-    "askedFrom": "依頼元",
     "because": {
       "another_ai": "（別の AI に交代）",
       "asked": "（依頼で指定）",
@@ -601,10 +590,9 @@
         "checksLabel_other": "チェック {{count}} 件",
         "currentTurn": "作業中",
         "noReport": "報告なし",
-        "olderTurns": "以前のターン ({{n}})",
-        "olderTurnsMore": "以前のターン ({{n}}+)",
+        "olderTurns": "以前のターン",
         "loadOlder": "さらに古いターンを読み込む",
-        "earlier": "それ以前の確定項目 ({{n}})",
+        "earlier": "それ以前の確定項目",
         "openCheck": "{{id}} の詳細を開く"
       },
       "taskOnly": "専用",
@@ -626,7 +614,6 @@
       "failed": "エラーで終了",
       "interrupted": "途中で終了",
       "leftSentBack": "差し戻しのまま終了",
-      "reported": "報告済み",
       "sentBack": "再度差し戻し",
       "working": "修正中"
     },
@@ -734,11 +721,7 @@
     "placedFor": "{{model}} を選んだ理由",
     "placedWhy": "このモデルを選んだ理由",
     "reason": "理由",
-    "reported": {
-      "none": "結果を報告"
-    },
     "requestAnswer": "質問「{{title}}」に回答",
-    "requestAt": "{{at}} の依頼",
     "responsible": {
       "released": "責任者を解除",
       "replaced": "責任者を変更"
@@ -866,14 +849,25 @@
       "onCompletion": "完了の報告で",
       "question": "質問「{{title}}」"
     },
-    "whole": {
-      "report": "報告の全文",
-      "request": "依頼の全文"
-    },
     "within": "（{{what}}）",
     "work": "作業の詳細",
     "workUnread": "作業の詳細を読み込めませんでした",
-    "you": "あなた"
+    "you": "あなた",
+    "legend": {
+      "label": "担当と線・記号の説明",
+      "seats": "担当",
+      "lines": "線と記号",
+      "working": "動いていた時間",
+      "waiting": "待っていた時間",
+      "compacted": "会話を圧縮した",
+      "anew": "新しい会話で始めた",
+      "live": "まだ動いている",
+      "handover": "依頼や回答などを渡した",
+      "report": "報告した",
+      "question": "質問した",
+      "record": "記録や判断を残した",
+      "failed": "エラー・停止"
+    }
   },
   "viewer": {
     "collapsePanel": "パネルを折りたたむ",

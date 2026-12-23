@@ -1,7 +1,7 @@
 /** Machine facts that explain a failure more precisely than its HTTP/retry category. */
 import { z } from 'zod';
 import { getBusinessReasonOptions } from './business-reasons.js';
-export { businessReasonSchema, executableIssueSchema } from './business-reasons.js';
+export { executableIssueSchema } from './business-reasons.js';
 
 /** Technical values supplied by libraries/OS are retained separately from application wording. */
 const buildAtomicReasonOptions = () => {

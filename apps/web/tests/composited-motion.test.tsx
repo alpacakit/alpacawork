@@ -498,6 +498,16 @@ describe("motion rules", () => {
 
       flow.cleanup();
       expect(tray.querySelector(":scope > [data-surface-edge]")).toBeNull();
+
+      // An outline drawn inside the box stops at the moving edge too: it is drawn by its own frame, over the content.
+      Object.assign(tray.style, { outlineStyle: "solid", outlineWidth: "1px", outlineOffset: "-1px", outlineColor: "rgb(100, 110, 120)" });
+      const outlined = glideFlowAround(body, { from: -60, to: 0 }, { duration: 180, easing: "ease-out" });
+      const rim = [...tray.querySelectorAll<HTMLElement>(":scope > [data-surface-edge]")].find(edge => Number(edge.style.zIndex) > 0);
+      expect((rim?.firstElementChild?.firstElementChild as HTMLElement | undefined)?.style.borderBottomWidth).toBe("1px");
+      expect(tray.style.outlineColor).toBe("transparent");
+      outlined.cleanup();
+      expect(tray.querySelector(":scope > [data-surface-edge]")).toBeNull();
+      expect(tray.style.outlineColor).toBe("rgb(100, 110, 120)");
       expect(card.querySelector(":scope > [data-surface-edge]")).toBeNull();
       expectNoLayoutAnimations(spy.calls);
     } finally {

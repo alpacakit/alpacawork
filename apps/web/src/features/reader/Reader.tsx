@@ -4,7 +4,8 @@ import { endTime } from '@/features/telemetry/count';
 import { useObserveRead } from "@/state/read-store";
 import { useAnswerCueLifetime } from "./answer-cue";
 import { ReaderSwipe } from './swipe-answer';
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
+import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
 import { openTaskLink } from "@/state/bootstrap";
 import { closeReaderStep } from "@/state/history-step";
@@ -22,7 +23,7 @@ import { MoveSection } from "@/features/forms/MoveInputs";
 import { HoldKey } from "./HoldKey";
 import { ReaderTitle } from "./ReaderTitle";
 import { TaskActions } from "./TaskActions";
-import { FrameButtons, ReaderHeader, readerHeadBox } from "./ReaderHeader";
+import { FrameButtons, READER_HEAD_PANE, ReaderHeader, readerHeadBox } from "./ReaderHeader";
 import { OriginLine } from "./OriginLine";
 import { ReportFeed } from "./ReportFeed";
 import { COLUMN } from "./reading-column";
@@ -58,6 +59,7 @@ import { PreservedSurface } from "@/components/ui/preserved-surface";
 import { usePageFlag } from "@/features/inbox/inbox-page";
 import { useHistoryShowing, useInboxStore } from "@/features/inbox/state";
 import { SHEET_SURFACE, SheetControlContext, StandingGrip, useCloseOnPressBehind, useSheetControl, useTaskSheet } from "./TaskSheet";
+import { measureScrollGutter } from "@/lib/scroll-gutter";
 
 export type ReaderMode = "sheet" | "embedded";
 
@@ -293,6 +295,7 @@ function ReaderSurface({
     return watchScrollEdge(area, headerEl);
   }, [content]);
   useStickyHeads(content, true);
+  const scroller = useComposedRefs<HTMLDivElement>(content, measureScrollGutter);
   useWheelBack(box, !inDeskTab);
   const follow = openTaskLink;
   // Kept while `follow` is: the viewer reads its document again only when what it read changes.
@@ -309,22 +312,23 @@ function ReaderSurface({
   const reading = <TaskReadingLine key={task.id} taskId={task.id} pane="task" />;
 
   return <div ref={readArea} data-reading-header="shown" className="reader-reading relative flex min-h-0 flex-1 flex-col">
-    <div ref={headerLayer} data-reader-header="shown" data-input-view={task.id} className="reader-heading relative flex-none bg-lit">
+    <div ref={headerLayer} data-reader-header="shown" data-input-view={task.id} className="reader-heading relative flex-none bg-surface narrow:absolute narrow:inset-x-0 narrow:top-0 narrow:z-1">
       <StandingGrip />{header}
       <ResponsibleSection task={task} /><MoveSection task={task} />
     </div>
     {/* Under the head: the reports and whatever the URL opens above them in UrlViewer. */}
     <div className="relative flex min-h-0 flex-1 flex-col">
-      {historyShown && history.positioned && !historyWindowRefused(history.error) && <div className="flex justify-end px-4 narrow:px-3">
+      {historyShown && history.positioned && !historyWindowRefused(history.error) && <div className="flex justify-end px-pane">
         <Button type="button" variant="quiet" onClick={() => useInboxStore.getState().moveHistoryTo(task.id, { kind: 'latest' })}>
           {t("reportFeed.jumpToLatest")}
         </Button>
       </div>}
-      <div ref={content} data-sheet-scroll data-reader-content style={{ touchAction: swipeable ? "pan-y pinch-zoom" : undefined }}
+      <div ref={scroller} data-sheet-scroll data-reader-content style={{ touchAction: swipeable ? "pan-y pinch-zoom" : undefined }}
         onPointerDownCapture={() => cancelWorkAfterSend()} onClickCapture={() => cancelWorkAfterSend()}
-        className="reader-content min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3">
+        className="min-h-0 flex-1 overflow-auto py-2 text-base scroll-gutter [overflow-wrap:anywhere] narrow:pt-[calc(var(--reader-header-h,0px)+--spacing(2))]">
         {/* The title scrolls with what the reader shows. */}
-        <div data-head-title className={`relative -mx-4 -mt-2 mb-2 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
+        {/* In a desk pane the title has more room under it. The phone's details (`inline`) draw the line under their own tabs. */}
+        <div data-head-title className={`relative -mt-2 mb-2 border-b border-line pb-1 in-data-inbox-center-pane:pb-3 has-data-phone-details:border-b-0 has-data-phone-details:pb-0 has-data-[phone-reading=inline]:mb-0 ${COLUMN.title}`}>
           <ReaderTitle id={task.id} title={task.title} titleRef={titleRef} /><OriginLine task={task} detail={detail} />
           {inline?.render(task, inlinePlace && reading)}
           {!inlinePlace && notes}
@@ -480,12 +484,12 @@ function AwaitedSurface({ address, mode }: { address: string; mode: ReaderMode }
   return <aside aria-label={t("reader.label")} data-reader-mode={mode} data-window="" data-reader-awaiting={address}
     className={readerBox(mode)}>
     <StandingGrip />
-    <header {...sheet?.grip} className={`${readerHeadBox(mode)} border-rule`}>
-      <div data-reader-head-row className="flex min-w-0 items-center justify-end text-xs text-muted">
+    <header {...sheet?.grip} className={`${readerHeadBox(mode)} border-line`}>
+      <div data-reader-head-row className={`flex min-w-0 items-center justify-end text-xs text-muted ${READER_HEAD_PANE}`}>
         <FrameButtons />
       </div>
     </header>
-    <div data-sheet-scroll className="min-h-0 flex-1 overflow-auto px-4 py-2 narrow:px-3">
+    <div ref={measureScrollGutter} data-sheet-scroll className="min-h-0 flex-1 overflow-auto py-2 scroll-gutter">
       <div data-reading-column className={COLUMN.body}>{!offline ? <AwaitedLookup address={address} reason={{ kind: "task_lookup_unavailable" }} skeleton={<RegionSkeleton shape="reports" />} />
         : <ReadNote kind="absent" />}</div>
       <SheetScrollRoom />
@@ -514,8 +518,9 @@ function ReaderFrame({ sheet, whole, children }: { sheet: boolean; whole: boolea
 }
 
 export function readerBox(mode: ReaderMode) {
-  return cn("group/reader", mode === "sheet"
-    ? SHEET_SURFACE : "relative flex h-full w-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-lit");
+  // The reader is the column read in: its head, title and History stand on its words' line (pane-read).
+  return cn("group/reader pane-read", mode === "sheet"
+    ? SHEET_SURFACE : "relative flex h-full w-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface");
 }
 
 /**

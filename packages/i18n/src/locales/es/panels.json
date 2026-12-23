@@ -20,8 +20,7 @@
     "enableModel": "Activa al menos un modelo.",
     "removed": "El modelo inicial {{old}} ya no está en la lista.",
     "removedFallback": "El modelo inicial {{old}} ya no está en la lista. En su lugar, se usará {{model}}.",
-    "unused_one": "{{count}} modelo sin usar",
-    "unused_other": "{{count}} modelos sin usar",
+    "unused": "Modelos sin usar",
     "refreshing": "Actualizando",
     "stale": "No se pudo actualizar la lista de modelos. Se usa la lista del {{date}}.",
     "unavailable": "No se pudo actualizar la lista de modelos. Se usa la lista integrada.",
@@ -1160,6 +1159,7 @@
     "versionCount_many": "{{count}} versiones",
     "olderVersions_one": "Mostrar {{count}} versión anterior",
     "olderVersions_other": "Mostrar {{count}} versiones anteriores",
-    "olderVersions_many": "Mostrar {{count}} versiones anteriores"
+    "olderVersions_many": "Mostrar {{count}} versiones anteriores",
+    "lead": "Al guardar, se aplican los cambios de modelos."
   }
 }

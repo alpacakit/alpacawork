@@ -59,15 +59,12 @@ const length = (ms: number, t: T) => {
  * cannot see nor says so on every row (the bar's one mark does).
  */
 type StatusTone = "working" | "ink" | "muted";
+/** A quiet time takes the colour of the row's own quiet line; on the picked row the ink word steps down to it too. */
 const STATUS_TONE_CLASS: Record<StatusTone, string> = {
   working: "text-working",
-  ink: "text-ink",
-  muted: "text-muted",
+  ink: "text-ink in-data-picked:text-muted",
+  muted: "",
 };
-const statusAttrs = (status: string, tone: StatusTone) => ({
-  "data-row-status": status,
-  "data-status-tone": tone,
-});
 
 /** The heading uses the same words as the row, without its clock or interactive tips. */
 export function useRowStatus(task: Task) {
@@ -97,7 +94,7 @@ export function StatusTime({ task }: { task: Task }) {
   const elapsed = useClockValue(now => status?.kind === "since" ? length(now - status.at, t) : null);
   if (!status) return null;
   if (status.kind === "work") return <WorkTime task={task} status={status} />;
-  if (status.kind === "order") return <TimeTip data={statusAttrs("order", "ink")} shown={status.word} heading={t("reader:order.tip")}
+  if (status.kind === "order") return <TimeTip data={{ "data-row-status": "order" }} shown={status.word} heading={t("reader:order.tip")}
     long={status.word} body={close => <OrderTipBody items={status.items} onFollow={id => followOrder(close, id)} />} className={STATUS_TONE_CLASS.ink} />;
   const { kind } = status;
   const shown = status.word ?? elapsed;
@@ -106,7 +103,7 @@ export function StatusTime({ task }: { task: Task }) {
   const tone: StatusTone = quiet ? "muted" : "ink";
   const long = quiet ? t(task.rowFacts.kind?.kind === "stopped" || task.rowFacts.kind?.kind === "followup"
     ? "status.long.reason" : "status.long.since", { length: shown }) : shown;
-  return <TimeTip data={statusAttrs(kind, tone)} shown={shown} heading={quiet ? t("status.tip.elapsed") : null}
+  return <TimeTip data={{ "data-row-status": kind }} shown={shown} heading={quiet ? t("status.tip.elapsed") : null}
     long={long} className={STATUS_TONE_CLASS[tone]} />;
 }
 
@@ -142,13 +139,13 @@ function WorkTime({ task, status }: { task: Task; status: Extract<ReturnType<typ
     if (review) return null;
     const { empty, word: shown } = status;
     const emptyTone: StatusTone = empty === "queued" && !still ? "ink" : "muted";
-    return <TimeTip data={statusAttrs(empty, emptyTone)} shown={shown} heading={null} long={shown} className={STATUS_TONE_CLASS[emptyTone]} />;
+    return <TimeTip data={{ "data-row-status": empty }} shown={shown} heading={null} long={shown} className={STATUS_TONE_CLASS[emptyTone]} />;
   }
   const subtree = workTimeMs(times.subtree, now), own = workTimeMs(times.own, now);
   const parts = [{ key: "subtree", label: t("status.work.subtree"), value: workTimeWords(subtree, t) },
     { key: "own", label: t("status.work.own"), value: workTimeWords(own, t) }];
   const workTone: StatusTone = still ? "muted" : "working";
-  return <TimeTip data={statusAttrs("running", workTone)} shown={workShort(subtree, t)} heading={t("status.work.heading")}
+  return <TimeTip data={{ "data-row-status": "running" }} shown={workShort(subtree, t)} heading={t("status.work.heading")}
     long={parts.map(part => `${part.label} ${part.value}`).join(t("status.work.separator"))}
     body={<>
       <dl className="m-0 mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-x-5 gap-y-1">{parts.map(part => <div key={part.key} data-work-time={part.key} className="contents">
@@ -210,9 +207,8 @@ function workShort(ms: number, t: T) {
 /**
  * A row's time said short ("6m", a flag and "14:30"); a press, Enter or Space opens what it means in words, as the reader
  * says it (Tip). It is its own press, over the title's cover on a phone (z-1), and the row's press leaves buttons to
- * themselves (pressOutsideControls), so it never opens the task too; its hit area
- * reaches past its words (before:), up to the row's top and 1px under them, never into the title's line, so a press on
- * the title, even at its top edge, opens the task (e2e/row-time-tip.check.ts).
+ * themselves (pressOutsideControls), so it never opens the task too; its hit area reaches a little over, under and
+ * beside its words and no further, so the row and its title keep their press (e2e/row-time-tip.check.ts).
  */
 function TimeTip({ shown, mark, heading, long, body, className, data }: {
   shown: string;
@@ -228,8 +224,8 @@ function TimeTip({ shown, mark, heading, long, body, className, data }: {
   if (!heading && long === shown) return <span {...data} className={cn("flex-none whitespace-nowrap tabular-nums", className)}>{shown}</span>;
   return <Tip data-time-tip heading={heading} body={body ?? <p>{long}</p>}>
     <button type="button" {...data} aria-label={heading ? `${heading}: ${long}` : long}
-      className={cn("relative z-1 flex-none cursor-pointer rounded-sm whitespace-nowrap tabular-nums decoration-dotted underline-offset-3 outline-none",
-        "before:absolute before:-inset-x-1 before:-top-2 before:-bottom-px before:content-[''] hover:underline focus-visible:ring-2 focus-visible:ring-ink/40 data-[state=open]:underline",
+      className={cn("relative z-1 flex-none cursor-pointer rounded-control whitespace-nowrap tabular-nums decoration-dotted underline-offset-3",
+        "touch-target [--touch-room-x:--spacing(1)] hover:underline data-[state=open]:underline",
         className)}>
       {mark}{shown}
     </button>
@@ -240,11 +236,11 @@ function TimeTip({ shown, mark, heading, long, body, className, data }: {
 const rowWarning = (task: Task) => task.rowFacts.status?.kind !== "unclear" ? task.rowFacts.warning : undefined;
 
 /** A warning beside the time, in ink. Cut before the title. */
-export function StatusNotes({ task, className }: { task: Task; className?: string }) {
+export function StatusNotes({ task }: { task: Task }) {
   const { t } = useTranslation("tree");
   const warning = rowWarning(task);
   return warning
-    ? <span data-row-note className={cn("min-w-0 truncate whitespace-nowrap text-ink", className)}>{warningWord(warning, t)}</span>
+    ? <span data-row-note className="min-w-0 truncate whitespace-nowrap text-ink">{warningWord(warning, t)}</span>
     : null;
 }
 
@@ -286,11 +282,11 @@ function ReportWords({ task }: { task: Task }) {
  * On a row other tasks wait for, which ones, before its state notes; its press lists them by
  * title. Every section says it, the review's too: it is why finishing this row matters now.
  */
-export function WaitedNote({ waited, className }: { waited: ReturnType<typeof useWaitedWord>; className?: string }) {
+export function WaitedNote({ waited }: { waited: ReturnType<typeof useWaitedWord> }) {
   const { t } = useTranslation("tree");
   if (!waited) return null;
   // It gives way, cut with "…", before the title and the times do: it is a reason to look, not the row's name.
-  return <span className={cn("min-w-0 shrink-[50] overflow-hidden text-ellipsis whitespace-nowrap", className)}>
+  return <span className="min-w-0 shrink-[50] overflow-hidden text-ellipsis whitespace-nowrap">
     <TimeTip data={{ "data-row-waited": "" }} shown={waited.shown} heading={t("reader:order.waitedTip")} long={waited.shown}
       body={close => <OrderTipBody items={waited.items} onFollow={id => followOrder(close, id)} />} className="inline text-ink" />
   </span>;

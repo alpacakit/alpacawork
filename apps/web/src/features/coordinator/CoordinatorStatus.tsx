@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { CoordinatorConversation, CoordinatorNextLaunch } from "@alpacawork/contract/coordinator";
 import { AgentMark } from "@/components/ui/agent-mark";
-import { Button, HEAD_MARK } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Popup } from "@/components/ui/popup";
 import { TONE_FILL, TONE_TEXT, UsageRing } from "@/components/ui/usage-ring";
@@ -48,7 +48,7 @@ export function CoordinatorStatus({ next, contextOnly = false }: { next: Coordin
         out of the button's one line, and the mark stands alone. */}
     <button ref={trigger} type="button" data-coordinator-status={contextOnly ? "context" : next ? "" : "none"} aria-haspopup="dialog" aria-expanded={open} aria-label={named} title={named}
       onClick={() => setOpen(value => !value)}
-      className={cn("flex h-8 min-w-8 max-w-full cursor-pointer flex-wrap items-center justify-end overflow-hidden rounded-full pr-2 pl-1 text-sm max-[23.24rem]:pr-1.5 max-[23.24rem]:pl-0 outline-none *:h-full hover:bg-hover active:bg-line aria-expanded:bg-hover focus-visible:ring-2 focus-visible:ring-ink/40 narrow:h-11 narrow:min-w-11 pointer-coarse:h-11 pointer-coarse:min-w-11",
+      className={cn("flex h-8 min-w-8 max-w-full cursor-pointer flex-wrap items-center justify-end overflow-hidden rounded-control pr-2 pl-1 text-sm max-[23.24rem]:pr-1.5 max-[23.24rem]:pl-0 *:h-full hover:bg-hover active:bg-line aria-expanded:bg-hover narrow:h-11 narrow:min-w-11 pointer-coarse:h-11 pointer-coarse:min-w-11",
         "text-muted hover:text-ink aria-expanded:text-ink",
         contextOnly && "justify-center px-0 narrow:px-0")}>
       <span className="grid w-6 flex-none place-items-center">
@@ -67,8 +67,8 @@ const openCoordinatorAiSettings = () => openSettings("models", "coordinatorAi");
 
 export function CoordinatorSetup({ className }: { className: string }) {
   const { t } = useTranslation("ui");
-  return <Button type="button" data-coordinator-setup title={t("coordinatorCard.ai.none")}
-    className={cn("flex-none gap-1 rounded-full px-2.5", className)} onClick={openCoordinatorAiSettings}>
+  return <Button type="button" title={t("coordinatorCard.ai.none")}
+    className={cn("flex-none gap-1 px-3", className)} onClick={openCoordinatorAiSettings}>
     <Icon name="caution" className="size-4 flex-none" />
     <span className="cap-box">{t("coordinatorCard.ai.setUp")}</span>
   </Button>;
@@ -117,11 +117,11 @@ function CoordinatorSurface({ next, conversation, words, anchorRef, onClose }: {
   const tokens = used === null ? t("coordinatorCard.context.waiting")
     : window === null ? t("coordinatorCard.context.noWindow") : t("coordinatorCard.context.tokens", { used: compactCount(used), window: compactCount(window) });
   const label = next && launchLabel(next), named = t("coordinatorCard.ai.settings");
-  return <Popup open onOpenChange={value => { if (!value) onClose(); }} label={t("coordinatorCard.title")} align="end" className="w-88 p-4 pt-3" anchorRef={anchorRef}
+  return <Popup open onOpenChange={value => { if (!value) onClose(); }} label={t("coordinatorCard.title")} align="end" pad="card" className="w-80" anchorRef={anchorRef}
     heading={<span className="flex min-w-0 items-center gap-2">
       <span className="min-w-0 flex-1 truncate">{t("coordinatorCard.title")}</span>
-      <Button variant="ghost" size="icon" data-coordinator-settings aria-label={named} title={named} onClick={settings}
-        className={cn(HEAD_MARK, "-mr-2 text-muted hover:text-ink narrow:mr-1")}><Icon name="settings" className="size-3.5" /></Button>
+      <Button variant="quiet" size="icon" data-coordinator-settings aria-label={named} title={named} onClick={settings}
+        className="-mr-2 narrow:mr-1"><Icon name="settings" className="size-3.5" /></Button>
     </span>}>
     <div data-coordinator-surface className="pt-2 text-sm">
       <section className="flex flex-col gap-4 pb-4">
@@ -160,7 +160,7 @@ function CoordinatorSurface({ next, conversation, words, anchorRef, onClose }: {
 function SurfaceAction({ icon, name, about, tone = "text-ink", asking = false, disabled = false, onPress, ...data }: {
   icon: "reload" | "clear" | "caution"; name: string; about: string; tone?: "text-ink" | "text-warn" | "text-error"; asking?: boolean; disabled?: boolean; onPress: (pressed: HTMLElement) => void } & Record<`data-${string}`, unknown>) {
   return <button type="button" {...data} disabled={disabled} onClick={event => onPress(event.currentTarget)}
-    className={cn("flex min-h-13 w-full cursor-pointer gap-2 rounded-sm px-2 py-2 text-left outline-none hover:bg-hover active:bg-line focus-visible:ring-2 focus-visible:ring-ink/40 disabled:cursor-default disabled:hover:bg-transparent",
+    className={cn("flex min-h-13 w-full cursor-pointer gap-2 rounded-control px-2 py-2 text-left focus-inset hover:bg-hover active:bg-line disabled:cursor-default disabled:hover:bg-transparent",
       tone, asking && "bg-error/15 hover:bg-error/20", disabled && "text-muted")}>
     <span className="grid h-lh w-4 flex-none place-items-center"><Icon name={icon} className="size-4" /></span>
     <span className="grid min-w-0 gap-0.5"><span className="font-medium">{name}</span><span className="text-xs text-muted">{about}</span></span>

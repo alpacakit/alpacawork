@@ -81,7 +81,6 @@ export async function runDeploy(input: DeployRequest, say: (line: string) => voi
   return applyDeployArtifact({...request,method:'deploy'},artifact,say,terminal);
 }
 export async function applyDeployArtifact(request: SetupRequest & {source?:string;confirm?:string}, artifact:SetupArtifact, say:(line:string)=>void, terminal?:InstallationTerminal): Promise<InstallationResult> {
-  const kind=artifact.facts.edition;
   const selection = {...request,artifact}, plan = inspectSetup(selection);
   if (isVersionV02OrNewer(artifact.facts.version)) {
     const dbInfo = inspectControlDatabaseVersion(plan.workspace);

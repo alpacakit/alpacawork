@@ -316,8 +316,7 @@
     },
     "judged": "AI 呼び出し",
     "noLine": "—",
-    "output": "出力の末尾を表示",
-    "outputHide": "出力の末尾を閉じる",
+    "output": "出力の末尾",
     "pending_other": "外部呼び出し {{count}} 件を待機中です。実行可能になり次第、まとめて 1 回実行されます。",
     "reason": {
       "aborted": "操作が中断されました",

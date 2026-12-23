@@ -13,7 +13,7 @@ import {attemptOf,StopDeliveryOwner} from '@alpacawork/backend/test-dist/runs/ex
 import {RunEventImporter} from '@alpacawork/backend/test-dist/runs/event-importer.js';
 import {requestStop} from '@alpacawork/backend/test-dist/runs/entry.js';
 import {recoverExecution} from '@alpacawork/backend/test-dist/runs/recovery.js';
-import {platform,processIdentity,sameProcess} from '@alpacawork/core';
+import {processIdentity,sameProcess} from '@alpacawork/core';
 const artifact=join(import.meta.dirname,'fixtures');
 const alive=(pid:number)=>{try{process.kill(pid,0);return true}catch{return false}};
 async function stopRecorded(group:number){signalGroup(group,'SIGKILL');await until(()=>!signalGroup(group,0),'recorded group gone');}

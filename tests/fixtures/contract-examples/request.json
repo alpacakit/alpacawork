@@ -19,18 +19,5 @@
       "headRunId": "R1"
     },
     "acceptedAt": "2026-09-29T00:06:00.000Z"
-  },
-  "rejection": {
-    "error": {
-      "code": "conflict",
-      "message": "Task changed; reload before retrying",
-      "retry": "reread",
-      "detail": {
-        "currentTaskHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        "currentPlacementRevision": 2,
-        "currentHeadRunId": "R2",
-        "preserveDraft": true
-      }
-    }
   }
 }

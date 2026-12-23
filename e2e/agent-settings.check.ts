@@ -149,7 +149,8 @@ test.describe('AI stack controls on a phone', () => {
       pi.locator('label').filter({ has: page.getByLabel('Primary: Effort') }).boundingBox(),
     ]);
     expect(agentBox!.y).toBeCloseTo(effortBox!.y, 0);
-    expect(effortBox!.height).toBeGreaterThanOrEqual(44);
+    // What a finger presses is the select laid over the box, which reaches past the box's face.
+    expect((await pi.getByLabel('Primary: Effort').boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
     await page.setViewportSize({ width: 320, height: 844 });
     await page.getByRole('button', { name: 'Edit “Coordinator AI”', exact: true }).click();
@@ -165,6 +166,10 @@ test.describe('AI stack controls on a phone', () => {
     await expect(model).toBeFocused();
     await model.selectOption('gpt-6.3-astra');
     await expect(choice.getByText('gpt-6.3-astra', { exact: true }).filter({ visible: true })).toBeVisible();
+    // A choice that cannot be used (while saving) dims its box and keeps the select unseen, so its words are not drawn twice.
+    await model.evaluate((select: HTMLSelectElement) => { select.disabled = true; });
+    await expect(model).toHaveCSS('opacity', '0');
+    await expect(choice).toHaveCSS('opacity', '0.5');
   });
 });
 

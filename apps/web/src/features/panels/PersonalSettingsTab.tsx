@@ -4,7 +4,6 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { personalSettings, quietTimes, type SettingDefinition, type SettingValues } from '@alpacawork/contract';
 import { Button } from '@/components/ui/button';
-import { FieldHint } from '@/components/ui/field';
 import { SettingPlaceholder } from '@/components/settings/SettingPlaceholder';
 import { SettingSection } from '@/components/settings/SettingSection';
 import { SettingRow } from '@/components/settings/SettingRow';
@@ -225,7 +224,8 @@ function PersonalReadState() {
   </>;
 }
 
-const shown = (definitions: readonly SettingDefinition[]) => definitions.filter(item => item.owner === 'person' && !item.hidden);
+const definitions: readonly SettingDefinition[] = personalSettings;
+const shownIn = (group: SettingDefinition['group']) => definitions.filter(item => item.owner === 'person' && !item.hidden && item.group === group);
 
 function DesktopConnectionRow() {
   const shell = desktopShell();
@@ -253,14 +253,14 @@ function DesktopConnectionRow() {
  * (the desktop app's connection, then what the dialog adds, `children`: its advanced options, folder, environment file
  * and version).
  */
-export function GeneralSettingsTab({ definitions = personalSettings, children }: { definitions?: readonly SettingDefinition[]; children?: ReactNode }) {
+export function GeneralSettingsTab({ children }: { children?: ReactNode }) {
   const { t } = useTranslation('panels');
   const loading = usePersonalLoading();
   return <>
     <PersonalReadState />
     <SettingSection id="settings-general-display" title={t('settings.general.display')}>
       {loading ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={2} /></SettingPlaceholder>
-        : shown(definitions).filter(item => item.group === 'display').map(item => <PersonalSettingRow key={item.key} definition={item} />)}
+        : shownIn('display').map(item => <PersonalSettingRow key={item.key} definition={item} />)}
     </SettingSection>
     <SettingSection id="settings-general-guide" title={t('settings.general.guide')}>
       <GuideRow />
@@ -282,12 +282,10 @@ const TIMING_KEYS = ['push.awayAfter', 'push.quiet'];
  * Notifications, in the order they are set up: the devices that receive them (nothing arrives until one is registered),
  * what is told, then when it is held back.
  */
-export function NotificationSettingsTab({ definitions = personalSettings }: {
-  definitions?: readonly SettingDefinition[];
-}) {
+export function NotificationSettingsTab() {
   const { t } = useTranslation('panels');
-  const notifications = shown(definitions).filter(item => item.group === 'notifications');
-  const hasQuietHours = definitions.some(item => item.key === 'push.quiet');
+  const notifications = shownIn('notifications');
+  const hasQuietHours = personalSettings.some(item => item.key === 'push.quiet');
   const loading = usePersonalLoading();
   return <div>
     <PersonalReadState />

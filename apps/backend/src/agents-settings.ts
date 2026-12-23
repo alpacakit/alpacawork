@@ -18,8 +18,6 @@ import type { DetectedSetupAgent } from './installation/setup-ai.js';
 import { modelListSnapshot, modelListsForAgents } from './agents/model-lists.js';
 import { FileWriter } from './raw/storage.js';
 
-export const AGENTS_TEMPLATE = stringify({ agents: { claude: {}, codex: {} } });
-
 /**
  * Creation only: lists the adapters whose sign-in was confirmed, all enabled. Any other is left out rather than written
  * disabled, so the setup screen switches it from its own later check (on once signed in) instead of a stale `false`.

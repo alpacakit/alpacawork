@@ -25,8 +25,13 @@ import { ListNavigationProvider } from "@/features/tree/list-navigation";
 import { DialogHost } from "./DialogHost";
 import { useCoordinatorShortcut } from "@/features/coordinator/CoordinatorCard";
 import { GuideHost } from "@/features/guide/GuideHost";
-import "@/features/inbox/left.css";
-import "@/features/inbox/system.css";
+// In cascade order: where two of these rules weigh the same, the later file wins.
+import "@/features/chrome/header.css";
+import "@/features/inbox/list.css";
+import "@/features/coordinator/coordinator.css";
+import "@/features/shell/workbench.css";
+import "@/features/inbox/rows.css";
+import "@/features/reader/reading-surfaces.css";
 import "@/features/inbox/center.css";
 import "@/features/inbox/right.css";
 

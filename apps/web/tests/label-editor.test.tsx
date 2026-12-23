@@ -18,11 +18,9 @@ import { useConversation } from '../src/features/coordinator/coordinator';
 import { taskLabel, textDocument, replyTo, replyIn, inlines, emptyDocument, hasContent, automationIn, aboutAutomation, type Document } from '../src/features/coordinator/editor/document';
 import { useDraftStore } from '../src/features/forms/draft-store';
 import { Profiler, useRef } from 'react';
-import { useTranslation } from 'react-i18next';
 import { useInputPlaceholder } from '../src/features/coordinator/editor/placeholder';
 import * as wire from '../src/features/coordinator/editor/wire';
 const onSend = vi.fn();
-let active: Editor | null;
 type TestDraftHandle = {
   readonly key: string;
   readonly doc: Document;
@@ -348,6 +346,19 @@ test('the recipient hint follows the first distinct draft label and its language
   await waitFor(() => expect(hintText()).toBe('作業の依頼も設定の変更も、すべてここで'));
 });
 
+
+test('the hint says what sending does for a finished Task, an unfinished one, a project and several', async () => {
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto({ id: 'T3', state: 'doing' }), dto({ id: 'T5', state: 'done' })] }))}><Harness /></TestWorkspace>);
+  for (const [ids, hint] of [
+    [['T5'], i18n.t('ui:input.placeholderContinue')],
+    [['T3'], i18n.t('ui:input.placeholderTask', { id: 'T3' })],
+    [[PROJECT_TASK], i18n.t('ui:input.placeholderProject')],
+    [['T5', 'T3'], i18n.t('ui:input.placeholderTasks', { id: 'T5' })],
+  ] as const) {
+    act(() => current().commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: ids.map(id => taskLabel({ id, title: id })) }] }));
+    await waitFor(() => expect(hintText()).toBe(hint));
+  }
+});
 
 test('loading draft merge keeps one reply reference and one automation badge, and the retained ones win', async () => {
   const retained = { id: 'retained-reply', answeredAt: '2026-10-22T11:00:00Z' };

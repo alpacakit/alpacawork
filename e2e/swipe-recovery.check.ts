@@ -1,7 +1,5 @@
 import { holdCoordinator } from './last-answer-evidence.ts';
 import { commandPost } from "./command-post.ts";
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { test, expect, openCoordinator, settleMotion, swipe, visibleReaderContentTop } from './fixtures.ts';
 import { configureCoordinator, startFakeCoordinator } from './coordinator-fixture.ts';

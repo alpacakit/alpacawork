@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { modelRuleId, modelRuleRowSchema, type ModelRuleView, type modelRulesReadResultSchema } from '@alpacawork/contract';
-import { Button, HEAD_MARK } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { RegionSkeleton } from '@/components/ui/skeleton';
 import { SettingPlaceholder } from '@/components/settings/SettingPlaceholder';
@@ -29,7 +29,7 @@ export function DeletedModelRows({ heading, scope, query, live, close, restore, 
     <SettingList>
       <div className="row-inset flex min-h-11 items-center justify-between gap-2">
         <h3 id={heading} className="text-base font-semibold">{t('models.deleted')}</h3>
-        <Button variant="ghost" type="button" size="icon" className={HEAD_MARK} aria-label={t('translation:popup.close')} onClick={close}>
+        <Button variant="quiet" type="button" size="icon" className="press-end" aria-label={t('translation:popup.close')} onClick={close}>
           <Icon name="close" className="size-4" />
         </Button>
       </div>
@@ -53,7 +53,7 @@ export function DeletedModelRows({ heading, scope, query, live, close, restore, 
                     {removedParent && <span className="block">{t('models.restoreWithParent')}</span>}
                   </p>
                 </div>
-                <Button variant="ref" type="button" className="min-h-11 min-w-11 shrink-0" disabled={disabled(row)}
+                <Button variant="quiet" size="small" type="button" className="touch-target -me-2 shrink-0 [--touch-room-x:--spacing(2)] [--touch-room-y:--spacing(4)]" disabled={disabled(row)}
                   aria-label={t('models.restoreNamed', { name: path })} onClick={() => void restore(row)}>{t('models.restoreRow')}</Button>
               </li>;
             })}

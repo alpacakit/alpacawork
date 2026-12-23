@@ -537,29 +537,6 @@ function recordMigrationOpenedInDb(workspace: string, record: MigrationOpenRecor
   }
 }
 
-/** Read the latest durable migration-open record stored inside the workspace's control SQLite database. */
-export function readMigrationOpenRecord(workspace: string): MigrationOpenRecord | null {
-  const full = resolve(workspace);
-  const dbPath = join(full, '.alpacawork', 'alpacawork.sqlite');
-  if (!existsSync(dbPath)) return null;
-  const store = new ControlStore(full, { busyTimeoutMs: 2_000 }, true);
-  try {
-    return store.read(db => {
-      if (!hasTable(db, 'cli_operations')) return null;
-      const row = db.prepare(`
-        SELECT response_json FROM cli_operations
-        WHERE operation = 'migration/open'
-        ORDER BY committed_at DESC
-        LIMIT 1
-      `).get() as { response_json?: string } | undefined;
-      if (!row?.response_json) return null;
-      return JSON.parse(row.response_json) as MigrationOpenRecord;
-    });
-  } finally {
-    store.close();
-  }
-}
-
 /**
  * Single authoritative transition out of verification mode into normal writable operation.
  * Called by BOTH POST /api/migration/open (UI "Start using" button and CLI migrate open against a live server)

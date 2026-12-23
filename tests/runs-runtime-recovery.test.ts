@@ -1,14 +1,14 @@
 /** Database contention, launch rollback and scheduler recovery. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { closeSync, constants, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { DatabaseSync } from 'node:sqlite';
 import { controlDatabasePath, prepareControlConnection } from '@alpacawork/db';
 import { tryLock } from '@alpacawork/core';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
-import { closeLaunches, launch, settleTransaction } from '@alpacawork/backend/test-dist/runs/scheduler.js';
+import { closeLaunches, settleTransaction } from '@alpacawork/backend/test-dist/runs/scheduler.js';
 import { openRunFile } from '@alpacawork/backend/test-dist/runs/files.js';
 import { readdirSync } from 'node:fs';
 import { now, setup, settleAt, until } from './runs-runtime.fixture.ts';

@@ -1,6 +1,6 @@
 import { act, fireEvent, render } from "@testing-library/react";
 import { SearchField } from "../src/features/chrome/SearchField";
-import { analysisHome, type AnalysisPlace } from "../src/features/analysis/place";
+import { analysisHome } from "../src/features/analysis/place";
 import { AnalysisLayers } from "../src/features/analysis/AnalysisLayers";
 import { useState } from "react";
 import { PointerTip } from "../src/features/analysis/parts";
@@ -43,6 +43,23 @@ test("today's marks refresh for saved analysis changes while live activity leave
   view.rerender(<TestWorkspace data={{ ...data, finishedMarksVersion: "a:2", info: { ...activity, rev: activity.rev + 1 } }}><TodayMarks /></TestWorkspace>);
   await act(async () => { await vi.advanceTimersByTimeAsync(FRESH_AFTER_MS + 10); });
   await vi.waitFor(() => expect(view.container.querySelectorAll("button i")).toHaveLength(2));
+  expect(marks).toHaveBeenCalledTimes(2);
+});
+
+test("today's marks drawn again are read only when they changed while off screen", async () => {
+  const answers = [today(1), today(2)];
+  const marks = vi.fn(async (_url: string) => new Response(JSON.stringify(answers.shift()), { status: 200 }));
+  vi.stubGlobal("fetch", (input: RequestInfo | URL) => marks(String(input)));
+  const data = screenData();
+  const shown = async (version: string, count: number) => {
+    const view = render(<TestWorkspace data={{ ...data, finishedMarksVersion: version }}><TodayMarks /></TestWorkspace>);
+    await vi.waitFor(() => expect(view.container.querySelectorAll("button i")).toHaveLength(count));
+    view.unmount();
+  };
+  await shown("a:1", 1);
+  await shown("a:1", 1);
+  expect(marks).toHaveBeenCalledTimes(1);
+  await shown("a:2", 2);
   expect(marks).toHaveBeenCalledTimes(2);
 });
 

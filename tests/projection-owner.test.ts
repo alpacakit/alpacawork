@@ -10,7 +10,7 @@ import { Session } from 'node:inspector/promises';
 import { constants, DatabaseSync } from 'node:sqlite';
 import {
   ChangeLog, ControlStore, controlDatabasePath, controlSchemaFingerprint, keepControlChanges, openControlDatabase,
-  openReadPointObserver, openServerWriter, prepareControlConnection, serverWriter, shippedControlSchemaFingerprint, touch, type ChangeKey, type ChangeSeq,
+  openReadPointObserver, openServerWriter, prepareControlConnection, serverWriter, shippedControlSchemaFingerprint, type ChangeKey, type ChangeSeq,
 } from '@alpacawork/db';
 import { productWrite, rawControlWrite } from './helpers/product-write.ts';
 import { coordinatorRecord } from './runs-fixtures.ts';
@@ -28,14 +28,14 @@ import { FrozenRecordsMoved, withFrozenReads } from '@alpacawork/backend/test-di
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
 import { deriveTask } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
 import { randomUUID } from 'node:crypto';
-import { RunStore } from '@alpacawork/runs';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { comment } from '@alpacawork/backend/test-dist/control/task-questions.js';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { answerOnFrame, requireListedTask } from '@alpacawork/backend/test-dist/receiver/task-read-entries.js';
-import { ProjectedHistory, projectedView as buildView } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
+import { ProjectedHistory } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
+import { projectedView as buildView } from './helpers/projected-view.ts';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 import { taskFlow } from './task-flow.fixture.ts';
 
@@ -630,7 +630,6 @@ test('a missing parent after a frozen task changes does not block independent up
   const owner = h.own(new ProjectionOwner({ ...h, generation: 'missing-parent-generation', locations: () => ({}), published: () => {} }));
   await owner.start();
   const first = owner.current!, old = readDerived(first, 'T5');
-  const parent = h.db.prepare("SELECT parent_id FROM tasks WHERE external_id='T5'").get()!.parent_id;
   // Ordinary writes cannot create this state. Bypass the synthetic database's guards only to inject storage corruption.
   const guard = String(h.db.prepare("SELECT sql FROM sqlite_schema WHERE type='trigger' AND name='tasks_shape_update'").get()!.sql);
   h.db.exec('DROP TRIGGER tasks_shape_update');
@@ -1527,7 +1526,7 @@ test('outside edits reach the published frame via periodic audit alone and retur
   }
 });
 
-test('repeated full rebuild -> prune -> outside edit stays bounded and returns to delta', async t => {
+test('repeated full rebuild -> prune -> outside edit stays bounded and returns to delta', async () => {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-rebuild-prune-')));
   const original = createOriginal({ tasks: 10, logs: 10, runs: 2, seed: 'rebuild-prune' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
@@ -1614,7 +1613,7 @@ test('repeated full rebuild -> prune -> outside edit stays bounded and returns t
   }
 });
 
-test('readOnly mode with broken watch never mutates the DB, does not loop on audit, and recovers to delta once writable', async t => {
+test('readOnly mode with broken watch never mutates the DB, does not loop on audit, and recovers to delta once writable', async () => {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-readonly-watch-')));
   const original = createOriginal({ tasks: 10, logs: 10, runs: 2, seed: 'readonly-watch' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
@@ -1720,7 +1719,7 @@ test('readOnly mode with broken watch never mutates the DB, does not loop on aud
   }
 });
 
-test('writer boundaries: mixed S/outside writes, prune overlap, and extra ledger trigger keeping full mode until removed', async t => {
+test('writer boundaries: mixed S/outside writes, prune overlap, and extra ledger trigger keeping full mode until removed', async () => {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-writer-boundaries-')));
   const original = createOriginal({ tasks: 12, logs: 12, runs: 2, seed: 'writer-boundaries' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
@@ -1928,7 +1927,7 @@ test('ordinary product write flows (task, state, placement, request, run, delive
   }
 });
 
-test('pruning skips while published frame external mark differs from S so undeclared S writes survive into the next delta', async t => {
+test('pruning skips while published frame external mark differs from S so undeclared S writes survive into the next delta', async () => {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-reset-prune-')));
   const original = createOriginal({ tasks: 10, logs: 10, runs: 2, seed: 'reset-prune' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
@@ -2048,7 +2047,7 @@ test('pruning skips while published frame external mark differs from S so undecl
   }
 });
 
-test('an external write committed right after resetWatch() is detected on the next turn instead of marked clean', async t => {
+test('an external write committed right after resetWatch() is detected on the next turn instead of marked clean', async () => {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-reset-mark-')));
   const original = createOriginal({ tasks: 10, logs: 10, runs: 2, seed: 'reset-mark' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
@@ -2115,7 +2114,7 @@ test('an external write committed right after resetWatch() is detected on the ne
   }
 });
 
-test('full rebuild triggered during an in-flight async write waits on the write lane instead of failing', async t => {
+test('full rebuild triggered during an in-flight async write waits on the write lane instead of failing', async () => {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-ordered-reset-')));
   const original = createOriginal({ tasks: 10, logs: 10, runs: 2, seed: 'ordered-reset' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
@@ -2198,7 +2197,7 @@ test('full rebuild triggered during an in-flight async write waits on the write 
   }
 });
 
-test('readOnly mode with broken watch reuses loaded business records on screen metadata updates without extra full rebuilds', async t => {
+test('readOnly mode with broken watch reuses loaded business records on screen metadata updates without extra full rebuilds', async () => {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-readonly-meta-')));
   const original = createOriginal({ tasks: 10, logs: 10, runs: 2, seed: 'readonly-meta' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;
@@ -2854,7 +2853,7 @@ test('frozen read-point contract across database changes, server states, mixed w
   });
 });
 
-test('fence rejection never loops on noop catchUp (rows, undescribed, in-flight catchUp 20a, rowless described)', async t => {
+test('fence rejection never loops on noop catchUp (rows, undescribed, in-flight catchUp 20a, rowless described)', async () => {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-no-noop-loop-')));
   const original = createOriginal({ tasks: 14, logs: 28, runs: 7, seed: 'no-noop-loop' }, join(area, 'originals'));
   const root = copyWorkspace(original.root, join(area, 'working')).root;

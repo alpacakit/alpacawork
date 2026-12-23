@@ -70,7 +70,7 @@ export function SentMessage({ parts }: { parts: readonly MessagePart[] }) {
     const token = part.text;
     if (part.kind === 'automation') return <SentAutomation key={at} id={part.id} name={part.title ?? ''} />;
     if (part.kind === 'task') return <LabelPlace key={at}><SentTaskLabel id={part.id} title={part.title} token={token} /></LabelPlace>;
-    if (part.kind === 'skill') return <LabelPlace key={at}><span data-label="skill" className={cn(badgeClass, 'border border-lit-line bg-lit pl-0.5 text-ink')}><UseMark kind="skill" />{part.skill.name}</span></LabelPlace>;
+    if (part.kind === 'skill') return <LabelPlace key={at}><span data-label="skill" className={cn(badgeClass, 'border border-lit-line bg-surface pl-0.5 text-ink')}><UseMark kind="skill" />{part.skill.name}</span></LabelPlace>;
     if (part.kind === 'answer') return <LabelPlace key={at}><SentAnswer token={token} /></LabelPlace>;
     return <Fragment key={at}>{token}</Fragment>;
   })}</span>;

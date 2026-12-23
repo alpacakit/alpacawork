@@ -4,7 +4,7 @@ const flagCounts = new Map<string, number>();
 
 /**
  * Names the screen's form on <html> (`data-inbox-page`) while it is shown, before any part of it measures itself, for
- * the rules of what lies outside it: the tokens on the document root and the parts portaled to <body> (system.css). An
+ * the rules of what lies outside it: the tokens on the document root and the parts portaled to <body> (layout.css). An
  * attribute, not `html:has([data-inbox])`: a rule under such a `:has()` restyles the whole page on every change in it.
  */
 export function useInboxPage(form: "sheet" | "columns") {

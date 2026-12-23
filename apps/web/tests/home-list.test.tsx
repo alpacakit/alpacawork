@@ -27,8 +27,6 @@ afterEach(() => { cleanup(); queryClient.clear(); localStorage.clear(); vi.resto
 
 const rowsIn = (container: HTMLElement, section: string) =>
   [...container.querySelectorAll<HTMLElement>(`[data-row-section="${section}"]`)].map((row) => row.dataset.row);
-/** Whether a row says `word` for its state, including the icon’s accessible name. */
-const saysState = (row: Element, word: string) => !!row.textContent?.includes(word) || [...row.querySelectorAll("[aria-label]")].some(each => each.getAttribute("aria-label") === word);
 const heading = (container: HTMLElement, section: string) => container.querySelector(`[data-section="${section}"]`)?.textContent?.trim();
 /** The conversation with at most one message, sent at `at` and at work or ended. */
 const converse = (at?: string, status: "running" | "succeeded" = "running", ask = "Please") => setConversationState({ root: "/fixture", conversation: { ...SERVED, id: "chat", busy: false, nextLaunch: { agent: "claude", values: {} },

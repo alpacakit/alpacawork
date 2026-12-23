@@ -1,11 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useRef, type ComponentProps } from "react";
+import { useComposedRefs } from "radix-ui/internal";
+import { createContext, useContext, useEffect, useRef, type ComponentProps } from "react";
 import { subscribeScroll } from "./scroll-hub";
 import { cn } from "./utils";
 
 /** Shared container group class and divider classes owned together so callers cannot wire only half of the pair. */
 export const SCROLL_EDGE_GROUP = "group/scroll-edge";
 const SCROLL_EDGE_DIVIDER =
-  "group-data-scrolled/scroll-edge:after:absolute group-data-scrolled/scroll-edge:after:inset-x-0 group-data-scrolled/scroll-edge:after:-bottom-px group-data-scrolled/scroll-edge:after:h-px group-data-scrolled/scroll-edge:after:bg-rule";
+  "group-data-scrolled/scroll-edge:after:absolute group-data-scrolled/scroll-edge:after:inset-x-0 group-data-scrolled/scroll-edge:after:-bottom-px group-data-scrolled/scroll-edge:after:h-px group-data-scrolled/scroll-edge:after:bg-line";
 
 const ScrollEdgeContext = createContext(false);
 
@@ -46,11 +47,7 @@ export function ScrollEdgeBox({
   const onTopRef = useRef(onScrollTop);
   onTopRef.current = onScrollTop;
   const hasOnTop = !!onScrollTop;
-  const setRef = useCallback((node: HTMLDivElement | null) => {
-    boxRef.current = node;
-    if (typeof ref === "function") ref(node);
-    else if (ref) ref.current = node;
-  }, [ref]);
+  const setRef = useComposedRefs(boxRef, ref);
   useEffect(() => {
     const node = boxRef.current;
     if (!node) return;

@@ -3,7 +3,7 @@ import { coordinatorSnapshotSchema } from "@alpacawork/contract/coordinator";
 import { prepareQuestion as prepare, askAgain } from './question-fixture.ts';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { test, expect, open, openCoordinator, fakeMicrophone, writeCoordinator, settleMotion, configureVoice } from './fixtures.ts';
+import { test, expect, open, openCoordinator, writeCoordinator, settleMotion, configureVoice } from './fixtures.ts';
 import { applyPageClock } from './page-clock.ts';
 import { startFakeCoordinator, foldConversation } from './coordinator-fixture.ts';
 import { RunStore } from '@alpacawork/runs';
@@ -307,7 +307,11 @@ for (const phone of [false, true]) test.describe(`undo focus (${phone ? 'phone' 
   test.use({ fixedTime: false, writeGraceMs: 3000, hasTouch: phone, isMobile: phone });
   test('undo focuses the restored input at its end, including answers and attachments alone', async ({ page, runtime }, info) => {
     await begin(page, runtime, phone, false);
-    await page.locator('[data-question="1"]').getByRole('button', { name: /Option1/ }).click();
+    const choice = page.locator('[data-question="1"]').getByRole('button', { name: /Option1/ });
+    // Let the scroll to the choice land first: heard after the press, it would hide the foot the choice just raised.
+    await choice.scrollIntoViewIfNeeded();
+    await settleMotion(page);
+    await choice.click();
     await launch(page);
     const press = async (button: Locator) => phone ? button.tap() : button.click();
     const snapshot = async () => ({

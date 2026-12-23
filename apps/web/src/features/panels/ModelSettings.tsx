@@ -32,7 +32,7 @@ import {
 } from '@/data/queries';
 import { intentKey, useWriteIntent } from '@/data/write-intent';
 import { Button } from '@/components/ui/button';
-import { DisclosureChevron } from '@/components/ui/disclosure';
+import { DisclosureChevron, TreeDisclosureChevron } from '@/components/ui/disclosure';
 import { Icon } from '@/components/ui/icon';
 import { FieldError, FieldHint } from '@/components/ui/field';
 import { ReadFailure } from '@/components/ui/loadable';
@@ -51,6 +51,7 @@ import { menuRow } from '@/components/ui/menu-rows';
 import { Message } from '@/components/ui/message';
 import { moveMenuFocus } from '@/features/chrome/menu-move';
 import { cn } from '@/lib/utils';
+import { afterPaint } from '@/lib/later';
 import { SettingsActions } from '@/components/settings/SettingsActions';
 import { AgentLabel } from '@/features/people/AgentLabel';
 import { agentModelName, modelLabel, type ModelLabel } from '@/domain/agent-label';
@@ -82,7 +83,6 @@ import { DeletedModelRows } from './DeletedModelRows';
 type Target = ModelOrderKey['target'];
 type CheckTarget = Extract<Target, { kind: 'check' }>;
 type FolderTarget = Extract<Target, { kind: 'folder' }>;
-type Editor = NonNullable<ReturnType<typeof modelRulesReadResultSchema.parse>['editor']>;
 type SaveFailure =
   | { kind: 'message'; text: string }
   | { kind: 'blocked' }
@@ -139,9 +139,9 @@ function ModelRow({ title, description, order, toggle, tag, status, removal, chi
   const gone = removed && removal.gone;
   return (
     <section className="min-w-0">
-      <div className={cn('row-ground relative grid min-w-0 items-start gap-x-4 pointer-fine:has-[[data-model-order]:hover]:bg-hover @max-sm/model-table:pb-1 @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)] @sm/model-table:py-1', removed && 'bg-hover')}>
+      <div className={cn('row-inset relative grid min-w-0 items-start gap-x-4 rounded-control pointer-fine:has-[[data-model-order]:hover]:bg-hover @max-sm/model-table:pb-1 @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)] @sm/model-table:py-1', removed && 'bg-hover')}>
         {/* Stacked, a lone name sits at the bottom of its touch height, next to its model, unless a fold needs the room below it. */}
-        <div className={cn('grid min-w-0 grid-cols-[minmax(0,1fr)] content-start py-2 narrow:min-h-11 @max-sm/model-table:pt-2.5 @max-sm/model-table:pb-1', !toggle && '@max-sm/model-table:content-end')}>
+        <div className={cn('grid min-w-0 grid-cols-[minmax(0,1fr)] content-start py-2 narrow:min-h-11 @max-sm/model-table:pb-1', !toggle && '@max-sm/model-table:content-end')}>
           <div className="flex min-w-0 items-start gap-x-1.5 text-base">
             <h3 tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-base font-normal" aria-label={tag ? undefined : title}>
               <span className={cn('min-w-0 max-w-full wrap-anywhere', gone && 'text-muted line-through')}>{title}</span>
@@ -190,7 +190,7 @@ function ModelOrderButton({ label, open, onClick, preview, inherited, notes, rul
   const lines = inherited ? [{ text: inherited, warning: false }, ...notes] : notes;
   return (
     <button type="button" data-model-order={ruleKey}
-      className="flex w-full min-w-0 items-center justify-between gap-2 py-2 text-start after:absolute after:inset-0 after:rounded-sm enabled:cursor-pointer narrow:min-h-11"
+      className="flex w-full min-w-0 items-center justify-between gap-2 py-2 text-start after:absolute after:inset-0 after:rounded-control enabled:cursor-pointer narrow:min-h-11"
       aria-label={label} aria-describedby={description} aria-expanded={open} onClick={onClick}>
       <span id={description} className="grid min-w-0">
         <span className={cn('flex min-h-[1lh] min-w-0 items-center text-base', inherited ? 'text-muted' : 'font-medium')}>
@@ -398,26 +398,30 @@ export function ModelSettings({ actions, saved, onSaved, focus, request }: {
     );
     if (!block) return;
     top.current?.querySelector<HTMLElement>('[aria-pressed=true]')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
-    const more = block.querySelector<HTMLDetailsElement>('[data-details]');
-    if (more && (jump.field === 'expiryError' || jump.field === 'reviewerError')) more.open = true;
-    const field =
-      jump.field === 'description'
-        ? block.querySelector<HTMLElement>('textarea')
-        : jump.key.kind === 'row'
-          ? block.querySelector<HTMLElement>('input:not(:disabled)')
-          : jump.field === 'heading'
-          ? block.closest('section')?.querySelector<HTMLElement>('h3')
-          : jump.field === 'rule'
-            ? block.querySelector<HTMLElement>('button')
-            : (block.querySelector<HTMLElement>(
-                jump.field === 'expiryError'
-                  ? '[data-expiry]'
-                  : jump.field === 'reviewerError'
-                    ? '[data-reviewer] select, [data-reviewer] button'
-                    : '[aria-invalid=true], [data-ai-stack-add]',
-              ) ?? block.querySelector('button'));
-    (field ?? block).scrollIntoView?.({ block: 'center' });
-    field?.focus({ preventScroll: true });
+    const reach = () => {
+      const field =
+        jump.field === 'description'
+          ? block.querySelector<HTMLElement>('textarea')
+          : jump.key.kind === 'row'
+            ? block.querySelector<HTMLElement>('input:not(:disabled)')
+            : jump.field === 'heading'
+            ? block.closest('section')?.querySelector<HTMLElement>('h3')
+            : jump.field === 'rule'
+              ? block.querySelector<HTMLElement>('button')
+              : (block.querySelector<HTMLElement>(
+                  jump.field === 'expiryError'
+                    ? '[data-expiry]'
+                    : jump.field === 'reviewerError'
+                      ? '[data-reviewer] select, [data-reviewer] button'
+                      : '[aria-invalid=true], [data-ai-stack-add]',
+                ) ?? block.querySelector('button'));
+      (field ?? block).scrollIntoView?.({ block: 'center' });
+      field?.focus({ preventScroll: true });
+    };
+    const more = block.querySelector<HTMLElement>('[data-details] > [aria-expanded=false]');
+    // What it goes to inside a closed fold can be reached once the fold has opened.
+    if (more && (jump.field === 'expiryError' || jump.field === 'reviewerError')) { more.click(); afterPaint(reach); }
+    else reach();
     go(undefined);
   }, [jump, editor]);
   useEffect(() => {
@@ -667,8 +671,10 @@ export function ModelSettings({ actions, saved, onSaved, focus, request }: {
         setName('');
       }}>
         <ModelRowNameField autoFocus value={workName} duplicate={duplicate} onChange={setName} />
-        <Button type="submit" variant="outline" disabled={invalidName}>{t('models.confirmAdd')}</Button>
-        <Button type="button" variant="quiet" onClick={() => { add(null); setName(''); }}>{t('models.cancel')}</Button>
+        <div className="flex gap-2">
+          <Button type="submit" variant="outline" disabled={invalidName}>{t('models.confirmAdd')}</Button>
+          <Button type="button" variant="quiet" onClick={() => { add(null); setName(''); }}>{t('models.cancel')}</Button>
+        </div>
       </form>
     );
   };
@@ -696,7 +702,7 @@ export function ModelSettings({ actions, saved, onSaved, focus, request }: {
     const undoAvailable = canUndo && removals.has(id);
     return <div className="flex items-center justify-between gap-x-2 text-xs text-muted">
       <span className="min-w-0">{t(definitionDeleted ? 'models.willDelete' : 'models.willClear')}</span>
-      <Button variant="ref" className={cn('min-h-10 shrink-0', !undoAvailable && 'invisible')} aria-hidden={!undoAvailable} disabled={!undoAvailable}
+      <Button variant="quiet" size="note" className={cn('touch-target -my-1.5 -me-2 shrink-0 [--touch-room-y:--spacing(4)]', !undoAvailable && 'invisible')} aria-hidden={!undoAvailable} disabled={!undoAvailable}
         data-model-undo={undoAvailable ? id : undefined}
         onClick={() => undoRemoval(key)}>{t('models.undoDelete')}</Button>
     </div>;
@@ -743,8 +749,7 @@ export function ModelSettings({ actions, saved, onSaved, focus, request }: {
       return (
         <>
           <ModelRuleEditor key={modelRuleId(key)} rule={key} context={context}>
-            {defines && <Fold title={t('models.definition')} open={definitionOpen}
-              onToggle={event => showDefinition(event.currentTarget.open)}>
+            {defines && <Fold title={t('models.definition')} open={definitionOpen} onOpenChange={showDefinition} eager>
               <fieldset className="grid min-w-0 gap-3" data-rule={modelRuleId(row.key)} disabled={!!row.restore}>
                 <ModelRowNameField value={row.definition.name} duplicate={!row.restore && !!duplicateOf(row)} onChange={name =>
                   change({ ...row, definition: { ...row.definition, name } })} />
@@ -753,7 +758,7 @@ export function ModelSettings({ actions, saved, onSaved, focus, request }: {
               </fieldset>
             </Fold>}
           </ModelRuleEditor>
-          {!!available.length && <label className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-base">
+          {!!available.length && <label className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-base">
             {t('models.addTarget')}
             <NativeSelect className="w-60 min-w-0 narrow:w-full" value=""
               onChange={event => { select(available[Number(event.target.value)]!.target); fold(new Set([...folded].filter(id => id !== work))); }}>
@@ -799,7 +804,7 @@ export function ModelSettings({ actions, saved, onSaved, focus, request }: {
           status={source.isDraft(row.key) && !source.isDraft(order) ? t('models.draft') : undefined}
           toggle={hasChildren && (
             // Says what it opens, so it is not taken for the mark at the row's end, which opens the row's own settings.
-            <button type="button" className="flex h-8 flex-none cursor-pointer items-center gap-1.5 rounded-sm px-1.5 text-sm text-muted enabled:hover:bg-hover enabled:hover:text-ink disabled:cursor-default narrow:h-11"
+            <Button type="button" variant="quiet" size="small" className="gap-1 px-1.5 [--touch-room-y:--spacing(2)]"
               aria-expanded={expanded} aria-controls={`model-children-${work}`}
               aria-label={t(expanded ? 'models.fold' : 'models.unfold', { name: definitionName, children: childCount })}
               onClick={() => {
@@ -807,9 +812,9 @@ export function ModelSettings({ actions, saved, onSaved, focus, request }: {
                 if (expanded) next.add(work); else next.delete(work);
                 fold(next);
               }} disabled={row.definition.deleted || !!queryText}>
+              <TreeDisclosureChevron open={expanded} />
               {childCount}
-              <DisclosureChevron open={expanded} />
-            </button>
+            </Button>
           )}>
           {!removed && active && !target && panel(null, definitionName)}
         </ModelRow>
@@ -910,18 +915,18 @@ export function ModelSettings({ actions, saved, onSaved, focus, request }: {
           <div className="flex flex-wrap items-center gap-2">
             <h2 id={worksHeading} className={cn('m-0 min-w-0 flex-1 [word-break:auto-phrase]', SETTING_HEADING)}>{t('models.works')}</h2>
             <Input type="search" aria-label={t('models.filter')} placeholder={t('models.filter')}
-              className="min-h-control-sm py-1 @max-xl/model-table:order-last @xl/model-table:w-56"
+              className="@max-xl/model-table:order-last @xl/model-table:w-56"
               value={filter} onChange={event => setFilter(event.target.value)} />
             <div className="flex items-center gap-2">
               {adding?.parent !== null && <AddButton onClick={() => startRow(null)}>{t('models.add')}</AddButton>}
               <Popover open={menu} onOpenChange={setMenu}>
                 <PopoverTrigger asChild>
-                  <Button type="button" variant="outline" size="bar" aria-label={t('models.actions')} aria-haspopup="menu">
+                  <Button type="button" variant="outline" size="icon" aria-label={t('models.actions')} aria-haspopup="menu">
                     <Icon name="more" />
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent align="end" collisionPadding={8} role="menu" aria-label={t('models.actions')}
-                  onKeyDown={moveMenuFocus} className="w-max max-w-[calc(100dvw-16px)] p-1">
+                  onKeyDown={moveMenuFocus} pad="menu" className="w-max max-w-[calc(100dvw-16px)]">
                   <button type="button" role="menuitem" className={menuRow(false)} onClick={() => {
                     setMenu(false);
                     setShowDeleted(!showDeleted);
@@ -954,8 +959,8 @@ export function ModelSettings({ actions, saved, onSaved, focus, request }: {
         createPortal(
           <>
             {dirty && (
-              <div className="mb-2 grid max-h-[30dvh] gap-2 overflow-y-auto wrap-anywhere">
-                {batch && <Message size="band" tone="info" live className="rounded-lg" title={batch.label} action={{
+              <div className="mb-2 grid max-h-[30dvh] gap-2 overflow-y-auto wrap-anywhere **:focus-inset">
+                {batch && <Message size="band" tone="info" live className="rounded-box" title={batch.label} action={{
                   label: t('models.undoDelete'), disabled: pending || uncertain || !!restoring,
                   run: () => { undo(batch.stage); setBatch(undefined); },
                 }} />}
@@ -967,8 +972,8 @@ export function ModelSettings({ actions, saved, onSaved, focus, request }: {
                     disabled={pending || uncertain || !!restoring} onChange={(value) => setReasons(new Map(reasons).set(key, value))} />
                 )) : <ChangeReasonField value={reason} onChange={setReason} disabled={pending || uncertain || !!restoring} />}
                 {drafts.size > 1 && (
-                  <label className="flex w-fit items-center gap-2 text-sm text-muted narrow:min-h-11">
-                    <input type="checkbox" disabled={pending || uncertain || !!restoring} checked={separate}
+                  <label className="touch-target-y flex w-fit items-center gap-2 text-sm text-muted [--touch-room-y:--spacing(4)]">
+                    <input type="checkbox" name="separate-reasons" disabled={pending || uncertain || !!restoring} checked={separate}
                       onChange={(event) => setSeparate(event.target.checked)} />
                     {t('models.separateReasons')}
                   </label>
