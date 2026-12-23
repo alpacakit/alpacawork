@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import {
@@ -18,9 +17,7 @@ import {
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { automationNotices } from '@alpacawork/backend/test-dist/automations/push.js';
 import { systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
-import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
-import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { callerWorkspace } from './coordinator-caller.fixture.ts';
 import { assignResponsible } from './helpers/control-fixture.ts';
@@ -515,7 +512,7 @@ test('a result is listed until opened, and only an urgent one the person has not
   assert.deepEqual(read().results.latest?.tasks, [{ id: made.id, title: 'To review', state: 'todo' }]);
 });
 
-test('a task created from a follow-up on a result is listed with that result, and its later changes are news of the automation', async t => {
+test('a task created from a follow-up on a result is news of the automation and listed with that result, to a reader of the task\'s project', async t => {
   const w = callerWorkspace(t), { root, project } = w;
   const prepared = prepareAutomationVersion(root, [{ path: 'main.ts', source: `
     export const config = { on: { event: 'signal' }, timezone: 'UTC', limits: { perDay: 5 } };
@@ -532,23 +529,29 @@ test('a task created from a follow-up on a result is listed with that result, an
     })] as const;
   });
   const context = { actor: human, caller: () => human };
-  const results = () => automationProgramRunsViewSchema.parse(
-    bundleCommands['automation/run/list'].run(root, { automation: id }, context)).runs.map(run => [run.number, run.tasks]);
-  const say = async (title: string, about: { automation: string; automationRun?: number }) => {
+  const results = (reader: Parameters<typeof bundleCommands['automation/run/list']['run']>[2] = context) => automationProgramRunsViewSchema.parse(
+    bundleCommands['automation/run/list'].run(root, { automation: id }, reader)).runs.map(run => [run.number, run.tasks]);
+  const say = async (title: string, about: { automation: string; automationRun?: number }, parentId = project) => {
     const { conversation, requestId } = w.screenRun({ words: title, session: null, running: false, about });
     const commands = new ControlTaskCommands(root, { kind: 'main', provider: 'screen', conversationId: conversation, message: requestId });
-    return (await commands.create({ parentId: project, userRequested: true, tasks: [{ title }] })).tasks[0]!;
+    return (await commands.create({ parentId, userRequested: true, tasks: [{ title }] })).tasks[0]!;
   };
-  const followed = await say('Look into it', { automation: id, automationRun: asked });
-  await say('Change its hour', { automation: id });
-  assert.deepEqual(results(), [[asked + 1, []], [asked, [{ id: followed.id, title: 'Look into it', state: 'todo' }]]]);
-
   const journal = keepControlChanges(root);
   t.after(journal.close);
   const list = (cursor?: string) => automationProgramListResultSchema.parse(bundleCommands['automation/list'].run(root, { cursor }, context));
   const { cursor } = list();
-  await new TaskReportService(root).report({ task: followed.id, state: 'stopped', title: 'No longer needed', description: 'Synthetic',
-    opId: randomUUID(), expectedTaskHash: (await new ControlTaskStore(root).get(followed.id)).hash }, human, human);
+  await say('Change its hour', { automation: id });
+  assert.deepEqual(list(cursor).automations, []);
+  const followed = await say('Look into it', { automation: id, automationRun: asked });
   assert.deepEqual(list(cursor).automations.map(automation => automation.id), [id]);
-  assert.deepEqual(results().at(-1), [asked, [{ id: followed.id, title: 'Look into it', state: 'stopped' }]]);
+  const own = { id: followed.id, title: 'Look into it', state: 'todo' };
+  assert.deepEqual(results(), [[asked + 1, []], [asked, [own]]]);
+
+  const other = (await new ControlTaskCommands(root, human).create({ kind: 'project', color: '#39659b', parentId: null, userRequested: null, tasks: [{ title: 'Other project' }] })).tasks[0]!;
+  const elsewhere = await say('Tell the other project', { automation: id, automationRun: asked }, other.id);
+  const placement = await assignResponsible(root, followed, 'claude');
+  const scoped = { actor: { kind: 'placement', placementId: placement.id } as const,
+    caller: () => ({ kind: 'run', runId: 'R1', role: 'owner', responsible: true, taskId: followed.id, placementId: placement.id } as const) };
+  assert.deepEqual(results().at(-1), [asked, [own, { id: elsewhere.id, title: 'Tell the other project', state: 'todo' }]]);
+  assert.deepEqual(results(scoped).at(-1), [asked, [own]]);
 });

@@ -14,6 +14,7 @@ import { RunStore } from '@alpacawork/runs';
 import {
   automationRunListTasks, coordinatorCallTaskIds,
 } from '@alpacawork/backend/test-dist/automations/automation-task-records.js';
+import { bundleRunScope } from '@alpacawork/backend/test-dist/automations/bundle-run-scope.js';
 import { pruneBundleHistory } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { type AutomationAiStubOptions } from './helpers/automation-ai-stub.ts';
 import {
@@ -964,13 +965,13 @@ test('automationRunListTasks and coordinatorCallTaskIds break same-millisecond t
     assert.deepEqual(coordinatorCallTaskIds(control.connection, ['R99']), ['T9', 'T10', 'T11']);
     assert.deepEqual(coordinatorCallTaskIds(control.connection, ['R100']), ['T9', 'T10', 'T11']);
 
-    const run1Rows = automationRunListTasks(control.connection, [['auto-tie', 1]], true);
+    const run1Rows = automationRunListTasks(control.connection, [['auto-tie', 1]], true, bundleRunScope(null));
     assert.deepEqual(run1Rows.map(r => ({ id: r.task_id, title: r.title, state: r.base_state, hold: r.hold })), [
       { id: 'T9', title: 'Task 9', state: 'todo', hold: 0 },
       { id: 'T10', title: null, state: null, hold: null },
       { id: 'T11', title: 'Task 11', state: 'todo', hold: 0 },
     ]);
-    const run2Rows = automationRunListTasks(control.connection, [['auto-tie', 2]], false);
+    const run2Rows = automationRunListTasks(control.connection, [['auto-tie', 2]], false, bundleRunScope(null));
     assert.deepEqual(run2Rows.map(r => r.task_id), ['T9', 'T10', 'T11']);
   } finally {
     control.close();

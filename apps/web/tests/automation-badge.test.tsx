@@ -1,7 +1,10 @@
+import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { badged, closed, edited, observed, offered, unbadged } from '../src/features/coordinator/editor/lifecycle';
 import { aboutAutomation, automationIn, documentSchema, inlines, draftDocument, emptyDocument, sentBadge, serialize, taskLabel, taskReferencesIn, type Document, type Inline } from '../src/features/coordinator/editor/document';
+import { AutomationLabelText } from '../src/features/coordinator/LabelFace';
 import { splitMessage } from '../src/features/coordinator/editor/wire';
+import { startI18n } from '@alpacawork/i18n';
 import { taskTokens } from '@alpacawork/contract/coordinator';
 
 // An automation's badge names what a message is about, apart from its Tasks: at most one real automation ID.
@@ -109,4 +112,10 @@ test("only a sent message's own badge is drawn as the result's, not a number in 
   const at = '2026-01-08T00:00:00.000Z';
   const parts = splitMessage('Unlike A8, A7 compare with A7', new Set(), new Map(), new Map([['A7', 'Digest']]), { automation: 'A7', at }).filter(part => part.kind === 'automation');
   expect(parts.map(part => part.runAt)).toEqual([undefined, at, undefined]);
+});
+
+test('the badges of two results of one day tell them apart', async () => {
+  await startI18n();
+  const drawn = (runAt: string) => renderToStaticMarkup(<AutomationLabelText id="A7" name="Digest" runAt={runAt} />);
+  expect(drawn('2026-01-08T03:00:00.000Z')).not.toBe(drawn('2026-01-08T03:15:00.000Z'));
 });

@@ -19,7 +19,7 @@ import {
 import {
   AUTOMATION_AI_CALL_OPERATIONS_SQL, AUTOMATION_AI_UNAVAILABLE_OPERATIONS_SQL,
   AUTOMATION_DESTINATION_OPERATIONS_SQL, AUTOMATION_TASK_CREATE_OPERATIONS_SQL,
-  AUTOMATION_TASK_WRITE_OPERATIONS_SQL, bundleRunScope, bundleTaskProject,
+  AUTOMATION_TASK_WRITE_OPERATIONS_SQL, bundleRunScope, bundleTaskProject, type RunScope,
   isDestinationOperation, isTaskCreateOperation,
 } from './bundle-run-scope.js';
 import {
@@ -35,7 +35,6 @@ const WEEK_MS = 7 * 86_400_000;
 const THIRTY_DAYS_MS = 30 * 86_400_000;
 const STORAGE_BYTES = 200 * 1024 * 1024;
 type DbRow = Record<string, SQLOutputValue>;
-type RunScope = ReturnType<typeof bundleRunScope>;
 export type BundleMode = 'live' | 'trial';
 export type RunKey = { uuid: string; number: number };
 export type BundleRefusal = { kind: string; reason: string };
@@ -455,7 +454,7 @@ type RunListDetails = Pick<AutomationRunSummary, 'tasks' | 'httpStatus'> & {
 };
 
 /** Read only the evidence used by list rows, for the whole page. */
-function runListDetails(db: DatabaseSync, page: ReadonlyArray<readonly [SQLOutputValue, SQLOutputValue]>, forView: 'history' | 'list' | 'overview'): Map<string, RunListDetails> {
+function runListDetails(db: DatabaseSync, page: ReadonlyArray<readonly [SQLOutputValue, SQLOutputValue]>, forView: 'history' | 'list' | 'overview', scope: RunScope): Map<string, RunListDetails> {
   const details = new Map<string, RunListDetails>();
   if (!page.length) return details;
   const rows = db.prepare(`WITH page(automation_id,number) AS (
@@ -489,7 +488,7 @@ function runListDetails(db: DatabaseSync, page: ReadonlyArray<readonly [SQLOutpu
     }
     details.set(key, item);
   }
-  for (const row of automationRunListTasks(db, page, forView === 'history')) {
+  for (const row of automationRunListTasks(db, page, forView === 'history', scope)) {
     const key = runKey(row.automation_id, row.run_number);
     const item = details.get(key) ?? { tasks: [], httpStatus: null, destinationFailed: false, aiAlias: null };
     item.tasks.push({
@@ -567,7 +566,7 @@ export function bundleRunsPage(db: DatabaseSync, { automation, task, taskTree, s
     r.condition_result,r.summary,r.notify,r.delivery,r.error,a.external_id AS automation_external_id,a.number AS automation_number
     FROM ${from} ${conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''} ORDER BY ${order} LIMIT ?`).all(read.params, ...args);
   const page = rows.slice(0, limit), last = page.at(-1);
-  const details = runListDetails(db, page.map(row => [row.automation_id!, row.number!]), 'history');
+  const details = runListDetails(db, page.map(row => [row.automation_id!, row.number!]), 'history', read);
   return {
     runs: page.map(row => {
       const evidence = details.get(runKey(row.automation_id, row.number));
@@ -749,7 +748,7 @@ export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAu
   const failedNumber = base.attention.find(item => item.kind === 'failed')?.run ?? null;
   const rows = db.prepare(`SELECT automation_id,number,state,at,last_at,trigger_kind,trigger_ref,manual,digest,error
     FROM automation_runs WHERE automation_id=? AND number IN (?,?)`).all(a.uuid, state.last_run_number ?? null, failedNumber);
-  const details = runListDetails(db, rows.map(row => [a.uuid, row.number!]), 'overview');
+  const details = runListDetails(db, rows.map(row => [a.uuid, row.number!]), 'overview', read);
   const run = rows.find(row => row.number === state.last_run_number);
   const failedRun = rows.find(row => row.number === failedNumber);
   const failure = details.get(runKey(a.uuid, failedNumber));
@@ -782,7 +781,7 @@ export function bundleListEntries(db: DatabaseSync, root: string, automations: B
   const keys = [...states.values()].filter(row => row.last_run_number !== null).map(row => [row.id!, row.last_run_number!] as const);
   const lastRuns = db.prepare(`SELECT r.automation_id,r.number,r.state,r.at,r.last_at
     FROM json_each(?) i JOIN automation_runs r ON r.automation_id=json_extract(i.value,'$[0]') AND r.number=json_extract(i.value,'$[1]')`).all(JSON.stringify(keys));
-  const details = runListDetails(db, keys, 'list');
+  const details = runListDetails(db, keys, 'list', read);
   const results = automationResults(db, ids, read);
   const byOwner = new Map(lastRuns.map(row => [row.automation_id, row]));
   return automations.map(a => {

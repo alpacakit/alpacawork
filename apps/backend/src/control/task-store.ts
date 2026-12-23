@@ -561,7 +561,7 @@ function insertLogs(db: DatabaseSync, taskUuid: string, previousLength: number, 
     const text = texts.get(entry.id);
     if (text !== undefined) db.prepare('INSERT INTO log_texts(log_id,text) VALUES (?,?)').run(entry.id, text);
   }
-  if (added.length) touchFollowedResult(db, taskUuid);
+  if (nextOrdinal === 0n && added[0]) touchFollowedResult(db, added[0]);
 }
 
 export class ControlTaskStore {

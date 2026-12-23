@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { AutomationResultChoice, AutomationResults, AutomationRunDelivery } from '@alpacawork/contract/automation-program';
 import { touch } from '@alpacawork/db';
 import { automationRunListTasks, runListTaskState } from './automation-task-records.js';
-import { bundleRunScope } from './bundle-run-scope.js';
+import { bundleRunScope, type RunScope } from './bundle-run-scope.js';
 import type { BundleAutomation } from './bundle-store.js';
 
 type Settled = { live: boolean; state: string; report?: string; notify?: boolean };
@@ -13,7 +13,7 @@ type Settled = { live: boolean; state: string; report?: string; notify?: boolean
  */
 export function runDelivery(db: DatabaseSync, key: { uuid: string; number: number }, run: Settled): AutomationRunDelivery | null {
   if (!run.live || run.state !== 'done') return null;
-  if (automationRunListTasks(db, [[key.uuid, key.number]], false).some(task => task.requested && task.user_requested)) return 'task';
+  if (automationRunListTasks(db, [[key.uuid, key.number]], false, bundleRunScope(null)).some(task => task.requested && task.user_requested)) return 'task';
   return run.notify ? 'urgent' : run.report ? 'list' : null;
 }
 
@@ -24,7 +24,7 @@ const UNREAD = `r.delivery IN ('list','urgent') AND r.number>coalesce(s.read_run
  * What the automations tab shows for each automation: its latest result, and how many the person has not opened.
  * Without statistics SQLite would walk every run by primary key to find the latest result, so the index is named.
  */
-export function automationResults(db: DatabaseSync, uuids: string, scope: ReturnType<typeof bundleRunScope>): Map<string, AutomationResults> {
+export function automationResults(db: DatabaseSync, uuids: string, scope: RunScope): Map<string, AutomationResults> {
   const rows = db.prepare(`WITH listed AS (
       SELECT a.id,coalesce(s.choice,'urgent') AS choice,
         CASE WHEN coalesce(s.choice,'urgent')<>'history' THEN (SELECT r.number FROM automation_runs r INDEXED BY automation_run_delivery
@@ -35,7 +35,7 @@ export function automationResults(db: DatabaseSync, uuids: string, scope: Return
     ) SELECT listed.*,r.finished_at,r.summary FROM listed
     LEFT JOIN automation_runs r ON r.automation_id=listed.id AND r.number=listed.latest`).all(scope.params, uuids);
   const tasks = new Map<string, NonNullable<AutomationResults['latest']>['tasks']>();
-  for (const task of automationRunListTasks(db, rows.filter(row => row.latest !== null).map(row => [row.id!, row.latest!] as const), true)) {
+  for (const task of automationRunListTasks(db, rows.filter(row => row.latest !== null).map(row => [row.id!, row.latest!] as const), true, scope)) {
     const id = String(task.automation_id);
     tasks.set(id, [...tasks.get(id) ?? [], { id: task.task_id, title: task.title ?? '', state: runListTaskState(task) }]);
   }

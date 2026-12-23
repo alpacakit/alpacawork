@@ -4,6 +4,7 @@ import { touch } from '@alpacawork/db';
 import { effectiveTaskState, type TaskBaseState } from '@alpacawork/raw';
 import type { AutomationOrigin } from '@alpacawork/raw/automation';
 import { CommittedRefusal, withControlWrite, type ControlTx } from '../control/task-transition.js';
+import type { RunScope } from './bundle-run-scope.js';
 import { bundleVersion } from './bundle-store.js';
 import { resultFollowUps } from './result-follow-ups.js';
 
@@ -139,12 +140,13 @@ export const runListTaskState = (row: AutomationRunListTaskRow) => row.base_stat
 /**
  * Single authoritative task list for a page of automation runs, covering tasks created or requested by both
  * code SDK calls and `coordinator.run` AI Runs, and those created from a follow-up on its result, in chronological order
- * via the partial indexes.
+ * via the partial indexes. A follow-up may create its Task in any project, so a reader held to one gets only that project's.
  */
 export function automationRunListTasks(
   db: DatabaseSync,
   page: ReadonlyArray<readonly [SQLOutputValue, SQLOutputValue]>,
   withState: boolean,
+  scope: RunScope,
 ): AutomationRunListTaskRow[] {
   if (!page.length) return [];
   return db.prepare(`WITH page(automation_uuid, number) AS (
@@ -166,7 +168,7 @@ export function automationRunListTasks(
       FROM page p
       CROSS JOIN automations a ON a.id = p.automation_uuid
       CROSS JOIN ${resultFollowUps('+a.external_id', '+p.number')}
-      JOIN tasks t ON t.id = l.task_id
+      JOIN tasks t ON t.id = l.task_id AND t.lifecycle <> 'deleted'
     )
     SELECT r.automation_uuid AS automation_id, r.run_number, r.task_id,
       CASE WHEN t.lifecycle <> 'deleted' THEN t.title END AS title, t.user_requested, r.requested,
@@ -179,7 +181,8 @@ export function automationRunListTasks(
       GROUP BY automation_uuid, run_number, task_id
     ) r
     LEFT JOIN tasks t ON t.external_id = r.task_id
-    ORDER BY r.automation_uuid, r.run_number, r.first_at, t.number, r.task_id`).all(JSON.stringify(page)) as AutomationRunListTaskRow[];
+    WHERE ${scope.owned('t')}
+    ORDER BY r.automation_uuid, r.run_number, r.first_at, t.number, r.task_id`).all(scope.params, JSON.stringify(page)) as AutomationRunListTaskRow[];
 }
 
 /**
