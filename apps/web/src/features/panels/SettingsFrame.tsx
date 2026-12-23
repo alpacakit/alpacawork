@@ -4,6 +4,7 @@ import { BackButton } from "@/components/ui/back-button";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
+import { PendingRegion } from "@/components/ui/loadable";
 import { Column, ColumnSlot } from "@/features/inbox/column";
 import { COLUMN } from "@/features/reader/reading-column";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
@@ -24,11 +25,11 @@ type BodyProps = ComponentProps<"div"> & {
 type FooterProps = ComponentProps<"div">;
 
 const faceParts = {
-  Root: Fragment, Bar: FaceBar, Body: FaceBody, Footer: FaceFooter,
+  Root: Fragment, Bar: FaceBar, Body: FaceBody, Footer: FaceFooter, Pending: FacePending,
   tabListClass: "min-w-0 flex-auto gap-0.5 py-1", tabClass: "px-1.5",
 };
 const dialogParts = {
-  Root: ModalFrame, Bar: ModalBar, Body: ModalBody, Footer: ModalFooter,
+  Root: ModalFrame, Bar: ModalBar, Body: ModalBody, Footer: ModalFooter, Pending: ModalPending,
   tabListClass: "-mx-1", tabClass: undefined,
 };
 const Parts = createContext<typeof faceParts | typeof dialogParts>(faceParts);
@@ -147,6 +148,16 @@ function ModalBody({ children, heading: _heading, description, examples: _exampl
 function FaceFooter({ children, ...props }: FooterProps) {
   return <div className="flex-none border-t border-line px-5 has-[>div:empty]:hidden"><div {...props}
     className={cn(COLUMN.body, "py-3 empty:hidden", props.className)}>{children}</div></div>;
+}
+
+/** The face is on screen before its page's code: it is named and can be closed from its first frame. */
+function FacePending() {
+  return <><FaceBar /><FaceBody><PendingRegion pending shape="settingRows" /></FaceBody></>;
+}
+
+/** A dialog opens once, with its page: opening it for the wait would play its entrance twice. */
+function ModalPending() {
+  return null;
 }
 
 function ModalFooter(props: FooterProps) {
