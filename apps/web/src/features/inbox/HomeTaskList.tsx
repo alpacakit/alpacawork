@@ -1,13 +1,15 @@
-import { Fragment, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
+import { type DependencyList, Fragment, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { DisclosureBody } from "@/components/ui/disclosure";
 import { Seg } from "@/components/ui/tabs";
 import { useConnection } from "@/data/connection";
 import { useOfflineShown } from "@/data/reach";
+import { useTaskIndex, useWorkspaceInfo } from "@/data/queries";
 import { isDatedRead } from "@/data/read-model";
 import type { Task } from "@/data/types";
 import type { TaskSection } from "@/domain/tasks";
 import { TodayMarks } from "@/features/analysis/TodayMarks";
+import { completionTaken } from "@/features/coordinator/sent-mark";
 import { AutomationAttentionRows } from "@/features/automations/AttentionRows";
 import { useOverdueCount } from "@/features/people/labels";
 import { ListScroll } from "@/features/shell/ListScroll";
@@ -265,7 +267,7 @@ function DoingRows({ rows, restOpen, onToggleRest }: {
   onToggleRest: () => void;
 }) {
   const body = useRef<HTMLDivElement>(null);
-  useListMotion(body, [rows]);
+  useTaskListMotion(body, [rows]);
   const rest = rows.slice(FIRST_DOING);
   const list = { section: "doing", dated: false } as const;
   return (
@@ -315,12 +317,12 @@ function InboxView({
   const showDayCounts = days.length > 1;
   // One owner for every day: a row or a day leaving closes up all that stands below it, its headings too.
   const list = useRef<HTMLElement>(null);
-  useListMotion(list, [days]);
+  useTaskListMotion(list, [days]);
   return (
     <section ref={list} data-inbox-section="review">
       <AutomationAttentionRows stacked={stacked} />
       {waitingCount === 0 ? (
-        <p className="m-0 px-pane py-3 text-xs text-soft">
+        <p data-motion-key="none" className="m-0 px-pane py-3 text-xs text-soft">
           {tt("home.turnNone")}
         </p>
       ) : (
@@ -397,6 +399,13 @@ function OtherView({
   );
 }
 
+/** The list's moves; a task that goes because it was completed here is lit in the colour of done before the rows close up. */
+function useTaskListMotion(box: RefObject<HTMLElement | null>, deps: DependencyList) {
+  const { byId } = useTaskIndex();
+  const root = useWorkspaceInfo(info => info.root);
+  useListMotion(box, deps, undefined, undefined, { lights: key => !byId.has(key) && completionTaken(root, key) ? "var(--done)" : null });
+}
+
 type TaskRowsProps = {
   rows: readonly Listed[];
   section: TaskSection;
@@ -406,7 +415,7 @@ type TaskRowsProps = {
 /** A section's rows with their own `useListMotion` owner, separate from `DisclosureBody` folds and mode switches. */
 function AnimatedRows(props: TaskRowsProps) {
   const listRef = useRef<HTMLUListElement>(null);
-  useListMotion(listRef, [props.rows]);
+  useTaskListMotion(listRef, [props.rows]);
   return <TaskRows {...props} listRef={listRef} />;
 }
 

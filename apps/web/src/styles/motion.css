@@ -76,6 +76,9 @@
            your words reached, its mark popping into the row (ease-pop), and as its task comes to wait for you, the dot
            running from where it was at work. With no way to run (both ends level, or no start in sight) or with reduced
            motion, only the frame lights (lib/motion.ts beam, flash; features/inbox/send-signal.ts)
+   Completed  a task completed here goes from the list as a message arrives in it: the same frame lights round its row,
+           in done's green, held for read; then row and frame fade together as the rows under it close up over base
+           (lib/motion.ts useListMotion `lights`). A scroll ends the hold. Reduced motion: the row is simply gone
    Frequent things move least: the clock's tick moves nothing; a row's update only tints it.
    Every question answered: once the stamp is read (its hold) and the card is half gone (fling ÷2), a ring of one
    piece per answer fills piece by piece (each base, all within slow ×2), its tick draws in base, it settles with
