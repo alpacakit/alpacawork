@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { postScopedSettings } from './helpers/scoped-settings.ts';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import {
@@ -135,35 +136,35 @@ test('automation configuration requires reasons from AI callers and records supp
     FROM change_history h JOIN change_reasons r ON r.id=h.reason_id JOIN change_operations o ON o.id=r.operation_id
     WHERE h.kind='automation-approval' OR (h.kind='automation' AND h.target_id=? AND o.kind='automation/approval/set')
     ORDER BY h.seq`).all(id).map(row => ({ ...row })));
+  const scoped = (approval: 'manual' | 'auto', options: Parameters<typeof postScopedSettings>[2] = {}) =>
+    postScopedSettings(f.server.url, { 'automations.edit_approval': approval }, options);
+  const savedScoped = async (response: Promise<Response>) => assert.equal((await response).status, 200);
   const beforeApproval = counts();
-  for (const input of [
-    { approval: 'auto' },
-    { approval: 'auto', reason: '   ' },
-    { under: f.project, approval: 'manual' },
-    { automation: id, expectedHash: view.hash, approval: 'auto' },
-  ]) {
-    const response = await f.postAutoRaw('approval/set', input, coordinator);
-    assert.equal(response.status, 403);
-  }
+  for (const response of [
+    scoped('auto', { headers: coordinator }),
+    scoped('auto', { reason: '   ', headers: coordinator }),
+    scoped('manual', { project: f.project, headers: coordinator }),
+    f.postAutoRaw('approval/set', { automation: id, expectedHash: view.hash, approval: 'auto' }, coordinator),
+  ]) assert.equal((await response).status, 403);
   assert.deepEqual(counts(), beforeApproval);
 
-  await f.postAuto('approval/set', { approval: 'auto', reason: 'Global auto reason' });
-  await f.postAuto('approval/set', { under: f.project, approval: 'manual', reason: 'Project manual reason' });
+  await savedScoped(scoped('auto', { reason: 'Global auto reason' }));
+  await savedScoped(scoped('manual', { project: f.project, reason: 'Project manual reason' }));
   await f.postAuto('approval/set', { automation: id, expectedHash: view.hash, approval: 'auto', reason: 'Automation auto reason' });
   assert.deepEqual(approvalHistory(), [
-    { kind: 'automation-approval', target_id: 'global', action: 'updated', body: 'Global auto reason', operation_kind: 'automation/approval/set' },
-    { kind: 'automation-approval', target_id: f.project, action: 'updated', body: 'Project manual reason', operation_kind: 'automation/approval/set' },
+    { kind: 'automation-approval', target_id: 'global', action: 'updated', body: 'Global auto reason', operation_kind: 'scoped-settings/set' },
+    { kind: 'automation-approval', target_id: f.project, action: 'updated', body: 'Project manual reason', operation_kind: 'scoped-settings/set' },
     { kind: 'automation', target_id: id, action: 'updated', body: 'Automation auto reason', operation_kind: 'automation/approval/set' },
   ]);
   f.store(({ connection: db }) => {
     for (const seq of db.prepare(`SELECT h.seq FROM change_history h JOIN change_reasons r ON r.id=h.reason_id
-      JOIN change_operations o ON o.id=r.operation_id WHERE o.kind='automation/approval/set' ORDER BY h.seq`).all()) {
+      JOIN change_operations o ON o.id=r.operation_id WHERE o.kind IN ('automation/approval/set','scoped-settings/set') ORDER BY h.seq`).all()) {
       const detail = readChangeHistory(db, Number(seq.seq), () => true);
       assert.equal(detail.canUndo, false, `approval history entry ${seq.seq} must not offer undo`);
     }
   });
   // Human callers may omit a reason on approval settings as well.
-  await f.postAuto('approval/set', { approval: 'manual' });
+  await savedScoped(scoped('manual'));
   f.store(({ connection: db }) => {
     const latestGlobal = listChangeHistory(db, { kind: 'automation-approval', target: 'global', limit: 1 }).entries[0]!;
     const detail = readChangeHistory(db, latestGlobal.seq, () => true);
@@ -209,18 +210,20 @@ test('canUndo and canRestorePoint match selectable restore items across approval
     f.store(({ connection: db }) => listChangeHistory(db, { ...filter, limit: 1 }).entries[0]!.seq);
 
   // 1. Global and project approval-only changes (alone, then changed again).
-  await f.postAuto('approval/set', { approval: 'auto' });
+  const scoped = async (approval: 'manual' | 'auto' | null, project?: string) =>
+    assert.equal((await postScopedSettings(f.server.url, { 'automations.edit_approval': approval }, project ? { project } : {})).status, 200);
+  await scoped('auto');
   const globalFirst = latestSeq({ kind: 'automation-approval', target: 'global' });
   assertMatchesPlan(globalFirst, 'global approval alone', { canUndo: false, canRestorePoint: false });
-  await f.postAuto('approval/set', { approval: 'manual' });
+  await scoped('manual');
   const globalSecond = latestSeq({ kind: 'automation-approval', target: 'global' });
   assertMatchesPlan(globalFirst, 'global approval after another approval change', { canUndo: false, canRestorePoint: false });
   assertMatchesPlan(globalSecond, 'global approval latest', { canUndo: false, canRestorePoint: false });
 
-  await f.postAuto('approval/set', { under: f.project, approval: 'auto' });
+  await scoped('auto', f.project);
   const projectFirst = latestSeq({ kind: 'automation-approval', target: f.project });
   assertMatchesPlan(projectFirst, 'project approval alone', { canUndo: false, canRestorePoint: false });
-  await f.postAuto('approval/set', { under: f.project, approval: 'inherit' });
+  await scoped(null, f.project);
   const projectSecond = latestSeq({ kind: 'automation-approval', target: f.project });
   assertMatchesPlan(projectFirst, 'project approval after another approval change', { canUndo: false, canRestorePoint: false });
   assertMatchesPlan(projectSecond, 'project approval latest', { canUndo: false, canRestorePoint: false });

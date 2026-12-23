@@ -47,6 +47,7 @@ import { acceptDueResume } from '@alpacawork/backend/test-dist/control/auto-resu
 import { RequestService } from '@alpacawork/backend/test-dist/control/requests.js';
 import { closeUnrecoverableAutomationRun } from '@alpacawork/backend/test-dist/runs/automation-lifetime.js';
 import { changeFixture } from './helpers/change-fixture.ts';
+import { setScopedSettings } from './helpers/scoped-settings.ts';
 import { changeAudit } from './helpers/control-change-audit.ts';
 import { assignResponsible, grantFixtureRequest } from './helpers/control-fixture.ts';
 import { fields } from './runs-fixtures.ts';
@@ -138,14 +139,10 @@ export async function run(event, context) {
     const { automation: draft } = await step('save an automation bundle', () =>
       bundleCommands['automation/new'].run(root, { under: 'P1', name: 'Audit delivered signals', files, reason: 'Synthetic setup' }, context()));
     const id = draft.id;
-    await step('set global edit approval policy', () =>
-      bundleCommands['automation/approval/set'].run(root, { approval: 'auto', reason: 'Synthetic approval' }, context()));
-    await step('set project edit approval policy', () =>
-      bundleCommands['automation/approval/set'].run(root, { under: 'P1', approval: 'manual', reason: 'Synthetic approval' }, context()));
-    await step('clear project edit approval policy back to inherit', () =>
-      bundleCommands['automation/approval/set'].run(root, { under: 'P1', approval: 'inherit', reason: 'Synthetic approval' }, context()));
-    await step('reset global edit approval policy to manual', () =>
-      bundleCommands['automation/approval/set'].run(root, { approval: 'manual', reason: 'Synthetic approval' }, context()));
+    await step('set global edit approval policy', () => setScopedSettings(root, { 'automations.edit_approval': 'auto' }));
+    await step('set project edit approval policy', () => setScopedSettings(root, { 'automations.edit_approval': 'manual' }, 'P1'));
+    await step('clear project edit approval policy back to inherit', () => setScopedSettings(root, { 'automations.edit_approval': null }, 'P1'));
+    await step('reset global edit approval policy to manual', () => setScopedSettings(root, { 'automations.edit_approval': 'manual' }));
     await step('set individual automation edit approval override', () =>
       bundleCommands['automation/approval/set'].run(root, {
         automation: id, expectedHash: control.read(db => readBundleAutomation(db, id)).hash, approval: 'manual', reason: 'Synthetic approval',

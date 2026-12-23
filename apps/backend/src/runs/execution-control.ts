@@ -35,6 +35,7 @@ import { aiHolds, heldAi, laterRows, startableAis, type AiHold } from './ai-hold
 import { defaultCoordinatorAiStack } from '../control/model-rules.js';
 import type { AgentsSettings } from '../agents-settings.js';
 import { strictResume, strictResumeValid } from '../control/resume-stop.js';
+import { scopedSettingsOfTasks } from '../control/scoped-settings.js';
 
 /**
  * The folder a coordinator's agent works in: empty and its own (0700, made by the scheduler before it reserves the
@@ -69,14 +70,14 @@ function withInstructions(build: (limit?: number) => string, launch: Omit<Launch
 }
 /**
  * Fixes what one attempt launches. A Task's Run calls alpacawork with its own credential, below its callers, in its
- * own directory, for `run_minutes`. A screen coordinator has no callers, works in its own empty folder, and uses the
+ * own directory, for its project's `limits.run_minutes`. A screen coordinator has no callers, works in its own empty folder, and uses the
  * scheduler's bound invocation and the credential passed to its launch environment.
  * An automation Run gets its own Run credential (never speaking as the screen coordinator), works in its per-Run empty
  * directory, has no Task instructions or compaction, and runs until its overall ceiling (`automation.deadlineAt`
  * via `automationRunMinutes`), never relying on `limits.run_minutes`.
  */
 export function reserveAttempt(store: RunStore, tx: RunTransaction, run: RuntimeRunRecord, entry: string,
-  limits: Pick<Limits, 'run_minutes' | 'coordinator_run_minutes' | 'coordinator_command_seconds'>, invocation: AgentInvocation = invocationForRun(run)): LaunchSnapshot {
+  limits: Pick<Limits, 'coordinator_run_minutes' | 'coordinator_command_seconds'>, invocation: AgentInvocation = invocationForRun(run)): LaunchSnapshot {
   if (attemptOf(store, run.id)) throw new Error(`Run already has an invocation: ${run.id}`);
   const db = store.connection;
   const row = db.prepare('SELECT prompt FROM runs WHERE id=?').get(runNumber(run.id))!;
@@ -93,7 +94,7 @@ export function reserveAttempt(store: RunStore, tx: RunTransaction, run: Runtime
   const resumeIdentity = taskRun ? strictResume(db, run.requestId) : null;
   const runMinutes = coordinator ? limits.coordinator_run_minutes
     : isAutomationRun(run) ? automationRunMinutes(run, Date.now())
-    : limits.run_minutes;
+    : scopedSettingsOfTasks(db, [run.task], ['limits.run_minutes']).get(run.task)!['limits.run_minutes'];
   const attemptId = randomUUID();
   const compaction = taskRun && !resumeIdentity ? claimCompaction(db, run.id, attemptId, invocation, new Date().toISOString()) : null;
   // Only Task Runs auto-compact: coordinator turns reset at end of turn, and automation Runs are single-turn.

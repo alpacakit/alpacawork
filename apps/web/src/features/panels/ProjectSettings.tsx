@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { FormProvider, useFormContext, useFormState, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -17,37 +18,45 @@ import { Input } from "@/components/ui/input";
 import { Message } from "@/components/ui/message";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { NativeSelect } from "@/components/ui/native-select";
 import { DEFAULT_SCHEMA, MAX_PROJECT_ALIAS_LENGTH } from "@alpacawork/contract";
 import { useFieldCatalog, useTaskSchema } from "@/data/fields";
 import { useTask, useTaskView, useWorkspaceInfo } from "@/data/queries";
 import type { WorkspaceInfo } from "@/data/types";
 import { Textarea } from "@/components/ui/textarea";
 import { ProjectArchiveSection } from "@/features/archive/ProjectArchiveSection";
-import { approvalChoices } from "@/features/automations/approval-data";
 import { FolderInput } from "@/features/forms/FolderInput";
 import { ProjectColorField } from "@/features/forms/ProjectColorField";
 import { SubmitButton } from "@/features/forms/server-form";
 import { SettingsSaveError } from "./SettingsSaveError";
 import { SchemaFields } from "./SchemaFields";
-import { draftValues, projectPolicyChanged, type ProjectDraft } from "./settings-draft";
+import { TabsContent } from "@/components/ui/tabs";
+import type { ProjectTab } from "@/state/dialog-store";
+import { ProjectBehaviorRows, ProjectNotificationRows, scopedFieldId, useScopedSettingName } from "./ScopedSettings";
+import { draftValues, projectPolicyChanged, unreadableLimits, type ProjectDraft } from "./settings-draft";
 import { useSettingsDraft } from "./settings-leave";
 import { useProjectSave, type Project } from "./use-project-save";
 
+/** The tabs this draft spans: a move among them keeps it, and one save writes them all. */
+const PROJECT_DRAFT_TABS = ["basic", "notifications", "behavior"] as const satisfies readonly ProjectTab[];
+const APPROVAL = "automations.edit_approval";
+
 /**
- * The fields, in the order they are read: name, summary, colour, the project it is in (shown, not changed here), code location,
- * its values, the fields its Tasks use, and Archive project. The save row stays below the scrolling content.
+ * A project's settings but its models, as one draft over three tabs. Basic, in the order it is read: name, summary,
+ * colour, the project it is in (shown, not changed here), code location, its values, the fields its Tasks use, and
+ * Archive project. Notifications and Behavior: what the project decides in place of the workspace's settings. The save
+ * row stays below the scrolling content and names a value that keeps the draft from being saved, whichever tab holds it.
  */
-export function ProjectSettings({ project, projects, actions, onArchived }: {
+export function ProjectSettings({ project, projects, actions, tab, onTab, onArchived }: {
   project: Project; projects: WorkspaceInfo["projects"]; actions: HTMLDivElement | null;
+  tab: ProjectTab; onTab: (tab: ProjectTab) => void;
   onArchived: () => void;
 }) {
   const { t } = useTranslation("panels");
-  const { t: automationsT } = useTranslation("automations");
-  const { form, base, task, query, tasksSchema, approvalQuery, pending, busy, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason } = useProjectSave(project, { includeApproval: true });
+  const settingName = useScopedSettingName();
+  const { form, base, task, query, tasksSchema, scopedQuery, pending, busy, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason } = useProjectSave(project, { scoped: true });
   const { fields: views, query: catalog } = useFieldCatalog();
   const above = useTaskSchema(project.parentId);
-  const { isDirty, isSubmitting, isSubmitSuccessful, errors } = useFormState({ control: form.control });
+  const { isDirty, isSubmitting, isSubmitSuccessful, submitCount, errors } = useFormState({ control: form.control });
   const dirty = isDirty, saving = isSubmitting || busy;
   let status = "";
   if (isSubmitting) status = t("settings.personal.saving");
@@ -56,27 +65,42 @@ export function ProjectSettings({ project, projects, actions, onArchived }: {
   else if (!unconfirmed && dirty) status = t("settings.status.dirty");
   else if (!unconfirmed && !form.blocked) status = t("settings.status.saved");
   const discard = () => { form.reset(undefined, { keepErrors: form.blocked }); setReason(""); };
-  useSettingsDraft({ dirty, busy: isSubmitting || pending, discard });
+  useSettingsDraft({ dirty, busy: isSubmitting || pending, tabs: PROJECT_DRAFT_TABS, discard });
   const draft = useWatch({ control: form.control }) as ProjectDraft;
   const policyChanged = base !== null && projectPolicyChanged(base.draft, draft);
-  const approvalChanged = base !== null && (draft.editApproval ?? "inherit") !== base.draft.editApproval;
+  const approvalChanged = base !== null && draft.scoped !== undefined && draft.scoped[APPROVAL] !== base.draft.scoped[APPROVAL];
   const showReason = policyChanged || approvalChanged;
+  // A save refused for a field of Basic shows that field, whichever tab the save was pressed on.
+  const basicRefused = !!(errors.title || errors.alias || errors.summary || errors.cwd);
+  useEffect(() => { if (submitCount && basicRefused) onTab("basic"); }, [submitCount]);
+  // The field a press on the save row's hint takes the eye to; Behavior does it once its fields are there.
+  const [toFix, setToFix] = useState<string | null>(null);
   // The draft waits for all reads: any failing is said with a retry, never left as the skeleton.
-  const failed = base === null ? [query, tasksSchema, approvalQuery].filter((read) => read.isError) : [];
+  const failed = base === null ? [query, tasksSchema, scopedQuery].filter((read) => read.isError) : [];
+  // Models reads and saves on its own: what this draft waits for or failed to read is said on its own tabs.
+  if (tab === "models" && (failed.length || base === null || !task)) return null;
   if (failed.length) return <ReadFailure what={t("settings.global.readError")} error={failed[0]!.error}
     retry={() => failed.forEach((read) => void read.refetch())} />;
   if (base === null || !task) return <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={6} /></SettingPlaceholder>;
 
   const parent = projects.find(({ id }) => id === project.parentId);
   const fields = draft.fields ?? [];
-  const editApproval = draft.editApproval ?? "inherit";
-  const approvalLabel = automationsT("approval.projectLabel");
+  const scoped = draft.scoped ?? base.draft.scoped;
+  const unreadable = unreadableLimits(scoped);
+  const scopedRows = { resolved: scopedQuery.data?.settings ?? {}, projects, draft: scoped,
+    onChange: (next: typeof scoped) => form.setValue("scoped", next, { shouldDirty: true }) };
   // A project at the top inherits the app's default fields; one inside another, what that project uses.
   const inheritedFields = project.parentId === null ? [...DEFAULT_SCHEMA] : above.data?.fields;
   const inheritedFrom = project.parentId !== null && above.data?.from ? projects.find(({ id }) => id === above.data!.from)?.title ?? above.data.from : null;
   const issues = errors.root?.server || unconfirmed;
+  const fix = unreadable[0] && <Button variant="ref" data-project-fix={unreadable[0]} className="text-start text-warn decoration-current [word-break:auto-phrase]"
+    onClick={() => { setToFix(scopedFieldId(unreadable[0]!)); onTab("behavior"); }}>
+    {t(tab === "behavior" ? "project.scoped.fixHere" : "project.scoped.fix", { tab: t("project.tabs.behavior"), name: settingName(unreadable[0]) })}
+  </Button>;
   const fieldsHeading = { id: "project-fields", title: t("settings.tabs.fields"), note: t("project.fieldsNote") };
   return <FormProvider {...form}>
+    {/* Basic stays mounted while another tab is shown, so its fields keep what was typed and a refusal finds them. */}
+    <TabsContent value="basic" forceMount hidden={tab !== "basic"}>
     <div className="py-1" data-project-settings>
       {/* The fields hold still while a save is under way: what it answers is the base the next save starts from. */}
       <fieldset disabled={saving} data-project-fields className="m-0 min-w-0 border-0 p-0">
@@ -93,14 +117,6 @@ export function ProjectSettings({ project, projects, actions, onArchived }: {
             {parent ? t("project.named", { title: parent.title, id: parent.id }) : t("forms:moveForm.top")}</span>
         </SettingRow>
         <ProjectLocationRow project={project} projects={projects} />
-        <SettingRow id="project-automation-approval" label={approvalLabel} layout="field">
-          <div data-project-automation-approval={editApproval} className="min-w-0">
-            <NativeSelect id="project-automation-approval" variant="field" value={editApproval} className="w-full"
-              onChange={(event) => form.setValue("editApproval", event.target.value as typeof editApproval, { shouldDirty: true })}>
-              {approvalChoices(automationsT, approvalQuery.data?.editApproval.inherited ?? null, projects).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </NativeSelect>
-          </div>
-        </SettingRow>
       </SettingList>
       <div className="mt-8" />
       <ProjectPolicySection project={project} projects={projects} />
@@ -115,13 +131,19 @@ export function ProjectSettings({ project, projects, actions, onArchived }: {
       <ProjectArchiveSection project={{ id: project.id, title: task.title, hash: task.hash }} dirty={dirty} saving={saving}
         onArchived={onArchived} />
     </div>
+    </TabsContent>
+    <TabsContent value="notifications">
+      <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0"><ProjectNotificationRows {...scopedRows} /></fieldset>
+    </TabsContent>
+    <TabsContent value="behavior">
+      <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0"><ProjectBehaviorRows {...scopedRows} toFix={toFix} onFixShown={() => setToFix(null)} /></fieldset>
+    </TabsContent>
     {actions && (dirty || saving || issues || isSubmitSuccessful) && createPortal(<div data-project-save>
       {showReason && <ChangeReasonField id="project-reason" className="mb-2" value={reason} onChange={setReason} disabled={saving} />}
-      <SettingsActions status={status}
-        issues={issues &&
-          <SettingsSaveError form={form} reread={reread} unconfirmed={unconfirmed} unproven={unproven} disabled={isSubmitting || pending} />}>
+      <SettingsActions status={fix || status}
+        issues={issues && <SettingsSaveError form={form} reread={reread} unconfirmed={unconfirmed} unproven={unproven} disabled={isSubmitting || pending} />}>
         <Button variant="outline" disabled={!dirty || saving} onClick={discard}>{t("settings.discard")}</Button>
-        <SubmitButton form={form} disabled={!dirty || writeDisabled || saving || blocked}
+        <SubmitButton form={form} disabled={!dirty || writeDisabled || saving || blocked || unreadable.length > 0}
           label={t("settings.server.save")} onClick={() => void form.save()} />
       </SettingsActions>
     </div>, actions)}

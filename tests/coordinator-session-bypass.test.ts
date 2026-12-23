@@ -33,7 +33,7 @@ test('send now bypasses a waiting message with different choices and never joins
     const launch = store.write(tx => {
       const run = tx.runtimeGet(first.id)!;
       const attempt = reserveAttempt(store!, tx, run, resolve('apps/backend/dist/run-manager.js'),
-        { run_minutes: 5, coordinator_run_minutes: 5, coordinator_command_seconds: 10 });
+        { coordinator_run_minutes: 5, coordinator_command_seconds: 10 });
       tx.update({ ...run, state: 'running', started_at: new Date().toISOString() });
       return attempt;
     });

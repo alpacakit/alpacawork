@@ -1,9 +1,12 @@
 import type { ReactNode } from "react";
 import { FieldHint } from "@/components/ui/field";
 
-/** A settings editor's actions sit outside the fields' scroll area, on both widths. */
+/**
+ * A settings editor's actions sit outside the fields' scroll area, on both widths. `status` says beside them how the
+ * draft stands, or what to correct before it can be saved.
+ */
 export function SettingsActions({ status, issues, children }: {
-  status: string;
+  status: ReactNode;
   issues?: ReactNode;
   children: ReactNode;
 }) {

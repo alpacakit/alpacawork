@@ -1,6 +1,5 @@
 /** Fixed local tarball acceptance in an ordinary offline prefix. Keep evidence on failure. */
 import assert from 'node:assert/strict';
-import { parse, stringify } from 'yaml';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -66,9 +65,7 @@ try {
   const workspace = join(out, 'data');
   command('fixture-copy', [fixture, 'copy', '--source', original, '--dest', workspace]);
   // No live provider may be admitted, even from a pending return in the common fixture.
-  const configFile = join(workspace, 'config.yaml'), config = parse(readFileSync(configFile, 'utf8'));
-  config.limits = { ...config.limits, automatic_per_placement: 0 };
-  writeFileSync(configFile, stringify(config));
+  command('fixture-stop-automatic', [fixture, 'stop-automatic', '--root', workspace]);
   const npm = realpathSync(join(process.execPath, '..', 'npm'));
   const userConfig = join(out, 'user.npmrc'), globalConfig = join(out, 'global.npmrc'); writeFileSync(userConfig, ''); writeFileSync(globalConfig, '');
   command('npm-install', [npm, 'install', '--global', '--prefix', join(out, 'prefix'), '--offline', '--ignore-scripts', '--no-audit', '--no-fund',

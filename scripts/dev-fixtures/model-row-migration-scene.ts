@@ -94,7 +94,7 @@ export function createModelRowMigrationScene(root: string) {
     db.exec('COMMIT');
   } finally { db.close(); }
   writeFileSync(`${root}/config.yaml`, JSON.stringify({
-    limits: { automatic_per_placement: 0 }, agents: {
+    agents: {
       claude: { command: '/usr/bin/false' },
       codex: { command: '/usr/bin/false' },
       'claude-chrome': { adapter: 'claude', command: '/usr/bin/false' },

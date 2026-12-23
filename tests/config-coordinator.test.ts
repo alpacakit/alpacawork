@@ -22,8 +22,8 @@ for (const identity of ['claude', 'screen'] as const) {
     if (screen) await w.startScreenRun(url, screen);
     const env = screen?.env ?? claudeConversation(conversation);
     const before = await call(url, ['config', 'get'], env);
-    const limits = { ...before.limits, parallel: 3, run_minutes: 5, depth: 9, children_per_run: 12,
-      automatic_per_placement: 13, attachment_mib: 70, coordinator_run_minutes: 6, coordinator_command_seconds: 5 };
+    const limits = { ...before.limits, parallel: 3, depth: 9, children_per_run: 12,
+      attachment_mib: 70, coordinator_run_minutes: 6, coordinator_command_seconds: 5 };
     // Candidates, extra environment names and launch options have no coordinator-only filter.
     const definitions = parse(before.agentsText);
     definitions.agents.codex.params.model = ['gpt-6.1-sol', 'gpt-6.1-terra'];

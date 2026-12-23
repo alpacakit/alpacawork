@@ -89,7 +89,7 @@ function serve() {
     if (unreachable) throw new TypeError("Failed to fetch");
     if (path === "/api/commands/config/get") return new Response(snapshotJson({ hash: "c".repeat(64), limits: { ...DEFAULT_LIMITS }, agentsText: "agents: {}\n" }));
     if (path === "/api/coordinator") return new Response(snapshotJson({ id: "conversation-1", nextLaunch: { agent: 'claude', values: {} }, ...SERVED, admitted: {}, cancelled: [], turns: [] }));
-    if (path === "/api/commands/settings/get") {
+    if (path === "/api/commands/settings/get?own=true") {
       if (failing.has("settings")) return problemResponse("unavailable");
       personRevision = (indexNow()?.person.settings ?? personRevision) || personRevision;
       return new Response(snapshotJson({ values: { ...values, language: 'en' }, revision: personRevision }));

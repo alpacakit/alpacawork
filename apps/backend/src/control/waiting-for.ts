@@ -17,6 +17,7 @@ import { BOUNDARY_LOG, boundarySettled, logFacts } from './task-reports.js';
 import { TaskRepository } from './task-store.js';
 import { ownerRunEndBoundary } from './task-transition.js';
 import { ownerHead, rowsByTask, seatFactsOf, seatSettings, seatSourceOf } from './wake.js';
+import { automaticLimits } from './scoped-settings.js';
 
 export type WaitingFor = 'ai' | 'answer' | 'review' | null;
 export type { BallCode };
@@ -123,7 +124,7 @@ export function withWaitingForPoint<T>(
     const snapshot = store.snapshot(undefined, relatedIds);
     if (!snapshot.records) throw snapshot.runError;
     const records = snapshot.records;
-    const settings = seatSettings(readAgentsSettings(root));
+    const settings = seatSettings(readAgentsSettings(root), automaticLimits(db));
     const seats = seatSourceOf(tasks, snapshot, settings);
     const requestsTo = rowsByTask(seats.requests, request => request.taskId);
     const moving = new Set<string>();

@@ -398,6 +398,11 @@
   --color-line: var(--line);
   --color-lit-line: var(--lit-line);
   --color-field-line: color-mix(in oklab, var(--lit-line), var(--muted) 40%);
+  /* A setting a project decides for itself, beside the ones it takes from the scope above: the field's ground and
+     rule lean to the working blue; the rule keeps its width. */
+  --color-own-ground: color-mix(in oklab, var(--working) 9%, var(--surface));
+  --color-own-line: color-mix(in oklab, var(--working) 45%, var(--lit-line));
+  --color-own-line-lit: color-mix(in oklab, var(--working) 70%, var(--lit-line));
   --color-hover: var(--hover);
   --color-you-ground: var(--you-ground);
   --color-you-hover: var(--you-hover);

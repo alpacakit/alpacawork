@@ -44,7 +44,7 @@ test('connection-only read failure is quiet and settings and notices recover aut
   await page.setViewportSize({ width: 1440, height: 900 });
   let failing = false;
   const counts = { settings: 0, notices: 0 };
-  const reads = { settings: '**/api/commands/settings/get', notices: '**/api/person/notices' };
+  const reads = { settings: '**/api/commands/settings/get*', notices: '**/api/person/notices' };
   for (const kind of ['settings', 'notices'] as const) await page.route(reads[kind], route => {
     counts[kind]++;
     return failing ? route.abort('connectionfailed') : route.continue();

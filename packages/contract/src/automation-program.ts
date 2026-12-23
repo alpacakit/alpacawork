@@ -1,3 +1,4 @@
+import { scopedEditApprovalSchema } from './scoped-settings.js';
 import { z } from 'zod';
 import { automationIdSchema } from '@alpacawork/raw/automation';
 import { MAX_INSTRUCTION_BYTES, MAX_TITLE_LENGTH } from '@alpacawork/raw/values';
@@ -1375,7 +1376,8 @@ export const automationStatsSchema = z.strictObject({
   durationMs: count.describe('Total run duration in milliseconds.'),
   tokens: count.describe('Total tokens used by AI operations.'),
 });
-export const automationEditApprovalSchema = z.enum(['manual', 'auto']);
+/** One enum for every scope: the workspace's and a project's value live in scoped-settings, an automation's own here. */
+export const automationEditApprovalSchema = scopedEditApprovalSchema;
 export type AutomationEditApproval = z.infer<typeof automationEditApprovalSchema>;
 export const automationApprovalSettingInputSchema = z.enum(['manual', 'auto', 'inherit']);
 export type AutomationApprovalSettingInput = z.infer<typeof automationApprovalSettingInputSchema>;
@@ -1466,15 +1468,10 @@ const listedVersion = z.strictObject({
   hasDestinations: z.boolean().describe('Whether this version declares any HTTP destination.'),
   hasCondition: z.boolean().describe('Whether this version exports a condition().'),
 }).describe('Summary of a saved automation version.');
-export const automationApprovalResultSchema = z.strictObject({
-  project: project.nullable().describe('Project ID when reading a project setting, or null for the global setting.'),
-  editApproval: automationApprovalPolicySchema,
-}).describe('Result returned by automation/approval/get.');
-export type AutomationApprovalResult = z.infer<typeof automationApprovalResultSchema>;
 export const automationApprovalSetResultSchema = z.strictObject({
-  project: project.nullable().describe('Project ID when setting a project override, or null for the global setting or a project-less automation.'),
+  project: project.nullable().describe('Project ID that owns the automation, or null for a project-less automation.'),
   editApproval: automationApprovalPolicySchema,
-  automation: automationProgramViewSchema.nullable().describe('Updated automation when setting an individual automation, or null for global or project settings.'),
+  automation: automationProgramViewSchema.describe('The updated automation.'),
 }).describe('Result returned by automation/approval/set.');
 export const automationListEntrySchema = automationProgramViewSchema.pick({
   builtin: true, id: true, project: true, name: true, hash: true, enabled: true, disabledReason: true,
@@ -1547,26 +1544,9 @@ export const automationProgramInputs = {
   save: expected.extend({ files: automationBundleSchema, sourceRequest, reason: changeReason }),
   pull: selection.extend({ version: digestSchema.optional() }),
   enable: expected.extend({ reason: changeReason }),
-  approvalGet: z.strictObject({ under: project.optional() }),
   approvalSet: z.strictObject({
-    automation: automationIdSchema.optional(),
-    under: project.optional(),
-    expectedHash: digestSchema.optional(),
-    approval: automationApprovalSettingInputSchema,
-    reason: changeReason,
-  }).superRefine((value, ctx) => {
-    if (value.automation !== undefined && value.under !== undefined) {
-      ctx.addIssue({ code: 'custom', path: ['under'], message: 'Choose either an automation or a project, not both' });
-    }
-    if (value.automation !== undefined && value.expectedHash === undefined) {
-      ctx.addIssue({ code: 'custom', path: ['expectedHash'], message: 'expectedHash is required when changing an automation setting' });
-    }
-    if (value.automation === undefined && value.expectedHash !== undefined) {
-      ctx.addIssue({ code: 'custom', path: ['expectedHash'], message: 'expectedHash applies only when changing an automation setting' });
-    }
-    if (value.automation === undefined && value.under === undefined && value.approval === 'inherit') {
-      ctx.addIssue({ code: 'custom', path: ['approval'], message: 'Choose manual or auto for the global setting' });
-    }
+    automation: automationIdSchema, expectedHash: digestSchema,
+    approval: automationApprovalSettingInputSchema, reason: changeReason,
   }),
   resultSet: z.strictObject({ automation: automationIdSchema, choice: automationResultChoiceSchema }),
   resultRead: z.strictObject({ automation: automationIdSchema, number: positive }),

@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { stringify } from 'yaml';
 import { RunStore, unclosedSent } from '@alpacawork/runs';
 import { commandPath } from '@alpacawork/contract/command-path';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
@@ -21,6 +20,7 @@ import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-setting
 import { acceptDueResume, resumeStatus } from '@alpacawork/backend/test-dist/control/auto-resume.js';
 import { isLive, processRows } from './helpers/process-groups.ts';
 import { now, receipts, setup, until } from './runs-runtime.fixture.ts';
+import { setScopedSettings } from './helpers/scoped-settings.ts';
 
 const human = { kind: 'human' } as const;
 const model = 'claude-sonnet-4-6';
@@ -145,7 +145,7 @@ test('a child continues under its original caller and can still be stopped by th
 
 test('the scheduled message is hidden while automatic requests are disabled', { timeout: 30_000 }, async t => {
   const h = await stopped(t);
-  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config, limits: { ...h.config.limits, automatic_per_placement: 0 } }));
+  setScopedSettings(h.root, { 'limits.automatic_per_placement': 0 });
   assert.equal(h.status(), null);
   h.arrive(minutes(1));
   assert.equal(h.counts().requests, 1);

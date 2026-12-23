@@ -159,7 +159,7 @@ export function recordsSource(records: BallRecordsReader): BallSource {
     // Lazy getter so the proof collector records settings only when read; an eager property would widen proof inputs.
     get profiles() { return records.seatSettings().profiles; },
     // Lazy getter so the proof collector records settings only when read; an eager property would widen proof inputs.
-    get automaticLimit() { return records.seatSettings().automaticLimit; },
+    get automaticLimits() { return records.seatSettings().automaticLimits; },
     get tasks(): readonly Pick<ControlTask, 'id' | 'meta'>[] { return refuse('the Tasks'); },
     // The question rules only look a Task up (questionApplicable); the source's type names the snapshot's Map.
     questions: questions as Map<string, QuestionNode>,
@@ -568,7 +568,13 @@ function keyRelations(key: ChangeKey, change: RecordsChange, gather: Gather, own
       gather.addAll(new Set([...before.taskIds(), ...after.taskIds()]), [...BALL, 'view', 'history']);
       gather.meta = true;
       return;
-    case 'person': case 'conversation': case 'automation': case 'automation_approval': case 'automation_run':
+    case 'scoped_settings':
+      // Every seat reads the automatic limits; the other settings reach the screen through the index's versions.
+      if (!isDeepStrictEqual(before.seatSettings().automaticLimits, after.seatSettings().automaticLimits))
+        gather.addAll(new Set([...before.taskIds(), ...after.taskIds()]), BALL);
+      gather.meta = true;
+      return;
+    case 'person': case 'conversation': case 'automation': case 'automation_run':
       gather.meta = true;
       return;
     case 'automation_signal':

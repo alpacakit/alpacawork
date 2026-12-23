@@ -358,7 +358,13 @@ test('a Run reaches no entry of the screen, and reads a saved operation only of 
     body === undefined ? { headers } : { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
       body: JSON.stringify(body) });
   const settings = await (await call('/api/commands/settings/get', {})).json();
-  for (const [path, body] of [['/api/commands/settings/get', undefined],
+  // A Run reads the settings that decide its own work and nothing of the person's.
+  const read = await call('/api/commands/settings/get', run.auth);
+  assert.equal(read.status, 200);
+  const shown = await read.json();
+  assert.deepEqual([Object.keys(shown), Object.keys(shown.scoped.settings).sort()],
+    [['scoped'], ['automations.edit_approval', 'limits.automatic_per_placement', 'limits.run_minutes']]);
+  for (const [path, body] of [['/api/commands/settings/get?own=true', undefined],
     ['/api/commands/settings/set', { key: 'push.awayAfter', value: '10', expectedRevision: settings.revision }],
     ['/api/person/notices', undefined], ['/api/person/notices/save', { state: {}, expectedRevision: null }],
     ['/api/notify/devices', undefined], ['/api/notify/unsubscribe', { id: 'device' }], ['/api/presence/away', {}]] as const)

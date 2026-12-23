@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { assignResponsible, initializeControlFixture } from '../../tests/helpers/control-fixture.ts';
+import { setScopedSettings } from '../../tests/helpers/scoped-settings.ts';
 import { reconcileLinks } from '../../tests/return-handling.fixture.ts';
 import { RunStore } from '@alpacawork/runs';
 import { RUN_FILES } from '@alpacawork/contract/run';
@@ -28,7 +29,8 @@ export async function runningRuns() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-running-runs-')));
   const project = initializeControlFixture(root);
   // initializeControlFixture installs the claude stub as /usr/bin/false on its isolated PATH.
-  writeFileSync(join(root, 'config.yaml'), stringify({ limits: { parallel: 1, automatic_per_placement: 2000 }, agents: { fake: fixtureAgentSetting('claude') } }));
+  writeFileSync(join(root, 'config.yaml'), stringify({ limits: { parallel: 1 }, agents: { fake: fixtureAgentSetting('claude') } }));
+  setScopedSettings(root, { 'limits.automatic_per_placement': 2000 });
   const commands = new ControlTaskCommands(root, { kind: 'human' });
   const store = new RunStore(root, { busyTimeoutMs: 1000 });
   const requests = new TaskRequestService(root), reports = new TaskReportService(root);

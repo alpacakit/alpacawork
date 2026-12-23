@@ -1,7 +1,7 @@
 /** Arrival floors, immutable publication and bounded-log recovery are the projection's observable contract. */
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { AsyncResource } from 'node:async_hooks';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -38,6 +38,7 @@ import { ProjectedHistory } from '@alpacawork/backend/test-dist/receiver/task-re
 import { projectedView as buildView } from './helpers/projected-view.ts';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 import { taskFlow } from './task-flow.fixture.ts';
+import { setScopedSettings } from './helpers/scoped-settings.ts';
 
 const projectedView = (...args: Parameters<typeof buildView>) => withFrozenReads(() => buildView(...args));
 const readBundle = (frame: PublishedFrame, id: string) => withFrozenReads(() => frame.records.bundle(id));
@@ -510,9 +511,7 @@ test("a child's answer counts as work for its idle parent once the automatic lim
   await flow.report(parent, 'doing');
   flow.end(parent);
 
-  const config = join(flow.root, 'config.yaml');
-  const settings = readFileSync(config, 'utf8');
-  writeFileSync(config, 'limits:\n  automatic_per_placement: 0\n' + settings);
+  setScopedSettings(flow.root, { 'limits.automatic_per_placement': 0 });
   const closeWriter = openServerWriter(flow.root);
   const journal = keepControlChanges(flow.root);
   const owner = new ProjectionOwner({ root: flow.root, generation: 'home-blocked-continuation', log: journal.log, personal,
@@ -527,8 +526,8 @@ test("a child's answer counts as work for its idle parent once the automatic lim
     assert.equal(home(child.id), 'error');
     assert.equal(home(parent.id), 'awaited', 'the blocked answer does not count as work for the parent');
 
-    writeFileSync(config, settings);
-    const unblocked = await owner.read(journal.log.append([{ kind: 'config', id: 'agents' }]));
+    setScopedSettings(flow.root, { 'limits.automatic_per_placement': 20 });
+    const unblocked = await owner.read(journal.log.latest);
     assert.equal(unblocked.patch?.home.upsert.find(({ row }) => row.taskId === parent.id)?.row.section, 'doing');
     assert.equal(home(child.id), undefined, "the parent now lists the work from the child's answer");
   } finally {

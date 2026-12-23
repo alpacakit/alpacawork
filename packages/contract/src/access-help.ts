@@ -49,8 +49,7 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'automation.try': [{ label: 'Try an automation', action: { name: 'automation.try' } }],
   'automation.new': [{ label: 'Create draft', action: { name: 'automation.new' } }],
   'automation.enable': [{ label: 'Enable', action: { name: 'automation.enable' } }],
-  'automation approval.get': [{ label: 'Read edit approval setting (global or project)', action: { name: 'automation.approval.get' } }],
-  'automation approval.set': [{ label: 'Set edit approval mode (global, project, or automation)', action: { name: 'automation.approval.set' } }],
+  'automation approval.set': [{ label: 'Set one automation\'s edit approval mode', action: { name: 'automation.approval.set' } }],
   'automation result.set': [{ label: 'Choose how results are told', action: { name: 'automation.result.set' } }],
   'automation.disable': [{ label: 'Disable', action: { name: 'automation.disable' } }],
   'automation.restore': [{ label: 'Restore a saved version as the draft', action: { name: 'automation.restore' } }],
@@ -150,8 +149,14 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'config.refresh-models': [{ label: 'Refresh model lists', action: { name: 'config.inspect' } }],
   'config.inspect': [{ label: 'Inspect executables', action: { name: 'config.inspect' } }],
   'config.set': [{ label: 'Change configuration', action: { name: 'config.set' } }],
-  'settings.get': [{ label: 'Read the person\'s settings', action: { name: 'settings.read' } }],
-  'settings.set': [{ label: 'Save one of the person\'s settings', action: { name: 'settings.set' } }],
+  'settings.get': [{ label: 'Read the person\'s settings and notification choices', action: { name: 'settings.read' } },
+    { label: 'Read automations.edit_approval and limits.*', action: { name: 'scoped-settings.read' } }],
+  'settings.set': [{ label: 'Save one of the person\'s settings', action: { name: 'settings.set' } },
+    { label: 'Save push.* or limits.* (workspace-wide or --project)', action: { name: 'scoped-settings.set' } },
+    { label: 'Save automations.edit_approval', action: { name: 'scoped-settings.set.person' } }],
+  'scoped-settings.get': [{ label: 'Read the settings a project can decide', action: { name: 'scoped-settings.read' } }],
+  'scoped-settings.set': [{ label: 'Save push.* or limits.*', action: { name: 'scoped-settings.set' } },
+    { label: 'Save automations.edit_approval', action: { name: 'scoped-settings.set.person' } }],
   'coordinator message.set': [{ label: 'Set the Tasks of a message', action: { name: 'coordinator.message' } }],
   'checklist.list': readUp, 'checklist.get': readUp, 'task checklist.get': read,
   'checklist.set': [{ label: 'Register a check in this project, or change one of its checks (--check)', action: { name: 'check.register' } },
@@ -314,8 +319,9 @@ export function accessHelp(command: string): string {
     if (index >= 0) lines[index] += ' ' + urgentRecipient.help.replace('--urgent: ', '');
   }
   if (command === 'task.update') lines.push('  Every changed field must be allowed.');
-  if (['automation.get', 'automation.list', 'automation.calendar', 'automation run.list', 'automation run.get', 'automation.preview', 'automation approval.get'].includes(command))
-    lines.push('  A Run reads automations, approval settings, and runs only in its own project.');
+  if (['automation.get', 'automation.list', 'automation.calendar', 'automation run.list', 'automation run.get', 'automation.preview'].includes(command))
+    lines.push('  A Run reads automations and runs only in its own project.');
+  if (command === 'settings.get') lines.push('  A Run reads only the workspace-wide values and its own project\'s.');
   if (command.startsWith('analysis.') && command !== 'analysis.rebuild') lines.push("  A Run's analysis is restricted to its own project.");
   if (command === 'task.list') lines.push('  A Run\'s tree is restricted to its own project.');
   if (command === 'run.list') lines.push('  A Run lists only its own project\'s Task Runs, and its --under must be in that project. ' +

@@ -70,7 +70,8 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
   await expect(status).toHaveText('Saved');
   // With a change waiting, the save row is still in reach even at the top of General on a phone.
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.locator('#server-advanced > button').click();
+  // The settings stay as they were when the width changes, so Advanced options are still open.
+  await expect(attachment).toBeVisible();
   await expect(attachment).toHaveValue('60');
   await attachment.fill('70');
   await page.locator('[data-settings-face-scroll]').evaluate(element => element.scrollTo({ top: 0 }));

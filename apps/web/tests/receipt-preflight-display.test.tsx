@@ -102,7 +102,7 @@ test('the Workspace frame, Reader and coordinator card stay mounted while server
     }
     if (target.pathname === '/api/task/history') return new Response(snapshotJson({ events: [], nextBefore: null }));
     if (path === '/api/coordinator') return new Response(snapshotJson({ id: 'conversation-1', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] }));
-    if (path === '/api/commands/settings/get') return new Response(snapshotJson({ values, revision: 'person-1' }));
+    if (path === '/api/commands/settings/get?own=true') return new Response(snapshotJson({ values, revision: 'person-1' }));
     if (path === '/api/person/notices') return new Response(snapshotJson({ state: null, revision: null, initialBaselines: Object.fromEntries(indexOf(served).tasks.map(row => [row.id, taskBaseline(row)])) }));
     return problemResponse('not_found', 'Not found');
   });

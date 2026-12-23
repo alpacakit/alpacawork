@@ -32,11 +32,11 @@
     "manual": "Review first",
     "permissionRequired": "This edit adds permissions or destinations, so it needs review.",
     "projectLabel": "New version review for automations",
-    "readFailed": "Could not load the new version review setting",
     "rowLabel": "New version review",
     "globalDialogTitle": "Change automation review setting?",
     "dialogTitle": "Change new version review for {{id}} “{{name}}”?",
-    "dialogConfirm": "Change"
+    "dialogConfirm": "Change",
+    "projectHint": "When AI edits an automation, the previous version keeps running until you review the new version. Even with “No review”, edits that add permissions or destinations still need review."
   },
   "ai": {
     "agent": "Agent run: {{ai}}",

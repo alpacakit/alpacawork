@@ -1,3 +1,4 @@
+import { scopedSettingsOfTasks } from '../control/scoped-settings.js';
 import { hasDueResume } from '../control/auto-resume.js';
 import { defaultAiStack } from '../control/model-rules.js';
 import { publicReceipt } from '../deliverable-entries.js';
@@ -58,7 +59,7 @@ import { type ContentfulStatusCode } from 'hono/utils/http-status';
 import { getRequestListener } from '@hono/node-server';
 import { compress } from 'hono/compress';
 import { collectHttpRoutes, type HttpRegistration } from '@alpacakit/channels/http';
-import { defaultSettings, DESKTOP_PUSH_EVENT, DESKTOP_PUSH_HEADER, DESKTOP_PUSH_OPENED_AT_HEADER, desktopPushTokenSchema, modelRulesResultSchema } from '@alpacawork/contract';
+import { defaultSettings, DESKTOP_PUSH_EVENT, DESKTOP_PUSH_HEADER, DESKTOP_PUSH_OPENED_AT_HEADER, desktopPushTokenSchema, modelRulesResultSchema, SCOPED_PUSH_KEYS } from '@alpacawork/contract';
 import { cleanBlobDirectory } from '../control/deliverable-blobs.js';
 import { ControlStore, keepControlChanges, keepControlTables, openServerWriter, pruneKeptTasks, holdControlWriter, restoreControlWal, readOperationSlot } from '@alpacawork/db';
 import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, type ControlTreeDTO } from '@alpacawork/contract/control';
@@ -612,7 +613,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
       if (!frame || frame.records.environment().errors.length) return;
       const pending = [...pushPending], ids = pending.map(([id]) => id), changed = new Map<string, Map<string, HeldNotice>>();
       for (const id of ids) changed.set(id, projection.notices(id));
-      await push.observeChanged(changed, latestSettings, Date.now());
+      // Each Task notifies as its own project decides.
+      const noticed = ids.filter(id => changed.get(id)!.size > 0);
+      const decided = noticed.length ? readControl(db => scopedSettingsOfTasks(db, noticed, SCOPED_PUSH_KEYS)) : new Map<string, never>();
+      await push.observeChanged(changed, { language: latestSettings.language ?? null, notifies: (task, kind) => decided.get(task)?.[kind] === true }, Date.now());
       for (const [id, version] of pending) if (pushPending.get(id) === version) pushPending.delete(id);
       pushObservationError = false;
     }).catch(error => {

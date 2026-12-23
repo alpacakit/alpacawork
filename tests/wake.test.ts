@@ -195,7 +195,7 @@ const closed = returned('RETw', 4, { requestId: 'work', outcome: 'succeeded', bo
 const asked = returned('RETq', 5), inFlight = returned('RETu', 6, { outcome: 'urgent', deliveries: [delivery('wake')] });
 const returns = [closed, asked, inFlight, returned('RETc', 7, { deliveries: [delivery('wake-before', 'failed')] }),
   returned('RETd', 8, { resolution: { at: at(9), reason: 'question_closed' } }), returned('RET3', 9, { toTaskId: 'T3' })];
-const configured = { profiles: new Set(['fake']), automaticLimit: 20 };
+const configured = { profiles: new Set(['fake']), automaticLimits: { global: 20, projects: {} } };
 const source = (parts: Partial<RunSnapshot> = {}, settings = configured, scope = tasks) => seatSourceOf(scope, { records: runs,
   runError: null, placements: [placement('P2', 'T2'), placement('P3', 'T3')], requests, returns, waitCycles: [],
   headRunIds: new Map([['P2', 'R2'], ['P3', 'R3']]), resultStates: new Map(), questionClosures: new Map(),
@@ -253,12 +253,15 @@ test('an automatic wake sees the earlier request fail even if its final attempt 
   assert.equal(seatFailed({ baseState: 'doing' }, before), true, 'block before Task state has caught up');
 });
 
-test("a seat's profile and automatic limit are the workspace's settings, and the user's Request counts again from zero", () => {
-  const facts = seatFactsOf(source({}, { profiles: new Set(['other']), automaticLimit: 1 }), 'T2');
+test("a seat's profile is the workspace's and its automatic limit its project's or the workspace's, and the user's Request counts again from zero", () => {
+  const facts = seatFactsOf(source({}, { profiles: new Set(['other']), automaticLimits: { global: 1, projects: {} } }), 'T2');
   assert.deepEqual([facts.profileAvailable, facts.automaticLimitReached], [false, true]);
-  assert.equal(seatFactsOf(source({}, { ...configured, automaticLimit: 2 }), 'T2').automaticLimitReached, false);
+  assert.equal(seatFactsOf(source({}, { ...configured, automaticLimits: { global: 2, projects: {} } }), 'T2').automaticLimitReached, false);
+  // The nearest project that decides the limit decides it for its Tasks, whatever the workspace's is.
+  assert.equal(seatFactsOf(source({}, { ...configured, automaticLimits: { global: 1, projects: { P1: 2 } } }), 'T2').automaticLimitReached, false);
+  assert.equal(seatFactsOf(source({}, { ...configured, automaticLimits: { global: 2, projects: { P1: 1 } } }), 'T2').automaticLimitReached, true);
   const again = [...requests, request('again', 'T2', 'P2', 'human', 6, null)];
-  assert.equal(seatFactsOf(source({ requests: again }, { ...configured, automaticLimit: 1 }), 'T2').automaticLimitReached, false);
+  assert.equal(seatFactsOf(source({ requests: again }, { ...configured, automaticLimits: { global: 1, projects: {} } }), 'T2').automaticLimitReached, false);
 });
 
 

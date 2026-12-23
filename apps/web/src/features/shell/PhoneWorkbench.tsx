@@ -1,4 +1,4 @@
-import { memo, useCallback, useContext, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { PreservedSurface } from "@/components/ui/preserved-surface";
 import { restingHeight, useScreenHeight } from "@/components/ui/bottom-sheet";
 import { useWaited } from "@/components/ui/loadable";
@@ -29,7 +29,6 @@ import { useListWidthTier, type ListWidthTier } from "@/features/inbox/HomeTaskL
 import { ListPane } from "@/features/inbox/ListPane";
 import { ReadingFootContext } from "@/features/reader/reader-header-away";
 import { useSettingsFaceKind } from "@/features/panels/settings-face";
-import { SettingsHost } from "./DialogHost";
 import { usePhoneChromeAway } from "./phone-chrome-away";
 import { usePhoneTouchPress } from "./phone-touch-press";
 import { useBar } from "@/state/bar";
@@ -42,7 +41,7 @@ import { COORDINATOR_VIEWPORT_FOOT, COORDINATOR_VIEWPORT_FADE, COORDINATOR_PILL_
 /** Fallback phone viewport width used only before layout measurement (e.g. jsdom tests without layout); real viewports measure actual width before paint. */
 const PHONE_FALLBACK_WIDTH = 390;
 
-export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }: WorkbenchParts) {
+export function PhoneWorkbench({ ready, regionReady, progress, settings, dialogs, guide }: WorkbenchParts) {
   const waited = useWaited(!regionReady);
   const height = useBar(state => state.height);
   const reader = useReaderOpen();
@@ -58,7 +57,16 @@ export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }:
   useInboxPage("sheet");
   usePageFlag("data-page-reader-sheet", !regionReady && reader);
 
-  return <div ref={pageRef} onKeyDown={covered ? event => keepFocusInside(event, readingFoot.reveal) : undefined} data-page data-inbox="sheet" style={{ "--bar-h": `${height}px` } as React.CSSProperties}
+  // Heard on the document: the settings stand in this page without being drawn by it.
+  useEffect(() => {
+    const page = pageRef.current;
+    if (!covered || !page) return;
+    const keep = (event: KeyboardEvent) => keepFocusInside(event, page, readingFoot.reveal);
+    page.ownerDocument.addEventListener("keydown", keep);
+    return () => page.ownerDocument.removeEventListener("keydown", keep);
+  }, [covered, readingFoot]);
+
+  return <div ref={pageRef} data-page data-inbox="sheet" style={{ "--bar-h": `${height}px` } as React.CSSProperties}
     className="flex min-h-[calc(100dvh-1px)] flex-col surface-page pr-(--screen-right) pl-(--screen-left)">
     <Bar>
       <PhoneListHeader ready={ready} />
@@ -77,7 +85,7 @@ export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }:
         {reader && <PhoneSheetSkeleton whole={!!whole} />}
       </> : null}
     </main>
-    <SettingsHost />
+    <div ref={settings} className="contents" />
     {dialogs}
     {ready ? <CoordinatorCard foldedAccessory={!settingsOpen && <ReopenPhoneTabs />} /> : waited && <PhoneCoordinatorSkeleton />}
     {guide}

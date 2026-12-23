@@ -44,7 +44,7 @@ test('archive, route a close, then restore never reopens the child Request or it
   assert.deepEqual(restored.cycles, closed.cycles, 'the closed cycle stays closed');
   transaction(f.root, (db, store) => {
     const tasks = new TaskRepository(f.root, db).snapshot(f.project).tasks;
-    const source = seatSourceOf(tasks, store.snapshot(f.project), { profiles: new Set(['fake']), automaticLimit: 2000 });
+    const source = seatSourceOf(tasks, store.snapshot(f.project), { profiles: new Set(['fake']), automaticLimits: { global: 2000, projects: {} } });
     assert.equal(seatFactsOf(source, parent.id).openRequests, 0, 'wake and ball use the same stable closure');
   });
 });

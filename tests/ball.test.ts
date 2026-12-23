@@ -147,7 +147,7 @@ const read = (t2: Partial<ControlTask['meta']> = {}, childRequested = false, rec
     task('T3', { parentId: 'T2', state: 'error', userRequested: childRequested, log: childLog(childRequested) })];
   const seats = seatSourceOf(tasks, { records, runError: null, placements: [placement], requests: [], returns: [],
     waitCycles: [], headRunIds: new Map([['P2', records.at(-1)?.id ?? null]]), resultStates: new Map(), questionClosures: new Map(),
-    uncertainInputs: new Map(), inputClosed: new Set() }, { profiles: new Set(['fake']), automaticLimit: 20 });
+    uncertainInputs: new Map(), inputClosed: new Set() }, { profiles: new Set(['fake']), automaticLimits: { global: 20, projects: {} } });
   return { tasks, source: ballSourceOf(seats, tasks) };
 };
 

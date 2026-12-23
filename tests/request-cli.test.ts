@@ -66,7 +66,7 @@ function deliverJoinedRequest(root: string, runId: string, into: string) {
   try {
     store.write(tx => {
       const launch = reserveAttempt(store, tx, tx.runtimeGet(into)!, resolve('apps/backend/dist/run-manager.js'),
-        { run_minutes: 5, coordinator_run_minutes: 5, coordinator_command_seconds: 10 });
+        { coordinator_run_minutes: 5, coordinator_command_seconds: 10 });
       store.connection.prepare("UPDATE run_inputs SET state='taken' WHERE input_id=?").run(launch.initialInputId);
       store.connection.prepare(`INSERT INTO run_inputs(input_id,attempt_id,instruction_run_no,content_digest,state,initial)
         VALUES (?,?,?,?,'taken',0)`).run(randomUUID(), launch.attemptId, Number(runId.slice(1)), 'a'.repeat(64));

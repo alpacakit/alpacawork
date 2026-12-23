@@ -58,7 +58,7 @@ export const ownerLookup: OwnerLookup = {
   refusal: single((db, id) => taskUuid(uuidOwner(id, true), db)),
   conversation: (_db, ids) => new Map(ids.map(id => [id, { task: null, coordinator: id }])),
   field_def: () => new Map(),
-  automation: () => new Map(), automation_approval: () => new Map(), automation_run: () => new Map(), automation_signal: () => new Map(),
+  automation: () => new Map(), scoped_settings: () => new Map(), automation_run: () => new Map(), automation_signal: () => new Map(),
 };
 
 type BundlePart = keyof TaskBundle;

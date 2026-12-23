@@ -1,4 +1,5 @@
 import { backendUnitLibrary } from './backend-unit-library.ts';
+import { setScopedSettings } from './scoped-settings.ts';
 import type { UpdateRuntime } from '../../apps/backend/src/release/update-runtime.ts';
 import { prepareUpdateFixtureRuntime, writeUpdateServiceAdapter, stopUpdateFixtureProcesses } from './update-service.ts';
 /** Dedicated synthetic managed installation with the actual emitted backend. No scope override. */
@@ -24,7 +25,7 @@ export async function managedUpdateFixture(t: TestContext, options:{prepare?:(bu
   mkdirSync(built); mkdirSync(releases); mkdirSync(home, { mode: 0o700 });
   const source = createOriginal({ tasks: 14, logs: 19, runs: 7, seed: 'managed-update' }, join(root, 'fixture-cache')).root;
   copyWorkspace(source, workspace);
-  writeFileSync(join(workspace,'config.yaml'),readFileSync(join(workspace,'config.yaml'),'utf8')+'limits:\n  automatic_per_placement: 0\n');
+  setScopedSettings(workspace, { 'limits.automatic_per_placement': 0 });
   const cleanup: (() => unknown)[] = [];
   t.after(async () => {
     try { await preserveTestFailure(t, workspace); }

@@ -10,7 +10,7 @@ import { taskLogSchema } from '@alpacawork/raw/task-log-schema';
 import { RunStore } from '@alpacawork/runs';
 import { fixtureAgentSetting, inertFixtureLaunch } from '../../tests/helpers/agent-stub.ts';
 import { record } from '../../tests/runs-fixtures.ts';
-import { copyWorkspace, createOriginal, profiles } from './fixture.ts';
+import { copyWorkspace, createOriginal, profiles, stopAutomaticRequests } from './fixture.ts';
 /**
  * Development-only: one turn of a parent's work drawn in the working card, with each way a request, a Run and a report
  * meet. T300 asks four children at once and does not run now:
@@ -29,8 +29,8 @@ copyWorkspace(createOriginal({ ...profiles.small, seed: 'synthetic-v1' }).root, 
 const config = parse(readFileSync(join(root, 'config.yaml'), 'utf8'));
 // Enabled so the Tasks read as placed, on a command that does nothing; nothing launches by itself.
 for (const id of ['claude'] as const) config.agents[id] = { ...fixtureAgentSetting(id), command: '/usr/bin/false' };
-config.limits = { ...config.limits, automatic_per_placement: 0 };
 writeFileSync(join(root, 'config.yaml'), stringify(config));
+stopAutomaticRequests(root);
 
 const NOW = Date.now();
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();

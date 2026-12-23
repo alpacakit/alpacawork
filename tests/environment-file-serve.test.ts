@@ -57,7 +57,7 @@ async function workspace(t: TestContext) {
   try {
     const writer = new FileWriter(root);
     try {
-      writer.save('config.yaml', null, Buffer.from(stringify({ limits: { parallel: 4, run_minutes: 0 }, agents: {
+      writer.save('config.yaml', null, Buffer.from(stringify({ limits: { parallel: 4 }, agents: {
         keyed: { ...fixtureAgentSetting('claude'), env: ['FILE_KEY'] }, plain: { ...fixtureAgentSetting('claude'), env: [] } } })));
     } finally { writer.close(); }
     const project = initializeControlFixture(root);

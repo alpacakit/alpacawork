@@ -15,6 +15,7 @@ import { useToasts } from '../src/lib/notify';
 import { draftKey, useDraftStore, commitDrafts } from '../src/features/forms/draft-store';
 import { TestWorkspace, tree, project, dto, screenData, viewsOf, indexOf, PROJECT_TASK , fieldList } from './fixtures';
 import { setupForms, answer, deferred, refusal, written } from './forms-fixture';
+import { scopedAnswer } from './scoped-fixture';
 
 setupForms();
 const first = project({ body: 'Original first draft' });
@@ -29,7 +30,7 @@ async function fixture(initial: string = first.id, bare = false) {
     if (String(url).includes('/api/task/view')) return answer(viewsOf(source).find(view => String(url).includes(view.task.id)));
     if (String(url).includes('/api/commands/field/list')) return answer(fieldList());
     if (String(url).includes('/api/commands/field/get')) return answer({ task: PROJECT_TASK, from: null, fields: [...DEFAULT_SCHEMA], version: 'v'.repeat(64), schema: {} });
-    if (String(url).includes('/api/commands/automation/approval/get')) return answer({ project: PROJECT_TASK, editApproval: { setting: null, effective: 'manual', source: { kind: 'global' }, inherited: { value: 'manual', source: { kind: 'global' } } } });
+    if (String(url).includes("/api/commands/scoped-settings/get")) return answer(scopedAnswer(PROJECT_TASK));
     return refusal(404);
   });
   useDialogStore.getState().openProject(initial);

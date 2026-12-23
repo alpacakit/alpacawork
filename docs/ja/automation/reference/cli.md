@@ -22,8 +22,7 @@
 | `automation list` | なし | `--under <projectId>` | 人・コーディネーター・AI | `{ automations, counts, today, cursor? }` | 自動化の一覧を取得する（`cursor` はプロジェクト未指定のときのみ付く） |
 | `automation versions` | `--automation <id>` | なし | 人・コーディネーター・AI | `{ versions }` | 保存済みの版一覧を取得する |
 | `automation enable` | `--automation <id>`・`--expected-hash <hash>` | `--reason <text>` | 人 | `{ automation }` | 保存済みの最新版を有効にする（`--reason` は変更履歴に残す理由で任意） |
-| `automation approval get` | なし | `--under <projectId>` | 人・コーディネーター・AI | `{ project, editApproval }` | 全体またはプロジェクトの新しい版の確認設定と受け継ぎ元の設定を取得する |
-| `automation approval set` | `--approval <inherit\|manual\|auto>`（全体は `manual\|auto`） | `--under <projectId>`・（`--automation <id>`・`--expected-hash <hash>`）・`--reason <text>` | 人 | `{ project, editApproval }` または `{ automation }` | 新しい版の確認設定を全体・プロジェクト・自動化個別のいずれかで変更する（下位が `inherit` のときは上位の設定のまま。既定は `manual`（確認する）。`auto`（確認しない）は稼働中の新しい版を確認なしで切り替えるが、初回・停止からの再開・権限や送信先の追加は確認が残る。`--reason` は変更履歴に残す理由で任意） |
+| `automation approval set` | `--automation <id>`・`--expected-hash <hash>`・`--approval <inherit\|manual\|auto>` | `--reason <text>` | 人 | `{ project, editApproval, automation }` | 自動化 1 つの新しい版の確認設定を変更する（`inherit` はプロジェクトまたは全体の設定に従う。既定は `manual`（確認する）。`auto`（確認しない）は稼働中の自動化の保存と同時に切り替わる）。全体とプロジェクトの設定は `settings get`・`settings set --key automations.edit_approval`（プロジェクトは `--project <projectId>`）で読み書きする |
 | `automation disable` | `--automation <id>` | `--reason <text>` | 人・コーディネーター | `{ automation }` | 自動化を無効にする（`--reason` は変更履歴に残す理由で人は任意・AI/プログラムは必須） |
 | `automation rename` | `--automation <id>`・`--expected-hash <hash>`・`--name <name>` | `--reason <text>` | 人・コーディネーター | `{ automation }` | 表示名を変更する（`--reason` は変更履歴に残す理由で人は任意・AI/プログラムは必須） |
 | `automation restore` | `--automation <id>`・`--expected-hash <hash>`・`--version <digest>` | `--reason <text>` | 人・コーディネーター | `{ automation }` | 過去の版を最新版として復元する（`--reason` は変更履歴に残す理由で人は任意・AI/プログラムは必須） |

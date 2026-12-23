@@ -462,7 +462,7 @@ function renderDesktop(data: ReturnType<typeof screenData>) {
     <TestWorkspace data={data}>
       <ListNavigationProvider>
         <TooltipProvider>
-          <InboxWorkbench ready regionReady progress={null} dialogs={null} guide={null} />
+          <InboxWorkbench ready regionReady progress={null} settings={() => {}} dialogs={null} guide={null} />
         </TooltipProvider>
       </ListNavigationProvider>
     </TestWorkspace>,

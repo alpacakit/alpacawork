@@ -66,7 +66,7 @@ test("InboxWorkbench skips re-renders for width changes inside the same dock buc
     <TestWorkspace data={data}>
       <TooltipProvider>
         <Profiler id="workbench" onRender={() => { renders += 1; }}>
-          <InboxWorkbench ready regionReady progress={null} dialogs={null} guide={null} />
+          <InboxWorkbench ready regionReady progress={null} settings={() => {}} dialogs={null} guide={null} />
         </Profiler>
       </TooltipProvider>
     </TestWorkspace>,

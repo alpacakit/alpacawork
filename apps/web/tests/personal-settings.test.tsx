@@ -13,6 +13,7 @@ import { receiveFullIndex, resources, startRequiredReadSession } from '../src/da
 import { indexOf, tree } from './fixtures';
 import { TestWorkspace } from './fixtures';
 import { problemResponse } from "./problem";
+import { scopedServer } from "./scoped-fixture";
 
 beforeAll(() => startI18n());
 beforeEach(() => { queryClient.clear(); receiveFullIndex(queryClient, indexOf(tree())); useConnection.setState({ state: 'live', offline: false }); });
@@ -43,21 +44,23 @@ test('every registered label, hint and choice has English and Japanese translati
   }
 });
 
-test('task notification switches show the defaults and save the chosen state', async () => {
-  const values = defaultSettings();
-  seedPersonal({ root: '/fixture', status: 'ready', fresh: true, values, revision: 'r1' });
-  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
-    const input = JSON.parse(String(init?.body));
-    return new Response(JSON.stringify({ values: { ...values, [input.key]: input.value }, revision: 'r2' }));
-  });
+test('task notification switches show what applies to every project and save the chosen state', async () => {
+  seedPersonal({ root: '/fixture', status: 'ready', fresh: true, values: defaultSettings(), revision: 'r1' });
+  const server = scopedServer();
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => server.reply(url, init) ?? problemResponse('unavailable'));
   render(<TestWorkspace><NotificationSettingsTab /></TestWorkspace>);
+  const done = await screen.findByRole('switch', { name: 'When a task is done' });
   expect(screen.getByRole('switch', { name: 'When a task is awaiting review' }).getAttribute('aria-checked')).toBe('true');
   expect(screen.getByRole('switch', { name: 'When a task asks you a question' }).getAttribute('aria-checked')).toBe('true');
   expect(screen.getByRole('switch', { name: 'When a task is stopped' }).getAttribute('aria-checked')).toBe('true');
-  expect(screen.getByRole('switch', { name: 'When a task is done' }).getAttribute('aria-checked')).toBe('false');
-  fireEvent.click(screen.getByRole('switch', { name: 'When a task is done' }));
-  await waitFor(() => expect(usePersonalSettings.getState().values['push.done']).toBe(true));
-  expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toMatchObject({ key: 'push.done', value: true });
+  expect(done.getAttribute('aria-checked')).toBe('false');
+  fireEvent.click(done);
+  await waitFor(() => expect(server.sets).toEqual([{ expectedRevision: 0, values: { 'push.done': true } }]));
+  await waitFor(() => expect(screen.getByRole('switch', { name: 'When a task is done' }).getAttribute('aria-checked')).toBe('true'));
+  // The next change is sent against the revision the first save answered.
+  await waitFor(() => expect((screen.getByRole('switch', { name: 'When a task is stopped' }) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(screen.getByRole('switch', { name: 'When a task is stopped' }));
+  await waitFor(() => expect(server.sets[1]).toEqual({ expectedRevision: 1, values: { 'push.stopped': false } }));
 });
 
 test('a different setting changed elsewhere is rebased once; the same setting is kept for review', async () => {
@@ -98,16 +101,16 @@ test('a late response from one setting cannot roll back a newer confirmed settin
       posts++;
       if (posts === 1) return firstResponse;
       if (posts === 2) return problemResponse('conflict');
-      return new Response(JSON.stringify({ values: { ...values, theme: 'dark', 'push.done': true }, revision: 'r3' }));
+      return new Response(JSON.stringify({ values: { ...values, theme: 'dark', 'push.quiet': true }, revision: 'r3' }));
     }
     return new Response(JSON.stringify({ values: { ...values, theme: 'dark' }, revision: 'r2' }));
   });
   const first = usePersonalSettings.getState().save('theme', 'dark');
-  const second = usePersonalSettings.getState().save('push.done', true);
+  const second = usePersonalSettings.getState().save('push.quiet', true);
   expect(await second).toBe(true);
   releaseFirst(new Response(JSON.stringify({ values: { ...values, theme: 'dark' }, revision: 'r2' })));
   expect(await first).toBe(true);
-  expect(usePersonalSettings.getState().values).toMatchObject({ theme: 'dark', 'push.done': true });
+  expect(usePersonalSettings.getState().values).toMatchObject({ theme: 'dark', 'push.quiet': true });
   expect(usePersonalSettings.getState().revision).toBe('r3');
 });
 
@@ -181,30 +184,21 @@ test('required-read observer applies an admitted language after proof publicatio
   } finally { stop(); await i18n.changeLanguage('en'); }
 });
 
-test('global automation edit approval hides the switch while loading, loads from the server, and asks for a reason when toggled', async () => {
+test('the workspace-wide automation review asks for a reason before it is saved, and a limit is saved as its box is left', async () => {
   seedPersonal({ root: '/fixture', status: 'ready', fresh: true, values: defaultSettings(), revision: 'r1' });
-  let effective: 'manual' | 'auto' = 'manual';
-  let releaseGet!: () => void;
+  const server = scopedServer();
+  let releaseGet!: () => void, refuseSet = false;
   const getGate = new Promise<void>(resolve => { releaseGet = resolve; });
-  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
-    if (String(url).includes('/api/commands/automation/approval/get')) {
-      await getGate;
-      return Response.json({ project: null, editApproval: { setting: effective, effective, source: { kind: 'global' }, inherited: null } });
-    }
-    if (String(url).includes('/api/commands/automation/approval/set')) {
-      const sent = JSON.parse(String(init?.body)) as { approval: 'manual' | 'auto'; reason: string };
-      effective = sent.approval;
-      return Response.json({ project: null, editApproval: { setting: effective, effective, source: { kind: 'global' }, inherited: null }, automation: null });
-    }
-    return problemResponse('unavailable');
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+    if (String(url).includes('/api/commands/scoped-settings/get')) await getGate;
+    if (refuseSet && String(url).includes('/api/commands/scoped-settings/set')) return problemResponse('conflict');
+    return server.reply(url, init) ?? problemResponse('unavailable');
   });
   render(<TestWorkspace><GeneralSettingsTab /></TestWorkspace>);
   expect(document.querySelector('[data-global-automation-approval]')).toBeNull();
   releaseGet();
   const control = await waitFor(() => {
-    const el = document.querySelector<HTMLElement>('[data-global-automation-approval="manual"]');
-    expect(el).not.toBeNull();
-    const toggle = el!.querySelector<HTMLButtonElement>('[role="switch"]');
+    const toggle = document.querySelector<HTMLButtonElement>('[data-global-automation-approval="manual"] [role="switch"]');
     expect(toggle?.disabled).toBe(false);
     expect(toggle?.getAttribute('aria-checked')).toBe('true');
     return toggle!;
@@ -215,12 +209,48 @@ test('global automation edit approval hides the switch while loading, loads from
     expect(el).not.toBeNull();
     return el!;
   });
-  expect(fetcher.mock.calls.filter(([url]) => String(url).includes('/api/commands/automation/approval/set'))).toHaveLength(0);
-  const confirm = dialog.querySelector<HTMLButtonElement>('[data-global-automation-approval-confirm-yes]')!;
-  expect(confirm.disabled).toBe(false);
+  expect(server.sets).toHaveLength(0);
   fireEvent.change(dialog.querySelector<HTMLInputElement>('input[data-change-reason-input]')!, { target: { value: '  Trust routine edits  ' } });
-  fireEvent.click(confirm);
+  fireEvent.click(dialog.querySelector<HTMLButtonElement>('[data-global-automation-approval-confirm-yes]')!);
   await waitFor(() => expect(document.querySelector('[data-global-automation-approval="auto"]')).not.toBeNull());
-  const setCall = fetcher.mock.calls.find(([url]) => String(url).includes('/api/commands/automation/approval/set'));
-  expect(JSON.parse(String(setCall?.[1]?.body))).toEqual({ approval: 'auto', reason: 'Trust routine edits' });
+  expect(server.sets).toEqual([{ expectedRevision: 0, values: { 'automations.edit_approval': 'auto' }, reason: 'Trust routine edits' }]);
+
+  const limit = () => document.querySelector<HTMLInputElement>('[data-workspace-limit="limits.automatic_per_placement"]')!;
+  await waitFor(() => expect(limit().disabled).toBe(false));
+  expect(limit().value).toBe('20');
+  // What cannot be read is not sent, and the row says so.
+  fireEvent.change(limit(), { target: { value: '1.5' } });
+  fireEvent.blur(limit());
+  expect(await screen.findByText('Enter a whole number of at least 0 (not saved)')).toBeTruthy();
+  expect(server.sets).toHaveLength(1);
+  fireEvent.change(limit(), { target: { value: '0' } });
+  fireEvent.blur(limit());
+  await waitFor(() => expect(server.sets[1]).toEqual({ expectedRevision: 1, values: { 'limits.automatic_per_placement': 0 } }));
+  await waitFor(() => expect(limit().value).toBe('0'));
+  // A refused save keeps the box, what was typed in it and the focus, and the row says it is not saved.
+  const box = limit();
+  box.focus();
+  refuseSet = true;
+  fireEvent.change(box, { target: { value: '7' } });
+  fireEvent.keyDown(box, { key: 'Enter' });
+  expect(await screen.findByText(/\(not saved\)/)).toBeTruthy();
+  expect(limit()).toBe(box);
+  expect(box.value).toBe('7');
+  expect(document.activeElement).toBe(box);
+  refuseSet = false;
+  fireEvent.keyDown(box, { key: 'Enter' });
+  await waitFor(() => expect(server.sets[2]).toEqual({ expectedRevision: 2, values: { 'limits.automatic_per_placement': 7 } }));
+  // A value changed elsewhere meanwhile is never replaced unseen: leaving the box sends nothing until it is read.
+  await waitFor(() => expect(box.readOnly).toBe(false));
+  server.reply('/api/commands/scoped-settings/set', { body: JSON.stringify({ expectedRevision: 3, values: { 'limits.automatic_per_placement': 5 } }) });
+  fireEvent.change(box, { target: { value: '9' } });
+  fireEvent.keyDown(box, { key: 'Enter' });
+  expect(await screen.findByText(/changed to “5 requests” while you were editing/)).toBeTruthy();
+  fireEvent.blur(box);
+  expect([box.value, server.sets.length]).toEqual(['9', 4]);
+  fireEvent.click(screen.getByRole('button', { name: 'Load the latest' }));
+  expect([box.value, document.activeElement === box]).toEqual(['5', true]);
+  fireEvent.change(box, { target: { value: '9' } });
+  fireEvent.keyDown(box, { key: 'Enter' });
+  await waitFor(() => expect(server.sets[4]).toEqual({ expectedRevision: 4, values: { 'limits.automatic_per_placement': 9 } }));
 });

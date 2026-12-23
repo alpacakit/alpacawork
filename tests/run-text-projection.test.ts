@@ -21,7 +21,7 @@ function run(h: Fixture, prompt: string) {
       path: '/bin', values: {} } }, prompt));
 }
 function attempt(h: Fixture, record: ReturnType<typeof run>, ended = false) {
-  const launch = h.store.write(tx => reserveAttempt(h.store, tx, record, managerScript, { run_minutes: 0, coordinator_run_minutes: 30, coordinator_command_seconds: 10 }));
+  const launch = h.store.write(tx => reserveAttempt(h.store, tx, record, managerScript, { coordinator_run_minutes: 30, coordinator_command_seconds: 10 }));
   // No manager was launched: explicitly model its quiet, unlocked exchange.
   // A missing lock is uncertain evidence under the shared obligation contract.
   writeFileSync(join(h.store.prepareFolder(record.id), 'manager.lock'), '', { mode: 0o600 });

@@ -8,13 +8,15 @@ import type { ControlTaskDTO } from "@alpacawork/contract/control";
 import { ProjectDialog } from "./settings-fixture";
 import { ProjectStep } from "../src/features/setup/ProjectStep";
 import { SettingsHost } from "../src/features/shell/DialogHost";
+import { Workbench } from "../src/features/shell/Workbench";
 import { ProjectMenu } from "../src/features/chrome/ProjectMenu";
 import { Toaster } from "../src/components/ui/toaster";
 import { intentKey, useWriteIntentStore } from "../src/data/write-intent";
 import { useDialogStore } from "../src/state/dialog-store";
 import { useViewStore } from "../src/state/view-store";
-import { TestWorkspace, dto, fieldList, headOf, indexOf, project, screenData, tree, viewsOf, PROJECT_TASK } from "./fixtures";
+import { TestWorkspace, dto, fieldList, headOf, narrowScreen, indexOf, project, screenData, tree, viewsOf, PROJECT_TASK } from "./fixtures";
 import { setupForms, refusal, answer, written } from "./forms-fixture";
+import { scopedAnswer, scopedServer } from "./scoped-fixture";
 
 setupForms();
 
@@ -49,26 +51,13 @@ const body = () => document.getElementById("project-policy") as HTMLTextAreaElem
 const reasonField = () => document.getElementById("project-reason") as HTMLInputElement | null;
 
 function serve(updates: (Response | (() => Response))[], view = () => goalView("# Goal\n", OPEN)) {
-  let projectApproval: "manual" | "auto" | null = null;
-  const approvalPolicy = () => ({
-    project: PROJECT_TASK,
-    editApproval: {
-      setting: projectApproval,
-      effective: projectApproval ?? "manual",
-      source: projectApproval ? { kind: "project", project: PROJECT_TASK } : { kind: "global" },
-      inherited: { value: "manual", source: { kind: "global" } },
-    },
-  });
-  return vi.spyOn(globalThis, "fetch").mockImplementation(async (url: unknown, init?: RequestInit) => {
+  const scoped = scopedServer();
+  const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (url: unknown, init?: RequestInit) => {
     if (String(url).includes("/api/commands/config/get")) return answer(serverSettings());
     if (String(url).includes("/api/commands/field/list")) return answer(fieldList());
     if (String(url).includes("/api/commands/field/get")) return answer(tasksSchema());
-    if (String(url).includes("/api/commands/automation/approval/get")) return answer(approvalPolicy());
-    if (String(url).includes("/api/commands/automation/approval/set")) {
-      const sent = JSON.parse(String(init?.body)) as { approval: "inherit" | "manual" | "auto" };
-      projectApproval = sent.approval === "inherit" ? null : sent.approval;
-      return answer({ ...approvalPolicy(), automation: null });
-    }
+    const settings = scoped.reply(url, init);
+    if (settings) return settings;
     if (String(url).includes("/api/task/view")) return answer(view());
     if (String(url).includes("/api/commands/task/update")) {
       const next = updates.length > 1 ? updates.shift()! : updates[0]!;
@@ -76,6 +65,7 @@ function serve(updates: (Response | (() => Response))[], view = () => goalView("
     }
     return refusal(404);
   });
+  return Object.assign(fetcher, { scoped });
 }
 
 const openProject = async () => {
@@ -253,7 +243,7 @@ test("fields reordered elsewhere refuse the save; Load the latest shows the new 
   fetcher.mockImplementation(async (url: unknown) => {
     if (String(url).includes("/api/commands/field/list")) return answer(fieldList());
     if (String(url).includes("/api/commands/field/get")) return answer(latest ? { ...tasksSchema(), from: PROJECT_TASK, fields: theirs } : tasksSchema());
-    if (String(url).includes("/api/commands/automation/approval/get")) return answer({ project: PROJECT_TASK, editApproval: { setting: null, effective: "manual", source: { kind: "global" }, inherited: { value: "manual", source: { kind: "global" } } } });
+    if (String(url).includes("/api/commands/scoped-settings/get")) return answer(scopedAnswer(PROJECT_TASK));
     // Someone set the project's fields after the dialog read them: the hash it sends is old.
     if (String(url).includes("/api/commands/field/use")) return refusal(409);
     if (String(url).includes("/api/task/view")) return answer(latest ? goalView("# Goal\n", LATEST) : goalView("# Goal\n", OPEN));
@@ -290,7 +280,7 @@ test("fields are moved and taken out in place, a system field cannot be, and the
   fetcher.mockImplementation(async (url: unknown) => {
     if (String(url).includes("/api/commands/field/list")) return answer(fieldList());
     if (String(url).includes("/api/commands/field/get")) return answer(tasksSchema());
-    if (String(url).includes("/api/commands/automation/approval/get")) return answer({ project: PROJECT_TASK, editApproval: { setting: null, effective: "manual", source: { kind: "global" }, inherited: { value: "manual", source: { kind: "global" } } } });
+    if (String(url).includes("/api/commands/scoped-settings/get")) return answer(scopedAnswer(PROJECT_TASK));
     if (String(url).includes("/api/commands/field/use")) return answer({ task: headOf(project({ hash: LATEST })) });
     if (String(url).includes("/api/task/view")) return answer(goalView("# Goal\n", OPEN));
     if (String(url).includes("/api/commands/task/update")) return written(goal("# Better\n", SAVED_1));
@@ -400,7 +390,7 @@ test("the fields hold still while a save is under way, and the next save starts 
       : written(goal("# More\n", LATEST, { title: "Renamed" }));
     if (String(url).includes("/api/commands/field/list")) return answer(fieldList());
     if (String(url).includes("/api/commands/field/get")) return answer(tasksSchema());
-    if (String(url).includes("/api/commands/automation/approval/get")) return answer({ project: PROJECT_TASK, editApproval: { setting: null, effective: "manual", source: { kind: "global" }, inherited: { value: "manual", source: { kind: "global" } } } });
+    if (String(url).includes("/api/commands/scoped-settings/get")) return answer(scopedAnswer(PROJECT_TASK));
     return refusal(404);
   });
   await openProject();
@@ -520,23 +510,62 @@ test.each(['project-settings', 'project-location'] as const)('checking the save 
   expect(new Headers(calls[2]![1]?.headers).get('X-Alpacawork-Op-Id')).not.toBe(original.operationId);
 });
 
-test("project automation edit approval inherits by default and requires a reason when saving overrides", async () => {
+test("a project follows the workspace until it decides a setting itself; its choices are saved together against the revision read", async () => {
   const fetcher = serve([written(goal("# Goal\n", SAVED_1))]);
   await openProject();
-  const control = () => document.querySelector<HTMLElement>("[data-project-automation-approval]")!;
-  const select = () => control().querySelector<HTMLSelectElement>("select")!;
-  expect(control().getAttribute("data-project-automation-approval")).toBe("inherit");
-  expect(select().selectedOptions[0]?.textContent).toBe("Use global (Review first)");
+  const field = (key: string) => document.querySelector<HTMLSelectElement>(`[data-scoped-setting="${key}"]`)!;
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Behavior" }), { button: 0, ctrlKey: false });
+  await waitFor(() => expect(field("automations.edit_approval")).not.toBeNull());
+  expect(field("automations.edit_approval").selectedOptions[0]?.textContent).toBe("Use global (Review first)");
+  expect(field("automations.edit_approval").hasAttribute("data-scoped-own")).toBe(false);
   expect(reasonField()).toBeNull();
-  fireEvent.change(select(), { target: { value: "auto" } });
-  expect(control().getAttribute("data-project-automation-approval")).toBe("auto");
+  fireEvent.change(field("automations.edit_approval"), { target: { value: "auto" } });
+  expect(field("automations.edit_approval").hasAttribute("data-scoped-own")).toBe(true);
   expect(reasonField()).not.toBeNull();
-  expect(save().disabled).toBe(false);
+  // A limit of its own starts from the value it followed; 0 typed is a number of its own, not "follow".
+  fireEvent.change(field("limits.automatic_per_placement"), { target: { value: "own" } });
+  const limit = document.getElementById("project-limits-automatic_per_placement") as HTMLInputElement;
+  expect(limit.value).toBe("20");
+  fireEvent.change(limit, { target: { value: "" } });
+  // From another tab, the save row's hint opens Behavior with the field to fix in focus.
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Notifications" }), { button: 0, ctrlKey: false });
+  await waitFor(() => expect(field("push.done")).not.toBeNull());
+  fireEvent.click(document.querySelector("[data-project-fix]")!);
+  await waitFor(() => expect(document.activeElement?.id).toBe(limit.id));
+  fireEvent.change(document.activeElement!, { target: { value: "0" } });
+  expect(document.querySelector("[data-project-fix]")).toBeNull();
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Notifications" }), { button: 0, ctrlKey: false });
+  await waitFor(() => expect(field("push.done")).not.toBeNull());
+  fireEvent.change(field("push.done"), { target: { value: "true" } });
   fireEvent.change(reasonField()!, { target: { value: "  Auto-apply project updates  " } });
+  expect(save().disabled).toBe(false);
   fireEvent.click(save());
-  await waitFor(() => expect(fetcher.mock.calls.filter(([url]) => String(url).includes("/api/commands/automation/approval/set"))).toHaveLength(1));
-  const approvalCall = fetcher.mock.calls.find(([url]) => String(url).includes("/api/commands/automation/approval/set"))!;
-  expect(JSON.parse(String((approvalCall[1] as RequestInit).body))).toEqual({ under: PROJECT_TASK, approval: "auto", reason: "Auto-apply project updates" });
+  await waitFor(() => expect(fetcher.scoped.sets).toHaveLength(1));
+  expect(fetcher.scoped.sets[0]).toEqual({ project: PROJECT_TASK, expectedRevision: 0, reason: "Auto-apply project updates",
+    values: { "automations.edit_approval": "auto", "limits.automatic_per_placement": 0, "push.done": true } });
   expect(updateCalls(fetcher)).toHaveLength(0);
   await screen.findByText("Saved");
+  // Handing a setting back to the workspace sends null, against the revision the save answered.
+  fireEvent.change(field("push.done"), { target: { value: "" } });
+  fireEvent.click(save());
+  await waitFor(() => expect(fetcher.scoped.sets[1]).toEqual({ project: PROJECT_TASK, expectedRevision: 1, values: { "push.done": null } }));
+});
+
+test("what is typed in a project's settings and the tab it is on stay when the screen turns narrow and wide again", async () => {
+  serve([written(goal("# Goal\n", OPEN))]);
+  const width = narrowScreen(false);
+  try {
+    useDialogStore.getState().openProject(PROJECT_TASK);
+    render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><Workbench /></TestWorkspace>);
+    await waitFor(() => expect(body()?.value).toBe("# Goal"));
+    fireEvent.change(body(), { target: { value: "# Unsaved" } });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Behavior" }), { button: 0 });
+    for (const narrow of [true, false]) {
+      width.set(narrow);
+      expect(document.querySelectorAll("[data-settings-column]")).toHaveLength(1);
+      expect(document.querySelector("[data-settings-column]")!.closest("[data-inbox]")!.getAttribute("data-inbox")).toBe(narrow ? "sheet" : "columns");
+      expect(screen.getByRole("tab", { name: "Behavior" }).getAttribute("aria-selected")).toBe("true");
+      expect(body().value).toBe("# Unsaved");
+    }
+  } finally { width.restore(); }
 });
