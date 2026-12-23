@@ -120,17 +120,6 @@
     font-size: var(--text-base);
     line-height: var(--text-base--line-height);
   }
-  [data-inbox] [data-widget-page] [data-run-stats] h3 {
-    color: var(--ink);
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--line-height);
-    font-weight: 600;
-  }
-  [data-inbox] [data-widget-page] :is([data-stats-total] dt, [data-stats-total] p, [data-task-dates], [data-stats-model-meta]) {
-    color: var(--soft);
-    font-size: var(--text-xs);
-    line-height: var(--text-xs--line-height);
-  }
 
   /* Dragging a desk tab */
   [data-desk-grabbing], [data-desk-grabbing] * {

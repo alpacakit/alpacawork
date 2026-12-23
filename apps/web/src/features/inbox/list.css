@@ -51,6 +51,10 @@
   [data-inbox="sheet"] [data-scroll-fade] {
     --pane-fade-top: var(--bar-h, 0px);
   }
+  /* The top shade lies under the header, so it leaves with it. */
+  [data-inbox="sheet"][data-bar-away="hidden"] [data-scroll-fade] {
+    --pane-fade-start: 0;
+  }
 
   /* The list's fold buttons: In progress and the section names. */
   [data-inbox-task-list] [data-disclosure-button] {
