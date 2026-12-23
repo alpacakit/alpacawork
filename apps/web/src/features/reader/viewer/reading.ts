@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useLayoutEffect, useState, useS
 import { onFoldSettled } from "@/components/ui/disclosure";
 import { noteViewerPosition, subscribeStep, viewerEntryId, viewerPosition, type ViewerPosition } from "@/state/history-step";
 import { onReadingMove } from "../reading-move";
+import { layOutLines } from "./LineRows";
 
 export function useViewerEntry() {
   return useSyncExternalStore(subscribeStep, viewerEntryId);
@@ -46,6 +47,7 @@ export function useViewerScroll({ initial, note }: ReturnType<typeof useViewerRe
     function restore() {
       if (!area || !placing) return;
       for (const child of area.children) sizes?.observe(child);
+      layOutLines(area, top - area.scrollTop + area.clientHeight);
       area.scrollTop = top;
       if (Math.abs(area.scrollTop - top) <= 1) settle();
     }
