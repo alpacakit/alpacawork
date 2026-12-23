@@ -4,12 +4,12 @@ import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { DisclosureBody, DisclosureChevron, registerFoldAnchor } from "@/components/ui/disclosure";
 import { settleFolds } from "@/components/ui/fold-motion";
+import { HandedLine, useHandOver } from "@/components/ui/hand-over";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { DayWords } from "@/features/reader/DayHead";
-import { useHandOver } from "@/features/reader/hand-over";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { ChangeHistoryRowDetail } from "./ChangeHistoryRowDetail";
@@ -28,6 +28,7 @@ import {
 import { RestoreDrawer } from "./RestoreDrawer";
 import { LineTimelineRow, TimelineRow } from "./TimelineRow";
 
+const DAY_HEAD = "m-0 border-b border-line text-xs font-normal tabular-nums";
 /** Every day's heading line, on the line the rows' words start on. */
 const DAY_HEAD_LINE = "flex min-h-8 items-center gap-2 narrow:min-h-11";
 
@@ -268,25 +269,8 @@ export function ChangeHistoryList({ listQuery, expandedSeq, onExpand, onOpenView
 
             return (
               <section key={group.dayKey} data-change-day={group.dayKey} aria-label={headingText}>
-                <h3 data-change-day-head className="m-0 border-b border-line text-xs font-normal tabular-nums">
-                  {group.isToday ? (
-                    <span className={DAY_HEAD_LINE}>{words}</span>
-                  ) : (
-                    <PastDayToggle
-                      dayKey={group.dayKey}
-                      open={dayOpen}
-                      words={words}
-                      preview={historyEntryTitle(
-                        (group.lines.find((line) => line.entry.target.kind !== "git") ?? group.lines[0]!).entry, t, projectNames)}
-                      onClick={() => {
-                        captureAnchor(`[data-change-day-toggle="${group.dayKey}"]`);
-                        setOpenDays((prev) => ({ ...prev, [group.dayKey]: !dayOpen }));
-                      }}
-                    />
-                  )}
-                </h3>
-
-                {!slice ? (
+                {!slice ? (<>
+                  <h3 data-change-day-head className={DAY_HEAD}><span className={DAY_HEAD_LINE}>{words}</span></h3>
                   <div className="divide-y divide-line">
                     {chunkTodayLines(group.lines, foldMinor).map((chunk) => {
                       if (chunk.kind === "line") return lineRow(chunk.line);
@@ -318,8 +302,18 @@ export function ChangeHistoryList({ listQuery, expandedSeq, onExpand, onOpenView
                       );
                     })}
                   </div>
-                ) : (
-                  <DisclosureBody open={dayOpen} release>
+                </>) : (
+                  <PastDay
+                    dayKey={group.dayKey}
+                    open={dayOpen}
+                    words={words}
+                    preview={historyEntryTitle(
+                      (group.lines.find((line) => line.entry.target.kind !== "git") ?? group.lines[0]!).entry, t, projectNames)}
+                    onClick={() => {
+                      captureAnchor(`[data-change-day-toggle="${group.dayKey}"]`);
+                      setOpenDays((prev) => ({ ...prev, [group.dayKey]: !dayOpen }));
+                    }}
+                  >
                     <div className="divide-y divide-line">{slice.items.map(lineRow)}</div>
 
                     {group.lines.length > PAST_DAY_PAGE_SIZE && (
@@ -370,7 +364,7 @@ export function ChangeHistoryList({ listQuery, expandedSeq, onExpand, onOpenView
                         </Button>
                       </div>
                     )}
-                  </DisclosureBody>
+                  </PastDay>
                 )}
               </section>
             );
@@ -476,18 +470,18 @@ function OpenedRow({ entry, line, allEntries, ...actions }: {
   return <ChangeHistoryRowDetail entry={entry} refs={line.refs} relatedEntries={related} {...actions} />;
 }
 
-/** A past day's head: folded, it shows the day's first change, which gives its room over to the list as it unfolds. */
-function PastDayToggle({ dayKey, open, words, preview, onClick }: {
+/** A past day: folded, its head shows the day's first change, which gives its room over to the list as it unfolds. */
+function PastDay({ dayKey, open, words, preview, onClick, children }: {
   dayKey: string;
   open: boolean;
   words: ReactNode;
   preview?: string;
   onClick: () => void;
+  children: ReactNode;
 }) {
-  const line = useRef<HTMLSpanElement>(null);
-  const leaving = useHandOver(open, line);
-  return (
-    <button
+  const hand = useHandOver(open);
+  return <>
+    <h3 data-change-day-head className={DAY_HEAD}><button
       type="button"
       data-change-disclosure
       data-change-day-toggle={dayKey}
@@ -499,11 +493,12 @@ function PastDayToggle({ dayKey, open, words, preview, onClick }: {
         {words}
         <span className="ms-auto flex"><DisclosureChevron open={open} /></span>
       </span>
-      {(!open || leaving) && preview && (
-        <span ref={line} className="block truncate pb-2 text-soft">
+      {preview && (
+        <HandedLine hand={hand}><span ref={hand.line} className="block truncate pb-2 text-soft">
           {preview}
-        </span>
+        </span></HandedLine>
       )}
-    </button>
-  );
+    </button></h3>
+    <DisclosureBody open={open} takes={hand} release>{children}</DisclosureBody>
+  </>;
 }

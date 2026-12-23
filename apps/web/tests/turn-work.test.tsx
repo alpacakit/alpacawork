@@ -247,6 +247,27 @@ test("the parent history gives titleless child records a heading from the state 
   expect(container.querySelector('[data-turn-record="progress"] [data-turn-preview]')?.textContent).toBe("Measured the baseline.");
 });
 
+test("a line its body takes over leaves in the look it had closed", () => {
+  const still = { cancel() {}, finished: new Promise(() => {}), startTime: 0, currentTime: 0, playState: "running" };
+  HTMLElement.prototype.animate = () => still as unknown as Animation;
+  const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(20);
+  try {
+    const event: ReportEvent = { key: "progress", id: "progress", at: at(4), kind: "report", taskId: "T2",
+      text: "", description: "Measured the baseline.\nThe details follow.", mark: null };
+    const rows = historyRows([event], { id: "T1", parentId: null }, () => ({ id: "T2", parentId: "T1", title: "Child work" }));
+    const { container } = render(page(client(), <Flow work={work([])} records={rows} named={null}
+      task={task} taskId="T1" turnKey="t" onFollow={none} />));
+    const line = () => container.querySelector("[data-turn-preview]")!;
+    const closed = line().className;
+    fireEvent.click(line().closest("button")!);
+    expect(line().closest("[data-leaving]")).not.toBeNull();
+    expect(line().className).toBe(closed);
+  } finally {
+    delete (HTMLElement.prototype as Partial<HTMLElement>).animate;
+    height.mockRestore();
+  }
+});
+
 test("the first request shows the worker’s model and mark, including a recorded change of agent", () => {
   const seats = [
     { ...seat("o", "owner"), agent: "claude", modelId: "opus", effort: "high" },

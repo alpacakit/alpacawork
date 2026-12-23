@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { render, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { clipFramedBox, flipTranslateY, glideFlowAround, glideFramedBox, growBack, growOut, shapeOf, useListMotion, useWidthMove } from "@/lib/motion";
+import { flushFrame } from "@/lib/scroll-hub";
 
 const LAYOUT_PROPS = new Set(["left", "top", "right", "bottom", "width", "height", "maxHeight", "marginBottom", "borderRadius"]);
 
@@ -289,13 +290,21 @@ describe("motion rules", () => {
       expect([card.style.backgroundColor, card.style.transition]).toEqual(["transparent", "none"]);
       for (const call of spy.calls) call.finish();
       await grow!.finished;
-      expect([card.style.backgroundColor, card.style.transition]).toEqual(["rgb(80, 60, 40)", "background-color 150ms"]);
+      // It eases again only once it has been drawn with its ground back.
+      expect([card.style.backgroundColor, card.style.transition]).toEqual(["rgb(80, 60, 40)", "none"]);
+      // Handed over once more before that, it keeps the easing it had.
+      const again = clipFramedBox(card, { ...to, height: 120 }, to, { fromRadius: "6px", toRadius: "6px", duration: 120, easing: "ease-out" });
+      for (const call of spy.calls) call.finish();
+      await again!.finished;
+      flushFrame();
+      flushFrame();
+      expect(card.style.transition).toBe("background-color 150ms");
     } finally {
       spy.restore();
     }
   });
 
-  test("a glide that may stack runs on the compositor unless something else already moves the row", () => {
+  test("glides that stack on one row run on the compositor, each by a property of its own, until none is free", () => {
     const spy = installAnimateSpy(false);
     try {
       const row = document.createElement("div");
@@ -303,7 +312,9 @@ describe("motion rules", () => {
       const timing: KeyframeAnimationOptions = { duration: 120, composite: "add" };
       flipTranslateY(row, -40, timing);
       flipTranslateY(row, -20, timing);
-      expect(spy.calls.map(call => (call.options as KeyframeAnimationOptions).composite)).toEqual(["replace", "add"]);
+      flipTranslateY(row, -10, timing);
+      expect(spy.calls.map(call => [Object.keys((call.frames as Keyframe[])[0]!)[0], (call.options as KeyframeAnimationOptions).composite]))
+        .toEqual([["transform", "replace"], ["translate", "replace"], ["transform", "add"]]);
     } finally {
       spy.restore();
     }
