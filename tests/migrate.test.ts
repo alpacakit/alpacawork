@@ -1500,7 +1500,7 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
     }
     const partialCheck = v020DataTransform.verify({
       sourceWorkspace: workspace,
-      nextWorkspace: nextWorkspacePath(workspace),
+      targetWorkspace: nextWorkspacePath(workspace),
       sourceDbPath: join(workspace, '.alpacawork', 'alpacawork.sqlite'),
       targetDbPath: partialPath,
       blobsDir: join(nextWorkspacePath(workspace), '.alpacawork', 'blobs'),

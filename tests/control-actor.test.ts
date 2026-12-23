@@ -248,6 +248,8 @@ export function run() { return { summary: 'Reviewed' }; }
     { act: 'scoped-settings.set', call: post('/api/commands/scoped-settings/set', { project: f.project, expectedRevision: 99, values: { 'push.done': true } }), allow: proxies },
     { act: 'scoped-settings.set', call: post('/api/commands/settings/set', { key: 'limits.run_minutes', value: 30, expectedRevision: '99' }), allow: proxies, note: 'through settings set' },
     { act: 'scoped-settings.set.person', call: post('/api/commands/scoped-settings/set', { expectedRevision: 99, values: { 'automations.edit_approval': 'auto' }, reason: 'Synthetic approval' }), allow: ['human'] },
+    { act: 'automation.result.set', call: { ...post('/api/commands/automation/result/set', { automation, choice: 'list' }), allowed: [200] }, allow: proxies },
+    { act: 'automation.result.read', call: { ...post('/api/commands/automation/result/read', { automation, number: 1 }), allowed: [200, 404] }, allow: ['human'] },
     { act: 'automation.disable', call: { ...post('/api/commands/automation/disable', { automation, reason: 'Synthetic disable' }), allowed: [200] }, allow: proxies },
     { act: 'automation.restore', call: post('/api/commands/automation/restore', { ...automationVersion, version: latest.digest, reason: 'Synthetic restore' }), allow: proxies },
     { act: 'automation.delete', call: post('/api/commands/automation/delete', { ...automationVersion, reason: 'Synthetic delete' }), allow: proxies },
