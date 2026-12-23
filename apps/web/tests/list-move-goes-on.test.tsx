@@ -180,6 +180,25 @@ test("a heading does not glide across a row that only changed group: it fades ac
     .toEqual([["b", "translateY(-30px)"]]);
 });
 
+test("rows trading places are drawn on a ground, the one going further on top; rows only closing up are not", () => {
+  stubMotion();
+  vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+    const top = Math.max(0, [...this.closest("div")?.querySelectorAll("[data-motion-key]") ?? []].indexOf(this)) * 30;
+    return { top, bottom: top + 30, height: 30, left: 0, right: 0, width: 0, x: 0, y: top, toJSON() {} } as DOMRect;
+  });
+  const raised: [string, unknown][] = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    if (frames[0]!.backgroundColor !== undefined) raised.push([this.dataset.motionKey!, frames[0]!.zIndex]);
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
+  const { rerender } = render(<Groups todo={["a", "b"]} held={["c", "d"]} />);
+  vi.mocked(performance.now).mockReturnValue(2000);
+  // "a" goes past "b", the other heading and "c"; "d" only stays under them.
+  rerender(<Groups todo={["b"]} held={["c", "a", "d"]} />);
+  expect(raised.sort()).toEqual([["a", 1], ["b", 0], ["c", 0], ["held", 0]]);
+});
+
 test("a row taking in the row that stood for it moves from where that stood: nothing fades out over it", () => {
   const { moves, at } = stubMotion();
   const fades: string[] = [];
