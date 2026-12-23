@@ -8,3 +8,9 @@ export const changeHistoryFaceSurface = defineLazySurface(
 );
 
 export const LazyChangeHistoryFace = changeHistoryFaceSurface.Surface;
+
+export const taskChangesSurface = defineLazySurface(
+  () => import("./TaskChangesTab"),
+  (mod) => mod.TaskChangesTab,
+  <PendingRegion pending shape="rows" />,
+);

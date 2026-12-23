@@ -21,6 +21,8 @@ export const CHANGE_HISTORY_PAGE_LIMIT = 50;
 
 export type ChangeHistoryQueryFilters = {
   project?: string | null;
+  /** Only what this task or a task below it changed. */
+  taskTree?: string;
   kind?: ChangeHistoryKind;
   target?: string;
   q?: string;
@@ -40,6 +42,7 @@ export function changeHistoryListPath(
 ): string {
   const params = new URLSearchParams();
   if (filters.project) params.set("project", filters.project);
+  if (filters.taskTree) params.set("taskTree", filters.taskTree);
   if (filters.kind) params.set("kind", filters.kind);
   if (filters.target) params.set("target", filters.target);
   if (filters.q) params.set("q", filters.q);
@@ -62,6 +65,7 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters) {
       "change-history",
       root,
       filters.project ?? null,
+      filters.taskTree ?? null,
       filters.kind ?? null,
       filters.target ?? null,
       filters.q ?? "",
@@ -89,6 +93,12 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters) {
   }, [query.data]);
 
   return { ...query, entries };
+}
+
+/** How many changes a task and the tasks below it made; undefined until read, and where there are more than a page. */
+export function useTaskChangeCount(task: string): number | undefined {
+  const { data, entries, hasNextPage } = useChangeHistoryList({ taskTree: task });
+  return data && !hasNextPage ? entries.length : undefined;
 }
 
 /** Reads the diff, affected projects, live version, and Git reference for one expanded timeline row. */

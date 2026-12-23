@@ -13,8 +13,9 @@ import { scrollMotion } from "@/lib/motion";
 import { closePhonePanel, closeReaderStep } from "@/state/history-step";
 import { faceOf, isNarrow, isSearchShown, leaveSettingsFace, storedReaderTask, useNarrow, useViewStore, type ReaderPane } from "@/state/view-store";
 
-import { showDeskHistoryFrom } from "./desk-tabs";
-import { setPhoneTabOpener, updatePhoneTab, usePhonePanel } from "./phone-tabs";
+import { activateDeskTab, changeDeskTab, showDeskHistoryFrom, useDeskTabs } from "./desk-tabs";
+import { activatePhoneTab, changePhoneTab, setPhoneTabOpener, updatePhoneTab, usePhonePanel, usePhoneTabs } from "./phone-tabs";
+import { returnToTasks } from "./task-face";
 import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind, type Slot } from "./tab-kinds";
 export { tabFromView, type InboxTab, type InboxPage } from "./tab-kinds";
 
@@ -123,7 +124,7 @@ export function useHistoryShowing(taskId: string) {
   }, [taskId, showing]);
 }
 
-export type OpenItemOptions = { maximize?: boolean; fromSlot?: Slot | null };
+export type OpenItemOptions = { maximize?: boolean; fromSlot?: Slot | null; at?: Slot };
 
 function openItem(
   taskId: string | null | undefined,
@@ -139,7 +140,7 @@ function openItem(
   const address = tabAddress(taskId ?? "", tab);
   const { view } = address;
   const pane = paneOverride ?? address.pane;
-  const opening = { maximize: !!options?.maximize };
+  const opening = { maximize: !!options?.maximize, at: options?.at };
   const fromSlot = options?.fromSlot;
   const current = useViewStore.getState();
   if (!narrow && faceOf(current) !== "use") {
@@ -164,12 +165,12 @@ function openItem(
     const reader = useViewStore.getState();
     const task = taskToOpen(reader);
     if (task) reader.openTask(task, { reader: true, pane, leaveFace: true });
-    if (narrow && opening.maximize) {
+    if (narrow) {
       const host = storedReaderTask(reader);
       if (host && tabFromView(host, reader.reader.pane, reader.view, reader.filePath?.path, "phone")) {
-        setPhoneTabOpener(host, tab.id);
+        setPhoneTabOpener(host, tab.id, opening.maximize);
       }
-      expandMobileSheetIfNarrow();
+      if (opening.maximize) expandMobileSheetIfNarrow();
     }
     if (view) reader.setView(view, pane);
     else reader.setReaderPane(pane);
@@ -273,6 +274,30 @@ export function openInboxFiles(taskId: string) {
   openItem(taskId, itemTab({ kind: "files" }));
 }
 
+/** The tabs the add menu offers, in its order: what a task has much of, then the app's own content beside it. */
+export const ADDED_TABS = { task: ["turns", "files", "context", "stats"], app: ["app-changes", "app-automations"] } as const;
+type AddedTab = typeof ADDED_TABS[keyof typeof ADDED_TABS][number];
+
+/** Shows a tab of the add menu: where it already stands, else at the end of the tabs the button is of. */
+export function addInboxTab(taskId: string, kind: AddedTab, at?: Slot) {
+  const tab = itemTab({ kind });
+  const open = isNarrow() ? undefined : useDeskTabs.getState().tasks[taskId]?.open.find(entry => entry.id === tab.id);
+  if (open) activateDeskTab(taskId, open);
+  else if (isNarrow() && usePhoneTabs.getState().tasks[taskId]?.tabs.some(kept => kept.id === tab.id)) activatePhoneTab(taskId, tab.id);
+  else openItem(taskId, tab, null, undefined, { at });
+}
+
+/** The change history or the automations beside a task: of that task and the tasks below it, or all of them. */
+export function showAllInTab(taskId: string, kind: "app-changes" | "app-automations", all: boolean) {
+  (isNarrow() ? changePhoneTab : changeDeskTab)(taskId, { kind }, { all: all || undefined });
+}
+
+/** Opens what a change or a run points at as a tab of the task. */
+export function openInboxView(taskId: string, view: string) {
+  const tab = tabFromView(taskId, "task", view, undefined, isNarrow() ? "phone" : "desk");
+  if (tab) openItem(taskId, tab);
+}
+
 export function showInboxHistory() {
   useViewStore.getState().setReaderSummary(false);
 }
@@ -294,13 +319,14 @@ export function pickInboxTarget(target: InboxNavTarget) {
     const view = useViewStore.getState();
     const narrow = isNarrow();
     if (narrow && (view.reader.open || view.automation) && !view.analysis && !view.automations && !view.changes) closeReaderStep();
+    const away = faceOf(view) !== "use";
     navigate(() => {
-      const current = useViewStore.getState();
-      if (current.automations || current.analysis || current.changes) current.showAutomations(null);
-      if (isSearchShown(current)) dismissSearch();
-      current.setList("inbox");
+      if (away) returnToTasks();
+      if (isSearchShown(useViewStore.getState())) dismissSearch();
+      if (!away) useViewStore.getState().setList("inbox");
     });
     foldConversation(narrow);
+    if (away) return;
     document.querySelector("[data-inbox-list-scroll]")?.scrollTo({ top: 0, behavior: scrollMotion() });
   });
 }

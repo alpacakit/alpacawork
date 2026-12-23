@@ -87,7 +87,6 @@ function AutomationDirectory({ place, layout, empty, noCustom, inlineSearch, com
 }) {
   const { t } = useTranslation("automations");
   const { automations, failed, retry, groups, facts, shown, query } = layout;
-  const selected = useViewStore(state => state.automation?.id ?? null);
   const section = place.trigger;
   return <div data-automation-table>
     {automations?.some(automation => automation.builtin) && <BuiltinNotice />}
@@ -98,17 +97,26 @@ function AutomationDirectory({ place, layout, empty, noCustom, inlineSearch, com
       : !shown.length ? <Message tone="empty" size="region" title={t("list.noMatches")}
         secondary={isFiltering(place, query) ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />
       : place.tab === "calendar" ? <AutomationCalendar scheduled={shown} /> : <>
-        {groups.map(({ group, rows, open }, at) =>
-          <section key={group} data-automation-group={group} className={cn("*:data-section:border-b-0", at === 0 && "mt-2 narrow:mt-0")}>
-            <SectionHead id={group} first={at === 0} name={t(`group.${group}`)} count={rows.length}
-              mark={GROUP_MARK[group]} open={open} onToggle={() => toggleAutomationGroup(group, open)} />
-            {open && <ul className="m-0 list-none p-0">
-              {rows.map(item => <AutomationRow key={item.automation.id} item={item} trigger={section} compact={compact} open={item.automation.id === selected} />)}
-            </ul>}
-          </section>)}
+        <AutomationGroups groups={groups} trigger={section} compact={compact} onOpen={openAutomation} />
         {noCustom && !isFiltering(place, query) && <AutomationsEmpty compact onStartGuide={onStartGuide} />}
       </>}
   </div>;
+}
+
+export function AutomationGroups({ groups, trigger, compact, onOpen }: {
+  groups: Layout["groups"]; trigger?: AutomationsPlace["trigger"]; compact: boolean; onOpen: (id: string) => void;
+}) {
+  const { t } = useTranslation("automations");
+  const selected = useViewStore(state => state.automation?.id ?? null);
+  return groups.map(({ group, rows, open }, at) =>
+    <section key={group} data-automation-group={group} className={cn("*:data-section:border-b-0", at === 0 && "mt-2 narrow:mt-0")}>
+      <SectionHead id={group} first={at === 0} name={t(`group.${group}`)} count={rows.length}
+        mark={GROUP_MARK[group]} open={open} onToggle={() => toggleAutomationGroup(group, open)} />
+      {open && <ul className="m-0 list-none p-0">
+        {rows.map(item => <AutomationRow key={item.automation.id} item={item} trigger={trigger} compact={compact}
+          open={item.automation.id === selected} onOpen={onOpen} />)}
+      </ul>}
+    </section>);
 }
 
 const EMPTY_EXAMPLES = ["schedule", "state", "signal"] as const;
@@ -160,7 +168,7 @@ function BuiltinNotice() {
   </div>;
 }
 
-function AutomationRow({ item, trigger, open, compact }: { item: AutomationFacts; trigger: AutomationsPlace["trigger"]; open: boolean; compact: boolean }) {
+function AutomationRow({ item, trigger, open, compact, onOpen }: { item: AutomationFacts; trigger: AutomationsPlace["trigger"]; open: boolean; compact: boolean; onOpen: (id: string) => void }) {
   const { t, i18n } = useTranslation("automations");
   const { t: treeT } = useTranslation("tree");
   const { automation } = item;
@@ -210,7 +218,7 @@ function AutomationRow({ item, trigger, open, compact }: { item: AutomationFacts
       <div className="flex min-w-0 items-baseline justify-between gap-x-4">
         <div className="flex min-w-0 items-baseline gap-2">
           <button type="button" data-automation-open={automation.id} aria-describedby={meta}
-            onClick={() => openAutomation(automation.id)} className={cn(ROW_NAME, ROW_COVER)}>
+            onClick={() => onOpen(automation.id)} className={cn(ROW_NAME, ROW_COVER)}>
             <span dir="auto" className={cn("wrap-anywhere", compact ? "line-clamp-2" : "line-clamp-1")}>{automation.name}</span>
           </button>
           {!compact && marks}
@@ -275,12 +283,12 @@ function AllRuns({ place, layout, empty, inlineSearch, onStartGuide }: {
         secondary={isFiltering(place, query) ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />
       : <RunDays runs={filtered} directory row={run => {
         const automation = named.get(run.automationId);
-        return automation && <AllRunsLine run={run} automation={automation} />;
+        return automation && <AllRunsLine run={run} automation={automation} onOpen={() => openAutomation(run.automationId, "log", run.number)} />;
       }} />}
   </div>;
 }
 
-function AllRunsLine({ run, automation }: { run: Run; automation: ListedAutomation }) {
+export function AllRunsLine({ run, automation, onOpen }: { run: Run; automation: ListedAutomation; onOpen: () => void }) {
   const { t } = useTranslation("automations");
   const meta = useId();
   const body = runLine(t, run);
@@ -292,7 +300,7 @@ function AllRunsLine({ run, automation }: { run: Run; automation: ListedAutomati
     <div className={ROW_GRID}>
       <span className="flex self-center"><RunMark run={run} /></span>
       <div className="flex min-w-0 items-baseline justify-between gap-x-4">
-        <button type="button" aria-describedby={meta} onClick={() => openAutomation(run.automationId, "log", run.number)}
+        <button type="button" aria-describedby={meta} onClick={onOpen}
           className={cn(ROW_NAME, ROW_COVER)}>
           <span dir="auto" className="line-clamp-1 wrap-anywhere">{automation.name}</span>
         </button>

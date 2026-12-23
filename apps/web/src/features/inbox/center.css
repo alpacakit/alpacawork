@@ -84,7 +84,8 @@
   [data-change-history-face] [data-inbox-tabbar] [data-inbox-tab="history"] {
     max-inline-size: none;
   }
-  [data-inbox="columns"] [data-desk-measuring] > [data-desk-tab] {
+  [data-inbox="columns"] [data-desk-measuring] > [data-desk-tab],
+  [data-inbox="columns"] [data-desk-measuring] > [data-desk-tab][data-active] {
     flex: none;
   }
   @media (hover: hover) {

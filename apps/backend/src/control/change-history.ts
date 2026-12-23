@@ -19,6 +19,7 @@ import {
 import { commitUrl, pullRequestReference } from '../git-references.js';
 import { readValueVersionChanges } from './task-values-store.js';
 import { ControlTaskCommands } from './task-commands.js';
+import { taskTreeIds } from './task-store.js';
 import type { ControlTx } from './task-transition.js';
 
 type Row = Record<string, SQLOutputValue>;
@@ -58,6 +59,10 @@ export function listChangeHistory(db: DatabaseSync, input: HistoryListInput): Hi
   if (parsed.project !== undefined) { where.push('project=?'); params.push(parsed.project); }
   if (parsed.kind !== undefined) { where.push('kind=?'); params.push(parsed.kind); }
   if (parsed.target !== undefined) { where.push('target_id=?'); params.push(parsed.target); }
+  if (parsed.taskTree !== undefined) {
+    where.push('task IN (SELECT value FROM json_each(?))');
+    params.push(JSON.stringify(taskTreeIds(db, [parsed.taskTree])));
+  }
   const query = parsed.q;
   if (query) {
     if ([...query].length >= 3 && !query.includes('\0')) {

@@ -1527,6 +1527,7 @@ export const automationProgramInputs = {
     return duration > 0 && duration <= 43 * 86_400_000;
   }, 'Choose a calendar range of up to 43 days'),
   runs: z.strictObject({ automation: automationIdSchema.optional(), task: taskIdSchema.optional(), under: project.optional(),
+    taskTree: taskIdSchema.optional(),
     ids: z.string().max(16_384).regex(/^A[1-9]\d{0,8}(,A[1-9]\d{0,8})*$/).optional(),
     limit: z.coerce.number().int().min(1).max(200).optional(),
     before: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(), cursor: runCursor.optional() })

@@ -282,6 +282,41 @@ test('the all-automation runs command pages by time with stable ties', async t =
   assert.deepEqual(page(filtered.nextCursor, { under: project, ids: second.id }).runs.map(run => run.number), [1]);
 });
 
+test('the runs of a task are those its events started and those that made or asked it, the tasks below it included', async t => {
+  const flow = await taskFlow(t);
+  const { root, project } = flow;
+  const parent = await flow.task('Parent task'), child = await flow.plan('Child task', { parentId: parent.id });
+  const other = await flow.task('Other task');
+  const prepared = prepareAutomationVersion(root, [{ path: 'main.ts', source: `
+    export const config = { on: { event: 'task.state_changed', where: { to: 'done' } }, timezone: 'UTC', limits: { perDay: 9 } };
+    /** Record a synthetic result. */
+    export function run() { return { summary: 'Recorded' }; }
+  ` }]);
+  const automation = await bundleNowWrite(root, db => {
+    const a = createBundleAutomation(db, project, 'Task automation', prepared, human, '2025-12-31T00:00:00Z', 'Synthetic setup').automation;
+    for (const [index, task] of [parent.id, child, other.id].entries()) {
+      const at = new Date(now.getTime() + index * 1000);
+      enqueueBundleRun(db, a, a.latest, { kind: 'task.state_changed', ref: task, at: at.toISOString(), manual: false,
+        from: 'doing', to: 'done', task: { id: task, title: '', state: 'done', userRequested: true, origin: null }, title: '',
+        description: '', descriptionTruncated: false }, 'live', at);
+    }
+    admit(db, a, 'made a task', '2026-01-08T13:00:00Z');
+    const asked = admit(db, a, 'asked a task', '2026-01-08T14:00:00Z');
+    db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
+      VALUES('asked-by-automation',?,?,1,'synthetic','continue','Do the work','instruction',?,'2026-01-08T14:00:00Z','recorded_unconfirmed')`)
+      .run(other.id, other.placementId, JSON.stringify({ kind: 'automation', automationId: a.id, runNumber: asked.number }));
+    return a;
+  });
+  const made = withControlWrite(root, tx => ControlTaskCommands.createAutomationTask(tx, { project, title: 'Made task', awaitReview: false,
+    origin: { automationId: automation.id, revision: automation.revision, runNumber: 4, digest: automation.latest, name: automation.name } }));
+  const of = (taskTree: string) => automationProgramRunsViewSchema.parse(
+    bundleCommands['automation/run/list'].run(root, { taskTree }, { actor: human, caller: () => human })).runs.map(run => run.number);
+  assert.deepEqual(of(parent.id), [2, 1]);
+  assert.deepEqual(of(child), [2]);
+  assert.deepEqual(of(made.id), [4]);
+  assert.deepEqual(of(other.id), [5, 3]);
+});
+
 test('the directory checkpoint returns changed rows and deletions, with a full read after an unknown write', async t => {
   const { root, write, create } = await fixture(t);
   const journal = keepControlChanges(root);

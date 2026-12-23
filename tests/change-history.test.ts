@@ -20,6 +20,7 @@ import { writeTaskValues } from './helpers/task-values.ts';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { saveChangeReason, systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
+import { taskFlow } from './task-flow.fixture.ts';
 
 const human = { kind: 'human' } as const;
 const caller = { kind: 'human' } as const;
@@ -140,6 +141,26 @@ test('project policy point restore applies only the selected setting and protect
   assert.equal(applied.restored.length, 1);
   const currentValue = store.read(db => db.prepare('SELECT value FROM task_values WHERE task_id=(SELECT id FROM tasks WHERE external_id=?) AND field_id=?').get(project, 'project_policy'));
   assert.equal(JSON.parse(String(currentValue!.value)), 'Point B');
+});
+
+test('the changes of a task are those its agents and those of the tasks below it made', async t => {
+  const flow = await taskFlow(t);
+  const store = new ControlStore(flow.root);
+  t.after(() => store.close());
+  const parent = await flow.task('Parent task'), child = await flow.task('Child task', { parentId: parent.id });
+  const other = await flow.task('Other task');
+  const made: number[] = [];
+  for (const { id, placementId } of [parent, child, other]) {
+    made.push(store.write(db => {
+      const at = new Date().toISOString();
+      const reasonId = saveChangeReason(db, { at: Date.parse(at), actor: 'run', kind: 'project-policy', reason: 'Synthetic' });
+      return writeTaskValues(db, flow.project, { project_policy: `Policy of ${id}` }, at, null,
+        { changeReason: () => reasonId, actor: { kind: 'placement', placementId } })!;
+    }));
+  }
+  const of = (taskTree: string) => store.read(db => listChangeHistory(db, { taskTree })).entries.map(entry => entry.seq);
+  assert.deepEqual(of(parent.id), [made[1], made[0]]);
+  assert.deepEqual(of(child.id), [made[1]]);
 });
 
 test('check definitions keep their version chain across edits, undo, and restore without touching verdicts', async t => {

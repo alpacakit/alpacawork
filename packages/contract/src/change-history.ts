@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { projectIdSchema } from './fields.js';
+import { projectIdSchema, taskIdSchema } from './fields.js';
 import { modelRuleKeySchema } from './model-rules.js';
 import { changeReasonInputSchema, historyReasonSchema } from './change-reason.js';
 
@@ -17,6 +17,8 @@ export const historyListInputSchema = z.strictObject({
   project: projectIdSchema.optional(),
   kind: changeHistoryKindSchema.optional(),
   target: z.string().min(1).max(300).optional(),
+  /** Changes made for this task or for any task below it. */
+  taskTree: taskIdSchema.optional(),
   q: z.string().trim().max(200).optional(),
   from: z.number().int().optional(),
   to: z.number().int().optional(),

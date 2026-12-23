@@ -326,7 +326,7 @@
     "didNothing": "Nada",
     "empty": "Nenhuma execução",
     "error": "Erro",
-    "failed": "Não foi possível carregar o histórico",
+    "failed": "Não foi possível carregar as execuções da automação",
     "folded_many": " ({{count}} vezes)",
     "folded_one": " ({{count}} vez)",
     "folded_other": " ({{count}} vezes)",
@@ -423,6 +423,7 @@
     "filterCount_many": "{{label}} {{count}}",
     "filterCount_one": "{{label}} {{count}}",
     "filterCount_other": "{{label}} {{count}}",
+    "emptyTask": "Nenhuma automação foi executada nesta tarefa nem nas tarefas abaixo",
     "details": "Detalhes da execução"
   },
   "schedule": {

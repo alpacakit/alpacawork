@@ -117,6 +117,24 @@ export function useAllRuns(project: string | null, ids: readonly string[] | null
   return { data: selection === "" ? [] : query.data, error: query.error, refetch: query.refetch };
 }
 
+/** The latest runs that started from, made or asked a task or the tasks below it, newest first. */
+export function useTaskTreeRuns(task: string) {
+  const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
+  const made = useMadeTasks(null);
+  return useQuery<Run[]>({
+    queryKey: ["automation-runs", root, "task-tree", task, version, made], enabled: !!root, staleTime: Infinity,
+    placeholderData: (previous, query) => query?.queryKey[3] === task ? previous : undefined,
+    queryFn: ({ signal }) => api.request(`${commandRoute("automation/run/list")}?${new URLSearchParams({ taskTree: task, limit: String(RUNS_SHOWN) })}`,
+      automationProgramRunsViewSchema, signal).then(answer => answer.runs.map(run => toRunSummary(run.automationId, run))),
+  });
+}
+
+/** How many runs `useTaskTreeRuns` found; undefined until read, and where there may be more. */
+export function useTaskRunCount(task: string): number | undefined {
+  const { data } = useTaskTreeRuns(task);
+  return data && data.length < RUNS_SHOWN ? data.length : undefined;
+}
+
 /** One run in full (what arrived, its operations, its report, the end of its output), read when a person opens it. */
 export function useRunDetail(automation: string, run: { number: number; version: number | string } | null) {
   const root = useWorkspaceInfo(info => info.root);

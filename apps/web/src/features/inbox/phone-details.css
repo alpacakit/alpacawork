@@ -352,7 +352,7 @@
   }
   [data-phone-tab-rail] {
     position: relative;
-    flex: 1;
+    flex: 0 1 auto;
     min-inline-size: 0;
   }
   [data-phone-panel-tabs] {
