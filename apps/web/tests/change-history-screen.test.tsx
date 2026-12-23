@@ -88,7 +88,7 @@ const sampleEntries: HistoryEntry[] = [
   {
     seq: 102,
     at: nowOffset(3, 0),
-    target: { kind: "git", id: "PR#315" },
+    target: { kind: "git", id: "https://github.com/alpacakit/alpacawork/pull/315" },
     project: "P1",
     title: "Add change history API",
     action: "merged",
@@ -138,7 +138,6 @@ const detailsBySeq: Record<number, HistoryDetail> = {
     canRestorePoint: true,
     git: {
       type: "pr",
-      ref: "PR #315",
       url: "https://github.com/alpacakit/alpacawork/pull/315",
       status: "merged",
       deliverable: "D42",
@@ -646,7 +645,6 @@ describe("ChangeHistoryFace screen behavior", () => {
         canRestorePoint: true,
         git: {
           type: "pr",
-          ref: "https://github.com/alpacakit/alpacawork/pull/315",
           url: "https://github.com/alpacakit/alpacawork/pull/315",
           status: "unknown",
           deliverable: "D42",
@@ -736,7 +734,6 @@ describe("ChangeHistoryFace screen behavior", () => {
       await waitFor(() => expect(document.querySelector('[data-change-row-toggle="102"]')).toBeTruthy());
       fireEvent.click(document.querySelector('[data-change-row-toggle="102"]')!);
       await waitFor(() => expect(document.querySelector('[data-change-detail="102"]')).toBeTruthy());
-      expect(document.querySelector('[data-change-detail="102"] [data-change-git-ref]')).toBeNull();
       expect(document.querySelector('[data-change-detail="102"]')?.textContent).not.toContain("Status unknown");
       expect(document.querySelector('[data-change-detail="102"]')?.textContent).not.toContain("No field-level diff");
 

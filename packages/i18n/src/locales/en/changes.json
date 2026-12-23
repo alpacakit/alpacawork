@@ -54,7 +54,6 @@
     "cwd": "Working folder",
     "fields": "Fields",
     "status": "Status",
-    "ref": "Reference",
     "branch": "Branch",
     "files": "Files",
     "version": "Version",
