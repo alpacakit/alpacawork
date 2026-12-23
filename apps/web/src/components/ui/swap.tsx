@@ -22,8 +22,9 @@ function Said({ children, lit }: { children: ReactNode; lit: boolean }) {
  * What goes stays drawn where and as wide as it was until it has gone, for the eye alone (`inert`, hidden from assistive
  * technology), and takes no room: the line is laid out for what it says now. A digit more, as a count in it goes on, fits.
  * It is the same element going as stood there, so one still coming in goes on coming in as it goes.
+ * `control`: what it holds is pressed, not only read, so it comes in without the light, which is drawn as a second copy.
  */
-export function Swap({ name, children, className }: { name: string; children: ReactNode; className?: string }) {
+export function Swap({ name, children, className, control = false }: { name: string; children: ReactNode; className?: string; control?: boolean }) {
   const place = useRef<HTMLSpanElement>(null), standing = useRef<HTMLSpanElement>(null), drawn = useRef(children);
   const [{ turn, now, gone, turning }, set] = useState<{ turn: number; now: string; gone: Going[]; turning: boolean }>({ turn: 0, now: name, gone: [], turning: false });
   if (now !== name) {
@@ -51,6 +52,6 @@ export function Swap({ name, children, className }: { name: string; children: Re
   return <span ref={place} className={cn("relative flex items-center empty:hidden", className)}>
     {[...gone.map(one => <span key={one.turn} inert aria-hidden data-swap-going className="pointer-events-none absolute flex items-center"
       style={{ width: `calc(${one.width}px + 1ch)` }}><Said lit={false}>{one.children}</Said></span>),
-    name && <span key={turn} ref={standing} className="flex min-w-0 items-center"><Said lit={turning}>{children}</Said></span>]}
+    name && <span key={turn} ref={standing} className="flex min-w-0 items-center"><Said lit={turning && !control}>{children}</Said></span>]}
   </span>;
 }

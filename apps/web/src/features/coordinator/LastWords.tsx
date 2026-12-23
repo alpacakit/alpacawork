@@ -173,7 +173,7 @@ export function LastWordsPill({ style }: { style: CSSProperties }) {
       <Swap name={mark} className={MARK}>{drawn}</Swap>
       <Swap name={words} className="min-w-0">{children}</Swap>
     </button>
-    <Swap name={soon?.id ?? ""} className="h-full flex-none">{soon && <CancelUnsent turn={soon} className={cn(LINE_ACTION, PILL_PART, 'ml-0 flex-none px-2 narrow:pe-3')}>
+    <Swap control name={soon?.id ?? ""} className="h-full flex-none">{soon && <CancelUnsent turn={soon} className={cn(LINE_ACTION, PILL_PART, 'ml-0 flex-none px-2 narrow:pe-3')}>
       <span className="cap-box">{i18n.t('undo.toast.undo')}</span></CancelUnsent>}</Swap>
   </div>;
 }
