@@ -54,7 +54,6 @@
     "cwd": "作業フォルダ",
     "fields": "項目",
     "status": "状態",
-    "ref": "参照",
     "branch": "ブランチ",
     "files": "ファイル",
     "version": "版",
@@ -139,7 +138,7 @@
     "liveVersion": "稼働版: {{version}}",
     "task": "タスク",
     "affectedProjects": "影響するプロジェクト: {{projects}}",
-    "affected": "影響するプロジェクト",
+    "affected": "影響先",
     "relatedTitle_other": "同じタスクの関連変更（{{count}}件）",
     "reason": "変更理由",
     "systemReason": "システムが設定を更新しました",
@@ -167,7 +166,9 @@
     "openDeliverable": "成果物を開く",
     "openGeneralSettings": "一般設定を開く",
     "openOnGitHub": "GitHub で開く",
-    "openOnHost": "{{host}} で開く"
+    "openOnHost": "{{host}} で開く",
+    "gitRefs": "このタスクの PR とコミット",
+    "at": "日時"
   },
   "diff": {
     "empty": "（なし）",
@@ -225,5 +226,9 @@
       "liveOnly": "稼働版の切り替えはここから戻せません。自動化を開いて停止や版の切り替えを行ってください。",
       "removeLiveAutomation": "稼働中の自動化は復元から削除できません。自動化を開いて停止してから削除してください。"
     }
+  },
+  "git": {
+    "pulls_other": "PR {{count}}件",
+    "commits_other": "コミット {{count}}件"
   }
 }

@@ -30,13 +30,14 @@ import { ChangeHistoryRowDetail } from "./ChangeHistoryRowDetail";
 import { useChangeHistoryList, useProjectNames } from "./data";
 import { formatDayHeading, historyEntryTitle, kindLabel } from "./format";
 import {
-  chunkTodayEntries,
+  chunkTodayLines,
   groupEntriesByDay,
   isDayBoundaryTruncated,
-  paginateDayEntries,
+  paginateDayLines,
   PAST_DAY_PAGE_SIZE,
   relatedTaskEntries,
   type ChangeHistoryDayGroup,
+  type HistoryLine,
 } from "./grouping";
 import {
   showChangeHistoryTimeline,
@@ -49,7 +50,7 @@ import {
 } from "./place";
 import { RestoreDrawer } from "./RestoreDrawer";
 import { historyLinkFromView, historyLinkView } from "./tabs";
-import { EntryTimelineRow, TimelineRow } from "./TimelineRow";
+import { LineTimelineRow, TimelineRow } from "./TimelineRow";
 
 /** The two filters share one width; on a phone they split their line. */
 const FILTER_SELECT = "w-40 min-w-0 text-sm narrow:w-auto narrow:flex-1 narrow:basis-0";
@@ -180,34 +181,29 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
     [openDays, isFiltered, expandedDayKey],
   );
 
-  // When an opened past day sits at the last server page boundary, load the next page so it is not silently truncated.
-  const boundaryDayKey = listQuery.hasNextPage && dayGroups.length > 0
-    ? dayGroups[dayGroups.length - 1]!.dayKey
-    : null;
-  const boundaryGroup = boundaryDayKey ? dayGroups[dayGroups.length - 1]! : null;
-  const boundaryOpen = boundaryGroup ? !boundaryGroup.isToday && isDayOpen(boundaryGroup) : false;
+  // Today, and a past day the reader opened, are read to their end: a line stands for all its task did that day. Days
+  // that a filter opened are not, or reading one would go on to the next.
+  const lastGroup = dayGroups.at(-1);
+  const readsOn = lastGroup !== undefined &&
+    (openDays[lastGroup.dayKey] ?? (lastGroup.isToday || expandedDayKey === lastGroup.dayKey));
   useEffect(() => {
-    if (!boundaryGroup || !boundaryOpen || !listQuery.hasNextPage || listQuery.isFetchingNextPage || listQuery.isFetchNextPageError) return;
-    const page = dayPages[boundaryGroup.dayKey] ?? 0;
-    const slice = paginateDayEntries(boundaryGroup.entries, page, PAST_DAY_PAGE_SIZE);
-    // Fetch next server page when an opened past boundary day is on its last loaded slice.
-    if (!slice.hasOlder) {
-      void listQuery.fetchNextPage();
-    }
+    if (!readsOn || !listQuery.hasNextPage || listQuery.isFetchingNextPage || listQuery.isFetchNextPageError) return;
+    void listQuery.fetchNextPage();
   }, [
-    boundaryGroup?.dayKey,
-    boundaryGroup?.entries.length,
-    boundaryOpen,
-    dayPages,
+    readsOn,
+    lastGroup?.dayKey,
+    lastGroup?.entries.length,
     listQuery.hasNextPage,
     listQuery.isFetchingNextPage,
     listQuery.isFetchNextPageError,
     listQuery.fetchNextPage,
   ]);
 
-  const toggleRow = (seq: number) => {
-    captureAnchor(`[data-change-row="${seq}"]`);
-    updateChangeHistory({ seq: expandedSeq === seq ? undefined : seq });
+  const isLineOpen = (line: HistoryLine) => expandedSeq !== null && line.seqs.has(expandedSeq);
+
+  const toggleRow = (line: HistoryLine) => {
+    captureAnchor(`[data-change-row="${line.entry.seq}"]`);
+    updateChangeHistory({ seq: isLineOpen(line) ? undefined : line.entry.seq });
   };
 
   const revealRelatedEntry = (seq: number) => {
@@ -215,7 +211,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
     if (!targetGroup) return false;
     if (!targetGroup.isToday) {
       setOpenDays((prev) => ({ ...prev, [targetGroup.dayKey]: true }));
-      const index = targetGroup.entries.findIndex((entry) => entry.seq === seq);
+      const index = targetGroup.lines.findIndex((line) => line.seqs.has(seq));
       if (index >= 0) {
         setDayPages((prev) => ({ ...prev, [targetGroup.dayKey]: Math.floor(index / PAST_DAY_PAGE_SIZE) }));
       }
@@ -242,13 +238,12 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
     }
   }, [pendingRelatedSeq, dayGroups, listQuery.hasNextPage, listQuery.isFetchingNextPage]);
 
-  const entryRow = (entry: HistoryEntry, quiet = false) => (
+  const lineRow = (line: HistoryLine) => (
     <ChangeHistoryRow
-      key={entry.seq}
-      entry={entry}
-      quiet={quiet}
-      expanded={expandedSeq === entry.seq}
-      onToggle={() => toggleRow(entry.seq)}
+      key={line.id}
+      line={line}
+      openSeq={isLineOpen(line) ? expandedSeq : null}
+      onToggle={() => toggleRow(line)}
       allEntries={entries}
       onSelectEntry={selectRelatedEntry}
       onRequestRestore={(request, anchor) => setRestoreState({ request, anchor })}
@@ -453,15 +448,15 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                 <DayWords at={group.sampleAt} today={today}>
                   <span className="text-muted">
                     {truncated
-                      ? t("day.countMore", { count: group.entries.length })
-                      : t("day.count", { count: group.entries.length })}
+                      ? t("day.countMore", { count: group.lines.length })
+                      : t("day.count", { count: group.lines.length })}
                   </span>
                 </DayWords>
               );
-              // A past day shows six rows at a time and can be folded; today shows everything loaded.
+              // A past day is paged and can be folded; today shows everything loaded.
               const slice = group.isToday
                 ? null
-                : paginateDayEntries(group.entries, dayPages[group.dayKey] ?? 0, PAST_DAY_PAGE_SIZE);
+                : paginateDayLines(group.lines, dayPages[group.dayKey] ?? 0, PAST_DAY_PAGE_SIZE);
 
               return (
                 <section key={group.dayKey} data-change-day={group.dayKey} aria-label={headingText}>
@@ -473,7 +468,8 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                         dayKey={group.dayKey}
                         open={dayOpen}
                         words={words}
-                        preview={group.entries[0] && historyEntryTitle(group.entries[0], t, projectNames)}
+                        preview={historyEntryTitle(
+                          (group.lines.find((line) => line.entry.target.kind !== "git") ?? group.lines[0]!).entry, t, projectNames)}
                         onClick={() => {
                           captureAnchor(`[data-change-day-toggle="${group.dayKey}"]`);
                           setOpenDays((prev) => ({ ...prev, [group.dayKey]: !dayOpen }));
@@ -484,10 +480,10 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
 
                   {!slice ? (
                     <div className="divide-y divide-line">
-                      {chunkTodayEntries(group.entries, foldMinor).map((chunk) => {
-                        if (chunk.kind === "entry") return entryRow(chunk.entry);
+                      {chunkTodayLines(group.lines, foldMinor).map((chunk) => {
+                        if (chunk.kind === "line") return lineRow(chunk.line);
                         const minorExpanded =
-                          chunk.entries.some((entry) => entry.seq === expandedSeq) ||
+                          chunk.lines.some(isLineOpen) ||
                           Boolean(openMinorChunks[chunk.id]);
                         return (
                           <div key={chunk.id} data-change-minor-group={chunk.id}>
@@ -495,8 +491,8 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                               data-change-disclosure
                               data-change-minor-toggle={chunk.id}
                               icon={null}
-                              title={t("minor.summary", { count: chunk.entries.length })}
-                              aside={minorExpanded ? undefined : historyEntryTitle(chunk.entries[0]!, t, projectNames)}
+                              title={t("minor.summary", { count: chunk.lines.length })}
+                              aside={minorExpanded ? undefined : historyEntryTitle(chunk.lines[0]!.entry, t, projectNames)}
                               quiet
                               oneLine
                               open={minorExpanded}
@@ -507,7 +503,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                             />
                             <DisclosureBody open={minorExpanded} release>
                               <div className="divide-y divide-line border-t border-line">
-                                {chunk.entries.map((entry) => entryRow(entry, true))}
+                                {chunk.lines.map(lineRow)}
                               </div>
                             </DisclosureBody>
                           </div>
@@ -516,9 +512,9 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                     </div>
                   ) : (
                     <DisclosureBody open={dayOpen} release>
-                      <div className="divide-y divide-line">{slice.items.map((entry) => entryRow(entry))}</div>
+                      <div className="divide-y divide-line">{slice.items.map(lineRow)}</div>
 
-                      {(group.entries.length > PAST_DAY_PAGE_SIZE || truncated) && (
+                      {(group.lines.length > PAST_DAY_PAGE_SIZE || truncated) && (
                         <div
                           data-change-day-pager={group.dayKey}
                           className={cn("flex items-center justify-end border-t border-line py-1 text-xs text-muted [--touch-room-x:--spacing(1)]", HEAD_MARK_GAP)}
@@ -529,7 +525,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                               : t(truncated ? "pager.rangeMore" : "pager.range", {
                                   start: slice.startIndex + 1,
                                   end: slice.endIndex,
-                                  total: group.entries.length,
+                                  total: group.lines.length,
                                 })}
                           </span>
                           <Button
@@ -612,28 +608,32 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
 }
 
 function ChangeHistoryRow({
-  entry,
-  quiet,
-  expanded,
+  line,
+  openSeq,
   onToggle,
   allEntries,
   onSelectEntry,
   onRequestRestore,
 }: {
-  entry: HistoryEntry;
-  /** Listed inside the open fold of small changes. */
-  quiet: boolean;
-  expanded: boolean;
+  line: HistoryLine;
+  /** The entry shown under the line while it is open: its own, or another of its task's references. */
+  openSeq: number | null;
   onToggle: () => void;
   allEntries: readonly HistoryEntry[];
   onSelectEntry: (seq: number) => void;
   onRequestRestore: (request: HistoryRestoreInput, anchor: HistoryEntry) => void;
 }) {
+  const { entry, refs } = line;
+  const expanded = openSeq !== null;
+  // Closing keeps drawing what was open.
+  const [shown, setShown] = useState(entry);
+  const current = expanded ? allEntries.find((item) => item.seq === openSeq) ?? entry : shown;
+  if (current !== shown) setShown(current);
   return (
     <div data-change-row={entry.seq} data-change-kind={entry.target.kind}>
-      <EntryTimelineRow
-        entry={entry}
-        quiet={quiet}
+      <LineTimelineRow
+        line={line}
+        {...(entry.minor && { quiet: true })}
         data-change-disclosure
         data-change-row-toggle={entry.seq}
         open={expanded}
@@ -642,7 +642,8 @@ function ChangeHistoryRow({
 
       <DisclosureBody open={expanded} release swap="">
         <OpenedRow
-          entry={entry}
+          entry={current}
+          refs={refs}
           allEntries={allEntries}
           onSelectEntry={onSelectEntry}
           onRequestRestore={onRequestRestore}
@@ -653,12 +654,13 @@ function ChangeHistoryRow({
 }
 
 /** What a row opens onto, drawn (its related changes read) only while there is something to see. */
-function OpenedRow({ entry, allEntries, ...actions }: {
+function OpenedRow({ entry, refs, allEntries, ...actions }: {
   entry: HistoryEntry;
+  refs: readonly HistoryEntry[];
   allEntries: readonly HistoryEntry[];
 } & Pick<ComponentProps<typeof ChangeHistoryRowDetail>, "onSelectEntry" | "onRequestRestore">) {
   const related = useMemo(() => relatedTaskEntries(allEntries, entry), [allEntries, entry]);
-  return <ChangeHistoryRowDetail entry={entry} relatedEntries={related} {...actions} />;
+  return <ChangeHistoryRowDetail entry={entry} refs={refs} relatedEntries={related} {...actions} />;
 }
 
 /** A past day's head: folded, it shows the day's first change, which gives its room over to the list as it unfolds. */

@@ -61,6 +61,7 @@ const sampleEntries: HistoryEntry[] = [
     action: "updated",
     actor: "user",
     task: "T1",
+    taskTitle: null,
     minor: false,
   },
   {
@@ -72,6 +73,7 @@ const sampleEntries: HistoryEntry[] = [
     action: "updated",
     actor: "user",
     task: "T1",
+    taskTitle: null,
     minor: true,
   },
   {
@@ -83,6 +85,7 @@ const sampleEntries: HistoryEntry[] = [
     action: "updated",
     actor: "user",
     task: null,
+    taskTitle: null,
     minor: true,
   },
   {
@@ -94,16 +97,17 @@ const sampleEntries: HistoryEntry[] = [
     action: "merged",
     actor: "user",
     task: "T1",
+    taskTitle: null,
     minor: false,
   },
-  ...Array.from({ length: 8 }, (_, index): HistoryEntry => ({
+  ...Array.from({ length: 22 }, (_, index): HistoryEntry => ({
     seq: 90 - index,
     at: new Date(
       new Date().getFullYear(),
       new Date().getMonth(),
       new Date().getDate() - 1,
-      18 - index,
-      0,
+      18,
+      59 - index,
       0,
     ).getTime(),
     target: { kind: "check", id: `K${30 + index}` },
@@ -112,6 +116,7 @@ const sampleEntries: HistoryEntry[] = [
     action: "updated",
     actor: "user",
     task: null,
+    taskTitle: null,
     minor: false,
   })),
 ];
@@ -166,7 +171,7 @@ function MountedFace() {
 }
 
 describe("ChangeHistoryFace screen behavior", () => {
-  test("renders 4 kinds, folds today's minor changes, paginates past day by 6, and loads next server page", async () => {
+  test("renders 4 kinds, folds today's minor changes, paginates a long past day, and loads next server page", async () => {
     const firstPage: HistoryList = { entries: sampleEntries.slice(0, 10), nextBefore: 85 };
     const secondPage: HistoryList = { entries: sampleEntries.slice(10), nextBefore: null };
     const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
@@ -222,7 +227,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(externalLink?.href).toBe("https://github.com/alpacakit/alpacawork/pull/315");
     expect(document.querySelector('[data-change-open-target="102"]')).toBeTruthy();
 
-    // Past day is collapsed initially; opening it loads the trailing server page (nextBefore=85) and paginates 6 items.
+    // Past day is collapsed initially; opening it loads the trailing server page (nextBefore=85) and shows 20 lines at a time.
     const dayToggle = document.querySelector<HTMLButtonElement>("[data-change-day-toggle]")!;
     expect(dayToggle.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(dayToggle);
@@ -230,7 +235,7 @@ describe("ChangeHistoryFace screen behavior", () => {
       expect(fetcher.mock.calls.some(([call]) => String(call).includes("before=85"))).toBe(true),
     );
     const pastSection = dayToggle.closest("section")!;
-    expect(pastSection.querySelectorAll("[data-change-row]")).toHaveLength(6);
+    expect(pastSection.querySelectorAll("[data-change-row]")).toHaveLength(20);
     const olderBtn = pastSection.querySelector<HTMLButtonElement>("[data-change-day-older]")!;
     fireEvent.click(olderBtn);
     await waitFor(() => expect(pastSection.querySelectorAll("[data-change-row]")).toHaveLength(2));
@@ -636,6 +641,7 @@ describe("ChangeHistoryFace screen behavior", () => {
           action: "created",
           actor: "user",
           task: "T1",
+          taskTitle: null,
           minor: false,
         },
       ];
@@ -909,12 +915,12 @@ describe("ChangeHistoryFace screen behavior", () => {
     const at = nowOffset(0, 0);
     const modelKey = { kind: "order" as const, project: "P1", coordinator: false, work: "W4", target: null };
     const customEntries: HistoryEntry[] = [
-      { seq: 201, at, target: { kind: "check", id: "K18" }, project: "P1", title: "Check A", action: "updated", actor: "user", task: null, minor: false },
-      { seq: 202, at: at - 1000, target: { kind: "project-policy", id: "P1" }, project: "P1", title: "Project Alpha", action: "restored", actor: "user", task: null, minor: false },
-      { seq: 203, at: at - 2000, target: { kind: "check", id: "K19" }, project: "P1", title: "Restricted check", action: "updated", actor: "user", task: null, minor: false },
-      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Release review", action: "updated", actor: "user", task: null, minor: false },
-      { seq: 205, at: at - 4000, target: { kind: "check", id: "K20" }, project: "P1", title: "Legacy check", action: "updated", actor: "user", task: null, minor: false },
-      { seq: 206, at: at - 5000, target: { kind: "check", id: "/guides" }, project: "P1", title: "Guides folder", action: "updated", actor: "user", task: null, minor: false },
+      { seq: 201, at, target: { kind: "check", id: "K18" }, project: "P1", title: "Check A", action: "updated", actor: "user", task: null, taskTitle: null, minor: false },
+      { seq: 202, at: at - 1000, target: { kind: "project-policy", id: "P1" }, project: "P1", title: "Project Alpha", action: "restored", actor: "user", task: null, taskTitle: null, minor: false },
+      { seq: 203, at: at - 2000, target: { kind: "check", id: "K19" }, project: "P1", title: "Restricted check", action: "updated", actor: "user", task: null, taskTitle: null, minor: false },
+      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Release review", action: "updated", actor: "user", task: null, taskTitle: null, minor: false },
+      { seq: 205, at: at - 4000, target: { kind: "check", id: "K20" }, project: "P1", title: "Legacy check", action: "updated", actor: "user", task: null, taskTitle: null, minor: false },
+      { seq: 206, at: at - 5000, target: { kind: "check", id: "/guides" }, project: "P1", title: "Guides folder", action: "updated", actor: "user", task: null, taskTitle: null, minor: false },
     ];
     const customDetails: Record<number, HistoryDetail> = {
       201: {

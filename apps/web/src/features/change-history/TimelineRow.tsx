@@ -1,12 +1,11 @@
-import type { HistoryEntry } from "@alpacawork/contract";
 import type { ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { useTaskNames } from "@/data/queries";
 import { cn } from "@/lib/utils";
 import { useProjectNames } from "./data";
-import { actionLabel, formatEntryClock, historyEntryTitle, kindIcon, kindLabel } from "./format";
+import { actionLabel, formatEntryClock, gitLineMeta, historyEntryTitle, kindIcon, kindLabel } from "./format";
+import type { HistoryLine } from "./grouping";
 
 /**
  * One line of the history: an entry, the fold of small changes, or a change linked from an open row. Every line shares
@@ -26,7 +25,7 @@ export function TimelineRow({ icon, title, aside, meta, at, open, oneLine = fals
   open?: boolean;
   /** Keeps a closed row's title on one line on a phone too. */
   oneLine?: boolean;
-  /** A small change: its title reads lighter than the others'. */
+  /** Not a change to a setting to weigh: a small one, or Git. Its title reads lighter, so the others stand out. */
   quiet?: boolean;
 } & Omit<ComponentProps<"button">, "title">) {
   const linked = icon === undefined;
@@ -79,23 +78,22 @@ export function TimelineRow({ icon, title, aside, meta, at, open, oneLine = fals
   );
 }
 
-/** A history entry as a `TimelineRow`. A Git entry carries the title of the task it came from, when that task is known. */
-export function EntryTimelineRow({ entry, linked = false, ...props }: {
-  entry: HistoryEntry;
+/** A line of the list as a `TimelineRow`. A Git line is titled by its task and says what it holds. */
+export function LineTimelineRow({ line, linked = false, ...props }: {
+  line: HistoryLine;
   linked?: boolean;
-} & Omit<ComponentProps<typeof TimelineRow>, "title" | "aside" | "icon" | "meta" | "at" | "oneLine">) {
+} & Omit<ComponentProps<typeof TimelineRow>, "title" | "aside" | "icon" | "meta" | "at">) {
   const { t } = useTranslation("changes");
   const projectNames = useProjectNames();
+  const { entry, refs } = line;
   const git = entry.target.kind === "git";
-  const taskTitle = useTaskNames(git && entry.task ? [entry.task] : [], false).get(entry.task ?? "")?.title;
   return (
     <TimelineRow
       icon={linked ? undefined : kindIcon(entry.target.kind)}
       title={historyEntryTitle(entry, t, projectNames)}
-      aside={taskTitle}
-      meta={`${kindLabel(t, entry.target.kind)} · ${actionLabel(t, entry.action)}`}
-      at={entry.at}
-      oneLine={git}
+      meta={git ? gitLineMeta(t, entry, refs) : `${kindLabel(t, entry.target.kind)} · ${actionLabel(t, entry.action)}`}
+      at={line.at}
+      quiet={git}
       {...props}
     />
   );

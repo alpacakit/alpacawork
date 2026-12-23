@@ -19,13 +19,14 @@ import { cn } from "@/lib/utils";
 import { FieldDiffList } from "./FieldDiffList";
 import { useProjectNames, useRestoreApply, useRestorePlan } from "./data";
 import {
+  gitLineMeta,
   formatVersionNumber,
   historyEntryTitle,
   kindLabel,
   restoreItemEffect,
   targetOpenIcon,
 } from "./format";
-import { isRestoreConflict } from "./grouping";
+import { historyLines, isRestoreConflict } from "./grouping";
 import { openChangeHistoryDetailTab } from "./open";
 
 type PlanItem = HistoryRestorePlan["items"][number];
@@ -263,13 +264,13 @@ export function RestoreDrawer({
                   <h3 className={cn(SECTION_HEAD, "border-b border-line pb-2")}>{t("restore.gitHeading")}</h3>
                   <p className="m-0 pt-2 text-xs text-muted">{t("restore.gitNote")}</p>
                   <ul className={SECTION_LIST}>
-                    {plan.git.map((gitEntry) => (
-                      <li key={gitEntry.seq} className="py-2 text-xs">
+                    {historyLines(plan.git).map(({ id, entry, at, refs }) => (
+                      <li key={id} className="py-2 text-xs">
                         <span className="block text-sm font-medium text-ink [overflow-wrap:anywhere]">
-                          {gitEntry.title}
+                          {historyEntryTitle(entry, t, projectNames)}
                         </span>
                         <span className="text-muted tabular-nums">
-                          {formatLogTime(new Date(gitEntry.at).toISOString(), i18n.language)}
+                          {gitLineMeta(t, entry, refs)} · {formatLogTime(new Date(at).toISOString(), i18n.language)}
                         </span>
                       </li>
                     ))}

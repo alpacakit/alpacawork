@@ -10,6 +10,7 @@ import { formatCalendarDate, formatClock } from "@/domain/time";
 import { factsSchema } from "@/features/automations/shape";
 import { limitItems, whenNotes, whenText } from "@/features/automations/words";
 import { buildFilesPatch, type FilesPatchSummary } from "@/features/reader/diff/text-diff";
+import { isPullRequest } from "./grouping";
 import { localDayKey } from "./place";
 
 export function kindIcon(kind: ChangeHistoryKind): IconName {
@@ -58,15 +59,31 @@ export function modelRuleTargetLabel(
 
 /** Readable target name for history rows, translating scope-level entries and resolving project titles. */
 export function historyEntryTitle(
-  entry: Pick<HistoryEntry, "target" | "project" | "title">,
+  entry: Pick<HistoryEntry, "target" | "project" | "title" | "taskTitle">,
   t: TFunction<"changes">,
   projects: ReadonlyMap<string, string>,
 ): string {
+  if (entry.target.kind === "git") return entry.taskTitle ?? entry.title;
   if (entry.target.kind === "automation-approval") {
     if (entry.target.id === "global" || entry.project === null) return t("scope.global");
     return projects.get(entry.project) ?? entry.title;
   }
   return entry.title;
+}
+
+/** What a task changed in Git: a lone pull request or commit by its name, several by their number. */
+function gitRefsLabel(t: TFunction<"changes">, refs: readonly HistoryEntry[]): string {
+  const pulls = refs.filter(isPullRequest);
+  const commits = refs.filter((ref) => !isPullRequest(ref));
+  return [
+    pulls.length > 1 ? t("git.pulls", { count: pulls.length }) : pulls[0]?.title,
+    commits.length > 1 ? t("git.commits", { count: commits.length }) : commits[0]?.title,
+  ].filter(Boolean).join(" · ");
+}
+
+/** What a Git line says beside its title. Without a task the title is the first reference, so only the others follow. */
+export function gitLineMeta(t: TFunction<"changes">, entry: HistoryEntry, refs: readonly HistoryEntry[]): string {
+  return gitRefsLabel(t, entry.taskTitle ? refs : refs.slice(1)) || kindLabel(t, "git");
 }
 
 export function actionLabel(t: TFunction<"changes">, action: HistoryEntry["action"]): string {

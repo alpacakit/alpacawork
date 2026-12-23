@@ -54,7 +54,6 @@
     "cwd": "Working folder",
     "fields": "Fields",
     "status": "Status",
-    "ref": "Reference",
     "branch": "Branch",
     "files": "Files",
     "version": "Version",
@@ -142,7 +141,7 @@
     "liveVersion": "Live: {{version}}",
     "task": "Task",
     "affectedProjects": "Affects projects: {{projects}}",
-    "affected": "Affected projects",
+    "affected": "Affects",
     "relatedTitle_one": "{{count}} related change in the same task",
     "relatedTitle_other": "{{count}} related changes in the same task",
     "reason": "Change reason",
@@ -171,7 +170,9 @@
     "openDeliverable": "Open deliverable",
     "openGeneralSettings": "Open general settings",
     "openOnGitHub": "Open on GitHub",
-    "openOnHost": "Open on {{host}}"
+    "openOnHost": "Open on {{host}}",
+    "gitRefs": "Pull requests and commits of this task",
+    "at": "When"
   },
   "diff": {
     "empty": "(none)",
@@ -235,5 +236,11 @@
       "liveOnly": "Only the running version changed. Open the automation to turn it off or switch versions.",
       "removeLiveAutomation": "This automation is active and cannot be deleted from restore. Open the automation to turn it off first."
     }
+  },
+  "git": {
+    "pulls_one": "{{count}} PR",
+    "pulls_other": "{{count}} PRs",
+    "commits_one": "{{count}} commit",
+    "commits_other": "{{count}} commits"
   }
 }

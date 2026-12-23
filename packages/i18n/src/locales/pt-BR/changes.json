@@ -54,7 +54,6 @@
     "cwd": "Pasta de trabalho",
     "fields": "Campos",
     "status": "Status",
-    "ref": "Referência",
     "branch": "Branch",
     "files": "Arquivos",
     "version": "Versão",
@@ -145,7 +144,7 @@
     "liveVersion": "Em execução: {{version}}",
     "task": "Tarefa",
     "affectedProjects": "Projetos afetados: {{projects}}",
-    "affected": "Projetos afetados",
+    "affected": "Afeta",
     "relatedTitle_one": "{{count}} alteração relacionada na mesma tarefa",
     "relatedTitle_many": "{{count}} alterações relacionadas na mesma tarefa",
     "relatedTitle_other": "{{count}} alterações relacionadas na mesma tarefa",
@@ -175,7 +174,9 @@
     "openDeliverable": "Abrir entregável",
     "openGeneralSettings": "Abrir configurações gerais",
     "openOnGitHub": "Abrir no GitHub",
-    "openOnHost": "Abrir em {{host}}"
+    "openOnHost": "Abrir em {{host}}",
+    "gitRefs": "PRs e commits desta tarefa",
+    "at": "Quando"
   },
   "diff": {
     "empty": "(nenhum)",
@@ -245,5 +246,13 @@
       "liveOnly": "Apenas a versão ativa mudou. Abra a automação para desativá-la ou trocar de versão.",
       "removeLiveAutomation": "Esta automação está ativa e não pode ser excluída pela restauração. Abra a automação para desativá-la primeiro."
     }
+  },
+  "git": {
+    "pulls_one": "{{count}} PR",
+    "pulls_many": "{{count}} PRs",
+    "pulls_other": "{{count}} PRs",
+    "commits_one": "{{count}} commit",
+    "commits_many": "{{count}} commits",
+    "commits_other": "{{count}} commits"
   }
 }
