@@ -62,7 +62,7 @@ function HandoffRow({ slip, live }: { slip: HandoffSlip; live: boolean }) {
   const told = t(`coordinatorCard.handoff.${kind}Named`, { task: slip.task });
   return <div ref={row} data-moving-row={slip.task} data-handoff={slip.handed ? "handed" : "refused"} data-handoff-live={live ? slip.task : undefined}
     className={ROW}>
-    <button type="button" data-handoff-open-task title={t("coordinatorCard.handoff.openTaskNamed", { task: slip.task })} onClick={() => followTask(slip.task)}
+    <button type="button" data-handoff-open-task onClick={() => followTask(slip.task)}
       className={cn(PRESS, "col-span-4 grid grid-cols-subgrid ps-3 text-start", !words && "col-span-full")}>
       {!slip.handed ? <Said id={slip.task} title={task?.title} icon="caution" tone={slip.resent ? "quiet" : "turn"} word={t("coordinatorCard.handoff.unsent")} />
         : task ? <TaskSaid task={task} live={live} />
