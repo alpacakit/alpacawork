@@ -359,11 +359,9 @@ export function seedHistory(value: Served) {
     // Its figures, unless the test gave a History to read them from.
     const figures = turnResources.stats(value.root, task.id, "self", version).queryKey;
     if (!value.history?.[task.id] && !queryClient.getQueryData(figures)) queryClient.setQueryData(figures, noFigures(`history:${version}`));
-    // Its changes, none: versioned by the seeded History (which names no figures) or, while that is not current, the index.
-    for (const at of [undefined, `history:${version}`]) {
-      const changes = changeHistorySummaryRead(value.root, { taskTree: task.id }, at).queryKey;
-      if (!queryClient.getQueryData(changes)) queryClient.setQueryData(changes, { total: 0, git: 0, latest: [] });
-    }
+    // Its changes, none, as of the History version the index names.
+    const changes = changeHistorySummaryRead(value.root, { taskTree: task.id }, version).queryKey;
+    if (!queryClient.getQueryData(changes)) queryClient.setQueryData(changes, { total: 0, git: 0, latest: [] });
   }
 }
 /** The read marks of `tasks` and of the fixture's project, which is never news. */
