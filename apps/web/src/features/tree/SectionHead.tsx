@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import { DisclosureChevron } from "@/components/ui/disclosure";
+import { LightOver } from "@/components/ui/passing-light";
 import { TextMark } from "@/components/ui/text-mark";
 import { cn } from "@/lib/utils";
 
@@ -44,6 +45,7 @@ export function DisclosureLabel({
 /**
  * Collapsible heading trigger pairing `DisclosureLabel` with an accessible `aria-expanded` button.
  * Accepts trailing content (such as live running-agent summaries on the In progress bar) inside the same hit target.
+ * `light`: the work light goes over the whole line while true; false keeps it ready, and left out there is none.
  */
 export function DisclosureButton({
   name,
@@ -53,6 +55,7 @@ export function DisclosureButton({
   mark,
   quiet = false,
   truncate = false,
+  light,
   className,
   children,
   ...button
@@ -64,8 +67,13 @@ export function DisclosureButton({
   mark?: string;
   quiet?: boolean;
   truncate?: boolean;
+  light?: boolean;
   children?: ReactNode;
 } & Omit<ComponentProps<"button">, "type" | "onClick" | "aria-expanded" | "children">) {
+  const line = <>
+    <DisclosureLabel name={name} count={count} open={open} mark={mark} quiet={quiet} truncate={truncate} />
+    {children}
+  </>;
   return (
     <button
       type="button"
@@ -75,8 +83,8 @@ export function DisclosureButton({
       {...button}
       className={cn("flex flex-none cursor-pointer items-center text-left", className)}
     >
-      <DisclosureLabel name={name} count={count} open={open} mark={mark} quiet={quiet} truncate={truncate} />
-      {children}
+      {line}
+      {light !== undefined && <LightOver quick on={light}>{line}</LightOver>}
     </button>
   );
 }

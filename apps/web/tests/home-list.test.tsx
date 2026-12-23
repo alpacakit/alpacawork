@@ -276,7 +276,7 @@ test("the In progress heading counts agents by logo both when open and when fold
   queryClient.setQueryData(settings, before => before && { ...before,
     agents: { ...before.agents, "claude-chrome": resolveAgentSetting("claude", { adapter: "claude" }) } });
   const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
-  const counts = () => [...container.querySelectorAll('[data-section="doing"] [data-agent]')].map(mark =>
+  const counts = () => [...container.querySelectorAll('[data-section="doing"] [data-agent]:not([data-passing-light] *)')].map(mark =>
     [mark.querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark"), mark.textContent]);
   const expected = [["claude", "3"], ["codex", "2"]];
 
@@ -286,6 +286,24 @@ test("the In progress heading counts agents by logo both when open and when fold
   expect(rowsIn(container, "doing")).toEqual([]);
   expect(counts()).toEqual(expected);
   expect(container.querySelector('[data-section="doing"] [data-folded-speed]')).toBeTruthy();
+});
+
+test("a light goes over the In progress heading only while it is folded and its agents put out", () => {
+  const second = Math.floor(Date.now() / 1000);
+  const output = (lastActivityAt: number) => ({ at: new Date(lastActivityAt * 1000).toISOString(), kind: "output" as const, toolName: null, doing: null, note: null, context: null,
+    steps: [], output: { buckets: [[lastActivityAt, 40]] as [number, number][], lastActivityAt } });
+  const show = (activityAt: number) => {
+    const data = screenData(tree({ tasks: [dto({ id: "T1", state: "doing" })], home: homeFixture([{ taskId: "T1", section: "doing" }]), runningRuns: { T1: 1 },
+      runs: [run("R1", { taskId: "T1", state: "running", endedAt: null, activity: output(activityAt) })] }));
+    const { container, unmount } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
+    const heading = container.querySelector("[data-inbox-doing-toggle]")!, light = () => heading.querySelector("[data-passing-light]");
+    return { heading, light, unmount };
+  };
+  const putting = show(second);
+  if (putting.heading.getAttribute("aria-expanded") === "true") { expect(putting.light()).toBeNull(); fireEvent.click(putting.heading); }
+  expect(putting.light()?.classList.contains("hidden")).toBe(false);
+  putting.unmount();
+  expect(show(second - 30).light()?.classList.contains("hidden")).toBe(true);
 });
 
 test("the folded In progress heading counts only the agents working on the shown project's rows", () => {
@@ -299,7 +317,7 @@ test("the folded In progress heading counts only the agents working on the shown
   useViewStore.setState({ project: "P300" });
   const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
   fireEvent.click(container.querySelector('[data-section="doing"] button')!);
-  const totalAgents = () => [...container.querySelectorAll('[data-section="doing"] [data-agent]')].reduce(
+  const totalAgents = () => [...container.querySelectorAll('[data-section="doing"] [data-agent]:not([data-passing-light] *)')].reduce(
     (sum, mark) => sum + Number(mark.textContent || "1"), 0,
   );
   expect(totalAgents()).toBe(2);

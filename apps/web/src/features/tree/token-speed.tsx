@@ -197,6 +197,11 @@ function readTotal(tops: readonly Task[], data: WorkspaceData, now: number): Rea
   return { rate, live, bars, scale: Math.max(50, ...bars) };
 }
 
+/** Whether the rows' agents are putting out anything now. */
+export function useOutputLive(tops: readonly Task[]): boolean {
+  return useSpeedSnapshot((data, now) => tops.some(task => rowSpeed(task, data, now)?.live), Object.is);
+}
+
 /**
  * One speed reading's frame, the same on a row and in the heading: its parts in a line on the words' baseline, the
  * rate's slot first and the bars' slot after it, so the heading's parts stand over the rows'.
@@ -222,7 +227,7 @@ function Rate({ reading: { rate, live }, strong = false, title, figure }: {
 const BARS_WIDTH = 48, BARS_HEIGHT = 9;
 /**
  * The last minute as 12 five-second bars in the working colour (the row's time's): older ones faint, the latest full,
- * standing on one faint floor that is all a silent stretch shows. The drawing's middle is the middle of the capitals
+ * standing on one faint floor that is all a silent stretch shows. A light passing over them (LightOver) shows them all full. The drawing's middle is the middle of the capitals
  * beside it (CapCentred), as the agents' logos and the help mark are.
  */
 function MinuteBars({ reading: { bars, scale }, className, chart, ...slot }: {
@@ -234,7 +239,7 @@ function MinuteBars({ reading: { bars, scale }, className, chart, ...slot }: {
       {bars.map((value, i) => {
         if (!value) return null;
         const top = Math.max(2, Math.round((value / scale) * BARS_HEIGHT));
-        return <rect key={i} data-bar x={i * 4} y={BARS_HEIGHT - top} width={3} height={top} className="fill-working" fillOpacity={i === bars.length - 1 ? 1 : 0.45} />;
+        return <rect key={i} data-bar x={i * 4} y={BARS_HEIGHT - top} width={3} height={top} className="fill-working in-data-passing-light:[fill-opacity:1]" fillOpacity={i === bars.length - 1 ? 1 : 0.45} />;
       })}
     </svg>
   </CapCentred>;
