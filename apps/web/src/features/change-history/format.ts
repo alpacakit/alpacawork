@@ -71,13 +71,13 @@ export function historyEntryTitle(
   return entry.title;
 }
 
-/** What a task changed in Git: a lone pull request or commit by its name, several by their number. */
+/** What a task changed in Git: a lone pull request by its name, the rest by their number, as a bare SHA says nothing here. */
 function gitRefsLabel(t: TFunction<"changes">, refs: readonly HistoryEntry[]): string {
   const pulls = refs.filter(isPullRequest);
   const commits = refs.filter((ref) => !isPullRequest(ref));
   return [
     pulls.length > 1 ? t("git.pulls", { count: pulls.length }) : pulls[0]?.title,
-    commits.length > 1 ? t("git.commits", { count: commits.length }) : commits[0]?.title,
+    commits.length > 0 && t("git.commits", { count: commits.length }),
   ].filter(Boolean).join(" · ");
 }
 
