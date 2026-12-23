@@ -150,6 +150,19 @@ test('the theme stays choosable while its save is on the way, as in setup', () =
   expect(within(screen.getByRole('radiogroup', { name: 'Theme' })).getAllByRole('radio').some(radio => (radio as HTMLInputElement).disabled)).toBe(false);
 });
 
+test('a switch shows the pick while it saves, stays usable and adds no line', () => {
+  seedPersonal({ root: '/fixture', status: 'ready', fresh: true, values: { ...defaultSettings(), 'push.quiet': false }, revision: 'r1' });
+  useWriteIntentStore.setState({ entries: { [intentKey('/fixture', 'personal-setting:push.quiet', null)]: {
+    status: 'pending', operationId: 'op1', transport: 'receipt', payload: { key: 'push.quiet', value: true, expectedRevision: 'r1' },
+    attempt: 'attempt1', at: new Date().toISOString(),
+  } } });
+  render(<TestWorkspace><NotificationSettingsTab /></TestWorkspace>);
+  const quiet = screen.getByRole('switch', { name: 'Daily quiet hours' }) as HTMLButtonElement;
+  expect(quiet.getAttribute('aria-checked')).toBe('true');
+  expect(quiet.disabled).toBe(false);
+  expect(within(quiet.closest('[data-slot="setting-row"]') as HTMLElement).queryByRole('status')).toBeNull();
+});
+
 test('initial settings GET applies its admitted language when the Query itself advances revision', async () => {
   const language = 'pt-BR';
   await i18n.changeLanguage('ja');

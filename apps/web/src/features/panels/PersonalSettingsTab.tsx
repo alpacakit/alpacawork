@@ -2,7 +2,7 @@ import { RegionSkeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { personalSettings, quietTimes, type SettingDefinition, type SettingValues } from '@alpacawork/contract';
+import { personalSettings, quietTimes, type SettingDefinition } from '@alpacawork/contract';
 import { Button } from '@/components/ui/button';
 import { SettingPlaceholder } from '@/components/settings/SettingPlaceholder';
 import { SettingSection } from '@/components/settings/SettingSection';
@@ -30,10 +30,10 @@ import { useGuideScreen } from '@/features/guide/use-guide';
 import { desktopShell } from '@/lib/desktop-shell';
 
 /**
- * What one row says and allows while its values are saved, a row of three as a row of one. A change made elsewhere or a
- * save not known is put right here, and a refused save is a toast (data/personal-settings.ts). While one value is saving
- * or not known, the row waits (`locked`); `held` leaves out the saving, for a row whose choice shows at once. Settings are
- * sent only where the shared predicate admits them for the read they were made on.
+ * What one row says and allows about its saved values, a row of three as a row of one. A save on the way says nothing and
+ * holds nothing: the pick shows at once, a later one waits its turn (data/personal-settings.ts), and no line comes and goes
+ * under the name. A change made elsewhere or a save not known is put right here, and a refused save is a toast. Settings
+ * are sent only where the shared predicate admits them for the read they were made on.
  */
 function useSettingRow(keys: readonly string[]) {
   const { t } = useTranslation('panels');
@@ -45,8 +45,7 @@ function useSettingRow(keys: readonly string[]) {
   const saving = statuses.includes('pending');
   const denied = useWriteDisabled(resources.personalSettings(state.root ?? '').queryKey);
   const held = denied || state.status !== 'ready' || issue === 'unconfirmed';
-  return { state, held, locked: held || saving,
-    status: saving ? t('settings.personal.saving') : undefined,
+  return { state, held,
     error: unproven ? t('forms:writeFailure.unproven') : !saving && issue ? t(`settings.personal.issue.${issue}`) : undefined,
     retry: !unproven && issue === 'unconfirmed' && state.root && <Button variant="quiet"
       onClick={() => void state.load(state.root!, true)}>{t('settings.personal.retry')}</Button> };
@@ -58,28 +57,25 @@ const PersonalSettingRow = ({ definition }: { definition: SettingDefinition }) =
 
 function ControlRow({ definition }: { definition: SettingDefinition }) {
   const { t } = useTranslation('panels');
-  const { state, locked, status, error, retry } = useSettingRow([definition.key]);
+  const { state, held, error, retry } = useSettingRow([definition.key]);
   const id = `setting-${definition.key.replaceAll('.', '-')}`;
   const label = t(definition.labelKey);
   const value = visibleSettingValue(definition.key, state) ?? definition.defaultValue;
   // A yes or no is a switch and stays beside the name; a choice can run long.
   const layout = definition.kind === 'select' ? 'drop' : 'control';
   return <SettingRow id={id} label={label} layout={layout}
-    hint={definition.helpKey ? t(definition.helpKey) : undefined} status={status} error={error}>
+    hint={definition.helpKey ? t(definition.helpKey) : undefined} error={error}>
     {/* On a phone the way to read again stands under the control. */}
     <div className={cn('flex min-w-0 items-center gap-2 narrow:flex-col-reverse', layout === 'drop' ? 'narrow:items-stretch' : 'narrow:items-end')}>
       {retry}
       <SettingControl definition={definition} id={id} value={value} label={label}
-        disabled={locked}
+        disabled={held}
         optionLabel={(optionLabelKey) => t(optionLabelKey)} onChange={(next) => void state.save(definition.key, next)} />
     </div>
   </SettingRow>;
 }
 
-/**
- * The theme, chosen from pictures of the page as in setup and usable while it saves as there: the page shows the pick at
- * once, so no saving line moves the pictures.
- */
+/** The theme, chosen from pictures of the page as in setup. */
 function ThemeRow({ definition }: { definition: SettingDefinition }) {
   const { t } = useTranslation('panels');
   const { state, held, error, retry } = useSettingRow([definition.key]);
@@ -98,35 +94,36 @@ function ThemeRow({ definition }: { definition: SettingDefinition }) {
 const QUIET_KEYS = ['push.quiet', 'push.quietFrom', 'push.quietTo'];
 const quietTimeOptions = quietTimes.map(time => <option key={time} value={time}>{time}</option>);
 /** A quiet time not read yet: what its definition says it starts as. */
-const quietTime = (key: string, values: SettingValues) => String(values[key] ?? personalSettings.find(item => item.key === key)?.defaultValue);
+const quietTime = (key: string, state: Parameters<typeof visibleSettingValue>[1]) =>
+  String(visibleSettingValue(key, state) ?? personalSettings.find(item => item.key === key)?.defaultValue);
 
 function QuietHoursRow() {
   const { t } = useTranslation('panels');
-  const { state, locked, status, error, retry } = useSettingRow(QUIET_KEYS);
-  const enabled = state.values['push.quiet'] === true;
+  const { state, held, error, retry } = useSettingRow(QUIET_KEYS);
+  const enabled = visibleSettingValue('push.quiet', state) === true;
   const save = (key: string, value: string | boolean) => state.save(key, value);
   // In a narrow list the switch stays beside the name and the two times stand under the words.
   const times = <div className="flex items-center gap-2 @max-[32rem]/setting-list:order-2 @max-[32rem]/setting-list:basis-full">
     <NativeSelect variant="field" className="w-24" aria-label={t('settings.personal.quietFrom')}
-      value={quietTime('push.quietFrom', state.values)} disabled={locked || !enabled}
+      value={quietTime('push.quietFrom', state)} disabled={held || !enabled}
       onChange={event => void save('push.quietFrom', event.target.value)}>
       {quietTimeOptions}
     </NativeSelect>
     <span aria-hidden="true">{t('settings.personal.quietSeparator')}</span>
     <NativeSelect variant="field" className="w-24" aria-label={t('settings.personal.quietTo')}
-      value={quietTime('push.quietTo', state.values)} disabled={locked || !enabled}
+      value={quietTime('push.quietTo', state)} disabled={held || !enabled}
       onChange={event => void save('push.quietTo', event.target.value)}>
       {quietTimeOptions}
     </NativeSelect>
   </div>;
   return <SettingRow id="setting-push-quiet" label={t('settings.personal.quiet')}
     hint={t('settings.personal.quietHelp')}
-    status={status} error={error}>
+    error={error}>
     <div className="flex items-center gap-4 @max-[32rem]/setting-list:contents">
       {retry}
       {times}
       <Switch id="setting-push-quiet" aria-label={t('settings.personal.quiet')} checked={enabled}
-        disabled={locked} onCheckedChange={value => void save('push.quiet', value)}
+        disabled={held} onCheckedChange={value => void save('push.quiet', value)}
         className="@max-[32rem]/setting-list:ms-auto" />
     </div>
   </SettingRow>;
@@ -175,8 +172,7 @@ function AutomationEditApprovalRow() {
   const locked = writeDisabled || save.isPending;
   const label = t('automations:approval.globalLabel');
   return <SettingRow id="setting-automation-edit-approval" label={label}
-    hint={t('automations:approval.globalHint')}
-    status={save.isPending ? t('panels:settings.personal.saving') : undefined}>
+    hint={t('automations:approval.globalHint')}>
     <span data-global-automation-approval={current}>
       <Switch id="setting-automation-edit-approval" aria-label={label} checked={current === 'manual'} disabled={locked}
         onCheckedChange={on => {
