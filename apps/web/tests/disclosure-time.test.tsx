@@ -530,12 +530,17 @@ test("a handed line dissolves into the body that unfolds from its room, by compo
   expect(line()).toBeNull();
   expect(drawnAgain).toBe(false);
 
-  // Turned back open on the way closed, the line fades from where it had got to.
+  // Turned back open on the way closed, the line fades from what is on screen once the press is drawn: the fade it turns
+  // back goes on while the page is busy drawing, and what was read at the press would be a jump by then.
   view.rerender(<HandedRow open={false} />);
   recorded.length = 0;
   view.rerender(<HandedRow open={true} />);
   expect(line()!.closest("[data-leaving]")).not.toBeNull();
   expect(folds()).toHaveLength(1);
+  (line() as HTMLElement).style.opacity = "0.4";
+  const turned = await vi.waitFor(() => recorded.find(entry => entry.target === line() && "opacity" in entry.frames[0]!)
+    ?? expect.fail("the fade has not turned"));
+  expect(turned.frames[0]!.opacity).toBe("0.4");
   await act(async () => { folds()[0]!.finish(); await Promise.resolve(); });
   expect(line()).toBeNull();
 
