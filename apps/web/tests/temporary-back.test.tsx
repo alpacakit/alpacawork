@@ -29,7 +29,7 @@ const mount=(tasks=[dto({id:'T1',files:[f('notes.txt'),f('files/note.txt')]}),dt
  const data=screenData(tree({tasks}));render(<TestWorkspace data={data}><Workbench/></TestWorkspace>);return data;
 };
 /** The conversation opened over the page (its ∧), as a phone shows it unfolded: Back folds it. */
-async function unfold(){fireEvent.click(document.querySelector('[data-coordinator-pill]')!);await flush();expect(document.querySelector('[data-coordinator-card]:not([data-coordinator-folded])')).toBeTruthy();}
+async function unfold(){fireEvent.click(document.querySelector('[data-coordinator-expand]')!);await flush();expect(document.querySelector('[data-coordinator-card]:not([data-coordinator-folded])')).toBeTruthy();}
 async function reader(){act(()=>useViewStore.getState().openTask('T1',{reader:true}));await flush();}
 
 test('task badge card closes on browser Back, with the conversation folded',async()=>{

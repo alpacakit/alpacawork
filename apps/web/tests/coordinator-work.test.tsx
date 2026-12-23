@@ -78,12 +78,16 @@ test('every place shows one paced work name and the seconds since sending: held 
   view.rerender(page(at({ name: 'file' })));
   until(11_100);
   shown('File read');
+  // Its run over, its answer still on the way: the last work stays rather than the turn's own words for a moment.
+  view.rerender(page(at(null)));
+  until(13_200);
+  shown('File read');
   // Answered, the running line goes (as its places draw it only while running) and the pill says the answer.
   act(() => setConversationState({ conversation: { ...conversation, turns: [{ ...turn, status: 'succeeded', answer: 'Done.', answeredAt: turn.at }] } }));
   view.rerender(page(at({ name: 'file' }), false));
   expect(screen.getByText('Done.')).toBeTruthy();
   act(() => { vi.advanceTimersByTime(3_000); });
-  expect(screen.queryByText(/\d+s$/)).toBeNull();
+  expect(screen.queryByText(/\d+s$/, { ignore: '[inert] *' })).toBeNull();
   vi.useRealTimers();
 });
 

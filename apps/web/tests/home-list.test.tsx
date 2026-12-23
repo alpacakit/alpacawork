@@ -7,6 +7,7 @@ import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
 import { messageTasks, withHandedOver } from "../src/domain/handed-over";
 import { LastWordsPill } from "../src/features/coordinator/LastWords";
+import { readWords } from "./read-words";
 import { ShownConversationProvider } from "../src/features/coordinator/shown";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { LeftColumn } from "../src/features/inbox/LeftColumn";
@@ -106,19 +107,19 @@ test("the folded heading announces only a new screen coordinator task and follow
   const subject = pill().querySelector("bdi")!;
   expect(subject.textContent).toBe(title);
   expect(subject.classList.contains("truncate")).toBe(true);
-  expect(pill().textContent).toContain(i18n.t("tree:home.created", { title }));
-  expect(pill().textContent).toContain("T3");
+  expect(readWords(pill())).toContain(i18n.t("tree:home.created", { title }));
+  expect(readWords(pill())).toContain("T3");
   expect(heading(container, "doing")).toContain(i18n.t("tree:status.requesting"));
   // The conversation's notice passes; the heading keeps the title until the work has started.
   act(() => vi.advanceTimersByTime(5300));
-  expect(pill().textContent).not.toContain(title);
+  expect(readWords(pill())).not.toContain(title);
   expect(heading(container, "doing")).toContain(title);
   rerender(list(true));
   expect(heading(container, "doing")).toContain(title);
-  expect(pill().textContent).toContain(i18n.t("tree:home.started", { title }));
+  expect(readWords(pill())).toContain(i18n.t("tree:home.started", { title }));
   act(() => vi.advanceTimersByTime(5300));
   expect(heading(container, "doing")).not.toContain(title);
-  expect(pill().textContent).not.toContain(title);
+  expect(readWords(pill())).not.toContain(title);
 });
 
 test("a start is told once the task stands in progress, not while its row is still where it is leaving from", () => {

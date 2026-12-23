@@ -36,6 +36,11 @@ export class RecentWork {
     if (!this.active.delete(id)) { this.reset(); return; }
     if (!this.active.size) this.quietAt = at;
   }
+  /** The turn is over, and with it whatever still ran: its last work stays named, as after any other end. */
+  settle(at: number): void {
+    if (this.active.size) this.quietAt = at;
+    this.active.clear();
+  }
   reset(): void {
     this.active.clear(); this.latest = null;
   }

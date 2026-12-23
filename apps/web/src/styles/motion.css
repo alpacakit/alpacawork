@@ -60,6 +60,12 @@
            not move), and its grip fades in where the edge lands (lib/motion.ts `glideTop`)
    Light    what moves on its own moves only what the compositor draws (transform, translate, scale, opacity, clip-path),
            so it goes on smoothly while script runs and lays nothing out each frame; a size is set once, where it lands
+   Swap    a place in a line saying one thing after another (the folded conversation's line): what stood there goes up
+           the shift and fades over fast, ease-in; then what it says now comes up the shift into its place over base
+           out. A frame round the line, and what stands after it, glide to the new width over base out: wider at once,
+           so the words come into room already made, narrower only once what stood there has gone.
+           Every part of the line changes this one way, and a part that says the same stays still
+           (lib/motion.ts swap, useWidthMove; components/ui/swap.tsx)
    Still copy  what a move takes off the page as its picture stands at the end of the body child it came from (`#root`
                or a popup's holder, else `body` with that child's shell too), among boxless `display: contents` shells
                of the ancestors between it and that place, so the page's selectors match and its inherited values pass

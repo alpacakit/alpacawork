@@ -270,7 +270,7 @@
 
   /* The folded heading's line for a task the conversation has just created, and its agent's start. */
   [data-heading-arrival="shown"] { animation: motion-fade var(--motion-slow) var(--ease-out); }
-  [data-heading-arrival="leaving"], [data-arrival-leaving] { animation: arrival-out var(--motion-base) var(--ease-in) forwards; }
+  [data-heading-arrival="leaving"] { animation: arrival-out var(--motion-base) var(--ease-in) forwards; }
   [data-inbox-doing-toggle]:has([data-heading-arrival]) > :first-child { flex: none; }
   @media (prefers-reduced-motion: no-preference) {
     [data-heading-arrival] > svg { animation: agent-start var(--motion-slow) var(--ease-pop); }

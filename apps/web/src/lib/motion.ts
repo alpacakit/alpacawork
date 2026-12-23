@@ -769,6 +769,7 @@ export function clipFramedBox(
     fromRadius: string;
     toRadius: string;
     duration: number;
+    delay?: number;
     easing: string;
     fill?: FillMode;
     id?: string;
@@ -826,6 +827,7 @@ export function clipFramedBox(
   const timing: KeyframeAnimationOptions = {
     ...(options.id ? { id: options.id } : {}),
     duration: options.duration,
+    ...(options.delay ? { delay: options.delay } : {}),
     easing: options.easing,
     fill: options.fill,
   };
@@ -1146,6 +1148,58 @@ export function useRowsMove(list: RefObject<HTMLElement | null>, keys: string) {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keys]);
+}
+
+/** How what a line says next comes, once what stood there has gone (over --motion-fast): the two are never drawn over each other. */
+const comes = (): KeyframeAnimationOptions & { duration: number; delay: number; easing: string; fill: FillMode } =>
+  ({ duration: duration("base"), delay: duration("fast"), easing: easing("out"), fill: "backwards" });
+/**
+ * One thing taking another's place in a line (components/ui/swap.tsx): what stood there goes up and out, from however it
+ * is drawn now, then what it says next comes up into the place. Either may be missing. Returns the move that takes
+ * `going` away, null when nothing is seen to go.
+ */
+export function swap(going: HTMLElement | null, coming: HTMLElement | null): Animation | null {
+  const shift = distance("shift");
+  let end: Animation | null = null;
+  if (canAnimate(going)) {
+    const { opacity, translate } = getComputedStyle(going);
+    going.getAnimations().forEach(move => move.cancel());
+    end = going.animate([{ opacity, ...shift && { translate } }, { opacity: 0, ...shift && { translate: `0 ${-shift}px` } }],
+      { duration: duration("fast"), easing: easing("in"), fill: "forwards" });
+  }
+  if (canAnimate(coming)) coming.animate([{ opacity: 0, ...shift && { translate: `0 ${shift}px` } }, { opacity: 1, ...shift && { translate: "0 0" } }], comes());
+  return end;
+}
+/** What stands after `box` in its line, one by one (a boxless holder's items as its own). */
+const after = (box: Element) => [...box.parentElement?.children ?? []].slice([...box.parentElement?.children ?? []].indexOf(box) + 1)
+  .flatMap(item => getComputedStyle(item).display === "contents" ? [...item.children] : [item]).filter(item => item instanceof HTMLElement);
+/**
+ * A box in a line whose words change (`words`), and so its width: its frame, when it has one, and what stands after it
+ * glide from where they were: out at once to make room for longer words, in only once what stood there has gone (swap).
+ * The box is laid out once, at its new width; where things were is read as the change is drawn (as useRowsMove reads its
+ * rows). Reduced motion: they stand in their new places at once.
+ */
+export function useWidthMove(box: RefObject<HTMLElement | null>, words: string) {
+  const drawn = useRef(words), before = useRef<{ box: DOMRect; items: Map<Element, DOMRect> } | null>(null);
+  if (drawn.current !== words && !before.current && box.current) before.current = { box: box.current.getBoundingClientRect(),
+    items: new Map(after(box.current).map(item => [item, item.getBoundingClientRect()])) };
+  useLayoutEffect(() => {
+    const was = before.current, element = box.current;
+    drawn.current = words;
+    before.current = null;
+    if (!was?.box.width || !canAnimate(element) || reducedMotion()) return;
+    const now = element.getBoundingClientRect();
+    if (!now.width || Math.abs(now.width - was.box.width) < 1) return;
+    // From the frame as it is drawn now, which may still be on its way from the words before.
+    const seen = visualClipShape(element)?.rect.width ?? was.box.width, timing = { ...comes(), ...now.width > seen && { delay: 0 } };
+    const radius = getComputedStyle(element).borderRadius;
+    // Only its width is what changed here: a line on its way elsewhere is moved by what moves it.
+    clipFramedBox(element, { left: now.left, top: now.top, width: was.box.width, height: now.height }, now, { ...timing, fromRadius: radius, toRadius: radius });
+    for (const item of after(element)) {
+      const from = was.items.get(item), to = item.getBoundingClientRect(), by = from ? from.left - was.box.left - (to.left - now.left) : 0;
+      if (from?.width && to.width && Math.abs(by) >= 1) item.animate([{ translate: `${by}px 0` }, { translate: "0 0" }], { ...timing, composite: "add" });
+    }
+  }, [box, words]);
 }
 
 /** How much of its colour a tint lays over the element's own ground. */

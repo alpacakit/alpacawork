@@ -13,17 +13,17 @@ import { taskIndex, useTask } from "@/data/queries";
 import { useWorkspaceSelector } from "@/data/workspace-store";
 import { useDraftStore } from '@/features/forms/draft-store';
 import { useShallow } from 'zustand/react/shallow';
-import type { CSSProperties } from "react";
+import { useRef, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { Icon } from "@/components/ui/icon";
+import { Swap } from "@/components/ui/swap";
 import { PassingLight } from "@/components/ui/passing-light";
 import { cn } from "@/lib/utils";
+import { useWidthMove } from "@/lib/motion";
 import { useConversation } from "./coordinator";
 import { useShownConversation, type SentTurn, type Shown } from "./shown";
 import { firstSentence } from "./foot";
 import { coordinatorErrorReason, useWorkingWords, WorkSeconds } from "./parts";
-import { UnreadMark } from "./unread-mark";
 import { COORDINATOR_PILL_FRAME } from "@/components/ui/coordinator-frame";
 
 /**
@@ -105,62 +105,75 @@ function TitledLine({ line, title, id }: { line: "created" | "started"; title: s
  * The pill is a row's tool of the folded row: its height and corner, quiet on a computer and framed on a phone. Its
  * ground and hairline are the shared frame's (COORDINATOR_PILL_FRAME); the loading skeleton draws the same one.
  */
-const PILL = "h-(--control)";
-const PILL_QUIET = "border-0 bg-transparent text-muted narrow:border narrow:bg-raised narrow:text-ink narrow:hover:bg-hover";
-/** Each of the two actions of the split pill (the grace before a message goes). */
+const PILL = "h-(--control) px-0";
+const PILL_QUIET = "border-0 bg-transparent text-muted narrow:border narrow:bg-raised narrow:text-ink";
+/** Each of the pill's presses (the way in, and the word that takes a message back in the grace before it goes). */
 const PILL_PART = "flex h-full items-center rounded-control hover:bg-hover hover:text-ink touch-target-y";
+/** One room for every mark, so the words beside it start at the same place whichever it is. */
+const MARK = "size-4 flex-none justify-center";
+/** The line's one mark: a point whose colour and fill say how the conversation stands. */
+const POINT = "size-2 flex-none rounded-full";
+
+/** What the line says now: its state, its mark by name, and its words, by a name that changes only when they do. */
+type Said = { state: string; mark: string; drawn: ReactNode; words: string; children: ReactNode };
+/** A task just created or started is said for a moment in place of the words alone: how the conversation stands is still its mark's to say. */
+function useSaid(): Said {
+  const standing = useStanding(), soon = useSoon();
+  const arrival = useChatArrival();
+  const task = useTask(arrival?.id);
+  if (!arrival || !task || soon) return standing;
+  return { ...standing, state: "arrival", words: `${arrival.phase} ${task.id} ${task.title}`,
+    children: <span role="status" className="flex min-w-0 items-center text-muted"><TitledLine line={arrival.phase === "running" ? "started" : "created"} title={task.title} id={task.id} /></span> };
+}
+function useStanding(): Said {
+  const { t } = useTranslation("ui");
+  const { running, said, unread, saying, since, waiting } = useLastWords();
+  const soon = useSoon();
+  const plain = (words: string, className = "text-muted") => ({ words, children: <span className={cn("min-w-0 cap-truncate", className)}>{words}</span> });
+  if (soon) return { state: "waiting", mark: `soon ${soon.id}`, drawn: <SoonRing until={soon.due} />,
+    words: t("coordinatorCard.soon"), children: <span role="status" className="min-w-0 cap-truncate text-muted">{t("coordinatorCard.soon")}</span> };
+  if (running) return { state: "running", mark: "working", drawn: <i aria-hidden="true" className={cn(POINT, "bg-working motion-safe:animate-pulse")} />, words: saying,
+    children: <span className="flex min-w-0 items-center gap-1 text-muted">
+      {since ? <PassingLight><span className="min-w-0 cap-truncate">{saying}</span></PassingLight> : <span className="min-w-0 cap-truncate">{saying}</span>}
+      {since && " "}{/* The seconds begin while the words may stay the same: they come into their place as words do. */}
+      <Swap name={since ?? ""} className="flex-none">{since && <WorkSeconds at={since} />}</Swap></span> };
+  const words = said ?? t("coordinatorCard.expand");
+  if (waiting) return { state: "waiting", mark: "waiting", drawn: <i aria-hidden="true" className={cn(POINT, "border border-muted")} />, ...plain(words) };
+  if (unread) return { state: "unread", mark: "unread", drawn: <i role="img" aria-label={t("coordinatorCard.newAnswer")} data-coordinator-unseen className={cn(POINT, "bg-changed")} />,
+    ...plain(words, "font-medium text-ink") };
+  return { state: said ? "read" : "none", mark: "read", drawn: <i aria-hidden="true" className={cn(POINT, "bg-soft")} />, ...plain(words) };
+}
+
 /**
  * The one way into the folded conversation: always over the input's left end while the conversation is folded,
  * the input up or down to its one line (`style` places it), saying what the conversation says last with its mark: a
  * blue dot pulsing while it runs, a light passing over its words (PassingLight) once at work, the conversation's mark with its
  * not-yet-read point on an answer not read yet (UnreadMark), the same mark without the point beside an answer read; with
  * nothing said yet, where it opens. A press opens the conversation.
+ * Within the grace before a message goes it says so, as the open conversation's line does, and only the word beside it
+ * takes the message back: the rest of the pill, the space before that word included, opens the conversation as at any
+ * other time. Short of room, its words give way and the word that takes it back stays whole; nothing that only waits
+ * stands beside it (useSoon).
+ * It is one line whatever it says: its mark, its words and that word each change in place, all in the one way (Swap).
  */
 export function LastWordsPill({ style }: { style: CSSProperties }) {
   const { t } = useTranslation("ui");
-  const { running, said, unread, saying, since, waiting } = useLastWords();
+  const { state, mark, drawn, words, children } = useSaid();
   const soon = useSoon();
-  const arrival = useChatArrival();
-  const task = useTask(arrival?.id);
+  const pill = useRef<HTMLDivElement>(null);
   const root = useConversation(state => state.root);
   const mine = latestOutgoing(useShownConversation().local);
   useDeliverySurface(root, useToolsHere(true), mine && !outgoingFinished(mine) ? mine.id : undefined, mine?.last === 'withdraw' ? 'withdrawal-unknown' : 'delivery');
-  // Within the grace it says that the message goes soon, as the open conversation's line does, and only the word
-  // beside it takes the message back: the rest of the pill, the space before that word included, opens the conversation
-  // as at any other time. Short of room, its words give way and the word that takes it back stays whole; nothing that
-  // only waits stands beside it (useSoon).
-  if (soon) return <div data-coordinator-pill data-coordinator-pill-split="" data-coordinator-pill-state="waiting" style={style}
-    className={cn(ROW_GIVES_WAY, "pointer-events-auto relative flex h-(--control) max-w-full items-center gap-1 whitespace-nowrap rounded-control text-sm narrow:gap-0 narrow:border narrow:border-lit-line narrow:bg-raised")}>
-    <button type="button" data-coordinator-expand title={t('coordinatorCard.expand')} onClick={() => useConversation.getState().setExpanded(true)}
-      className={cn(PILL_PART, "min-w-0 gap-2 ps-3 pe-2 text-muted")}>
-      <SoonRing until={soon.due} /><span role="status" className="min-w-0 cap-truncate">{t('coordinatorCard.soon')}</span></button>
-    <CancelUnsent turn={soon} className={cn(LINE_ACTION, PILL_PART, 'ml-0 flex-none px-2 narrow:pe-3')}><span className="cap-box">{i18n.t('undo.toast.undo')}</span></CancelUnsent>
+  useWidthMove(pill, words);
+  return <div ref={pill} data-coordinator-pill data-coordinator-pill-split={soon && ""} data-coordinator-pill-state={state} style={style}
+    className={cn(ROW_GIVES_WAY, "pointer-events-auto", COORDINATOR_PILL_FRAME, "gap-0", PILL, PILL_QUIET)}>
+    {/* Its name is what it says (the work, the answer and its dot's "new answer"); what a press does is its title. */}
+    <button type="button" data-coordinator-expand title={t("coordinatorCard.expand")} onClick={() => useConversation.getState().setExpanded(true)}
+      className={cn(PILL_PART, "min-w-0 gap-2 px-3")}>
+      <Swap name={mark} className={MARK}>{drawn}</Swap>
+      <Swap name={words} className="min-w-0">{children}</Swap>
+    </button>
+    <Swap name={soon?.id ?? ""} className="h-full flex-none">{soon && <CancelUnsent turn={soon} className={cn(LINE_ACTION, PILL_PART, 'ml-0 flex-none px-2 narrow:pe-3')}>
+      <span className="cap-box">{i18n.t('undo.toast.undo')}</span></CancelUnsent>}</Swap>
   </div>;
-  const state = arrival && task ? "arrival" : running ? "running" : waiting ? "waiting" : unread ? "unread" : said ? "read" : "none";
-  return <button type="button" data-coordinator-pill data-coordinator-expand data-coordinator-pill-state={state}
-    // Its name is what it says (the work, the answer and its dot's "new answer"); what a press does is its title.
-    onClick={() => useConversation.getState().setExpanded(true)} title={t("coordinatorCard.expand")}
-    style={style} className={cn(ROW_GIVES_WAY, "pointer-events-auto hover:bg-hover hover:text-ink touch-target-y", COORDINATOR_PILL_FRAME, PILL, PILL_QUIET)}>
-    {arrival && task ? <ArrivalVoice arrival={arrival} task={task} /> : <>
-      {running ? <i aria-hidden="true" className="size-2 flex-none rounded-full bg-working motion-safe:animate-pulse" />
-        : waiting ? <i aria-hidden="true" className="size-2 flex-none rounded-full border border-muted" />
-        : unread ? <UnreadMark data-coordinator-unseen label={t("coordinatorCard.newAnswer")} className="size-4 flex-none" />
-        : <Icon name="chat" className="size-4 flex-none text-muted" />}
-      {running ? <span className="flex min-w-0 flex-1 items-center gap-1 text-muted">
-        {since ? <><PassingLight><span className="min-w-0 cap-truncate">{saying}</span></PassingLight>{" "}<WorkSeconds at={since} /></>
-          : <span className="min-w-0 cap-truncate">{saying}</span>}</span>
-        : <span className={cn("min-w-0 flex-1 cap-truncate", unread ? "font-medium text-ink" : "text-muted")}>{said ?? t("coordinatorCard.expand")}</span>}
-    </>}
-  </button>;
-}
-
-function ArrivalVoice({ arrival, task }: {
-  arrival: NonNullable<ReturnType<typeof useChatArrival>>;
-  task: { title: string; id: string };
-}) {
-  return <span role="status" data-arrival-leaving={arrival.stage === "leaving" || undefined}
-    className="flex min-w-0 items-center whitespace-nowrap">
-    <Icon name="chat" className="me-2 size-4 flex-none text-muted" />
-    <TitledLine line={arrival.phase === "running" ? "started" : "created"} title={task.title} id={task.id} />
-  </span>;
 }
