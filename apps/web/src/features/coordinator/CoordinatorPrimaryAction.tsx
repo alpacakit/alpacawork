@@ -11,7 +11,8 @@ const NOTHING_TO_SEND = 'disabled:border-transparent disabled:bg-transparent dis
 
 export function CoordinatorPrimaryAction({ action, className, disabled, ...button }: ComponentProps<typeof Button> & { action: CoordinatorAction }) {
   const { t } = useTranslation('ui');
-  const labeled = action !== 'send';
+  // Sending looks the same whatever is sent; only what stands before it is in words.
+  const labeled = action === 'checking' || action === 'setup';
   const face = cn(className, labeled && 'w-auto px-3 narrow:w-auto pointer-coarse:w-auto');
   if (action === 'setup') return <CoordinatorSetup className={face} />;
 
