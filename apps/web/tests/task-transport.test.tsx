@@ -4,7 +4,8 @@ import { QueryObserver } from '@tanstack/react-query';
 import { startI18n } from '@alpacawork/i18n';
 import { headOf, TestWorkspace, dto, run, serverSettingsFixture } from './fixtures';
 import { useSaveServerSettings, useStopRun } from '../src/data/queries';
-import { useLifecycle } from '../src/features/forms/lifecycle';
+import { useRestore } from '../src/features/forms/lifecycle';
+import { rowWriteBasis } from '../src/data/connection';
 import { queryClient } from '../src/data/query-client';
 import { resources } from '../src/data/resources';
 import { useWriteIntentStore } from '../src/data/write-intent';
@@ -22,11 +23,11 @@ for (const operation of ['config', 'lifecycle', 'stop'] as const)
       if (String(url).includes('/api/commands/run/stop')) return new Response(JSON.stringify({ admitted: {}, cancelled: [], stop_requested: [], already_finished: [] }));
       return new Response(JSON.stringify({ task: headOf(dto({ id: 'T1', version: 2 })), outcome: { kind: 'recorded', opId: fixed } }));
     });
-    const hook = renderHook(() => ({ config: useSaveServerSettings(), lifecycle: useLifecycle(), stop: useStopRun() }), { wrapper });
+    const hook = renderHook(() => ({ config: useSaveServerSettings(), lifecycle: useRestore(), stop: useStopRun() }), { wrapper });
     await act(async () => {
       switch (operation) {
         case 'config': await hook.result.current.config.mutateAsync({ yaml: 'limits: {}', agents: 'agents: {}', expected: 'a'.repeat(64), opId: fixed }); break;
-        case 'lifecycle': await hook.result.current.lifecycle.mutateAsync({ action: 'archive', id: 'T1', expectedTaskHash: 'a'.repeat(64) }); break;
+        case 'lifecycle': await hook.result.current.lifecycle.mutateAsync({ id: 'T1', expectedTaskHash: 'a'.repeat(64), basis: rowWriteBasis('T1', 'a'.repeat(64)) }); break;
         case 'stop': await hook.result.current.stop.mutateAsync(run('R1')); break;
       }
     });

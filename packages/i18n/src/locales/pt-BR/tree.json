@@ -83,9 +83,7 @@
     "stateChange": "Mudança de status enviada"
   },
   "shelved": {
-    "archived": "Arquivada",
-    "name": "Arquivadas ou excluídas",
-    "deleted": "Excluída",
+    "name": "Arquivadas",
     "restore": "Restaurar"
   },
   "speed": {

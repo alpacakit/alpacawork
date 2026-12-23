@@ -271,6 +271,9 @@ function ancestorsOf(nodes: Frame['nodes'], own: AggregateContribution): HomeAnc
   }
   return out;
 }
+/** An archived Task is shelved and a finished one finished; a deleted one is neither, so no page or count holds it. */
+const closedKindOf = (own: Pick<AggregateContribution, 'lifecycle' | 'state'>): Membership['closed'] =>
+  own.lifecycle === 'archived' ? 'shelved' : own.lifecycle === 'active' && isFinished(own.state) ? 'finished' : null;
 /**
  * The closed pages that list a Task: a finished one on its parent Task's page (not its project's, which is the top
  * level's), and one the home list lists as done or a shelved one on the top level's page of every scope it is counted
@@ -278,7 +281,7 @@ function ancestorsOf(nodes: Frame['nodes'], own: AggregateContribution): HomeAnc
  */
 export function closedPagesOf(own: Pick<AggregateContribution, 'lifecycle' | 'state' | 'parentId' | 'projectId'>,
   homeSection: Home['section'] | undefined, scopes: readonly string[]): string[] {
-  const closed = own.lifecycle !== 'active' ? 'shelved' : isFinished(own.state) ? 'finished' : null;
+  const closed = closedKindOf(own);
   if (!closed) return [];
   return [...(closed === 'finished' && own.parentId !== null && own.parentId !== own.projectId ? [closedPageScope(closed, own.parentId, null)] : []),
     ...(closed === 'shelved' || homeSection === 'done' ? scopes.map(scope => closedPageScope(closed, null, scope === 'root' ? null : scope)) : [])];
@@ -290,7 +293,7 @@ function membership(frame: Frame, id: string, facts: AggregateFacts | undefined)
     childWorkProgress(node.direct));
   // Explicit scopes are authoritative (including shelves and unlisted project boundaries).
   const scopes = [...new Set(facts?.scopes ?? defaultScopes(frame, own.projectId))];
-  const closed = own.lifecycle !== 'active' ? 'shelved' : isFinished(own.state) ? 'finished' : null;
+  const closed = closedKindOf(own);
   const pages = closedPagesOf(own, home?.section, scopes);
   const ordered = home && home.section !== 'done' && (facts?.listed ?? true);
   return { home, position, order: ordered ? { id, at: homeRowAt(home.section, own.ball, node.moved), section: HOME_SECTIONS.indexOf(home.section) } : undefined,

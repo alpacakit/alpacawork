@@ -578,7 +578,7 @@ export const controlIndexSchema = z.object({
   home: z.array(homeRowSchema), ...indexFields,
   counts: z.object({
     /**
-     * The top-level closed Tasks each scope lists: finished and shelved.
+     * The top-level closed Tasks each scope lists: finished and shelved (archived; a deleted one is in neither).
      * The screen adds none up.
      */
     closed: z.record(countScopeSchema, z.object({ finished: z.number().int().nonnegative(),

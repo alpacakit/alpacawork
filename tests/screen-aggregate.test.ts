@@ -57,7 +57,7 @@ function full(input: ReadonlyMap<string, Contribution>, facts: ReadonlyMap<strin
     closed: Object.fromEntries([...scopeIds].map(id => [id, closedCounts()])), all: { turn: 0, running: 0 } };
   const menu = Object.fromEntries([...scopeIds].map(id => [id, { turn: 0, running: 0 }]));
   for (const t of all) {
-    const h = home.find(h => h.taskId === t.id), kind = t.lifecycle !== 'active' ? 'shelved' : isFinished(t.state) ? 'finished' : null;
+    const h = home.find(h => h.taskId === t.id), kind = t.lifecycle === 'archived' ? 'shelved' : t.lifecycle === 'active' && isFinished(t.state) ? 'finished' : null;
     if (kind === 'finished' && t.parentId !== null && t.parentId !== t.projectId) addPage(closedPageScope(kind, t.parentId, null), t.id);
     for (const scope of scopes(t)) {
       if (h && h.section !== 'done') counts.home[scope]![h.section]++;

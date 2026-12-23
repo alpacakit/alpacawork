@@ -328,7 +328,7 @@ const sharedNodes = [updateNode, ...firstRunNodes,
     ] }),
     defineEntryNode({ name: 'search', description: 'Find Tasks', endpoints: [search] }),
     defineEntryNode({ name: 'finished', description: 'Finished direct children', endpoints: [finished] }),
-    defineEntryNode({ name: 'shelved', description: 'Archived and deleted Tasks', endpoints: [shelved] }),
+    defineEntryNode({ name: 'shelved', description: 'Archived Tasks', endpoints: [shelved] }),
   ] }),
   defineEntryNode({ name: 'person', description: 'Personal state', children: [
     defineEntryNode({ name: 'notices', description: 'Read checkpoints', endpoints: [notices], children: [

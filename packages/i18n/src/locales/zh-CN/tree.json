@@ -75,9 +75,7 @@
     "stateChange": "状态变更已发送"
   },
   "shelved": {
-    "archived": "已归档",
-    "name": "已归档或删除",
-    "deleted": "已删除",
+    "name": "已归档",
     "restore": "恢复"
   },
   "speed": {

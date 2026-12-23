@@ -313,7 +313,7 @@ export function indexOf(value: Served, rev = 1, requiredPv: Partial<RequiredPvDT
     finishedMarksPv: rev,
     counts: { children: value.children ?? {},
       closed: Object.fromEntries(scopes.map(scope => [scope, { finished: listing(scope, "done"),
-        shelved: rows.filter(row => row.lifecycle !== "active" && within(scope, row.id)).length }])),
+        shelved: rows.filter(row => row.lifecycle === "archived" && within(scope, row.id)).length }])),
       tasks: Object.fromEntries(scopes.map(scope => [scope, rows.filter(row => row.kind === "task" && within(scope, row.id)).length])),
       home: Object.fromEntries(scopes.map(scope => [scope, { doing: listing(scope, "doing"), error: listing(scope, "error"), review: listing(scope, "review"), awaited: listing(scope, "awaited"),
         held: listing(scope, "held"), todo: listing(scope, "todo") }])), all: menu("root") } });
@@ -395,12 +395,12 @@ export function screenData(value: Served = tree(), baseline = baselines(value.ta
         movedAt: Date.parse(task.log.at(-1)?.at ?? at), stateMark, latestReport, childCounts: { live: 0, finished: 0 } };
     });
     const page = (rows: typeof pageRows) => ({ pages: [{ rows, total: rows.length, nextAfter: null, ...served0 }], pageParams: [null] });
-    // The top level's finished page is the home list's Done rows, in their order; the shelved page every shelved task.
+    // The top level's finished page is the home list's Done rows, in their order; the shelved page every archived task.
     const finishedKey = resources.finished(value.root, null).queryKey;
     const finishedPage = page((value.home ?? []).flatMap(item => item.section === "done" ? pageRows.filter(row => row.id === item.taskId) : []));
     if (JSON.stringify(queryClient.getQueryData(finishedKey)) !== JSON.stringify(finishedPage)) queryClient.setQueryData(finishedKey, finishedPage);
     const shelvedKey = resources.shelved(value.root, null).queryKey;
-    const shelvedPage = page(pageRows.filter(row => row.lifecycle !== "active"));
+    const shelvedPage = page(pageRows.filter(row => row.lifecycle === "archived"));
     if (JSON.stringify(queryClient.getQueryData(shelvedKey)) !== JSON.stringify(shelvedPage)) queryClient.setQueryData(shelvedKey, shelvedPage);
     // These are the actual server answers supplied by this fixture. Unrelated reads
     // (personal state, conversation, searches) retain their own acquisition evidence.

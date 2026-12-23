@@ -125,7 +125,7 @@ export const resources = {
     getNextPageParam: (page) => page.nextAfter ?? undefined,
     staleTime: Infinity,
   }),
-  /** Archived and deleted Tasks: every project's, or those in `scope`'s subtree (the project Task in view). */
+  /** Archived Tasks: every project's, or those in `scope`'s subtree (the project Task in view). */
   shelved: (root: string, scope: string | null) => infiniteQueryOptions({
     queryKey: ["task-shelved", root, scope] as const,
     queryFn: ({ client, queryKey, signal, pageParam }) => readResource(client, queryKey, () => api.request(`task/shelved?limit=20${scope !== null ? `&scope=${encodeURIComponent(scope)}` : ""}`
