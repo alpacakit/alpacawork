@@ -1,11 +1,13 @@
+import type { HistoryEntry } from "@alpacawork/contract";
 import type { ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
+import { formatLogTime } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useProjectNames } from "./data";
 import { actionLabel, formatEntryClock, gitLineMeta, historyEntryTitle, kindIcon, kindLabel } from "./format";
-import type { HistoryLine } from "./grouping";
+import { isPullRequest, type HistoryLine } from "./grouping";
 
 /**
  * One line of the history: an entry, the fold of small changes, or a change linked from an open row. Every line shares
@@ -13,14 +15,14 @@ import type { HistoryLine } from "./grouping";
  * words share a baseline, the marks sit on the title's first line and the padding alone fills the row, so a title that
  * wraps on opening moves nothing.
  */
-export function TimelineRow({ icon, title, aside, meta, at, open, oneLine = false, quiet = false, className, ...props }: {
+export function TimelineRow({ icon, title, aside, meta, time, open, oneLine = false, quiet = false, className, ...props }: {
   /** Left out: no icon column (linked changes). `null`: the column stays empty. */
   icon?: IconName | null;
   title: string;
   /** A second title read after the first, in the muted ink. */
   aside?: string;
   meta?: string;
-  at?: number;
+  time?: string;
   /** Set on a row that opens in place: its mark is a chevron and, once open, the title is whole. A link's mark points on. */
   open?: boolean;
   /** Keeps a closed row's title on one line on a phone too. */
@@ -65,8 +67,8 @@ export function TimelineRow({ icon, title, aside, meta, at, open, oneLine = fals
         )}
       >
         <span className="min-w-0 whitespace-nowrap narrow:whitespace-normal">{meta}</span>
-        <span data-change-time={at === undefined ? undefined : ""} className="tabular-nums">
-          {at !== undefined && formatEntryClock(at)}
+        <span data-change-time={time === undefined ? undefined : ""} className="tabular-nums">
+          {time}
         </span>
       </span>
       <span aria-hidden="true" className="flex h-5 items-center justify-end self-start narrow:row-start-1 narrow:-col-start-2">
@@ -78,21 +80,29 @@ export function TimelineRow({ icon, title, aside, meta, at, open, oneLine = fals
   );
 }
 
-/** A line of the list as a `TimelineRow`. A Git line is titled by its task and says what it holds. */
+/** How a list of references names one: a pull request by its title, a commit by its short ID. */
+export function GitRefName({ entry }: { entry: HistoryEntry }) {
+  return isPullRequest(entry) ? entry.title : <span className="font-mono">{entry.target.id}</span>;
+}
+
+/**
+ * A line of the list as a `TimelineRow`. A Git line is titled by its task and says what it holds. A linked line can
+ * belong to another day than the open row, so its time carries the date.
+ */
 export function LineTimelineRow({ line, linked = false, ...props }: {
   line: HistoryLine;
   linked?: boolean;
-} & Omit<ComponentProps<typeof TimelineRow>, "title" | "aside" | "icon" | "meta" | "at">) {
-  const { t } = useTranslation("changes");
+} & Omit<ComponentProps<typeof TimelineRow>, "title" | "aside" | "icon" | "meta" | "time">) {
+  const { t, i18n } = useTranslation("changes");
   const projectNames = useProjectNames();
-  const { entry, refs } = line;
+  const { entry } = line;
   const git = entry.target.kind === "git";
   return (
     <TimelineRow
       icon={linked ? undefined : kindIcon(entry.target.kind)}
       title={historyEntryTitle(entry, t, projectNames)}
-      meta={git ? gitLineMeta(t, entry, refs) : `${kindLabel(t, entry.target.kind)} · ${actionLabel(t, entry.action)}`}
-      at={line.at}
+      meta={git ? gitLineMeta(t, line) : `${kindLabel(t, entry.target.kind)} · ${actionLabel(t, entry.action)}`}
+      time={linked ? formatLogTime(new Date(line.at).toISOString(), i18n.language) : formatEntryClock(line.at)}
       quiet={git}
       {...props}
     />

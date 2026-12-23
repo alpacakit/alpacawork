@@ -25,8 +25,8 @@ import {
   targetOpenIcon,
 } from "./format";
 import { openChangeHistoryDetailTab } from "./open";
-import { historyLines, isPullRequest, type HistoryLine } from "./grouping";
-import { LineTimelineRow } from "./TimelineRow";
+import { linesAcrossDays, type HistoryLine } from "./grouping";
+import { GitRefName, LineTimelineRow } from "./TimelineRow";
 
 /** The open row's content starts where the row's title does (on a phone, where the row's words do). */
 const BODY = "pt-1 pb-4 ps-6 narrow:ps-0";
@@ -73,6 +73,8 @@ export function ChangeHistoryRowDetail({
   }
 
   const detail = detailQuery.data;
+  // While the next reference is read the last one still shows, and must not be opened in its place.
+  const switching = detailQuery.isPlaceholderData;
   const git = detail.git;
   const gitRef = git ? displayGitRef(detail.entry, git) ?? detail.entry.title : null;
   const affectedNames = (detail.affectedProjects ?? []).map((id) => projectNames.get(id) ?? id);
@@ -136,7 +138,7 @@ export function ChangeHistoryRowDetail({
   const reason = detail.reason;
   const sameOperation = (detail.relatedEntries ?? []).filter((related) => related.seq !== entry.seq);
   const sameOperationSeqs = new Set(sameOperation.map((related) => related.seq));
-  const taskRelated = historyLines(relatedEntries.filter((related) => !sameOperationSeqs.has(related.seq)));
+  const taskRelated = linesAcrossDays(relatedEntries.filter((related) => !sameOperationSeqs.has(related.seq)));
   // A new check's wording is the title the row already shows.
   const changes = detail.changes.filter((change) => change.before !== null || change.after !== entry.title);
 
@@ -179,7 +181,7 @@ export function ChangeHistoryRowDetail({
               data-change-git-ref-option={ref.seq}
               onClick={() => onSelectEntry(ref.seq)}
             >
-              {isPullRequest(ref) ? ref.title : <span className="font-mono">{ref.target.id}</span>}
+              <GitRefName entry={ref} />
             </Button>
           ))}
         </span>
@@ -291,7 +293,7 @@ export function ChangeHistoryRowDetail({
           )}
           {git?.url && (
             <Button asChild variant="outline" className="no-underline">
-              <a data-change-git-url href={git.url} target="_blank" rel="noreferrer" title={git.url}>
+              <a data-change-git-url href={switching ? undefined : git.url} target="_blank" rel="noreferrer" title={git.url}>
                 {GITHUB_URL.test(git.url) ? t("detail.openOnGitHub") : t("detail.openOnHost", { host: new URL(git.url).host })}
               </a>
             </Button>
@@ -301,7 +303,7 @@ export function ChangeHistoryRowDetail({
               type="button"
               variant="quiet"
               data-change-open-target={entry.seq}
-              onClick={openLinkedTarget}
+              onClick={switching ? undefined : openLinkedTarget}
             >
               <Icon name={targetOpenIcon(entry.target.kind)} className="size-3.5" />
               <span>{openTargetLabel}</span>
@@ -313,7 +315,7 @@ export function ChangeHistoryRowDetail({
       {/* Other visible changes confirmed by the same operation */}
       {sameOperation.length > 0 && (
         <div data-change-same-operation>
-          <LinkedEntries title={t("detail.sameOperationTitle")} lines={historyLines(sameOperation)} onSelectEntry={onSelectEntry} />
+          <LinkedEntries title={t("detail.sameOperationTitle")} lines={linesAcrossDays(sameOperation)} onSelectEntry={onSelectEntry} />
         </div>
       )}
 

@@ -83,8 +83,8 @@
   "day": {
     "todayWithDate": "今天（{{date}}）",
     "yesterdayWithDate": "昨天（{{date}}）",
-    "count_other": "{{count}} 项变更",
-    "countMore_other": "{{count}}+ 项变更"
+    "count_other": "{{count}} 项",
+    "countMore_other": "{{count}}+ 项"
   },
   "minor": {
     "summary_other": "细微变更 {{count}} 项"
@@ -139,7 +139,7 @@
     "task": "任务",
     "affectedProjects": "受影响的项目：{{projects}}",
     "affected": "影响范围",
-    "relatedTitle_other": "同一任务中的关联变更（{{count}} 项）",
+    "relatedTitle_other": "同一任务中的关联记录（{{count}} 项）",
     "reason": "更改原因",
     "systemReason": "系统已更新此设置",
     "systemReasons": {

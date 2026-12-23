@@ -19,15 +19,16 @@ import { cn } from "@/lib/utils";
 import { FieldDiffList } from "./FieldDiffList";
 import { useProjectNames, useRestoreApply, useRestorePlan } from "./data";
 import {
-  gitLineMeta,
   formatVersionNumber,
   historyEntryTitle,
   kindLabel,
+  refsBesideTitle,
   restoreItemEffect,
   targetOpenIcon,
 } from "./format";
-import { historyLines, isRestoreConflict } from "./grouping";
+import { isRestoreConflict, linesAcrossDays } from "./grouping";
 import { openChangeHistoryDetailTab } from "./open";
+import { GitRefName } from "./TimelineRow";
 
 type PlanItem = HistoryRestorePlan["items"][number];
 
@@ -264,13 +265,15 @@ export function RestoreDrawer({
                   <h3 className={cn(SECTION_HEAD, "border-b border-line pb-2")}>{t("restore.gitHeading")}</h3>
                   <p className="m-0 pt-2 text-xs text-muted">{t("restore.gitNote")}</p>
                   <ul className={SECTION_LIST}>
-                    {historyLines(plan.git).map(({ id, entry, at, refs }) => (
-                      <li key={id} className="py-2 text-xs">
+                    {linesAcrossDays(plan.git).map((line) => (
+                      <li key={line.id} className="py-2 text-xs">
                         <span className="block text-sm font-medium text-ink [overflow-wrap:anywhere]">
-                          {historyEntryTitle(entry, t, projectNames)}
+                          {historyEntryTitle(line.entry, t, projectNames)}
                         </span>
-                        <span className="text-muted tabular-nums">
-                          {gitLineMeta(t, entry, refs)} · {formatLogTime(new Date(at).toISOString(), i18n.language)}
+                        {/* Each one is named: these are what the reader goes on to look up in Git. */}
+                        <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-muted tabular-nums">
+                          <span>{formatLogTime(new Date(line.at).toISOString(), i18n.language)}</span>
+                          {refsBesideTitle(line).map((ref) => <span key={ref.seq}><GitRefName entry={ref} /></span>)}
                         </span>
                       </li>
                     ))}

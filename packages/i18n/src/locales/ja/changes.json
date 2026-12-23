@@ -168,7 +168,7 @@
     "openOnGitHub": "GitHub で開く",
     "openOnHost": "{{host}} で開く",
     "gitRefs": "このタスクの PR とコミット",
-    "at": "日時"
+    "at": "時刻"
   },
   "diff": {
     "empty": "（なし）",

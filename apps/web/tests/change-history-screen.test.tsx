@@ -241,6 +241,29 @@ describe("ChangeHistoryFace screen behavior", () => {
     await waitFor(() => expect(pastSection.querySelectorAll("[data-change-row]")).toHaveLength(2));
   });
 
+  test("a filter on one day reads that day to its end, one on a kind stops at the page it was given", async () => {
+    const past = sampleEntries.slice(4);
+    const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("before=")) return jsonResponse({ entries: past.slice(6), nextBefore: null });
+      return jsonResponse({ entries: past.slice(0, 6), nextBefore: past[5]!.seq });
+    });
+    render(
+      <TestWorkspace data={makeWorkspace()}>
+        <MountedFace />
+      </TestWorkspace>,
+    );
+    const readOn = () => fetcher.mock.calls.some(([call]) => String(call).includes("before="));
+    await waitFor(() => expect(document.querySelector("[data-change-load-more]")).toBeTruthy());
+    fireEvent.change(document.querySelector("[data-change-kind-filter]")!, { target: { value: "check" } });
+    await waitFor(() => expect(document.querySelectorAll("[data-change-row]")).toHaveLength(6));
+    expect(readOn()).toBe(false);
+    fireEvent.change(document.querySelector("[data-change-day-filter]")!, { target: { value: "yesterday" } });
+    await waitFor(() => expect(readOn()).toBe(true));
+    await waitFor(() => expect(document.querySelectorAll("[data-change-row]")).toHaveLength(20));
+    expect(document.querySelector("[data-change-load-more]")).toBeNull();
+  });
+
   test("opens detail tabs while preserving timeline search query, expanded row, and DOM surface", async () => {
     const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;

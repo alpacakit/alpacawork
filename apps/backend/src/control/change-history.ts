@@ -498,13 +498,14 @@ function stableStringify(value: unknown): string {
     .map(key => `${JSON.stringify(key)}:${stableStringify(object[key])}`).join(',')}}`;
 }
 
+/** An entry never changes once recorded, so its sequence stands for it; what is read beside it (its task's name) is no setting. */
 function planToken(plan: ComputedPlan): string {
   const proof = {
     v: 1,
     request: plan.request,
     items: plan.items.map(({ auto, internal }) => ({
       seq: auto.entry.seq, expected: auto.expected, status: auto.status, selected: auto.selected,
-      entry: auto.entry, changes: auto.changes,
+      changes: auto.changes,
       ...(auto.affectedProjects === undefined ? {} : { affectedProjects: auto.affectedProjects }),
       ...(auto.liveVersion === undefined ? {} : { liveVersion: auto.liveVersion }),
       internal,

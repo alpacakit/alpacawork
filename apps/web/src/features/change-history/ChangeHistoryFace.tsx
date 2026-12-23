@@ -46,6 +46,7 @@ import {
 import {
   CHANGE_HISTORY_DAY_PRESETS,
   CHANGE_HISTORY_KINDS,
+  isOneDay,
   type ChangeHistoryPlace,
 } from "./place";
 import { RestoreDrawer } from "./RestoreDrawer";
@@ -181,11 +182,11 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
     [openDays, isFiltered, expandedDayKey],
   );
 
-  // Today, and a past day the reader opened, are read to their end: a line stands for all its task did that day. Days
-  // that a filter opened are not, or reading one would go on to the next.
+  // Today, a past day the reader opened and the one day a filter asks for are read to their end: a line stands for all
+  // its task did that day. Days that another filter opened are not, or reading one would go on to the next.
   const lastGroup = dayGroups.at(-1);
   const readsOn = lastGroup !== undefined &&
-    (openDays[lastGroup.dayKey] ?? (lastGroup.isToday || expandedDayKey === lastGroup.dayKey));
+    (openDays[lastGroup.dayKey] ?? (lastGroup.isToday || expandedDayKey === lastGroup.dayKey || isOneDay(place.day)));
   useEffect(() => {
     if (!readsOn || !listQuery.hasNextPage || listQuery.isFetchingNextPage || listQuery.isFetchNextPageError) return;
     void listQuery.fetchNextPage();
@@ -514,19 +515,17 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                     <DisclosureBody open={dayOpen} release>
                       <div className="divide-y divide-line">{slice.items.map(lineRow)}</div>
 
-                      {(group.lines.length > PAST_DAY_PAGE_SIZE || truncated) && (
+                      {group.lines.length > PAST_DAY_PAGE_SIZE && (
                         <div
                           data-change-day-pager={group.dayKey}
                           className={cn("flex items-center justify-end border-t border-line py-1 text-xs text-muted [--touch-room-x:--spacing(1)]", HEAD_MARK_GAP)}
                         >
                           <span className="tabular-nums">
-                            {listQuery.isFetchingNextPage && truncated && !slice.hasOlder
-                              ? t("list.loadingMore")
-                              : t(truncated ? "pager.rangeMore" : "pager.range", {
-                                  start: slice.startIndex + 1,
-                                  end: slice.endIndex,
-                                  total: group.lines.length,
-                                })}
+                            {t(truncated ? "pager.rangeMore" : "pager.range", {
+                              start: slice.startIndex + 1,
+                              end: slice.endIndex,
+                              total: group.lines.length,
+                            })}
                           </span>
                           <Button
                             type="button"
@@ -551,17 +550,13 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                             size="icon"
                             data-change-day-older={group.dayKey}
                             aria-label={t("pager.older", { count: PAST_DAY_PAGE_SIZE })}
-                            disabled={!slice.hasOlder && !truncated}
+                            disabled={!slice.hasOlder}
                             onClick={() => {
                               captureAnchor(`[data-change-day-pager="${group.dayKey}"]`);
-                              if (slice.hasOlder) {
-                                setDayPages((prev) => ({
-                                  ...prev,
-                                  [group.dayKey]: slice.page + 1,
-                                }));
-                              } else if (truncated && !listQuery.isFetchingNextPage) {
-                                void listQuery.fetchNextPage();
-                              }
+                              setDayPages((prev) => ({
+                                ...prev,
+                                [group.dayKey]: slice.page + 1,
+                              }));
                             }}
                           >
                             <Icon name="right" />
@@ -623,7 +618,7 @@ function ChangeHistoryRow({
   onSelectEntry: (seq: number) => void;
   onRequestRestore: (request: HistoryRestoreInput, anchor: HistoryEntry) => void;
 }) {
-  const { entry, refs } = line;
+  const { entry } = line;
   const expanded = openSeq !== null;
   // Closing keeps drawing what was open.
   const [shown, setShown] = useState(entry);
@@ -643,7 +638,7 @@ function ChangeHistoryRow({
       <DisclosureBody open={expanded} release swap="">
         <OpenedRow
           entry={current}
-          refs={refs}
+          line={line}
           allEntries={allEntries}
           onSelectEntry={onSelectEntry}
           onRequestRestore={onRequestRestore}
@@ -654,13 +649,13 @@ function ChangeHistoryRow({
 }
 
 /** What a row opens onto, drawn (its related changes read) only while there is something to see. */
-function OpenedRow({ entry, refs, allEntries, ...actions }: {
+function OpenedRow({ entry, line, allEntries, ...actions }: {
   entry: HistoryEntry;
-  refs: readonly HistoryEntry[];
+  line: HistoryLine;
   allEntries: readonly HistoryEntry[];
 } & Pick<ComponentProps<typeof ChangeHistoryRowDetail>, "onSelectEntry" | "onRequestRestore">) {
-  const related = useMemo(() => relatedTaskEntries(allEntries, entry), [allEntries, entry]);
-  return <ChangeHistoryRowDetail entry={entry} refs={refs} relatedEntries={related} {...actions} />;
+  const related = useMemo(() => relatedTaskEntries(allEntries, line), [allEntries, line]);
+  return <ChangeHistoryRowDetail entry={entry} refs={line.refs} relatedEntries={related} {...actions} />;
 }
 
 /** A past day's head: folded, it shows the day's first change, which gives its room over to the list as it unfolds. */

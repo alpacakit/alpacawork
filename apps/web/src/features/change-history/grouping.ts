@@ -88,6 +88,11 @@ export function groupEntriesByDay(entries: readonly HistoryEntry[], nowMs = Date
   return groups;
 }
 
+/** The lines of entries listed outside the timeline's days: still one per task and day, named so that none repeat. */
+export function linesAcrossDays(entries: readonly HistoryEntry[]): HistoryLine[] {
+  return groupEntriesByDay(entries).flatMap((day) => day.lines.map((line) => ({ ...line, id: `${day.dayKey}-${line.id}` })));
+}
+
 /**
  * Folds consecutive lines of `minor` entries on today's timeline when not narrowed by search/filter,
  * keeping individual rows visible when folded mode is off.
@@ -147,11 +152,11 @@ export function isDayBoundaryTruncated(
   return groups[groups.length - 1]!.dayKey === dayKey;
 }
 
-/** The other changes of the same task, in timeline order. A Git line already lists its own references. */
-export function relatedTaskEntries(entries: readonly HistoryEntry[], entry: HistoryEntry): HistoryEntry[] {
-  if (!entry.task) return [];
-  return entries.filter((other) => other.seq !== entry.seq && other.task === entry.task &&
-    !(entry.target.kind === "git" && other.target.kind === "git"));
+/** The other changes of a line's task, in timeline order. */
+export function relatedTaskEntries(entries: readonly HistoryEntry[], line: HistoryLine): HistoryEntry[] {
+  const { task } = line.entry;
+  if (!task) return [];
+  return entries.filter((other) => other.task === task && !line.seqs.has(other.seq));
 }
 
 /** Detects optimistic concurrency conflicts returned by restore apply (`409` or `code === "conflict"`). */

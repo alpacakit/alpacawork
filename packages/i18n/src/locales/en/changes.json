@@ -83,10 +83,10 @@
   "day": {
     "todayWithDate": "Today ({{date}})",
     "yesterdayWithDate": "Yesterday ({{date}})",
-    "count_one": "{{count}} change",
-    "count_other": "{{count}} changes",
-    "countMore_one": "{{count}}+ change",
-    "countMore_other": "{{count}}+ changes"
+    "count_one": "{{count}} entry",
+    "count_other": "{{count}} entries",
+    "countMore_one": "{{count}}+ entry",
+    "countMore_other": "{{count}}+ entries"
   },
   "minor": {
     "summary_one": "{{count}} minor change",
@@ -142,8 +142,8 @@
     "task": "Task",
     "affectedProjects": "Affects projects: {{projects}}",
     "affected": "Affects",
-    "relatedTitle_one": "{{count}} related change in the same task",
-    "relatedTitle_other": "{{count}} related changes in the same task",
+    "relatedTitle_one": "{{count}} related entry in the same task",
+    "relatedTitle_other": "{{count}} related entries in the same task",
     "reason": "Change reason",
     "systemReason": "The system updated this setting",
     "systemReasons": {
@@ -172,7 +172,7 @@
     "openOnGitHub": "Open on GitHub",
     "openOnHost": "Open on {{host}}",
     "gitRefs": "Pull requests and commits of this task",
-    "at": "When"
+    "at": "Time"
   },
   "diff": {
     "empty": "(none)",

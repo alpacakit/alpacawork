@@ -173,7 +173,7 @@ describe("change history grouping, folding, and pagination", () => {
     expect(last.hasNewer).toBe(true);
     expect(last.hasOlder).toBe(false);
 
-    expect(relatedTaskEntries(entries, entries[0]!).map((item) => item.seq)).toEqual([41, 40]);
+    expect(relatedTaskEntries(entries, first.items[0]!).map((item) => item.seq)).toEqual([41, 40]);
   });
 
   test("takes a task's pull requests and commits as one line where its newest one stands", () => {

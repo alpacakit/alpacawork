@@ -10,7 +10,7 @@ import { formatCalendarDate, formatClock } from "@/domain/time";
 import { factsSchema } from "@/features/automations/shape";
 import { limitItems, whenNotes, whenText } from "@/features/automations/words";
 import { buildFilesPatch, type FilesPatchSummary } from "@/features/reader/diff/text-diff";
-import { isPullRequest } from "./grouping";
+import { isPullRequest, type HistoryLine } from "./grouping";
 import { localDayKey } from "./place";
 
 export function kindIcon(kind: ChangeHistoryKind): IconName {
@@ -81,9 +81,14 @@ function gitRefsLabel(t: TFunction<"changes">, refs: readonly HistoryEntry[]): s
   ].filter(Boolean).join(" · ");
 }
 
-/** What a Git line says beside its title. Without a task the title is the first reference, so only the others follow. */
-export function gitLineMeta(t: TFunction<"changes">, entry: HistoryEntry, refs: readonly HistoryEntry[]): string {
-  return gitRefsLabel(t, entry.taskTitle ? refs : refs.slice(1)) || kindLabel(t, "git");
+/** The references a Git line's title does not name. Without a task's name the title is the first reference. */
+export function refsBesideTitle({ entry, refs }: Pick<HistoryLine, "entry" | "refs">): readonly HistoryEntry[] {
+  return entry.taskTitle ? refs : refs.slice(1);
+}
+
+/** What a Git line says beside its title. */
+export function gitLineMeta(t: TFunction<"changes">, line: Pick<HistoryLine, "entry" | "refs">): string {
+  return gitRefsLabel(t, refsBesideTitle(line)) || kindLabel(t, "git");
 }
 
 export function actionLabel(t: TFunction<"changes">, action: HistoryEntry["action"]): string {

@@ -83,12 +83,12 @@
   "day": {
     "todayWithDate": "Hoy ({{date}})",
     "yesterdayWithDate": "Ayer ({{date}})",
-    "count_one": "{{count}} cambio",
-    "count_many": "{{count}} cambios",
-    "count_other": "{{count}} cambios",
-    "countMore_one": "{{count}}+ cambio",
-    "countMore_many": "{{count}}+ cambios",
-    "countMore_other": "{{count}}+ cambios"
+    "count_one": "{{count}} entrada",
+    "count_many": "{{count}} entradas",
+    "count_other": "{{count}} entradas",
+    "countMore_one": "{{count}}+ entrada",
+    "countMore_many": "{{count}}+ entradas",
+    "countMore_other": "{{count}}+ entradas"
   },
   "minor": {
     "summary_one": "{{count}} cambio menor",
@@ -145,9 +145,9 @@
     "task": "Tarea",
     "affectedProjects": "Proyectos afectados: {{projects}}",
     "affected": "Afecta a",
-    "relatedTitle_one": "{{count}} cambio relacionado en la misma tarea",
-    "relatedTitle_many": "{{count}} cambios relacionados en la misma tarea",
-    "relatedTitle_other": "{{count}} cambios relacionados en la misma tarea",
+    "relatedTitle_one": "{{count}} entrada relacionada en la misma tarea",
+    "relatedTitle_many": "{{count}} entradas relacionadas en la misma tarea",
+    "relatedTitle_other": "{{count}} entradas relacionadas en la misma tarea",
     "reason": "Motivo del cambio",
     "systemReason": "El sistema actualizó esta configuración",
     "systemReasons": {
@@ -176,7 +176,7 @@
     "openOnGitHub": "Abrir en GitHub",
     "openOnHost": "Abrir en {{host}}",
     "gitRefs": "PR y commits de esta tarea",
-    "at": "Cuándo"
+    "at": "Hora"
   },
   "diff": {
     "empty": "(ninguno)",
