@@ -19,6 +19,7 @@ import { automationNotices } from '@alpacawork/backend/test-dist/automations/pus
 import { systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
+import { callerWorkspace } from './coordinator-caller.fixture.ts';
 import { assignResponsible } from './helpers/control-fixture.ts';
 import { taskFlow } from './task-flow.fixture.ts';
 
@@ -509,4 +510,48 @@ test('a result is listed until opened, and only an urgent one the person has not
   await write(db => settleBundleRun(db, readBundleAutomation(db, id), number, when(at), { state: 'done', notify: true }));
   assert.equal(delivery(number), 'urgent');
   assert.deepEqual(read().results.latest?.tasks, [{ id: made.id, title: 'To review', state: 'todo' }]);
+});
+
+test('a task created from a follow-up on a result is news of the automation and listed with that result, to a reader of the task\'s project', async t => {
+  const w = callerWorkspace(t), { root, project } = w;
+  const prepared = prepareAutomationVersion(root, [{ path: 'main.ts', source: `
+    export const config = { on: { event: 'signal' }, timezone: 'UTC', limits: { perDay: 5 } };
+    /** Record a synthetic result. */
+    export function run() { return { summary: 'Recorded' }; }
+  ` }]);
+  const [id, asked] = await bundleNowWrite(root, db => {
+    const draft = createBundleAutomation(db, project, 'Synthetic digest', prepared, human, '2025-12-31T00:00:00Z', 'Synthetic setup').automation;
+    const automation = bundleLifecycle(db, root, draft, { kind: 'enabled' }, 'Synthetic setup', human, now);
+    return [draft.id, ...['2026-01-08T12:01:00Z', '2026-01-08T12:02:00Z'].map(at => {
+      const { number } = admit(db, automation, at, at);
+      settleBundleRun(db, automation, number, when(at), { state: 'done', report: 'Body' });
+      return number;
+    })] as const;
+  });
+  const context = { actor: human, caller: () => human };
+  const results = (reader: Parameters<typeof bundleCommands['automation/run/list']['run']>[2] = context) => automationProgramRunsViewSchema.parse(
+    bundleCommands['automation/run/list'].run(root, { automation: id }, reader)).runs.map(run => [run.number, run.tasks]);
+  const say = async (title: string, about: { automation: string; automationRun?: number }, parentId = project) => {
+    const { conversation, requestId } = w.screenRun({ words: title, session: null, running: false, about });
+    const commands = new ControlTaskCommands(root, { kind: 'main', provider: 'screen', conversationId: conversation, message: requestId });
+    return (await commands.create({ parentId, userRequested: true, tasks: [{ title }] })).tasks[0]!;
+  };
+  const journal = keepControlChanges(root);
+  t.after(journal.close);
+  const list = (cursor?: string) => automationProgramListResultSchema.parse(bundleCommands['automation/list'].run(root, { cursor }, context));
+  const { cursor } = list();
+  await say('Change its hour', { automation: id });
+  assert.deepEqual(list(cursor).automations, []);
+  const followed = await say('Look into it', { automation: id, automationRun: asked });
+  assert.deepEqual(list(cursor).automations.map(automation => automation.id), [id]);
+  const own = { id: followed.id, title: 'Look into it', state: 'todo' };
+  assert.deepEqual(results(), [[asked + 1, []], [asked, [own]]]);
+
+  const other = (await new ControlTaskCommands(root, human).create({ kind: 'project', color: '#39659b', parentId: null, userRequested: null, tasks: [{ title: 'Other project' }] })).tasks[0]!;
+  const elsewhere = await say('Tell the other project', { automation: id, automationRun: asked }, other.id);
+  const placement = await assignResponsible(root, followed, 'claude');
+  const scoped = { actor: { kind: 'placement', placementId: placement.id } as const,
+    caller: () => ({ kind: 'run', runId: 'R1', role: 'owner', responsible: true, taskId: followed.id, placementId: placement.id } as const) };
+  assert.deepEqual(results().at(-1), [asked, [own, { id: elsewhere.id, title: 'Tell the other project', state: 'todo' }]]);
+  assert.deepEqual(results(scoped).at(-1), [asked, [own]]);
 });

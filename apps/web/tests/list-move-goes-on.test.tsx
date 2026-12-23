@@ -321,6 +321,30 @@ test("a work's new row comes in as a History row does: fading in, down the shift
   expect(entries).toEqual([["b", [{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }]]]);
 });
 
+test("rows moved only with their whole list stay in it, as something comes in over the list in the same change", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  let top = 0;
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+    return top + (this.dataset.movingRow ? [...this.parentElement!.children].indexOf(this) * 30 : 0);
+  });
+  const moved: string[] = [], animate = Element.prototype.animate;
+  onTestFinished(() => { Element.prototype.animate = animate; });
+  Element.prototype.animate = function (this: HTMLElement) {
+    if (this.dataset.movingRow) moved.push(this.dataset.movingRow);
+    return { cancel() {}, finished: new Promise(() => {}) } as unknown as Animation;
+  } as unknown as Element["animate"];
+  function Slips({ rows }: { rows: string[] }) {
+    const list = useRef<HTMLDivElement>(null);
+    useRowsMove(list, rows.join());
+    return <div ref={list}>{rows.map(row => <div key={row} data-moving-row={row} />)}</div>;
+  }
+  // Drawn after the list, so the list has read where its rows were before it comes in.
+  function Answer() { top = 100; return null; }
+  const { rerender } = render(<div><Slips rows={["a"]} /></div>);
+  rerender(<div><Slips rows={["a", "b"]} /><Answer /></div>);
+  expect(moved).toEqual(["b"]);
+});
+
 /** A list that watches what is drawn into it, its first row holding a disclosure. */
 function Watched({ rows, words }: { rows: string[]; words: string }) {
   const box = useRef<HTMLDivElement>(null);

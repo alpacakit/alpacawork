@@ -2,10 +2,10 @@ import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { useTranslation } from "react-i18next";
 import { i18n } from "@alpacawork/i18n";
 import type { CoordinatorTurn } from "@/data/coordinator";
+import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
 import { resolveReference } from "@/domain/tasks";
 import { taskTokens } from "./editor/wire";
 import { memo, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
-import { sizeObserver } from '@/lib/surface';
 import { WorkspaceContext } from '@/data/workspace-store';
 import { useConversation } from './coordinator';
 import { paceKey, workPacer, type Pace } from './work-pace';
@@ -15,8 +15,6 @@ import { agentLabel } from '@/domain/agent-label';
 import { StepList, WorkLine, stepCount, useRunSteps } from '@/features/people/RunSteps';
 import { tookSteps } from '@alpacawork/contract/run';
 import { DisclosureChevron } from '@/components/ui/disclosure';
-import { MarkdownBody } from '@/features/reader/MarkdownBody';
-import { followTask } from './follow-task';
 import { holdThreadPosition, scrollThreadTo } from './thread-position';
 import { cn } from '@/lib/utils';
 import { STATE_LINE, STATE_ROOM } from './delivery-presentation';
@@ -73,22 +71,9 @@ export function Thinking({ turn }: { turn: { id: string; at: string } }) {
   return <Pulse>{useWorkingWords(turn)}{' '}<WorkSeconds at={turn.at} /></Pulse>;
 }
 
-/* Hallmark · component: a turn's work in the open conversation, from its run to its answer · genre: modern-minimal ·
- * theme: the app's own tokens · states: at work with nothing run yet (the mark, "Working on it…", the seconds) · at work
- * (the latest words, then the mark, the step, the seconds, ⌄) · at work, open (the line counts the steps, every step so
- * far under it, ⌃) · answered (one quiet line at the answer's left edge: its words, then ⌄) · answered, open (the line
- * counts the steps, ⌄, the steps' box under it, then the answer) · reading · not readable */
-/**
- * A turn's work, where the conversation is open, as one thing from its start to its answer. At work: its latest words,
- * then one line that says it all (the moving mark, the latest step or that it works, the seconds since the message),
- * which opens every step so far under it. Answered: one quiet line, as wide as its words and at the answer's left
- * edge, in that line's place, as far from the message over it as from the answer under it. It is the same press and
- * the same list throughout, so what was opened or closed, a step opened in it and the focus in it stay as they are
- * when the answer comes; the list is read only while open, and once more when the work ends, so no step is left at
- * work.
- */
-export function TurnWork({ turn }: { turn: Pick<CoordinatorTurn, 'id' | 'at' | 'status' | 'workedBy'> }) {
-  const { t } = useTranslation('ui'), { t: p } = useTranslation('people');
+type CoordinatorWork = NonNullable<ProjectedIndexDTO['coordinatorWork']>;
+/** The work of one turn as last received for it; null for a turn not at work, and offline. */
+export function useWorkOf(turn: Pick<CoordinatorTurn, 'id'>): CoordinatorWork | null {
   const store = useContext(WorkspaceContext);
   const conversation = useConversation(state => state.conversation?.id);
   // Only this turn's work is taken: any other turn's (the one at work, for an answered turn) is null here, so its updates
@@ -97,7 +82,6 @@ export function TurnWork({ turn }: { turn: Pick<CoordinatorTurn, 'id' | 'at' | '
     const work = store?.getState().info.coordinatorWork;
     return work && work.conversation === conversation && work.turn === turn.id ? work : null;
   });
-  const [open, setOpen] = useState(false);
   // Offline, the last work received says nothing of now: as the folded words drop it (work-pace), so do these.
   const offline = useConnection(state => state.offline);
   // The turn's work, as last received for it: the Run's work ends a moment before the turn's answer comes, and until the
@@ -105,7 +89,25 @@ export function TurnWork({ turn }: { turn: Pick<CoordinatorTurn, 'id' | 'at' | '
   const last = useRef(received);
   if (received) last.current = received;
   const kept = last.current && last.current.conversation === conversation ? last.current : null;
-  const mine = offline ? null : received ?? kept;
+  return offline ? null : received ?? kept;
+}
+
+/* Hallmark · component: a turn's work in the open conversation, from its run to its answer · genre: modern-minimal ·
+ * theme: the app's own tokens · states: at work with nothing run yet (the mark, "Working on it…", the seconds) · at work
+ * (the mark, the step, the seconds, ⌄) · at work, open (the line counts the steps, every step so far under it, ⌃) · answered (one quiet line at the answer's left edge: its words, then ⌄) · answered, open (the line
+ * counts the steps, ⌄, the steps' box under it, then the answer) · reading · not readable */
+/**
+ * A turn's work, where the conversation is open, as one thing from its start to its answer. At work: one line that
+ * says it all (the moving mark, the latest step or that it works, the seconds since the message), which opens every step
+ * so far under it; its latest words stand under that, where the answer's will (Reply). Answered: one quiet line, as wide
+ * as its words and at the answer's left edge, in that line's place, as far from the message over it as from the answer under it. It is the same press and
+ * the same list throughout, so what was opened or closed, a step opened in it and the focus in it stay as they are
+ * when the answer comes; the list is read only while open, and once more when the work ends, so no step is left at
+ * work.
+ */
+export function TurnWork({ turn, work: mine }: { turn: Pick<CoordinatorTurn, 'id' | 'at' | 'status' | 'workedBy'>; work: CoordinatorWork | null }) {
+  const { t } = useTranslation('ui'), { t: p } = useTranslation('people');
+  const [open, setOpen] = useState(false);
   const running = turn.status === 'running';
   // At work, the Run is the one working on it; answered, the one that answered (the same Run, so the list stays).
   const run = running ? mine?.run : turn.workedBy;
@@ -124,7 +126,6 @@ export function TurnWork({ turn }: { turn: Pick<CoordinatorTurn, 'id' | 'at' | '
     setOpen(!open);
   };
   return <div>
-    {running && mine?.words && <WorkingWords text={mine.words} />}
     {/* The work line beside the message, at the size of its other states and the answer's own line. */}
     <div ref={block} data-answer-steps={running ? undefined : ''} className={cn("scroll-mt-[max(3rem,calc(var(--pane-head,1.25rem)+1rem))]", STATE_ROOM)}>
     {!worked ? <WorkLine data-ask-thinking step={undefined} idle={t('coordinatorCard.thinking')} end={<WorkSeconds at={turn.at} />} className={STATE_LINE} />
@@ -135,22 +136,6 @@ export function TurnWork({ turn }: { turn: Pick<CoordinatorTurn, 'id' | 'at' | '
           <DisclosureChevron open={open} /></>}</button>}
     {worked && <StepList steps={steps} open={open} className={CHAT_LOG} />}
   </div></div>;
-}
-/**
- * The latest words of the turn at work. Each replaces the last, so their box keeps the height of the tallest yet: the
- * conversation above does not move down and up again as they come shorter and longer.
- */
-function WorkingWords({ text }: { text: string }) {
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const element = box.current!;
-    const observer = sizeObserver(element, () => {
-      element.style.minHeight = `${Math.max(element.offsetHeight, Number.parseFloat(element.style.minHeight) || 0)}px`;
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  return <div ref={box} data-working-words dir="auto" className="mb-2 [overflow-wrap:anywhere] narrow:mb-type-block"><MarkdownBody text={text} task={null} variant="note" onFollow={followTask} /></div>;
 }
 /** A line that opens a Run's steps under it, at work: the line's whole width is the press. Focused, its ring is drawn over
  * the list beside it. */

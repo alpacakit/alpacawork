@@ -100,9 +100,14 @@ test('real CLI writes after a joined input keep explicit Request ownership and r
   assert.equal((await lastActor(b.task.id)).message, joined.requestId);
   assert.deepEqual(await call(url, bArgs, env), b);
   await assert.rejects(call(url, args('B', op, head.requestId), env), { code: 'idempotency_conflict' });
+  const turn = (id: string) => new CoordinatorConversation(w.root).read().turns.find(each => each.id === id)!;
+  const working = turn(head.requestId);
+  assert.equal(working.result, null);
+  assert.deepEqual(working.written!.map(write => write.task), [a.task.id], 'what it has written shows before it ends');
   const invalid = await run(url, args('Invalid source', randomUUID(), randomUUID()), env);
   assert.equal(JSON.parse(invalid.stderr).error.code, 'invalid_input');
   w.end(head);
+  assert.deepEqual([turn(head.requestId).written, turn(head.requestId).result!.writes], [undefined, working.written]);
   assert.deepEqual(await call(url, bArgs, env), b, 'an ended screen Run can replay its immutable receipt');
   const result = control(w.root, db => resultsOf(db, [head.requestId, joined.requestId]));
   assert.deepEqual(result.get(head.requestId)!.writes.map(write => write.task), [a.task.id]);
