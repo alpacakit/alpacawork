@@ -445,7 +445,7 @@ function ReadingColumn({
           <WrittenContext fields={presentation.earlier?.values.fields ?? DEFAULT_SCHEMA} values={presentation.document.values as TaskValues} onFollow={follow} />
           {offline ? <ReadNote kind="absent" /> : view.isError ? <ReadFailure error={view.error} retry={retryRead} /> : <RegionSkeleton shape="reports" />}
         </> : unavailable && !reports && !view.isFetching ? <ReadNote kind="absent" />
-        : <Loadable readKey={opening} initialPending={initialPending} waitOver={waitOver} query={{ ...view, ...(reports && { isPending: false, isError: false }), data: reports, refetch: retryRead }} skeleton={<RegionSkeleton shape="reports" waitFrom={waitFrom} />} empty={null}>{(ready) => <>
+        : <Loadable readKey={opening} initialPending={initialPending} waitOver={waitOver} query={{ ...view, ...(reports && { isPending: false, isError: false }), data: reports, refetch: retryRead }} skeleton={<RegionSkeleton shape="reports" waitFrom={waitFrom} standing={waitOver} />} empty={null}>{(ready) => <>
         <MeasureRead taskId={!hidden && detail?.id === task.id ? task.id : null} />
         {/* One rule for every pane drawn: what is shown stays (a held view, or History before its view), and above it the
             view's state is said in one place: offline with no view held, or its last read failed, with a way to read it again. */}

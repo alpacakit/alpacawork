@@ -457,12 +457,18 @@ export function useWaitFrom() {
  * way: its blocks then come in on that wait's time (unseen for its first PLACEHOLDER_WAIT_MS, then slowly), not on their
  * own, so one placeholder taking over from another as the read moves on goes on as the same one.
  */
-export function RegionSkeleton({ shape, rows, className, waitFrom }: { shape: SkeletonShape; rows?: number; className?: string; waitFrom?: number }) {
+export function RegionSkeleton({ shape, rows, className, waitFrom, standing }: {
+  shape: SkeletonShape; rows?: number; className?: string; waitFrom?: number;
+  /** It takes the place of what was held there, so it stands at full at once: a fade from nothing would empty the place. */
+  standing?: boolean;
+}) {
   const { t } = useTranslation("ui"), inside = useWaitFrom(), began = waitFrom ?? inside;
   // Taken once, as the blocks are put on the page: their animations start then, so a later redraw must not move it.
   const [at] = useState(() => began === undefined ? undefined
     : { "--placeholder-at": `${Math.round(began + PLACEHOLDER_WAIT_MS - performance.now())}ms` } as CSSProperties);
-  return <div role="status" aria-label={t("loading")} aria-busy="true" data-skeleton={shape} data-placeholder-at={at ? "" : undefined} style={at} className={cn("animate-placeholder", className)}>
+  // Taken once too: the blocks must not start to fade after they have stood.
+  const [stood] = useState(standing);
+  return <div role="status" aria-label={t("loading")} aria-busy="true" data-skeleton={shape} data-placeholder-at={at ? "" : undefined} style={at} className={cn(!stood && "animate-placeholder", className)}>
     {(SHAPES[shape] as (rows?: number) => ReactNode)(rows)}
   </div>;
 }

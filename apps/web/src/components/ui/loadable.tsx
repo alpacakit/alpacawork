@@ -27,7 +27,8 @@ export function useWaited(pending: boolean | string) {
 /**
  * A place that goes on from one thing to another keeps what it could last draw until the wait for the next one runs out
  * (useWaited). `ready` is what it can draw now (null while it cannot), `keyOf` names what that is of and `key` what the
- * place is on. `kept` is null once the wait ran out (`waited`): the next one's placeholder stands then. `busy`: what is
+ * place is on. `kept` is null once the wait ran out (`waited`): the next one's placeholder takes its place then, at full
+ * (RegionSkeleton's `standing`). `busy`: what is
  * held is of another thing than the place is on. `drop`: nothing more is coming, so nothing is kept.
  */
 export function useKeptWhileWaiting<T>(ready: T | null, key: string, keyOf: (value: T) => string, drop = false) {
