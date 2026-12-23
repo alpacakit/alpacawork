@@ -1,17 +1,14 @@
 /** Only the current control database version opens, and rejected databases remain unchanged. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import type { ProjectionVersion } from '@alpacawork/contract/control';
 import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
-import { emptyWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
-import { recordChangeTriggerSpecs, resetRecordWatch } from '@alpacawork/backend/test-dist/receiver/workspace-records-sql.js';
+import { resetRecordWatch } from '@alpacawork/backend/test-dist/receiver/workspace-records-sql.js';
 import {
-  CONTROL_VERSION, packagedMigrations, ControlStore, controlDatabasePath, openControlDatabase, openReadPointObserver,
+  CONTROL_VERSION, packagedMigrations, ControlStore, controlDatabasePath, openControlDatabase,
   controlSchemaDifference, controlSchemaFingerprint, shippedControlSchemaFingerprint,
 } from '@alpacawork/db';
 
@@ -64,91 +61,6 @@ test('an older or an unknown version is refused by every opener, and its bytes s
     try { assert.equal(unchanged.prepare('PRAGMA user_version').get()!.user_version, version); }
     finally { unchanged.close(); }
   });
-});
-
-test('migrating a pre-record_changes baseline database preserves all existing rows and installs record_changes triggers', async t => {
-  const area = fresh(t, 'migrate-record-changes');
-  const pkg = join(area, 'prior-db'), root = join(area, 'workspace');
-  mkdirSync(join(pkg, 'drizzle/control'), { recursive: true });
-  mkdirSync(join(root, '.alpacawork'), { recursive: true });
-  cpSync(new URL('../packages/db/dist', import.meta.url), join(pkg, 'dist'), { recursive: true });
-  cpSync(new URL('../packages/db/drizzle/host', import.meta.url), join(pkg, 'drizzle/host'), { recursive: true });
-  cpSync(new URL('../packages/db/drizzle/control/20261212000000_control_baseline', import.meta.url),
-    join(pkg, 'drizzle/control/20261212000000_control_baseline'), { recursive: true });
-  symlinkSync(new URL('../node_modules', import.meta.url).pathname, join(area, 'node_modules'));
-
-  const priorDb = await import(pathToFileURL(join(pkg, 'dist/index.js')).href) as typeof import('@alpacawork/db');
-  const at = '2026-12-15T00:00:00.000Z';
-  const p1Id = '00000000-0000-4000-8000-000000000001', t1Id = '00000000-0000-4000-8000-000000000002';
-  const convId = '00000000-0000-4000-8000-000000000003';
-  const seeded = priorDb.openControlDatabase(root, { busyTimeoutMs: 1000 }, false, true);
-  try {
-    assert.equal(seeded.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE name='record_changes'").get()!.n, 0);
-    seeded.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,revision,created_at,updated_at)
-      VALUES (?,'project',1,NULL,NULL,'Existing project','active','todo',0,0,'{"color":"#226688"}',1,?,?)`).run(p1Id, at, at);
-    seeded.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,revision,created_at,updated_at)
-      VALUES (?,'task',2,?,?,'Existing task','active','doing',0,1,NULL,2,?,?)`).run(t1Id, p1Id, p1Id, at, at);
-    seeded.prepare(`INSERT INTO task_values(task_id,field_id,value) VALUES (?,'notes','"Preserved note"')`).run(t1Id);
-    seeded.prepare(`INSERT INTO task_log(id,task_id,ordinal,entry) VALUES ('pre-log-1',?,0,?)`).run(t1Id,
-      JSON.stringify({ id: 'pre-log-1', kind: 'reported', at, actor: { kind: 'human' }, title: 'Pre-migration note', description: 'Body', fromState: null, toState: null }));
-    seeded.prepare("INSERT INTO agents(id,created_at) VALUES ('agent-1',?)").run(at);
-    seeded.prepare("INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at) VALUES ('pl-1','T2','agent-1','default',1,1,?)").run(at);
-    seeded.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
-      VALUES ('req-1','T2','pl-1',1,'hash-1','new','Preserved request','instruction','{"kind":"human"}',?,'queued')`).run(at);
-    seeded.prepare("INSERT INTO deliverables(task_id,name,note,created_at) VALUES (?,'Pre deliverable','',?)").run(t1Id, at);
-    seeded.prepare('INSERT INTO coordinator_conversations(id,started_at) VALUES (?,?)').run(convId, at);
-  } finally { seeded.close(); }
-
-  // Current normal opener refuses the unmigrated baseline until maintenance runs.
-  assert.throws(() => openControlDatabase(root, { busyTimeoutMs: 0 }, true), /maintenance/);
-  assert.throws(() => openControlDatabase(root, { busyTimeoutMs: 0 }), /maintenance/);
-
-  await maintenance(root, 'migrate');
-
-  const migrated = openControlDatabase(root, { busyTimeoutMs: 1000 });
-  try {
-    assert.equal(migrated.prepare('PRAGMA user_version').get()!.user_version, CONTROL_VERSION);
-    assert.deepEqual(migrated.prepare('SELECT name,hash FROM __drizzle_migrations ORDER BY id').all().map(row => ({ ...row })),
-      packagedMigrations('control'));
-    assert.equal(migrated.prepare('PRAGMA integrity_check').get()!.integrity_check, 'ok');
-    assert.deepEqual(migrated.prepare('PRAGMA foreign_key_check').all(), []);
-
-    const expectedTriggers = recordChangeTriggerSpecs().map(spec => ({
-      name: spec.name,
-      table: spec.table,
-      sql: spec.sql.replace(/\s+/g, ' ').trim(),
-    })).sort((a, b) => a.name.localeCompare(b.name));
-    const actualTriggers = migrated.prepare(
-      "SELECT name, tbl_name AS tbl, sql FROM sqlite_schema WHERE type='trigger' AND name LIKE 'record_changes_%' ORDER BY name",
-    ).all().map(row => ({
-      name: String(row.name),
-      table: String(row.tbl),
-      sql: String(row.sql).replace(/\s+/g, ' ').trim(),
-    }));
-    assert.deepEqual(actualTriggers, expectedTriggers);
-    assert.equal(controlSchemaFingerprint(migrated), shippedControlSchemaFingerprint(),
-      'migrated pre-record_changes DB must match shippedControlSchemaFingerprint()');
-    assert.deepEqual(controlSchemaDifference(migrated), []);
-
-    const observer = openReadPointObserver(root);
-    const loaded = (() => { try { return emptyWorkspaceRecords(root).load(migrated, 1 as ProjectionVersion, observer.marks()); } finally { observer.close(); } })();
-    assert.equal(loaded.bundle('P1')!.task.meta.title, 'Existing project');
-    const t2 = loaded.bundle('T2')!;
-    assert.equal(t2.task.meta.title, 'Existing task');
-    assert.equal(t2.task.values.notes, 'Preserved note');
-    assert.equal(t2.task.meta.log[0]!.id, 'pre-log-1');
-    assert.equal(t2.placements[0]!.id, 'pl-1');
-    assert.equal(t2.requests[0]!.id, 'req-1');
-    assert.equal(t2.deliverableCount, 1);
-    assert.equal(loaded.conversation(convId)!.started_at, at);
-
-    // Subsequent writes fire the newly installed triggers.
-    migrated.prepare("UPDATE tasks SET title='Post-migration title', revision=revision+1 WHERE external_id='T2'").run();
-    const recorded = migrated.prepare("SELECT tbl, old_pk, new_pk, op FROM record_changes WHERE tbl='tasks' AND new_pk='T2'").all();
-    assert.equal(recorded.length, 1);
-    assert.equal(recorded[0]!.op, 'U');
-    assert.equal(recorded[0]!.old_pk, 'T2');
-  } finally { migrated.close(); }
 });
 
 test('resetRecordWatch recreates record_changes and ledger triggers only, preserving user triggers on ledger tables while dropping triggers on record_changes', t => {

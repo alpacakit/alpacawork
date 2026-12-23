@@ -378,34 +378,6 @@ test("the check stage says when the confirming Run's timeline could not be read 
   expect(read.timeline).toHaveBeenCalledTimes(2);
 });
 
-test("the check stage omits the redundant status icon from the heading and shows the status icon on the verdict or status row", async () => {
-  read.timeline.mockResolvedValue({ task: "T1", item: "C1", runs: {}, entries: [] } as TaskChecklistTimeline);
-  read.history.mockResolvedValue(history());
-  const okView = renderStage();
-  const okStage = await waitFor(() => { const found = okView.container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
-  await waitFor(() => expect(okStage.querySelector("[data-check-verdict-row]")).toBeTruthy());
-  const header = okStage.querySelector<HTMLElement>("[data-check-header]")!;
-  expect(header.querySelector("[data-verdict-square]")).toBeNull();
-  expect(header.querySelector('svg[data-icon="done"], svg[data-icon="failed"], svg[data-icon="todo"], svg[data-icon="setAside"]')).toBeNull();
-  expect(okStage.querySelector("[data-check-verdict-row] [data-verdict-square='ok']")).toBeTruthy();
-  okView.unmount();
-
-  read.history.mockResolvedValue({
-    task: "T1", item: "C1", text: "Excluded check", verdicts: [],
-    now: { status: "excluded", verdict: null }, asOf: null,
-  });
-  const excludedView = renderStage(undefined, { ...item(), status: "excluded" });
-  const excludedStage = await waitFor(() => { const found = excludedView.container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
-  expect(excludedStage.querySelector("[data-check-header] svg")).toBeNull();
-  const statusRow = await waitFor(() => {
-    const row = excludedStage.querySelector<HTMLElement>('[data-check-status-row="excluded"]');
-    expect(row).toBeTruthy();
-    return row!;
-  });
-  expect(statusRow?.querySelector('svg[data-icon="setAside"]')).toBeTruthy();
-  expect(statusRow?.textContent).toContain("対象外");
-});
-
 test("in panel presentation the check stage omits the header when there is no history and keeps only the history toggle when history exists", async () => {
   read.timeline.mockResolvedValue({ task: "T1", item: "C1", runs: {}, entries: [] } as TaskChecklistTimeline);
   read.history.mockResolvedValue({

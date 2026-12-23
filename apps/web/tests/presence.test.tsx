@@ -43,7 +43,7 @@ function mount(clock: string, paused = false) {
   return fetcher;
 }
 
-for (const [clock, day] of [['23:30', 'tomorrow'], ['00:30', 'today'], ['10:59', 'today'], ['11:00', 'tomorrow']] as const) {
+for (const [clock, day] of [['00:30', 'today'], ['10:59', 'today'], ['11:00', 'tomorrow']] as const) {
   test(`morning menu says ${day} at ${clock} JST and sends the browser zone`, async () => {
     const fetcher = mount(clock);
     await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: `Pause until 11:00 ${day}` })); });

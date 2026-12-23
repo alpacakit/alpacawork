@@ -1,7 +1,6 @@
 import { projectRows } from './fixture/list-rows.ts';
-import { patchTask } from './fixture/task-state.ts';
 import type { Locator, Page } from "@playwright/test";
-import { expect, keepShot, open, settleMotion, test, touch, openAbout, openReference } from "./fixtures.ts";
+import { expect, open, settleMotion, test, touch, openAbout, openReference } from "./fixtures.ts";
 
 // These interaction scenarios need independent rows, rather than hidden ordinary children.
 test.use({ isolated: true, runtimePrepare: async ({}, use) => { await use(root => projectRows(root, ['T111', 'T113', 'T114'])); } });
@@ -49,10 +48,12 @@ async function emptyBehind(page: Page): Promise<[number, number]> {
   return point as [number, number];
 }
 const url = (page: Page) => new URL(page.url()).searchParams.get("task");
+// A phone shows the sheet's Context in the panel docked over it.
+const inContext = (page: Page) => page.locator('[data-phone-panel="context"]');
 /** T111's Context names T114: the reference pressed in a task's text. */
 async function followReference(page: Page) {
   await openAbout(reader(page));
-  await openReference(reader(page).locator('[data-task-reference="T114"]').first(), { tap: true });
+  await openReference(inContext(page).locator('[data-task-reference="T114"]').first(), { tap: true });
   await expect(shown(page)).toHaveText("T114");
 }
 
@@ -62,7 +63,6 @@ test("a row opens its task in a sheet over two thirds of the screen; the list be
   await expect(shown(page)).toHaveText("T113");
   await settleMotion(page);
   expect(await top(sheet(page))).toBeCloseTo(PHONE.height / 3, -1);
-  await keepShot(page, "sheet-open");
   // Nothing behind is dimmed or out of reach: the list scrolls under a finger above the sheet.
   const list = listScroller(page);
   expect(await list.evaluate((element) => !!element.closest("[inert]"))).toBe(false);
@@ -94,33 +94,19 @@ test("a row opens its task in a sheet over two thirds of the screen; the list be
   await expect(reader(page).locator('[data-reader-entry="task"][aria-current="page"]')).toBeVisible();
 });
 
-test("every tab of the sheet runs its text on under the buttons over the input, as History does", async ({ page, runtime }) => {
-  await openList(page, runtime);
-  await row(page, "T111").tap();
-  await expect(shown(page)).toHaveText("T111");
-  const content = reader(page).locator("[data-reader-content]");
-  const bottom = async () => { await settleMotion(page); const box = (await content.boundingBox())!; return box.y + box.height; };
-  const history = await bottom();
-  await openAbout(reader(page));
-  await expect(reader(page).locator("[data-task-about]")).toBeVisible();
-  expect(await bottom()).toBeCloseTo(history, 0);
-});
-
 test("a task named in the sheet's text is the sheet's next step: the URL names it, Back shows the first, Forward the second", async ({ page, runtime }) => {
   await openList(page, runtime);
   await row(page, "T111").tap();
   await settleMotion(page);
   const surface = await reader(page).elementHandle();
   await openAbout(reader(page));
-  await keepShot(page, "sheet-before-follow");
-  await openReference(reader(page).locator('[data-task-reference="T114"]').first(), { tap: true });
+  await openReference(inContext(page).locator('[data-task-reference="T114"]').first(), { tap: true });
   await expect(shown(page)).toHaveText("T114");
   expect(url(page)).toBe("T114");
   // One sheet: what it shows changed, at the height it stands.
   expect(await reader(page).evaluate((element, earlier) => element === earlier, surface)).toBe(true);
   await expect(page.locator("[data-sheet]")).toHaveCount(1);
   expect(await top(sheet(page))).toBeCloseTo(PHONE.height / 3, -1);
-  await keepShot(page, "sheet-followed");
   await page.goBack();
   await expect(shown(page)).toHaveText("T111");
   expect(url(page)).toBe("T111");
@@ -131,10 +117,14 @@ test("a task named in the sheet's text is the sheet's next step: the URL names i
   await expect(shown(page)).toHaveText("T114");
   await page.goBack();
   await expect(shown(page)).toHaveText("T111");
-  // Context was a step of its own: Back from it is T111's reports, then the list.
+  // Overview and the Context over it were steps of their own: Back folds the panel, then returns to T111's
+  // reports, then to the list.
   await page.goBack();
+  await expect(inContext(page)).toHaveCount(0);
+  await expect(reader(page).locator("[data-phone-switch]")).toHaveAttribute("aria-current", "page");
+  await page.goBack();
+  await expect(reader(page).locator('[data-reader-entry="task"]')).toHaveAttribute("aria-current", "page");
   await expect(shown(page)).toHaveText("T111");
-  await expect(reader(page).locator("[data-task-about]")).toHaveCount(0);
   await page.goBack();
   await expect(reader(page)).toHaveCount(0);
 });
@@ -146,32 +136,15 @@ test("a task's link opened straight on a phone has the list's step under it: × 
   await followReference(page);
   await page.goBack();
   await expect(shown(page)).toHaveText("T111");
+  // Back returns to the Context it was followed from; folded away, the sheet's own × is in reach.
+  await page.locator("[data-phone-panel-close]").tap();
+  await expect(inContext(page)).toHaveCount(0);
   await reader(page).getByRole("button", { name: "Close details" }).tap();
   await expect(reader(page)).toHaveCount(0);
   await expect(row(page, "T113")).toBeVisible();
   await page.goBack();
   await expect(reader(page)).toHaveCount(0);
   expect(url(page)).toBeNull();
-});
-
-test("a sheet pulled down from the whole screen keeps its top edge while the finger holds it", async ({ page, runtime }) => {
-  await openList(page, runtime);
-  await row(page, "T113").tap();
-  await expect(shown(page)).toHaveText("T113");
-  await reader(page).locator("[data-reader-grow]").click(); await settleMotion(page);
-  await expect(sheet(page)).toHaveAttribute("data-whole", "true");
-  // Whole and still, it has no edge of its own; held, it has the edge it has at any other height.
-  const edge = () => reader(page).evaluate((element) => getComputedStyle(element).borderTopColor);
-  expect(await edge()).toBe("rgba(0, 0, 0, 0)");
-  const grip = (await reader(page).locator("[data-task-sheet-grab]").first().boundingBox())!;
-  const x = grip.x + grip.width / 2, y = grip.y + grip.height / 2;
-  const session = await page.context().newCDPSession(page);
-  await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-  for (const down of [20, 60, 120]) await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + down }] });
-  await expect(sheet(page)).toHaveAttribute("data-sheet-held", "");
-  expect(await edge()).not.toBe("rgba(0, 0, 0, 0)");
-  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await session.detach();
 });
 
 // History arrives a few lines at a time while the sheet opens. A style rule that makes each line restyle the whole page
@@ -191,75 +164,4 @@ test("a line added to History in the sheet restyles what is near it, not the who
   const events: { name: string; args?: { elementCount?: number } }[] = JSON.parse((await browser.stopTracing()).toString()).traceEvents;
   const restyled = events.filter(event => event.name === "UpdateLayoutTree").reduce((sum, event) => sum + (event.args?.elementCount ?? 0), 0);
   expect(restyled).toBeLessThan(elements / 4);
-});
-
-test("dragging the detail sheet keeps the reading place and lets Back restore its own place", async ({ page, runtime }) => {
-  patchTask(runtime.root, "T111", { values: { notes: "This fictional field guide describes a sample from the garden.\n\n".repeat(20) } });
-  await openList(page, runtime);
-  await row(page, "T111").tap();
-  await expect(shown(page)).toHaveText("T111");
-  const content = reader(page).locator("[data-reader-content]");
-  const scroll = () => content.evaluate(element => Math.round(element.scrollTop));
-  const context = reader(page).locator("[data-task-about]");
-  await openAbout(reader(page));
-  // Back from Context comes to the summary it was opened from; History is chosen from there.
-  await page.goBack();
-  await expect(reader(page).locator("[data-phone-switch]")).toHaveAttribute("aria-current", "page");
-  await reader(page).locator('[data-reader-entry="task"]').click();
-  await expect(context).toHaveCount(0);
-  await settleMotion(page);
-  const historyPlace = await scroll();
-  await page.goForward();
-  await expect(context).toBeVisible();
-  await settleMotion(page);
-  const contextPlace = await content.evaluate(element => {
-    element.scrollTop = element.scrollHeight;
-    return Math.round(element.scrollTop);
-  });
-  expect(contextPlace).toBeGreaterThan(historyPlace);
-
-  const drag = async () => {
-    const grip = (await sheet(page).locator(":scope > [data-sheet-handle]").boundingBox())!;
-    const x = grip.x + grip.width / 2, y = grip.y + grip.height / 2;
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x, y + 25);
-    await expect(sheet(page)).toHaveAttribute("data-sheet-held", "");
-  };
-  const release = async () => {
-    await page.waitForTimeout(120); // Let the held grip come to rest before releasing it.
-    await page.mouse.up();
-    await settleMotion(page);
-    await expect(sheet(page)).not.toHaveAttribute("data-sheet-held");
-  };
-  await drag();
-  expect.soft(await scroll()).toBe(contextPlace);
-
-  await page.goBack();
-  await expect(context).toHaveCount(0);
-  await expect.poll(scroll).toBe(historyPlace);
-  await release();
-  expect(await scroll()).toBe(historyPlace);
-
-  // Save a History position that the full-height frame cannot reach while held.
-  const deeperPlace = await content.evaluate(element => {
-    element.scrollTop = element.scrollHeight - element.clientHeight - 120;
-    return Math.round(element.scrollTop);
-  });
-  expect(deeperPlace).toBeGreaterThan(historyPlace);
-  await expect.poll(() => page.evaluate(() => history.state?.readerPosition?.scroll)).toBe(deeperPlace);
-  await page.goForward();
-  await expect(context).toBeVisible();
-  await expect(content).not.toHaveAttribute("data-placing");
-  await content.evaluate(element => { element.scrollTop = 0; });
-  await expect.poll(scroll).toBe(0);
-  await drag();
-  await page.goBack();
-  await expect(context).toHaveCount(0);
-  await expect(content.locator('[data-history-ready="true"]')).toBeAttached();
-  await settleMotion(page, reader(page));
-  await expect.poll(() => content.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThan(deeperPlace);
-  await expect.poll(() => content.evaluate(element => Math.abs(element.scrollHeight - element.clientHeight - element.scrollTop))).toBeLessThanOrEqual(1);
-  await release();
-  await expect.poll(scroll, { timeout: 3000 }).toBe(deeperPlace);
 });

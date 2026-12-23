@@ -156,15 +156,24 @@ export async function open(page: Page, runtime: Runtime, search = "") {
  * Returns the viewer.
  */
 export async function openFile(page: Page, runtime: Runtime, task: string, path: string, search = "") {
+  await pressFileRow(page, runtime, task, path, search);
+  // A phone shows the file in a panel docked over the task; a computer's viewer stands in the page.
+  const viewer = page.locator('[data-viewer], [data-phone-panel="file"]');
+  await expect(viewer).toHaveCount(1);
+  return viewer;
+}
+
+/**
+ * The same way in as far as the row's press. Where the file then stands depends on its kind and the screen's width: a
+ * computer reads a Task's file in a tab of the middle column.
+ */
+export async function pressFileRow(page: Page, runtime: Runtime, task: string, path: string, search = "") {
   const folder = path.slice(0, path.lastIndexOf("/") + 1);
   await open(page, runtime, `?task=${task}&tab=files${folder ? `&path=${encodeURIComponent(folder)}` : ""}${search}`);
   const row = page.locator(`[data-file-row="${path}"]`), work = page.locator('[data-files-folders] [data-seg="work/"]');
   await row.or(work).first().waitFor();
   if (!await row.count()) await work.click();
   await row.click();
-  const viewer = page.locator("[data-viewer]");
-  await expect(viewer).toHaveCount(1);
-  return viewer;
 }
 
 /** Diagnostics remain reachable without a permanent status footer. */

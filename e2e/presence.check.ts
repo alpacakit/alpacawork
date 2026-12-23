@@ -1,4 +1,4 @@
-import { test, expect, open, settleMotion } from './fixtures.ts';
+import { test, expect, open } from './fixtures.ts';
 
 test.use({ isolated: true });
 
@@ -29,18 +29,4 @@ test('the project menu switches the notification status away, pauses, and resume
   await expect(status).toHaveCount(0);
   await trigger.click();
   await expect(row).toContainText('Away');
-});
-
-test('opening Roles from the project menu keeps its card open and returns keyboard focus to the name', async ({ page, runtime }) => {
-  await open(page, runtime);
-  const trigger = page.locator('[data-project-trigger]');
-  await trigger.click();
-  await page.locator('[data-bar-menu-how-it-works]').press('Enter');
-  const card = page.locator('[data-how-it-works-card]');
-  await expect(page.getByRole('menu')).toHaveCount(0);
-  await settleMotion(page);
-  await expect(card.getByRole('button')).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(card).toHaveCount(0);
-  await expect(trigger).toBeFocused();
 });

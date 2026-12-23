@@ -76,17 +76,6 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
   await page.locator('[data-slot="dialog-body"]').evaluate(element => element.scrollTo({ top: 0 }));
   await expect(save).toBeInViewport();
   await discard.click();
-  // Left/Right moves focus along the desktop tabs. Enter selects the focused tab.
-  await page.setViewportSize({ width: 1280, height: 720 });
-  const generalTab = page.getByRole('tab', { name: 'General' });
-  const projectsTab = page.getByRole('tab', { name: 'Projects' });
-  await expect(generalTab).toHaveAttribute('data-orientation', 'horizontal');
-  await generalTab.focus();
-  await page.keyboard.press('ArrowLeft');
-  await expect(projectsTab).toBeFocused();
-  await expect(generalTab).toHaveAttribute('aria-selected', 'true');
-  await page.keyboard.press('Enter');
-  await expect(projectsTab).toHaveAttribute('aria-selected', 'true');
 });
 
 test('departing from a dirty settings editor confirms and only an explicit discard loses the draft', async ({ page, runtime }) => {

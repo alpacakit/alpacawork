@@ -23,6 +23,7 @@ import { fixtureAgentSetting, installAgentStub } from './helpers/agent-stub.ts';
 import { currentTaskHash, initializeControlFixture } from './helpers/control-fixture.ts';
 import { cleanCliEnv } from './helpers/http-cli.ts';
 import { cleanupGroups } from './helpers/process-groups.ts';
+import { unlockAutomationCache } from './helpers/automation-fixture.ts';
 
 const backend = resolve('apps/backend/dist/backend.js'), cli = resolve('apps/cli/dist/cli.js');
 const fake = resolve('tests/fixtures/fake-run-agent.mjs');
@@ -47,7 +48,7 @@ async function workspace(t: TestContext) {
   const servers = new Set<ChildProcess>();
   t.after(async () => {
     for (const server of servers) if (server.exitCode === null && server.signalCode === null) { server.kill('SIGKILL'); await once(server, 'close'); }
-    try { await cleanupGroups(root); }
+    try { await cleanupGroups(root); unlockAutomationCache(root); }
     finally { rmSync(root, { recursive: true, force: true }); rmSync(home, { recursive: true, force: true }); }
   });
   // The fixture seeds the stores in this process and moves this process's PATH to its stubs; the server gets that PATH
@@ -142,7 +143,9 @@ test('a key in the file reaches the agent that lists its name and no other, and 
     writeFileSync(instruction, `${name}-instruction`);
     const task = h.tasks[index]!.id;
     const requested = await command(server.url, env, ['task', 'request', '--task', task, '--instruction-file', instruction, '--op-id', randomUUID(),
-      '--expected-task-hash', currentTaskHash(h.root, task), '--expected-placement-revision', String(h.placements[index]!.revision)]);
+      '--expected-task-hash', currentTaskHash(h.root, task), '--expected-placement-revision', String(h.placements[index]!.revision),
+      // Name the agent: a request otherwise takes the first launch choice in the settings, whatever the seat was made with.
+      '--ai-stack', JSON.stringify([{ agent: name }, 'stop'])]);
     assert.equal(requested.code, 0, requested.stderr);
   }
   // The fake agent leaves what it was started with in its own receipt (the fixture's file, not the product's).

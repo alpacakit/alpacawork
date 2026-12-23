@@ -163,7 +163,7 @@ test('withWaitingForPoint computes waitingFor accurately across real task/run st
   const memberReceipt = await new PlacementCommands(flow.root).placeMember({
     taskId: workerOwnerSeat.id,
     profileKey: 'fake',
-    placedAs: 'default',
+    placedAs: 'user',
     expectedTaskHash: (await flow.get(workerOwnerSeat.id)).hash,
     expectedResponsibleRevision: ownerRevision,
   }, ownerActor);

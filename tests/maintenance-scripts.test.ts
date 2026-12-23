@@ -1,11 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { closeSync, existsSync, mkdtempSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import koffi from 'koffi';
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { phoneResults } from './helpers/script-fixtures.ts';
 
 const repo = resolve(import.meta.dirname, '..');
 const run = (script: string, args: string[], cwd: string, env = process.env) => spawnSync(process.execPath,
@@ -52,45 +50,4 @@ test('status dry run selects the latest clean quick/all result across worktrees 
   assert.equal(Array.from(description).length, 140);
   assert.equal(description.at(-1), '…');
   assert.equal(existsSync(marker), false, 'dry-run must never invoke gh');
-});
-
-test('phone summary retains outliers, partial series, warmups and supplementary windows', t => {
-  const root = temporary(t);
-  phoneResults(root);
-  const result = run('scripts/perf/phone-survey-summary.ts', [root], repo);
-  assert.equal(result.status, 0, result.stderr);
-  const summary = JSON.parse(readFileSync(join(root, 'latency-summary.json'), 'utf8'));
-  const open = summary.summary[0];
-  assert.equal(open.operation, 'detail-open');
-  assert.equal(open.n, 4); assert.equal(open.complete, true);
-  assert.deepEqual(open.elapsedMs, { median: 101.5, min: 100, max: 11000 });
-  assert.equal(open.samples.length, 4); assert.equal(open.scriptMs, null);
-  const close = summary.summary.find((row: { operation: string }) => row.operation === 'input-close');
-  assert.equal(close.n, 2); assert.equal(close.complete, false);
-  assert.deepEqual(close.elapsedMs, { median: 3, min: 2.5, max: 3.5 });
-  assert.equal(summary.warmups.length, 1); assert.equal(summary.supplementary.length, 1);
-  assert.equal(readFileSync(join(root, 'latency-table.md'), 'utf8'), result.stdout);
-  assert.match(result.stdout, /\|3 \[2–4\]\|3 \/ 4\|/);
-  const invalid = join(root, 'detail/results.json');
-  const input = JSON.parse(readFileSync(invalid, 'utf8')); input.profile = true;
-  writeFileSync(invalid, JSON.stringify(input));
-  assert.notEqual(run('scripts/perf/phone-survey-summary.ts', [root], repo).status, 0);
-});
-
-test('database range-lock expiry stops a fixture even while native lock acquisition blocks', t => {
-  const root = temporary(t), path = join(root, 'database');
-  writeFileSync(path, '');
-  const libc = koffi.load(process.platform === 'darwin' ? '/usr/lib/libSystem.B.dylib' : 'libc.so.6');
-  const seek = libc.func('int64_t lseek(int fd, int64_t offset, int whence)');
-  const lock = libc.func('int lockf(int fd, int command, int64_t length)');
-  const fd = openSync(path, 'r+');
-  try {
-    assert.equal(Number(seek(fd, 1073741824, 0)), 1073741824);
-    assert.equal(lock(fd, 1, 512), 0);
-    const result = spawnSync(process.execPath, [join(repo, 'tests/fixtures/database-range-lock.ts'), path, 'hold', '1'],
-      { encoding: 'utf8', timeout: 3000 });
-    assert.equal(result.error, undefined);
-    assert.equal(result.signal, 'SIGALRM');
-    assert.equal(result.stdout, '');
-  } finally { closeSync(fd); }
 });

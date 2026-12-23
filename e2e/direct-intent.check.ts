@@ -60,7 +60,7 @@ for (const arrival of ['committed'] as ('not-arrived' | 'committed')[]) test(`an
   expect((await projectTitles(page, runtime)).includes('foo')).toBe(arrival === 'committed');
   // Closed, the fixed operation is checkable from its notification until reload reconciles it.
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(foo()).toContainText("if it hasn't arrived, it runs now");
+  await expect(foo()).toContainText("if it has not arrived, it runs now");
   await expect(foo().getByRole('button', { name: 'Close notification' })).toBeVisible();
   await foo().dispatchEvent('pointerdown', { pointerId: 1, clientX: 700, clientY: 600, isPrimary: true, button: 0 });
   await foo().dispatchEvent('pointermove', { pointerId: 1, clientX: 1000, clientY: 600, isPrimary: true });

@@ -46,7 +46,7 @@ test('question lookup uses a question-only access path and keeps incoming questi
   const hook = t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
     const db = this;
     const statement = prepare.call(this, sql);
-    if (sql.trimStart().startsWith('WITH RECURSIVE below')) {
+    if (/^\s*WITH RECURSIVE\s+below\b/.test(sql)) {
       const all = statement.all;
       statement.all = function(...args: Parameters<typeof all>) {
         plans.push(...prepare.call(db, 'EXPLAIN QUERY PLAN ' + sql).all(...args).map(row => String(row.detail)));

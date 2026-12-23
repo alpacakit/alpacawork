@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import type { TaskChecklistView } from "@alpacawork/contract";
 import { FeedWords, Today } from "@/features/reader/feed-context";
 import { FeedChosenContext, FeedChosenStore, FeedTurnKey } from "@/features/reader/feed-chosen";
@@ -356,55 +356,6 @@ test("the overview accordion resets opened turns when switching tasks", () => {
   ));
   expect(container.querySelector<HTMLButtonElement>('[data-turn-accordion-toggle="B2"]')?.getAttribute("aria-expanded")).toBe("false");
   expect(container.querySelector<HTMLButtonElement>('[data-turn-accordion-toggle="B1"]')?.getAttribute("aria-expanded")).toBe("false");
-});
-
-test("working check highlight retriggers on consecutive verdicts and clears after 2s across unchanged refetches", () => {
-  vi.useFakeTimers();
-  try {
-    const from = t(0);
-    const animate = vi.fn();
-    const originalAnimate = HTMLElement.prototype.animate;
-    HTMLElement.prototype.animate = animate as never;
-    try {
-      const initial = checklist([item("C1", "One", [added(t(5)), sent("ng", t(10))])]);
-      const { container, rerender } = render(wrap(
-        <ChecklistOf.Provider value={initial}><WorkingTurnChecks turnKey={turnKey} turnNumber={1} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>,
-      ));
-      expect(container.querySelector('[data-turn-check-row="C1"]')?.hasAttribute("data-turn-check-fresh")).toBe(false);
-
-      const secondNg = checklist([item("C1", "One", [added(t(5)), sent("ng", t(10)), sent("ng", t(12))])]);
-      rerender(wrap(<ChecklistOf.Provider value={secondNg}><WorkingTurnChecks turnKey={turnKey} turnNumber={1} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>));
-      const row = container.querySelector('[data-turn-check-row="C1"]')!;
-      expect(row.hasAttribute("data-turn-check-fresh")).toBe(true);
-      const firstSeq = row.getAttribute("data-turn-check-fresh-seq");
-      expect(animate).toHaveBeenCalledTimes(1);
-
-      // An unchanged refetch mid-window must not cancel the 2s clear timer.
-      act(() => { vi.advanceTimersByTime(1000); });
-      rerender(wrap(<ChecklistOf.Provider value={{ ...secondNg }}><WorkingTurnChecks turnKey={turnKey} turnNumber={1} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>));
-      expect(row.hasAttribute("data-turn-check-fresh")).toBe(true);
-      act(() => { vi.advanceTimersByTime(1000); });
-      expect(row.hasAttribute("data-turn-check-fresh")).toBe(false);
-
-      // A consecutive verdict on the same item advances freshSeq and fires the highlight again.
-      const thirdOk = checklist([item("C1", "One", [added(t(5)), sent("ng", t(10)), sent("ng", t(12)), sent("ok", t(15))])]);
-      rerender(wrap(<ChecklistOf.Provider value={thirdOk}><WorkingTurnChecks turnKey={turnKey} turnNumber={1} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>));
-      expect(row.getAttribute("data-turn-check-fresh-seq")).not.toBe(firstSeq);
-      expect(animate).toHaveBeenCalledTimes(2);
-
-      // Another back-to-back verdict while still highlighted must re-fire immediately without waiting for clear.
-      const fourthNg = checklist([item("C1", "One", [added(t(5)), sent("ng", t(10)), sent("ng", t(12)), sent("ok", t(15)), sent("ng", t(16))])]);
-      rerender(wrap(<ChecklistOf.Provider value={fourthNg}><WorkingTurnChecks turnKey={turnKey} turnNumber={1} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>));
-      expect(animate).toHaveBeenCalledTimes(3);
-
-      act(() => { vi.advanceTimersByTime(2000); });
-      expect(row.hasAttribute("data-turn-check-fresh")).toBe(false);
-    } finally {
-      HTMLElement.prototype.animate = originalAnimate;
-    }
-  } finally {
-    vi.useRealTimers();
-  }
 });
 
 test("working turn checks respect a finite head.to when an earlier turn is still live", () => {

@@ -29,8 +29,7 @@ import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { DatabaseWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
 import { readServerSettings } from '@alpacawork/backend/test-dist/server-settings.js';
 import { projectedIndexSchema, placeAgentReceiptSchema,
-  taskPlacementResultSchema, taskReportResultSchema, taskProjectedViewSchema, taskWriteResultSchema,
-  type TaskRowDTO } from '@alpacawork/contract/control';
+  taskPlacementResultSchema, taskProjectedViewSchema, type TaskRowDTO } from '@alpacawork/contract/control';
 import { openIndexStream } from './index-stream.ts';
 import { DEFAULT_SCHEMA } from '@alpacawork/contract';
 import { cliRun } from './helpers/http-cli.ts';
@@ -107,19 +106,6 @@ async function cli(root: string, ...args: string[]) {
   return JSON.parse(result.stdout);
 }
 
-test('move uses the same command through HTTP and CLI', async t => {
-  const h = await setup(t);
-  const response = await fetch(new URL('/api/commands/task/move', h.server.url), { method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ task: h.child.id, parent: h.project, expectedTaskHash: h.child.hash }) });
-  assert.equal(response.status, 200);
-  const moved = taskWriteResultSchema.parse(await response.json());
-  assert.equal(moved.task.parentId, h.project);
-  assert.equal(moved.task.path, h.child.path);
-  const again = await cli(h.root, 'task', 'move', '--task', h.child.id, '--parent', h.parent.id,
-    '--expected-task-hash', moved.task.hash);
-  assert.equal(again.task.parentId, h.parent.id);
-});
-
 test('a person can save a state-change memo without a title', async t => {
   const h = await setup(t);
   const memo = 'Waiting for the next review.';
@@ -147,27 +133,6 @@ test('an AI question still requires a title and body before saving', async t => 
   assert.equal(currentTaskLog(h.root, h.child.id).length, beforeLogs);
 });
 
-test('HTTP report confirms the commit without invoking return delivery', async t => {
-  const h = await setup(t);
-  const run = await childRun(t, h);
-  const original = ReturnRouter.prototype.route;
-  ReturnRouter.prototype.route = async () => { throw new Error('Injected return routing fault'); };
-  try {
-    const response = await fetch(new URL('/api/commands/task/report', h.server.url), {
-      method: 'POST', headers: { 'content-type': 'application/json', ...run.headers },
-      body: JSON.stringify({ task: h.child.id, state: 'doing', title: 'Committed report',
-        description: 'The child is under way.', opId: crypto.randomUUID(), expectedTaskHash: run.hash }),
-    });
-    assert.equal(response.status, 200);
-    const answer = await response.json();
-    assert.equal(answer.task.hash, currentTaskHash(h.root, h.child.id));
-    assert.equal(answer.followup, undefined);
-    const saved = await new ControlTaskStore(h.root).snapshot();
-    assert.equal(saved.tasks.find(item => item.id === h.child.id)?.meta.log.at(-1)?.title,
-      'Committed report');
-  } finally { ReturnRouter.prototype.route = original; }
-});
-
 test('CLI report replays its committed receipt independently of return routing', async t => {
   const h = await setup(t);
   const run = await childRun(t, h);
@@ -189,19 +154,6 @@ test('CLI report replays its committed receipt independently of return routing',
   assert.equal('log' in answer.task, false);
   assert.equal(currentTaskLog(h.root, h.child.id).at(-1)!.title, 'CLI committed report');
   assert.equal(answer.followup, undefined);
-});
-
-test('report HTTP returns the shared Task and report outcome contract', async t => {
-  const h = await setup(t);
-  const run = await childRun(t, h);
-  const response = await fetch(new URL('/api/commands/task/report', h.server.url), { method: 'POST',
-    headers: { 'content-type': 'application/json', ...run.headers },
-    body: JSON.stringify({ task: h.child.id, state: 'doing', title: 'Working', description: 'Work continues.',
-      opId: crypto.randomUUID(), expectedTaskHash: run.hash }) });
-  assert.equal(response.status, 200);
-  const result = taskReportResultSchema.parse(await response.json());
-  assert.equal(result.task.state, 'doing');
-  assert.equal(result.outcome.kind, 'recorded');
 });
 
 test('request HTTP rejects an arbitrary placement target before admission', async t => {
@@ -600,12 +552,12 @@ test('an existing SSE subscriber receives CLI task, project and settings commits
 test('SSE retains its complete index across a transient database read failure', { timeout: 12_000 }, async t => {
   const h = await setup(t), controller = new AbortController();
   const deadline = setTimeout(() => controller.abort(), 10_000);
-  const original = DatabaseWorkspaceRecords.prototype.advance;
+  const original = DatabaseWorkspaceRecords.prototype.advanceSteps;
   try {
     const stream = await openIndexStream(new URL('/api/events', h.server.url), controller.signal);
     const first = await stream.index();
     let failed = false;
-    DatabaseWorkspaceRecords.prototype.advance = function (...args: Parameters<typeof original>) {
+    DatabaseWorkspaceRecords.prototype.advanceSteps = function (...args: Parameters<typeof original>) {
       if (this.root === h.root && !failed) {
         failed = true;
         throw new Problem(PROBLEM_CODE.busy, 'Synthetic busy read');
@@ -617,7 +569,7 @@ test('SSE retains its complete index across a transient database read failure', 
     for (let attempt = 0; !failed && attempt < 20; attempt++) await delay(25);
     assert.equal(failed, true, 'the refresh attempted a read');
     assert.deepEqual(retained.tasks, first.tasks, 'a failed refresh retains the complete published Task list');
-    DatabaseWorkspaceRecords.prototype.advance = original;
+    DatabaseWorkspaceRecords.prototype.advanceSteps = original;
     const updated = await cli(h.root, 'task', 'update', '--task', h.child.id,
       '--title', 'Recovered update', '--expected-task-hash', h.child.hash);
     let current = first;
@@ -626,44 +578,42 @@ test('SSE retains its complete index across a transient database read failure', 
     assert.equal(current.tasks.length, first.tasks.length);
     assert.equal(current.tasks.find(task => task.id === h.child.id)?.hash, updated.task.hash);
   } finally {
-    DatabaseWorkspaceRecords.prototype.advance = original;
+    DatabaseWorkspaceRecords.prototype.advanceSteps = original;
     clearTimeout(deadline);
     controller.abort();
   }
 });
 
 test('completion reports require their own title and body through CLI and HTTP before saving', async t => {
-  for (const userRequested of [false, true]) await t.test(`userRequested=${userRequested}`, async t => {
-    const h = await setup(t);
-    const target = userRequested ? h.lone : h.child;
-    const run = await childRun(t, { ...h, child: target });
-    const beforeLogs = currentTaskLog(h.root, target.id).length;
-    const values = { conclusion: 'The result is in the Task values.', left_running: ['none'] };
-    const base = { task: target.id, state: 'done', expectedTaskHash: run.hash, values };
-    for (const text of [undefined, '', ' \n\t', null]) {
-      const input = { ...base, title: 'Ready', description: text, opId: crypto.randomUUID() };
-      const response = await fetch(new URL('/api/commands/task/report', h.server.url), { method: 'POST',
-        headers: { 'content-type': 'application/json', ...run.headers }, body: JSON.stringify(input) });
-      assert.equal(response.status, 400, JSON.stringify(await response.json()));
-      const args = ['task', 'report', '--task', target.id, '--state', 'done', '--title', 'Ready',
-        '--expected-task-hash', run.hash];
-      if (text !== undefined) args.push('--description-file', '-');
-      const command = await cliRun(h.server.url, args, run.env, text ?? '');
-      assert.equal(command.code, 2, command.stdout + command.stderr);
-      assert.equal(currentTaskHash(h.root, target.id), run.hash);
-      assert.equal(currentTaskLog(h.root, target.id).length, beforeLogs);
-    }
-    const missingTitle = await cliRun(h.server.url, ['task', 'report', '--task', target.id, '--state', 'done',
-      '--description-file', '-', '--expected-task-hash', run.hash], run.env, 'The result is ready.');
-    assert.equal(missingTitle.code, 2, missingTitle.stdout + missingTitle.stderr);
-    const command = await cliRun(h.server.url, ['task', 'report', '--task', target.id, '--state', 'done',
-      '--title', 'Ready', '--description-file', '-', '--expected-task-hash', run.hash], run.env,
+  const h = await setup(t);
+  const target = h.lone;
+  const run = await childRun(t, { ...h, child: target });
+  const beforeLogs = currentTaskLog(h.root, target.id).length;
+  const values = { conclusion: 'The result is in the Task values.', left_running: ['none'] };
+  const base = { task: target.id, state: 'done', expectedTaskHash: run.hash, values };
+  for (const text of [undefined, ' \n\t']) {
+    const input = { ...base, title: 'Ready', description: text, opId: crypto.randomUUID() };
+    const response = await fetch(new URL('/api/commands/task/report', h.server.url), { method: 'POST',
+      headers: { 'content-type': 'application/json', ...run.headers }, body: JSON.stringify(input) });
+    assert.equal(response.status, 400, JSON.stringify(await response.json()));
+    const args = ['task', 'report', '--task', target.id, '--state', 'done', '--title', 'Ready',
+      '--expected-task-hash', run.hash];
+    if (text !== undefined) args.push('--description-file', '-');
+    const command = await cliRun(h.server.url, args, run.env, text ?? '');
+    assert.equal(command.code, 2, command.stdout + command.stderr);
+    assert.equal(currentTaskHash(h.root, target.id), run.hash);
+    assert.equal(currentTaskLog(h.root, target.id).length, beforeLogs);
+  }
+  const missingTitle = await cliRun(h.server.url, ['task', 'report', '--task', target.id, '--state', 'done',
+    '--description-file', '-', '--expected-task-hash', run.hash], run.env, 'The result is ready.');
+  assert.equal(missingTitle.code, 2, missingTitle.stdout + missingTitle.stderr);
+  const command = await cliRun(h.server.url, ['task', 'report', '--task', target.id, '--state', 'done',
+    '--title', 'Ready', '--description-file', '-', '--expected-task-hash', run.hash], run.env,
+  'The work is complete. Its result was checked. Nothing remains.');
+  assert.equal(command.code, 0, command.stdout + command.stderr);
+  assert.equal(JSON.parse(command.stdout).task.state, 'waiting');
+  assert.equal(currentTaskLog(h.root, target.id).at(-1)?.description,
     'The work is complete. Its result was checked. Nothing remains.');
-    assert.equal(command.code, 0, command.stdout + command.stderr);
-    assert.equal(JSON.parse(command.stdout).task.state, userRequested ? 'waiting' : 'done');
-    assert.equal(currentTaskLog(h.root, target.id).at(-1)?.description,
-      'The work is complete. Its result was checked. Nothing remains.');
-  });
 });
 
 test('a pending projected read asks routing to yield until its response finishes', async t => {

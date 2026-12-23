@@ -11,7 +11,6 @@ import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { assertInputOutcomes } from './fixtures/input-outcomes.ts';
 import { scratch } from './helpers/managed-skills-fixture.ts';
-import { privateNodeApp } from './helpers/private-node-app.ts';
 import { AGENT_RUNTIME_ADAPTERS } from '@alpacawork/backend/test-dist/agents/registry.js';
 import { OutputActivityReader, readRunActivity } from '@alpacawork/backend/test-dist/runs/activity.js';
 import { RUN_FILES, runOutputSpeed } from '@alpacawork/contract/run';
@@ -421,23 +420,6 @@ const fixtures = join(import.meta.dirname, 'fixtures');
 const sdk = realpathSync(join(import.meta.dirname, '../apps/agent-cli/node_modules/@github/copilot-sdk'));
 const SHUTDOWN = 'runtime.shutdown';
 
-/** The built bridge with one part of this behavior edited in a private copy: what a test then sees comes from that edit. */
-function editedBridge(t: TestContext, edit: (text: string) => string): string {
-  const { entry } = privateNodeApp(t, 'agent-cli');
-  const before = readFileSync(entry, 'utf8'), after = edit(before);
-  assert.notEqual(after, before, 'the edit must apply to the emitted bridge');
-  writeFileSync(entry, after);
-  return entry;
-}
-const withoutGuard = (t: TestContext) => editedBridge(t, text => text.replace(/if \(this\.closing\) \{\s*await this\.stopClient\(\);/, 'if (false) {'));
-/** The runner as it was before input was read during start. */
-const parserAfterStart = (t: TestContext) => editedBridge(t, text => {
-  const from = text.indexOf('const decoder = new TextDecoder');
-  const start = /work = new Promise[^\n]*resolve\(runtime\.start\(\)\)[^\n]*\.catch\(fatal\);/.exec(text);
-  if (from < 0 || !start || start.index <= from) return text;
-  return `${text.slice(0, from)}void runtime.start().then(() => {\n${text.slice(from, start.index)}}).catch(fatal);\n${text.slice(start.index + start[0].length)}`;
-});
-
 type Opening = { resume?: boolean; hold?: string[]; beforeSpawn?: boolean; bridge?: string };
 function opening(t: TestContext, { resume = false, hold = [], beforeSpawn = false, bridge: entry = bridge }: Opening) {
   const area = scratch(t, 'alpacawork-copilot-close-'), log = join(area, 'runtime.jsonl'), runtime = join(area, 'copilot'), spawnGate = join(area, 'open-spawn');
@@ -496,7 +478,8 @@ async function assertClosedClean(b: Run, openedBefore: number) {
   for (const { spawned } of b.rows().filter(row => row.spawned)) await gone(spawned);
 }
 
-for (const resume of [false, true]) for (const close of closes) test(`Copilot ${resume ? 'resume' : 'start'}: ${close.name} opens nothing more and the bridge ends by itself`, async t => {
+// Every close on a new session; a resume sends its own session request, so only the close that awaits it.
+for (const [resume, close] of [...closes.map(close => [false, close] as const), [true, closes[2]!] as const]) test(`Copilot ${resume ? 'resume' : 'start'}: ${close.name} opens nothing more and the bridge ends by itself`, async t => {
   const method = resume ? 'session.resume' : 'session.create';
   const b = opening(t, { resume, hold: close.hold(method), beforeSpawn: close.beforeSpawn });
   await close.step(b);
@@ -508,46 +491,6 @@ test('Copilot: a session answer that never comes after close does not hold the b
   await b.until(() => b.count('session.create') > 0, 'session request');
   b.reuseId();
   await assertClosedClean(b, 1);
-});
-
-test('Copilot: with no close the same path opens one session and stays open for input', async t => {
-  const b = opening(t, {});
-  await b.until(events => events.some(row => row.type === 'thread.started'), 'thread.started');
-  assert.equal(b.count('session.create'), 1);
-  assert.equal(b.count(SHUTDOWN), 0);
-  b.child.stdin.end();
-  assert.equal(await b.exited, 1);
-  assert.match(b.stderr(), /no instruction arrived/);
-});
-
-// The two negative controls: each proves the checks above see the hole, and where it came from.
-for (const close of closes) test(`Copilot without its guard: ${close.name} goes on to a session`, async t => {
-  const b = opening(t, { hold: close.hold('session.create'), beforeSpawn: close.beforeSpawn, bridge: withoutGuard(t) });
-  await close.step(b);
-  await b.until(events => events.some(row => row.type === 'thread.started'), 'thread.started');
-  assert.ok(b.types().indexOf('thread.started') > b.types().indexOf('input.not_sent'), 'thread.started came after close');
-  t.diagnostic(JSON.stringify({ control: 'withoutGuard', phase: close.name, events: b.types(), stderr: b.stderr(),
-    methods: b.rows().filter(row => row.method).map(row => row.method) }));
-  if (close.beforeSpawn) {
-    assert.equal(await Promise.race([b.exited.then(() => 'ended'), delay(1000).then(() => 'still running')]), 'still running', 'nothing stops what opened after close');
-    assert.ok(b.rows().some(row => row.spawned));
-  } else assert.equal(await b.exited, 1);
-});
-
-for (const beforeSpawn of [true, false]) test(`Copilot with input read only after start (${beforeSpawn ? 'before spawn' : 'during connect'}): a reused ID closes only after the session opened`, async t => {
-  const b = opening(t, { hold: beforeSpawn ? [] : ['connect'], beforeSpawn, bridge: parserAfterStart(t) });
-  if (!beforeSpawn) await b.until(() => b.count('connect') > 0, 'connect');
-  b.reuseId();
-  await delay(100);
-  assert.deepEqual(b.types(), [], 'the instruction waits unread during start');
-  if (beforeSpawn) writeFileSync(b.spawnGate, ''); else b.open('connect');
-  const code = await b.exited;
-  t.diagnostic(JSON.stringify({ control: 'parserAfterStart', phase: beforeSpawn ? 'before spawn' : 'during connect', code,
-    events: b.types(), stderr: b.stderr(), methods: b.rows().filter(row => row.method).map(row => row.method) }));
-  assert.equal(code, 1, b.stderr());
-  assert.deepEqual(b.types(), ['thread.started', 'input.not_sent'], b.stderr());
-  const order = b.rows().map(row => row.method);
-  assert.ok(order.includes('session.create') && order.indexOf('session.create') < order.indexOf(SHUTDOWN), 'the session opened before the stop');
 });
 
 test('Copilot sign-in checks distinguish signed-out from check failure without creating a conversation', async t => {

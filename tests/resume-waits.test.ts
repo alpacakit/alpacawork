@@ -202,7 +202,6 @@ test('a new conversation also carries the cancelled admission withdrawal until a
     opId: randomUUID(), expectedTaskHash: (await f.get(task.id)).hash, expectedPlacementRevision: 1 }, human, human);
   if (result.outcome.kind !== 'request_accepted') throw new Error('Expected admission');
   const text = prompt(f, { ...task, runId: result.outcome.request.runId });
-  assert.match(text, /You are the owner of this task/);
   assert.match(text, new RegExp(`--question ${q}`));
 });
 

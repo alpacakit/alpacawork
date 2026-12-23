@@ -108,7 +108,7 @@ test('tasks.get returns full TaskDetail: owner, lastRun, canRequest, full report
   const member = await new PlacementCommands(flow.root).placeMember({
     taskId,
     profileKey: 'codex',
-    placedAs: 'default',
+    placedAs: 'user',
     expectedTaskHash: (await flow.get(taskId)).hash,
     expectedResponsibleRevision: ownerRev,
   }, ownerActor);

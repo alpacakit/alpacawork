@@ -38,7 +38,9 @@ beforeEach(() => {
   sessionHistory(); nav=fakeNavigation({held:true}); setConversationState({...useConversation.getInitialState(),conversation:conversation as any,open:true,engaged:true,read:true,error:null});
 });
 afterEach(async () => { release?.(); await flush(); cleanup(); queryClient.clear(); setConversationState({conversation:null,open:false,read:true,error:null}); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
-for (const delivery of ['running','queued then running'] as const) for (const meanwhile of ['none','reader','reference','reference and back','close before receipt','close then receipt then person Back','image close before receipt','person Back before receipt','closed before receipt','person Back unresolved task before receipt','x unresolved task before receipt'] as const) test(`real sender, admitted POST, navigation=${meanwhile}, delivery=${delivery}: an old receipt does not move the reader`, async () => {
+const MEANWHILE = ['none','reader','reference','reference and back','close before receipt','close then receipt then person Back','image close before receipt','person Back before receipt','closed before receipt','person Back unresolved task before receipt','x unresolved task before receipt'] as const;
+// Every navigation runs with the delivery that goes through queued before running; running at once is checked once.
+for (const [delivery, meanwhile] of [['running','reference and back'] as const, ...MEANWHILE.map(each => ['queued then running', each] as const)]) test(`real sender, admitted POST, navigation=${meanwhile}, delivery=${delivery}: an old receipt does not move the reader`, async () => {
   const narrow = narrowScreen(true);
   try {
     // Explicit question choices retain the admission/navigation contract; ordinary words no longer retire a card.

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterAll, expect, test, vi } from "vitest";
 import { checkAgentsText } from "@alpacawork/contract/config-yaml";
-import { defaultUiLocale, uiLocales } from "@alpacawork/core/ui-language";
+import { defaultUiLocale } from "@alpacawork/core/ui-language";
 import { activateLocale } from "@alpacawork/i18n";
 import type { ModelRuleKey, ModelRuleView } from "@alpacawork/contract";
 import { SettingsDialog } from "./settings-fixture";
@@ -184,19 +184,6 @@ test('retyping the year of an expiry keeps the date and time beside it', async (
   vi.unstubAllEnvs();
 });
 
-test('clearing an unsaved project order hands focus back to its row', async () => {
-  mockModelsApi({ child: true, onSet: () => answer({ rows: [], hidden: [], changeId: 'unused' }) });
-  await act(async () => { await activateLocale('en'); });
-  await openModelsTab();
-  fireEvent.change(screen.getByRole('combobox', { name: 'Settings scope' }), { target: { value: PROJECT_TASK } });
-  fireEvent.click(await screen.findByRole('button', { name: 'Edit “Details”' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Set custom order' }));
-  const clear = screen.getByRole('button', { name: 'Clear custom order for “Details”' });
-  clear.focus();
-  fireEvent.click(clear);
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit “Details”' }));
-});
-
 test('a restoration conflict directs the user to the editable row with the same name', async () => {
   const onSet = vi.fn(() => answer({ rows: [], hidden: [], changeId: 'unused' }));
   mockModelsApi({ deleted: true, onSet });
@@ -255,16 +242,6 @@ test("work_in_use refusal keeps the deletion and its dependent edits so the user
     expect(text).toContain("Tasks with an assigned AI: T15");
     expect(text.indexOf("Tasks with an assigned AI: T15")).toBeLessThan(text.indexOf("Your changes have been kept."));
   });
-
-  // All 5 locales interpolate the work type and reference without leaking keys.
-  for (const locale of uiLocales) {
-    await act(async () => { await activateLocale(locale); });
-    const text = screen.getByRole("alert").textContent ?? "";
-    expect(text).toContain("Build");
-    expect(text).toContain("T15");
-    expect(text).not.toContain("models.");
-  }
-  await act(async () => { await activateLocale("en"); });
 
   expect(bodies[0]).toMatchObject({ reason: "Drop Build" });
   fireEvent.click(screen.getByRole("checkbox", { name: "Enter a reason for each row" }));

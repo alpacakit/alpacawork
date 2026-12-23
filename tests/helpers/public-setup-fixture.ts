@@ -143,7 +143,7 @@ Server.prototype.listen = function(options, ...rest) {
       // Runtime DBs, Run output, backend stdout and periodic update discovery.
       // The no-CLI baseline and backend child traces establish these writers; release distributions remain protected.
       // All other HOME files, especially record/unit/skills/release/request/ack, remain protected.
-      const runtimeOwnedPaths = running ? ['alpacawork/.alpacawork/alpacawork.sqlite', 'alpacawork/.alpacawork/host.sqlite'].flatMap(path => ['', '-wal', '-shm'].map(suffix => path + suffix)).concat(['fake-manager/backend.log']) : [];
+      const runtimeOwnedPaths = running ? ['alpacawork/.alpacawork/alpacawork.sqlite', 'alpacawork/.alpacawork/host.sqlite', 'alpacawork/.alpacawork/analysis.sqlite'].flatMap(path => ['', '-wal', '-shm'].map(suffix => path + suffix)).concat(['fake-manager/backend.log']) : [];
       // The live backend publishes registry observations independently of the setup CLI.
       const updateRoots = running ? [relative(f.home, join(f.releases, '.updates'))] : [];
       const runtimeOwnedRoots = running ? ['alpacawork/.alpacawork/runs', ...updateRoots] : [];

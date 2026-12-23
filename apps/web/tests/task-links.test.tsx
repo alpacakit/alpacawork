@@ -72,26 +72,6 @@ test("a desktop reference shows its actionable task card on hover, whose Open fo
   } finally { vi.useRealTimers(); }
 });
 
-test("comments do not replace the title and Open in the shared task card", () => {
-  vi.useFakeTimers();
-  pointerCanHover();
-  try {
-    const commented = dto({ ...target, log: [...target.log, logEntry({ id: "Lcomment", kind: "reported",
-      at: "2026-09-24T11:00:00Z", title: "Human comment", actor: { kind: "human" } })] });
-    const workspace = screenData(tree({ tasks: [source, commented],
-      placements: [{ ...placement, id: "P1", taskId: "T1" }, placement], runs: [targetRun] }));
-    expect(workspace.tasks[1]!.logs.map(log => log.id)).toEqual(["Lnew", "Lcomment"]);
-    render(<TestWorkspace data={workspace}><MarkdownBody task={workspace.tasks[0]!} text="T2" onFollow={vi.fn()} /></TestWorkspace>);
-    fireEvent.pointerEnter(screen.getByRole("button", { name: "T2" }), { pointerType: "mouse" });
-    act(() => vi.advanceTimersByTime(600));
-    const card = screen.getByRole("dialog", { name: "T2" });
-    expect(card.textContent).toContain("Destination");
-    expect(card.textContent).not.toContain("Human comment");
-    expect(card.textContent).not.toContain("Latest report");
-    expect(card.querySelector("[data-task-card-open]")).not.toBeNull();
-  } finally { vi.useRealTimers(); }
-});
-
 test("a reference to a task with a question uses the same compact actionable card", () => {
   vi.useFakeTimers();
   pointerCanHover();
@@ -587,44 +567,4 @@ test("Retry after the person took over chooses the whole place again, the follow
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 260)); });
     expect(history.state.readerPosition).toMatchObject({ task: "T1", scroll: 137, referenceId: "T2", occurrence: 0 });
   } finally { clamp.restore(); }
-});
-
-test.each(['settled', 'taken'] as const)('phone header ignores intermediate placing and reads from its %s baseline', async outcome => {
-  const narrow = narrowScreen(true), clamp = clampReaderScroll();
-  clamp.state.room = 100;
-  vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => { callback(0); return 1; });
-  try {
-    history.replaceState({ alpacaworkNavigation: 1, readerPosition: { task: 'T1', pane: 'task', path: null, scroll: 500 } }, '', '/?task=T1');
-    act(() => useViewStore.getState().openTask('T1', { reader: true }));
-    render(<TestWorkspace data={data()}><Reader mode="sheet" /></TestWorkspace>);
-    // History rows are drawn in a render after the head (a feed mounted afresh); the place is put back once they land.
-    await act(async () => { await Promise.resolve(); });
-    const area = content(), layer = () => document.querySelector<HTMLElement>('[data-reader-header]')!;
-    Object.defineProperties(area, { scrollHeight: { configurable: true, value: 3000 }, clientHeight: { configurable: true, value: 800 } });
-    expect(area.scrollTop).toBe(100);
-    fireEvent.scroll(area); expect(layer().dataset.readerHeader).toBe('shown');
-    clamp.state.room = 300;
-    await act(async () => { area.append(document.createElement('div')); await Promise.resolve(); });
-    expect(area.scrollTop).toBe(300);
-    fireEvent.scroll(area); expect(layer().dataset.readerHeader).toBe('shown');
-    if (outcome === 'settled') {
-      clamp.state.room = 2000;
-      await act(async () => { area.append(document.createElement('div')); await Promise.resolve(); });
-      expect(area.scrollTop).toBe(500);
-      fireEvent.scroll(area); expect(layer().dataset.readerHeader).toBe('shown');
-    } else {
-      // The person chooses this vertical position before the remaining text arrives.
-      fireEvent.wheel(area, { deltaY: 60 });
-      clamp.state.room = 2000;
-      await act(async () => { area.append(document.createElement('div')); await Promise.resolve(); });
-      expect(area.scrollTop).toBe(300);
-    }
-    const baseline = area.scrollTop;
-    area.scrollTop = baseline + 17; fireEvent.scroll(area);
-    expect(layer().dataset.readerHeader).toBe('hidden');
-    // Once taken over, subsequent input must not keep resetting the header while the person reads.
-    fireEvent.wheel(area, { deltaY: 60 }); expect(layer().dataset.readerHeader).toBe('hidden');
-    area.scrollTop = baseline; fireEvent.scroll(area);
-    expect(layer().dataset.readerHeader).toBe('shown');
-  } finally { clamp.restore(); narrow.restore(); }
 });

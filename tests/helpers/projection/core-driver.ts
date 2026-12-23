@@ -30,8 +30,10 @@ export async function coreDriver() {
     const state = mutationState();
     let failFiles = false;
     const observations: WorkspaceObservations = {
-      files: id => { if (failFiles) throw new Error('Synthetic records read failure'); return state.externalFiles.get(id) ?? []; },
-      runFiles: run => ({ activity: null, errorCause: state.causes.get(run.id) }),
+      runFiles: run => {
+        if (failFiles) throw new Error('Synthetic records read failure');
+        return { activity: null, errorCause: state.causes.get(run.id) };
+      },
     };
     nestProject(store);
     publication = await publicationDriver(root, store, observations, state);
@@ -80,7 +82,8 @@ export async function coreDriver() {
         if (operation.kind === 'read-failure') {
           const published = recordsMeaning(reader);
           failFiles = true;
-          try { assert.throws(() => store.read(db => reader.advance(db, [{ kind: 'files', id: `T${operation.target}` }], (pv + 1) as ProjectionVersion)), /Synthetic records read failure/); }
+          const run = [...reader.taskIds()].flatMap(id => reader.bundle(id)!.runs)[0]!;
+          try { assert.throws(() => store.read(db => reader.advance(db, [{ kind: 'activity', id: run.id }], (pv + 1) as ProjectionVersion)), /Synthetic records read failure/); }
           finally { failFiles = false; }
           assert.deepEqual(recordsMeaning(reader), published, 'a failed candidate mutated its published predecessor');
         }

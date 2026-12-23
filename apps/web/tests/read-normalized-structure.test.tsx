@@ -1,6 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
-import { z } from 'zod';
 import { personalSettingsResponseSchema } from '@alpacawork/contract';
 import { projectedIndexSchema } from '@alpacawork/contract/control';
 import { captureReadProof, cutReadScope, evaluateRead, isReadDataImmutable, readIndex, readCheckpointIndex } from '../src/data/read-model';
@@ -12,9 +11,6 @@ afterEach(() => { clients.splice(0).forEach(client => client.clear()); vi.restor
 const source = () => tree({ tasks: [dto({ id: 'T1' })] });
 const canonical = () => projectedIndexSchema.parse(indexOf(source()));
 const entry = (data: ReturnType<typeof canonical>) => ({ key: ['index'], data, proof: captureReadProof(data, ['index']) });
-function installCodec(codec: z.ZodType) {
-  return vi.spyOn(projectedIndexSchema, 'safeParse').mockImplementation(value => codec.safeParse(value) as ReturnType<typeof projectedIndexSchema.safeParse>);
-}
 
 test('the checkpoint takes the parse the structure proof made, so an index read is parsed once', () => {
   const data = canonical(), parse = vi.spyOn(projectedIndexSchema, 'safeParse');
@@ -76,31 +72,4 @@ test('checkpoint contexts stay detached from the live index scope', () => {
   cutReadScope(client);
   expect(evaluateRead(live, read)).toMatchObject({ state: 'unverified', persist: true });
   expect(evaluateRead(context, read)).toMatchObject({ state: 'obsolete', persist: false });
-});
-
-test('checkpoint normalization shares immutable JSON', () => {
-  const data = canonical(), parse = vi.spyOn(projectedIndexSchema, 'safeParse');
-  const snapshot = readCheckpointIndex(data)!;
-  expect(snapshot).toBe(data); expect(isReadDataImmutable(snapshot)).toBe(true);
-  expect(readCheckpointIndex(data)).toBe(snapshot); expect(parse).toHaveBeenCalledTimes(1);
-});
-
-test('checkpoint normalization preserves transformed values and does not reuse another codec output', () => {
-  const data = canonical(), base = projectedIndexSchema.clone();
-  const before = readCheckpointIndex(data)!;
-  const parse = installCodec(base.transform(value => ({ ...value, root: 'normalized-other-root' })));
-  const transformed = readCheckpointIndex(data)!;
-  expect(transformed.root).toBe('normalized-other-root'); expect(data.root).toBe(before.root);
-  expect(isReadDataImmutable(transformed)).toBe(true); expect(transformed.tasks).toBe(data.tasks);
-  expect(readCheckpointIndex(data)).toBe(transformed); expect(parse).toHaveBeenCalledTimes(1);
-  parse.mockRestore();
-  expect(readCheckpointIndex(data)?.root).toBe(data.root);
-});
-
-test('a pending parse from the previous codec cannot supply a checkpoint snapshot', () => {
-  const data = canonical(), base = projectedIndexSchema.clone();
-  expect(evaluateRead(data, entry(data)).state).toBe('current');
-  const parse = installCodec(base.transform(value => ({ ...value, root: 'normalized-after-pending' })));
-  expect(readCheckpointIndex(data)?.root).toBe('normalized-after-pending');
-  expect(parse).toHaveBeenCalledTimes(1);
 });

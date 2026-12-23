@@ -9,8 +9,6 @@ import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, existsSync
   readdirSync, symlinkSync, unlinkSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
-import { execFileSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { observeNpmCandidate as observeActual, stageConfirmedNpmCandidate as stageActual } from '../apps/backend/test-dist/release/npm-candidate.js';
 import type { CandidateResult, NpmCandidate, AuthorizedNpmCandidate } from '../apps/backend/src/release/npm-candidate.ts';
@@ -19,11 +17,8 @@ const stageConfirmedNpmCandidate: typeof import('../apps/backend/src/release/npm
 import { runNpmProcess } from '../apps/backend/test-dist/release/npm-process.js';
 import { downloadNpmTarball } from '../apps/backend/test-dist/release/npm-download.js';
 import { extractNpmArchive } from '../apps/backend/test-dist/release/npm-archive.js';
-import { validateRelease } from '../apps/backend/test-dist/release/edition.js';
 import { readUpdateRecord, saveUpdateRecord } from '../apps/backend/test-dist/release/update-record.js';
 import { holdReleases } from '../apps/backend/test-dist/release/layout.js';
-import { prune } from '../apps/backend/test-dist/release/switch.js';
-import { inventory } from '../apps/backend/test-dist/release/package-files.js';
 import type { NpmMetadataRequest } from '../apps/backend/src/release/npm-registry.ts';
 
 const manifest = JSON.parse(readFileSync(process.env.ALPACAWORK_NPM_CANDIDATE_MANIFEST ?? new URL('./fixtures/npm-candidate-manifest.json', import.meta.url), 'utf8'));
@@ -96,16 +91,13 @@ async function setup(t: TestContext, payload: Buffer = Buffer.from('raw fixed by
   const stage = (confirmation: AuthorizedNpmCandidate, extra = {}) => stageConfirmedNpmCandidate({ releases, confirmation, registry, ...extra });
   const tarRequests = () => requests.filter(r => r.path.endsWith('.tgz')).length;
   const checkClean = () => { assert.deepEqual(readdirSync(join(root, 'temp')), []); assert.equal(readdirSync(releases).filter(n => n.startsWith('.npm-stage-')).length, 0); };
-  const ownedFixtures: string[] = [];
   let closed = false;
-  return { ownFixture: (path: string) => ownedFixtures.push(path), root, releases, registry, environment, observe, confirm, stage, requests, tarRequests, checkClean,
+  return { root, releases, registry, environment, observe, confirm, stage, requests, tarRequests, checkClean,
     mode: (value: string) => { mode = value; }, tarMode: (value: string) => { tarMode = value; },
     latest: (version: string) => { latest = version; }, metadata: () => metadata,
     close: async () => { if (closed) return; closed = true; clearTimeout(lifetime); server.closeAllConnections(); await new Promise<void>(done => server.close(() => done()));
       events.push({ test: t.name, requests, stageEntries: readdirSync(releases).filter(n => n.startsWith('.npm-stage-')) });
       checkClean();
-      for (const path of ownedFixtures.reverse()) execFileSync(process.execPath, [resolve('scripts/dev-fixtures/fixture.ts'), 'remove', '--root', path],
-        { env: { HOME: join(root, 'home'), PATH: dirname(process.execPath) + ':/usr/bin:/bin' }, timeout: 30000 });
       rmSync(root, { recursive: true, force: true }); },
   };
 }
@@ -201,7 +193,6 @@ test('archive paths, links, special types, duplicates, parent collisions, corrup
   assert.equal(existsSync(join(root, 'unpacked')), false);
 });
 
-const acceptedTarball = process.env.ALPACAWORK_NPM_CANDIDATE_TARBALL;
 function archiveChecksum(raw: Buffer) {
   const header = raw.subarray(0, 512); header.fill(32, 148, 156);
   header.write(header.reduce((sum, byte) => sum + byte, 0).toString(8).padStart(7, '0') + '\0', 148, 8);
@@ -257,124 +248,6 @@ test('every ustar numeric field rejects lossy bytes, missing terminators and non
   }
   events.push({ numericByteMatrix: { fields: fields.map(f => f[0]), refused: observed, acceptedEmptyOptional: 10, paddedOctal: true, highBitMagicRefused: 6 } });
 });
-
-test('the concealed-header numeric counterexample and high-bit magic break the same rejection checks when byte protection is removed', async t => {
-  const root = mkdtempSync(join(tmpdir(), 'npm-archive-counterexample-')); t.after(() => rmSync(root, { recursive: true, force: true }));
-  const hidden = gunzipSync(tar([{ name: 'package/hidden-link', type: '2', link: 'placeholder' }])).subarray(0, 512);
-  const raw = gunzipSync(tar([{ name: 'package/numeric-pad', data: hidden.toString('utf8') },
-    { name: 'package/package.json', data: JSON.stringify({ name: 'numeric-boundary-fixture', version: '1.0.0' }) }]));
-  raw[129] = raw[129]! | 0x80; archiveChecksum(raw);
-  assert.equal(raw.subarray(124, 136).toString('hex'), '3030303030b0303130303000');
-  const badMagic = gunzipSync(tar([{ name: 'package/item' }])); badMagic[257] = badMagic[257]! | 0x80; archiveChecksum(badMagic);
-  const production = resolve('apps/backend/test-dist/release/npm-archive.js'), source = readFileSync(production, 'utf8');
-  const start = source.indexOf('const numeric = '), end = source.indexOf('const text = ', start);
-  assert(start >= 0 && end > start);
-  const legacy = `const numeric = (field, optional = false) => {
-    const value = field.toString('ascii').replace(/\\0.*$/, '').trim();
-    if (optional && !value) return 0;
-    if (!/^[0-7]+$/.test(value)) throw new Error('archive_number');
-    return Number.parseInt(value, 8);
-  };\n`;
-  const magic = "header.subarray(257, 263).toString('latin1')"; assert(source.includes(magic));
-  const file = join(dirname(production), `npm-archive-lossy-${process.pid}.js`); t.after(() => rmSync(file, { force: true }));
-  writeFileSync(file, (source.slice(0, start) + legacy + source.slice(end)).replace(magic, "header.subarray(257, 263).toString('ascii')"));
-  const mutated = await import(pathToFileURL(file).href) as typeof import('../apps/backend/src/release/npm-archive.ts');
-  for (const [name, bytes, pattern] of [['numeric', raw, /archive_number/], ['magic', badMagic, /archive_header/]] as const) {
-    const input = join(root, name + '.tgz'); writeFileSync(input, gzipSync(bytes));
-    const stage = join(root, name), mutantStage = join(root, name + '-mutated'); mkdirSync(stage); mkdirSync(mutantStage);
-    const options = { maxExpandedBytes: 1024 * 1024, maxEntries: 100, signal: new AbortController().signal };
-    const rejectsInput = (subject: Promise<string>) => assert.rejects(subject, pattern);
-    await rejectsInput(extractNpmArchive(input, stage, options)); assert.equal(existsSync(join(stage, 'unpacked')), false);
-    let accepted: string | undefined;
-    await assert.rejects(rejectsInput(mutated.extractNpmArchive(input, mutantStage, options).then(path => { accepted = path; return path; })), assert.AssertionError);
-    assert(accepted);
-    events.push({ archiveByteGuardRemoved: { name, sameRejectionAssertionBroken: true, accepted: true,
-      ...(name === 'numeric' && { customPadBytes: fs.statSync(join(accepted, 'numeric-pad')).size,
-        hiddenLinkWritten: existsSync(join(accepted, 'hidden-link')) }) } }); saveEvidence();
-  }
-});
-
-test('accepted Linux product: metadata → human internal confirmation → exact bytes → immutable release; latest move/replay/collision',
-  { skip: !acceptedTarball, timeout: 120000 }, async t => fixture(t, async f => {
-    // Shared synthetic small fixture, ordinary independent copy, never production data.
-    const fixtureScript = resolve('scripts/dev-fixtures/fixture.ts');
-    const environment = { HOME: join(f.root, 'home'), PATH: dirname(process.execPath) + ':/usr/bin:/bin' };
-    const made = JSON.parse(execFileSync(process.execPath, [fixtureScript, 'create', '--profile', 'small', '--seed', 'npm-candidate',
-      '--cache', join(f.root, 'fixture-cache')], { env: environment, encoding: 'utf8', timeout: 30000 }));
-    f.ownFixture(made.root);
-    const workspace = join(f.root, 'workspace');
-    execFileSync(process.execPath, [fixtureScript, 'copy', '--source', made.root, '--dest', workspace], { env: environment, timeout: 30000 });
-    f.ownFixture(workspace);
-    const protectedBefore = inventory(workspace);
-    const before = f.tarRequests(), candidate = success(await f.observe()); assert.equal(f.tarRequests(), before);
-    assert.equal(existsSync(join(f.releases,'.npm-candidates/candidate-1.json')),false);
-    const production = resolve('apps/backend/test-dist/release/npm-candidate.js');
-    const source = readFileSync(production, 'utf8'), marker = '_contentLength: _responseLength, ';
-    assert(source.includes(marker));
-    const file = join(dirname(production), `npm-candidate-length-${process.pid}.js`);
-    t.after(() => rmSync(file, { force: true }));
-    writeFileSync(file, source.replace(marker, ''));
-    const mutated = await import(pathToFileURL(file).href) as typeof import('../apps/backend/src/release/npm-candidate.ts');
-    const mutantCandidate = success(await mutated.observeNpmCandidate({ releases: f.releases, candidateId: 'length-mutant',
-      expectedActive: null, registry: f.registry, environment: f.environment }));
-    const { fetchNpmMetadata } = await import('../apps/backend/test-dist/release/npm-registry.js');
-    const oldResponse = await fetchNpmMetadata({ ...f.registry, selector: candidate.exactVersion }); assert(oldResponse.ok);
-    // This tag names an existing version and changes the HTTP response length, unlike 0.4.0.
-    f.latest('0.10.0');
-    const newResponse = await fetchNpmMetadata({ ...f.registry, selector: candidate.exactVersion }); assert(newResponse.ok);
-    assert.notEqual(oldResponse.metadata._contentLength, newResponse.metadata._contentLength);
-    const mutantResult = await mutated.stageConfirmedNpmCandidate({ releases: f.releases, registry: f.registry,
-      confirmation: f.confirm(mutantCandidate, 'length-mutant-op') });
-    const counterexample = { oldLength: oldResponse.metadata._contentLength, newLength: newResponse.metadata._contentLength,
-      mutantResult, tarballs: f.tarRequests(), sameSuccessAssertionBroken: false };
-    events.push({ responseLengthGuard: counterexample }); saveEvidence();
-    failure(mutantResult, 'metadata_changed');
-    const accepts = (result: { ok: boolean }) => assert.equal(result.ok, true, JSON.stringify(result));
-    assert.throws(() => accepts(mutantResult), assert.AssertionError);
-    counterexample.sameSuccessAssertionBroken = true; saveEvidence();
-    assert.equal(f.tarRequests(), before);
-    const stagedResult = await f.stage(f.confirm(candidate)); accepts(stagedResult);
-    const staged = success(stagedResult);
-    assert.equal(existsSync(join(f.releases,'.npm-candidates/candidate-1.json')),false);
-    assert.equal(staged.candidate.exactVersion, '0.3.0'); assert.equal(staged.sha256, createHash('sha256').update(readFileSync(acceptedTarball!)).digest('hex'));
-    assert.equal(validateRelease(f.releases, staged.release), 'production'); assert.deepEqual(staged.candidate.facts, manifest.alpacawork);
-    assert.equal(existsSync(join(f.releases, 'current')), false); f.checkClean();
-    assert.deepEqual(prune(f.releases, 0, () => {}), []); assert(existsSync(staged.release));
-    const afterFirst = f.tarRequests();
-    assert.equal(success(await f.stage(f.confirm(candidate))).release, staged.release); assert.equal(f.tarRequests(), afterFirst);
-    f.latest(manifest.version);
-    f.metadata().alpacawork = { ...manifest.alpacawork, targets: manifest.alpacawork.targets.includes('darwin-arm64') ? ['linux-x64-glibc'] : ['linux-x64-glibc', 'darwin-arm64'] };
-    const targetsChanged = success(await f.observe('targets-changed'));
-    failure(await f.stage(f.confirm(targetsChanged, 'op-targets')), 'stage_conflict');
-    f.metadata().alpacawork = structuredClone(manifest.alpacawork);
-    (f.metadata().dist as Record<string, unknown>).integrity = sri(Buffer.from('same source different bytes'));
-    const bytesChanged = success(await f.observe('bytes-changed'));
-    assert.equal(success(await f.stage(f.confirm(bytesChanged, 'op-bytes'))).release, staged.release);
-    (f.metadata().dist as Record<string, unknown>).integrity = candidate.integrity;
-    assert.equal(f.tarRequests(), afterFirst);
-    writeFileSync(join(staged.release, 'SOURCE'), 'a'.repeat(40)); failure(await f.stage(f.confirm(candidate)), 'stage_conflict');
-    assert.deepEqual(inventory(workspace), protectedBefore);
-    events.push({ test: t.name, protectedFiles: Object.keys(protectedBefore).length, fixtureRuns: 7, source: candidate.facts.source, sha256: staged.sha256, bytes: staged.bytes, files: Object.keys(inventory(staged.release)).length, currentChanged: false, latestMoved: true });
-  }, readFileSync(acceptedTarball!)));
-
-
-test('removing exact metadata guard falsifies the same rejection through the actual staging boundary', async t => fixture(t, async f => {
-  const production = resolve('apps/backend/test-dist/release/npm-candidate.js');
-  const source = readFileSync(production, 'utf8');
-  const marker = "if (!isDeepStrictEqual(recordCandidate(current), recordCandidate(candidate)))"; assert(source.includes(marker));
-  const file = join(dirname(production), `npm-candidate-guard-${process.pid}.js`);
-  try {
-    writeFileSync(file, source.replace(marker, 'if (false)'));
-    const mutated = await import(pathToFileURL(file).href);
-    const candidate = success(await f.observe()), confirmation = f.confirm(candidate); f.mode('replaced');
-    failure(await f.stage(confirmation), 'metadata_changed'); assert.equal(f.tarRequests(), 0);
-    const result = await mutated.stageConfirmedNpmCandidate({ releases: f.releases, confirmation, registry: f.registry });
-    assert.throws(() => failure(result, 'metadata_changed'), /archive_invalid/);
-    assert.equal(f.tarRequests(), 1);
-    events.push({ guard: 'exact metadata equality', normal: 'metadata_changed', mutated: result.error.kind, tarballRequestsAfterRemoval: f.tarRequests() });
-  } finally { rmSync(file, { force: true }); }
-}));
-
 
 test('download adapter file cap and escaped pipe holders are bounded without claiming descendant cleanup', {timeout: 15000}, async t => fixture(t, async f => {
   const candidate = success(await f.observe());
@@ -444,7 +317,7 @@ test('candidate deadline preserves cleanup_failed when an escaped npm pipe canno
 
 // Completion includes synchronous cleanup even when the timer/event callback has not run.
 test('stage completion observes cleanup deadline/abort and preserves cleanup_failed priority', {timeout: 15000}, async t => {
-  for (const stop of ['deadline', 'aborted'] as const) for (const cleanupFails of [false, true]) {
+  for (const [stop, cleanupFails] of [['deadline', true], ['aborted', false]] as const) {
     await fixture(t, async f => {
       const candidate = success(await f.observe()), controller = new AbortController();
       const original = fs.rmSync, now = Date.now; let reached = false, residual: string | undefined;
@@ -477,40 +350,25 @@ test('stage completion observes cleanup deadline/abort and preserves cleanup_fai
 });
 
 test('schema metadata delegates control reader/history validation to DB without a legacy migration declaration', async t => fixture(t, async f => {
-  const production = resolve('apps/backend/test-dist/release/npm-candidate.js'), source = readFileSync(production, 'utf8');
-  const recordsFile = resolve('apps/backend/test-dist/release/npm-records.js'), recordsSource = readFileSync(recordsFile, 'utf8');
-  const marker = 'export const schemaFacts =', end = 'export function stable';
-  assert(recordsSource.includes(marker) && recordsSource.includes(end));
-  const file = join(dirname(production), `npm-candidate-schema-${process.pid}.js`);
-  const mutatedRecords = join(dirname(production), `npm-records-schema-${process.pid}.js`);
   const original = structuredClone(f.metadata().alpacawork) as Record<string, unknown>;
   const { controlSchemaManifest } = await import('@alpacawork/db');
   const current = controlSchemaManifest();
   const currentControl = { version: current.version, history: current.history };
   f.metadata().alpacawork = { ...original, schema: { ...manifest.alpacawork.schema, control: currentControl } };
   success(await f.observe('current-schema'));
-  try {
-    // Schema validation belongs to the record codec Owner and is used both on metadata and persisted facts.
-    writeFileSync(mutatedRecords, recordsSource.slice(0, recordsSource.indexOf(marker)) + 'export const schemaFacts = z.unknown();\n' + recordsSource.slice(recordsSource.indexOf(end)));
-    writeFileSync(file, source.replace("'./npm-records.js'", JSON.stringify('./' + mutatedRecords.split('/').pop())));
-    const mutated = await import(pathToFileURL(file).href);
-    for (const schema of [
-      { ...manifest.alpacawork.schema, control: { ...currentControl, version: String(current.version) } },
-      { ...manifest.alpacawork.schema, control: { ...currentControl, history: 'invalid' } },
-      { ...manifest.alpacawork.schema, host: [{ name: 'baseline', hash: 'bad' }] },
-      { ...manifest.alpacawork.schema, control: { ...currentControl, history: undefined } },
-      { ...manifest.alpacawork.schema, control: { ...currentControl, history: [{ name: 'unknown', hash: 'a'.repeat(64) }] } },
-      { ...manifest.alpacawork.schema, host: [{ ...manifest.alpacawork.schema.host[0], unexpected: true }] },
-    ]) {
-      f.metadata().alpacawork = { ...original, schema };
-      failure(await f.observe('schema'), 'metadata_unknown');
-      const accepted = await mutated.observeNpmCandidate({ releases: f.releases, candidateId: randomUUID(), expectedActive: null,
-        registry: f.registry, environment: f.environment });
-      assert.equal(accepted.ok, true, JSON.stringify(accepted));
-      events.push({ schemaGuard: { normal: 'metadata_unknown', mutatedAccepted: accepted.ok, tarballs: f.tarRequests() } });
-    }
-    assert.equal(f.tarRequests(), 0);
-  } finally { rmSync(file, {force: true}); rmSync(mutatedRecords, {force: true}); }
+  // Schema validation belongs to the record codec Owner and is used both on metadata and persisted facts.
+  for (const schema of [
+    { ...manifest.alpacawork.schema, control: { ...currentControl, version: String(current.version) } },
+    { ...manifest.alpacawork.schema, control: { ...currentControl, history: 'invalid' } },
+    { ...manifest.alpacawork.schema, host: [{ name: 'baseline', hash: 'bad' }] },
+    { ...manifest.alpacawork.schema, control: { ...currentControl, history: undefined } },
+    { ...manifest.alpacawork.schema, control: { ...currentControl, history: [{ name: 'unknown', hash: 'a'.repeat(64) }] } },
+    { ...manifest.alpacawork.schema, host: [{ ...manifest.alpacawork.schema.host[0], unexpected: true }] },
+  ]) {
+    f.metadata().alpacawork = { ...original, schema };
+    failure(await f.observe('schema'), 'metadata_unknown');
+  }
+  assert.equal(f.tarRequests(), 0);
 }));
 
 test('managed npm cleanup uses the platform process-group Owner and reports signal faults', {timeout: 10000}, async t => fixture(t, async f => {

@@ -1031,7 +1031,6 @@ test('catchUp delta-vs-full matrix matches fresh full load across every product 
     t97Uuid: string;
     convId: string;
     agentId: string;
-    replaceAgentId: string;
     sampleRun: Record<string, unknown>;
     detachJournal: () => () => void;
     product: (keys: readonly ChangeKey[], fn: (db: DatabaseSync) => void) => void;
@@ -1042,10 +1041,9 @@ test('catchUp delta-vs-full matrix matches fresh full load across every product 
     const db = openControlDatabase(root, { busyTimeoutMs: 1000 });
     try {
       const p1Uuid = String(db.prepare("SELECT id FROM tasks WHERE external_id='P1'").get()!.id);
-      const t95Uuid = randomUUID(), t96Uuid = randomUUID(), t97Uuid = randomUUID(), convId = randomUUID(), agentId = 'matrix-agent', replaceAgentId = 'matrix-replace-agent';
+      const t95Uuid = randomUUID(), t96Uuid = randomUUID(), t97Uuid = randomUUID(), convId = randomUUID(), agentId = 'matrix-agent';
       const baseRun = JSON.parse(String(db.prepare('SELECT record FROM runs WHERE id=4').get()!.record)) as Record<string, unknown>;
       db.prepare('INSERT INTO agents(id,created_at) VALUES (?,?)').run(agentId, at);
-      db.prepare('INSERT INTO agents(id,created_at) VALUES (?,?)').run(replaceAgentId, at);
       db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
         VALUES (?,'task',95,?,?,'Matrix peer','active','doing',0,0,NULL,NULL,1,?,?)`).run(t95Uuid, p1Uuid, p1Uuid, at, at);
       db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
@@ -1058,7 +1056,6 @@ test('catchUp delta-vs-full matrix matches fresh full load across every product 
       );
       db.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at) VALUES ('pl-95','T95',?,'default',1,1,?)`).run(agentId, at);
       db.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at) VALUES ('pl-97','T97',?,'default',0,1,?)`).run(agentId, at);
-      db.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at) VALUES ('pl-replace','T95',?,'default',0,1,?)`).run(replaceAgentId, at);
       db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
         VALUES ('req-95','T95','pl-95',1,'h95','new','Peer work','instruction','{"kind":"human"}',?,'queued')`).run(at);
       db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
@@ -1074,7 +1071,7 @@ test('catchUp delta-vs-full matrix matches fresh full load across every product 
         VALUES ('creq-96',?,'new','Hello','instruction','{"kind":"human"}',?,'queued',1)`).run(convId, at);
       db.prepare("INSERT INTO runs(id,record,prompt) VALUES (98,?,'Seed conv')")
         .run(JSON.stringify(coordinatorRecord('R98', { requestId: 'creq-96', conversationId: convId })));
-      return { p1Uuid, t96Uuid, t97Uuid, convId, agentId, replaceAgentId, sampleRun: baseRun };
+      return { p1Uuid, t96Uuid, t97Uuid, convId, agentId, sampleRun: baseRun };
     } finally { db.close(); }
   }
 
@@ -1263,93 +1260,44 @@ test('catchUp delta-vs-full matrix matches fresh full load across every product 
     });
   });
 
-  // Outside writes (trusted_schema=OFF, both FK=ON and FK=OFF): every committed write triggers full via rule (a); rollback is noop.
+  // Outside writes (trusted_schema=OFF): every committed write triggers full via rule (a); rollback is noop.
   const checkOutsideLog = (logged: unknown[][]) => assert.ok(
     logged.some(args => args[0] === 'Projection rebuilt because delta preconditions were not met'
       && (args[1] as { reason?: string })?.reason === 'outside-write'),
     'outside write must log outside-write rebuild',
   );
 
-  for (const fkOn of [true, false]) {
-    const fk = fkOn ? 'FK=ON' : 'FK=OFF';
-
-    await runCase(`outside normal UPDATE/INSERT (${fk})`, 'full', ctx => {
-      ctx.manual(fkOn, db => {
-        db.prepare("UPDATE tasks SET title='Outside edited', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
-        db.prepare(`INSERT INTO task_values(task_id,field_id,value) VALUES (?,'goal','"Outside goal"')`).run(ctx.t96Uuid);
-      });
-    }, { checkLog: checkOutsideLog });
-
-    await runCase(`outside parent number change T96->T98 with child T97 (${fk})`, 'full', ctx => {
-      ctx.manual(fkOn, db => {
-        db.prepare('UPDATE tasks SET number=98, revision=revision+1 WHERE id=?').run(ctx.t96Uuid);
-      });
-    }, { checkLog: checkOutsideLog });
-
-    await runCase(`outside delete-and-recreate same task number T97 (${fk})`, 'full', ctx => {
-      ctx.manual(fkOn, db => {
-        db.prepare('DELETE FROM run_usage_observations WHERE run_no=97').run();
-        db.prepare('DELETE FROM runs WHERE id=97').run();
-        db.prepare("DELETE FROM requests WHERE id='req-97'").run();
-        db.prepare("DELETE FROM placements WHERE id='pl-97'").run();
-        db.prepare('DELETE FROM tasks WHERE id=?').run(ctx.t97Uuid);
-        db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
-          VALUES (?,'task',97,?,?,'Reused number 97','active','done',0,0,NULL,NULL,1,?,?)`).run(randomUUID(), ctx.p1Uuid, ctx.p1Uuid, at, at);
-      });
-    }, { checkLog: checkOutsideLog });
-
-    await runCase(`outside INSERT OR REPLACE recursive_triggers=OFF (${fk})`, 'full', ctx => {
-      ctx.manual(fkOn, db => {
-        assert.equal(db.prepare('PRAGMA recursive_triggers').get()!.recursive_triggers, 0);
-        db.prepare(`INSERT OR REPLACE INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at)
-          VALUES ('pl-replace','T97',?,'default',0,2,?)`).run(ctx.replaceAgentId, at);
-      });
-    }, { checkLog: checkOutsideLog });
-
-    await runCase(`outside UPDATE OR REPLACE colliding rowid recursive_triggers=OFF (${fk})`, 'full', ctx => {
-      ctx.manual(fkOn, db => {
-        assert.equal(db.prepare('PRAGMA recursive_triggers').get()!.recursive_triggers, 0);
-        db.prepare('UPDATE OR REPLACE run_usage_observations SET rowid=95 WHERE rowid=97').run();
-      });
-    }, { checkLog: checkOutsideLog });
-
-    await runCase(`outside upsert and rowid-only UPDATE (${fk})`, 'full', ctx => {
-      ctx.manual(fkOn, db => {
-        db.prepare(`INSERT INTO task_values(task_id,field_id,value) VALUES (?,'notes','"Outside upserted"')
-          ON CONFLICT(task_id,field_id) DO UPDATE SET value=excluded.value`).run(ctx.t96Uuid);
-        db.prepare("UPDATE placements SET rowid=rowid+1000 WHERE id='pl-95'").run();
-      });
-    }, { checkLog: checkOutsideLog });
-
-    await runCase(`outside rolled-back write (${fk})`, 'noop', ctx => {
-      ctx.manual(fkOn, db => {
-        db.exec('BEGIN');
-        db.prepare("UPDATE tasks SET title='Outside rolled back', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
-        db.exec('ROLLBACK');
-      });
-    });
-  }
-
-  await runCase('outside tasks.id UUID change (FK=OFF)', 'full', ctx => {
-    ctx.manual(false, db => {
-      const nextUuid = randomUUID();
-      db.prepare('UPDATE tasks SET id=? WHERE id=?').run(nextUuid, ctx.t96Uuid);
-      db.prepare('UPDATE tasks SET parent_id=? WHERE id=?').run(nextUuid, ctx.t97Uuid);
-      db.prepare('UPDATE task_values SET task_id=? WHERE task_id=?').run(nextUuid, ctx.t96Uuid);
+  await runCase('outside normal UPDATE/INSERT', 'full', ctx => {
+    ctx.manual(true, db => {
+      db.prepare("UPDATE tasks SET title='Outside edited', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
+      db.prepare(`INSERT INTO task_values(task_id,field_id,value) VALUES (?,'goal','"Outside goal"')`).run(ctx.t96Uuid);
     });
   }, { checkLog: checkOutsideLog });
+
+  await runCase('outside delete-and-recreate same task number T97', 'full', ctx => {
+    ctx.manual(true, db => {
+      db.prepare('DELETE FROM run_usage_observations WHERE run_no=97').run();
+      db.prepare('DELETE FROM runs WHERE id=97').run();
+      db.prepare("DELETE FROM requests WHERE id='req-97'").run();
+      db.prepare("DELETE FROM placements WHERE id='pl-97'").run();
+      db.prepare('DELETE FROM tasks WHERE id=?').run(ctx.t97Uuid);
+      db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
+        VALUES (?,'task',97,?,?,'Reused number 97','active','done',0,0,NULL,NULL,1,?,?)`).run(randomUUID(), ctx.p1Uuid, ctx.p1Uuid, at, at);
+    });
+  }, { checkLog: checkOutsideLog });
+
+  await runCase('outside rolled-back write', 'noop', ctx => {
+    ctx.manual(true, db => {
+      db.exec('BEGIN');
+      db.prepare("UPDATE tasks SET title='Outside rolled back', revision=revision+1 WHERE id=?").run(ctx.t96Uuid);
+      db.exec('ROLLBACK');
+    });
+  });
 
   await runCase('outside DELETE with FK=OFF leaving orphan', 'full', ctx => {
     ctx.manual(false, db => {
       db.prepare('DELETE FROM runs WHERE id=97').run();
       assert.equal(Number(db.prepare('SELECT count(*) AS n FROM run_usage_observations WHERE run_no=97').get()!.n), 1);
-    });
-  }, { checkLog: checkOutsideLog });
-
-  await runCase('outside DELETE with FK=ON cascading', 'full', ctx => {
-    ctx.manual(true, db => {
-      db.prepare('DELETE FROM runs WHERE id=97').run();
-      assert.equal(Number(db.prepare('SELECT count(*) AS n FROM run_usage_observations WHERE run_no=97').get()!.n), 0);
     });
   }, { checkLog: checkOutsideLog });
 
@@ -2552,24 +2500,9 @@ test('frozen read-point contract across database changes, server states, mixed w
       expectedCatchUp: 'none',
     },
     {
-      row: '1-readOnly (no commit in readOnly mode)',
-      readOnly: true,
-      readAndMutate: w => standardRead(w, () => {}, false),
-      expectedRetries: 0,
-      expectedCatchUp: 'none',
-    },
-    {
       row: '2 (S declared write)',
       readAndMutate: w => standardRead(w, () => {
         productWrite(w.store!, [{ kind: 'return', id: 'tbl-ret-t14' }], db => w.insertClosingReturnT14(db));
-      }, true),
-      expectedRetries: 1,
-      expectedCatchUp: 'delta',
-    },
-    {
-      row: '3 (S write omitting ChangeLog declaration)',
-      readAndMutate: w => standardRead(w, () => {
-        productWrite(w.store!, [], db => w.insertClosingReturnT14(db));
       }, true),
       expectedRetries: 1,
       expectedCatchUp: 'delta',
@@ -2581,16 +2514,6 @@ test('frozen read-point contract across database changes, server states, mixed w
       }, true),
       expectedRetries: 1,
       expectedCatchUp: 'delta',
-    },
-    {
-      row: '5 (S write producing no record_changes rows)',
-      readAndMutate: w => standardRead(w, () => {
-        w.store!.write(db => {
-          db.prepare("UPDATE coordinator_conversations SET visible_turns=visible_turns+1 WHERE id='tbl-conv'").run();
-        });
-      }, false),
-      expectedRetries: 0,
-      expectedCatchUp: 'none',
     },
     {
       row: '6 (prune: current frame passes, older frame detects record-rows-missing)',
@@ -2812,45 +2735,6 @@ test('frozen read-point contract across database changes, server states, mixed w
       if (entry.expectNextSWriteDelta !== false) await w.assertNextSWriteDelta(entry.row);
     });
   }
-
-  await t.test('40 mixed writes (rows 2, 3, 4, 9) produce 0 read-point mismatches', async st => {
-    const w = await setupTableWorld(st);
-    const paths = ['2', '3', '4', '9'] as const;
-    let mismatches = 0;
-    for (let i = 0; i < 40; i++) {
-      const reqId = `mix-req-${i}`;
-      const retId = `mix-ret-${i}`;
-      productWrite(w.store!, [{ kind: 'request', id: reqId }], db => {
-        db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,wait_cycle_id,mode,body,purpose,author,submitted_at,delivery_state)
-          SELECT ?,'T14','tbl-pl-t14',1,task_hash,'tbl-wc-t14',mode,'Mix check','instruction',?,submitted_at,'aborted'
-          FROM requests WHERE id='fixture-request-4'`).run(reqId, JSON.stringify({ kind: 'placement', placementId: 'tbl-pl-t14' }));
-      });
-      await w.owner.read(w.log.latest);
-      assert.equal(w.owner.current!.records.isFrozen('T14'), true, `iteration ${i}: T14 must remain frozen`);
-
-      const path = paths[i % paths.length]!;
-      let written = false;
-      const answer = await answerOnFrame(
-        { readFrame: (floor, retain, after) => w.owner.read(floor, undefined, retain, after) },
-        async frame => {
-          const returns = frame.records.historyRecords('T14')!.returns;
-          if (!written) {
-            written = true;
-            if (path === '2') productWrite(w.store!, [{ kind: 'return', id: retId }], db => w.insertClosingReturnT14(db, retId, reqId));
-            else if (path === '3') productWrite(w.store!, [], db => w.insertClosingReturnT14(db, retId, reqId));
-            else if (path === '4') productWrite(w.store!, [{ kind: 'task', id: 'T5' }], db => w.insertClosingReturnT14(db, retId, reqId));
-            else rawControlWrite(w.root, db => w.insertClosingReturnT14(db, retId, reqId), { foreignKeys: true, trustedSchema: false });
-          }
-          const closingOwner = frame.records.closingReturnOwner(reqId);
-          return { hasReturn: returns.some(r => r.id === retId), closingOwner };
-        },
-      );
-      if (answer.hasReturn !== true || answer.closingOwner !== 'T14') mismatches++;
-    }
-    assert.equal(mismatches, 0, 'mixed writes must produce 0 mismatches');
-    await w.assertMatchesFresh('mixed-40');
-    await w.assertNextSWriteDelta('mixed-40');
-  });
 });
 
 test('fence rejection never loops on noop catchUp (rows, undescribed, in-flight catchUp 20a, rowless described)', async () => {

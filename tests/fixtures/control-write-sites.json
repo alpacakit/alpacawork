@@ -651,6 +651,20 @@
     "status": "unobserved"
   },
   {
+    "file": "apps/backend/src/control/auto-resume.ts",
+    "sql": "UPDATE run_attempts SET resume_due_at=NULL WHERE attempt_id=?",
+    "table": "run_attempts",
+    "line": 67,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/control/auto-resume.ts",
+    "sql": "UPDATE run_attempts SET resume_due_at=NULL WHERE attempt_id=? AND resume_due_at=?",
+    "table": "run_attempts",
+    "line": 87,
+    "status": "touch"
+  },
+  {
     "file": "apps/backend/src/control/change-history-record.ts",
     "sql": "INSERT INTO change_operations (at,actor,kind) VALUES (?,?,?)",
     "table": "change_operations",
@@ -886,6 +900,13 @@
     "sql": "UPDATE placements SET revision = revision + 1, ended_at = ? WHERE id = ?",
     "table": "placements",
     "line": 197,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/control/requests.ts",
+    "sql": "INSERT INTO resume_acceptances(failure_log_id,request_id,source_run_no,scope) VALUES(?,?,?,?)",
+    "table": "resume_acceptances",
+    "line": 375,
     "status": "touch"
   },
   {
@@ -1359,6 +1380,13 @@
   },
   {
     "file": "apps/backend/src/runs/event-importer.ts",
+    "sql": "UPDATE run_attempts SET {{}}=? WHERE attempt_id=?",
+    "table": "run_attempts",
+    "line": 245,
+    "status": "pending-routing"
+  },
+  {
+    "file": "apps/backend/src/runs/event-importer.ts",
     "sql": "UPDATE run_attempts SET spawn_intent=1 WHERE attempt_id=?",
     "table": "run_attempts",
     "line": 234,
@@ -1380,10 +1408,10 @@
   },
   {
     "file": "apps/backend/src/runs/event-importer.ts",
-    "sql": "UPDATE run_attempts SET completed_digest=? WHERE attempt_id=?",
+    "sql": "UPDATE run_attempts SET completed_digest=?,resume_evidence=?,resume_due_at=? WHERE attempt_id=?",
     "table": "run_attempts",
-    "line": 272,
-    "status": "unobserved"
+    "line": 294,
+    "status": "pending-routing"
   },
   {
     "file": "apps/backend/src/runs/execution-control.ts",

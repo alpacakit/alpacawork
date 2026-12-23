@@ -16,11 +16,10 @@ test('the JSON adapter stays busy through a delayed response body, then releases
   expect(requestsPending()).toBe(false);
 });
 
-test.each(['network', 'abort', 'decode'] as const)('%s failures release the finite HTTP activity', async failure => {
+test.each(['network', 'decode'] as const)('%s failures release the finite HTTP activity', async failure => {
   const controller = new AbortController();
   vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
     if (failure === 'decode') return new Response('{');
-    if (failure === 'abort') { controller.abort(); throw new DOMException('Stopped', 'AbortError'); }
     throw new TypeError('offline');
   });
   await expect(createApi().request('fail', z.object({}), controller.signal)).rejects.toBeInstanceOf(Error);

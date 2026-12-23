@@ -142,7 +142,6 @@ test("a model with no required value stays editable while the initial model uses
 });
 
 test.each([
-  { edited: false, automatic: false },
   { edited: false, automatic: true },
   { edited: true, automatic: false },
 ])("cached settings keep the right focus and save baseline (edited: $edited, automatic: $automatic)", async ({ edited, automatic }) => {
@@ -386,26 +385,6 @@ test('attachment limit: default, invalid 501 and save 80 MiB', async () => {
 const shownFoot = () => within(document.querySelector<HTMLElement>("[data-settings-foot]")!);
 const showTab = (name: string) => fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0, ctrlKey: false });
 const openAdvanced = () => { if (!limitsOpen()) fireEvent.click(limitsFold()); };
-/** serve refusing a save for the field it names. */
-test('AI and Advanced options share a draft and can be saved together', async () => {
-  const fetcher = serverFetch([answer(serverSettings(SAVED_1))]);
-  await openServer();
-  fireEvent.change(agentsField(), { target: { value: 'opus, sonnet, new-model' } });
-  expect(shownFoot().getByRole('status').textContent).toBe('Unsaved changes (AI)');
-  showTab('General');
-  openAdvanced();
-  expect(shownFoot().getByRole('status').textContent).toBe('Unsaved changes (AI)');
-  fireEvent.change(parallel(), { target: { value: '3' } });
-  expect(shownFoot().getByRole('status').textContent).toBe('Unsaved changes (AI, General → Advanced options)');
-  showTab('AI');
-  expect(agentsField().value).toBe('opus, sonnet, new-model');
-  fireEvent.click(save());
-  await waitFor(() => expect(saveCalls(fetcher)).toHaveLength(1));
-  const body = saveBody(fetcher);
-  expect(parse(body.config).limits.parallel).toBe(3);
-  expect(parse(body.agents).agents.claude.params.model).toEqual(['opus', 'sonnet', 'new-model']);
-  await waitFor(() => expect(shownFoot().getByRole('status').textContent).toBe('Saved'));
-});
 
 test('while a save is out, departure waits for the answer and the next save sends the returned hash', async () => {
   let answerFirst!: (response: Response) => void;

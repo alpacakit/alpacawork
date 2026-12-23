@@ -166,7 +166,8 @@ async function runPreview() {
     if (selected === 5499) throw new Error('Refusing production port 5499.');
     marker.port = selected; writeFileSync(join(root, 'preview.json'), JSON.stringify(marker));
     const command = ['--import', network, join(artifact, 'bin/alpacawork.mjs'), 'setup', '--lang', values.lang!, '--port', String(selected), ...(values['no-open'] ? ['--no-open'] : [])];
-    const { InstallationStore, installationPath } = await import('../apps/backend/test-dist/installation/store.js');
+    const { InstallationStore } = await import('../apps/backend/test-dist/installation/store.js');
+    const { installationPath } = await import('@alpacawork/core/installation-path');
     const installation = new InstallationStore(installationPath(env));
     if (values.check) {
       const config = join(root, 'terminal.json'), output = join(root, 'terminal-result.json');

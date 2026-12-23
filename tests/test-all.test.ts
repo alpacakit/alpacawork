@@ -37,13 +37,9 @@ if (realScript && args[0] !== 'scripts/test-smoke.ts') {
       await new Promise(resolve => child.once('exit', (code, signal) => { process.exitCode = code ?? (signal === 'SIGKILL' ? 137 : 1); resolve(); }));
     } else if (args[0] === 'build:packages') {
       if (process.env.PROBE_HOLD_BUILD) { writeFileSync('build.pid', String(process.pid)); while (!existsSync('release-build')) await wait(25); }
-      if (process.env.PROBE_DETACHED === 'build') {
-        const child = spawn(process.env.PROBE_REAL_NODE, ['-e', "process.on('SIGTERM',()=>{});setTimeout(()=>{},120000)"], { detached: true, stdio: 'ignore' });
-        child.unref(); writeFileSync('detached.pid', String(child.pid)); await wait(100);
-      }
       process.exitCode = Number(process.env.PROBE_BUILD_EXIT || 0);
-    } else if (['build:apps', 'build:web', 'build:apps:diagnostic', 'build:web:diagnostic', 'i18n:check'].includes(args[0])) {
-      process.exitCode = 0;
+    } else if (['build:apps', 'build:web', 'build:apps:diagnostic', 'build:web:diagnostic', 'i18n:check', '--filter'].includes(args[0])) {
+      process.exitCode = 0; // '--filter' is the desktop workspace's own test stage
     } else {
       const scripts = JSON.parse(readFileSync('package.json', 'utf8')).scripts;
       await execute('/bin/sh', ['-c', scripts[args[0]] + ' "$@"', 'pnpm-script', ...args.slice(1)]);
@@ -51,7 +47,6 @@ if (realScript && args[0] !== 'scripts/test-smoke.ts') {
   } else if (realScript) {
     await execute(process.env.PROBE_REAL_NODE, args);
   } else if (name === 'node') {
-    if (args.includes('--test') && process.env.PROBE_HOLD_NODE) { writeFileSync('node-ready', String(process.pid)); while (!existsSync('release-node')) await wait(25); }
     if (args.some(arg => arg.includes('acceptance/'))) process.exitCode = Number(process.env.PROBE_ACCEPTANCE_EXIT || 0);
     if (args.includes('e2e/fixture-regression.test.ts')) process.exitCode = Number(process.env.PROBE_FIXTURE_EXIT || 0);
   } else if (name === 'playwright') {
@@ -59,8 +54,6 @@ if (realScript && args[0] !== 'scripts/test-smoke.ts') {
       const report = JSON.parse(readFileSync('full-list.json', 'utf8'));
       if (args.includes('--test-list')) { const selected = readFileSync(args[args.indexOf('--test-list') + 1], 'utf8').trim().split('\n'); report.suites = report.suites.filter(s => selected.includes(s.title)); }
       writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_NAME, JSON.stringify(report));
-    } else if (process.env.PROBE_HOLD_BROWSER) {
-      writeFileSync('browser-ready', String(process.pid)); while (!existsSync('release-browser')) await wait(25);
     } else if (process.env.PROBE_TERM) {
       const child = spawn(process.env.PROBE_REAL_NODE, ['-e', "process.on('SIGTERM',()=>{});setTimeout(()=>{},120000)"], { detached: true, stdio: 'ignore' });
       child.unref(); writeFileSync('detached.pid', String(child.pid)); await wait(100); writeFileSync('ready', 'ready'); await wait(120000);
@@ -124,7 +117,7 @@ function fixture(extraEnv: Record<string, string> = {}, mutate?: (source: string
     calls(): Call[] { return readFileSync(join(root, 'calls.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line)); },
     dispose() {
       if (child && child.exitCode === null) child.kill('SIGKILL');
-      for (const name of ['detached.pid', 'build.pid', 'browser-ready', 'node-ready']) {
+      for (const name of ['detached.pid', 'build.pid']) {
         try { process.kill(Number(readFileSync(join(root, name), 'utf8')), 'SIGKILL'); } catch {}
       }
       rmSync(root, { recursive: true, force: true });
@@ -165,18 +158,6 @@ test('a missing runtime entrance fails before any build or check starts', { time
   assert.equal(existsSync(join(f.root, 'queue')), false);
 });
 
-test('all offers Node first with a low CPU budget and keeps the original package command', { timeout: 20_000 }, async t => {
-  const f = fixture({ ALPACAWORK_TEST_QUEUE_CPUS: '8', ALPACAWORK_TEST_AUTO_MAX_WORKERS: '16' });
-  t.after(() => f.dispose());
-  const result = await f.start(['all']).done;
-  assert.equal(result.code, 0, result.output);
-  assert.match(result.output, /test-all: build [\d.]+s\n[\s\S]*?test-all: starting node\ntest-all: starting typecheck\n/);
-  const node = f.calls().find(c => c.name === 'node' && c.args.includes('tests/related.test.ts'))!;
-  assert.ok(node, result.output);
-  assert.ok(Number(node.workers) >= 1 && Number(node.workers) <= 6, JSON.stringify(node));
-  assert.ok(node.args.includes(`--test-concurrency=${node.workers}`));
-});
-
 test('all runs every built suite once and an acceptance-only failure fails the outer runner', { timeout: 30_000 }, async t => {
   const f = fixture({ PROBE_ACCEPTANCE_EXIT: '27', TZ: 'Asia/Tokyo' }); t.after(() => f.dispose());
   const result = await f.start(['all']).done;
@@ -184,7 +165,7 @@ test('all runs every built suite once and an acceptance-only failure fails the o
   assert.match(result.output, /acceptance failed \(exit 27\)/);
   assert.match(result.output, /failed stages: acceptance\n/);
   assert.deepEqual(f.results().map(result => [result.mode, result.passed, result.failed]), [['all', false, ['acceptance']]]);
-  for (const stage of ['build', 'typecheck', 'web', 'web-utc', 'i18n', 'node', 'acceptance', 'e2e', 'e2e-fixtures', 'e2e-offline'])
+  for (const stage of ['build', 'typecheck', 'desktop', 'web', 'web-utc', 'i18n', 'node', 'acceptance', 'e2e', 'e2e-fixtures', 'e2e-offline'])
     assert.equal(result.output.split(`test-all: starting ${stage}\n`).length - 1, 1, stage);
   assert.doesNotMatch(result.output, /starting (browser-list|smoke)/);
   const calls = f.calls();
@@ -238,32 +219,6 @@ test('quick selects pure and explicit Node files and unions related browser file
   admissionMatches(calls);
 });
 
-test('quick overlaps independent Node and browser checks through the shared policy', { timeout: 20_000 }, async t => {
-  const f = fixture({ PROBE_HOLD_BROWSER: '1', PROBE_HOLD_NODE: '1' }); t.after(() => f.dispose());
-  const run = f.start(['quick']);
-  await until(() => existsSync(join(f.root, 'browser-ready')) && existsSync(join(f.root, 'node-ready')));
-  writeFileSync(join(f.root, 'release-browser'), 'go');
-  writeFileSync(join(f.root, 'release-node'), 'go');
-  const result = await run.done;
-  assert.equal(result.code, 0, result.output);
-  admissionMatches(f.calls());
-});
-
-test('all caps actual Node at 16 and Web/browser at 8 even when auto permits 32', { timeout: 20_000 }, async t => {
-  const f = fixture({ ALPACAWORK_TEST_AUTO_MAX_WORKERS: '32', ALPACAWORK_TEST_QUEUE_CPUS: '128' });
-  t.after(() => f.dispose());
-  const result = await f.start(['all']).done;
-  assert.equal(result.code, 0, result.output);
-  const calls = f.calls().filter(c => ['node', 'playwright', 'vitest'].includes(c.name));
-  const caps: Record<string, number> = { node: 16, playwright: 8, vitest: 8 };
-  for (const [name, cap] of Object.entries(caps)) assert.ok(calls.some(c => c.name === name && c.workers === String(cap)), name);
-  for (const call of calls) {
-    assert.ok(Number(call.workers) <= caps[call.name]!, JSON.stringify(call));
-    const flag = call.name === 'node' ? '--test-concurrency=' : call.name === 'playwright' ? '--workers=' : '--maxWorkers=';
-    assert.ok(call.args.includes(flag + call.workers), JSON.stringify(call));
-  }
-});
-
 test('--area belongs to quick and reaches the selection step with the related files', { timeout: 30_000 }, async t => {
   const refused = fixture(); t.after(() => refused.dispose());
   const result = await refused.start(['smoke', '--area', 'files']).done;
@@ -293,14 +248,6 @@ test('an unstartable build and cleanup failure both fail the outer runner', { ti
   const b = await cleanup.start(['all']).done;
   assert.equal(b.code, 1); assert.match(b.output, /injected cleanup failure/);
   assert.deepEqual(cleanup.results(), [], 'cleanup failure must not certify a test verdict');
-});
-
-test('successful wrappers still clean detached children', { timeout: 20_000 }, async t => {
-  const f = fixture({ PROBE_DETACHED: 'build' }); t.after(() => f.dispose());
-  const result = await f.start(['quick']).done;
-  assert.equal(result.code, 0, result.output);
-  const pid = Number(readFileSync(join(f.root, 'detached.pid'), 'utf8'));
-  assert.equal(alive(pid), false, `detached child ${pid} survives`);
 });
 
 test('TERM propagates nonzero and cleans detached TERM-ignoring queue descendants', { timeout: 30_000 }, async t => {

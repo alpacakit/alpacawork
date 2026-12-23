@@ -208,24 +208,20 @@ describe('presence', () => {
   });
 });
 
-for (const zone of ['Asia/Tokyo', 'UTC', 'America/New_York']) {
-  // All three zones have a fixed offset on this date; instants below are explicit.
-  const offset = zone === 'Asia/Tokyo' ? '+09:00' : zone === 'UTC' ? 'Z' : '-04:00';
-  // Every clock once; other zones only have to read the same local days from their own offset.
-  const clocks = [['23:30', 17], ['00:30', 16], ['10:59', 16], ['11:00', 17], ['14:00', 17]] as const;
-  for (const [clock, day] of zone === 'Asia/Tokyo' ? clocks : clocks.slice(0, 2)) {
-    test(`morning pause chooses the next 11:00 at ${clock} in ${zone}`, () => {
-      const values = { ...settings(), 'push.quiet': true, 'push.quietFrom': '23:00',
-        'push.quietTo': '11:00', 'push.timeZone': zone };
-      const start = at(`2026-10-16T${clock}:00${offset}`);
-      const end = at(`2026-10-${day}T11:00:00${offset}`);
-      assert.equal(morningUntil(start, values), end);
-      const paused = { ...values, 'push.mutedUntil': new Date(end).toISOString() };
-      const presence = new Presence();
-      assert.deepEqual(presence.status(paused, start), { state: 'muted', until: new Date(end).toISOString() });
-      assert.equal(presence.status(paused, end).state, 'away');
-    });
-  }
+// Both sides of midnight and of 11:00, then another zone reading its own local day. The offsets are fixed on these dates.
+for (const [clock, day, zone, offset] of [['23:30', 17, 'Asia/Tokyo', '+09:00'], ['10:59', 16, 'Asia/Tokyo', '+09:00'],
+  ['11:00', 17, 'Asia/Tokyo', '+09:00'], ['00:30', 16, 'America/New_York', '-04:00']] as const) {
+  test(`morning pause chooses the next 11:00 at ${clock} in ${zone}`, () => {
+    const values = { ...settings(), 'push.quiet': true, 'push.quietFrom': '23:00',
+      'push.quietTo': '11:00', 'push.timeZone': zone };
+    const start = at(`2026-10-16T${clock}:00${offset}`);
+    const end = at(`2026-10-${day}T11:00:00${offset}`);
+    assert.equal(morningUntil(start, values), end);
+    const paused = { ...values, 'push.mutedUntil': new Date(end).toISOString() };
+    const presence = new Presence();
+    assert.deepEqual(presence.status(paused, start), { state: 'muted', until: new Date(end).toISOString() });
+    assert.equal(presence.status(paused, end).state, 'away');
+  });
 }
 
 test('default morning pause uses the next 08:00 even before dawn', () => {

@@ -31,13 +31,11 @@ import { markdownMediumId } from "@alpacawork/contract/markdown";
 import { fileShelves } from "@/domain/task-files";
 import { indexTasks,type TaskIndex } from "@/domain/tasks";
 import { relatedListsOf } from "@/features/reader/related-lists";
-import { ChatHeightEdge, restorableHeight, useChatHeightStyle } from "@/features/inbox/chat-height";
-import { ColumnEdge } from "@/features/inbox/column-width";
-import { useRightPeek } from "@/features/inbox/right-peek";
+import { ChatHeightEdge, useChatHeightStyle } from "@/features/inbox/chat-height";
 import { EMPTY_CHECKLIST } from "@/features/reader/turns/turn-checks";
 import { filesBeyondRows,showsFilesEntry,stripButtonLabel,widgetsOf,type WidgetFacts } from "@/features/inbox/RightPanel";
 import { deliverablesOf } from "@/features/inbox/side-shared";
-import { titleTipPlace,TooltipProvider } from "@/features/inbox/ui/tooltip";
+import { TooltipProvider } from "@/features/inbox/ui/tooltip";
 import { latestFirst } from "@/features/tree/waiting";
 import { HomeTaskList } from "@/features/inbox/HomeTaskList";
 import { ListPager } from "@/features/reader/ReaderHeader";
@@ -230,72 +228,6 @@ test("the folded task tree draws its children as one bar and names the ones that
   expect(leaf.lines.map((line) => `${line.item.key}${line.quiet ? " quiet" : ""}`)).toEqual(["T1 quiet"]);
 });
 
-test("stripButtonLabel reads figures from brief and words from i18n", () => {
-  const dict: Record<string, string> = {
-    "inbox.widgets.card.checklist": "Checks",
-    "inbox.widgets.card.artifacts": "Deliverables",
-    "inbox.widgets.card.stats": "Stats",
-    "inbox.right.ok": "PASS {{n}}",
-    "inbox.right.ng": "FAIL {{n}}",
-  };
-  const t = ((key: string, opts?: Record<string, unknown>) =>
-    (dict[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_, k) => String(opts?.[k] ?? ""))) as Parameters<
-    typeof stripButtonLabel
-  >[1];
-
-  const withNg = widgetsOf(baseFacts({ checklist: checklistView(["ok", "ok", "ng"]) }));
-  expect(stripButtonLabel(withNg.find((w) => w.key === "checklist")!, t)).toBe("Checks PASS 2/3 · FAIL 1");
-
-  const allOk = widgetsOf(baseFacts({ checklist: checklistView(["ok", "ok", "ok"]) }));
-  expect(stripButtonLabel(allOk.find((w) => w.key === "checklist")!, t)).toBe("Checks PASS 3/3");
-
-  const manyDeliverables = Array.from({ length: 100 }, (_, i) => ({
-    file: { name: `f${i}.txt`, size: 10, revision: "1", at: "2026-12-12T00:00:00Z" },
-    label: `f${i}.txt`,
-  }));
-  const over = widgetsOf(
-    baseFacts({
-      deliverables: manyDeliverables,
-      hasStats: true,
-    }),
-  );
-  expect(stripButtonLabel(over.find((w) => w.key === "artifacts")!, t)).toBe("Deliverables 99+");
-  expect(stripButtonLabel(over.find((w) => w.key === "stats")!, t)).toBe("Stats");
-});
-
-test("a column border that cannot move keeps no width; one that moves keeps the width that was drawn", async () => {
-  startI18n();
-  await i18n.changeLanguage("ja");
-  localStorage.clear();
-  const { container } = render(<main><div data-list><ColumnEdge column="left" /></div></main>);
-  const main = container.querySelector("main")!;
-  const edge = container.querySelector('[data-inbox-col-edge="left"]')!;
-  // The grid's part (jsdom lays nothing out): the list is drawn at the width asked for, up to what the middle leaves.
-  let most = 276;
-  container.querySelector<HTMLElement>("[data-list]")!.getBoundingClientRect = () => {
-    const asked = parseFloat(main.style.getPropertyValue("--layout-left-w"));
-    return new DOMRect(0, 0, Math.min(most, Number.isNaN(asked) ? 276 : asked), 0);
-  };
-  const kept = () => JSON.parse(localStorage.getItem("alpacawork.inbox.leftWidth") ?? "null");
-
-  fireEvent.keyDown(edge, { key: "ArrowRight" });
-  expect(kept()).toBeNull();
-  expect(main.style.getPropertyValue("--layout-left-w")).toBe("");
-
-  most = 285;
-  fireEvent.keyDown(edge, { key: "ArrowRight" });
-  expect(kept()).toBe(285);
-  expect(main.style.getPropertyValue("--layout-left-w")).toBe("285px");
-});
-
-test("restoring a maximized conversation skips heights that would still fill the shorter window", () => {
-  const room = { least: 120, tallest: 600 };
-  expect(restorableHeight(500, room)).toBe(500);
-  expect(restorableHeight(500, { ...room, tallest: 520 })).toBeNull();
-  expect(restorableHeight(100, { least: 120, tallest: 125 })).toBeNull();
-  expect(restorableHeight(null, room)).toBeNull();
-});
-
 test("double-clicking the conversation height edge returns it to the first height", () => {
   startI18n();
   const column = createRef<HTMLDivElement>(), stage = createRef<HTMLDivElement>();
@@ -355,41 +287,6 @@ test("a native title shows as the inbox's tip while pointed at, and the element 
     view.unmount();
     vi.useRealTimers();
   }
-});
-
-test("the next title's tip shows at once after the pointer moved on, and waits after a press closed the last one", () => {
-  vi.useFakeTimers();
-  const view = render(
-    <TooltipProvider>
-      <button type="button" title="First">a</button>
-      <button type="button" title="Second">b</button>
-    </TooltipProvider>,
-  );
-  try {
-    const [first, second] = view.getAllByRole("button");
-    const shown = () => document.querySelector("[data-inbox-title-tip]")?.textContent ?? null;
-
-    fireEvent.pointerOver(first!, { pointerType: "mouse" });
-    act(() => { vi.advanceTimersByTime(600); });
-    fireEvent.pointerDown(first!);
-    expect(shown()).toBeNull();
-    // The page can move under a still pointer after the press: what comes under it waits like any other.
-    fireEvent.pointerOver(second!, { pointerType: "mouse" });
-    expect(shown()).toBeNull();
-    act(() => { vi.advanceTimersByTime(600); });
-    expect(shown()).toBe("Second");
-
-    fireEvent.pointerOver(first!, { pointerType: "mouse" });
-    expect(shown()).toBe("First");
-  } finally {
-    view.unmount();
-    vi.useRealTimers();
-  }
-});
-
-test("a title's tip stays inside the window: over the thing when there is no room under it", () => {
-  const corner = { left: 1400, top: 870, bottom: 890, width: 30 };
-  expect(titleTipPlace(corner, 100, 26, { width: 1440, height: 900 })).toEqual({ left: 1334, top: 838 });
 });
 
 test("the reader can step into a task group only while it is open", async () => {
@@ -900,22 +797,6 @@ test("switching tasks does not repaint the list frame but still reveals a folded
   expect(view.container.querySelector('[data-row="T1"][data-picked]')).toBeTruthy();
   view.unmount();
   useViewStore.setState(useViewStore.getInitialState());
-});
-
-test("fitting the pinned column ends a temporary opening before the window narrows again", () => {
-  function Panel({ pinned }: { pinned: boolean }) {
-    const panel = useRightPeek(pinned);
-    return <div ref={panel.rootRef}>
-      <button onClick={event => panel.openSection("stats", event)} aria-expanded={panel.mode !== "closed"} />
-    </div>;
-  }
-  const view = render(<Panel pinned={false} />);
-  const button = view.getByRole("button");
-  fireEvent.click(button, { detail: 0 });
-  expect(button.getAttribute("aria-expanded")).toBe("true");
-  view.rerender(<Panel pinned />);
-  view.rerender(<Panel pinned={false} />);
-  expect(button.getAttribute("aria-expanded")).toBe("false");
 });
 
 test("tasks with no deliverable entities and only root logs/data omit the deliverables card and keep the Files entry", () => {

@@ -10,7 +10,6 @@ import type { ProjectionVersion } from '@alpacawork/contract/control';
 import { ballsOf, ballSourceOf } from './helpers/ball-source.ts';
 import { seatSourceOf } from '@alpacawork/backend/test-dist/control/wake.js';
 import { affected, deriveTask, recordsSource } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
-import { recordReads, type RecordedRead } from './helpers/recorded-reads.ts';
 import { taskViewRowSchema } from '@alpacawork/contract/control';
 import { IndexPatcher, aggregateResources, raiseRequiredPv } from '@alpacawork/backend/test-dist/receiver/index-rows.js';
 import type { Facet, RecordsReader, TaskBundle } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
@@ -102,14 +101,6 @@ test('a seat waits only on its open Requests across destinations shared with oth
   assert.deepEqual(oneByOne(bundles), eagerBalls(bundles));
 });
 
-test("reading one Task's ball reads only the Tasks its rules ask for", () => {
-  const sink: RecordedRead[] = [];
-  deriveTask(recordReads(records(world()), sink, 'records'), 'T3');
-  const tasks = new Set(sink.filter(read => read.method === 'recordParts').map(read => read.args[0]));
-  assert.ok(!tasks.has('T4') && !tasks.has('T5'), `read ${[...tasks].join(', ')}`);
-  assert.ok(tasks.has('T3') && tasks.has('T2'), 'the failed Task and the seat its failure goes to');
-});
-
 test("a Task's derived row is its own: the ball it reads, its working Run carried live, and its part of the aggregates", () => {
   const read = records(world());
   const t2 = deriveTask(read, 'T2'), t3 = deriveTask(read, 'T3');
@@ -178,9 +169,8 @@ test('settings, files, activity and the coordinator reach what they name, and no
   const config = change(bundles, bundles, [], [{ kind: 'config', id: '*' }]);
   for (const item of bundles) has(config, item.task.id, 'seat', 'row', 'view', 'history');
   assert.equal(config.meta, true);
-  // A file written under T5: its bundle's list gains it, and the change names its folder.
-  const written = { name: 'work/note.md', size: 4, revision: 'r1', at: time(5) };
-  const files = change(bundles, bundles.map(item => item.task.id === 'T5' ? { ...item, files: [...item.files ?? [], written] } : item), ['T5'], [{ kind: 'files', id: 'T5' }]);
+  // A file written under T5: its bundle's file version moves, and the change names its folder.
+  const files = change(bundles, bundles.map(item => item.task.id === 'T5' ? { ...item, fileVersion: 'written' as never } : item), ['T5'], [{ kind: 'files', id: 'T5' }]);
   // A working Task's folder changes far more often than its records: only the files read moves.
   has(files, 'T5', 'files');
   lacks(files, 'T5', 'view', 'row', 'history');

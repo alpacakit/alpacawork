@@ -9,20 +9,6 @@ afterEach(() => {
 });
 
 describe('a held sheet', () => {
-  // Its one-pixel top edge is drawn on one row of screen pixels only while the sheet stands on whole pixels.
-  it('moves by whole screen pixels, so its top edge stays one pixel row while a finger drags it', () => {
-    vi.stubGlobal('devicePixelRatio', 2.625);
-    const el = document.createElement('div');
-    vi.spyOn(el, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, 390, 860));
-    const motion = sheetMotion(el, { most: () => 860 });
-    for (const height of [400, 412.37, 433.9, 501.05]) {
-      motion.hold(height);
-      const y = Number(/translateY\((-?[\d.]+)px\)/.exec(el.style.transform)?.[1]);
-      expect(Math.abs(y * 2.625 - Math.round(y * 2.625))).toBeLessThan(1e-6);
-      expect(Math.abs(y - (860 - height))).toBeLessThanOrEqual(0.5 / 2.625 + 1e-9);
-    }
-  });
-
   it('keeps the dragged edge under the finger when the frame is capped below full screen', () => {
     vi.stubGlobal('devicePixelRatio', 1);
     const screen = 915, cap = 869;

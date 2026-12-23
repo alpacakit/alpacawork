@@ -103,7 +103,7 @@ for (const phone of [false]) test.describe(phone ? 'phone' : 'pc', () => {
     expect(copied.types.sort()).toEqual(['text/html', 'text/plain']);
     expect(copied.plain).toBe(`[T112 ${title('T112')}](${link}) Open the sample\nLine 2 /letmesketch`);
     expect(copied.html).toContain(`data-alpacawork="task"`);
-    expect(copied.html).toContain(`<span data-alpacawork="skill">/letmesketch</span>`);
+    expect(copied.html).toContain(`<span data-alpacawork="skill" data-alpacawork-invocation="/">/letmesketch</span>`);
 
     // Touch differs in how a copy is made, above and in the last step; what a paste makes has no branch by device.
     if (!phone) {

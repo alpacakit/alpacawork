@@ -18,7 +18,7 @@ const args = [arg(bridge ? '-m' : '--model'), bridge ? effort : arg('--effort')]
 const emit = value => {
   if (bridge && value.type === 'result') {
     if (!value.is_error) writeFileSync(arg('-o'), value.result);
-    process.stdout.write(JSON.stringify({ type: value.is_error ? 'turn.failed' : 'turn.completed' }) + '\n');
+    process.stdout.write(JSON.stringify(value.is_error ? { type: 'turn.failed', error: { message: value.result } } : { type: 'turn.completed' }) + '\n');
   } else process.stdout.write(JSON.stringify(value) + '\n');
 };
 const input = createInterface({ input: process.stdin });

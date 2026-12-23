@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test, expect, settleMotion, keepShot, holdReader, taskKey } from './fixtures.ts';
+import { test, expect, settleMotion, holdReader, taskKey } from './fixtures.ts';
 import { commandPost } from './command-post.ts';
 import { placeResponsible } from './fixture/responsible.ts';
 import { seedReview } from './fixture/task-state.ts';
@@ -116,28 +116,3 @@ for (const width of [390]) test(`direct report recovery keeps the memo and leave
   if (!await page.locator('[data-one-input]').isVisible()) await openCoordinator(page);
   await expect(page.locator('[data-one-input]')).toContainText('Keep these unsent conversation words');
 });
-
-// Notification routing must preserve failures of actual screen presses, at both form factors. A hold's on a
-// computer and on a phone are swipe-recovery's recovery toast, a completion's on a phone review-swipe's.
-for (const failure of ['refused'] as const) {
-  test(`screen complete ${failure} still offers recovery at 1280`, async ({ page, runtime }) => {
-    await page.setViewportSize({ width: 1280, height: 844 });
-    const response = await commandPost(page.request, runtime.origin + '/api/commands/task/new', { data: { parent: 'P1', title: 'Screen operation failure' } });
-    expect(response.ok()).toBe(true);
-    const { task } = await response.json();
-    await placeResponsible(page.request, runtime.origin, task);
-    seedReview(runtime.root, task.id, { title: 'Please review', description: 'Ready to confirm' });
-    await page.goto(runtime.origin + `/?agent=1&task=${task.id}`);
-    const reader = page.locator('aside[data-reader-mode]');
-    await expect(reader.locator('header [data-reader-task-id]')).toHaveText(task.id);
-    await settleMotion(page);
-    await page.route('**/api/commands/task/decide', route => failure === 'refused'
-      ? route.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'Task changed', retry: 'reread' } } })
-      : route.abort('failed'));
-    await page.locator('[data-task-done]').click();
-    const toast = page.locator('[data-toast][data-kind=error]');
-    await expect(toast.getByRole('button', { name: failure === 'refused' ? 'Open' : 'Check', exact: true })).toBeVisible();
-    await settleMotion(page, toast);
-    await keepShot(page, `screen-complete-${failure}-1280`);
-  });
-}

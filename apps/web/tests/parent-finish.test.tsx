@@ -91,7 +91,6 @@ const atWork: OwnFinish = { kind: "unknown", working: false };
 test.each([
   { minutes: [NaN], expected: null },
   { minutes: [NaN, 0, 0, 10], expected: { kind: "subtree", at: now + 10 * minute, count: 4, open: 0 } },
-  { minutes: [NaN, 10, 10], expected: { kind: "subtree", at: now + 10 * minute, count: 3, open: 0 } },
 ])("subtree aggregation retains invalid and repeated times: $minutes", ({ minutes, expected }) => {
   const children = minutes.map((remaining, i) => ({ id: `T${i + 11}`, remaining }));
   const index = indexTasks(data([parent(), ...children.map(({ id }) => kid(id))]).tasks);

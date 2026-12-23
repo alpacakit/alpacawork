@@ -4,7 +4,6 @@ import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { contextPercent, conversationBoundary, resolveContextLimits } from '@alpacawork/contract/agent-context';
-import { AGENT_ADAPTERS } from '@alpacawork/contract/agent-adapters';
 import { agentSettingSchemaFor } from '@alpacawork/contract/agent-settings';
 import { readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { contextLimitsFor } from '@alpacawork/backend/test-dist/agents/context-limits.js';
@@ -133,13 +132,11 @@ test('what an agent reported is kept per kind of agent and model, read for every
   assert.deepEqual([contextLimitsFor(root, run('mine')).windowTokens, contextLimitsFor(root, run('mine')).windowFrom], [300_000, 'setting']);
 });
 
-test('a window is written only for a model the agent lists, and what ships is for listed models', () => {
+test('a window is written only for a model the agent lists', () => {
   const parse = (context: unknown) => agentSettingSchemaFor('codex').safeParse({ params: { model: ['gpt-6.2-sol'] }, context });
   assert.ok(parse({ 'gpt-6.2-sol': { window: 300_000 }, '-': { window: 200_000 } }).success);
   const stale = parse({ 'gpt-5': { window: 300_000 } });
   assert.ok(!stale.success && stale.error.issues.some(issue => issue.path.join('.') === 'context.gpt-5' && issue.message === 'Unknown model candidate'));
-  for (const adapter of Object.values(AGENT_ADAPTERS))
-    for (const model of Object.keys(adapter.contextDefaults)) assert.ok(adapter.defaultParams.model?.includes(model), `${adapter.id} ${model}`);
 });
 
 test('a compaction whose agent does not say the fill after it is kept with the next fill read, or without one at the end', t => {

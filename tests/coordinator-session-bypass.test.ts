@@ -15,7 +15,7 @@ import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-impor
 import { initializeControlFixture } from './helpers/control-fixture.ts';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 
-test('send now bypasses a waiting message with different choices', () => {
+test('send now bypasses a waiting message with different choices and never joins that one', () => {
   const root = mkdtempSync(join(tmpdir(), 'session-bypass-'));
   let store: RunStore | undefined;
   try {
@@ -49,6 +49,7 @@ test('send now bypasses a waiting message with different choices', () => {
     assert.notDeepEqual(waiting.launch.values, sent.launch.values);
     assert.deepEqual(sent.session, store.runtimeGet(first.id)!.session);
     assert.deepEqual(waiting.session, sent.session);
+    conversation.sendNow(cid, waiting.requestId);
     conversation.sendNow(cid, sent.requestId);
     planInputs(store);
     const inputs = store.connection.prepare('SELECT instruction_run_no FROM run_inputs WHERE initial=0').all();

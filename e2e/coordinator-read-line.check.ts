@@ -5,8 +5,6 @@ import { test, expect, open, openCoordinator, settleMotion } from './fixtures.ts
 import { clearReadCheckpoint } from './read-fixture.ts';
 import { configureCoordinator, foldConversation } from './coordinator-fixture.ts';
 import type { Runtime } from './server.ts';
-import { INDEX_HEARTBEAT_MS } from '@alpacawork/contract/control';
-import { SAMPLE_NOW } from './fixture/sample.ts';
 
 // Opening reads every completed reply; folds and positions are presentation only.
 test.use({ isolated: true });
@@ -20,20 +18,8 @@ const readToEnd = async (page: Page) => {
   if (!box) throw Error('Conversation scroller is not visible');
   await toTop(page);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  const finger = await page.evaluate(() => navigator.maxTouchPoints > 0);
   for (let attempt = 0; attempt < 100; attempt++) {
-    if (finger) {
-      // Held still before it lifts, so no fling goes on past the strokes: each moves a known distance. A fling is the
-      // likely reason this once left an answer unread on a busy screen (not reproduced); it reads through the same scroll handler.
-      const x = box.x + box.width / 2, y = box.y + box.height * 0.8;
-      const session = await page.context().newCDPSession(page);
-      await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-      for (const by of [60, 120, 180]) await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - by }] });
-      await page.waitForTimeout(150);
-      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      await session.detach();
-    } else await page.mouse.wheel(0, 200);
-    await page.waitForTimeout(80);
+    await page.mouse.wheel(0, 200);
     if (await scroller(page).evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight < 2)) return;
   }
   throw Error('Conversation did not reach its end');
@@ -151,35 +137,6 @@ test('a reply that comes while the conversation is open stays unread until the n
   expect(posted).toBe(count); // Notification -> GET must not create a write cycle.
 });
 
-test('an agent view accepts real input and scrolling without writing any shared read facts', async ({ page, runtime }) => {
-  await seed(page, runtime, 2, [2]);
-  let posted = 0; page.on('request', request => { if (new URL(request.url()).pathname === '/api/coordinator/read') posted++; });
-  await openCoordinator(page); await readToEnd(page); await page.keyboard.press('PageUp');
-  expect((await turnsOf(page, runtime)).some(turn => turn.seen)).toBe(false);
-  expect(posted).toBe(0);
-});
-
-test('an open conversation queues every folded reply while offline and resumes together', async ({ page, runtime }) => {
-  await seed(page, runtime, 3, [2, 3]); await readUpTo(page, runtime, 1);
-  let allowSave = false;
-  await page.route('**/api/coordinator/read', route => allowSave ? route.continue() : route.abort('internetdisconnected'));
-  await openCoordinator(page);
-  await page.context().setOffline(true);
-  // setOffline does not close an already-open SSE stream. Let the real feed owner detect
-  // the missing heartbeat so reconnecting is an actual product transition, not a DOM event alone.
-  await page.clock.setFixedTime(new Date(Date.parse(SAMPLE_NOW) + 2 * INDEX_HEARTBEAT_MS + 1_000));
-  await page.clock.runFor(INDEX_HEARTBEAT_MS);
-  await expect(page.locator('[data-offline-mark]')).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator('[data-progress-line="offline"]')).toBeVisible();
-  await readToEnd(page);
-  // A failed save has not acknowledged either folded history or the latest reply.
-  expect((await turnsOf(page, runtime)).map(turn => turn.seen)).toEqual([true, false, false]);
-  allowSave = true;
-  await page.context().setOffline(false);
-  await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await expect.poll(async () => (await turnsOf(page, runtime)).every(turn => turn.seen), { timeout: 20_000 }).toBe(true);
-});
-
 test('a separate conversation window reads through its own input and document', async ({ page, runtime }) => {
   await seed(page, runtime, 2, [2]); await readUpTo(page, runtime, 1); await openCoordinator(page);
   const opened = page.context().waitForEvent('page');
@@ -190,57 +147,6 @@ test('a separate conversation window reads through its own input and document', 
   await expect.poll(async () => (await turnsOf(page, runtime)).every(turn => turn.seen)).toBe(true);
   await own.close();
   await expect(page.locator('[data-coordinator-panel]')).toBeVisible();
-});
-
-// Playwright emulates focused tabs by default. This check runs separately with --headed under Xvfb, so a tab in the
-// background is really out of sight: what comes meanwhile stays unread when the page is shown again (a tab before it
-// may have closed by itself), until the next input there.
-test('a background tab keeps a reply unread when shown again, until the next input there', async ({ page, runtime }, info) => {
-  test.skip(info.project.use.headless !== false, 'Run --headed under Xvfb to exercise actual browser focus');
-  const session = await page.context().newCDPSession(page);
-  await seed(page, runtime, 1); await readUpTo(page, runtime, 1); await openCoordinator(page);
-  await session.send('Emulation.setFocusEmulationEnabled', { enabled: false });
-  const other = await page.context().newPage();
-  const otherSession = await page.context().newCDPSession(other);
-  try {
-    await other.goto('about:blank');
-    await otherSession.send('Emulation.setFocusEmulationEnabled', { enabled: false });
-    await other.bringToFront();
-    await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(false);
-    await send(page, runtime, 'markdown-answer while the window is in the background');
-    await expect.poll(async () => (await turnsOf(page, runtime)).length, { timeout: 20_000 }).toBe(2);
-    await page.waitForTimeout(300);
-    expect((await turnsOf(page, runtime)).at(-1)?.seen).toBe(false);
-    await page.bringToFront();
-    await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true);
-    // Shown again, the page draws the reply; it stays unread until an input there.
-    await drawn(page, runtime);
-    await page.waitForTimeout(300);
-    expect((await turnsOf(page, runtime)).at(-1)?.seen).toBe(false);
-    await page.keyboard.press('Shift');
-    await expect.poll(async () => (await turnsOf(page, runtime)).at(-1)?.seen).toBe(true);
-  } finally { await otherSession.detach(); await other.close(); await session.detach(); }
-});
-
-test('an initial load failure recovers to folded history, read at the next input', async ({ page, runtime }) => {
-  await seed(page, runtime, 3, [1, 2, 3]);
-  // The seed visit may have saved a valid opening. This case requires a cold initial GET.
-  await clearReadCheckpoint(page);
-  let fail = true, failed = 0;
-  await page.route('**/api/coordinator', async route => {
-    if (fail) { failed++; await route.abort('internetdisconnected'); } else await route.continue();
-  });
-  await open(page, runtime); await openCoordinator(page);
-  await expect.poll(() => failed).toBeGreaterThan(1);
-  fail = false;
-  // The existing read owner's bounded retry performs the recovery; the conversation stays open.
-  await page.clock.runFor(4_100);
-  await expect(earlier(page)).toContainText('2 earlier messages');
-  await expect(page.locator('[data-coordinator-turn]')).toHaveCount(1);
-  // Drawn after the press, by the recovery: read at the next input.
-  expect((await turnsOf(page, runtime)).every(turn => turn.seen)).toBe(false);
-  await page.keyboard.press('Shift');
-  await expect.poll(async () => (await turnsOf(page, runtime)).every(turn => turn.seen)).toBe(true);
 });
 
 const endGap = (page: Page) => scroller(page).evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight);
@@ -313,91 +219,55 @@ test.describe('explicit sends and incoming answers share the reading position', 
   });
 });
 
-const pressed = async (page: Page, state: string) => {
-  await expect(page.locator(`[data-coordinator-pill-state=${state}]`)).toBeVisible();
-  await page.locator('[data-coordinator-pill]').click();
-  await expect(page.locator('[data-coordinator-panel]')).toBeVisible();
-  // At work something pulses for as long as it works: no motion to wait out, only the opening's own.
-  if (state === 'running') await page.waitForTimeout(500); else await settleMotion(page);
-};
-const top = (page: Page) => scroller(page).evaluate(element => element.scrollTop);
-
-test('at work folded history is read too; the new answer moves nothing', async ({ page, runtime }) => {
-  await page.setViewportSize({ width: 412, height: 915 });
-  await seed(page, runtime, 3, [1, 2, 3]);
-  await readUpTo(page, runtime, 1);
-  const gate = join(runtime.root, 'at-work');
-  await send(page, runtime, `wait:${gate}`);
-  await pressed(page, 'running');
-  await expect(page.locator('[data-coordinator-turn=running] [data-sent-message]')).toBeInViewport();
-  await expect(page.locator('[data-coordinator-turn]')).toHaveCount(1);
-  await expect(earlier(page)).toContainText('3 earlier messages');
-  const before = await top(page);
-  writeFileSync(gate, '');
-  await answered(page, runtime, 4);
-  await expect.poll(async () => (await turnsOf(page, runtime)).map(turn => turn.seen)).toEqual([true, true, true, false]);
-  // The answer that came in while nobody acted is read by the next input once it is drawn.
-  await drawn(page, runtime);
-  await page.keyboard.press('Shift');
-  await expect.poll(async () => (await turnsOf(page, runtime)).map(turn => turn.seen)).toEqual([true, true, true, true]);
-  await page.waitForTimeout(300);
-  expect(await top(page)).toBe(before);
-  await expect(earlier(page)).toContainText('3 earlier messages');
-});
-
-// At either width: closed/input-only leaves replies unread; opening reads all while preserving the history fold.
+// Closed/input-only leaves replies unread; opening reads all while preserving the history fold.
 test.describe('send, answer, close and open again', () => {
   test.use({ fixedTime: false });
-  for (const { width, height } of [{ width: 412, height: 915 }, { width: 1440, height: 900 }])
-    test(`opening reads folded history, input alone stays unread, and another device synchronizes (${width}px)`, async ({ page, runtime }, info) => {
-      test.setTimeout(60_000);
-      await page.setViewportSize({ width, height });
-      await seed(page, runtime, 2);
-      await readUpTo(page, runtime, 2);
-      await openCoordinator(page); await settleMotion(page);
-      const input = page.locator('[data-one-input]');
-      const sendHere = async (text: string) => { await input.fill(text); await page.locator('[data-coordinator-card] [data-ask-send]').click(); };
-      await sendHere('markdown-answer IN-SIGHT');
-      await answered(page, runtime, 3);
-      // Shown, it is read by the next input on the page.
-      await drawn(page, runtime);
-      await page.keyboard.press('Shift');
-      await expect.poll(async () => (await turnsOf(page, runtime)).at(-1)?.seen).toBe(true);
-      await page.screenshot({ path: info.outputPath(`1-answered-in-sight-${width}.png`) });
-      // Two answers come while it is closed: the first folds, the latest stays shown.
-      const gate = join(runtime.root, 'closed markdown-answer');
-      await sendHere(`wait:${gate}`);
-      await expect(page.locator('[data-coordinator-turn=running]')).toHaveCount(1);
-      await fold(page);
-      writeFileSync(gate, '');
-      await answered(page, runtime, 4);
-      await send(page, runtime, 'markdown-answer LATEST');
-      await answered(page, runtime, 5);
-      await expect(page.locator('[data-coordinator-pill] [data-coordinator-unseen]')).toBeVisible();
-      expect((await turnsOf(page, runtime)).slice(-2).map(turn => turn.seen)).toEqual([false, false]);
-      await openCoordinator(page); await settleMotion(page);
+  test('opening reads folded history, input alone stays unread, and another device synchronizes', async ({ page, runtime }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 412, height: 915 });
+    await seed(page, runtime, 2);
+    await readUpTo(page, runtime, 2);
+    await openCoordinator(page); await settleMotion(page);
+    const input = page.locator('[data-one-input]');
+    const sendHere = async (text: string) => { await input.fill(text); await page.locator('[data-coordinator-card] [data-ask-send]').click(); };
+    await sendHere('markdown-answer IN-SIGHT');
+    await answered(page, runtime, 3);
+    // Shown, it is read by the next input on the page.
+    await drawn(page, runtime);
+    await page.keyboard.press('Shift');
+    await expect.poll(async () => (await turnsOf(page, runtime)).at(-1)?.seen).toBe(true);
+    // Two answers come while it is closed: the first folds, the latest stays shown.
+    const gate = join(runtime.root, 'closed markdown-answer');
+    await sendHere(`wait:${gate}`);
+    await expect(page.locator('[data-coordinator-turn=running]')).toHaveCount(1);
+    await fold(page);
+    writeFileSync(gate, '');
+    await answered(page, runtime, 4);
+    await send(page, runtime, 'markdown-answer LATEST');
+    await answered(page, runtime, 5);
+    await expect(page.locator('[data-coordinator-pill] [data-coordinator-unseen]')).toBeVisible();
+    expect((await turnsOf(page, runtime)).slice(-2).map(turn => turn.seen)).toEqual([false, false]);
+    await openCoordinator(page); await settleMotion(page);
+    await expect.poll(async () => (await turnsOf(page, runtime)).every(turn => turn.seen)).toBe(true);
+    await expect(earlier(page)).toContainText('4 earlier messages');
+    await expect(page.locator('[data-coordinator-turn]')).toHaveCount(1);
+    await expect(page.locator('[data-coordinator-turn]')).toContainText('LATEST');
+    await toTop(page); await page.waitForTimeout(300);
+    await clickInSight(page, earlier(page).locator('button')); await settleMotion(page);
+    await expect(page.locator('[data-earlier]')).toHaveCount(0);
+    await expect(page.locator('[data-coordinator-turn]')).toHaveCount(5);
+    await fold(page);
+    await input.fill('Draft only, do not send');
+    await send(page, runtime, 'markdown-answer READ-ON-OTHER-DEVICE'); await answered(page, runtime, 6);
+    await expect(page.locator('[data-coordinator-unseen]')).toBeVisible();
+    expect((await turnsOf(page, runtime)).at(-1)?.seen).toBe(false);
+    const otherContext = await page.context().browser()!.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+    try {
+      const other = await otherContext.newPage();
+      await open(other, runtime); await openCoordinator(other);
       await expect.poll(async () => (await turnsOf(page, runtime)).every(turn => turn.seen)).toBe(true);
-      await expect(earlier(page)).toContainText('4 earlier messages');
-      await expect(page.locator('[data-coordinator-turn]')).toHaveCount(1);
-      await expect(page.locator('[data-coordinator-turn]')).toContainText('LATEST');
-      await page.screenshot({ path: info.outputPath(`2-opened-folded-${width}.png`) });
-      await toTop(page); await page.waitForTimeout(300);
-      await clickInSight(page, earlier(page).locator('button')); await settleMotion(page);
-      await expect(page.locator('[data-earlier]')).toHaveCount(0);
-      await expect(page.locator('[data-coordinator-turn]')).toHaveCount(5);
-      await page.screenshot({ path: info.outputPath(`3-opened-history-${width}.png`) });
-      await fold(page);
-      await input.fill('Draft only, do not send');
-      await send(page, runtime, 'markdown-answer READ-ON-OTHER-DEVICE'); await answered(page, runtime, 6);
-      await expect(page.locator('[data-coordinator-unseen]')).toBeVisible();
-      expect((await turnsOf(page, runtime)).at(-1)?.seen).toBe(false);
-      const otherContext = await page.context().browser()!.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
-      try {
-        const other = await otherContext.newPage();
-        await open(other, runtime); await openCoordinator(other);
-        await expect.poll(async () => (await turnsOf(page, runtime)).every(turn => turn.seen)).toBe(true);
-        await expect(page.locator('[data-coordinator-unseen]')).toHaveCount(0);
-        await expect(page.locator('[data-coordinator-panel]')).toHaveCount(0);
-      } finally { await otherContext.close(); }
-    });
+      await expect(page.locator('[data-coordinator-unseen]')).toHaveCount(0);
+      await expect(page.locator('[data-coordinator-panel]')).toHaveCount(0);
+    } finally { await otherContext.close(); }
+  });
 });

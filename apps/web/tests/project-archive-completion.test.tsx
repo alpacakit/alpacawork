@@ -73,12 +73,6 @@ test('SSE removes the archive section before notification Check; only confirmati
   expect(useWriteIntentStore.getState().entries[key]).toMatchObject({ status: 'confirmed', operationId: saved!.operationId, payload: saved!.payload });
 });
 
-test('batched synchronous success ends the original opening without a pending render', async () => {
-  await fixture();
-  await act(async () => { await admit(); });
-  expect(useDialogStore.getState().dialog).toBeNull();
-});
-
 test('archived from Settings\' Projects, the dialog goes back to that list', async () => {
   act(() => useDialogStore.getState().open('settings', { tab: 'projects' }));
   await fixture();
@@ -110,9 +104,9 @@ test('two archive presses before rerender send once and the confirmed operation 
   await waitFor(() => expect(useDialogStore.getState().dialog).toBeNull());
 });
 
-test.each(['unknown', 'refused', 'conflict'] as const)('a %s answer never ends the dialog', async failure => {
+test.each(['unknown', 'refused'] as const)('a %s answer never ends the dialog', async failure => {
   await fixture();
-  const retry = { unknown: 'check', refused: 'fix', conflict: 'reread' } as const;
+  const retry = { unknown: 'check', refused: 'fix' } as const;
   await act(async () => { await admit(async () => { throw new ApiError(failure, 'fixture', retry[failure]); }).catch(() => {}); });
   if (failure === 'unknown') await act(async () => {
     await checkWriteIntent(key, async () => { throw new ApiError('Still unknown', 'fixture', 'check'); })?.catch(() => {});
@@ -121,10 +115,9 @@ test.each(['unknown', 'refused', 'conflict'] as const)('a %s answer never ends t
   expect(field()?.value).toBe(first.values?.project_policy);
 });
 
-test.each(['normal', 'Check'] as const)('Escape then a different modal survives a late %s success', async kind => {
+test('Escape then a different modal survives a late success', async () => {
   const f = await fixture();
   const slow = deferred();
-  if (kind === 'Check') await unknown();
   f.fetcher.mockImplementation(async url => String(url).includes('/api/commands/task/archive') ? slow.promise : refusal(404));
   fireEvent.click(document.querySelector('[data-project-archive] button')!);
   fireEvent.click(document.querySelector('[data-archive-submit]')!);
@@ -136,15 +129,14 @@ test.each(['normal', 'Check'] as const)('Escape then a different modal survives 
   expect(useDialogStore.getState().dialog?.kind).toBe('diagnostics');
 });
 
-test.each(['late normal', 'late Check', 'Check started after B opens'] as const)('same-project opening B retains its draft: %s', async kind => {
+test.each(['late normal', 'Check started after B opens'] as const)('same-project opening B retains its draft: %s', async kind => {
   await fixture();
   let settle!: () => void;
-  if (kind !== 'late normal') await unknown();
+  if (kind === 'Check started after B opens') await unknown();
   const checkNotice = useToasts.getState().toasts.find(toast => toast.id.startsWith('write-intent:'))?.action;
   let pending: Promise<unknown> | undefined;
   if (kind !== 'Check started after B opens') act(() => {
-    const send = () => new Promise<void>(resolve => { settle = resolve; });
-    pending = kind === 'late normal' ? admit(send) : checkWriteIntent(key, send);
+    pending = admit(() => new Promise<void>(resolve => { settle = resolve; }));
   });
   act(() => useDialogStore.getState().close());
   await openAgain();

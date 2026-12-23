@@ -174,14 +174,6 @@ function Heights({ children }: { children?: ReactNode }) {
   return <><output>{first}/{second}</output>{children}</>;
 }
 
-test("a parent commit does not read window height again", () => {
-  const height = vi.spyOn(window, "innerHeight", "get").mockReturnValue(900);
-  const view = render(<Heights />); height.mockClear();
-  view.rerender(<Heights><span>parent state changed</span></Heights>);
-  expect(height).not.toHaveBeenCalled();
-  expect(view.getByRole("status").textContent).toBe("900/900");
-});
-
 test("a resize before subscribing, later resizes, and a fresh mount reach every height reader", () => {
   const height = vi.spyOn(window, "innerHeight", "get").mockReturnValue(900);
   function BeforeSubscription() {

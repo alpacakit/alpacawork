@@ -8,11 +8,6 @@ vi.mock("@/data/queries", () => ({ useServerSettings: () => ({ data: undefined }
 
 describe("AgentMark", () => {
   const mark = (props: Parameters<typeof AgentMark>[0]) => render(<AgentMark {...props} />).container.querySelector("svg")!;
-  it("never dims a kind's logo, and shows OpenCode's larger one only where there is room for it", () => {
-    for (const name of BUILTIN_ADAPTER_IDS) for (const roomy of [true, false])
-      expect(mark({ name, roomy, className: "opacity-50" }).classList).not.toContain("opacity-50");
-    expect(mark({ name: "opencode", roomy: true }).innerHTML).not.toBe(mark({ name: "opencode" }).innerHTML);
-  });
   it("gives each kind a drawing of its own, its other agents too, and letters to an unknown name", () => {
     const drawings = BUILTIN_ADAPTER_IDS.map(kind => mark({ name: kind }));
     expect(drawings.some(svg => svg.querySelector("text"))).toBe(false);

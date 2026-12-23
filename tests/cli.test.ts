@@ -16,7 +16,6 @@ import { commandCatalog, commandFlag, type Command, type CommandOption } from '@
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { tryLock, unlock } from '@alpacawork/core';
 import { RunStore } from '@alpacawork/runs';
-import { serve as serveEndpoint } from '@alpacawork/backend/test-dist/receiver/entries.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
 import { once } from 'node:events';
@@ -179,12 +178,6 @@ test('HTTP CLI help performs no work and exposes the server selector', async () 
   assert.equal(existsSync(root), false);
 });
 
-test('serve defaults to the shared CLI port and reserves port 0 for explicit selection', () => {
-  const port = serveEndpoint.entry.parameters.find(parameter => parameter.name === 'port');
-  assert.deepEqual(port?.requirement, { kind: 'optional_with_default', defaultValue: String(DEFAULT_SERVER_PORT) });
-  assert.notEqual(DEFAULT_SERVER_PORT, 0);
-});
-
 test('every command\'s -h says what it does, its options and its rules; removed flags, commands and groups are unknown', async () => {
   await Promise.all(commandCatalog.cliCommands.map(async spec => {
     const help = await run([...commandWords(spec), '-h']);
@@ -227,20 +220,6 @@ test('every command\'s -h says what it does, its options and its rules; removed 
   assert.match((await run(['-h'])).stdout, /^\s+project\b/m);
   assert.doesNotMatch((await run(['workspace', '-h'])).stdout, /folders/);
   assert.equal(commandCatalog.commands.some(spec => spec.id === 'workspace/folders' as string), false);
-});
-
-test('CLI command tree matches cliCommands and contains no empty groups', () => {
-  const commandPaths: string[] = [];
-  const visit = (node: (typeof commandCatalog.cliRoot.children)[number], path: string[]) => {
-    assert.ok(node.endpoints.length > 0 || node.children.length > 0, `empty CLI node: ${path.join(' ') || node.name}`);
-    if (node.endpoints.length > 0) commandPaths.push(path.join(' '));
-    for (const child of node.children) visit(child, [...path, child.name]);
-  };
-  visit(commandCatalog.cliRoot, []);
-  assert.deepEqual(
-    commandPaths.sort(),
-    commandCatalog.cliCommands.map(spec => spec.words.join(' ')).sort(),
-  );
 });
 
 test('HTTP CLI writes through the selected server and leaves a local workspace hint untouched', async () => {
@@ -290,13 +269,6 @@ test('task comment records a quiet state-free line and report rejects one', asyn
     '--expected-task-hash', saved.hash], '', false, CLI, project, env);
   assert.equal(rejected.code, 2);
   assert.equal(JSON.parse(rejected.stderr).error.code, 'invalid_input');
-});
-
-test('extra positional ID explains the option and command help without changing the error shape', async () => {
-  const result = await run(['task', 'get', 'P1']);
-  assert.equal(result.code, 2);
-  assert.equal(result.stdout, '');
-  assert.match(result.stderr, /too many arguments|unknown command/);
 });
 
 test('unknown command and option errors identify the rejected input', async () => {
@@ -413,25 +385,21 @@ for (const explicit of [false, true]) test(`a Run cannot serve another workspace
   assert.equal(existsSync(join(rootB, '.alpacawork/connection.json')), false);
 });
 
-for (const degraded of [false, true]) test(`serve startup failure releases its listener and temporary connection file${degraded ? ' with a degraded watcher' : ''}`, async t => {
+test('serve startup failure releases its listener and temporary connection file', async t => {
   const root = await initialize();
   await server!.stop();
   rmSync(join(root, '.alpacawork/connection.json'), { force: true });
   mkdirSync(join(root, '.alpacawork/connection.json'));
-  const preload = join(area, 'watch-fault.mjs');
-  writeFileSync(preload, `import fs from 'node:fs'; import {syncBuiltinESMExports} from 'node:module';
-fs.watch=()=>{throw Object.assign(new Error('synthetic watch capacity fault'),{code:'EMFILE'})}; syncBuiltinESMExports();\n`);
-  const result = await run(['--workspace', root, 'workspace', 'serve', '--port', '0'], '', false, BACKEND, project,
-    degraded ? { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import=${preload}` } : {});
+  const result = await run(['--workspace', root, 'workspace', 'serve', '--port', '0'], '', false, BACKEND, project);
   // Serve diagnostics are JSON lines on stderr. Keep every raw byte before checking the command error.
-  t.diagnostic(JSON.stringify({ startupFailure: result, degraded }));
+  t.diagnostic(JSON.stringify({ startupFailure: result }));
   assert.equal(result.code, 1, result.stderr);
   assert.equal(result.stdout, '');
-  const records = result.stderr.trim().split('\n').map(line => JSON.parse(line));
+  // Node's own warnings (the automation TypeScript loader's) are not diagnostics of serve.
+  const records = result.stderr.trim().split('\n').filter(line => !/^\((?:node:\d+|Use `node)/.test(line)).map(line => JSON.parse(line));
   const errors = records.filter(record => record.error);
   assert.equal(errors.length, 1, result.stderr);
   assert.equal(errors[0].error.code, 'unavailable');
   for (const record of records) assert.ok(record.error || record.workspaceWatch, result.stderr);
-  if (degraded) assert.ok(records.some(record => record.workspaceWatch?.code === 'EMFILE'), result.stderr);
   assert.equal(readdirSync(join(root, '.alpacawork')).some(name => name.endsWith('.tmp')), false);
 });

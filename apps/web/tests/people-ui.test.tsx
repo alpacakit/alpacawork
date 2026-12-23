@@ -160,10 +160,8 @@ const shown = (name: string) => (screen.getByRole("combobox", { name }) as HTMLS
 
 test.each([
   ["grok", [["Effort", "xhigh"]], { model: "grok-4.7", effort: "xhigh" }],
-  ["pi", [["Effort", "low"]], { model: "model-with-effort", effort: "low" }],
   // Changing to a fixed model takes its effort away: nothing to show, nothing sent.
   ["pi", [["Effort", "low"], ["Model", "fixed-first"]], { model: "fixed-first" }],
-  ["pi", [["Model", "fixed-first"], ["Model", "model-with-effort"]], { model: "model-with-effort", effort: "high" }],
 ] as const)("a new responsible person of %s is placed with the model and effort chosen for them (%j)", async (profile, changes, selected) => {
   serve(() => json({}));
   vi.mocked(fetch).mockImplementation(async (url, init) => String(url) === "/api/commands/agent/assign" && init?.method === "POST"

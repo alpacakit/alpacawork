@@ -649,11 +649,12 @@ test('a reported model labels analysis without splitting a restarted owner’s H
   const input = { task: 'T2', turn: 'start' }, reader = new AnalysisTurnReader();
   const read = async (models: ReadonlyMap<string, string>) => analysisTurnDetailSchema.parse(
     await reader.read(frameOfTurn, input, null, 'UTC', models, new Map()));
-  const [before, after, screen] = await Promise.all([read(new Map()), read(new Map([['R1', 'claude-opus-5-5']])),
+  const [before, after, screen] = await Promise.all([read(new Map()), read(new Map([['R1', 'claude-opus-5-6']])),
     history.work(frameOfTurn, 'T2', ['start'], cache)]);
   const model = (detail: typeof before) => detail.records.flatMap(item => item.type === 'run' && item.run.id === 'R1' ? [item.run.model] : [])[0];
-  assert.equal(model(before), 'opus');
-  assert.equal(model(after), 'claude-opus-5-5');
+  // Analysis spells the launch alias out; the reported model replaces it.
+  assert.equal(model(before), 'claude-opus-5-5');
+  assert.equal(model(after), 'claude-opus-5-6');
   const ownerSeats = screen.turns.start!.seats.filter(seat => seat.role === 'owner');
   assert.deepEqual(ownerSeats.map(seat => seat.modelId), ['opus']);
 });

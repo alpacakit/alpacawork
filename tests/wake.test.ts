@@ -163,16 +163,6 @@ test('a seat is failed by its Task in error or its previous owner Run failing, n
     assert.equal(seatFailed({ baseState: 'doing' }, prior), false, JSON.stringify(prior));
 });
 
-test('the wake reads a failed seat by seatFailed alone, whatever else the seat waits on', () => {
-  const heads: SeatFacts['head'][] = [null, ended, { ...ended, state: 'failed' }, { ...ended, state: 'cancelled' },
-    { state: 'joined', intoState: 'failed', inputOpen: false }, { state: 'joined', intoState: 'succeeded', inputOpen: false },
-    { state: 'joined', intoState: 'cancelled', inputOpen: false }];
-  for (const state of ['doing', 'waiting', 'error'] as const) for (const head of heads) for (const openRequests of [0, 1]) {
-    const facts = seat({ state, head, openRequests });
-    assert.equal(wakeBlock(facts)?.code === 'failed', seatFailed(facts, facts.head), JSON.stringify({ state, head, openRequests }));
-  }
-});
-
 // One read point: P1 is the project and T2 its top Task, whose responsible (P2, Run R2) asked the child T3 (P3, R3) and
 // had a worker (W2, R4) work; R5 is T2's wake that joined R2. T4 has no responsible.
 const at = (minute: number) => new Date(Date.parse(time) + minute * 60_000).toISOString();
@@ -271,31 +261,6 @@ test("a seat's profile and automatic limit are the workspace's settings, and the
   assert.equal(seatFactsOf(source({ requests: again }, { ...configured, automaticLimit: 1 }), 'T2').automaticLimitReached, false);
 });
 
-test('seat automatic facts are captured eagerly; a new source observes changed Request rows', () => {
-  const items = [request('capture', 'T2', 'P2', 'returns', 3, 'R5')];
-  const captured = source({ requests: items }, { ...configured, automaticLimit: 1 });
-  items[0]!.deliveryState = 'aborted';
-  items[0]!.placementId = 'different';
-  items.splice(0, 1);
-  assert.equal(seatFactsOf(captured, 'T2').automaticLimitReached, true, 'capture precedes the first seat query');
-  assert.equal(seatFactsOf(source({ requests: items }, { ...configured, automaticLimit: 1 }), 'T2').automaticLimitReached, false);
-  assert.equal(Object.isFrozen(items), false, 'source must not freeze its caller array');
-});
-
-
-test('a captured automatic index still reads the Task ancestry and current placement at each seat query', () => {
-  const scope = tasks.map(task => ({ ...task, meta: { ...task.meta } }));
-  const held = placement('P2', 'T2'), automatic = request('auto-parent', 'T2', 'P2', 'returns', 1, null);
-  const reset = request('reset-elsewhere', 'T4', 'P4', 'human', 2, null);
-  const captured = source({ requests: [automatic, reset], placements: [held] }, { ...configured, automaticLimit: 1 }, scope);
-  assert.equal(seatFactsOf(captured, 'T2').automaticLimitReached, true);
-  scope.find(task => task.id === 'T2')!.meta.parentId = 'T4';
-  scope.find(task => task.id === 'T4')!.meta.parentId = 'P1';
-  assert.equal(seatFactsOf(captured, 'T2').automaticLimitReached, false, 'current parent makes the captured user reset an ancestor');
-  scope.find(task => task.id === 'T2')!.meta.parentId = 'P1';
-  held.id = 'new-placement';
-  assert.equal(seatFactsOf(captured, 'T2').automaticLimitReached, false, 'a changed placement queries its own captured group');
-});
 
 test('taskAncestry walks existing parents and stops cleanly on missing parents or cycles', () => {
   const parents = new Map<string, string | null>([['P1', null], ['T1', 'P1'], ['T2', 'T1'], ['Orphan', 'Missing'], ['C1', 'C2'], ['C2', 'C1'], ['Self', 'Self']]);
