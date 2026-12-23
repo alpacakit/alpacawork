@@ -219,7 +219,7 @@ function DetailRow({ rowKey, at, kind, sender, senderName, from, receiver, recei
       {afterRecipient && <span className="min-w-0 text-soft">{afterRecipient}</span>}
       {leading}
     </span>
-    {text && <HandedLine hand={hand}><span ref={preview} data-turn-preview className={`min-w-0 wrap-anywhere text-sm ${shown ? "text-ink" : "text-row-words"} line-clamp-2 narrow:line-clamp-1`}>{text}</span></HandedLine>}
+    {text && <HandedLine hand={hand}><span ref={preview} data-turn-preview className={`min-w-0 wrap-anywhere text-sm ${shown && !handsOver ? "text-ink" : "text-row-words"} line-clamp-2 narrow:line-clamp-1`}>{text}</span></HandedLine>}
     {summary && <span className="sr-only">{summary}</span>}
   </span>;
   const trigger = "flex w-full min-w-0 items-start gap-x-1.5 text-left";
