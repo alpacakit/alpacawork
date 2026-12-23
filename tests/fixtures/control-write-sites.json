@@ -295,9 +295,9 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
-    "sql": "UPDATE automation_runs SET version=version+1,state=?,phase=NULL,finished_at=?,reason_kind=?,reason=?,condition_result=?, summary=?,notify=?,error=?,failed_phase=?,skip_day=?,expires_at=NULL,attempt=NULL WHERE automation_id=? AND number=? RETURNING version",
+    "sql": "UPDATE automation_runs SET version=version+1,state=?,phase=NULL,finished_at=?,reason_kind=?,reason=?,condition_result=?, summary=?,notify=?,delivery=?,error=?,failed_phase=?,skip_day=?,expires_at=NULL,attempt=NULL WHERE automation_id=? AND number=? RETURNING version",
     "table": "automation_runs",
-    "line": 289,
+    "line": 293,
     "status": "touch"
   },
   {
@@ -635,6 +635,20 @@
     "table": "automation_cursor",
     "line": 34,
     "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/automations/results.ts",
+    "sql": "INSERT INTO automation_results(automation_id,read_run) SELECT ?,max(number) FROM automation_runs WHERE automation_id=? AND number<=? HAVING max(number) IS NOT NULL ON CONFLICT(automation_id) DO UPDATE SET read_run=excluded.read_run WHERE excluded.read_run>read_run",
+    "table": "automation_results",
+    "line": 55,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/automations/results.ts",
+    "sql": "INSERT INTO automation_results(automation_id,choice) VALUES (?,?) ON CONFLICT(automation_id) DO UPDATE SET choice=excluded.choice, read_run=CASE WHEN choice='history' THEN coalesce((SELECT max(number) FROM automation_runs r WHERE r.automation_id=excluded.automation_id),0) ELSE read_run END",
+    "table": "automation_results",
+    "line": 64,
+    "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/signals.ts",

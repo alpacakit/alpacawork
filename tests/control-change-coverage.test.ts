@@ -203,6 +203,9 @@ export async function run(event, context) {
       const recovered = enqueueBundleRun(db, automation, automation.latest, syntheticEvent(), 'live', date());
       settleBundleRun(db, automation, recovered.number, date(), { state: 'done', summary: 'Available again' });
     }));
+    await step('read an automation result', () => bundleCommands['automation/result/read'].run(root, { automation: id, number: 1 }, context()));
+    await step('choose how an automation tells its results', () =>
+      bundleCommands['automation/result/set'].run(root, { automation: id, choice: 'list' }, context()));
     await step('save a changed draft', () => bundleCommands['automation/save'].run(root, { automation: id,
       expectedHash: control.read(db => readBundleAutomation(db, id)).hash,
       files: files.map(file => ({ ...file, source: file.source.replace('Synthetic evidence', 'Updated synthetic evidence') })),
