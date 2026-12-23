@@ -168,7 +168,7 @@ export function LastWordsPill({ style }: { style: CSSProperties }) {
     className={cn(ROW_GIVES_WAY, "pointer-events-auto", COORDINATOR_PILL_FRAME, "gap-0", PILL, PILL_QUIET)}>
     {/* Its name is what it says (the work, the answer and its dot's "new answer"); what a press does is its title. */}
     <button type="button" data-coordinator-expand title={t("coordinatorCard.expand")} onClick={() => useConversation.getState().setExpanded(true)}
-      className={cn(PILL_PART, "min-w-0 gap-1.5 ps-3.5 pe-3")}>
+      className={cn(PILL_PART, "min-w-0 gap-1.5 ps-4 pe-3 narrow:ps-3")}>
       <Swap name={mark} className={MARK}>{drawn}</Swap>
       <Swap name={words} className="min-w-0">{children}</Swap>
     </button>
