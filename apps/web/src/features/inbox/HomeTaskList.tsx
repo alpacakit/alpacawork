@@ -7,9 +7,9 @@ import { useOfflineShown } from "@/data/reach";
 import { useTaskIndex, useWorkspaceInfo } from "@/data/queries";
 import { isDatedRead } from "@/data/read-model";
 import type { Task } from "@/data/types";
-import { intentKey, useWriteIntentStore } from "@/data/write-intent";
 import type { TaskSection } from "@/domain/tasks";
 import { TodayMarks } from "@/features/analysis/TodayMarks";
+import { completionTaken } from "@/features/coordinator/sent-mark";
 import { AutomationAttentionRows } from "@/features/automations/AttentionRows";
 import { useOverdueCount } from "@/features/people/labels";
 import { ListScroll } from "@/features/shell/ListScroll";
@@ -403,9 +403,7 @@ function OtherView({
 function useTaskListMotion(box: RefObject<HTMLElement | null>, deps: DependencyList) {
   const { byId } = useTaskIndex();
   const root = useWorkspaceInfo(info => info.root);
-  // The list no longer has a finished task and does not say how it ended: the press sent from here does.
-  useListMotion(box, deps, undefined, undefined, { lights: key => !byId.has(key)
-    && useWriteIntentStore.getState().entries[intentKey(root, "task/report", key)]?.reader?.answer === "done" ? "var(--done)" : null });
+  useListMotion(box, deps, undefined, undefined, { lights: key => !byId.has(key) && completionTaken(root, key) ? "var(--done)" : null });
 }
 
 type TaskRowsProps = {

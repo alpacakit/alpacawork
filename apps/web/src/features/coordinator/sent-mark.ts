@@ -4,7 +4,7 @@ import { useDraftStore } from '@/features/forms/draft-store';
 import { stateSince } from '@/domain/tasks';
 import { useConversation } from './coordinator';
 import { outgoingItem, type Outgoing } from './editor/outbox';
-import { useWriteIntentStore, type WriteIntent } from '@/data/write-intent';
+import { intentKey, useWriteIntentStore, type WriteIntent } from '@/data/write-intent';
 import { forgetSent, settleSent, useSentHere, type SentHere } from './sent-here';
 import { useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
@@ -98,4 +98,15 @@ export function useSentMark(task: { id: string } & MarkedTask): SentMark | null 
     if (ended) forgetSent(ended.split(','));
   }, [task.id, settle, ended]);
   return verdict.marked;
+}
+
+/**
+ * Whether a task just gone from the list went by the completion sent from this page: the list no longer has a finished
+ * task and does not say how it ended. A send taken back, refused, or whose row has since changed state is already
+ * forgotten (useSentMark); one still waiting out its undo time has ended nothing.
+ */
+export function completionTaken(root: string, taskId: string): boolean {
+  const sent = useWriteIntentStore.getState().entries[intentKey(root, 'task/report', taskId)];
+  return sent?.reader?.answer === 'done' && (sent.status === 'pending' || sent.status === 'confirmed')
+    && useSentHere.getState().sends.some(send => send.requestId === sent.operationId);
 }

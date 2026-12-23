@@ -143,6 +143,17 @@ test("a completed row is lit where it stood, and the rows close up only once it 
   expect(waits.get("c")).toBeGreaterThan(0);
 });
 
+test("a row that goes while a completed one is held goes from where it was seen, over no row that waits to move", () => {
+  const { at } = stubMotion();
+  const { rerender } = render(<Completing rows={["a", "b", "c", "d"]} completed={["a"]} />);
+  at(2000);
+  rerender(<Completing rows={["b", "c", "d"]} completed={["a"]} />);
+  at(2100);
+  // The stub draws a move half done: "d" lands at 60px, is drawn 15px under it, and goes from there.
+  rerender(<Completing rows={["b", "c"]} completed={["a"]} />);
+  expect([...document.querySelectorAll<HTMLElement>('div[aria-hidden="true"]')].map(picture => picture.style.top)).toEqual(["0px", "75px"]);
+});
+
 test("a row taking in the row that stood for it moves from where that stood: nothing fades out over it", () => {
   const { moves, at } = stubMotion();
   const fades: string[] = [];

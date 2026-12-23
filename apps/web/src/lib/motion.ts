@@ -2207,8 +2207,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   contentRestored.current = onContentRestored;
   const lit = useRef(lights);
   lit.current = lights;
-  // When the last lit item has been read, so the list closes up over none that is still held.
-  const heldUntil = useRef(0);
+  // The hold of lit items (`lights`): when the last has been read, the delays of what waits for it, the pictures drawn
+  // meanwhile, and the scroll position the list was left at.
+  const hold = useRef({ until: 0, waits: new Set<number>(), pictures: new Map<HTMLElement, Spot>(), scrolled: 0 }).current;
   const watchesRef = useRef(watchesDrawing);
   watchesRef.current = watchesDrawing;
   const moves = useRef<Moves>(new Map()).current;
@@ -2551,6 +2552,26 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     else dirty.scroll = true;
     scheduleSettle(root, RESIZE_SETTLE_MS);
   };
+  // Scrolled by a hand while a lit item is held, the list closes up at once: only the rows near the screen were set to
+  // move, and others would come into view over them. The scroll a shorter list clamps is no hand's (`hold.scrolled`).
+  const closeUpOnScroll = (root: HTMLElement) => {
+    const until = hold.until;
+    const follow = () => {
+      standAt(hold.pictures, root.getBoundingClientRect().top);
+      if (Math.abs(scrollPosition(root) - hold.scrolled) < 1) return;
+      hold.until = 0;
+      for (const each of root.getAnimations({ subtree: true })) {
+        const delay = Number(each.effect?.getTiming().delay);
+        if (hold.waits.has(delay) && Number(each.currentTime) < delay) each.currentTime = delay;
+      }
+    };
+    document.addEventListener("scroll", follow, { capture: true, passive: true });
+    setTimeout(() => {
+      document.removeEventListener("scroll", follow, { capture: true });
+      // The last hold's end takes what was kept for it.
+      if (hold.until === until || hold.until === 0) { hold.waits.clear(); hold.pictures.clear(); }
+    }, duration("read") + duration("base"));
+  };
   // One change of what the list holds, from any cause: measured, planned, and shown moving or taken quietly.
   const changed = (root: HTMLElement) => {
     const hadDirtyHeight = dirty.height;
@@ -2606,6 +2627,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       ? [holding!.key, ...keysOf(still)].find(key => key !== undefined && keysOf(still).includes(key) && painting.has(key)) : undefined;
     // Where the list's top will be on the screen once the column has moved it (whether or not it has yet).
     let screen = base;
+    // How far layout has clamped the scroll position in this change.
+    let clampedNow = 0;
     const seenFrom = (now: Map<string, Spot>) => {
       if (stillKey === undefined) {
         // Nothing holds a row: move the painted places by only what layout clamped off the scroll position since the
@@ -2616,7 +2639,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         // there counts as clamped too, and glides by what it moved.
         if (holding) return painting;
         const at = scrollPosition(root);
-        const clamped = clampedBefore + (at >= scrollLimit(root) - 1 ? Math.max(0, before - at) : 0);
+        clampedNow = at >= scrollLimit(root) - 1 ? Math.max(0, before - at) : 0;
+        const clamped = clampedBefore + clampedNow;
         snap.clamped = clamped;
         return clamped ? new Map([...painting].map(([key, spot]) => [key, { ...spot, top: spot.top - clamped }])) : painting;
       }
@@ -2707,7 +2731,12 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     // The item another now moves from has not gone; the others it took in fade where they stood, as gone.
     const taken = new Set(allItems.flatMap(item => { const key = cameFrom(item); return key === undefined ? [] : [was.get(key)!.item]; }));
     const gone = new Map<HTMLElement, Spot>();
-    for (const spot of was.values()) if (!spot.item.isConnected && !taken.has(spot.item) && !spot.stuck && seen(spot.top) && !gone.has(spot.item)) gone.set(spot.item, spot);
+    for (const [key, spot] of was) {
+      if (spot.item.isConnected || taken.has(spot.item) || spot.stuck || gone.has(spot.item)) continue;
+      // Gone on its way, or while its move waits, it is drawn where it was seen, not where it was to land.
+      const top = spot.top + (offsets.get(key) ?? 0);
+      if (seen(top)) gone.set(spot.item, { ...spot, top });
+    }
     // An item gone inside another that has gone goes with it.
     for (const item of gone.keys()) if ([...gone.keys()].some(other => other !== item && other.contains(item))) gone.delete(item);
     const { wait: surrounding, carried } = surroundingMotion(root);
@@ -2717,8 +2746,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       const colour = lit.current(item.dataset.motionKey!);
       if (colour) farewells.set(item, colour);
     }
-    if (farewells.size) heldUntil.current = performance.now() + duration("read");
-    const wait = Math.max(surrounding, heldUntil.current - performance.now(), 0);
+    if (farewells.size) hold.until = performance.now() + duration("read");
+    const holdLeft = Math.max(hold.until - performance.now(), 0), wait = Math.max(surrounding, holdLeft);
     // Read the shared tokens before starting any moves: reading style between row writes flushes it for each row.
     const rise = distance("shift");
     // Moving, an item starts from rest and settles long, so no frame jumps; appearing and going, it fades on ease-out.
@@ -2771,24 +2800,17 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         watcher.current?.takeRecords();
         // The boxes around the list start their own moves after it, in the same commit: they may move the list, and a
         // box that moves is what `fixed` is measured from.
-        const stand = () => standAt(gone, root.getBoundingClientRect().top);
-        queueMicrotask(stand);
+        queueMicrotask(() => standAt(gone, root.getBoundingClientRect().top));
         for (const [item, colour] of farewells) flash(item, colour, true);
-        // Scrolled by a hand, the list closes up at once: only the rows near the screen were set to move, and others
-        // would come into view over them. The scroll its shorter end clamps is no hand's.
-        if (farewells.size) {
-          const from = scrollPosition(root);
-          const closeUp = () => {
-            stand();
-            if (Math.abs(scrollPosition(root) - from) < 1) return;
-            heldUntil.current = 0;
-            for (const each of root.getAnimations({ subtree: true }))
-              if (each.effect?.getTiming().delay === wait && Number(each.currentTime) < wait) each.currentTime = wait;
-          };
-          document.addEventListener("scroll", closeUp, { capture: true, passive: true });
-          setTimeout(() => document.removeEventListener("scroll", closeUp, { capture: true }), wait + duration("base"));
-        }
       }
+    }
+    if (holdLeft) {
+      // Pictures of earlier changes stay where they are seen, as the rows do, when the shorter list clamps the scroll.
+      for (const [item, spot] of hold.pictures) if (item.isConnected) hold.pictures.set(item, { ...spot, top: spot.top - clampedNow }); else hold.pictures.delete(item);
+      for (const [item, spot] of gone) hold.pictures.set(item, spot);
+      hold.waits.add(wait);
+      hold.scrolled = scrollPosition(root);
+      if (farewells.size) closeUpOnScroll(root);
     }
     // Arriving is two facts: it appears, which runs to its end whatever comes next, and it comes into its place, a move
     // like the glides that a later change takes over from where it is drawn. It appears at once, also where something
