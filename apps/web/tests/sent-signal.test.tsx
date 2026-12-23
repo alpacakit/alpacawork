@@ -36,8 +36,8 @@ afterEach(() => {
 });
 
 test("in the open conversation a task just made is spoken of from its own line, while that line is in sight", () => {
-  document.body.innerHTML = '<div data-coordinator-panel><p data-created-task="T1"></p><p data-created-task="T2"></p><textarea data-one-input></textarea></div>';
-  const line = document.querySelector('[data-created-task="T2"]')!;
+  document.body.innerHTML = '<div data-coordinator-panel><p data-handoff-live="T1"></p><p data-handoff-live="T2"></p><textarea data-one-input></textarea></div>';
+  const line = document.querySelector('[data-handoff-live="T2"]')!;
   line.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 20 }) as DOMRect;
   expect(spokenFrom("T2")).toBe(document.querySelector("textarea"));
   document.elementFromPoint = () => line;

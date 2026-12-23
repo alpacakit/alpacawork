@@ -120,7 +120,7 @@ import { createFirstRunState, createNoticeState, createPersonSettings, createSni
 import { FirstRunSkills } from '../installation/first-run-skills.js';
 import { resolveCaller, type CallerClaim } from '../control/credentials.js';
 import { authorize, canReadModelRule, automationProgramCommands, reportTaskFacts, type Action, type Caller } from '../control/authorize.js';
-import { refuse, messageForRun, sourceMessage, deliveredMessages, pendingInput } from '../coordinator/messages.js';
+import { refuse, messageForRun, messageWrote, sourceMessage, deliveredMessages, pendingInput } from '../coordinator/messages.js';
 import { taskIdSchema, runIdSchema } from '@alpacawork/contract/fields';
 import { automationRunTitle, isAutomationRun, runNumber } from '@alpacawork/contract/run';
 import { POLL_INTERVAL_MS } from '../poll-interval.js';
@@ -557,6 +557,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
           if (key.kind !== 'request') updateRunsChanged = true;
         }
         if (['conversation', 'dialogue', 'refusal', 'config'].includes(key.kind) || key.kind === 'person' && key.id === 'coordinator') coordinatorDirty = true;
+        // What a message has written on Tasks so far shows in the conversation while it is still at work.
+        if (!coordinatorDirty && key.kind === 'log') coordinatorDirty = readControl(db => messageWrote(db, key.id));
         if (!coordinatorDirty && ['run', 'activity', 'request'].includes(key.kind)) {
           coordinatorDirty = readControl(db => {
             const row = key.kind === 'request' ? db.prepare('SELECT task_id FROM requests WHERE id=?').get(key.id)

@@ -157,8 +157,9 @@ function draw(db: DatabaseSync, store: RunStore, conversation: string, requests:
     const latest = trials.get(request.id)?.at(-1);
     return latest ? [{ request, ...latest }] : [];
   });
-  const done = resultsOf(db, last.filter(({ run, row }) => isEnded(run) &&
-    (run.state !== 'joined' || !['queued', 'running', 'needs_review'].includes(String(row.carrier_state)))).map(({ run }) => run.requestId));
+  const receipts = resultsOf(db, last.filter(({ run }) => run.state !== 'queued').map(({ run }) => run.requestId));
+  const settled = ({ run, row }: (typeof last)[number]) => isEnded(run) &&
+    (run.state !== 'joined' || !['queued', 'running', 'needs_review'].includes(String(row.carrier_state)));
   const messageOf = new Map<string, string>();
   const carrier = db.prepare('SELECT request_id FROM runs WHERE id=?');
   for (const { run } of last) {
@@ -173,7 +174,8 @@ function draw(db: DatabaseSync, store: RunStore, conversation: string, requests:
   const badges = [...new Set(last.flatMap(({ run }) => run.message.automation ? [run.message.automation] : []))];
   const automationNames = new Map(badges.length ? db.prepare(`SELECT external_id,name FROM automations
     WHERE external_id IN (SELECT value FROM json_each(?))`).all(JSON.stringify(badges)).map(row => [String(row.external_id), String(row.name)]) : []);
-  return last.map(({ request, run, row }) => {
+  return last.map(trial => {
+    const { request, run, row } = trial, receipt = receipts.get(run.requestId) ?? null, ended = settled(trial);
     const handover = inputs.get(run.id);
     const waiting = run.state === 'queued' && (!!handover && inputUnsettled(handover.state) || !!laneAhead(lane, run, blocked, reservations));
     const attempts = trials.get(run.requestId)!;
@@ -181,14 +183,14 @@ function draw(db: DatabaseSync, store: RunStore, conversation: string, requests:
     const inputDigest = coordinatorMessageDigest({ ...attempts[0]!.run.message, conversationId: conversation, id: String(request.id),
       text: String(request.body), replyTo: typeof request.reply_to === 'string' ? request.reply_to : null });
     const turn = drawnTurn(request, run, { text: row.result as string | null, state: String(row.result_state) },
-      handover, messageOf, done.get(run.requestId) ?? null, waiting, inputDigest);
+      handover, messageOf, ended ? receipt : null, waiting, inputDigest);
     const failed = turn.status === 'failed';
     const failure = failed ? readRunFailure(store.root, run) : undefined;
     const errorCause = failed ? runErrorCause(run.availability, failureAvailability(failure)) : undefined;
     const again = failed && !!row.sent_again;
     const workedBy = readable(turn) && isEnded(run) && endedRunTookSteps(store.root, run.id) ? run.id : undefined;
     const automationName = turn.automation === undefined ? undefined : automationNames.get(turn.automation);
-    return { ...turn, ...(automationName === undefined ? {} : { automationName }),
+    return { ...turn, ...(!ended && receipt?.writes.length ? { written: receipt.writes } : {}), ...(automationName === undefined ? {} : { automationName }),
       ...(attempts.length < 2 && !run.availability ? {} : { attempts: attempts.map(({ run: trial }) => ({
         agent: trial.agent, values: trial.launch.values,
         ...(trial.agent !== trial.launch.adapter && { adapter: trial.launch.adapter }), ...(trial.availability ? { availability: trial.availability } : {}),

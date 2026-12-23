@@ -82,11 +82,16 @@
     "foldHint": "会話を閉じる（Esc）",
     "goToReply": "元の返答へ",
     "handoff": {
+      "answer": "回答の内容",
+      "answerNamed": "{{task}} への回答の内容",
       "none": "タスクへの指示なし",
       "openTask": "タスクを開く",
       "openTaskNamed": "{{task}} のタスクを開く",
-      "refused": "{{task}} への指示は受け付けられませんでした",
-      "resend": "送り直してください"
+      "refused": "受け付けられませんでした。",
+      "refusedResend": "受け付けられませんでした。送り直してください。",
+      "request": "依頼の内容",
+      "requestNamed": "{{task}} への依頼の内容",
+      "unsent": "未送信"
     },
     "height": "カードの高さ",
     "heightHint": "上下に動かして高さを変える（すばやく上で全画面、下で閉じる）",

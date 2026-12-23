@@ -90,6 +90,9 @@
            slow, 24ms apart); new figures come in as it reaches them (features/inbox/start-light.ts). The first output then
            counts up from 0 as its bar rises (slow). With no way to run (both ends level, or no start in sight) or with
            reduced motion, only the frame lights (lib/motion.ts beam, flash; features/inbox/send-signal.ts)
+   Answered  the coordinator's answer comes in over the list of Tasks its message made: the words fade in and the list
+           slides from where it stood to under them, over base, ease-move, as the reading glides (lib/motion.ts
+           answerArrives). Reduced motion: nothing slides
    Completed  a task completed here goes from the list as a message arrives in it: the same frame lights round its row,
            in done's green, held for read; then row and frame fade together as the rows under it close up over base
            (lib/motion.ts useListMotion `lights`). A scroll ends the hold. Reduced motion: the row is simply gone
@@ -217,6 +220,14 @@
   @keyframes passing-light { 0% { translate: -75% 0; animation-timing-function: var(--ease-passing-light); } 88%, 100% { translate: 75% 0; } }
   --animate-passing-light-words: passing-light-words calc(var(--motion-beat) / 2) infinite paused;
   @keyframes passing-light-words { 0% { translate: 75% 0; animation-timing-function: var(--ease-passing-light); } 88%, 100% { translate: -75% 0; } }
+  /* The plane of a Task a message at work has gone to (features/coordinator/HandoffList.tsx): it flies a little up its own
+     way and comes back, twice on each beat of the work beat (lib/work-beat.ts), which plays it; paused until then. */
+  --animate-plane-glide: plane-glide calc(var(--motion-beat) / 2) infinite paused;
+  @keyframes plane-glide {
+    0% { translate: 0 0; animation-timing-function: cubic-bezier(0.4, 0, 0.3, 1); }
+    42% { translate: 2.5px -2.5px; animation-timing-function: cubic-bezier(0.45, 0, 0.4, 1); }
+    94%, 100% { translate: 0 0; }
+  }
   @keyframes motion-spin { to { transform: rotate(1turn); } }
 
   /* The progress line: a segment runs across again and again; a wait over fills it and lets it go. */

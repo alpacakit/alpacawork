@@ -1664,6 +1664,22 @@ export function glideReading(element: HTMLElement, by: number, curve: Curve = "m
   return element.animate([{ transform: `translateY(${from}px)` }, { transform: "none" }], { id: "reading-glide", duration: duration("base"), easing: easing(curve) });
 }
 
+/**
+ * An answer coming in over what stood in its place (the Tasks its message made): its `words` fade in, and `under` slides
+ * from `by` px away, where the first of them stood, to its place under them, the rest fading in with it. It goes in the
+ * time and on the curve the reading glides (glideReading), so a thread following its end at the same time carries it one
+ * way only. Reduced motion: nothing slides.
+ */
+export function answerArrives(words: HTMLElement | null, under: readonly (HTMLElement | null)[], by: number) {
+  const timing = { duration: duration("base"), easing: easing("move") }, still = reducedMotion();
+  if (canAnimate(words)) words.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+  under.forEach((element, index) => {
+    if (!canAnimate(element)) return;
+    if (!still && Math.abs(by) >= 1) flipTranslateY(element as HTMLElement, by, timing);
+    if (index > 0) element.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+  });
+}
+
 /** What a surface looks like, for the one that takes its place: its height and its corners (top left, top right, bottom
  * right, bottom left), as laid out. */
 export type Shape = { height: number; radii: number[] };

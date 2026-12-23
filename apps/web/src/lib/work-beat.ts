@@ -16,7 +16,7 @@ import { duration } from "./motion";
  */
 
 /** The motions this beat plays, by their keyframes' names in motion.css; each is paused there until a beat plays it. */
-const AT_WORK = new Set(["mark-weave-turn", "mark-weave-dot", "motion-pulse", "passing-light", "passing-light-words"]);
+const AT_WORK = new Set(["mark-weave-turn", "mark-weave-dot", "motion-pulse", "passing-light", "passing-light-words", "plane-glide"]);
 
 const atWork = (doc: Document) => doc.getAnimations().filter(
   (animation): animation is CSSAnimation => AT_WORK.has((animation as Partial<CSSAnimation>).animationName ?? ""));

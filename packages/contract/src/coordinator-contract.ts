@@ -148,7 +148,8 @@ const coordinatorLaunchRowSchema = aiRowSchema.extend({ adapter: z.string().min(
  * One message and its answer. `sending`: being handed to the agent at work; `joined`: that agent took it into its work
  * (the message it answers is `into`). `deliveryError`: handing it over did not happen; it waits its turn. `intent` and
  * `answers` are the same the coordinator was given. `answerFiles`: the copies kept of the local files its answer links to.
- * `result`: null until the Run that answers it (its own, or the one it joined) has ended.
+ * `result`: null until the Run that answers it (its own, or the one it joined) has ended. `written`: until then, what its
+ * writes have left so far, when they left any; `result` holds them once it has ended.
  */
 export const coordinatorTurnSchema = z.object({
   id: z.string(), at: z.string(), ask: z.string(),
@@ -177,7 +178,7 @@ export const coordinatorTurnSchema = z.object({
   seen: z.boolean(),
   answerFiles: z.array(answerFileSchema).optional(),
   filesExpired: z.literal(true).optional(),
-  result: coordinatorResultSchema.nullable(),
+  result: coordinatorResultSchema.nullable(), written: coordinatorResultSchema.shape.writes.optional(),
   /** The Run that answered it, once ended, when that Run took steps: they open under the answer. */
   workedBy: runIdSchema.optional(),
 });

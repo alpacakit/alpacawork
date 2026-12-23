@@ -36,7 +36,9 @@ test("what a message sent into another while it worked reached is that row's", (
   expect(handoffs([head, joined], new Map([["head", [joined]]])).get("head")).toEqual({ slips: [{ task: "T7", handed: true, words: "Also check the phone width." }] });
 });
 
-test("nothing is said of a message without a receipt", () => {
-  const read = handoffs([turn("working", null, "running"), turn("failed", { writes: [], refused: [], automations: [] }, "failed"), turn("old", null)], NONE);
-  expect([...read.values()]).toEqual([null, null, null]);
+test("while it is at work a message says what it has written so far, not what was refused; with nothing to say, nothing", () => {
+  const working = { ...turn("working", null, "running"), written: [write("T8", "created"), write("T8", "request_accepted", "Fix it.")] };
+  const failed = turn("failed", { writes: [write("T9", "created")], refused: [refusal("T4")], automations: [] }, "failed");
+  const read = handoffs([working, failed, turn("started", null, "running"), turn("nothing", { writes: [], refused: [], automations: [] }, "failed"), turn("old", null)], NONE);
+  expect([...read.values()].reverse()).toEqual([{ slips: [{ task: "T8", handed: true, words: "Fix it." }] }, { slips: [{ task: "T9", handed: true }] }, null, null, null]);
 });

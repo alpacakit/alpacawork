@@ -88,11 +88,16 @@
     "foldHint": "Fechar a conversa (Esc)",
     "goToReply": "Ir para a resposta original",
     "handoff": {
+      "answer": "Resposta",
+      "answerNamed": "Resposta enviada para {{task}}",
       "none": "Sem instrução a uma tarefa",
       "openTask": "Abrir tarefa",
       "openTaskNamed": "Abrir tarefa {{task}}",
-      "refused": "{{task}} não aceitou a instrução",
-      "resend": "envie novamente"
+      "refused": "A tarefa não aceitou.",
+      "refusedResend": "A tarefa não aceitou. Envie novamente.",
+      "request": "Solicitação",
+      "requestNamed": "Solicitação enviada para {{task}}",
+      "unsent": "Não enviada"
     },
     "height": "Altura do cartão",
     "heightHint": "Arraste para cima ou para baixo para redimensionar (deslize rápido para cima para tela cheia, para baixo para fechar)",

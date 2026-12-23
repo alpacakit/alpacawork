@@ -85,11 +85,16 @@
     "foldHint": "Close the conversation (Esc)",
     "goToReply": "Go to the original reply",
     "handoff": {
+      "answer": "Answer",
+      "answerNamed": "Answer sent to {{task}}",
       "none": "No instruction to a task",
       "openTask": "Open task",
       "openTaskNamed": "Open task {{task}}",
-      "refused": "{{task}} did not accept the instruction",
-      "resend": "send it again"
+      "refused": "The task did not accept it.",
+      "refusedResend": "The task did not accept it. Send it again.",
+      "request": "Request",
+      "requestNamed": "Request sent to {{task}}",
+      "unsent": "Not sent"
     },
     "height": "Card height",
     "heightHint": "Drag up or down to resize (flick up for full screen, down to close)",

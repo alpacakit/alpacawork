@@ -109,6 +109,11 @@ export function resultsOf(db: DatabaseSync, requestIds: readonly string[]): Map<
   return results;
 }
 
+/** Whether a Task's record was left by a message: resultsOf reads it into that message's writes. */
+export const messageWrote = (db: DatabaseSync, log: string): boolean => !!db.prepare(`SELECT 1 FROM task_log l
+  LEFT JOIN requests q ON q.id=l.request_id WHERE l.id=? AND
+  (json_extract(l.entry,'$.actor.message') IS NOT NULL OR json_extract(q.author,'$.message') IS NOT NULL)`).get(log);
+
 export function saidAt(db: DatabaseSync, requestIds: readonly string[]): Map<string, string> {
   return new Map(db.prepare('SELECT id,submitted_at FROM requests WHERE id IN (SELECT value FROM json_each(?))')
     .all(JSON.stringify([...new Set(requestIds)])).map(row => [String(row.id), String(row.submitted_at)]));

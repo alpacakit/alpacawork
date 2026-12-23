@@ -82,11 +82,16 @@
     "foldHint": "关闭对话（Esc）",
     "goToReply": "前往原回复",
     "handoff": {
+      "answer": "回答内容",
+      "answerNamed": "发送给 {{task}} 的回答内容",
       "none": "未向任务发出指示",
       "openTask": "打开任务",
       "openTaskNamed": "打开任务 {{task}}",
-      "refused": "{{task}} 未接受这条指示",
-      "resend": "请重新发送"
+      "refused": "任务未接受这条指示。",
+      "refusedResend": "任务未接受这条指示。请重新发送。",
+      "request": "请求内容",
+      "requestNamed": "发送给 {{task}} 的请求内容",
+      "unsent": "未发送"
     },
     "height": "卡片高度",
     "heightHint": "上下拖动可调整高度（向上快速滑动为全屏，向下为关闭）",

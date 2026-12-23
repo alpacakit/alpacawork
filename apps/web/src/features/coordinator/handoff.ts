@@ -8,9 +8,11 @@ import type { CoordinatorTurn } from "@/data/coordinator";
  */
 export type HandoffSlip = { task: string; handed: true; words?: string; answer?: true } | { task: string; handed: false; resent: boolean };
 /**
- * Whether a message's words reached a Task, read from serve's receipt of its turn (`result`) alone. No slips: it was
- * answered and nothing was written. Null while the turn has no receipt (on its way, at work, failed, or older than
- * receipts): nothing is said of it.
+ * Whether a message's words reached a Task, read from serve's record of its turn alone: what it has written so far while
+ * it is at work (`written`), its receipt once it has ended (`result`), in the same order, so a Task keeps its place. No
+ * slips: it was answered and nothing was written. Null while there is nothing to say: at work or failed with nothing
+ * written, on its way, or answered before receipts were kept. What was refused is said once it is answered: until then
+ * the coordinator may still get it through.
  */
 export type Handoff = { slips: HandoffSlip[] } | null;
 
@@ -24,22 +26,24 @@ export function handoffs(turns: readonly CoordinatorTurn[], joined: ReadonlyMap<
   for (let at = turns.length - 1; at >= 0; at--) {
     const turn = turns[at]!;
     out.set(turn.id, handoffOf(turn, joined.get(turn.id) ?? [], reachedLater));
-    for (const write of turn.result?.writes ?? []) reachedLater.add(write.task);
+    for (const write of writesOf(turn)) reachedLater.add(write.task);
   }
   return out;
 }
 
+const writesOf = (turn: CoordinatorTurn) => turn.result?.writes ?? turn.written ?? [];
+
 function handoffOf(turn: CoordinatorTurn, joined: readonly CoordinatorTurn[], reachedLater: ReadonlySet<string>): Handoff {
-  if (turn.status !== "succeeded" || !turn.result) return null;
-  const results = [turn, ...joined].flatMap(item => item.result ? [item.result] : []);
-  const told = new Map<string, string[]>(), answered = new Set<string>();
-  for (const write of results.flatMap(result => result.writes)) {
+  const messages = [turn, ...joined], answered = turn.status === "succeeded" && !!turn.result;
+  const told = new Map<string, string[]>(), answers = new Set<string>();
+  for (const write of messages.flatMap(writesOf)) {
     // An answer's own record, or the request a late answer became: both name the question they answer.
-    if (write.kind === "answered" || write.question) answered.add(write.task);
+    if (write.kind === "answered" || write.question) answers.add(write.task);
     told.set(write.task, write.words ? [...told.get(write.task) ?? [], write.words] : told.get(write.task) ?? []);
   }
-  const handed: HandoffSlip[] = [...told].map(([task, words]) => ({ task, handed: true, ...(words.length ? { words: words.join("\n\n") } : {}), ...(answered.has(task) ? { answer: true } : {}) }));
-  const refused: HandoffSlip[] = [...new Set(results.flatMap(result => result.refused).map(problem => problem.task))].filter(task => !told.has(task))
+  const handed: HandoffSlip[] = [...told].map(([task, words]) => ({ task, handed: true, ...(words.length ? { words: words.join("\n\n") } : {}), ...(answers.has(task) ? { answer: true } : {}) }));
+  if (!answered) return handed.length ? { slips: handed } : null;
+  const refused: HandoffSlip[] = [...new Set(messages.flatMap(item => item.result?.refused ?? []).map(problem => problem.task))].filter(task => !told.has(task))
     .map(task => ({ task, handed: false, resent: reachedLater.has(task) }));
   return { slips: [...handed, ...refused] };
 }
