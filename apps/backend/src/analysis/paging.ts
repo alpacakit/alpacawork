@@ -14,7 +14,7 @@ export function pageOf<T>(rows: readonly T[], selection: readonly unknown[], cur
   if (cursor) {
     const match = /^([\w-]{22})\.(\d+)$/.exec(cursor);
     if (!match || match[1] !== selector || !Number.isSafeInteger(Number(match[2])))
-      throw new Problem(PROBLEM_CODE.invalidInput, invalidCursor);
+      throw new Problem(PROBLEM_CODE.invalidInput, invalidCursor, undefined, { reason: { kind: 'invalid_page_cursor' } });
     offset = Number(match[2]);
   }
   const page: T[] = [];
@@ -22,7 +22,8 @@ export function pageOf<T>(rows: readonly T[], selection: readonly unknown[], cur
     const row = rows[offset]!;
     if (!fits(row)) {
       if (page.length) break;
-      if (requireFit) throw new Problem(PROBLEM_CODE.unavailable, 'One turn record exceeds the page size');
+      if (requireFit) throw new Problem(PROBLEM_CODE.unavailable, 'One turn record exceeds the page size', undefined,
+        { reason: { kind: 'turn_record_too_large' } });
     }
     page.push(row);
   }

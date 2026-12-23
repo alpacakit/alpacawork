@@ -57,16 +57,19 @@ export function bundleEventChoice(db: DatabaseSync, root: string, config: EventC
   const { on } = config;
   if (choice.syntheticEvent !== undefined) {
     const parsed = parseInput(automationEventInputSchema, choice.syntheticEvent);
-    if (parsed.kind !== on.event) throw new Problem(PROBLEM_CODE.invalidInput, 'Use the event kind declared in config');
+    if (parsed.kind !== on.event) throw new Problem(PROBLEM_CODE.invalidInput, 'Use the event kind declared in config', undefined,
+      { reason: { kind: 'automation_event_kind_mismatch' } });
     if ('task' in parsed) {
       const owner = bundleTaskProject(db, parsed.task.id);
-      if (!owner || (project !== null && owner.id !== project)) throw new Problem(PROBLEM_CODE.notFound, 'The event task does not exist in this project');
+      if (!owner || (project !== null && owner.id !== project)) throw new Problem(PROBLEM_CODE.notFound, 'The event task does not exist in this project', undefined,
+        { reason: { kind: 'automation_event_task_missing' } });
     }
     return parsed;
   }
   if (choice.event === undefined) return automationEvents[on.event].manual?.(now.toISOString()) ?? null;
   for (const event of candidateEvents(db, root, config, project, automation, now, choice.event)) return event;
-  throw new Problem(PROBLEM_CODE.notFound, 'Choose a recent matching event');
+  throw new Problem(PROBLEM_CODE.notFound, 'Choose a recent matching event', undefined,
+    { reason: { kind: 'automation_event_not_recent' } });
 }
 
 export function bundleScheduleTimes(config: EventConfig, after: Date, count = 1, before?: Date) {
@@ -199,7 +202,8 @@ function signalTrialCandidates(db: DatabaseSync, automation: BundleAutomation, p
 export function bundleTrialCandidateDetail(db: DatabaseSync, automation: BundleAutomation, project: string | null, now: Date, ref: string) {
   const selected = retainedSignalData(project, automation, now, ref);
   const row = db.prepare(`SELECT data FROM (${selected.sql})`).get(selected.params);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Choose a recent matching event');
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Choose a recent matching event', undefined,
+    { reason: { kind: 'automation_event_not_recent' } });
   return automationSignalDataDisplay(typeof row.data === 'string' ? JSON.parse(row.data) : null);
 }
 

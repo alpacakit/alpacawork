@@ -30,7 +30,8 @@ export function coordinatorResetsFor(db: DatabaseSync, conversation: string, ids
 
 export function coordinatorResetMemo(db: DatabaseSync, conversation: string, reset: string) {
   const row = db.prepare('SELECT memo_text,memo_updated_at FROM coordinator_resets WHERE id=? AND conversation_id=?').get(reset, conversation);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Reset is not in this conversation');
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Reset is not in this conversation', undefined,
+    { reason: { kind: 'coordinator_reset_does_not_exist' } });
   return coordinatorMemoFromRow(row);
 }
 
@@ -54,7 +55,8 @@ export function reserveCoordinatorReset(db: DatabaseSync, conversation: string, 
 export function replayCoordinatorReset(db: DatabaseSync, conversation: string, operation: string): CoordinatorReset | null {
   const row = db.prepare(`SELECT r.* FROM coordinator_reset_ops o JOIN coordinator_resets r ON r.id=o.reset_id WHERE o.id=?`).get(operation);
   if (!row) return null;
-  if (row.conversation_id !== conversation) throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Reset operation belongs to another conversation');
+  if (row.conversation_id !== conversation) throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Reset operation belongs to another conversation', undefined,
+    { reason: { kind: 'operation_id_belongs_another_operation' } });
   return resetView(row);
 }
 

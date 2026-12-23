@@ -51,6 +51,8 @@ async function claude({ home, cwd, env, files, roots }: Context): Promise<Discov
   return { locations };
 }
 
+/** Codex unpacks every bundled skill, and lists these only while the feature whose tools they use is on. */
+const codexFeatureSkills = new Map([['match-settings-to-the-task', 'config_tools']]);
 async function codex({ home, cwd, env, files, session, roots }: Context): Promise<Discovery> {
   // Use the runtime's home selection, including the exception for an original thread, without preparing that home.
   const owner = await import(pathToFileURL(join(appRoot(import.meta.url), 'apps/agent-cli/dist/codex-home.js')).href) as {
@@ -69,10 +71,14 @@ async function codex({ home, cwd, env, files, session, roots }: Context): Promis
     if (await files.kind(projectConfig) && (!canonicalConfig || !platform.paths.same(await files.canonical(projectConfig), canonicalConfig)))
       throw new CatalogUnavailable('settings');
   }
-  const disabled = await codexSettings(files, globalConfig);
-  const marker = join(config, 'skills', '.system', '.codex-system-skills.marker');
+  const { disabled, features } = await codexSettings(files, globalConfig);
+  const system = join(config, 'skills', '.system'), marker = join(system, '.codex-system-skills.marker');
   if (!await files.kind(marker)) throw new CatalogUnavailable('system');
   await files.text(marker);
+  for (const [name, feature] of codexFeatureSkills) {
+    const file = join(system, name, 'SKILL.md');
+    if (features[feature] !== true && await files.kind(file)) disabled.add(await files.canonical(file));
+  }
   const paths = [...roots.chain.map(folder => join(folder, '.agents', 'skills')), join(config, 'skills'), join(home, '.agents', 'skills')];
   return {
     locations: paths.map(path => ({ read: files => codexDefinitions(files, path) })),

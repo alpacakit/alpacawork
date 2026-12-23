@@ -24,7 +24,8 @@ export type ReaderPosition = { task: string; pane: ReaderPane; path: string | nu
 /**
  * `opened`, for each surface of the step's stack (`surfacesOf`), the step to go back to when it closes: its Navigation
  * API entry key (`key`), with `here` when this page opened the surface by a step of its own (the key is the step before
- * that one) or not (a URL opened straight on it: the key is the first step showing it, written over without it).
+ * that one) or not (a URL opened straight on it: the key is the first step showing it, written over without it). No key:
+ * it closes on the step it stands on.
  */
 type Opened = { key: string | null; here: boolean };
 export type CheckSubjectPosition = { verdict: number; index: number; view?: DeliverableView };
@@ -131,6 +132,10 @@ const surfaceKind = (surface: string) => {
 const ANALYSIS_LAYERS = new Set(["list", "unit", "card", "check", "drill"]);
 const sameStack = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((item, at) => item === b[at]);
 
+/** The kinds of a stack's surfaces up to `depth`, the one there included; null when none stands there. */
+const surfacesOver = (stack: readonly string[], depth: number) =>
+  depth < stack.length ? stack.slice(0, depth + 1).map(surfaceKind).join(" ") : null;
+
 const STEP_WRITTEN = "alpacawork-history-changed";
 /** Calls `notify` whenever the browser stands on another step, or the one it stands on is written anew. */
 export function subscribeStep(notify: () => void) {
@@ -163,6 +168,8 @@ export function writeStep(push: boolean, entry: HistoryEntry, url: string | URL)
     // another kind (an automation opened from a task, a task from an automation) is opened by this step.
     const standing = depth < was.length && surfaceKind(was[depth]!) === surfaceKind(surface) && sameStack(was.slice(0, depth), now.slice(0, depth));
     if (standing && prior[depth]) return prior[depth]!;
+    // Kept open while what it stands on was replaced (the next task under a phone's panel): it closes over that.
+    if (push && surfacesOver(was, depth) === surfacesOver(now, depth)) return { key: null, here: false };
     return push ? { key: here, here: true } : { key: here, here: false };
   });
   if (push) pushStep({ ...entry, opened, viewer }, url);

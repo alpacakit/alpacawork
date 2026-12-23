@@ -458,11 +458,12 @@ export function readVerifyMarker(workspace: string): MigrationVerifyMarker | nul
   try {
     parsed = JSON.parse(readFileSync(path, 'utf8'));
   } catch (cause) {
-    throw new Problem(PROBLEM_CODE.conflict, `Corrupt migration verification marker at ${path}`, undefined, { cause });
+    throw new Problem(PROBLEM_CODE.conflict, `Corrupt migration verification marker at ${path}`, undefined, { reason: { kind: 'migration_record_unreadable', path }, cause });
   }
   if (!parsed || typeof parsed !== 'object' || (parsed as { version?: unknown }).version !== 1
       || typeof (parsed as { migrationId?: unknown }).migrationId !== 'string') {
-    throw new Problem(PROBLEM_CODE.conflict, `Invalid migration verification marker at ${path}`);
+    throw new Problem(PROBLEM_CODE.conflict, `Invalid migration verification marker at ${path}`, undefined,
+      { reason: { kind: 'migration_record_unreadable', path } });
   }
   return parsed as MigrationVerifyMarker;
 }
@@ -487,12 +488,13 @@ export function readMigrationJournal(workspaceOrPath: string): MigrationJournal 
   try {
     const parsed = JSON.parse(readFileSync(path, 'utf8')) as Partial<MigrationJournal>;
     if (!parsed || parsed.version !== 1 || typeof parsed.migrationId !== 'string' || typeof parsed.phase !== 'string') {
-      throw new Problem(PROBLEM_CODE.conflict, `Invalid migration journal at ${path}`);
+      throw new Problem(PROBLEM_CODE.conflict, `Invalid migration journal at ${path}`, undefined,
+        { reason: { kind: 'migration_record_unreadable', path } });
     }
     return parsed as MigrationJournal;
   } catch (error) {
     if (error instanceof Problem) throw error;
-    throw new Problem(PROBLEM_CODE.conflict, `Corrupt migration journal at ${path}`, undefined, { cause: error });
+    throw new Problem(PROBLEM_CODE.conflict, `Corrupt migration journal at ${path}`, undefined, { reason: { kind: 'migration_record_unreadable', path }, cause: error });
   }
 }
 
@@ -552,7 +554,8 @@ export function commitMigrationOpen(workspace: string): { opened: true; openedAt
   const journalPath = marker?.journalPath ?? migrationJournalPath(full);
   const journal = readMigrationJournal(journalPath);
   if (journal?.phase !== 'verifying') {
-    throw new Problem(PROBLEM_CODE.conflict, 'Workspace is not in migration verification mode', { phase: journal?.phase ?? null });
+    throw new Problem(PROBLEM_CODE.conflict, 'Workspace is not in migration verification mode', { phase: journal?.phase ?? null },
+      { reason: { kind: 'migration_not_verifying' } });
   }
   if (journal.releasesDir) {
     const state = releaseJournalState({
@@ -567,7 +570,7 @@ export function commitMigrationOpen(workspace: string): { opened: true; openedAt
       throw new Problem(
         PROBLEM_CODE.conflict,
         `Cannot open workspace: the release journal is not handed over (${detail}). Run \`alpacawork migrate back\` or restore the release journal.`,
-        { state },
+        { state }, { reason: { kind: 'migration_release_journal_not_handed_over', detail } },
       );
     }
   }
@@ -579,7 +582,7 @@ export function commitMigrationOpen(workspace: string): { opened: true; openedAt
     throw new Problem(
       PROBLEM_CODE.conflict,
       `Cannot open workspace: ${collisions.length} task(s) already contain migration/0.1-deliverables.md (${collisions.join(', ')})`,
-      { collisions },
+      { collisions }, { reason: { kind: 'migration_documents_already_exist', tasks: collisions.join(', ') } },
     );
   }
 

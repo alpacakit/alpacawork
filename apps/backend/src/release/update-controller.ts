@@ -162,9 +162,11 @@ export async function runUpdateController(runtime:UpdateRuntime,opId:string,mode
   runtime.place.say('Update controller failed: '+String(error));console.error('Update controller failed',error);
   if(!handedOff){await recordUpdateTelemetry(workspace,false);await change((op,state)=>{
    const category = error instanceof AcquisitionFailure ? error.category : 'other';
+   // A switch that went back names what refused it as its cause.
+   const runsActive = [error, error instanceof Error ? error.cause : null].find(each => each instanceof SwitchRunsActive);
    recordUpdateFailure(releases,state,op,journal,{kind:error instanceof AcquisitionFailure?error.kind:error instanceof UpdateCompatibilityError?'unsupported':'application_failed',
     category,cause:error instanceof AcquisitionFailure?error.detail??error.message:error instanceof Error?error.message:'unknown',
-    ...(error instanceof SwitchRunsActive?{runConflict:error.runConflict}:{})});
+    ...(runsActive?{runConflict:runsActive.runConflict}:{})});
   });}
   throw error;
  }finally{
