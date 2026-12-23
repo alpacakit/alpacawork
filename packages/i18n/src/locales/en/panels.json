@@ -698,7 +698,7 @@
         "installed": "Installed: {{version}}",
         "latest": "Latest: {{version}}",
         "unchecked": "Could not check for the latest",
-        "unknownInstalled": "Installed version unknown (update to get the latest)"
+        "unknownInstalled": "Installed version unknown"
       },
       "waiting": "Waiting",
       "withApp": "Updated with alpacawork",
@@ -713,8 +713,13 @@
         "close": "Hide details of {{name}}",
         "name": "Skill name",
         "source": "Source",
-        "version": "Updates",
-        "tool": "Added tool"
+        "version": "Version",
+        "tool": "Added tool",
+        "update": "Updates"
+      },
+      "finished": {
+        "install": "Installed “{{name}}”",
+        "update": "Updated “{{name}}”"
       }
     },
     "snippets": {

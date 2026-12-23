@@ -708,7 +708,7 @@
         "installed": "Instalada: {{version}}",
         "latest": "Mais recente: {{version}}",
         "unchecked": "Não foi possível verificar a mais recente",
-        "unknownInstalled": "Versão instalada desconhecida (atualize para garantir a mais recente)"
+        "unknownInstalled": "Versão instalada desconhecida"
       },
       "waiting": "Aguardando",
       "withApp": "Atualizada com o alpacawork",
@@ -723,8 +723,13 @@
         "close": "Ocultar os detalhes de {{name}}",
         "name": "Nome da skill",
         "source": "Origem",
-        "version": "Atualização",
-        "tool": "Ferramenta adicional"
+        "version": "Versão",
+        "tool": "Ferramenta adicional",
+        "update": "Atualização"
+      },
+      "finished": {
+        "install": "“{{name}}” foi instalada",
+        "update": "“{{name}}” foi atualizada"
       }
     },
     "snippets": {

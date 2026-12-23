@@ -50,12 +50,10 @@ export const PARTS = "flex flex-wrap items-baseline gap-x-3 [clip-path:inset(-4p
 export const PARTED = "relative before:absolute before:right-full before:w-3 before:text-center before:content-['·']";
 
 /**
- * What a skill changes, and its small print: which skill and where from, on one line that wraps. A skill that drives a command says it also puts a tool on the PC and links its
- * guide (what it needs, where the command comes from, how to remove it).
+ * What a skill changes, and its small print: which skill and where from, on one line that wraps, then its tool.
  */
 function SkillOfferAbout({ offer }: { offer: Offer }) {
-  const { t, i18n } = useTranslation("setup");
-  const tool = "tool" in offer ? offer.tool : null;
+  const { t } = useTranslation("setup");
   return <>
     <span className="mt-type-close block text-sm text-muted [word-break:auto-phrase]">{t(`skills.items.${offer.name}.what`)}
       {hasMore(offer.name) && <span className="block">{t(`skills.items.${offer.name}.more`)}</span>}</span>
@@ -67,10 +65,16 @@ function SkillOfferAbout({ offer }: { offer: Offer }) {
           <Trans t={t} i18nKey="skills.from.repo" values={{ repo: offer.from.repo }}
             components={{ repo: <a className="inline-link" href={`https://github.com/${offer.from.repo}`} target="_blank" rel="noreferrer" /> }} /></span>}
       </span>
-      {tool && <span className="flex flex-wrap items-baseline gap-x-2">
-        <span className="[word-break:auto-phrase]">{t("skills.from.tool")}</span>
-        <a className="inline-link" href={documentUrl(uiLocaleOrDefault(i18n.language), tool.guide)} target="_blank" rel="noreferrer">{t("skills.guide")}</a>
-      </span>}
+      <SkillToolNote offer={offer} />
     </span>
   </>;
+}
+
+/** A skill that drives a command also puts a tool on the PC: that it does, and its guide (what it needs, where the command comes from, how to remove it). */
+export function SkillToolNote({ offer }: { offer: Offer }) {
+  const { t, i18n } = useTranslation("setup");
+  return "tool" in offer && <span className="flex flex-wrap items-baseline gap-x-2">
+    <span className="[word-break:auto-phrase]">{t("skills.from.tool")}</span>
+    <a className="inline-link" href={documentUrl(uiLocaleOrDefault(i18n.language), offer.tool.guide)} target="_blank" rel="noreferrer">{t("skills.guide")}</a>
+  </span>;
 }

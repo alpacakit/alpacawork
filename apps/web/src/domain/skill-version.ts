@@ -119,7 +119,7 @@ export function deriveSkillsSettingsView(input: {
     }
 
     const group: SkillGroup = version.kind === "absent" ? "install"
-      : isUpdateContext && (version.kind === "behind" || action.kind !== "done") ? "update" : "installed";
+      : isUpdateContext && action.kind !== "done" ? "update" : "installed";
 
     return { group, offer, status, bundled, latestAt, version, selectable, isUpdateContext, isUpdateTarget, failed, incompleteUpdate, action };
   });

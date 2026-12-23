@@ -81,12 +81,12 @@
     "items": {
       "agent-browser": {
         "title": "Let the AI operate a browser",
-        "what": "Lets you hand the AI work that means opening sites, looking things up, or entering information. Requires Chrome.",
+        "what": "Lets the AI open sites, look things up, and enter information for you. Requires Chrome.",
         "more": "Your usual logins are not carried over."
       },
       "agent-desktop": {
         "title": "Let the AI operate PC apps",
-        "what": "Lets you hand the AI work that means reading app screens, clicking, and typing. A Mac needs permission set up first."
+        "what": "Lets the AI read app screens, click, and type for you. On a Mac, you need to grant permission first."
       },
       "alpacawork-betterdecision": {
         "title": "Fewer questions for you",

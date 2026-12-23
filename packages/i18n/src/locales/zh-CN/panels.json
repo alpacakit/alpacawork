@@ -683,12 +683,12 @@
       "upToDate": "已是最新",
       "versions": {
         "checking": "正在检查最新版本…",
-        "day": "{{date}} 更新",
+        "day": "{{date}} 版",
         "incomplete": "更新未完成",
-        "installed": "已安装的版本 {{version}}",
+        "installed": "当前 {{version}}",
         "latest": "最新 {{version}}",
         "unchecked": "无法检查最新版本",
-        "unknownInstalled": "当前版本未知（更新以获取最新）"
+        "unknownInstalled": "当前版本未知"
       },
       "waiting": "等待中",
       "withApp": "随 alpacawork 一起更新",
@@ -703,8 +703,13 @@
         "close": "隐藏{{name}}的详情",
         "name": "技能名称",
         "source": "来源",
-        "version": "更新",
-        "tool": "附加工具"
+        "version": "版本",
+        "tool": "附加工具",
+        "update": "更新"
+      },
+      "finished": {
+        "install": "已安装“{{name}}”",
+        "update": "已更新“{{name}}”"
       }
     },
     "snippets": {

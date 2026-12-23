@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { documentUrl, SKILL_OFFERS, type SkillJob, type SkillName } from "@alpacawork/contract";
-import { uiLocaleOrDefault } from "@alpacawork/core/ui-language";
+import { SKILL_OFFERS, type SkillJob, type SkillName } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { DisclosureBody } from "@/components/ui/disclosure";
 import { FieldError, FieldHint } from "@/components/ui/field";
@@ -19,7 +18,7 @@ import { SettingOpenRow } from "@/components/settings/SettingOpenRow";
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { SETTING_ROW_SIZE } from "@/components/settings/SettingRow";
 import { SettingSection } from "@/components/settings/SettingSection";
-import { hasMore, PARTED, PARTS, SkillOfferTitle } from "@/features/setup/SkillOfferRow";
+import { hasMore, PARTED, PARTS, SkillOfferTitle, SkillToolNote } from "@/features/setup/SkillOfferRow";
 import { FailureLine } from "@/features/setup/parts";
 import { problemText } from "@/features/forms/problem-text";
 
@@ -45,26 +44,29 @@ export function SkillsSettingsTab() {
   const skillsFailure = useReadFailure(skills);
   const latest = useSkillLatest();
   const { install, start, follow } = useSkillInstall();
-  const bulkStarted = useRef(false);
+  const started = useRef<"install" | "update" | null>(null);
   const notifiedJobId = useRef<string | null>(null);
 
   // An install still running when the page opens (started elsewhere, or before it was closed) is followed, not offered again.
   const server = skills.data?.job && !skills.data.job.finished ? skills.data.job : null;
   useEffect(() => { if (server && install.phase === "idle") void follow(server); }, [server?.id]);
 
-  // Announce completion once when a bulk update started in this session finishes with no failures.
+  // Announce once that what was started here finished with no failures: its rows move to another group, out of sight on a phone.
   useEffect(() => {
     if (install.phase === "failed") {
-      bulkStarted.current = false;
+      started.current = null;
       return;
     }
-    if (install.phase !== "finished" || !bulkStarted.current) return;
-    bulkStarted.current = false;
+    if (install.phase !== "finished" || !started.current) return;
+    const mode = started.current, { items } = install.job;
+    started.current = null;
     if (notifiedJobId.current === install.job.id) return;
-    if (!install.job.items.every(item => item.state === "done")) return;
+    if (!items.every(item => item.state === "done")) return;
     notifiedJobId.current = install.job.id;
-    notify.success(t("settings.skills.bulk.updated", { count: install.job.items.length }));
-  }, [install, t]);
+    notify.success(items.length === 1
+      ? t(`settings.skills.finished.${mode}`, { name: setup(`skills.items.${items[0]!.name}.title`) })
+      : t("settings.skills.bulk.updated", { count: items.length }));
+  }, [install, t, setup]);
 
   if (!skills.data && skillsFailure.failed) return <ReadFailure what={t("settings.skills.loadError")} error={skillsFailure.error} retry={skillsFailure.retry} />;
   if (!skills.data) return <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>;
@@ -83,15 +85,11 @@ export function SkillsSettingsTab() {
     busy,
   });
 
-  const startSingle = (name: SkillName) => {
-    bulkStarted.current = false;
-    void start([name]);
-  };
-  const startBulk = (names: SkillName[]) => {
-    if (names.length === 0) return;
-    bulkStarted.current = true;
+  const run = (names: SkillName[], mode: "install" | "update") => {
+    started.current = mode;
     void start(names);
   };
+  const update = (names: SkillName[]) => run(names, "update");
 
   return <div data-settings-skills>
     {install.phase === "failed" && <FailureLine
@@ -106,9 +104,9 @@ export function SkillsSettingsTab() {
       return <SettingSection key={group} id={`settings-skills-${group}`}
         title={t(`settings.skills.groups.${group}`)}
         action={bulk?.kind === "available" && bulk.count > 1 && <Button data-skills-update-all className="min-w-28" disabled={bulk.disabled}
-          onClick={() => startBulk(bulk.names)}>{t("settings.skills.updateAll")}</Button>}>
-        {progress && <SkillsBulkBar bulk={progress} onRun={startBulk} />}
-        {rows.map(row => <SkillRow key={row.offer.name} row={row} checking={latest.isPending} onPress={() => startSingle(row.offer.name)} />)}
+          onClick={() => update(bulk.names)}>{t("settings.skills.updateAll")}</Button>}>
+        {progress && <SkillsBulkBar bulk={progress} onRun={update} />}
+        {rows.map(row => <SkillRow key={row.offer.name} row={row} checking={latest.isPending} onPress={() => run([row.offer.name], row.isUpdateContext ? "update" : "install")} />)}
       </SettingSection>;
     })}
     <p className="mt-3 mb-0 text-xs text-soft [overflow-wrap:anywhere] [word-break:auto-phrase]">{setup("skills.where", { place: skills.data.place })}</p>
@@ -130,8 +128,8 @@ function SkillRow({ row, checking, onPress }: { row: SkillRowView; checking: boo
       current={version.kind === "current"} behind={version.kind === "behind"} incomplete={incompleteUpdate} checking={checking} />;
   const reason = failed && (isUpdateContext && (failed.reason === "npm" || failed.reason === "other" || failed.reason === "timeout")
     ? t(`settings.skills.updateReason.${failed.reason}`) : setup(`skills.reason.${failed.reason}`));
-  // An installed skill whose latest could not be read says so without being opened: it may be behind.
-  const unread = group === "installed" && !bundled && version.kind === "installed";
+  // Versions are read to update a skill. An installed one whose latest could not be read says so without being opened: it may be behind.
+  const versionsInRow = group === "update" || (group === "installed" && !bundled && version.kind === "installed");
   return <div data-settings-skill={offer.name} data-skill-state={version.kind}>
     <SettingOpenRow drop={row.action.kind !== "done"} control={<RowControl action={row.action} onPress={onPress} />}
       toggle={{ open, onToggle: () => setOpen(value => !value), controls: body,
@@ -140,8 +138,10 @@ function SkillRow({ row, checking, onPress }: { row: SkillRowView; checking: boo
         <FieldHint className="mt-type-close">{group === "install" ? setup(`skills.items.${offer.name}.what`)
           : <span className={PARTS}>
             <code className="font-mono [overflow-wrap:anywhere]">{offer.name}</code>
-            {(group === "update" || unread) && versions}
+            {versionsInRow && versions}
           </span>}</FieldHint>
+        {/* Installing runs at once, so what else it puts on the PC is said before the press. */}
+        {group === "install" && "tool" in offer && <FieldHint className="mt-type-close text-xs text-soft"><SkillToolNote offer={offer} /></FieldHint>}
         {failed && <FieldError className="mt-type-close"><span className="block [overflow-wrap:anywhere] [word-break:auto-phrase]">
           {isUpdateContext
             ? t(incompleteUpdate ? "settings.skills.updateFailedIncomplete" : "settings.skills.updateFailed", { reason })
@@ -152,7 +152,7 @@ function SkillRow({ row, checking, onPress }: { row: SkillRowView; checking: boo
       <SkillOfferTitle offer={offer} />
     </SettingOpenRow>
     <DisclosureBody id={body} open={open} release>
-      <SkillDetails offer={offer} versions={group === "update" || unread ? null : versions} described={group === "install"} />
+      <SkillDetails offer={offer} versions={versionsInRow ? null : versions} described={group === "install"} />
     </DisclosureBody>
   </div>;
 }
@@ -160,7 +160,7 @@ function SkillRow({ row, checking, onPress }: { row: SkillRowView; checking: boo
 /** What an opened skill says beyond its row (`versions` null: the row says them): the rest of what it does, then which skill, where from and which version. */
 function SkillDetails({ offer, versions, described }: { offer: SkillOfferEntry; versions: ReactNode; described: boolean }) {
   const { t } = useTranslation("panels");
-  const { t: setup, i18n } = useTranslation("setup");
+  const { t: setup } = useTranslation("setup");
   const words = [!described && setup(`skills.items.${offer.name}.what`), hasMore(offer.name) && setup(`skills.items.${offer.name}.more`)];
   return <div className="row-inset pb-3 text-sm text-muted">
     {words.map((text, at) => text && <p key={at} className="m-0 mb-2 max-w-prose [word-break:auto-phrase]">{text}</p>)}
@@ -168,9 +168,8 @@ function SkillDetails({ offer, versions, described }: { offer: SkillOfferEntry; 
       {described && <><dt>{t("settings.skills.details.name")}</dt><dd><code className="font-mono [overflow-wrap:anywhere]">{offer.name}</code></dd></>}
       {offer.from.kind === "repo" && <><dt>{t("settings.skills.details.source")}</dt>
         <dd>GitHub <a className="inline-link [overflow-wrap:anywhere]" href={`https://github.com/${offer.from.repo}`} target="_blank" rel="noreferrer">{offer.from.repo}</a></dd></>}
-      {versions && <><dt>{t("settings.skills.details.version")}</dt><dd><span className={PARTS}>{versions}</span></dd></>}
-      {"tool" in offer && <><dt>{t("settings.skills.details.tool")}</dt>
-        <dd>{setup("skills.from.tool")} <a className="inline-link" href={documentUrl(uiLocaleOrDefault(i18n.language), offer.tool.guide)} target="_blank" rel="noreferrer">{setup("skills.guide")}</a></dd></>}
+      {versions && <><dt>{t(offer.from.kind === "bundled" ? "settings.skills.details.update" : "settings.skills.details.version")}</dt><dd><span className={PARTS}>{versions}</span></dd></>}
+      {!described && "tool" in offer && <><dt>{t("settings.skills.details.tool")}</dt><dd><SkillToolNote offer={offer} /></dd></>}
     </SummaryGrid>
   </div>;
 }
@@ -263,6 +262,6 @@ function Versions({ installed, installedAt, latestAt, current, behind, incomplet
   </span>;
   return <>
     {installedLine && <span className={cn(PARTED, installedClass)}>{installedLine}</span>}
-    <span className={cn(PARTED, latestClass)}>{latestLine}</span>
+    <span className={PARTED}><span className={latestClass}>{latestLine}</span></span>
   </>;
 }

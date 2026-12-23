@@ -703,8 +703,13 @@
         "close": "{{name}} の詳細を閉じる",
         "name": "スキル名",
         "source": "入手元",
-        "version": "更新",
-        "tool": "追加ツール"
+        "version": "版",
+        "tool": "追加ツール",
+        "update": "更新"
+      },
+      "finished": {
+        "install": "「{{name}}」をインストールしました",
+        "update": "「{{name}}」を更新しました"
       }
     },
     "snippets": {

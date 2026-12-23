@@ -148,6 +148,7 @@ test("Update all sends only behind installed repository skills, tracks progress,
   await waitFor(() => expect(postedBodies).toHaveLength(2));
   expect(postedBodies[1]).toEqual({ names: ["agent-desktop"] });
   await waitFor(() => expect(container.querySelector('[data-settings-skill="agent-desktop"]')!.textContent).toContain(i18n.t("panels:settings.skills.upToDate")));
+  expect(successSpy.mock.calls).toEqual([[i18n.t("panels:settings.skills.finished.update", { name: i18n.t("setup:skills.items.agent-desktop.title") })]]);
   expect(container.querySelector("[data-skills-bulk]")).toBeNull();
   expect(container.querySelector("[data-skills-update-all]")).toBeNull();
   expect(fetchMock).toHaveBeenCalled();
@@ -181,4 +182,28 @@ test("leaves a single update to its row, and shows update-specific failure text 
   await waitFor(() => {
     expect(screen.getByText(i18n.t("panels:settings.skills.updateFailedRequest"))).toBeTruthy();
   });
+});
+
+test("says before the press that installing a skill also puts a tool on the PC, and announces the install when it is in", async () => {
+  let payload = skillsPayload({ "agent-browser": { installed: false }, "agent-desktop": { installedAt: NEW } });
+  const successSpy = vi.spyOn(notify, "success").mockImplementation(() => "");
+  vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.endsWith("/api/skills/latest")) return json(latestPayload);
+    if (url.endsWith("/api/skills/install")) {
+      const job: SkillJob = { id: "single-1", finished: true, items: [{ name: "agent-browser", state: "done" }] };
+      payload = skillsPayload({ "agent-browser": { installedAt: NEW }, "agent-desktop": { installedAt: NEW } }, job);
+      return json({ job });
+    }
+    if (url.endsWith("/api/skills")) return json(payload);
+    throw new Error(`Unexpected fetch: ${url}`);
+  });
+
+  const { container } = render(<TestWorkspace><SkillsSettingsTab /></TestWorkspace>);
+  const install = await screen.findByRole("button", { name: i18n.t("panels:settings.skills.install") });
+  expect(container.querySelector('[data-settings-skill="agent-browser"]')!.textContent).toContain(i18n.t("setup:skills.from.tool"));
+  fireEvent.click(install);
+  await waitFor(() => expect(successSpy.mock.calls).toEqual([
+    [i18n.t("panels:settings.skills.finished.install", { name: i18n.t("setup:skills.items.agent-browser.title") })],
+  ]));
 });
