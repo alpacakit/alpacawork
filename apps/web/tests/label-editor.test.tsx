@@ -708,7 +708,7 @@ test('retains an unsent draft when conversation loads and becomes editable while
   detached.remove();
 });
 
-test('a mark its button typed goes with a list closed on nothing; a mark typed by hand stays', async () => {
+test('pressing a mark button again takes back the mark it typed; one typed by hand or left by another close stays', async () => {
   mount();
   const words = () => current().getText();
   const press = () => act(async () => { typeTrigger(current(), '#'); });
@@ -722,7 +722,9 @@ test('a mark its button typed goes with a list closed on nothing; a mark typed b
   await screen.findByRole('listbox');
   act(() => { fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' }); });
   await closed();
-  await waitFor(() => expect(words()).toBe(''));
+  await act(async () => {});
+  expect(words()).toBe('#');
+  act(() => { current().commands.clearContent(); });
   act(() => { current().commands.focus('end'); current().commands.insertContent('#'); });
   await screen.findByRole('listbox');
   await press();

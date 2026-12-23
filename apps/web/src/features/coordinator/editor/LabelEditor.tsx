@@ -242,9 +242,9 @@ function suggestions(kind: MenuKind, char: string, find: (query: string, called:
   } });
 }
 /**
- * What the input's #, / and ; buttons have under way in an editor: the list now open and how to close it, and the mark a
- * button typed. The mark is the button's while the document is as the button left it, and goes when its list closes with
- * nothing chosen; typed by hand, or written after, it is the person's and stays.
+ * What the input's #, / and ; buttons have under way in an editor: the list now open and how to close it, and the mark the
+ * button that opened it typed. Pressing a button again takes that mark back with its list, while the document is as the
+ * button left it; a list closed any other way leaves the mark in the input.
  */
 type Triggered = { list?: { kind: MenuKind; close: () => void }; typed?: { doc: EditorView['state']['doc']; from: number; to: number } };
 const triggered = new WeakMap<Editor, Triggered>();
@@ -254,10 +254,8 @@ function triggerState(editor: Editor): Triggered {
   return state;
 }
 const triggerKind = (char: string): MenuKind => char === '#' ? 'task' : char === '/' ? 'skill' : 'snippet';
-/** After the list closes, the mark its button typed goes too. Later than the close: it is told from within the editor's update. */
-function takeBackMark(editor: Editor, state: Triggered) {
-  const typed = state.typed;
-  state.typed = undefined;
+/** Takes out the mark a button typed. Later than its list's close: that is told from within the editor's update. */
+function takeBackMark(editor: Editor, typed: Triggered['typed']) {
   if (typed) queueMicrotask(() => { if (!editor.isDestroyed && editor.state.doc === typed.doc) editor.commands.deleteRange(typed); });
 }
 const insert = (type: string, attrs: Record<string, unknown>) => (editor: Editor, range: { from: number; to: number }) => editor.chain().focus().insertContentAt(range, labelContent(type, attrs)).run();
@@ -325,7 +323,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
     if (!field) return;
     const state = triggerState(field);
     state.list = m ? { kind: m.kind, close: () => { exitSuggestion(field.view, m.key); show(null); } } : undefined;
-    if (was && !m) takeBackMark(field, state);
+    if (was && !m) state.typed = undefined;
   };
   // What was typed narrows the list. The projects lead it, as a row of their labels; of the tasks left, the one
   // the detail panel shows comes first, then the rest in their order.
@@ -660,8 +658,10 @@ export function typeTrigger(editor: Editor | null, char: '#' | '/' | typeof SNIP
   if (!editor || !editor.isEditable) return;
   const state = triggerState(editor), open = state.list;
   if (open) {
+    const typed = state.typed;
     open.close();
-    // Its own list open, the button only closes it; another's goes first, with the mark its button typed.
+    takeBackMark(editor, typed);
+    // Its own list open, the button only closes it; another's goes first.
     if (open.kind === triggerKind(char)) editor.commands.focus();
     else queueMicrotask(() => typeTrigger(editor, char));
     return;
