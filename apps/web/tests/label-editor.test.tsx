@@ -10,7 +10,7 @@ import { startI18n, i18n } from '@alpacawork/i18n';
 import { PROJECT_TASK, TestWorkspace, screenData, tree, taskFixture, dto, viewsOf } from './fixtures';
 import { Reader } from '../src/features/reader/Reader';
 import { beginPlaceholders } from '../src/features/coordinator/editor/snippet-placeholders';
-import { LabelEditor } from '../src/features/coordinator/editor/LabelEditor';
+import { LabelEditor, typeTrigger } from '../src/features/coordinator/editor/LabelEditor';
 import { TestCoordinatorCard } from './coordinator-card-fixture';
 import { useViewStore } from '../src/state/view-store';
 import { automationInDraft, automationLeftDraft, changeInputDraft, closeInputDraft, currentInputDraftDocument, currentInputDraftValues, intendInDraft, observeInputDraft, replyInDraft, useOpenInputDraft } from '../src/features/coordinator/editor/draft';
@@ -706,4 +706,27 @@ test('retains an unsent draft when conversation loads and becomes editable while
   expect(detached.querySelector('[data-one-input]')?.textContent).toContain('Keep this unsent message.');
   view.unmount();
   detached.remove();
+});
+
+test('a mark its button typed goes with a list closed on nothing; a mark typed by hand stays', async () => {
+  mount();
+  const words = () => current().getText();
+  const press = () => act(async () => { typeTrigger(current(), '#'); });
+  const closed = () => waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+  await press();
+  await screen.findByRole('listbox');
+  await press();
+  await closed();
+  await waitFor(() => expect(words()).toBe(''));
+  await press();
+  await screen.findByRole('listbox');
+  act(() => { fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' }); });
+  await closed();
+  await waitFor(() => expect(words()).toBe(''));
+  act(() => { current().commands.focus('end'); current().commands.insertContent('#'); });
+  await screen.findByRole('listbox');
+  await press();
+  await closed();
+  await act(async () => {});
+  expect(words()).toBe('#');
 });
