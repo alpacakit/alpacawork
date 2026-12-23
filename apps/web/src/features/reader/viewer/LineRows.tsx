@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type CSSProperties, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, type CSSProperties, type ReactNode, type Ref } from "react";
 import { cn } from "@/lib/utils";
 import type { DiffSpan } from "../diff/diff-types";
 
@@ -38,14 +38,23 @@ const BAND_INTERACTIVE = cn(
 
 export type DiffSigns = "gutter" | "patch";
 
-/** A long run of lines is drawn in parts of this many, so the parts off screen are not styled or laid out until near. */
-const PART_LINES = 100;
 /**
- * The height each part of a run was last drawn at, by the run's letters. A part not drawn yet counts one line a row,
- * less than folded lines take; a page come back to needs the heights it was left with to keep its reading position.
+ * A long run of lines comes on screen in parts of this many: the first is laid out with the run, each of the others in a
+ * frame after it (or as soon as it is near), so a long file is not one long wait before anything of it shows.
  */
-const drawnHeights = new Map<string, readonly number[]>();
-const KEPT_RUNS = 20;
+const PART_LINES = 100;
+/** A part laid out stays so. Until then its height is a guess (one line a row, less than folded lines take). */
+const layOut = (part: HTMLElement) => { if (!part.style.contentVisibility) part.style.contentVisibility = "visible"; };
+/**
+ * Lays out, at once, every part in `area` that starts above `bottom` (px from the top of its content). A position in px
+ * means a line only against real heights: whoever puts a scroll position back calls this first.
+ */
+export function layOutLines(area: HTMLElement, bottom: number) {
+  for (const part of area.querySelectorAll<HTMLElement>("[data-line-part]")) {
+    if (part.getBoundingClientRect().top - area.getBoundingClientRect().top + area.scrollTop >= bottom) return;
+    layOut(part);
+  }
+}
 
 /**
  * Lines fold at the frame's edge by default. Numbers and gutter signs are excluded from selection.
@@ -59,7 +68,6 @@ export function LineRows({
   hideNumbersOnNarrow = false,
   frame,
   className,
-  letters,
 }: {
   rows: readonly (Line | Band)[];
   signs?: DiffSigns;
@@ -70,8 +78,6 @@ export function LineRows({
   hideNumbersOnNarrow?: boolean;
   frame?: Ref<HTMLDivElement>;
   className?: string;
-  /** The text the rows draw, which names this run when it is drawn again. */
-  letters?: string;
 }) {
   const lines = rows.filter((row): row is Line => row.kind === "line");
   const columns = lines[0]?.numbers.length ?? 1;
@@ -85,19 +91,18 @@ export function LineRows({
   const parted = wrap && lines.length === rows.length && rows.length > PART_LINES;
   const partCount = parted ? Math.ceil(rows.length / PART_LINES) : 0;
   const parts = useRef<(HTMLDivElement | null)[]>([]);
-  useLayoutEffect(() => {
-    if (!partCount || letters === undefined) return;
-    const drawnParts = parts.current;
-    return () => {
-      const heights = drawnParts.slice(0, partCount).map(part => part?.offsetHeight ?? 0);
-      // A run taken out of sight before it leaves has no heights to tell.
-      if (!heights.every(Boolean)) return;
-      drawnHeights.delete(letters);
-      drawnHeights.set(letters, heights);
-      if (drawnHeights.size > KEPT_RUNS) drawnHeights.delete(drawnHeights.keys().next().value!);
+  useEffect(() => {
+    if (!partCount) return;
+    const next = () => {
+      const part = parts.current.slice(0, partCount).find(part => part && !part.style.contentVisibility);
+      if (!part) return;
+      layOut(part);
+      frame = requestAnimationFrame(next);
     };
-  }, [letters, partCount]);
-  const kept = letters === undefined ? undefined : drawnHeights.get(letters);
+    // Two frames first: the run's first paint holds only the first part.
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(next); });
+    return () => cancelAnimationFrame(frame);
+  }, [rows, partCount]);
   const drawn = (row: Line | Band) => {
     if (row.kind === "band") {
       return row.onClick ? (
@@ -151,8 +156,8 @@ export function LineRows({
     {parted
       ? Array.from({ length: partCount }, (_, at) => {
           const part = rows.slice(at * PART_LINES, (at + 1) * PART_LINES);
-          return <div key={part[0]!.id} ref={element => { parts.current[at] = element; }}
-            style={{ "--height": kept?.length === partCount ? `${kept[at]}px` : `${part.length}lh` } as CSSProperties}
+          return <div key={part[0]!.id} ref={element => { parts.current[at] = element; }} data-line-part=""
+            style={{ "--height": `${part.length}lh` } as CSSProperties}
             // The first run is always drawn: a panel that is still rising would otherwise show its top lines a frame late.
             className={cn("col-span-full grid min-w-0 grid-cols-(--wide) narrow:grid-cols-(--narrow)",
               at > 0 && "[contain-intrinsic-block-size:auto_var(--height)] [content-visibility:auto]")}>
