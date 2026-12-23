@@ -919,12 +919,11 @@ test.describe('qualified History refusal', () => {
       actor: { kind: 'human' }, fromState: null, toState: null, title: 'N6 append', description: 'Actual append reaches the cursor transport' }] });
     await expect.poll(() => requests.filter(r => r.cursorRead).length).toBe(1);
     await expect(reader.locator('[data-report-feed] [data-read-failure]')).toBeVisible();
-    await page.waitForTimeout(500);
-    expect(requests.filter(r => !r.cursorRead)).toHaveLength(0);
-    // Opening another panel is a new read of the History, once: the body it shows does not wait for it.
     await openAbout(reader);
     await expect(own).toContainText(body);
     await expect(own).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(requests.filter(r => !r.cursorRead)).toHaveLength(0);
     await info.attach('N6-cursor-refusal-body-and-HTTP', { body: JSON.stringify({ requests, body, DOM: await reader.innerText() }), contentType: 'application/json' });
   });
 });

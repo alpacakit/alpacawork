@@ -225,7 +225,7 @@ async function restoreOld(place: SwitchPlace, journal: SwitchJournal): Promise<b
 }
 function aborted(journal: SwitchJournal, cause?: unknown): never {
   throw new Problem(PROBLEM_CODE.unavailable, `Switch aborted${journal.abortReason ? ': ' + journal.abortReason : ''}; old serve restored. A retry starts a new switch`,
-    { reason: journal.abortReason }, { cause });
+    { ...(cause instanceof Problem ? cause.detail as object | undefined : {}), reason: journal.abortReason }, { cause });
 }
 /**
  * A Run keeps the server origin it was launched with, so a port change waits for every Run as a FORMAT change does.

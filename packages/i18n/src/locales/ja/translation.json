@@ -622,7 +622,7 @@
       "work_row_does_not_exist": "この作業の種類はありません。",
       "model_rule_changed": "この作業の AI の設定が変わりました。再読み込みしてから、保存し直してください。",
       "model_rule_temporary_active": "この作業では一時的な設定を使っています。置き換えてよいか確かめてください。",
-      "model_rule_invalid": "この設定では AI を選べません。作業の種類・AI・終わりの日を確かめてください。",
+      "model_rule_invalid": "この内容では AI の選び方を設定できません。作業の種類が残っているか、AI と終わりの日が正しいかを確かめてください。",
       "result_no_longer_open": "この結果は変わったか、すでに判断されています。最新の結果を確かめてください。",
       "stopped_conversation_cannot_resume": "止まったこの会話は、もう再開できません。新しく依頼を送ってください。",
       "coordinator_reset_waits_for_reply": "返事が終わってから、新しい会話を始めてください。",
