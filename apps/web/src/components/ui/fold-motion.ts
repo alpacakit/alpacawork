@@ -19,6 +19,8 @@ const FOLD_SURFACE_ID = "fold-surface";
 
 const SHORT = 160;
 const LONG = 640;
+/** How long, in ms, a move that takes over from another going the same way draws that one on (`goOn`). */
+const LEAD = 80;
 
 export type FoldAnchorHost = {
   /** The row currently held stationary in this scrollport, if any. */
@@ -41,7 +43,8 @@ export type FoldAnchorHost = {
   footScroll?: { lost: (body: HTMLElement, shrink: number) => number; moveTo: (top: number) => void };
 };
 
-type FoldRecord = { from: number; to: number; at: number; time: number; curve: string };
+type Ease = (x: number) => number;
+type FoldRecord = { from: number; to: number; at: number; time: number; ease: Ease };
 type FoldSession = {
   body: HTMLElement;
   animations: Animation[];
@@ -187,8 +190,11 @@ export function currentFoldHeight(body: HTMLElement): number {
   const session = activeFolds.get(body);
   const record = lastRecord.get(body);
   if (!session || session.finished || !record) return body.getBoundingClientRect().height;
-  return Math.max(0, record.from + (record.to - record.from) * eased(record.curve, elapsed(session, record) / record.time));
+  return heightAt(record, elapsed(session, record));
 }
+
+/** The height `record`'s move draws `ms` into it. */
+const heightAt = ({ from, to, time, ease }: FoldRecord, ms: number) => Math.max(0, from + (to - from) * ease(ms / time));
 
 /**
  * How long a fold has been moving, in ms, up to now. The page's own reading stops at its last frame, while the compositor
@@ -308,9 +314,8 @@ export function startFold({
   const prevSession = activeFolds.get(body);
   const prevRecord = lastRecord.get(body);
   const moving = prevSession && !prevSession.finished ? prevSession : null;
-  const speed = prevRecord && moving
-    ? (prevRecord.to - prevRecord.from) * slope(prevRecord.curve, elapsed(moving, prevRecord) / prevRecord.time) / prevRecord.time
-    : 0;
+  const now = performance.now();
+  const last = moving && prevRecord ? { record: prevRecord, ms: elapsed(moving, prevRecord) } : null;
 
   prevSession?.cancel();
 
@@ -353,21 +358,21 @@ export function startFold({
     anchor?.host.onHeightCommit();
     return null;
   }
-  const time = unfoldTime(distance, duration("unfold"), duration("slow"));
-  const unfold = easing("unfold");
-  const [x1, , x2, y2] = bezier(unfold) ?? [];
-  const startSlope = Math.max(0, speed * Math.sign(to - from)) * time / distance;
-  const curve = startSlope > 0 && x1 !== undefined
-    ? `cubic-bezier(${x1}, ${Math.min(1, x1 * startSlope).toFixed(3)}, ${x2}, ${y2})`
-    : unfold;
+  // Going on the way it went, it draws the last move on first: the compositor carries that one on until this one is drawn,
+  // some frames later under a long body, so whenever that is, this one stands where the last one does.
+  const drawnOn = last && goOn(last.record, last.ms, laidOut + edge.from, laidOut + edge.to);
+  const time = drawnOn?.time ?? unfoldTime(distance, duration("unfold"), duration("slow"));
+  const curve = drawnOn?.curve ?? easing("unfold");
+  const ease = drawnOn?.ease ?? easeOf(curve);
 
   const clipFrames: Keyframe[] = [edge.from, edge.to].map(y => ({ transform: `translate3d(0px, ${y}px, 0px)` }));
   const heldFrames: Keyframe[] = [edge.from, edge.to].map(y => ({ transform: `translate3d(0px, ${-y - contentShift}px, 0px)` }));
 
-  const fill: FillMode = grows ? "none" : "forwards";
+  const fill: FillMode = grows ? "backwards" : "both";
   const options: KeyframeAnimationOptions = { duration: time, easing: curve, fill };
 
   const clipAnimation = clip.animate(clipFrames, { ...options, id: FOLD_CLIP_ID });
+  if (drawnOn) clipAnimation.startTime = now;
   const heldAnimation = held.animate(heldFrames, { ...options, id: FOLD_HELD_ID });
   const flow = glideFlowAround(body, edge, {
     duration: time,
@@ -386,7 +391,7 @@ export function startFold({
   const siblingGlides = flow.siblingGlides;
   syncStartTimes(animations, clipAnimation.startTime);
 
-  const record = { from: laidOut + edge.from, to: laidOut + edge.to, at: performance.now(), time, curve };
+  const record = { from: laidOut + edge.from, to: laidOut + edge.to, at: now, time, ease };
   lastRecord.set(body, record);
 
   const session: FoldSession = {
@@ -428,7 +433,7 @@ export function startFold({
     const follow = () => {
       if (session.finished) return;
       // The animation's own time: nothing has moved on screen while it waits to start.
-      const progress = eased(curve, Number(session.clipAnimation.currentTime ?? 0) / time);
+      const progress = ease(Number(session.clipAnimation.currentTime ?? 0) / time);
       // Asked on every frame, and from where it stands then: what the scroller holds may be laid out or let go while
       // the fold moves, and it may be scrolled by hand.
       const left = owner?.lost(body, shrink)
@@ -478,7 +483,6 @@ function isBelow(body: HTMLElement, target: HTMLElement): boolean {
 const bezier = (curve: string) => /^cubic-bezier\(([^)]+)\)$/.exec(curve.trim())?.[1]!.split(",").map(Number);
 
 const along = (a: number, b: number, t: number) => 3 * (1 - t) ** 2 * t * a + 3 * (1 - t) * t ** 2 * b + t ** 3;
-const rate = (a: number, b: number, t: number) => 3 * (1 - t) ** 2 * a + 6 * (1 - t) * t * (b - a) + 3 * t ** 2 * (1 - b);
 /** Where on a curve with control points `x1` and `x2` along its time it stands `x` of the way through that time. */
 function solve(x1: number, x2: number, x: number) {
   let low = 0, high = 1, t = Math.max(0, x);
@@ -487,19 +491,41 @@ function solve(x1: number, x2: number, x: number) {
 }
 
 /** How far through its move `curve` has carried it, `x` of the way through its time (at one speed when not a curve). */
-function eased(curve: string, x: number) {
-  if (x <= 0) return 0;
-  if (x >= 1) return 1;
+function easeOf(curve: string): Ease {
   const [x1, y1, x2, y2] = bezier(curve) ?? [];
-  if (x1 === undefined || y1 === undefined || x2 === undefined || y2 === undefined) return x;
-  return along(y1, y2, solve(x1, x2, x));
+  return x => {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    if (x1 === undefined || y1 === undefined || x2 === undefined || y2 === undefined) return x;
+    return along(y1, y2, solve(x1, x2, x));
+  };
 }
 
-/** How steep `curve` is `x` of the way through its time: 1 is the pace of a move at one speed. */
-function slope(curve: string, x: number) {
-  const [x1, y1, x2, y2] = bezier(curve) ?? [];
-  if (x1 === undefined || y1 === undefined || x2 === undefined || y2 === undefined || x >= 1) return 0;
-  const t = solve(x1, x2, x);
-  const dx = rate(x1, x2, t);
-  return dx > 1e-6 ? rate(y1, y2, t) / dx : 0;
+/**
+ * The move from `from`, where `last` stands `ms` into it, on to `to`: along `last` for `LEAD` ms, then to `to` from there
+ * at the speed it has by then. Null where `last` was not going that way.
+ */
+function goOn(last: FoldRecord, ms: number, from: number, to: number): { time: number; curve: string; ease: Ease } | null {
+  const way = Math.sign(to - from);
+  const carried = (at: number) => way * Math.min(way * heightAt(last, ms + at), way * to);
+  if (way * (carried(1) - carried(0)) <= 0) return null;
+  const turn = carried(LEAD), left = Math.abs(to - turn);
+  const rest = unfoldTime(left, duration("unfold"), duration("slow"));
+  const speed = way * (turn - carried(LEAD - 1));
+  const [x1 = 0, , x2 = 1, y2 = 1] = bezier(easing("unfold")) ?? [];
+  const after = easeOf(`cubic-bezier(${x1}, ${left ? Math.min(1, x1 * speed * rest / left) : 0}, ${x2}, ${y2})`);
+  const time = LEAD + rest, steps = Math.ceil(time / 8);
+  const points = Array.from({ length: steps + 1 }, (_, n) => {
+    const at = n / steps * time;
+    const height = at < LEAD ? carried(at) : turn + (to - turn) * after((at - LEAD) / rest);
+    return n === steps ? 1 : Math.max(0, (height - from) / (to - from));
+  });
+  return {
+    time,
+    curve: `linear(${points.map(point => point.toFixed(4)).join(", ")})`,
+    ease: x => {
+      const at = Math.min(1, Math.max(0, x)) * steps, n = Math.min(steps - 1, Math.floor(at));
+      return points[n]! + (points[n + 1]! - points[n]!) * (at - n);
+    },
+  };
 }

@@ -87,11 +87,12 @@ type Fade = { running: boolean; go: (opening: boolean) => void; drop: () => void
 
 /** `opened` is told once the body stands open and the line is to be taken away. */
 function dissolve(line: HTMLElement, body: HTMLElement, opened: () => void): Fade {
-  let opens = false, going = false, moves: Animation[] = [], unwait: (() => void) | null = null;
+  let opens = false, going = false, moves: Animation[] = [], asked = 0, unwait: (() => void) | null = null;
   const begin = () => {
     unwait = null;
     going = opens;
-    moves = cross(line, body, opens, moves);
+    moves = cross(line, body, opens, moves, asked);
+    asked = performance.now();
   };
   // Settled closed, nothing of the fade outlives the fold. Settled open, the line keeps its fade until it is taken away:
   // let go any sooner, it would be drawn once more over the open body.
@@ -130,10 +131,12 @@ function dissolve(line: HTMLElement, body: HTMLElement, opened: () => void): Fad
 /**
  * Fades `line` and `body` over: words drawn alike into each other, both moving by the distance between them so they stay
  * on one place; words that differ one after the other, each where it stands. It goes on from what `last`, the fade it
- * turns back, draws. Returns the line's move, then the body's.
+ * turns back (`asked` for then), draws. Returns the line's move, then the body's.
  */
-function cross(line: HTMLElement, body: HTMLElement, opening: boolean, last: Animation[]): Animation[] {
-  const drawn = last.length > 0 && [line, body].map(part => {
+function cross(line: HTMLElement, body: HTMLElement, opening: boolean, last: Animation[], asked: number): Animation[] {
+  const drawn = last.length > 0 && [line, body].map((part, n) => {
+    // The page's own reading stops at its last frame, while the compositor goes on drawing.
+    last[n]!.currentTime = performance.now() - Number(last[n]!.startTime ?? asked);
     const { opacity, transform } = getComputedStyle(part);
     return { opacity, transform };
   });

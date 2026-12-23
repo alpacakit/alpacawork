@@ -25,7 +25,7 @@ function installWaapiHarness(now = () => 0, { pending = false, lag = 0 } = {}) {
   ) {
     const opts: KeyframeAnimationOptions = typeof options === "number" ? { duration: options } : { ...options };
     const startAt = now();
-    let state: AnimationPlayState = "running";
+    let state: AnimationPlayState = "running", moved: CSSNumberish | null = null;
     let resolveFinished!: () => void;
     let rejectFinished!: (reason?: unknown) => void;
     const finished = new Promise<void>((resolve, reject) => {
@@ -41,7 +41,8 @@ function installWaapiHarness(now = () => 0, { pending = false, lag = 0 } = {}) {
       // Pending, the page has not been told when the compositor started it, and reads it at its first frame.
       startTime: pending ? null : startAt,
       // The page reads a move at its last frame (`lag` ms ago), while the compositor goes on drawing.
-      get currentTime() { return pending ? 0 : Math.max(0, now() - lag - startAt); },
+      get currentTime() { return moved ?? (pending ? 0 : Math.max(0, now() - lag - startAt)); },
+      set currentTime(time) { moved = time; },
       get playState() { return state; },
       finished,
       cancel() {
@@ -109,6 +110,11 @@ const drawFrame = () => { flushFrame(); flushFrame(); };
 /** How far through its move a recorded move has carried it at `now`, by its own easing (one speed when not a curve). */
 function carried(entry: RecordedAnimation, now: number): number {
   const x = Math.min(1, now / Number(entry.options.duration));
+  const points = /linear\(([^)]+)\)/.exec(String(entry.options.easing))?.[1]!.split(",").map(Number);
+  if (points) {
+    const at = x * (points.length - 1), n = Math.min(points.length - 2, Math.floor(at));
+    return points[n]! + (points[n + 1]! - points[n]!) * (at - n);
+  }
   const curve = /cubic-bezier\(([^)]+)\)/.exec(String(entry.options.easing))?.[1]!.split(",").map(Number);
   if (!curve) return x;
   const [x1, y1, x2, y2] = curve as [number, number, number, number];
@@ -153,6 +159,11 @@ test("unfolding, a disclosure goes on to its body's height as that height change
   const { startY, endY } = verticalSpan(clipMoves()[1]!);
   expect(startY).toBeCloseTo(drawn - 260);
   expect(endY).toBe(0);
+  // The last move is drawn on until this one is, some frames later: whenever that is, this one stands where that one does.
+  expect(clipMoves()[1]!.animation.startTime).toBe(now);
+  for (const late of [16, 40, 72]) {
+    expect(startY + (endY - startY) * carried(clipMoves()[1]!, late)).toBeCloseTo(100 * carried(clipMoves()[0]!, now + late) - 260, 0);
+  }
 });
 
 // Unfolding, rows giving way to shorter ones (laid out once in sight): the move goes on from where it was drawn rather
@@ -281,9 +292,8 @@ test("a disclosure sent on to a taller body goes on from where it was drawn, at 
   const { distance } = verticalSpan(retargeted);
   expect(distance).toBeGreaterThan(100);
   expect(distance).toBeLessThan(700);
-  const [x, y] = /cubic-bezier\(([^)]+)\)/.exec(String(retargeted.options.easing))![1]!.split(",").map(Number);
   const speedBefore = 600 * (carried(initial, now + 0.1) - carried(initial, now - 0.1)) / 0.2;
-  expect(distance * y! / x! / Number(retargeted.options.duration)).toBeCloseTo(speedBefore, 2);
+  expect(distance * carried(retargeted, 1)).toBeCloseTo(speedBefore, 1);
 });
 
 // Its body shrinking, on the way, to the height it is drawn at: it stops there, open, rather than going on to the old one.
@@ -531,6 +541,7 @@ test("a handed line dissolves into the body that unfolds from its room, by compo
   // Turned back open on the way closed, the fold and the line's fade go on from what is on screen once the press is
   // drawn: both go on while the page is busy drawing, and what was read at the press would be a jump by then.
   view.rerender(<HandedRow open={false} />);
+  const closing = recorded.filter(entry => entry.target === line() && "opacity" in entry.frames[0]!).at(-1)!;
   recorded.length = 0;
   view.rerender(<HandedRow open={true} />);
   expect(line()!.closest("[data-leaving]")).not.toBeNull();
@@ -538,6 +549,8 @@ test("a handed line dissolves into the body that unfolds from its room, by compo
   (line() as HTMLElement).style.opacity = "0.4";
   const turned = await vi.waitFor(() => recorded.find(entry => entry.target === line() && "opacity" in entry.frames[0]!)
     ?? expect.fail("the fade has not turned"));
+  // Read where the compositor has got to by now, not at the page's last frame.
+  expect(Number(closing.animation.currentTime)).toBeGreaterThan(0);
   expect(turned.frames[0]!.opacity).toBe("0.4");
   expect(folds()).toHaveLength(1);
   await act(async () => { folds()[0]!.finish(); await Promise.resolve(); });
