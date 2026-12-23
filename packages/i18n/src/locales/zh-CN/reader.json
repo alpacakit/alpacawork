@@ -535,6 +535,8 @@
       "unresumable": "（上一个对话无法继续）"
     },
     "checklist": {
+      "workTimeNote": "也包含检查以外的工作",
+      "took": "检查用时",
       "follows": "沿用全局检查 {{check}}",
       "how": {
         "review": "其他 AI 审查",
@@ -791,6 +793,7 @@
       "to": "请求已发送给 {{task}}"
     },
     "stats": {
+      "checksUnrecorded": "未记录用时：",
       "cacheRead": "缓存读取",
       "cacheWrite": "缓存写入",
       "ended": "工作时间和运行次数包含正在进行的运行。令牌、技能和 MCP 仅统计已结束的运行。",

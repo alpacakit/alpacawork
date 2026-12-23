@@ -34,11 +34,12 @@ export const routingFiles = new Set(['apps/backend/src/control/return-router.ts'
   'apps/backend/src/control/task-reports.ts', 'apps/backend/src/runs/event-importer.ts']);
 // Value versions follow task_values touches. Catalog events are read on demand by commands.
 // Review pins and submission snapshots are receipts of the associated request and log entry.
+// A check's start is shown only through the result that takes it.
 export const unobservedTables = new Set(['agents', 'cli_operations', 'file_path_reservations', 'file_operations',
   'run_commands', 'task_sequence', 'run_sequence', 'workspace_identity',
   'automation_cursor', 'automation_bundles', 'automation_pending_skill_events', 'analysis_run_skills', 'automation_signal_receipts', 'automation_trigger_receipts', 'automation_run_folds', 'control_schema_migrations', '__drizzle_migrations', 'task_value_versions',
   'task_value_versions_since', 'coordinator_reset_ops', 'check_catalog_events',
-  'checklist_reviews', 'checklist_submissions',
+  'checklist_reviews', 'checklist_submissions', 'checklist_starts',
   // Model versions are read on demand and do not project task or Run state.
   'model_rule_versions',
   // Analysis progress is stored in a separate, rebuildable database.

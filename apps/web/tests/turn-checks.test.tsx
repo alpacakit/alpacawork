@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { TaskChecklistView, TurnHead } from "@alpacawork/contract";
-import { buildTurnCheckIndex, selectInitialEntries, standingAt, tries, turnBoundaries, turnChecks } from "@/features/reader/turns/turn-checks";
+import { buildTurnCheckIndex, checkTimes, selectInitialEntries, standingAt, tries, turnBoundaries, turnChecks } from "@/features/reader/turns/turn-checks";
 
 type Item = TaskChecklistView["groups"][number]["items"][number];
 const pin = { version: 1, generation: 1 };
@@ -259,4 +259,41 @@ test("each entry resolves the sender of its standing verdict and leaves unchecke
   expect(senderOf("noRun")).toBeNull();
   expect(senderOf("unknownRun")).toBeNull();
   expect(senderOf("open")).toBeNull();
+});
+
+test("a turn adds up its recorded check times, and the Task's times by check hold what the loaded turns do not", () => {
+  const took = (kind: "ok" | "ng", when: string, minutes?: number) => ({ ...sent(kind, when), ...(minutes !== undefined && { tookMs: minutes * 60_000 }) });
+  const checklist = list([
+    item("twice", [added(at(-90)), took("ng", at(-80), 4), took("ng", at(10), 9), took("ok", at(20), 3)]),
+    item("later", [added(at(5)), took("ok", at(70), 30)]),
+    item("unrecorded", [added(at(5)), took("ok", at(30))]),
+    item("open", [added(at(5))]),
+  ]);
+  const turns = [{ key: "b", from: to, to: null, live: true, number: 3, title: "" }, { key: "a", from, to, live: false, number: 2, title: "" }];
+  const [third, second] = buildTurnCheckIndex(checklist, turns).turns;
+  expect(second!.checks.tookMs).toBe(12 * 60_000);
+  expect(Object.fromEntries(second!.checks.active.map(entry => [entry.item.id, entry.tookMs])))
+    .toEqual({ twice: 12 * 60_000, later: undefined, unrecorded: null, open: undefined });
+  expect(third!.checks.tookMs).toBe(30 * 60_000);
+
+  const times = checkTimes(checklist, turns)!;
+  expect(times.total).toBe(46 * 60_000);
+  expect(times.checks.map(check => [check.item.id, check.ms / 60_000, check.turns.map(turn => [turn.number, turn.ms / 60_000]), check.earlierMs / 60_000]))
+    .toEqual([["later", 30, [[3, 30]], 0], ["twice", 16, [[2, 12]], 4]]);
+  expect(times.unrecorded.map(each => each.id)).toEqual(["unrecorded"]);
+  expect(checkTimes(list([item("old", [added(at(1)), sent("ok", at(2))])]), turns)).toBeNull();
+});
+
+test("a check set aside keeps the time it took, the same in its turn and over the Task", () => {
+  const took = (when: string, minutes: number) => ({ ...sent("ok", when), tookMs: minutes * 60_000 });
+  const checklist = list([
+    item("kept", [added(at(1)), took(at(10), 10)]),
+    item("asideLater", [added(at(1)), took(at(20), 10), excluded(at(70))]),
+    item("asideAtOnce", [added(at(1)), took(at(30), 5), excluded(at(40))]),
+  ]);
+  const turns = [{ key: "b", from: to, to: null, live: true, number: 3, title: "" }, { key: "a", from, to, live: false, number: 2, title: "" }];
+  expect(buildTurnCheckIndex(checklist, turns).turns.map(turn => turn.checks.tookMs)).toEqual([null, 25 * 60_000]);
+  const times = checkTimes(checklist, turns)!;
+  expect(times.total).toBe(25 * 60_000);
+  expect(times.checks.map(check => check.earlierMs)).toEqual([0, 0, 0]);
 });

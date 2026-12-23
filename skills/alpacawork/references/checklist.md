@@ -2,7 +2,7 @@
 
 A task's checklist holds the checks the result must pass before it is finished. Each item has one way to verify it and keeps every OK and NG sent to it. The analysis of time, tokens and send-backs reads only what Runs send here, so a result never sent, or an NG without its cause, is lost to it. Each command's options and who may run it are in `alpacawork <group> <verb> -h`.
 
-Commands come in two groups. `task checklist` works on one task's checklist. `checklist` keeps the checks to reuse: each project's own, and the global ones every project can use. A check to reuse has a `K` ID (`K12`). Adding it to a task makes an item with a `C` ID within that task (`C3`), and every later command on the checklist (`ok`, `ng`, `test`, `reopen`, `exclude`, `link`, `task request --review`) takes the `C` ID.
+Commands come in two groups. `task checklist` works on one task's checklist. `checklist` keeps the checks to reuse: each project's own, and the global ones every project can use. A check to reuse has a `K` ID (`K12`). Adding it to a task makes an item with a `C` ID within that task (`C3`), and every later command on the checklist (`start`, `ok`, `ng`, `test`, `reopen`, `exclude`, `link`, `task request --review`) takes the `C` ID.
 
 ## Build the checklist (owner)
 
@@ -59,8 +59,9 @@ The CLI pins the item's version when the check starts (a review request pins it 
 |---|---|---|
 | `test` | owner or member | Wrap the command: `task checklist test C3 -- pnpm test:quick`. It sends OK on exit code 0 and NG otherwise, and records the command and the commit. `task checklist ok` is refused for a test item. |
 | `review` | only the member named for the item | The owner names the items in a request to a placed member: `task request --agent <member placement> --review C5,C6`. The member sends `task checklist ok C5` or `task checklist ng C5` for each. After fixing an NG, the owner names the item again in the next request to the same reviewer. |
-| `self` | owner or member | `task checklist ok C3` after checking the real thing. |
+| `self` | owner or member | `task checklist start C3` as you begin to check the real thing, then `task checklist ok C3`. |
 
+- `task checklist start` lets the screen show how long the check took, so send it when the checking begins, not when the work on the result does, and name together the items you check together (`task checklist start C3 C4`). After an NG, start again when you check the fix. If you forgot it, send the result without it: a late start records too short a time. `test` and `review` items are timed without it.
 - `task checklist ok` and `task checklist ng` need `--note`: one line that starts with what you found or what fails, then the evidence. The screen shows it with the result, sometimes only its start.
 - On `task checklist ok` and `task checklist ng`, attach the deliverable versions you checked (`--saw`) and any targeted check evidence such as a cropped screenshot (`--evidence`) when applicable. When adding a deliverable version that fixes an NG, cite the item or NG event with `--addresses` on `deliverable add` (formats in `-h`).
 - When an NG checked a deliverable version, add a new version with `deliverable add --based-on ... --addresses ...` after fixing it and before asking for another check or sending OK, even when the fix is in code or somewhere the pictures do not show, and name the new version in `--saw`. A reviewer or self-check that finds a fix for such an NG has no new version sends NG asking for the new version instead of OK; only a mistaken NG corrected without changing the result may receive OK on the same version.
