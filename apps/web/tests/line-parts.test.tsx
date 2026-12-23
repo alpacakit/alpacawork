@@ -30,7 +30,10 @@ test('lays out the lines above a reading position before putting it back, then t
   await waitFor(() => expect(laidOut()).toEqual([true, true, true]));
 });
 
-test('keeps what stands on screen when a jump reaches past what is laid out', () => {
+test.each([
+  ['the area', false],
+  ['a diff, whose own box scrolls sideways', true],
+])('keeps what stands on screen when a jump reaches past what is laid out in %s', (_, diff) => {
   const rows = Array.from({ length: 250 }, (_, i): Line => ({ kind: 'line', id: `l${i + 1}`, numbers: [i + 1], text: 'x' }));
   // The area shows 200px. The first part takes 300px; each of the others is guessed at 100px and takes 300px laid out.
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200);
@@ -42,7 +45,9 @@ test('keeps what stands on screen when a jump reaches past what is laid out', ()
     const top = heights.slice(0, at).reduce((sum, height) => sum + height, 0) - document.querySelector('[data-area]')!.scrollTop;
     return { top, bottom: top + heights[at]! } as DOMRect;
   });
-  render(<div data-area="" style={{ overflowY: 'auto' }}><LineRows rows={rows} /></div>);
+  render(<div data-area="" style={{ overflowY: 'auto' }}>
+    {diff ? <div data-diff-code="" style={{ overflowY: 'auto' }}><LineRows rows={rows} /></div> : <LineRows rows={rows} />}
+  </div>);
   const area = document.querySelector('[data-area]')!;
   const third = () => document.querySelectorAll('[data-line-part]')[2]!.getBoundingClientRect().top;
 
