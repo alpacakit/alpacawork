@@ -239,6 +239,8 @@ test('working words that shrink at the end let the words above down from where t
   expect(Math.abs(shrunk.moved)).toBeLessThan(2);
   await expect.poll(() => endGap(page)).toBeLessThan(2);
   writeFileSync(join(folder, 'done'), '');
+  // A read still on its way through the route when the server stops would fail the test as it ends.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test.describe('explicit sends and incoming answers share the reading position', () => {
