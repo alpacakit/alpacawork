@@ -1,30 +1,37 @@
 import { duration, easing, flash, LIT_UNTIL, reducedMotion } from "@/lib/motion";
 
 /** The light standing round a task's place, and the agent's mark it goes to. */
-type Lit = { row: HTMLElement; light: Animation; mark: Element; colour: string };
+type Lit = { place: HTMLElement; light: Animation; mark: Element; colour: string };
+
+/** Where a place says which agents are at work: a row's figures, or the folded heading's, or the heading's line for what has just come in. */
+const FIGURES = "[data-row-running-runs], [data-heading-agents]", SAID = `:is(${FIGURES}, [data-heading-arrival])`;
+const drawn = (element: Element) => element.getClientRects().length > 0;
 
 /**
- * "An agent has taken this up": the frame round a task's place lights in the agent's colour, and on a row that light
- * gathers into the agent's mark, which it lights; what is left of it runs on through the row's speed (motion.css, Signal).
- * The row says its agent a moment after it is known to run, so the frame stands lit until the mark is drawn. With no
- * mark drawn while it stands (the folded heading, a phone's title) or with reduced motion, the frame only lights and goes.
+ * "An agent has taken this up": the frame round a task's place lights in the agent's colour, and that light gathers into
+ * the agent's mark there, which it lights; what is left of it runs on through the place's speed (motion.css, Signal).
+ * A place says its agents a moment after one is known to run, so the frame stands lit until what it says of them
+ * changes, or, where that says it already, until the light would go. With no mark of the agent drawn (a phone's title)
+ * or with reduced motion, the frame only lights and goes. `kind` is what the agent's mark is drawn for (data-agent-mark).
  */
-export function startLight(place: HTMLElement, colour: string): void {
+export function startLight(place: HTMLElement, colour: string, kind: string): void {
   const light = flash(place, colour, true);
   if (!light || reducedMotion()) return;
   // It stands lit until it leaves, rather than dimming from the start as a light nothing follows does.
   light.effect?.updateTiming({ easing: "linear" });
-  const markOf = () => place.querySelector("[data-row-running-runs] [data-agent-mark]");
-  const drawn = markOf();
-  if (drawn) return gather({ row: place, light, mark: drawn, colour }, false);
-  const watch = new MutationObserver(() => {
+  const markOf = () => [...place.querySelectorAll(`${SAID} [data-agent-mark="${CSS.escape(kind)}"]`)].filter(drawn).at(-1);
+  const said = () => place.querySelector(FIGURES)?.textContent;
+  const before = said(), arriving = !markOf();
+  const leave = () => {
     const mark = markOf();
     if (!mark) return;
-    watch.disconnect();
-    gather({ row: place, light, mark, colour }, true);
-  });
-  watch.observe(place, { childList: true, subtree: true });
-  const stop = () => watch.disconnect();
+    stop();
+    gather({ place, light, mark, colour }, arriving);
+  };
+  const watch = new MutationObserver(() => { if (said() !== before) leave(); });
+  watch.observe(place, { childList: true, characterData: true, subtree: true });
+  const late = setTimeout(leave, duration("tint") * LIT_UNTIL);
+  const stop = () => { watch.disconnect(); clearTimeout(late); };
   void light.finished.then(stop, stop);
 }
 
@@ -37,22 +44,23 @@ function shape(name: string, attributes: Record<string, string | number>) {
 
 /** The frame's corner radius, as --radius-control draws it. */
 const CORNER = 8;
-/** The heights the light lifts the empty chart's 12 bars to as it runs through them, in the chart's own 9px. */
+/** The heights the light lifts an empty chart's 12 bars to as it runs through them, in the chart's own 9px. */
 const WAVE = [3, 5, 7, 9, 8, 6, 8, 9, 7, 5, 4, 3];
 /** How long after one bar the next is lifted. */
 const WAVE_STEP = 24;
 
-/** The light runs round both sides of the row to its mark. `arriving`: the row's figures have just been drawn, and come in with it. */
-function gather({ row, light, mark, colour }: Lit, arriving: boolean) {
+/** The light runs round both sides of the place to the mark. `arriving`: the place's figures have just been drawn, and come in with it. */
+function gather({ place, light, mark, colour }: Lit, arriving: boolean) {
   const slow = duration("slow"), run = slow * 1.4, hop = duration("fast");
   const begins = Math.max(0, duration("read") - Number(light.currentTime ?? 0)), leaves = begins + run, lands = leaves + hop / 2;
-  const speed = row.querySelector("[data-row-running-runs] ~ [data-token-speed]"), chart = row.querySelector("[data-minute-bars]");
-  // Every place is read before anything is drawn over the row.
-  const box = row.getBoundingClientRect(), at = mark.getBoundingClientRect(), floor = chart && !chart.querySelector("[data-bar]") ? chart.getBoundingClientRect() : null;
+  const speed = place.querySelector(`:is(${FIGURES}) ~ [data-token-speed]`), chart = [...place.querySelectorAll("[data-minute-bars]")].find(drawn);
+  // Every place is read before anything is drawn over the place.
+  const box = place.getBoundingClientRect(), at = mark.getBoundingClientRect(), floor = chart?.getBoundingClientRect();
+  const bars = [...chart?.querySelectorAll("[data-bar]") ?? []].map(bar => bar.getBoundingClientRect());
   const x = at.left - box.left + at.width / 2, y = at.top - box.top + at.height / 2;
   const { width, height } = box, foot = height - 0.5, r = CORNER, arc = `A${r - 0.5},${r - 0.5} 0 0`;
 
-  // All of it is one layer over the row, so nothing is put into what the row itself draws. What moves by transform is a
+  // All of it is one layer over the place, so nothing is put into what the place itself draws. What moves by transform is a
   // box of its own there: a shape moved inside a drawing would be laid out again on every frame.
   const sky = document.createElement("span");
   sky.dataset.signalGather = "";
@@ -96,18 +104,20 @@ function gather({ row, light, mark, colour }: Lit, arriving: boolean) {
   if (arriving) {
     move(mark, [{ opacity: 0 }, { opacity: 1 }], { delay: lands, duration: hop, fill: "backwards" });
     move(mark, [{ transform: "scale(.3) rotate(-120deg)" }, { transform: "none" }], { ...pop, fill: "backwards" });
-  } else move(mark, [{ transform: "none" }, { transform: "scale(1.35)", offset: 0.35 }, { transform: "none" }], { ...pop, easing: easing("out") });
+  } else for (const element of mark.closest("[data-agent]")?.children ?? [mark]) // its count too, which may have just gone up
+    move(element, [{ transform: "none" }, { transform: "scale(1.35)", offset: 0.35 }, { transform: "none" }], { ...pop, easing: easing("out") });
 
-  // The light runs on, the way the row is read: the rate, then along the chart's floor.
+  // The light runs on, the way the place is read: the rate, then through the chart, in its bars where they stand or as a wave of its own along an empty floor.
   const on = lands + hop;
   if (arriving && speed) move(speed, [{ opacity: 0 }, { opacity: 1 }], { delay: on, duration: hop, fill: "backwards" });
-  if (floor) {
-    if (arriving) move(chart!, [{ transform: "scaleX(0)" }, { transform: "none" }], { delay: on + hop / 2, duration: slow, easing: easing("out"), fill: "backwards" });
-    WAVE.forEach((lift, i) => move(part("bar", floor.left - box.left + i * 4, floor.bottom - box.top - lift, 3, lift),
+  if (chart && floor) {
+    if (arriving) move(chart, [{ transform: "scaleX(0)" }, { transform: "none" }], { delay: on + hop / 2, duration: slow, easing: easing("out"), fill: "backwards" });
+    const lit = bars.length ? bars : WAVE.map((lift, i) => new DOMRect(floor.left + i * 4, floor.bottom - lift, 3, lift));
+    for (const bar of lit) move(part("bar", bar.left - box.left, bar.top - box.top, bar.width, bar.height),
       [{ opacity: 0.9, transform: "scaleY(0)", easing: easing("out") }, { opacity: 0.9, transform: "none", offset: 0.4, easing: easing("in-out") }, { opacity: 0.5, transform: "scaleY(0)" }],
-      { delay: on + hop / 2 + i * WAVE_STEP, duration: slow }));
+      { delay: on + hop / 2 + (bar.left - floor.left) / 4 * WAVE_STEP, duration: slow });
   }
-  row.append(sky);
+  place.append(sky);
 
   const clear = () => { clearTimeout(going); sky.remove(); };
   void Promise.allSettled(moves.map(animation => animation.finished)).then(clear);
