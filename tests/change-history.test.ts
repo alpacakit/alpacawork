@@ -194,9 +194,9 @@ test('the changes behind an automation are those of the tasks it created, by run
     .entries.map(entry => entry.seq);
   assert.deepEqual(of(), [c, b, a]);
   assert.deepEqual(of(1), [b, a]);
-  const summary = store.read(db => summarizeChangeHistory(db, { madeBy: automation.id, madeByRun: 1 }));
-  assert.deepEqual([summary.total, summary.latest.map(entry => entry.seq)], [2, [b, a]]);
-  assert.equal(store.read(db => summarizeChangeHistory(db, { madeBy: automation.id, madeByRun: 3 })).total, 0);
+  const summary = store.read(db => summarizeChangeHistory(db, { madeBy: automation.id, madeByRun: 1, timeZone: 'UTC' }));
+  assert.deepEqual([summary.lines, summary.latest.map(entry => entry.seq)], [2, [b, a]]);
+  assert.equal(store.read(db => summarizeChangeHistory(db, { madeBy: automation.id, madeByRun: 3, timeZone: 'UTC' })).lines, 0);
 });
 
 test('check definitions keep their version chain across edits, undo, and restore without touching verdicts', async t => {

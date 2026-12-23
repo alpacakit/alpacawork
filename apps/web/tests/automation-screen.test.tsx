@@ -1197,7 +1197,7 @@ test("an automation's changes open what they are about, never the automation alr
     title: id, action: "updated", actor: "user", task: null, taskTitle: null, minor: false });
   const lists: string[] = [];
   vi.spyOn(api, "request").mockImplementation(async path => {
-    if (path.startsWith("change-history/summary")) return { total: 2, git: 0, latest: [] };
+    if (path.startsWith("change-history/summary")) return { lines: 2, git: 0, latest: [] };
     if (path.startsWith("change-history?")) { lists.push(path); return { entries: [entry(2, draft.id), entry(1, fine.id)], nextBefore: null }; }
     const seq = Number(path.split("/")[1]);
     return { ...entry(seq, seq === 2 ? draft.id : fine.id), changes: [], canUndo: false, canRestorePoint: false };

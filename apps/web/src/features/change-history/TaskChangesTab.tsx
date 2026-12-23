@@ -22,7 +22,7 @@ function Changes({ task, all }: { task: string; all: boolean }) {
     return next;
   }), [key]);
   const open = useCallback((view: string) => openInboxView(task, view), [task]);
-  const count = useTaskChangeSummary(task).data?.total;
+  const count = useTaskChangeSummary(task).data?.lines;
   const version = useTaskChangeVersion(task);
   return <div data-app-content="changes" className="flex min-h-0 flex-1 flex-col">
     <ChangeHistoryTimeline inTab place={place} update={update} onOpenView={open} taskTree={all ? undefined : task}

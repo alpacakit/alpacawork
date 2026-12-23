@@ -3,6 +3,7 @@ import { automationIdSchema } from '@alpacawork/raw/automation';
 import { projectIdSchema, taskIdSchema } from './fields.js';
 import { modelRuleKeySchema } from './model-rules.js';
 import { changeReasonInputSchema, historyReasonSchema } from './change-reason.js';
+import { validTimeZone } from './personal-settings.js';
 
 export const changeHistoryKindSchema = z.enum(['check', 'automation', 'automation-approval', 'project-policy', 'model-rule', 'git']);
 export type ChangeHistoryKind = z.infer<typeof changeHistoryKindSchema>;
@@ -26,6 +27,10 @@ const historyScopeShape = {
   madeByRun: z.number().int().positive().optional(),
 };
 
+const historyScopeSchema = z.object(historyScopeShape);
+export type ChangeHistoryScope = z.input<typeof historyScopeSchema>;
+export const CHANGE_HISTORY_SCOPE_KEYS = historyScopeSchema.keyof().options;
+
 const runNamesItsAutomation = (input: { madeBy?: string; madeByRun?: number }) =>
   input.madeByRun === undefined || input.madeBy !== undefined;
 const RUN_WITHOUT_AUTOMATION = { path: ['madeByRun'], message: 'A run is named with its automation' };
@@ -42,12 +47,21 @@ export const historyListInputSchema = z.strictObject({
   { path: ['to'], message: 'The end must follow the start' })
   .refine(runNamesItsAutomation, RUN_WITHOUT_AUTOMATION);
 
-export const historySummaryInputSchema = z.strictObject(historyScopeShape).refine(runNamesItsAutomation, RUN_WITHOUT_AUTOMATION);
+export const historySummaryInputSchema = z.strictObject({
+  ...historyScopeShape,
+  /** The reader's: the day a line belongs to is theirs. */
+  timeZone: z.string().refine(validTimeZone, 'Expected an IANA time zone'),
+}).refine(runNamesItsAutomation, RUN_WITHOUT_AUTOMATION);
 
 /** A Git entry's target is a commit's SHA or a pull request's address. */
 export const isCommitRef = (targetId: string) => /^[a-f0-9]{7,64}$/i.test(targetId);
 /** The same for one commit recorded once whole and once, by a Run that knew no more, in short. */
 export const gitTargetKey = (targetId: string) => isCommitRef(targetId) ? targetId.slice(0, 7) : targetId;
+/**
+ * Which line of the list a Git entry belongs to within one day: its task's pull requests and commits make one, and a
+ * reference recorded for no task makes its own.
+ */
+export const gitLineKey = (task: string | null | undefined, targetId: string) => task ?? gitTargetKey(targetId);
 
 export const historyEntrySchema = z.object({
   seq: sequence,
@@ -71,7 +85,7 @@ export const historyListSchema = z.object({
 /** How much a scope holds, for a way into its list. */
 export const historySummarySchema = z.object({
   /** As many as the scope's list has lines: a task's Git work of a day is one. */
-  total: z.number().int().nonnegative(),
+  lines: z.number().int().nonnegative(),
   /** How many pull requests and commits it holds, each once. */
   git: z.number().int().nonnegative(),
   /** The newest of the others. */

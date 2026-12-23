@@ -274,15 +274,15 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
   }
 
   // Settings changes are named; the commits and pull requests are only counted.
-  if (changes && changes.total > 0) {
+  if (changes && changes.lines > 0) {
     const items: Item[] = [
       ...changes.latest.map((entry): Item => ({ kind: "change", key: `change:${entry.seq}`, entry })),
       ...(changes.git > 0 ? [{ kind: "changes-git" as const, key: "changes-git", count: changes.git }] : []),
     ];
     list.push(
       widget("changes", "changes", items, {
-        count: changes.total,
-        brief: { value: capCount(changes.total) },
+        count: changes.lines,
+        brief: { value: capCount(changes.lines) },
         gist: { lines: gistLines(items, () => false, GIST_NAMED) },
         signature: signatureOf(items, (entry) => (entry.kind === "changes-git" ? String(entry.count) : "")),
       }, items.length),

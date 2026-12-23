@@ -41,7 +41,7 @@ function AddTabRows({ task, at, onDone }: { task: string; at?: Slot; onDone: () 
   const shown = new Set((narrow ? phone : desk)?.map(tab => tab.id));
   const describe = useTabPresentation(task, undefined, [], []);
   const { detail } = useOpenTaskCore();
-  const changes = useTaskChangeSummary(task).data?.total, runs = useTaskRunCount(task);
+  const changes = useTaskChangeSummary(task).data?.lines, runs = useTaskRunCount(task);
   const ofTask = (count: number | undefined) => count === undefined ? "" : t("inbox.tabs.taskCount", { count });
   const amounts: Partial<Record<string, string>> = {
     files: detail && t("inbox.tabs.count", { count: detail.deliverableCount }),

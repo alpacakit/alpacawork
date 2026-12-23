@@ -1,37 +1,30 @@
 import {
+  CHANGE_HISTORY_SCOPE_KEYS,
   historyDetailSchema,
   historyListSchema,
   historyRestorePlanSchema,
   historyRestoreResultSchema,
   historySummarySchema,
-  type ChangeHistoryKind,
+  type ChangeHistoryScope,
   type HistoryEntry,
   type HistoryList,
   type HistoryRestoreApply,
   type HistoryRestoreInput,
+  type HistorySummary,
 } from "@alpacawork/contract";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo, useRef } from "react";
 import { ApiError, continuingMutationHeaders, mutationHeaders, retryOf } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
 import { useHeldHistoryMarks, useProjects, useWorkspaceInfo } from "@/data/queries";
 import { api } from "@/data/resources";
+import { useKeptUp } from "@/data/turns";
 import { dayFilterBounds } from "./place";
 
 /** The most the server gives at once: one task can record dozens of references in a day. */
 export const CHANGE_HISTORY_PAGE_LIMIT = 100;
 
-/** What a read is about: one item's changes, or those made for a set of tasks. */
-export type ChangeHistoryScope = {
-  /** Only what this task or a task below it changed. */
-  taskTree?: string;
-  /** Only what the tasks this automation created, or tasks below them, changed. */
-  madeBy?: string;
-  /** Of `madeBy`, the tasks of one run. */
-  madeByRun?: number;
-  kind?: ChangeHistoryKind;
-  target?: string;
-};
+export type { ChangeHistoryScope };
 
 export type ChangeHistoryQueryFilters = ChangeHistoryScope & {
   project?: string | null;
@@ -39,11 +32,9 @@ export type ChangeHistoryQueryFilters = ChangeHistoryScope & {
   day?: string;
 };
 
-const SCOPE_KEYS = ["taskTree", "madeBy", "madeByRun", "kind", "target"] as const satisfies readonly (keyof ChangeHistoryScope)[];
-
 function scopeParams(scope: ChangeHistoryScope): URLSearchParams {
   const params = new URLSearchParams();
-  for (const key of SCOPE_KEYS) if (scope[key]) params.set(key, String(scope[key]));
+  for (const key of CHANGE_HISTORY_SCOPE_KEYS) if (scope[key]) params.set(key, String(scope[key]));
   return params;
 }
 
@@ -81,7 +72,7 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version
       "change-history",
       root,
       filters.project ?? null,
-      ...SCOPE_KEYS.map((key) => filters[key] ?? null),
+      ...CHANGE_HISTORY_SCOPE_KEYS.map((key) => filters[key] ?? null),
       filters.q ?? "",
       filters.day ?? null,
     ] as const,
@@ -89,17 +80,10 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (lastPage: HistoryList) => lastPage.nextBefore ?? undefined,
     staleTime: 0,
-    queryFn: ({ pageParam, signal }): Promise<HistoryList> =>
-      api.request(changeHistoryListPath(filters, pageParam), historyListSchema, signal),
+    queryFn: async ({ pageParam, signal }): Promise<HistoryList & { of?: string }> =>
+      ({ ...await api.request(changeHistoryListPath(filters, pageParam), historyListSchema, signal), of: version }),
   });
-
-  const versionRead = useRef(version);
-  const { refetch } = query;
-  useEffect(() => {
-    const before = versionRead.current;
-    versionRead.current = version;
-    if (before !== undefined && before !== version) void refetch();
-  }, [version, refetch]);
+  useKeptUp(query, query.data?.pages[0]?.of, version, version !== undefined);
 
   const entries = useMemo(() => {
     const seen = new Set<number>();
@@ -117,26 +101,33 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version
   return { ...query, entries };
 }
 
-/** The read behind a scope's summary: its path, and the key it is cached under at one version. */
-export function changeHistorySummaryRead(root: string, scope: ChangeHistoryScope, version?: string) {
-  const path = `change-history/summary?${scopeParams(scope)}`;
-  return { path, queryKey: ["change-history", root, "summary", path, version ?? null] as const };
+/** The read behind a scope's summary: its path, and the key it is cached under. */
+export function changeHistorySummaryRead(root: string, scope: ChangeHistoryScope) {
+  const params = scopeParams(scope);
+  // The lines are counted by the calendar the list is drawn with.
+  params.set("timeZone", Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const path = `change-history/summary?${params}`;
+  return { path, queryKey: ["change-history", root, "summary", path] as const };
 }
 
 /**
  * How many lines a scope's list has and the latest of its changes, for a way into it. `version` moves when the scope may
  * hold something new; what was read for it stays shown while it is read again.
  */
-export function useChangeHistorySummary(scope: ChangeHistoryScope, version?: string, enabled = true) {
+export function useChangeHistorySummary(scope: ChangeHistoryScope, version: string | undefined, enabled = true) {
   const root = useWorkspaceInfo((info) => info.root);
-  const { path, queryKey } = changeHistorySummaryRead(root, scope, version);
-  return useQuery({
+  const { path, queryKey } = changeHistorySummaryRead(root, scope);
+  const active = Boolean(root) && enabled && version !== undefined;
+  const query = useQuery({
     queryKey,
-    enabled: Boolean(root) && enabled,
+    enabled: active,
+    // Read again on opening too, as the list is: not every change an agent records moves the version.
     staleTime: 0,
-    queryFn: ({ signal }) => api.request(path, historySummarySchema, signal),
-    placeholderData: (previous, query) => (query?.queryKey[3] === path ? previous : undefined),
+    queryFn: async ({ signal }): Promise<HistorySummary & { of: string }> =>
+      ({ ...await api.request(path, historySummarySchema, signal), of: version! }),
   });
+  useKeptUp(query, query.data?.of, version, active);
+  return query;
 }
 
 /** Moves once with every record of a task or of one below it: what its changes are read again for. */

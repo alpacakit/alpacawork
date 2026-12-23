@@ -153,7 +153,7 @@ function RunOpened({ automation, run, facts, onShowChanges }: {
 /** The way to what the tasks of this run changed, shown only when they changed something. */
 function RunChanges({ automation, run, onShow }: { automation: string; run: number; onShow: (run: number) => void }) {
   const { t } = useTranslation("automations");
-  const total = useAutomationChangeSummary(automation, { madeBy: automation, madeByRun: run }).data?.total;
+  const total = useAutomationChangeSummary(automation, { madeBy: automation, madeByRun: run }).data?.lines;
   if (!total) return null;
   return <button type="button" data-automation-run-changes onClick={() => onShow(run)}
     className="hang mb-2 flex min-h-(--control) w-full items-center gap-2 rounded-control text-start text-sm text-ink hover:bg-hover narrow:min-h-11">

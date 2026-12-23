@@ -1,4 +1,4 @@
-import { gitTargetKey, isCommitRef, type HistoryEntry } from "@alpacawork/contract";
+import { gitLineKey, gitTargetKey, isCommitRef, type HistoryEntry } from "@alpacawork/contract";
 import { ApiError } from "@/data/client";
 import { localDayKey } from "./place";
 
@@ -51,7 +51,7 @@ export function historyLines(entries: readonly HistoryEntry[]): HistoryLine[] {
       heads.push({ id: String(entry.seq), entries: [entry] });
       continue;
     }
-    const id = `git-${entry.task ?? gitRefKey(entry)}`;
+    const id = `git-${gitLineKey(entry.task, entry.target.id)}`;
     const known = git.get(id);
     if (known) known.push(entry);
     else {
