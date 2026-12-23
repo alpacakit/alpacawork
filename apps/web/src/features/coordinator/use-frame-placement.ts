@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { arise, drawnShape, duration, reshape, rise, surfaceShape, sink, type Shape } from "@/lib/motion";
 import { pinchZoomed } from "@/lib/pinch-zoom";
 import { useCurrentReader } from "@/state/view-store";
@@ -199,18 +200,21 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
     viewportBox.style.cssText = "position:fixed;inset:0;visibility:hidden;pointer-events:none;contain:strict";
     document.body.append(viewportBox);
     let windowSize = `${innerWidth}x${innerHeight}`;
+    // Placing from outside a render: what it hands React (where the sheet stands) is drawn in this frame too, with the
+    // lengths it writes itself, so the sheet never trails the input by a frame.
+    const place = () => flushSync(placeViewport);
     // Keep the input and its neighbors clear in the same frame when their dimensions change. The conversation's surface is
     // not among them: sized by the hand on a phone, its size is never what placement starts from.
     const observer = watch.current = new ResizeObserver(() => {
       windowSize = `${innerWidth}x${innerHeight}`;
       cancelPlacement();
-      placeViewport();
+      place();
     });
     observer.observe(element); observer.observe(viewportBox);
     // The phone sheet's resting height, which the dock keeps room for: read where the sheet publishes it. Its drawn size is
     // not watched, as the hand draws it at every move. Heard after the commit that changed it, so placing never runs ahead
     // of that commit's own reshaping and rising above.
-    const rest = new MutationObserver(() => { cancelPlacement(); placeViewport(); });
+    const rest = new MutationObserver(() => { cancelPlacement(); place(); });
     if (panel.current) rest.observe(panel.current, { attributeFilter: ["data-sheet-rest"] });
     // A keyboard can shrink or pan only the visual viewport. Coalesce those changes into one placement.
     // A layout resize is already covered by the observer.
@@ -218,7 +222,7 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
       if (`${innerWidth}x${innerHeight}` !== windowSize || placementFrame.current !== null) return;
       placementFrame.current = requestAnimationFrame(() => {
         placementFrame.current = null;
-        placeViewport();
+        place();
       });
     };
     const viewport = window.visualViewport;
