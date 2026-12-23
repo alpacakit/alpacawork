@@ -18,6 +18,7 @@ import { MarkdownBody } from '@/features/reader/MarkdownBody';
 import { followTask } from './follow-task';
 import { holdThreadPosition, scrollThreadTo } from './thread-position';
 import { cn } from '@/lib/utils';
+import { wordsArrive } from '@/lib/motion';
 import { STATE_LINE, STATE_ROOM } from './delivery-presentation';
 import { useConnection } from '@/data/connection';
 
@@ -72,6 +73,20 @@ export function Thinking({ turn }: { turn: { id: string; at: string } }) {
   return <Pulse>{useWorkingWords(turn)}{' '}<WorkSeconds at={turn.at} /></Pulse>;
 }
 
+/**
+ * Tells `carry` how far off `element` stood before `key` changed, against where it is laid out now. Where it stood is read
+ * as the change is drawn, before the thread is laid out for it.
+ */
+export function useCarried(element: RefObject<HTMLElement | null>, key: unknown, carry: (by: number) => void) {
+  const drawn = useRef(key), stood = useRef<number | null>(null);
+  if (drawn.current !== key) stood.current ??= element.current?.offsetTop ?? null;
+  useLayoutEffect(() => {
+    const from = stood.current;
+    drawn.current = key; stood.current = null;
+    if (from !== null && element.current) carry(from - element.current.offsetTop);
+  }, [key]);
+}
+
 /* Hallmark · component: a turn's work in the open conversation, from its run to its answer · genre: modern-minimal ·
  * theme: the app's own tokens · states: at work with nothing run yet (the mark, "Working on it…", the seconds) · at work
  * (the latest words, then the mark, the step, the seconds, ⌄) · at work, open (the line counts the steps, every step so
@@ -112,7 +127,10 @@ export function TurnWork({ turn }: { turn: Pick<CoordinatorTurn, 'id' | 'at' | '
   const worked = running ? tookSteps(mine) : !!turn.workedBy;
   // Brought up to date whenever any of its steps starts or ends, however many run at once, and once more as it ends.
   const steps = useRunSteps(run, open && worked, running ? mine?.stepEvents ?? 0 : 'ended');
-  const block = useRef<HTMLDivElement>(null);
+  const block = useRef<HTMLDivElement>(null), said = useRef<HTMLDivElement>(null);
+  // Its latest words come in over its line and all that stands under it in the reply, which slide to their place under them.
+  const words = running ? mine?.words : undefined;
+  useCarried(block, words, by => { if (words) wordsArrive(said.current, [block.current, ...under(block.current?.parentElement)], by); });
   // Brought into sight as it is shown: at once with what was read before, else once the first read answers.
   useListedInSight(open ? steps.listed : null, block);
   // How many steps, said on the line while they are listed under it; folded, the line says the latest step.
@@ -123,7 +141,7 @@ export function TurnWork({ turn }: { turn: Pick<CoordinatorTurn, 'id' | 'at' | '
     setOpen(!open);
   };
   return <div>
-    {running && mine?.words && <div data-working-words dir="auto" className="mb-2 [overflow-wrap:anywhere] narrow:mb-type-block"><MarkdownBody text={mine.words} task={null} variant="note" onFollow={followTask} /></div>}
+    {words && <div ref={said} data-working-words dir="auto" className="mb-2 [overflow-wrap:anywhere] narrow:mb-type-block"><MarkdownBody text={words} task={null} variant="note" onFollow={followTask} /></div>}
     {/* The work line beside the message, at the size of its other states and the answer's own line. */}
     <div ref={block} data-answer-steps={running ? undefined : ''} className={cn("scroll-mt-[max(3rem,calc(var(--pane-head,1.25rem)+1rem))]", STATE_ROOM)}>
     {!worked ? <WorkLine data-ask-thinking step={undefined} idle={t('coordinatorCard.thinking')} end={<WorkSeconds at={turn.at} />} className={STATE_LINE} />
@@ -134,6 +152,10 @@ export function TurnWork({ turn }: { turn: Pick<CoordinatorTurn, 'id' | 'at' | '
           <DisclosureChevron open={open} /></>}</button>}
     {worked && <StepList steps={steps} open={open} className={CHAT_LOG} />}
   </div></div>;
+}
+/** What stands after `element` in its place. */
+function* under(element?: Element | null) {
+  for (let next = element?.nextElementSibling; next; next = next.nextElementSibling) if (next instanceof HTMLElement) yield next;
 }
 /** A line that opens a Run's steps under it, at work: the line's whole width is the press. Focused, its ring is drawn over
  * the list beside it. */

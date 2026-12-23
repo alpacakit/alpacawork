@@ -42,7 +42,9 @@ function handoffOf(turn: CoordinatorTurn, joined: readonly CoordinatorTurn[], re
     told.set(write.task, write.words ? [...told.get(write.task) ?? [], write.words] : told.get(write.task) ?? []);
   }
   const handed: HandoffSlip[] = [...told].map(([task, words]) => ({ task, handed: true, ...(words.length ? { words: words.join("\n\n") } : {}), ...(answers.has(task) ? { answer: true } : {}) }));
-  if (!answered) return handed.length ? { slips: handed } : null;
+  // At work, a Task has its slip once it is told something: one only created may still be about to be.
+  const sent = turn.result ? handed : handed.filter(slip => slip.handed && (slip.words !== undefined || slip.answer));
+  if (!answered) return sent.length ? { slips: sent } : null;
   const refused: HandoffSlip[] = [...new Set(messages.flatMap(item => item.result?.refused ?? []).map(problem => problem.task))].filter(task => !told.has(task))
     .map(task => ({ task, handed: false, resent: reachedLater.has(task) }));
   return { slips: [...handed, ...refused] };

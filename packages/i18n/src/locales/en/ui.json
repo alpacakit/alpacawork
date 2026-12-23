@@ -45,7 +45,6 @@
     "conversationChanged": "The conversation changed",
     "coordinatorAiChanged": "Not sent: the coordinator AI changed. Check the skills, then send again.",
     "copyAnswer": "Copy reply",
-    "created": "Created",
     "deliveryRefused": "The agent could not take the message. It remains queued.",
     "done": "Complete task",
     "draft": "Draft",
@@ -85,16 +84,11 @@
     "foldHint": "Close the conversation (Esc)",
     "goToReply": "Go to the original reply",
     "handoff": {
-      "answer": "Answer",
-      "answerNamed": "Answer sent to {{task}}",
       "none": "No instruction to a task",
       "openTask": "Open task",
       "openTaskNamed": "Open task {{task}}",
-      "refused": "The task did not accept it.",
-      "refusedResend": "The task did not accept it. Send it again.",
-      "request": "Request",
-      "requestNamed": "Request sent to {{task}}",
-      "unsent": "Not sent"
+      "refused": "{{task}} did not accept the instruction",
+      "resend": "send it again"
     },
     "height": "Card height",
     "heightHint": "Drag up or down to resize (flick up for full screen, down to close)",

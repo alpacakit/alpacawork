@@ -45,7 +45,6 @@
     "conversationChanged": "La conversación cambió",
     "coordinatorAiChanged": "No se envió: la IA coordinadora cambió. Revisa las skills y vuelve a enviar.",
     "copyAnswer": "Copiar respuesta",
-    "created": "Creada",
     "deliveryRefused": "El agente no pudo recibir el mensaje. Sigue en cola.",
     "done": "Completar tarea",
     "draft": "Borrador",
@@ -88,16 +87,11 @@
     "foldHint": "Cerrar la conversación (Esc)",
     "goToReply": "Ir a la respuesta original",
     "handoff": {
-      "answer": "Respuesta",
-      "answerNamed": "Respuesta enviada a {{task}}",
       "none": "Sin instrucción a una tarea",
       "openTask": "Abrir tarea",
       "openTaskNamed": "Abrir tarea {{task}}",
-      "refused": "La tarea no la aceptó.",
-      "refusedResend": "La tarea no la aceptó. Envíala de nuevo.",
-      "request": "Solicitud",
-      "requestNamed": "Solicitud enviada a {{task}}",
-      "unsent": "No enviada"
+      "refused": "{{task}} no aceptó la instrucción",
+      "resend": "envíala de nuevo"
     },
     "height": "Altura de la tarjeta",
     "heightHint": "Arrastra hacia arriba o hacia abajo para cambiar el tamaño (desliza rápido hacia arriba para pantalla completa, hacia abajo para cerrar)",

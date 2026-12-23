@@ -45,7 +45,6 @@
     "conversationChanged": "会話が切り替わりました",
     "coordinatorAiChanged": "コーディネーター AI が変更されたため、送信を中止しました。スキルを確認して再送信してください",
     "copyAnswer": "返答をコピー",
-    "created": "作成済み",
     "deliveryRefused": "エージェントが受け取れなかったため、列で待っています。",
     "done": "タスクを完了",
     "draft": "下書き",
@@ -82,16 +81,11 @@
     "foldHint": "会話を閉じる（Esc）",
     "goToReply": "元の返答へ",
     "handoff": {
-      "answer": "回答の内容",
-      "answerNamed": "{{task}} への回答の内容",
       "none": "タスクへの指示なし",
       "openTask": "タスクを開く",
       "openTaskNamed": "{{task}} のタスクを開く",
-      "refused": "受け付けられませんでした。",
-      "refusedResend": "受け付けられませんでした。送り直してください。",
-      "request": "依頼の内容",
-      "requestNamed": "{{task}} への依頼の内容",
-      "unsent": "未送信"
+      "refused": "{{task}} への指示は受け付けられませんでした",
+      "resend": "送り直してください"
     },
     "height": "カードの高さ",
     "heightHint": "上下に動かして高さを変える（すばやく上で全画面、下で閉じる）",

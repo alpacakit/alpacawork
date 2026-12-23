@@ -1136,32 +1136,28 @@ export function growChart(chart: Element | null) {
 /**
  * A short list's rows (`data-moving-row`) when what it lists changes (`keys`): a new one fades in where it lands, coming
  * down the shift into it as a History row does (useListMotion), and the rest glide from where they were. Where they
- * were is read as the change is drawn, so a row opened or folded since moves nothing. A list with an edge of its own
- * (`data-fold-surface`) has it, and what follows the list, glide with them, on the curve the reading glides
- * (glideReading): a thread following its end carries them one way only.
+ * were is read as the change is drawn, so a row opened or folded since moves nothing.
  */
 export function useRowsMove(list: RefObject<HTMLElement | null>, keys: string) {
-  const drawn = useRef<string | null>(null), before = useRef<{ rows: Map<string, number>; height: number } | null>(null);
+  const drawn = useRef<string | null>(null), before = useRef<Map<string, number> | null>(null);
   // Within the list, which may move whole in the same change: that is not its rows' move.
   const tops = () => {
     const root = list.current, top = root ? layoutTop(root) : 0;
     return new Map([...root?.querySelectorAll<HTMLElement>(":scope > [data-moving-row]") ?? []].map(row => [row.dataset.movingRow!, layoutTop(row) - top]));
   };
-  if (drawn.current !== null && drawn.current !== keys && !before.current) before.current = { rows: tops(), height: list.current?.offsetHeight ?? 0 };
+  if (drawn.current !== null && drawn.current !== keys && !before.current) before.current = tops();
   useLayoutEffect(() => {
     const was = before.current, root = list.current;
     drawn.current = root ? keys : null;
     before.current = null;
-    if (!was?.rows.size || !root || !canAnimate(root)) return;
-    const edged = root.hasAttribute("data-fold-surface");
-    const timing = { duration: duration("base"), easing: easing(edged ? "move" : "out") }, still = reducedMotion(), rise = distance("shift");
+    if (!was?.size || !root || !canAnimate(root)) return;
+    const timing = { duration: duration("base"), easing: easing("out") }, still = reducedMotion(), rise = distance("shift");
     const now = tops();
     for (const row of root.querySelectorAll<HTMLElement>(":scope > [data-moving-row]")) {
-      const from = was.rows.get(row.dataset.movingRow!), by = from === undefined ? 0 : from - now.get(row.dataset.movingRow!)!;
+      const from = was.get(row.dataset.movingRow!), by = from === undefined ? 0 : from - now.get(row.dataset.movingRow!)!;
       if (from === undefined) row.animate(rise ? [{ opacity: 0, transform: `translateY(${-rise}px)` }, { opacity: 1, transform: "none" }] : [{ opacity: 0 }, { opacity: 1 }], timing);
       else if (Math.abs(by) >= 1 && !still) flipTranslateY(row, by, timing);
     }
-    if (edged && !still) glideFlowAround(root.lastElementChild as HTMLElement, { from: was.height - root.offsetHeight, to: 0 }, timing);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keys]);
 }
@@ -1660,14 +1656,12 @@ function styledAttributes() {
 
 /**
  * Reading moved by `by` pixels at once (its scroll position set): what is read glides there from where it stood, on
- * the compositor. A glide still under way goes on from where it is drawn, or as it was where nothing has moved since: what
- * glides with it (a list's edge, useRowsMove) stays in step. Nothing moves under reduced motion. `curve`:
+ * the compositor. A glide still under way goes on from where it is drawn. Nothing moves under reduced motion. `curve`:
  * the one it glides on, a disclosure's (in-out) where something unfolds with it.
  */
 export function glideReading(element: HTMLElement, by: number, curve: Curve = "move") {
   if (!canAnimate(element)) return;
   const moving = element.getAnimations().filter((each) => each.id === "reading-glide");
-  if (moving.length && Math.abs(by) < 1) return;
   const drawn = moving.length ? new DOMMatrixReadOnly(getComputedStyle(element).transform).m42 : 0;
   moving.forEach((each) => each.cancel());
   const from = by + drawn;
@@ -1676,19 +1670,17 @@ export function glideReading(element: HTMLElement, by: number, curve: Curve = "m
 }
 
 /**
- * An answer coming in over what stood in its place (the Tasks its message made): its `words` fade in, and `under` slides
- * from `by` px away, where the first of them stood, to its place under them, the rest fading in with it. It goes in the
- * time and on the curve the reading glides (glideReading), so a thread following its end at the same time carries it one
- * way only. Reduced motion: nothing slides.
+ * Words coming in over what stood in their place (a turn's words while at work, or its answer): what stands `under` them
+ * slides from `by` px away, where it stood, to its place, and the `words` fade in. It goes in the time and on the curve the
+ * reading glides (glideReading), so a thread following its end at the same time carries it one way only, and words coming in
+ * while it still slides carry it on from where it is drawn. The last words at work standing on as the answer are not shown
+ * anew. Reduced motion: nothing slides.
  */
-export function answerArrives(words: HTMLElement | null, under: readonly (HTMLElement | null)[], by: number) {
-  const timing = { duration: duration("base"), easing: easing("move") }, still = reducedMotion();
-  if (canAnimate(words)) words.animate([{ opacity: 0 }, { opacity: 1 }], timing);
-  under.forEach((element, index) => {
-    if (!canAnimate(element)) return;
-    if (!still && Math.abs(by) >= 1) flipTranslateY(element as HTMLElement, by, timing);
-    if (index > 0) element.animate([{ opacity: 0 }, { opacity: 1 }], timing);
-  });
+export function wordsArrive(words: HTMLElement | null, under: Iterable<HTMLElement | null>, by: number) {
+  if (Math.abs(by) < 1) return;
+  // Words that made the room they take are new; ones that only shifted what is under them stood there already.
+  if (canAnimate(words) && Math.abs(by) > (words as HTMLElement).offsetHeight / 2) words.animate([{ opacity: 0 }, { opacity: 1 }], { duration: duration("base"), easing: easing("move") });
+  for (const element of under) if (element) glideReading(element, by);
 }
 
 /** What a surface looks like, for the one that takes its place: its height and its corners (top left, top right, bottom
