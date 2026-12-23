@@ -66,9 +66,11 @@ export const deskSourceSlot = (target?: EventTarget | null): Slot | null =>
 
 function focusSlot(at: Slot | undefined) {
   if (!at) return;
-  requestAnimationFrame(() => document.querySelector<HTMLElement>(
-    `[data-desk-slot="${at}"] [role="tab"][aria-selected="true"]`,
-  )?.focus({ preventScroll: true }));
+  requestAnimationFrame(() => {
+    // What opened the closed tab has taken the focus back (the row in the list beside it): it stays there.
+    if (document.activeElement && document.activeElement !== document.body) return;
+    document.querySelector<HTMLElement>(`[data-desk-slot="${at}"] [role="tab"][aria-selected="true"]`)?.focus({ preventScroll: true });
+  });
 }
 
 function addressTab(task: string, tab: { ref: TabRef } | undefined) {

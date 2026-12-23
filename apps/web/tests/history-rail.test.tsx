@@ -528,7 +528,9 @@ test("History turn badges show the shared list hint on hover and keyboard focus"
   expect(tooltip()?.textContent).toBe(hint);
   fireEvent.keyDown(trigger, { key: "Escape" });
   expect(tooltip()).toBeNull();
-  act(() => { trigger.blur(); trigger.focus(); });
+  act(() => { trigger.blur(); });
+  fireEvent.keyDown(document.body, { key: "Tab" });
+  act(() => { trigger.focus(); });
   expect(tooltip()?.textContent).toBe(hint);
   fireEvent.keyDown(trigger, { key: "Enter" });
   fireEvent.click(trigger, { detail: 0 });

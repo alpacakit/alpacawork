@@ -223,6 +223,20 @@ test("closing a desktop item tab via × restores focus to the active tab", async
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("tab", { name: "History" })));
 });
 
+test("closing an item tab leaves the focus with what has already taken it back", async () => {
+  useViewStore.getState().openReader("T1");
+  mount(screenData(tree({ tasks: [dto({ hash: "a".repeat(64), body: "Body h0\n",
+    files: [{ name: "notes.md", size: 8, revision: "r", at: "2026-09-24T09:00:00Z" }] })],
+    home: homeFixture([{ taskId: "T1", section: "doing" }]) })));
+  act(() => useViewStore.getState().setView("T1/notes.md", "task"));
+  const closeTab = await screen.findByRole("button", { name: "Close notes.md" });
+  const row = title("T1");
+  row.focus();
+  fireEvent.click(closeTab);
+  await act(() => new Promise(done => requestAnimationFrame(() => done(null))));
+  expect(document.activeElement).toBe(row);
+});
+
 test("desktop coordinator preserves the input element across expand and fold inside the left column", () => {
   const { container } = mount();
   const left = container.querySelector<HTMLElement>("[data-inbox-left]")!;
