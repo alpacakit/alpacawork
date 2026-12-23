@@ -778,6 +778,7 @@
       "runs": "タスクの実行",
       "readFailed": "設定を読み込めませんでした",
       "notSaved": "{{problem}}（保存していません）",
+      "changedElsewhere": "編集中に、保存済みの値が「{{value}}」に変わりました",
       "limit": {
         "run_minutes": "タスク担当 AI の1回の実行時間上限（分）",
         "automatic_per_placement": "1つのタスクで1エージェントへ自動で届く依頼の上限"

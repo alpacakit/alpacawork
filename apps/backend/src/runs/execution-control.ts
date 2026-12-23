@@ -35,7 +35,7 @@ import { aiHolds, heldAi, laterRows, startableAis, type AiHold } from './ai-hold
 import { defaultCoordinatorAiStack } from '../control/model-rules.js';
 import type { AgentsSettings } from '../agents-settings.js';
 import { strictResume, strictResumeValid } from '../control/resume-stop.js';
-import { scopedSettingsOfTask } from '../control/scoped-settings.js';
+import { scopedSettingsOfTasks } from '../control/scoped-settings.js';
 
 /**
  * The folder a coordinator's agent works in: empty and its own (0700, made by the scheduler before it reserves the
@@ -94,7 +94,7 @@ export function reserveAttempt(store: RunStore, tx: RunTransaction, run: Runtime
   const resumeIdentity = taskRun ? strictResume(db, run.requestId) : null;
   const runMinutes = coordinator ? limits.coordinator_run_minutes
     : isAutomationRun(run) ? automationRunMinutes(run, Date.now())
-    : scopedSettingsOfTask(db, run.task)['limits.run_minutes'];
+    : scopedSettingsOfTasks(db, [run.task], ['limits.run_minutes']).get(run.task)!['limits.run_minutes'];
   const attemptId = randomUUID();
   const compaction = taskRun && !resumeIdentity ? claimCompaction(db, run.id, attemptId, invocation, new Date().toISOString()) : null;
   // Only Task Runs auto-compact: coordinator turns reset at end of turn, and automation Runs are single-turn.

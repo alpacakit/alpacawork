@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { assertControlWriterAvailable, automationSecretsTables, controlDatabasePath, ControlStore, holdControlWriter, openControlMaintenanceDatabase } from '@alpacawork/db';
 import { bundleLifecycle, listBundleAutomations } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
+import { markRehearsal } from './fixture.ts';
 import { closeRehearsalBundleRuns } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 
 const sqlName = (value: string) => '"' + value.replaceAll('"', '""') + '"';
@@ -60,6 +61,7 @@ export function copyRehearsalControl(source: string, destination: string): void 
     try { return Boolean(sourceDb.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='automations'").get()); }
     finally { sourceDb.close(); }
   })();
+  const workspace = randomUUID();
   const release = holdControlWriter(destination);
   let staging: string | undefined;
   try {
@@ -82,7 +84,7 @@ export function copyRehearsalControl(source: string, destination: string): void 
               bundleLifecycle(db, staging!, automation, { kind: 'disabled' }, systemChangeReason('rehearsal_copy'), { kind: 'system' }, at);
           }
           closeRehearsalBundleRuns(db, at);
-          db.prepare('UPDATE workspace_identity SET id=?').run(randomUUID());
+          db.prepare('UPDATE workspace_identity SET id=?').run(workspace);
         });
         control.connection.exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE');
       } finally { control.close(); }
@@ -90,7 +92,7 @@ export function copyRehearsalControl(source: string, destination: string): void 
       const db = openControlMaintenanceDatabase(staging, { busyTimeoutMs: 1000 }, false);
       try {
         db.exec('BEGIN IMMEDIATE');
-        db.prepare('UPDATE workspace_identity SET id=?').run(randomUUID());
+        db.prepare('UPDATE workspace_identity SET id=?').run(workspace);
         db.exec('COMMIT');
         db.exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE');
       } catch (error) {
@@ -100,6 +102,7 @@ export function copyRehearsalControl(source: string, destination: string): void 
     }
     chmodSync(staged, 0o600);
     copyFileSync(staged, target, constants.COPYFILE_EXCL);
+    markRehearsal(destination, workspace);
   } finally {
     try { if (staging) rmSync(staging, { recursive: true, force: true }); }
     finally { release(); }

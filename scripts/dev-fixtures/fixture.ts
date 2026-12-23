@@ -1,4 +1,4 @@
-import { parse as parseYaml, stringify } from 'yaml';
+import { stringify } from 'yaml';
 import { runRecordSchema } from '@alpacawork/contract/run';
 import { fixtureAgentSetting, inertFixtureLaunch } from '../../tests/helpers/agent-stub.ts';
 /** Development-only synthetic workspaces. No production workspace is ever an input. */
@@ -192,26 +192,32 @@ export function createOriginal(spec: Spec, cache = join(homedir(), '.cache', 'al
   }
 }
 
-/** A directory this command may write: a marked fixture copy, or a rehearsal directory whose config.yaml enables no agents. */
-function testOnlyWorkspace(root: string): boolean {
-  if (existsSync(join(root, marker))) return manifest(root).kind === 'copy';
-  const config = join(root, 'config.yaml');
-  const agents: unknown = existsSync(config) ? parseYaml(readFileSync(config, 'utf8'))?.agents : undefined;
-  return typeof agents === 'object' && agents !== null && Object.keys(agents).length === 0;
+/**
+ * Names the workspace a rehearsal copy was made as. Written by rehearsal-control-copy.ts as it makes the copy, with the
+ * identity it gave the copy, so neither a real workspace nor a marker moved into one passes for a rehearsal.
+ */
+const rehearsalMarker = '.rehearsal-copy.json';
+export function markRehearsal(root: string, workspace: string): void {
+  writeFileSync(join(root, rehearsalMarker), json({ format: 1, workspace }), { flag: 'wx', mode: 0o600 });
+}
+function refuseUnlessCopy(root: string, db: DatabaseSync): void {
+  if (existsSync(join(root, marker)) && manifest(root).kind === 'copy') return;
+  const marked = existsSync(join(root, rehearsalMarker)) ? JSON.parse(readFileSync(join(root, rehearsalMarker), 'utf8')) : undefined;
+  if (marked?.format === 1 && marked.workspace === db.prepare('SELECT id FROM workspace_identity').get()?.id) return;
+  throw Error('Automatic requests are only turned off in a fixture copy or a copy made by rehearsal-control-copy.ts');
 }
 
 /**
  * Turns automatic requests off for a test workspace and every project in it, so that nothing pending launches an agent
- * once served. Refuses a workspace that is not test-only or that a server holds.
+ * once served. Refuses a workspace that is not marked as a copy or that a server holds.
  */
 export function stopAutomaticRequests(root: string): void {
   root = resolve(root); realDirectory(root);
-  if (!testOnlyWorkspace(root))
-    throw Error('Automatic requests are only turned off in a fixture copy or a rehearsal directory whose config.yaml enables no agents');
   const release = holdControlWriter(root);
   try {
     const db = openControlDatabase(root, { busyTimeoutMs: 1000 });
     try {
+      refuseUnlessCopy(root, db);
       db.exec('BEGIN IMMEDIATE');
       db.prepare(`INSERT INTO scoped_settings(scope,automatic_per_placement,updated_at) VALUES('global',0,?)
         ON CONFLICT(scope) DO UPDATE SET automatic_per_placement=0, revision=revision+1`).run(new Date().toISOString());

@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { BackButton } from "@/components/ui/back-button";
 import { SheetScrollRoom } from "@/components/ui/bottom-sheet";
 import { HEAD_ROW } from "@/components/ui/reading";
-import { Column, ColumnSlot } from "@/features/inbox/column";
 import { FrameButton } from "@/features/reader/ReaderHeader";
 import { COLUMN } from "@/features/reader/reading-column";
 import { SHEET_SURFACE, StandingGrip, TaskSheet, useSheetControl } from "@/features/reader/TaskSheet";
@@ -22,18 +21,33 @@ import { useSettingsGuidance } from "./settings-guidance";
 
 const Surface = createContext<{ kind: SettingsSurface; label: string }>({ kind: "settings", label: "" });
 
-/** The one face of the settings, a project's settings and Create project, in the page's column or, on a phone, its sheet. */
+/**
+ * The one face of the settings, a project's settings and Create project, in the page's column or, on a phone, its sheet.
+ * It is one element at every width: only the sheet around it is on or off, so a draft stays when the width changes.
+ */
 export function SettingsFrame({ kind, children }: { kind: SettingsSurface; children: ReactNode }) {
   const { t } = useTranslation("panels");
   const label = t(SETTINGS_TITLE[kind]);
   const narrow = useNarrow();
   const root = useRef<HTMLElement>(null);
   const { close } = useFace(root);
-  const face = <Surface value={{ kind, label }}>{children}</Surface>;
-  if (narrow) return <SettingsSheet root={root} kind={kind} label={label} close={close}>{face}</SettingsSheet>;
-  return <ColumnSlot ref={root as RefObject<HTMLDivElement | null>} data-inbox-face-pane data-settings-column>
-    <Column label={label} className="flex-1">{face}</Column>
-  </ColumnSlot>;
+  const [whole, setWhole] = useState(true);
+  const leave = () => { close(); return settingsSurfaceKind(useDialogStore.getState().dialog) === null; };
+  useCloseOnPhoneBack(true, close);
+  // The sheet covers what opened it, so it takes the focus: itself, or the form's first field where something is made.
+  useOpeningFocus(kind, () => narrow ? () => {
+    if (kind === "create") return { complete: focusOpeningForm(root.current?.querySelector("form") ?? null), focus: () => {} };
+    root.current?.focus({ preventScroll: true });
+    return { complete: true, focus: () => {} };
+  } : null);
+  return <TaskSheet on={narrow} whole={whole} onWhole={setWhole} onClose={leave} rising>
+    <section ref={root} tabIndex={narrow ? -1 : undefined} aria-label={label} data-settings-column
+      className={narrow ? cn(SHEET_SURFACE, "outline-none pb-(--coordinator-foot) [:root[data-keyboard-up]_&:focus-within]:pb-0")
+        : "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"}>
+      <StandingGrip />
+      <Surface value={{ kind, label }}>{children}</Surface>
+    </section>
+  </TaskSheet>;
 }
 
 /** The opener is held for the lifetime of the face, including moves between the pages inside it. */
@@ -55,25 +69,6 @@ function useFace(root: RefObject<HTMLElement | null>) {
     close();
   });
   return { close };
-}
-
-/** The sheet covers what opened it, so it takes the focus: itself, or the form's first field where something is made. */
-function SettingsSheet({ root, kind, label, close, children }: {
-  root: RefObject<HTMLElement | null>; kind: SettingsSurface; label: string; close: () => void; children: ReactNode;
-}) {
-  const [whole, setWhole] = useState(true);
-  const leave = () => { close(); return settingsSurfaceKind(useDialogStore.getState().dialog) === null; };
-  useCloseOnPhoneBack(true, close);
-  useOpeningFocus(kind, () => () => {
-    if (kind === "create") return { complete: focusOpeningForm(root.current?.querySelector("form") ?? null), focus: () => {} };
-    root.current?.focus({ preventScroll: true });
-    return { complete: true, focus: () => {} };
-  });
-  return <TaskSheet whole={whole} onWhole={setWhole} onClose={leave} rising>
-    <section ref={root} tabIndex={-1} aria-label={label} data-settings-column className={cn(SHEET_SURFACE, "outline-none pb-(--coordinator-foot) [:root[data-keyboard-up]_&:focus-within]:pb-0")}>
-      <StandingGrip />{children}
-    </section>
-  </TaskSheet>;
 }
 
 /** The face's head: its name, the way back and its close; `children` are the tabs. A phone's sheet is moved by its first row. */

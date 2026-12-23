@@ -11,7 +11,7 @@ export function setScopedSettings(root: string, changes: ScopedSettingChanges, p
   withControlWrite(root, (_tx, db) => {
     const uuid = project === null ? null
       : String(db.prepare("SELECT id FROM tasks WHERE external_id=? AND kind='project'").get(project)!.id);
-    writeScopedSettings(db, { project, expectedRevision: resolveScopedSettings(db, uuid).revision, changes,
+    writeScopedSettings(db, { project, expectedRevision: resolveScopedSettings(db, uuid, []).revision, changes,
       reason: null, actor: { kind: 'system' }, at: new Date().toISOString() });
   });
 }

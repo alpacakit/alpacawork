@@ -1,19 +1,20 @@
-import { useEffect, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { scopedSettingDefaults, type ScopedSettingChanges, type ScopedSettingKey, type ScopedSettingValue,
+import { SCOPED_PUSH_KEYS, scopedSettingDefaults, type ScopedSettingChanges, type ScopedSettingKey, type ScopedSettingValue,
   type ScopedSettingsResult } from "@alpacawork/contract";
 import { ChangeReasonDialog } from "@/components/settings/ChangeReasonDialog";
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { SettingReadFailure } from "@/components/settings/SettingReadFailure";
 import { SettingRow } from "@/components/settings/SettingRow";
 import { SettingSection } from "@/components/settings/SettingSection";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
-import { SCOPED_LIMIT_KEYS, SCOPED_PUSH_KEYS, readScopedLimit, saveScopedSettings, useScopedSettings, type ScopedLimitKey } from "@/data/scoped-settings";
+import { useWriteDisabled } from "@/data/queries";
+import { SCOPED_LIMIT_KEYS, readScopedLimit, useSaveScopedSettings, useScopedSettings, type ScopedLimitKey } from "@/data/scoped-settings";
 import type { WorkspaceInfo } from "@/data/types";
 import { followLabel } from "@/features/automations/approval-data";
 import { problemText } from "@/features/forms/problem-text";
@@ -157,13 +158,12 @@ export function ProjectBehaviorRows({ toFix, onFixShown, ...props }: ProjectRows
  * the rows wait for it, so the next is sent with the revision it answered.
  */
 function useWorkspaceScoped() {
-  const client = useQueryClient();
-  const root = useWorkspaceInfo((info) => info.root);
   const query = useScopedSettings(null);
+  const send = useSaveScopedSettings();
   const denied = useWriteDisabled();
   const save = useMutation({
     mutationFn: ({ values, reason }: { values: ScopedSettingChanges; reason?: string }) =>
-      saveScopedSettings(client, root, { project: null, expectedRevision: query.data!.revision, values, reason }, crypto.randomUUID()),
+      send({ project: null, expectedRevision: query.data!.revision, values, reason }, crypto.randomUUID()),
     // Refused for a change made elsewhere: what is shown is read again.
     onError: () => void query.refetch(),
   });
@@ -243,36 +243,49 @@ function WorkspaceApprovalRow({ scoped }: { scoped: WorkspaceScoped }) {
 
 /**
  * A limit for every project. The box shows the saved value until it is typed in; what is typed stays until it is
- * saved, also when the save is refused or the saved value changes elsewhere, and the row says why it is not saved.
+ * saved, also when the save is refused, and the row says why it is not saved. What is typed replaces the value it was
+ * typed over (`over`): once that value is changed elsewhere nothing is sent until the person reads the new one.
  */
 function WorkspaceLimitRow({ settingKey, scoped }: { settingKey: ScopedLimitKey; scoped: WorkspaceScoped }) {
   const { t } = useTranslation("panels");
-  const name = useScopedSettingName();
+  const name = useScopedSettingName(), shown = useShownValue();
   const { save } = scoped;
   const saved = scoped.query.data?.settings[settingKey]?.effective ?? scopedSettingDefaults[settingKey];
   const key = limitName(settingKey), id = `setting-${key.replaceAll("_", "-")}`;
-  const [typed, setTyped] = useState<string | null>(null);
+  const box = useRef<HTMLInputElement>(null);
+  const [edit, setEdit] = useState<{ text: string; over: number } | null>(null);
   const [unreadable, setUnreadable] = useState(false);
   const mine = save.variables !== undefined && settingKey in save.variables.values;
+  // Its own save answers the new value before the edit ends: that is no change made elsewhere.
+  const moved = edit !== null && edit.over !== saved && !save.isPending;
   const commit = () => {
-    if (typed === null || save.isPending) return;
-    const value = readScopedLimit(settingKey, typed);
+    if (edit === null || moved || save.isPending) return;
+    const value = readScopedLimit(settingKey, edit.text);
     setUnreadable(value === null);
     if (value === null) return;
-    if (value === saved) setTyped(null);
-    else save.mutate({ values: { [settingKey]: value } }, { onSuccess: () => setTyped(null) });
+    if (value === saved) setEdit(null);
+    else save.mutate({ values: { [settingKey]: value } }, { onSuccess: () => setEdit(null) });
   };
-  const problem = unreadable ? t(`settings.scoped.problem.${key}`) : typed !== null && mine && save.isError ? problemText(save.error) : null;
+  const readLatest = () => { setEdit(null); setUnreadable(false); box.current?.focus(); };
+  const problem = moved ? t("settings.scoped.changedElsewhere", { value: shown(settingKey, saved) })
+    : unreadable ? t(`settings.scoped.problem.${key}`) : edit !== null && mine && save.isError ? problemText(save.error) : null;
   return <SettingRow id={id} label={name(settingKey)}
     hint={t(`settings.scoped.workspaceHint.${key}`, { value: scopedSettingDefaults[settingKey] })}
     status={save.isPending && mine ? t("settings.personal.saving") : undefined}
-    error={problem ? t("settings.scoped.notSaved", { problem }) : undefined}>
+    error={problem ? <>
+      {t("settings.scoped.notSaved", { problem })}
+      {moved && <Button variant="ref" className="ms-2 text-error decoration-current" onClick={readLatest}>{t("settings.server.reload")}</Button>}
+    </> : undefined}>
     {/* Read-only, not disabled, while a save runs: the box keeps the focus Enter was pressed in. */}
-    <Input id={id} type="number" min={0} step={settingKey === "limits.run_minutes" ? "any" : 1}
+    <Input ref={box} id={id} type="number" min={0} step={settingKey === "limits.run_minutes" ? "any" : 1}
       inputMode={settingKey === "limits.run_minutes" ? "decimal" : "numeric"} aria-invalid={problem !== null}
       disabled={scoped.denied} readOnly={save.isPending}
-      className="w-24 text-right tabular-nums" value={typed ?? String(saved)} data-workspace-limit={settingKey}
-      onChange={(event) => { setTyped(event.target.value); if (readScopedLimit(settingKey, event.target.value) !== null) setUnreadable(false); }}
+      className="w-24 text-right tabular-nums" value={edit?.text ?? String(saved)} data-workspace-limit={settingKey}
+      onChange={(event) => {
+        const text = event.target.value;
+        setEdit((was) => ({ text, over: was?.over ?? saved }));
+        if (readScopedLimit(settingKey, text) !== null) setUnreadable(false);
+      }}
       onBlur={commit} onKeyDown={(event) => { if (event.key === "Enter") commit(); }} />
   </SettingRow>;
 }

@@ -1,17 +1,19 @@
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { packagedMigrations, prepareControlConnection } from '@alpacawork/db';
 import { automaticLimitFor, type ScopedSettingChanges } from '@alpacawork/contract';
 import {
-  automaticLimits, readScopedSettings, resolveScopedSettings, scopedSettingsOfTask, scopedSettingsWriteAction, writeScopedSettings,
+  automaticLimits, readScopedSettings, resolveScopedSettings, scopedSettingsOfTasks, scopedSettingsWriteAction, writeScopedSettings,
 } from '@alpacawork/backend/test-dist/control/scoped-settings.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { readControl } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { stopAutomaticRequests } from '../scripts/dev-fixtures/fixture.ts';
+import { copyRehearsalControl } from '../scripts/dev-fixtures/rehearsal-control-copy.ts';
 import { taskFlow } from './task-flow.fixture.ts';
 
 const human = { kind: 'human' } as const;
@@ -32,7 +34,7 @@ async function scopes(t: Parameters<typeof taskFlow>[0]) {
 }
 
 test('a setting comes from the nearest scope that decides it: the project, the projects above it, the workspace, the default', async t => {
-  const { flow, root, parent, child, read, save } = await scopes(t);
+  const { flow, root, parent, child, other, read, save } = await scopes(t);
   const workspace = { kind: 'global' }, above = { kind: 'project', project: parent };
   assert.deepEqual([read().revision, read().settings[LIMIT]], [0, { setting: null, effective: 20, source: workspace, inherited: null }]);
 
@@ -54,7 +56,8 @@ test('a setting comes from the nearest scope that decides it: the project, the p
     const limits = automaticLimits(db);
     assert.deepEqual(limits, { global: 5, projects: { [parent]: 7, [child]: 0 } });
     assert.equal(automaticLimitFor(limits, [child, parent]), 0);
-    assert.equal(scopedSettingsOfTask(db, task.id)[LIMIT], 0);
+    // Tasks of several projects are resolved together, each by its own project.
+    assert.deepEqual([...scopedSettingsOfTasks(db, [task.id, parent, other], [LIMIT]).values()], [{ [LIMIT]: 0 }, { [LIMIT]: 7 }, { [LIMIT]: 5 }]);
   });
 
   save({ [LIMIT]: null }, child);
@@ -109,7 +112,7 @@ test('the approval decisions saved before the settings table keep deciding for t
     }
     try {
       return ['c', 'p', 'o', null].map(project => {
-        const { setting, effective } = resolveScopedSettings(db, project).settings['automations.edit_approval'];
+        const { setting, effective } = resolveScopedSettings(db, project, ['automations.edit_approval']).settings['automations.edit_approval'];
         return [setting, effective];
       });
     } finally { db.close(); }
@@ -119,12 +122,20 @@ test('the approval decisions saved before the settings table keep deciding for t
   assert.deepEqual(approvalOf('manual'), [['manual', 'manual'], ['auto', 'auto'], [null, 'manual'], [null, 'manual']]);
 });
 
-test('the fixtures\' switch for automatic requests writes only a workspace that enables no agents', async t => {
+test('the fixtures\' switch for automatic requests writes only a workspace marked as a copy when it was made', async t => {
   const { root, parent, save } = await scopes(t);
   save({ [LIMIT]: 9 }, parent);
-  assert.throws(() => stopAutomaticRequests(root), /only turned off in a fixture copy or a rehearsal directory/);
-  assert.deepEqual(readControl(root, automaticLimits), { global: 20, projects: { [parent]: 9 } });
+  // A stopped workspace whose agents are all disabled is still a real one, and a marker names one copy only.
   writeFileSync(join(root, 'config.yaml'), 'agents: {}\n');
-  stopAutomaticRequests(root);
-  assert.deepEqual(readControl(root, automaticLimits), { global: 0, projects: {} });
+  const refused = /only turned off in a fixture copy or a copy made by rehearsal-control-copy/;
+  assert.throws(() => stopAutomaticRequests(root), refused);
+  assert.deepEqual(readControl(root, automaticLimits), { global: 20, projects: { [parent]: 9 } });
+  const rehearsal = mkdtempSync(join(tmpdir(), 'scoped-settings-rehearsal-'));
+  t.after(() => rmSync(rehearsal, { force: true, recursive: true }));
+  copyRehearsalControl(root, rehearsal);
+  copyFileSync(join(rehearsal, '.rehearsal-copy.json'), join(root, '.rehearsal-copy.json'));
+  assert.throws(() => stopAutomaticRequests(root), refused);
+  stopAutomaticRequests(rehearsal);
+  assert.deepEqual(readControl(rehearsal, automaticLimits), { global: 0, projects: {} });
+  assert.deepEqual(readControl(root, automaticLimits), { global: 20, projects: { [parent]: 9 } });
 });

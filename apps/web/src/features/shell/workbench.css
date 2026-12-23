@@ -69,6 +69,10 @@
   [data-inbox] [data-inbox-col] {
     overflow: clip;
   }
+  /* The settings' own element, moved between the column and the phone's page, is no box of its own. */
+  [data-settings-surface] {
+    display: contents;
+  }
   [data-inbox] main#main > [data-inbox-col] {
     border-inline-start: 1px solid var(--line);
   }
@@ -80,7 +84,7 @@
     border-start-end-radius: var(--radius-surface);
     border-end-end-radius: var(--radius-surface);
   }
-  [data-inbox] :is([data-inbox-col], [data-inbox-face-pane]) > section {
+  [data-inbox] [data-inbox-col] > section {
     flex: 1 1 0%;
     min-height: 0;
     overflow: hidden;
@@ -247,8 +251,7 @@
 /* Outside the layer: each of these takes a look or a measure away from a shared part's own utilities. */
 /* Nothing framed stands inside a pane: what the shared components draw as a card is flush here, over the ground,
    frame and shadow utilities of the reader's and the settings column's parts. */
-[data-inbox] [data-inbox-col] :is([data-inbox-center] > section, aside[data-reader-mode], [data-reader-header], [data-reader-content]),
-[data-inbox] [data-inbox-face-pane] > section {
+[data-inbox] [data-inbox-col] :is([data-inbox-center] > section, aside[data-reader-mode], [data-reader-header], [data-reader-content]) {
   background: transparent;
   border: 0;
   border-radius: 0;

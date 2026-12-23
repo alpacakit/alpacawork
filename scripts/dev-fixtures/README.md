@@ -124,7 +124,7 @@ Use this procedure only with approved production data to rehearse a migration in
    node scripts/dev-fixtures/rehearsal-control-copy.ts /absolute/stopped-source /absolute/private-rehearsal
    ```
 
-   This reads `/absolute/stopped-source/.alpacawork/alpacawork.sqlite` read-only and writes an independent `/absolute/private-rehearsal/.alpacawork/alpacawork.sqlite` (`0600`) with a new workspace identity. When the source already has automation tables, it also disables all automations, settles running automation runs (`skipped` or `stopped`), clears pending signals, marks running automation operations failed, and empties `automation_secrets` and `automation_destination_secrets`. When migrating from an older release that does not have automation tables yet, it copies the database as-is with only a new workspace identity. It refuses if the destination already contains a control database or its sidecars.
+   This reads `/absolute/stopped-source/.alpacawork/alpacawork.sqlite` read-only and writes an independent `/absolute/private-rehearsal/.alpacawork/alpacawork.sqlite` (`0600`) with a new workspace identity. When the source already has automation tables, it also disables all automations, settles running automation runs (`skipped` or `stopped`), clears pending signals, marks running automation operations failed, and empties `automation_secrets` and `automation_destination_secrets`. It writes `.rehearsal-copy.json` beside it, which names the copy as a rehearsal. When migrating from an older release that does not have automation tables yet, it copies the database as-is with only a new workspace identity. It refuses if the destination already contains a control database or its sidecars.
 
 5. **Restart production.**
    Once steps 3 and 4 succeed, production is no longer needed for the rehearsal. Restart it right away with `alpacawork start` and confirm with `alpacawork status`.
@@ -151,7 +151,7 @@ Use this procedure only with approved production data to rehearse a migration in
    node apps/backend/dist/backend.js --workspace /absolute/private-rehearsal workspace serve --port 0
    ```
 
-   Between the two commands, turn automatic requests off in the migrated copy (the workspace's limit becomes 0 and every project's own limit is cleared). The command only writes a directory whose `config.yaml` enables no agents, as the one above, and that no server holds:
+   Between the two commands, turn automatic requests off in the migrated copy (the workspace's limit becomes 0 and every project's own limit is cleared). The command only writes a copy, which it recognizes by the `.rehearsal-copy.json` that step 4 wrote with the copy's new workspace identity, and only while no server holds it:
 
    ```sh
    node scripts/dev-fixtures/fixture.ts stop-automatic --root /absolute/private-rehearsal

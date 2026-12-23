@@ -1409,7 +1409,7 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
     assert.equal(readFileSync(join(nextWorkspacePath(workspace), 'config.yaml'), 'utf8'), '# kept comment\nlimits:\n  parallel: 3\nagents: {}\n');
     // What starts the work and what the screen shows read the migrated values through the settings' one reader.
     assert.deepEqual(automaticLimits(nextDb), { global: 7, projects: {} });
-    const migrated = resolveScopedSettings(nextDb, null).settings;
+    const migrated = resolveScopedSettings(nextDb, null, ['limits.run_minutes', 'push.done', 'push.stopped', 'push.review']).settings;
     assert.deepEqual([migrated['limits.run_minutes'].effective, migrated['push.done'].effective, migrated['push.stopped'].effective, migrated['push.review'].effective],
       [45, true, false, true]);
     assert.deepEqual(nextDb.prepare('PRAGMA foreign_key_check').all(), []);
@@ -1495,7 +1495,6 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
     nextDb.close();
   }
 
-  // Verify rejects a database whose __drizzle_migrations is missing any subsequent packaged migration.
   // A migrated workspace that lost its config.yaml is not passed as one that never had any.
   const migratedConfig = join(nextWorkspacePath(workspace), 'config.yaml'), keptConfig = readFileSync(migratedConfig);
   rmSync(migratedConfig);
@@ -1508,6 +1507,7 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
   assert.ok(lostConfig.failures.some(failure => /config\.yaml is missing/.test(failure)), lostConfig.failures.join('; '));
   writeFileSync(migratedConfig, keptConfig, { mode: 0o600 });
 
+  // Verify rejects a database whose __drizzle_migrations is missing any subsequent packaged migration.
   if (packagedMigrations('control').length > 1) {
     const partialPath = join(root, 'partial-history.sqlite');
     const copyBytes = readFileSync(nextDbPath);

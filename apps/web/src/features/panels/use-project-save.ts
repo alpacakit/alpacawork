@@ -6,7 +6,7 @@ import { retryOf } from "@/data/client";
 import { rowWriteBasis, workspaceWriteBasis, type WriteBasis } from "@/data/connection";
 import { useTask, useTaskView, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
 import { saveSchema, useTaskSchema } from "@/data/fields";
-import { saveScopedSettings, useScopedSettings } from "@/data/scoped-settings";
+import { useSaveScopedSettings, useScopedSettings } from "@/data/scoped-settings";
 import type { WorkspaceInfo } from "@/data/types";
 import { intentKey, useWriteIntent } from "@/data/write-intent";
 import { useAnswerGuard } from "@/features/forms/answer-guard";
@@ -38,6 +38,7 @@ export function useProjectSave(project: Project, options?: { scoped?: boolean })
   // The fields the project's Tasks use (field get at the project): its own values (summary, policy) are not among them.
   const tasksSchema = useTaskSchema(project.id);
   const scopedQuery = useScopedSettings(project.id, includeScoped);
+  const saveScoped = useSaveScopedSettings();
   const [base, setBase] = useState<Base | null>(null);
   const [reason, setReason] = useState("");
   const send = (input: ProjectUpdate, opId: string, basis?: WriteBasis) => saveProject(client, input, opId, basis);
@@ -85,7 +86,7 @@ export function useProjectSave(project: Project, options?: { scoped?: boolean })
           saved = { ...saved, hash: task.hash, draft: { ...sent, cwd: saved.draft.cwd, fields: saved.draft.fields, ownFields: saved.draft.ownFields, scoped: saved.draft.scoped } };
         }
         if (Object.keys(scoped).length) {
-          const written = await saveScopedSettings(client, root, { project: project.id, expectedRevision: saved.revision, values: scoped,
+          const written = await saveScoped({ project: project.id, expectedRevision: saved.revision, values: scoped,
             reason: "automations.edit_approval" in scoped ? reason : undefined }, crypto.randomUUID());
           if (!answer.sameDraft()) return;
           saved = { ...saved, revision: written.revision, draft: { ...saved.draft, scoped: sent.scoped } };

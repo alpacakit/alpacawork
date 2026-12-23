@@ -50,6 +50,8 @@ export type ScopedSettingKey = ScopedSettingDefinition['key'];
 export type ScopedSettingValue = boolean | number | z.infer<typeof scopedEditApprovalSchema>;
 export type ScopedSettingValues = { [Definition in ScopedSettingDefinition as Definition['key']]: z.infer<Definition['value']> };
 export const SCOPED_SETTING_KEYS = scopedSettings.map(definition => definition.key) as [ScopedSettingKey, ...ScopedSettingKey[]];
+/** What the person is notified of: the settings a Task notice is decided by. */
+export const SCOPED_PUSH_KEYS = ['push.review', 'push.question', 'push.followup', 'push.done', 'push.stopped'] as const satisfies readonly ScopedSettingKey[];
 export const scopedSetting = <Key extends ScopedSettingKey>(key: Key) =>
   scopedSettings.find(definition => definition.key === key) as Extract<ScopedSettingDefinition, { key: Key }>;
 export const isScopedSettingKey = (key: string): key is ScopedSettingKey => scopedSettings.some(definition => definition.key === key);

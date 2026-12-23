@@ -798,6 +798,7 @@
       "runs": "Execução de tarefas",
       "readFailed": "Não foi possível carregar estas configurações",
       "notSaved": "{{problem}} (não foi salvo)",
+      "changedElsewhere": "O valor salvo mudou para “{{value}}” enquanto você editava",
       "limit": {
         "run_minutes": "Limite de tempo por execução da IA de uma tarefa (minutos)",
         "automatic_per_placement": "Máx. de solicitações automáticas a um agente em uma tarefa"

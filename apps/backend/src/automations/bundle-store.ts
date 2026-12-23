@@ -26,7 +26,7 @@ import { AUTOMATION_AI_CALL_OPERATIONS_SQL, bundleProject, bundleRunScope } from
 import {
   recordAutomationHistory, saveChangeReason, startChangeOperation, systemChangeReason,
 } from '../control/change-history-record.js';
-import { resolveScopedSetting } from '../control/scoped-settings.js';
+import { resolveScopedSettings } from '../control/scoped-settings.js';
 export { bundleProject } from './bundle-run-scope.js';
 
 export type BundleReviewer = TaskActor | { kind: 'system' };
@@ -382,7 +382,7 @@ export function resolveAutomationEditApproval(
   db: DatabaseSync,
   automation: Pick<BundleAutomation, 'projectUuid' | 'editApproval'>,
 ): AutomationApprovalPolicy {
-  const scope = resolveScopedSetting(db, 'automations.edit_approval', automation.projectUuid);
+  const scope = resolveScopedSettings(db, automation.projectUuid, ['automations.edit_approval']).settings['automations.edit_approval'];
   const inherited: AutomationInheritedApproval = { value: scope.effective, source: scope.source };
   const setting = automation.editApproval;
   const effective = setting ?? inherited.value;

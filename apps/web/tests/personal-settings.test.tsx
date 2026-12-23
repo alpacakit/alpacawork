@@ -240,4 +240,17 @@ test('the workspace-wide automation review asks for a reason before it is saved,
   refuseSet = false;
   fireEvent.keyDown(box, { key: 'Enter' });
   await waitFor(() => expect(server.sets[2]).toEqual({ expectedRevision: 2, values: { 'limits.automatic_per_placement': 7 } }));
+  // A value changed elsewhere meanwhile is never replaced unseen: leaving the box sends nothing until it is read.
+  await waitFor(() => expect(box.readOnly).toBe(false));
+  server.reply('/api/commands/scoped-settings/set', { body: JSON.stringify({ expectedRevision: 3, values: { 'limits.automatic_per_placement': 5 } }) });
+  fireEvent.change(box, { target: { value: '9' } });
+  fireEvent.keyDown(box, { key: 'Enter' });
+  expect(await screen.findByText(/changed to “5 requests” while you were editing/)).toBeTruthy();
+  fireEvent.blur(box);
+  expect([box.value, server.sets.length]).toEqual(['9', 4]);
+  fireEvent.click(screen.getByRole('button', { name: 'Load the latest' }));
+  expect([box.value, document.activeElement === box]).toEqual(['5', true]);
+  fireEvent.change(box, { target: { value: '9' } });
+  fireEvent.keyDown(box, { key: 'Enter' });
+  await waitFor(() => expect(server.sets[4]).toEqual({ expectedRevision: 4, values: { 'limits.automatic_per_placement': 9 } }));
 });

@@ -788,6 +788,7 @@
       "runs": "Task runs",
       "readFailed": "Could not load these settings",
       "notSaved": "{{problem}} (not saved)",
+      "changedElsewhere": "The saved value changed to “{{value}}” while you were editing",
       "limit": {
         "run_minutes": "Time limit per run of a task’s AI (minutes)",
         "automatic_per_placement": "Max automatic requests to one agent on a task"

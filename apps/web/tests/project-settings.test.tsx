@@ -8,12 +8,13 @@ import type { ControlTaskDTO } from "@alpacawork/contract/control";
 import { ProjectDialog } from "./settings-fixture";
 import { ProjectStep } from "../src/features/setup/ProjectStep";
 import { SettingsHost } from "../src/features/shell/DialogHost";
+import { Workbench } from "../src/features/shell/Workbench";
 import { ProjectMenu } from "../src/features/chrome/ProjectMenu";
 import { Toaster } from "../src/components/ui/toaster";
 import { intentKey, useWriteIntentStore } from "../src/data/write-intent";
 import { useDialogStore } from "../src/state/dialog-store";
 import { useViewStore } from "../src/state/view-store";
-import { TestWorkspace, dto, fieldList, headOf, indexOf, project, screenData, tree, viewsOf, PROJECT_TASK } from "./fixtures";
+import { TestWorkspace, dto, fieldList, headOf, narrowScreen, indexOf, project, screenData, tree, viewsOf, PROJECT_TASK } from "./fixtures";
 import { setupForms, refusal, answer, written } from "./forms-fixture";
 import { scopedAnswer, scopedServer } from "./scoped-fixture";
 
@@ -548,4 +549,23 @@ test("a project follows the workspace until it decides a setting itself; its cho
   fireEvent.change(field("push.done"), { target: { value: "" } });
   fireEvent.click(save());
   await waitFor(() => expect(fetcher.scoped.sets[1]).toEqual({ project: PROJECT_TASK, expectedRevision: 1, values: { "push.done": null } }));
+});
+
+test("what is typed in a project's settings and the tab it is on stay when the screen turns narrow and wide again", async () => {
+  serve([written(goal("# Goal\n", OPEN))]);
+  const width = narrowScreen(false);
+  try {
+    useDialogStore.getState().openProject(PROJECT_TASK);
+    render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><Workbench /></TestWorkspace>);
+    await waitFor(() => expect(body()?.value).toBe("# Goal"));
+    fireEvent.change(body(), { target: { value: "# Unsaved" } });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Behavior" }), { button: 0 });
+    for (const narrow of [true, false]) {
+      width.set(narrow);
+      expect(document.querySelectorAll("[data-settings-column]")).toHaveLength(1);
+      expect(document.querySelector("[data-settings-column]")!.closest("[data-inbox]")!.getAttribute("data-inbox")).toBe(narrow ? "sheet" : "columns");
+      expect(screen.getByRole("tab", { name: "Behavior" }).getAttribute("aria-selected")).toBe("true");
+      expect(body().value).toBe("# Unsaved");
+    }
+  } finally { width.restore(); }
 });
