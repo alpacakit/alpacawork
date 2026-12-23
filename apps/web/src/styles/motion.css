@@ -97,8 +97,8 @@
            (lib/motion.ts useListMotion `lights`). A scroll ends the hold. Reduced motion: the row is simply gone
    Frequent things move least: the clock's tick moves nothing; a row's update only tints it.
    Every question answered: once the stamp has gone and the card saying so shows from under its cover, a ring of one
-   piece per answer fills piece by piece (each base, all within slow ×2), its tick draws in base, it settles with
-   ease-pop over slow, and the words and Close rise after it.
+   piece per answer fills piece by piece (each base, all within slow ×2), its tick draws in base and it settles with
+   ease-pop over slow. The words and Close stand there from the start.
    Reduced motion: nothing travels (shifts are 0, moves between places are skipped), transitions are off,
    and what appears only fades, at --motion-fast; a tint still shows, since it is colour, not motion. */
 :root {

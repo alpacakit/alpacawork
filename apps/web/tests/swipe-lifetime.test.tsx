@@ -2,13 +2,14 @@ import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { act, cleanup, render } from '@testing-library/react';
 import { useRef } from 'react';
 import { useSwipeAnswer } from '../src/features/reader/swipe-answer';
+import { CardBehind } from '../src/features/reader/next-card';
 import { flyAway } from '../src/features/reader/departure';
 import { settle, settleTime } from '../src/lib/motion';
 
 const run = vi.fn(() => 'retired' as 'retained' | 'retired' | 'rejected');
-function Swipe({ on = true, identity = 'one' }: { on?: boolean; identity?: string }) {
+function Swipe({ on = true, identity = 'one', more = true }: { on?: boolean; identity?: string; more?: boolean }) {
   const card = useRef<HTMLElement>(null), content = useRef<HTMLDivElement>(null), stamp = useRef<HTMLDivElement>(null);
-  useSwipeAnswer(card, content, stamp, on, { answer: { kind: 'send', verb: 'Send', run }, hold: null }, identity);
+  useSwipeAnswer(card, content, stamp, on, { more: () => more, answer: { kind: 'send', verb: 'Send', run }, hold: null }, identity);
   return <aside ref={card}><div ref={content} data-area><button>Question</button></div><div ref={stamp} /></aside>;
 }
 let pointerClock = 0;
@@ -76,7 +77,7 @@ test('a paused decorative flight has a deadline and removes its input shield too
   const card = document.createElement('aside'); card.dataset.readerMode = 'sheet'; document.body.append(card);
   vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ startTime: null, playState: 'paused',
     finished: new Promise(() => {}), cancel() {} }) as unknown as Animation);
-  flyAway('send', 'Sent');
+  flyAway('send', 'Sent', true);
   expect(document.querySelector('[data-flying-card]')).toBeTruthy();
   await vi.advanceTimersByTimeAsync(10_000);
   expect(document.querySelector('[data-flying-card]')).toBeNull();
@@ -88,12 +89,12 @@ test('hiding a flight removes it once and a hidden receipt creates no copy', () 
   const card = document.createElement('aside'); card.dataset.readerMode = 'sheet'; document.body.append(card);
   vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ startTime: null,
     finished: new Promise(() => {}), cancel() {} }) as unknown as Animation);
-  flyAway('send', 'Sent');
+  flyAway('send', 'Sent', true);
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
   document.dispatchEvent(new Event('visibilitychange'));
   window.dispatchEvent(new Event('pagehide'));
   expect(document.querySelector('[data-flying-card]')).toBeNull();
-  expect(flyAway('send', 'Sent')).toBeNull();
+  expect(flyAway('send', 'Sent', true)).toBeNull();
   expect(document.body.children).toHaveLength(1);
   card.remove();
 });
@@ -128,7 +129,7 @@ test('a flying card\'s copy stands among boxless ancestor shells in the body chi
   document.body.append(root);
   vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ startTime: null, playState: 'running',
     finished: Promise.resolve(), cancel() {} }) as unknown as Animation);
-  const flight = flyAway('send', 'Sent')!;
+  const flight = flyAway('send', 'Sent', true)!;
   const copy = root.querySelector<HTMLElement>('[data-flying-card]')!;
   expect(root.contains(copy)).toBe(true);
   expect(copy.parentElement).not.toBe(document.body);
@@ -164,7 +165,7 @@ test('a departing card that shows nothing at all leaves from opacity 0 rather th
   card.append(document.createElement('div'));
   document.body.append(card);
   vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ finished: new Promise(() => {}), cancel() {} }) as unknown as Animation);
-  flyAway('send', 'Sent', { drawn: 0.5, whole: null });
+  flyAway('send', 'Sent', true, { drawn: 0.5, whole: null });
   expect(document.querySelector<HTMLElement>('[data-flying-card]')!.style.opacity).toBe('0');
   window.dispatchEvent(new Event('pagehide'));
   card.remove();
@@ -180,14 +181,15 @@ test.each([['goes on off a phone\'s screen', 390, true], ['fades where it is bes
     if (this.matches('[data-flying-card]')) moved.push(...(frames as Keyframe[]).flatMap(frame => frame.transform ? [String(frame.transform)] : []));
     return { startTime: null, finished: new Promise(() => {}), cancel() {} } as unknown as Animation;
   });
-  flyAway('done', 'Done', { drawn: 1, whole: 0 });
+  flyAway('done', 'Done', true, { drawn: 1, whole: 0 });
   expect(document.querySelector('[data-flying-card]')).toBeTruthy();
   expect(moved.length > 0).toBe(crosses);
 });
 
 test.each([['pressed', undefined], ['let go by a finger', { drawn: 1, whole: 0 }]])('an answer %s has the next card itself under its stamp by the time that goes, not the stand-in', (_, letGo) => {
   const holder = document.createElement('div');
-  holder.innerHTML = '<div data-card-behind><div></div></div><aside data-reader-mode="pane"></aside><div data-card-cover><div data-next-sheet><div data-next-stand-in></div></div></div>';
+  const sheet = '<div data-next-sheet><div data-next-stand-in><div data-next-shapes></div></div></div>';
+  holder.innerHTML = `<div data-card-behind>${sheet}</div><aside data-reader-mode="pane"></aside><div data-card-cover>${sheet}</div>`;
   document.body.append(holder);
   onTestFinished(() => holder.remove());
   const fades = new Map<string, { from: number; to: number }>();
@@ -197,8 +199,22 @@ test.each([['pressed', undefined], ['let go by a finger', { drawn: 1, whole: 0 }
     if (part && Number((frames as Keyframe[]).at(-1)!.opacity) === 0) fades.set(part, { from: delay, to: delay + duration });
     return { startTime: null, finished: new Promise(() => {}), cancel() {} } as unknown as Animation;
   });
-  flyAway('done', 'Done', letGo);
+  flyAway('done', 'Done', true, letGo);
   expect(fades.get('stand-in')!.to).toBeLessThanOrEqual(fades.get('stamp')!.from);
+});
+
+test.each([['another card comes', true], ['it is the last', false]])('a carried card hides what is behind it, which looks like a card only when %s', (_, more) => {
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(390);
+  // Beside other panes the reader has no ground of its own: the pane's is seen through it.
+  const view = render(<div style={{ backgroundColor: 'rgb(250, 250, 250)' }}><CardBehind /><Swipe more={more} /></div>);
+  const card = view.container.querySelector('aside')!, behind = view.container.querySelector<HTMLElement>('[data-card-behind]')!;
+  pointer('pointerdown', 50); pointer('pointermove', 150);
+  expect(behind.hidden).toBe(false);
+  expect(behind.querySelector<HTMLElement>('[data-next-shapes]')!.hidden).toBe(!more);
+  expect(card.style.backgroundColor).toBe('rgb(250, 250, 250)');
+  // Turned away from, it is as it was.
+  view.unmount();
+  expect(card.style.backgroundColor).toBe('');
 });
 
 test('a card caught on its way back goes on from where it is, and only the finger\'s own way decides', () => {

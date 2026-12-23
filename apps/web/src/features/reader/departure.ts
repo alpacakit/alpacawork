@@ -40,13 +40,13 @@ const AWAY_PAST = 8;
  * and fades with it; one let go by a finger (`letGo`: departureRelease) goes on off the screen the way it was carried, or
  * fades where it was let go when panes stand beside it, and it is the next card that lies under the stamp, which stays
  * where it is and finishes whatever was left to draw. With reduced motion the stamp is whole at once, held to be read, and goes,
- * and nothing moves.
+ * and nothing moves. `more`: another card comes after this one.
  * All of it runs on one time line, so cutting the hold short is only moving that line on.
  * The leaving card and its stamp are decoration: they take no input and remove themselves. Until the next card can be seen,
  * nothing answers it, however the one before was answered: a second click of the same button does nothing, and a press or a
  * finger after that, or a key outside a field, only sends the stamp off at once.
  */
-export function flyAway(answer: Answer, words: string, letGo?: Release): Flight | null {
+export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Release): Flight | null {
   const card = document.querySelector<HTMLElement>("aside[data-reader-mode]");
   if (!card) return null;
   flying?.settle();
@@ -89,7 +89,8 @@ export function flyAway(answer: Answer, words: string, letGo?: Release): Flight 
   ghost.setAttribute("data-flying-card", answer);
   const layer = { position: "fixed", inset: "auto", left: `${box.left}px`, top: `${box.top}px`, width: `${width}px`, height: `${height}px`,
     margin: "0", zIndex: "var(--layer-flying-card)" };
-  Object.assign(ghost.style, layer, { transform, transition: "none", borderRadius: style.borderRadius, borderColor: style.borderColor, boxShadow: style.boxShadow });
+  Object.assign(ghost.style, layer, { transform, transition: "none", borderRadius: style.borderRadius, borderColor: style.borderColor, boxShadow: style.boxShadow,
+    backgroundColor: paper });
   const veil = document.createElement("div");
   veil.className = `absolute inset-0 z-50 ${OUT_OF_FOCUS}`;
   ghost.append(veil);
@@ -110,9 +111,9 @@ export function flyAway(answer: Answer, words: string, letGo?: Release): Flight 
   ghost.after(over);
 
   clearSettled?.();
-  const own = {}, next = reduced ? null : takeNextCard(card, own);
+  const own = {}, next = reduced ? null : takeNextCard(card, own, more);
   // A card let go stands aside from its place, so with reduced motion too the next one is covered as it fades.
-  const cover = next || letGo ? coverCard(card) : null;
+  const cover = next || letGo ? coverCard(card, more) : null;
   const covers = [...cover?.children ?? []], sheet = cover?.querySelector<HTMLElement>("[data-next-sheet]"), standIn = sheet?.firstElementChild;
   if (next) next.sheet.hidden = true;
   const running: Animation[] = [];

@@ -12,7 +12,8 @@ export const OUT_OF_FOCUS = `${BLUR} ${TINT}`;
  * that a stand-in is behind it (`CardBehind`): the shapes every card has (a title, a report and its lines), out of focus
  * like the rest. After it the reader itself takes that place under a cover (`CardCover`): the same stand-in, which goes at
  * once, over the look above, so there is nothing new to read until the stamp has been read; then it comes into focus as
- * it rises into place (departure.ts).
+ * it rises into place (departure.ts). With no card left (`more`: next-question.ts, hasNext) the sheet behind is blank, as nothing
+ * is promised, and it is what the reader says then that lies under the stamp.
  */
 const SHEET = "absolute inset-0 shadow-float";
 const LINES = ["w-3/5", "w-11/12", "w-4/5", "w-1/3", "w-3/4", "w-5/6", "w-1/3", "w-4/5", "w-2/3"];
@@ -20,7 +21,7 @@ const LINES = ["w-3/5", "w-11/12", "w-4/5", "w-1/3", "w-3/4", "w-5/6", "w-1/3", 
 const WORDS = "[mask-image:repeating-linear-gradient(90deg,#000_0_22px,transparent_22px_28px,#000_28px_70px,transparent_70px_77px,#000_77px_108px,transparent_108px_113px)]";
 // Blurred itself, not what is behind it, so it is drawn once however the sheet moves.
 const StandIn = () => <div data-next-stand-in className="absolute inset-0 overflow-hidden rounded-surface [background:var(--card-paper)]">
-  <div className="absolute inset-0 opacity-55 blur-[4px]">
+  <div data-next-shapes className="absolute inset-0 opacity-55 blur-[4px]">
     <div className={`absolute top-11 left-5 h-4 w-2/3 bg-ink/55 narrow:top-14 narrow:left-4 ${WORDS}`} />
     <div className="absolute top-29 right-5 left-9 flex h-120 flex-col gap-4 border border-history-turn-wait-line bg-history-turn-wait px-3 pt-4 narrow:top-41 narrow:right-4 narrow:left-8">
       {LINES.map((width, at) => <div key={at} className={`h-2 shrink-0 bg-ink/45 ${WORDS} ${width}`} style={{ maskPosition: `${at * -41}px 0` }} />)}
@@ -47,40 +48,46 @@ export function paperOf(element: HTMLElement) {
 }
 
 const beside = (card: HTMLElement, name: string) => card.parentElement?.querySelector<HTMLElement>(`:scope > [${name}]`) ?? null;
-/** `each`, one of the two, fitted to `card` and shown. */
-function fit(each: HTMLElement, card: HTMLElement) {
+/** `each`, one of the two, fitted to `card` and shown, with the shapes of a card on it if there is one `more`. */
+function fit(each: HTMLElement, card: HTMLElement, more: boolean) {
   Object.assign(each.style, { left: `${card.offsetLeft}px`, top: `${card.offsetTop}px`, width: `${card.offsetWidth}px`, height: `${card.offsetHeight}px` });
   each.style.setProperty("--card-paper", paperOf(card));
+  each.querySelector<HTMLElement>("[data-next-shapes]")!.hidden = !more;
   each.hidden = false;
 }
 
 /** The ground behind the card, and the stand-in's sheet on it, which the reader itself takes the place of once answered. */
-export type NextCard = { behind: HTMLElement; sheet: HTMLElement };
+export type NextCard = { card: HTMLElement; behind: HTMLElement; sheet: HTMLElement };
 /** Who shows the next card now: a finger, or an answered card's departure. Only it puts the card away. */
 let holder: object | null = null;
 
-/** `by` takes the place behind `card`; null where the reader draws none. */
-export function takeNextCard(card: HTMLElement, by: object): NextCard | null {
+/**
+ * `by` takes the place behind `card`; null where the reader draws none. Until it is put away the card has a ground of its
+ * own: beside other panes the reader has none, and what is behind would show through its words.
+ */
+export function takeNextCard(card: HTMLElement, by: object, more: boolean): NextCard | null {
   const behind = beside(card, "data-card-behind");
   if (!behind) return null;
   holder = by;
   // The one before may still be fading it out.
   for (const each of behind.getAnimations?.() ?? []) each.cancel();
-  fit(behind, card);
+  fit(behind, card, more);
+  card.style.backgroundColor = paperOf(card);
   const sheet = behind.firstElementChild as HTMLElement;
   sheet.hidden = false;
-  return { behind, sheet };
+  return { card, behind, sheet };
 }
 export function putAway(next: NextCard | null, by: object) {
   if (!next || holder !== by) return;
   holder = null;
   next.behind.hidden = true;
+  next.card.style.removeProperty("background-color");
 }
 
 /** The cover over the reader, which goes where the reader goes: an answered card's departure shows and hides it. */
 export const cardCover = (card: HTMLElement) => beside(card, "data-card-cover");
-export function coverCard(card: HTMLElement) {
+export function coverCard(card: HTMLElement, more: boolean) {
   const cover = cardCover(card);
-  if (cover) fit(cover, card);
+  if (cover) fit(cover, card, more);
   return cover;
 }

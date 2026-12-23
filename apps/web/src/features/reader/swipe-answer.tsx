@@ -1,6 +1,6 @@
 import { useTaskReport } from './use-task-report';
 import { countUse } from '@/features/telemetry/count';
-import { useReaderTurnHeld, useReaderCard, type ReaderAdmission } from "./next-question";
+import { hasNext, useReaderTurnHeld, useReaderCard, type ReaderAdmission } from "./next-question";
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { duration, easing, reducedMotion, settle, settleTime } from "@/lib/motion";
 import { settleDeparture } from "./departure";
@@ -20,7 +20,8 @@ type SwipeAction = { kind: 'send' | 'hold' | 'done'; verb: string; run: () => Re
  * doing nothing.
  */
 const SWIPE_USE = { send: 'swipe.send', done: 'swipe.done', hold: 'swipe.hold' } as const;
-type Actions = { answer: SwipeAction | null; hold: SwipeAction | null; refuse?: (() => void) | null };
+/** `more`: whether another card comes after this one, asked as a finger takes it. */
+type Actions = { more: () => boolean; answer: SwipeAction | null; hold: SwipeAction | null; refuse?: (() => void) | null };
 /** What a stamp says: the way of answering it stands for, in words. */
 type StampMark = Pick<SwipeAction, 'kind' | 'verb'>;
 
@@ -203,7 +204,7 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
         // A refused card is not carried off (departure.ts) and shows no stamp.
         cardWidth = aside.offsetWidth;
         line = refusing ? refusal(cardWidth) : reach(cardWidth, mx > 0 ? innerWidth - start.x : start.x);
-        if (!refusing) { carry(true); mark.style.setProperty("--card-paper", paperOf(aside)); next ??= reducedMotion() ? null : takeNextCard(aside, own); }
+        if (!refusing) { carry(true); mark.style.setProperty("--card-paper", paperOf(aside)); next ??= reducedMotion() ? null : takeNextCard(aside, own, latest.current.more()); }
       }
       event.preventDefault();
       dx = mx;
@@ -322,6 +323,7 @@ export function ReaderSwipe({ task, box, reading, content, className, enabled }:
   const departed = useReaderTurnHeld(task);
   const on = enabled && !departed;
   const actions: Actions = {
+    more: () => hasNext(task.id),
     answer: turn?.reason === 'review' ? ready ? { kind: 'done', verb: t('nextQuestion.done'), run: () => report.complete().admission } : null
       : send?.tasks.includes(task.id) ? { kind: 'send', verb: t('swipe.send'), run: send.run } : null,
     hold: ready && task.state !== 'held' ? { kind: 'hold', verb: t('swipe.hold'), run: () => report.submit('hold').admission } : null,
