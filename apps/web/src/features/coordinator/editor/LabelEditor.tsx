@@ -569,10 +569,9 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       // Its own window's nodes too (picture-in-picture), so no instanceof of this window's classes.
       const target = event.target as globalThis.Node | null;
       const opens = !!(target as Partial<globalThis.Element> | null)?.closest && pressOpensRow(target as globalThis.Element);
-      // The open list's own button closes it by its click (typeTrigger).
-      const button = (target as Partial<globalThis.Element> | null)?.closest?.('[data-input-trigger]')?.getAttribute('data-input-trigger');
-      const own = !!button && triggerKind(button) === menuRef.current?.kind;
-      if (target && !opens && !own && !list.current?.contains(target) && !frame.current?.contains(target)) closeMenu();
+      // A mark button deals with the open list by its click (typeTrigger).
+      const button = !!(target as Partial<globalThis.Element> | null)?.closest?.('[data-input-trigger]');
+      if (target && !opens && !button && !list.current?.contains(target) && !frame.current?.contains(target)) closeMenu();
     };
     at.addEventListener('pointerdown', away, true);
     return () => at.removeEventListener('pointerdown', away, true);

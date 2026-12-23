@@ -731,4 +731,14 @@ test('pressing a mark button again takes back the mark it typed; one typed by ha
   await closed();
   await act(async () => {});
   expect(words()).toBe('#');
+  // Another button's press is not one away from the list: its click takes the first button's mark back.
+  act(() => { current().commands.clearContent(); });
+  await press();
+  await screen.findByRole('listbox');
+  const other = document.body.appendChild(Object.assign(document.createElement('button'), { type: 'button' }));
+  other.dataset.inputTrigger = '/';
+  fireEvent.pointerDown(other);
+  await act(async () => { typeTrigger(current(), '/'); });
+  await waitFor(() => expect(words()).toBe('/'));
+  other.remove();
 });
