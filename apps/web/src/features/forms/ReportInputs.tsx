@@ -132,7 +132,7 @@ export function StateControl({ task, anchorRef }: { task: Task; anchorRef?: RefO
       heading={<Trans defaults={t("reportForm.heading", { id: "<id/>" })} components={{ id: <TaskId id={task.id} className="font-medium tabular-nums text-muted" /> }} />} anchorRef={at}
       className="w-80 origin-(--radix-popover-content-transform-origin) animate-grow data-[side=top]:animate-grow"
       anchor={<button ref={own} type="button" data-state-anchor data-input-opener aria-expanded={open} disabled={writeDisabled}
-        onClick={(event) => { event.stopPropagation(); openInput({ form: "report", taskId: task.id, answerCard: card }); }}>
+        onClick={(event) => { event.stopPropagation(); if (open) closeInput(); else openInput({ form: "report", taskId: task.id, answerCard: card }); }}>
         <Icon name="state" className="size-4 text-muted" />{t("reportForm.statePick")}<Icon name="down" className="size-3 text-muted" />
       </button>}>
       {opened && <ReportFields task={task} id="report-reader" answerCard={opened.answerCard ?? null} />}

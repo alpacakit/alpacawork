@@ -241,6 +241,25 @@ function suggestions(kind: MenuKind, char: string, find: (query: string, called:
     })];
   } });
 }
+/**
+ * What the input's #, / and ; buttons have under way in an editor: the list now open and how to close it, and the mark a
+ * button typed. The mark is the button's while the document is as the button left it, and goes when its list closes with
+ * nothing chosen; typed by hand, or written after, it is the person's and stays.
+ */
+type Triggered = { list?: { kind: MenuKind; close: () => void }; typed?: { doc: EditorView['state']['doc']; from: number; to: number } };
+const triggered = new WeakMap<Editor, Triggered>();
+function triggerState(editor: Editor): Triggered {
+  let state = triggered.get(editor);
+  if (!state) triggered.set(editor, state = {});
+  return state;
+}
+const triggerKind = (char: string): MenuKind => char === '#' ? 'task' : char === '/' ? 'skill' : 'snippet';
+/** After the list closes, the mark its button typed goes too. Later than the close: it is told from within the editor's update. */
+function takeBackMark(editor: Editor, state: Triggered) {
+  const typed = state.typed;
+  state.typed = undefined;
+  if (typed) queueMicrotask(() => { if (!editor.isDestroyed && editor.state.doc === typed.doc) editor.commands.deleteRange(typed); });
+}
 const insert = (type: string, attrs: Record<string, unknown>) => (editor: Editor, range: { from: number; to: number }) => editor.chain().focus().insertContentAt(range, labelContent(type, attrs)).run();
 
 /** A script written without spaces: one before the mark, between two such characters, only set it off. */
@@ -299,7 +318,15 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
   const lastSyncedDoc = useRef<string | undefined>(undefined);
   // What the ; list saw is written as it closes, so its dots stay while it is open.
   const marks = useSnippetMarks();
-  const show = (m: Menu | null) => { if (m?.kind !== 'snippet') marks.close(); menuRef.current = m; setMenu(m); };
+  const show = (m: Menu | null) => {
+    const was = menuRef.current, field = editorRef.current;
+    if (m?.kind !== 'snippet') marks.close();
+    menuRef.current = m; setMenu(m);
+    if (!field) return;
+    const state = triggerState(field);
+    state.list = m ? { kind: m.kind, close: () => { exitSuggestion(field.view, m.key); show(null); } } : undefined;
+    if (was && !m) takeBackMark(field, state);
+  };
   // What was typed narrows the list. The projects lead it, as a row of their labels; of the tasks left, the one
   // the detail panel shows comes first, then the rest in their order.
   const projectItems = (query: string): Item[] => {
@@ -544,7 +571,10 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       // Its own window's nodes too (picture-in-picture), so no instanceof of this window's classes.
       const target = event.target as globalThis.Node | null;
       const opens = !!(target as Partial<globalThis.Element> | null)?.closest && pressOpensRow(target as globalThis.Element);
-      if (target && !opens && !list.current?.contains(target) && !frame.current?.contains(target)) closeMenu();
+      // The open list's own button closes it by its click (typeTrigger).
+      const button = (target as Partial<globalThis.Element> | null)?.closest?.('[data-input-trigger]')?.getAttribute('data-input-trigger');
+      const own = !!button && triggerKind(button) === menuRef.current?.kind;
+      if (target && !opens && !own && !list.current?.contains(target) && !frame.current?.contains(target)) closeMenu();
     };
     at.addEventListener('pointerdown', away, true);
     return () => at.removeEventListener('pointerdown', away, true);
@@ -628,6 +658,15 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
 }
 export function typeTrigger(editor: Editor | null, char: '#' | '/' | typeof SNIPPET_MARK) {
   if (!editor || !editor.isEditable) return;
-  const before = justBefore(editor.state.doc, editor.state.selection.from);
+  const state = triggerState(editor), open = state.list;
+  if (open) {
+    open.close();
+    // Its own list open, the button only closes it; another's goes first, with the mark its button typed.
+    if (open.kind === triggerKind(char)) editor.commands.focus();
+    else queueMicrotask(() => typeTrigger(editor, char));
+    return;
+  }
+  const { from } = editor.state.selection, before = justBefore(editor.state.doc, from);
   editor.chain().focus().insertContent(`${(char === SNIPPET_MARK ? /\S/ : INSIDE_WORD).test(before) ? ' ' : ''}${char}`).run();
+  state.typed = { doc: editor.state.doc, from, to: editor.state.selection.from };
 }

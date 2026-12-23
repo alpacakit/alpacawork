@@ -49,6 +49,14 @@ const previews = new Map<string, string>();
 /** A preview is a data URL held in memory (a third larger than the file), so a larger picture goes without one. */
 const PREVIEW_BYTES = 20 * 1024 * 1024;
 const EMPTY: Pending[] = [];
+/**
+ * The order files were picked in, by upload ID and then by saved path: uploads end in any order, and each file keeps the
+ * place it was picked into, on screen and in the draft. A file with none (saved before a reload) stands before those.
+ */
+const places = new Map<string, number>();
+let picks = 0;
+const takePlace = (id: string) => { if (!places.has(id)) places.set(id, ++picks); };
+const placeOf = (key: string) => places.get(key) ?? 0;
 /** The server's answer to these will not change: reloading says the same, and only a hand takes the card out. No answer sends it again. */
 const settledUpload = (recovery: Pending["recovery"]) => recovery === "not_found" || recovery === "before_restore" || recovery === "unknown_after_restore";
 const attachmentFailure = (error: unknown): Error => error instanceof Error ? error : new Error("Attachment operation failed", { cause: error });
@@ -148,8 +156,15 @@ export function useAttachments(key: string, destination: AttachmentDestination, 
   /** The file on its way as the store holds it now: what a callback captured may have changed or gone meanwhile. */
   const onItsWay = (id: string) => usePending.getState()[fileKey]?.find(each => each.id === id);
   const change = (id: string, patch: Partial<Pending>) => setPending(fileKey, list => list.map(each => each.id === id ? { ...each, ...patch } : each));
-  /** A saved file into the draft, once however many answers say so; `upload` is the operation that saved it. */
-  const keepSaved = (saved: Attachment, upload?: string) => save(list => list.some(each => each.path === saved.path) ? list : [...list, saved], upload);
+  /**
+   * A saved file into the draft at its place, once however many answers say so. `picked` is the file as it was picked,
+   * `upload` the operation that saved it, to be recorded as done.
+   */
+  const keepSaved = (saved: Attachment, picked: string, upload?: string) => {
+    if (places.has(picked)) places.set(saved.path, placeOf(picked));
+    return save(list => list.some(each => each.path === saved.path) ? list
+      : [...list, saved].sort((one, other) => placeOf(one.path) - placeOf(other.path)), upload);
+  };
   useEffect(() => {
     // Reuse the same receipt GET after reconnect; never resend bytes lost on reload.
     const recover = () => {
@@ -157,6 +172,7 @@ export function useAttachments(key: string, destination: AttachmentDestination, 
       for (const record of records) {
         // Closing and reopening this composer in the same tab keeps the File and its in-flight XHR.
         if (onItsWay(record.opId)?.file) continue;
+        takePlace(record.opId);
         setPending(fileKey, list => list.some(each => each.id === record.opId) ? list : [...list,
           { id: record.opId, name: record.name, file: null, size: record.size, preview: null, progress: 0,
             error: t("attach.checking"), recovery: "checking" }]);
@@ -165,7 +181,7 @@ export function useAttachments(key: string, destination: AttachmentDestination, 
             const saved = attachmentFromResult(destination, result.body);
             if (!saved || result.status !== 200 || !saved.path.startsWith(`attachments/${record.requestId}/`) || saved.size !== record.size)
               throw new ApiError(() => t("attach.receiptMismatch"), "invalid_response");
-            if (!keepSaved(saved, record.opId)) throw new SaidFailure(t("attach.storageUnavailable"));
+            if (!keepSaved(saved, record.opId, record.opId)) throw new SaidFailure(t("attach.storageUnavailable"));
             finishUpload(record.opId);
           } else {
             const message = result.state === "not_found" ? t("attach.reselect") : settledUpload(result.state) ? t("attach.restored") : t("attach.unconfirmed");
@@ -218,7 +234,7 @@ export function useAttachments(key: string, destination: AttachmentDestination, 
             recordRemoval(saved.path, null);
             finishUpload(item.id);
           }, error => {
-            keepSaved(saved);
+            keepSaved(saved, item.id);
             finishUpload(item.id);
             notify.failure(removalFailure(saved.path, removeOpId, error), { about: "attachment: remove after upload", from: at });
           });
@@ -227,7 +243,7 @@ export function useAttachments(key: string, destination: AttachmentDestination, 
       }
       if (!current) return;
       if (current.preview) previews.set(saved.path, current.preview);
-      if (keepSaved(saved, item.id)) finishUpload(item.id);
+      if (keepSaved(saved, item.id, item.id)) finishUpload(item.id);
       else change(item.id, { error: t("attach.storageUnavailable"), uncertain: true });
     }, (error: unknown) => {
       recordFailure(error, "attachment upload");
@@ -257,6 +273,7 @@ export function useAttachments(key: string, destination: AttachmentDestination, 
     for (const { file, id } of incoming) {
       const known = onItsWay(id);
       if (!known && room-- <= 0) continue;
+      takePlace(id);
       // Told by its mark, not by `instanceof File`: a file picked or dropped in the picture-in-picture window is that window's File.
       if ("missing" in file) {
         // Nothing to send or to look for: taken out by hand, as a file gone from a reselect is.
@@ -495,7 +512,7 @@ function UploadRing({ progress, label }: { progress: number; label: string }) {
   </svg>;
 }
 
-/** The input's cards: saved files (by their path) first, then the files on their way. A saved picture opens in the slider over the draft's pictures. */
+/** The input's cards, saved files (by their path) and files on their way in the order they were picked. A saved picture opens in the slider over the draft's pictures. */
 export function DraftAttachments({ destination, attachments }: { destination: AttachmentDestination; attachments: Attachments }) {
   const { open, viewer } = useImageViewer();
   // Only a saved picture opens: its card stays put while the viewer is open, and the viewer shows the server's copy.
@@ -512,7 +529,7 @@ export function DraftAttachments({ destination, attachments }: { destination: At
     }),
     ...attachments.pending.map(file => ({ id: file.id, name: file.name, size: file.size, src: file.preview, progress: file.progress,
       error: file.error ? attachmentProblem(file.error) : null, removable: !!file.file || settledUpload(file.recovery) })),
-  ];
+  ].sort((one, other) => placeOf(one.id) - placeOf(other.id));
   return <>
     <AttachmentCards cards={cards} remove={attachments.disabled ? undefined : attachments.remove}
       removeDisabled={attachments.removing} className="gap-4 pt-4 pr-4 pl-4 narrow:pl-5.5 pointer-coarse:pl-5.5" />

@@ -85,6 +85,24 @@ const toLocal = (root: string, item: Outgoing, live: boolean): LocalTurn => ({ i
   ...(item.fixed.automation ? { automation: item.fixed.automation, ...automationIn(item.doc)?.name ? { automationName: automationIn(item.doc)!.name } : {} } : {}), attachments: item.fixed.attachments, files: item.files,
   ...(item.fixed.replyTo ? { replyTo: { id: item.fixed.replyTo, answeredAt: replyIn(item.doc)?.answeredAt ?? '', head: '' } } : {}), root, conversationId: item.fixed.conversationId,
   ...outgoingDisplay(item, live) });
+/**
+ * The message sent from here that answers `question` and whose arrival is not known, for the question's own surface to
+ * say so where it was answered, as the conversation does.
+ */
+export function useUnknownAnswer(task: string, question: string | undefined): LocalTurn | null {
+  const root = useConversation(state => state.root);
+  const conversationId = useConversation(state => state.conversation?.id);
+  const entries = useDraftStore(useShallow(state => Object.fromEntries(Object.entries(state.entries)
+    .filter(([key]) => isOutgoingIn(key, root)))));
+  const live = useOutbox(state => state.live);
+  for (const item of outgoing(entries, root)) {
+    if (item.taken || item.fixed.conversationId !== conversationId
+      || !item.fixed.answers?.some(each => each.task === task && each.question === question)) continue;
+    const turn = toLocal(root, item, isLive(item.key, item.last, live));
+    if (turn.stage === 'unknown') return turn;
+  }
+  return null;
+}
 const ShownConversation = createContext<Shown | null>(null);
 const NO_PRESSES: readonly Press[] = [];
 const subscribeRestore = (changed: () => void) => subscribeReads(client, changed);

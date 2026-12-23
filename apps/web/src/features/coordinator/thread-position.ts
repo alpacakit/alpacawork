@@ -11,6 +11,8 @@ const rows = '[data-earlier], [data-coordinator-message]';
 const OVER_MESSAGE = 8;
 /** How long after the person's own scroll (a wheel's or a flick's run-on included) the thread still counts as in hand. */
 const IN_HAND_AFTER = 400;
+/** Read short of the end by less than this, the end is what is read. */
+const AT_END = 48;
 // A turn's work line and its open steps are read too: a reader there is kept there as the words above it change.
 const blocks = '[data-sent-message], [data-ask-answer] :is(p,li,h1,h2,h3,h4,pre,table,img), [data-coordinator-answer-meta], [data-turn-work-line], [data-run-log]';
 type Position = { update: () => void; end: (smooth?: boolean) => void; retain: () => void; hold: () => void; jump: (target: HTMLElement, options: ScrollIntoViewOptions, past?: number) => void };
@@ -100,7 +102,7 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     // How far the thread reaches as laid out: a glide draws it moved (glideReading), which the browser counts in its
     // scrollHeight while it lasts, and must not be taken for the thread having grown.
     const extent = () => Math.max(area.clientHeight, topIn(body) + body.offsetHeight);
-    const atEnd = () => extent() - area.clientHeight - area.scrollTop < 48;
+    const atEnd = () => extent() - area.clientHeight - area.scrollTop < AT_END;
     // Whether what is read is short of the end, for the way down (ToLatest) to read.
     const markAway = () => area.toggleAttribute('data-thread-away', !atEnd());
     // The person's hand on the reading: a finger or a mouse button held on it, or a scroll of theirs a moment ago.
@@ -184,6 +186,14 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
       if (pending) return;
       // Explicit reply jumps, focus, and native scrolling can precede their scroll event. They choose a new anchor.
       if (movedByReader()) { forgoIfUp(area.scrollTop < rememberedTop); remember(); return; }
+      // A pane made shorter (the input grown under it, the keyboard up) is cut from its foot: with the end in sight, the
+      // line at the foot stays there, whatever is otherwise held at the top.
+      const cut = rememberedRoom - area.clientHeight;
+      if (cut > 0 && rememberedHeight - rememberedTop - rememberedRoom < AT_END) {
+        area.scrollTop = rememberedTop + cut;
+        remember();
+        return;
+      }
       const sized = area.scrollHeight !== rememberedHeight || area.clientHeight !== rememberedRoom;
       // Following the end with nothing kept, a change that moves nothing and sizes nothing (a second ticking by) asks nothing.
       if (following && !anchor && !sized && !owed) return;
