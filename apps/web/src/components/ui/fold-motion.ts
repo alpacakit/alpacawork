@@ -52,6 +52,8 @@ type FoldSession = {
   time: number;
   finalHeight: string;
   shrinks: boolean;
+  /** It is about to be turned or sent on (`holdFold`): it draws on, and stands at its end until then. */
+  held: boolean;
   finished: boolean;
   cancel: () => void;
 };
@@ -201,6 +203,26 @@ function elapsed(session: FoldSession, record: FoldRecord): number {
 /** Cancels any active fold session on `body` and removes its in-flight compositor animations. */
 export function cancelFold(body: HTMLElement): void {
   activeFolds.get(body)?.cancel();
+}
+
+/**
+ * Keeps `body`'s fold from settling until the next one takes over from it or `letFoldGo`. The press that turns it is drawn
+ * first (`afterDrawn`), and it may reach its end by then. `over`: the room of the line the press brings back above `body`.
+ */
+export function holdFold(body: HTMLElement, over = 0): void {
+  const session = activeFolds.get(body);
+  if (!session) return;
+  session.held = true;
+  body.style.marginTop = over ? `${-over}px` : "";
+}
+
+/** The held fold is wanted after all: it goes on to its end, or settles now when it is there. */
+export function letFoldGo(body: HTMLElement, over = 0): void {
+  const session = activeFolds.get(body);
+  if (!session) return;
+  session.held = false;
+  body.style.marginTop = over ? `${-over}px` : "";
+  if (session.clipAnimation.playState === "finished") commitFolds([session]);
 }
 
 /** Finish a surface's disclosures at their committed heights when it leaves view. */
@@ -377,6 +399,7 @@ export function startFold({
     time,
     finalHeight,
     shrinks: !grows,
+    held: false,
     finished: false,
     cancel() {
       if (session.finished) return;
@@ -431,7 +454,7 @@ export function startFold({
 
   void clipAnimation.finished.then(() => {
     if (session.finished) return;
-    commitFolds([...runningFolds].filter(each => each.clipAnimation.playState === "finished"));
+    commitFolds([...runningFolds].filter(each => !each.held && each.clipAnimation.playState === "finished"));
   }, () => session.cancel());
 
   return session;

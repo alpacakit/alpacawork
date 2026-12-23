@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { DisclosureBody, registerFoldAnchor, unfoldTime } from "@/components/ui/disclosure";
 import { HandedLine, useHandOver } from "@/components/ui/hand-over";
 import { glideFlowAround } from "@/lib/motion";
+import { flushFrame } from "@/lib/scroll-hub";
 
 type RecordedAnimation = {
   target: HTMLElement;
@@ -102,6 +103,9 @@ function verticalSpan(entry: RecordedAnimation): { startY: number; endY: number;
   return { startY, endY, distance: Math.abs(endY - startY) };
 }
 
+/** Draws what a press or a new height put on the page, and the frame after it, where a move under way turns or goes on. */
+const drawFrame = () => { flushFrame(); flushFrame(); };
+
 /** How far through its move a recorded move has carried it at `now`, by its own easing (one speed when not a curve). */
 function carried(entry: RecordedAnimation, now: number): number {
   const x = Math.min(1, now / Number(entry.options.duration));
@@ -149,7 +153,7 @@ test("unfolding, a disclosure goes on to its body's height as that height change
   const drawn = 100 * carried(clipMoves()[0]!, now);
   height = 260;
   expect(body.getBoundingClientRect().height).toBe(100);
-  act(() => resized());
+  act(() => { resized(); drawFrame(); });
   expect(body.getBoundingClientRect().height).toBe(260);
   expect(clipMoves()).toHaveLength(2);
   const { startY, endY } = verticalSpan(clipMoves()[1]!);
@@ -181,7 +185,7 @@ test("unfolding, a disclosure whose body shrinks on the way goes on from where i
   now = Number(clipMoves()[0]!.options.duration) * 0.1;
   const drawn = 700 * carried(clipMoves()[0]!, now);
   height = 500;
-  act(() => resized());
+  act(() => { resized(); drawFrame(); });
   expect(clipMoves()).toHaveLength(2);
   expect(verticalSpan(clipMoves()[1]!).startY).toBeCloseTo(drawn - 500);
 });
@@ -276,7 +280,7 @@ test("a disclosure sent on to a taller body goes on from where it was drawn, at 
   const initial = clipMoves()[0]!;
 
   now = 33; height = 700;
-  act(() => resized());
+  act(() => { resized(); drawFrame(); });
   expect(clipMoves()).toHaveLength(2);
   // On from where it had got: not from its first frame, and not past the height it was going to.
   const retargeted = clipMoves()[1]!;
@@ -310,7 +314,7 @@ test("a disclosure whose body shrinks to where its move has got stops there", ()
   // Shrinks to where the move has got.
   now = Number(clipMoves[0]!.options.duration) * 0.2;
   height = Math.floor(700 * carried(clipMoves[0]!, now));
-  act(() => resized());
+  act(() => { resized(); drawFrame(); });
   expect(body.style.height).toBe("");
   expect(body.getAnimations({ subtree: true })).toHaveLength(0);
 });
@@ -575,6 +579,42 @@ test("a handed line dissolves into the body that unfolds from its room, by compo
   expect(recorded).toHaveLength(0);
   expect(body.style.height).toBe("");
   expect(view.container.querySelector("[data-row-said-lines]")).toBeNull();
+});
+
+// Pressed as its fold ends, a row is drawn before the fold turns: the fold stands at its end until then, so nothing moves
+// for the frames between, and a press that takes the turn back settles it as if neither press had come.
+test("a fold that ends while it waits to turn stands at its end, and settles when the turn is taken back", async () => {
+  const { recorded } = installWaapiHarness();
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.hasAttribute("data-row-said-lines") ? 24 : 160;
+  });
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const h = this.style.height ? Number.parseFloat(this.style.height) || 0 : 160;
+    return { top: 0, bottom: h, height: h } as DOMRect;
+  });
+  vi.stubGlobal("requestIdleCallback", (run: () => void) => { run(); return 1; });
+  function Row({ open }: { open: boolean }) {
+    const hand = useHandOver(open);
+    return <div>
+      <HandedLine hand={hand}><span ref={hand.line} data-row-said-lines>First line preview</span></HandedLine>
+      <DisclosureBody open={open} takes={hand} release><p>Full instruction body</p></DisclosureBody>
+    </div>;
+  }
+  const view = render(<Row open />);
+  const body = view.container.querySelector<HTMLElement>("[data-disclosure-body]")!;
+  const folds = () => recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip"));
+
+  view.rerender(<Row open={false} />);
+  const closing = folds()[0]!;
+  view.rerender(<Row open />);
+  await act(async () => { closing.finish(); await Promise.resolve(); });
+  expect(body.style.height).toBe("160px");
+
+  view.rerender(<Row open={false} />);
+  expect(body.style.height).toBe("0px");
+  expect(body.style.marginTop).toBe("");
+  expect(folds()).toHaveLength(1);
+  await vi.waitFor(() => expect(body.textContent).toBe(""));
 });
 
 test("an open swapping disclosure records its settled height after a compositor fold and animates the next swap", async () => {

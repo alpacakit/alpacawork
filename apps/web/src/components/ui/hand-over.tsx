@@ -17,6 +17,8 @@ export type HandOver = {
   room: () => number;
   /** Starts the dissolve between the line and `body`, whose fold has just started. */
   start: (body: HTMLElement, opening: boolean) => void;
+  /** No fold carries the change: the line is there or gone at once. */
+  land: () => void;
 };
 
 /**
@@ -42,16 +44,19 @@ export function useHandOver(handed: boolean, still = false): HandOver {
       }
       fade.current.go(opening);
     },
+    land: () => {
+      fade.current?.drop();
+      fade.current = null;
+      if (handed) away.current?.();
+    },
   }), [handed, still]);
   // What takes it over did not move (too far off the screen, drawn open at once): the line is there or gone at once too. React
   // runs the layout effects of what a component draws before its own, so a body that moved has called `start` by now.
   useLayoutEffect(() => {
-    if (!moves.current) {
-      fade.current?.drop();
-      fade.current = null;
-      if (handed) away.current?.();
-    }
+    if (!moves.current) hand.land();
     moves.current = false;
+    // `still` alone is no turn.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [handed]);
   useEffect(() => () => fade.current?.drop(), []);
   return hand;
@@ -91,8 +96,7 @@ function dissolve(line: HTMLElement, body: HTMLElement, opened: () => void): Fad
   // Settled closed, nothing of the fade outlives the fold. Settled open, the line keeps its fade until it is taken away:
   // let go any sooner, it would be drawn once more over the open body.
   const unsubscribe = onFoldSettled(body, settled => {
-    // Waiting to turn, the fold that settles is the one it turns back from.
-    if (settled !== body || unwait) return;
+    if (settled !== body) return;
     if (!opens) { fade.drop(); return; }
     fade.running = false;
     unsubscribe();
