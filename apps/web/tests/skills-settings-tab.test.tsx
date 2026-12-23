@@ -53,9 +53,7 @@ afterEach(() => {
 
 test("Update all sends only behind installed repository skills, tracks progress, retries only failed skills, and announces completion", async () => {
   let currentSkills = skillsPayload({
-    askmeclearly: { installed: true, installedAt: OLD },
-    doyourjob: { installed: true, installedAt: NEW },
-    "agent-browser": { installed: false, installedAt: null },
+    "agent-browser": { installed: true, installedAt: OLD },
     "agent-desktop": { installed: true, installedAt: OLD },
     "alpacawork-betterquality": { installed: true },
     "alpacawork-modelpickoptimizer": { installed: false },
@@ -70,19 +68,17 @@ test("Update all sends only behind installed repository skills, tracks progress,
       const body = JSON.parse(String(init.body)) as { names: SkillName[] };
       postedBodies.push(body);
       if (postedBodies.length === 1) {
-        // First run: partial failure (askmeclearly succeeds, agent-desktop fails).
+        // First run: partial failure (agent-browser succeeds, agent-desktop fails).
         const runningJob: SkillJob = {
           id: "bulk-1",
           finished: false,
           items: [
-            { name: "askmeclearly", state: "installing" },
+            { name: "agent-browser", state: "installing" },
             { name: "agent-desktop", state: "waiting" },
           ],
         };
         currentSkills = skillsPayload({
-          askmeclearly: { installed: true, installedAt: NEW },
-          doyourjob: { installed: true, installedAt: NEW },
-          "agent-browser": { installed: false, installedAt: null },
+          "agent-browser": { installed: true, installedAt: NEW },
           "agent-desktop": { installed: true, installedAt: null },
           "alpacawork-betterquality": { installed: true },
           "alpacawork-modelpickoptimizer": { installed: false },
@@ -90,7 +86,7 @@ test("Update all sends only behind installed repository skills, tracks progress,
           id: "bulk-1",
           finished: true,
           items: [
-            { name: "askmeclearly", state: "done" },
+            { name: "agent-browser", state: "done" },
             { name: "agent-desktop", state: "failed", reason: "npm" },
           ],
         });
@@ -103,9 +99,7 @@ test("Update all sends only behind installed repository skills, tracks progress,
         items: [{ name: "agent-desktop", state: "done" }],
       };
       currentSkills = skillsPayload({
-        askmeclearly: { installed: true, installedAt: NEW },
-        doyourjob: { installed: true, installedAt: NEW },
-        "agent-browser": { installed: false, installedAt: null },
+        "agent-browser": { installed: true, installedAt: NEW },
         "agent-desktop": { installed: true, installedAt: NEW },
         "alpacawork-betterquality": { installed: true },
         "alpacawork-modelpickoptimizer": { installed: false },
@@ -118,7 +112,7 @@ test("Update all sends only behind installed repository skills, tracks progress,
 
   const { container } = render(<TestWorkspace><SkillsSettingsTab /></TestWorkspace>);
 
-  // Bulk bar shows 2 updatable installed repo skills (excludes current, uninstalled, and bundled).
+  // Bulk bar shows 2 updatable installed repo skills (excludes bundled).
   const bulk = await waitFor(() => {
     const el = container.querySelector<HTMLElement>("[data-skills-bulk]");
     expect(el?.getAttribute("data-skills-bulk")).toBe("available");
@@ -127,16 +121,13 @@ test("Update all sends only behind installed repository skills, tracks progress,
   expect(bulk.textContent).toContain(i18n.t("panels:settings.skills.bulk.available", { count: 2 }));
 
   const desktopRow = container.querySelector<HTMLElement>('[data-settings-skill="agent-desktop"]')!;
-  // Up-to-date rows do not repeat the same date as both Installed and Latest.
-  const currentRow = container.querySelector<HTMLElement>('[data-settings-skill="doyourjob"]')!;
-  expect(currentRow.textContent).not.toContain(i18n.t("panels:settings.skills.versions.installed", { version: "" }).trim());
 
-  // Click Update all -> POST includes ONLY askmeclearly and agent-desktop.
+  // Click Update all -> POST includes ONLY agent-browser and agent-desktop.
   fireEvent.click(within(bulk).getByRole("button", { name: i18n.t("panels:settings.skills.updateAll") }));
   await waitFor(() => expect(postedBodies).toHaveLength(1));
-  expect(postedBodies[0]).toEqual({ names: ["askmeclearly", "agent-desktop"] });
+  expect(postedBodies[0]).toEqual({ names: ["agent-browser", "agent-desktop"] });
 
-  // While running, askmeclearly is updating and agent-desktop is waiting.
+  // While running, agent-browser is updating and agent-desktop is waiting.
   await waitFor(() => {
     expect(container.querySelector("[data-skills-bulk]")?.getAttribute("data-skills-bulk")).toBe("busy");
   });
@@ -173,6 +164,9 @@ test("Update all sends only behind installed repository skills, tracks progress,
   await waitFor(() => expect(postedBodies).toHaveLength(2));
   expect(postedBodies[1]).toEqual({ names: ["agent-desktop"] });
   await waitFor(() => expect(container.querySelector("[data-skills-bulk]")?.getAttribute("data-skills-bulk")).toBe("current"));
+  // Up-to-date rows do not repeat the same date as both Installed and Latest.
+  const currentRow = container.querySelector<HTMLElement>('[data-settings-skill="agent-browser"]')!;
+  expect(currentRow.textContent).not.toContain(i18n.t("panels:settings.skills.versions.installed", { version: "" }).trim());
   expect(container.querySelector("[data-skills-update-all]")).toBeNull();
   expect(successSpy).toHaveBeenCalledWith(i18n.t("panels:settings.skills.bulk.updated", { count: 1 }));
   expect(fetchMock).toHaveBeenCalled();
@@ -180,9 +174,7 @@ test("Update all sends only behind installed repository skills, tracks progress,
 
 test("leaves a single update to its row, and shows update-specific failure text if starting it fails", async () => {
   const onlyOneUpdatable = skillsPayload({
-    askmeclearly: { installed: true, installedAt: OLD },
-    doyourjob: { installed: true, installedAt: NEW },
-    "agent-browser": { installed: false, installedAt: null },
+    "agent-browser": { installed: true, installedAt: OLD },
     "agent-desktop": { installed: true, installedAt: NEW },
   });
 
@@ -200,7 +192,7 @@ test("leaves a single update to its row, and shows update-specific failure text 
   const row = await waitFor(() => {
     const found = container.querySelector<HTMLElement>('[data-skills-bulk="available"]');
     expect(found).not.toBeNull();
-    return container.querySelector<HTMLElement>('[data-settings-skill="askmeclearly"]')!;
+    return container.querySelector<HTMLElement>('[data-settings-skill="agent-browser"]')!;
   });
   expect(container.querySelector("[data-skills-update-all]")).toBeNull();
   const btn = within(row).getByRole("button", { name: i18n.t("panels:settings.skills.update") });
@@ -212,9 +204,7 @@ test("leaves a single update to its row, and shows update-specific failure text 
 
 test("shows the up-to-date summary bar when all installed repository skills are up to date", async () => {
   const allCurrent = skillsPayload({
-    askmeclearly: { installed: true, installedAt: NEW },
-    doyourjob: { installed: true, installedAt: NEW },
-    "agent-browser": { installed: false, installedAt: null },
+    "agent-browser": { installed: true, installedAt: NEW },
     "agent-desktop": { installed: true, installedAt: NEW },
   });
 

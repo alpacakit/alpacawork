@@ -28,13 +28,13 @@ function syntheticRelease(root: string, skillsUpdate: string) {
   cpSync(resolve('apps/launcher'), join(release, 'bin'), { recursive: true });
   chmodSync(join(release, 'bin/alpacawork.mjs'), 0o700);
   symlinkSync(resolve('packages/core'), join(release, 'node_modules/@alpacawork/core'));
-  writeFileSync(join(release, 'apps/backend/dist/package-version.js'),
-    `export { readPackageVersion } from ${JSON.stringify(pathToFileURL(resolve('apps/backend/dist/package-version.js')).href)};\n`);
+  for (const module of ['package-version', 'host-target']) writeFileSync(join(release, `apps/backend/dist/${module}.js`),
+    `export * from ${JSON.stringify(pathToFileURL(resolve(`apps/backend/dist/${module}.js`)).href)};\n`);
   const source = 'a'.repeat(40), format = 'b'.repeat(64);
   writeFileSync(join(release, 'SOURCE'), source); writeFileSync(join(release, 'FORMAT'), format);
   writeFileSync(join(release, 'package.json'), JSON.stringify({ name: 'alpacawork', version: '0.3.0', type: 'module', alpacawork: { source, format, targets: ['linux-x64-glibc', 'darwin-arm64'] } }));
-  // The opt-in add-on ships too, but an update must not place it where nobody chose it.
-  for (const name of ['alpacawork', 'alpacawork-betterquality', 'alpacawork-modelpickoptimizer']) {
+  // The opt-in add-ons ship too, but an update must not place them where nobody chose it.
+  for (const name of ['alpacawork', 'alpacawork-betterdecision', 'alpacawork-betterquality', 'alpacawork-betterreport', 'alpacawork-modelpickoptimizer']) {
     mkdirSync(join(release, 'skills', name), { recursive: true }); writeFileSync(join(release, 'skills', name, 'SKILL.md'), 'Synthetic skill');
   }
   writeFileSync(join(release, 'apps/backend/dist/installation/skills-update.js'), skillsUpdate);

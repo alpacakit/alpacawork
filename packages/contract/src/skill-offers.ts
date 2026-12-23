@@ -12,8 +12,8 @@ import { z } from 'zod';
  * (docs/<language>/<guide>) on where it comes from, what it needs and how to remove it.
  */
 export const SKILL_OFFERS = [
-  { name: 'askmeclearly', from: { kind: 'repo', repo: 'alpacakit/pocket-skills' }, ticked: true, recommended: true, beta: false },
-  { name: 'doyourjob', from: { kind: 'repo', repo: 'alpacakit/pocket-skills' }, ticked: true, recommended: true, beta: false },
+  { name: 'alpacawork-betterreport', from: { kind: 'bundled' }, ticked: true, recommended: true, beta: false },
+  { name: 'alpacawork-betterdecision', from: { kind: 'bundled' }, ticked: true, recommended: true, beta: false },
   { name: 'agent-browser', from: { kind: 'repo', repo: 'vercel-labs/agent-browser', maker: 'Vercel' }, ticked: false, recommended: false, beta: false,
     tool: { command: 'agent-browser', npm: 'agent-browser', guide: 'browser-and-desktop.md' } },
   { name: 'agent-desktop', from: { kind: 'repo', repo: 'vercel-labs/agent-desktop', maker: 'Vercel' }, ticked: false, recommended: false, beta: false,
