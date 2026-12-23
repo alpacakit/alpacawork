@@ -109,7 +109,7 @@ export function SectionHead({
 }) {
   if (variant === "quiet") {
     return (
-      <div data-section={id} data-section-variant="quiet" className="flex flex-col">
+      <div data-section={id} data-motion-key={`section:${id}`} data-section-variant="quiet" className="flex flex-col">
         <div data-section-bar className="flex min-w-0 items-center">
           <h2 className="m-0 flex min-w-0 flex-1 items-center">
             {onToggle ? (
