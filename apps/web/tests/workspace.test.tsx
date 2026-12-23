@@ -1075,13 +1075,12 @@ test("an update refusal adds a waiting surface without remounting a displayed wo
   expect(screen.getByText("Task one")).toBe(original);
 });
 
-test("settings left open stay in place while a restarted server is read again, and wait for another workspace's values", async () => {
+test("settings left open wait while a restarted server is read again, then come back", async () => {
   const fetcher = serveSettings(), respond = fetcher.getMockImplementation()!;
-  let release: (() => void) | undefined;
   mount(); await feed(); await listed();
   act(() => useDialogStore.getState().open("settings", { tab: "general" }));
   await waitFor(() => expect(document.querySelector("[data-version-line]")).not.toBeNull());
-  const open = document.querySelector("[data-version-line]");
+  let release!: () => void;
   const held = new Promise<void>(resolve => { release = resolve; });
   fetcher.mockImplementation(async (url, init) => {
     if (["/api/commands/settings/get", "/api/person/notices"].includes(String(url))) await held;
@@ -1090,14 +1089,8 @@ test("settings left open stay in place while a restarted server is read again, a
 
   // The restarted server answers from another generation: the person's settings and reads are fetched again.
   await send(listing(), "b:1");
-  expect(usePersonalSettings.getState().status).toBe("loading");
-  expect(document.querySelector("[data-version-line]")).toBe(open);
-  expect(document.querySelector("[data-update-state]")).toBeNull();
-
-  // Another workspace's values are not shown under this one's: the settings wait for it, then come back.
-  await send(listing({ root: "/other" }), "c:1");
   expect(document.querySelector("[data-version-line]")).toBeNull();
-  await act(async () => { release!(); });
+  await act(async () => { release(); });
   await waitFor(() => expect(document.querySelector("[data-version-line]")).not.toBeNull());
 });
 

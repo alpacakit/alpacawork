@@ -128,9 +128,7 @@ export function Workspace({ children }: { children: ReactNode }) {
   const displayed = useRef<WorkspaceData | null>(null);
   const keepDuringUpdate = held || !data && needsUpdateRecovery
     || failed && (stop === "version" || stop === "unreachable" && (needsUpdateRecovery || afterHold.current !== "none"));
-  // A restarted server's values are read again from the start: the same workspace stays drawn until they arrive.
-  const sameWorkspace = root !== null && root === displayed.current?.info.root;
-  const retained = keepDuringUpdate && (!root || sameWorkspace) || !data && !failed && sameWorkspace ? displayed.current : null;
+  const retained = keepDuringUpdate && (!root || root === displayed.current?.info.root) ? displayed.current : null;
   useLayoutEffect(() => {
     if (!held && !failed && data) displayed.current = data;
     else if (!retained) displayed.current = null;
@@ -152,7 +150,7 @@ export function Workspace({ children }: { children: ReactNode }) {
   </main>;
   return <>
     <WorkspaceProvider data={retained ?? data}>{children}</WorkspaceProvider>
-    {retained && keepDuringUpdate && (held || !failed || stop === "unreachable" ? <HeldUpdateOverlay /> : <aside className="fixed inset-x-4 bottom-4 z-40 mx-auto max-w-md rounded-box border border-line bg-surface p-4 shadow-float">{stopMessage}</aside>)}
+    {retained && (held || !failed || stop === "unreachable" ? <HeldUpdateOverlay /> : <aside className="fixed inset-x-4 bottom-4 z-40 mx-auto max-w-md rounded-box border border-line bg-surface p-4 shadow-float">{stopMessage}</aside>)}
   </>;
 }
 
