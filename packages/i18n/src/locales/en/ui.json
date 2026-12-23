@@ -529,7 +529,19 @@
       "historyUpdated": "New in History",
       "close": "Close {{name}}",
       "checklistTab": "Check history",
-      "emptyCheck": "Check item not found"
+      "emptyCheck": "Check item not found",
+      "add": "Add tab",
+      "shown": "Open",
+      "count_one": "{{count}} item",
+      "count_other": "{{count}} items",
+      "taskCount_one": "This task: {{count}}",
+      "taskCount_other": "This task: {{count}}",
+      "scope": {
+        "label": "Show",
+        "task": "This task",
+        "all": "All"
+      },
+      "wholeApp": "Whole app"
     },
     "page": {
       "stats": "Stats",

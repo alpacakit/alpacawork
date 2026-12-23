@@ -544,7 +544,21 @@
       "close": "Cerrar {{name}}",
       "checklistTab": "Historial de comprobación",
       "emptyCheck": "No se encontró el elemento",
-      "reopen_many": "Volver a abrir {{name}} ({{count}} pestañas)"
+      "reopen_many": "Volver a abrir {{name}} ({{count}} pestañas)",
+      "add": "Añadir pestaña",
+      "shown": "Abierta",
+      "count_one": "{{count}} elemento",
+      "count_many": "{{count}} elementos",
+      "count_other": "{{count}} elementos",
+      "taskCount_one": "Esta tarea: {{count}}",
+      "taskCount_many": "Esta tarea: {{count}}",
+      "taskCount_other": "Esta tarea: {{count}}",
+      "scope": {
+        "label": "Mostrar",
+        "task": "Esta tarea",
+        "all": "Todo"
+      },
+      "wholeApp": "Toda la aplicación"
     },
     "page": {
       "stats": "Estadísticas",

@@ -422,7 +422,8 @@
     "dayStopped_other": "{{count}} paradas",
     "filterCount_many": "{{label}} {{count}}",
     "filterCount_one": "{{label}} {{count}}",
-    "filterCount_other": "{{label}} {{count}}"
+    "filterCount_other": "{{label}} {{count}}",
+    "emptyTask": "Nenhuma automação foi executada nesta tarefa"
   },
   "schedule": {
     "custom": "Em horários definidos ({{cron}})",

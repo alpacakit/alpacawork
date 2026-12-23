@@ -95,7 +95,8 @@
     "comparePrevious": "Anterior (Versão {{n}})",
     "compareInitial": "Inicial (Versão 1)",
     "subjects": "Entregas verificadas",
-    "thumbnails": "Miniaturas"
+    "thumbnails": "Miniaturas",
+    "none": "Não há entregas"
   },
   "answer": {
     "chosen": "Escolhida",

@@ -544,7 +544,21 @@
       "close": "Fechar {{name}}",
       "checklistTab": "Histórico da verificação",
       "emptyCheck": "Item não encontrado",
-      "reopen_many": "Reabrir {{name}} ({{count}} abas)"
+      "reopen_many": "Reabrir {{name}} ({{count}} abas)",
+      "add": "Adicionar aba",
+      "shown": "Aberta",
+      "count_one": "{{count}} item",
+      "count_many": "{{count}} itens",
+      "count_other": "{{count}} itens",
+      "taskCount_one": "Esta tarefa: {{count}}",
+      "taskCount_many": "Esta tarefa: {{count}}",
+      "taskCount_other": "Esta tarefa: {{count}}",
+      "scope": {
+        "label": "Mostrar",
+        "task": "Esta tarefa",
+        "all": "Tudo"
+      },
+      "wholeApp": "Todo o aplicativo"
     },
     "page": {
       "stats": "Estatísticas",

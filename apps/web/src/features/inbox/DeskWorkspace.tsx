@@ -7,12 +7,13 @@ import { TabMarker } from "@/components/ui/tabs";
 import { useDeviceValue } from "@/lib/device-storage";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
+import { AddTab } from "./AddTab";
 import { OpenItemTabs, SHOWN_ITEM_TAB, useInboxTabEscape, usePresentedTab, useTabPresentation } from "./TaskTabs";
 import { DeskColumn } from "./DeskColumn";
 import { useDeskTabControls } from "./DeskTabControls";
 import { RightDock, type DockContent } from "./RightDock";
 import { emptyTabs, shownAt, tabsAt, visibleSlots, columnOf, slots, type Entry } from "./desk-layout";
-import { activateDeskTab, closeDeskTab, deskModel, restoreDeskMaximize, toggleDeskMaximize, useAddressedDeskTab } from "./desk-tabs";
+import { activateDeskTab, closeDeskTab, deskModel, isFaceDesk, restoreDeskMaximize, toggleDeskMaximize, useAddressedDeskTab } from "./desk-tabs";
 import { isFixedKind, type Slot } from "./tab-kinds";
 import { usePageFlag } from "./inbox-page";
 import { inboxTip } from "./ui/tooltip";
@@ -100,7 +101,7 @@ export function DeskWorkspace({
   fallback, empty, paint, dock,
 }: { placement: RightPlacement; desk: string | null; words: TabWords; historyHasNew?: boolean;
   fallback?: ReactNode; empty?: boolean;
-  paint: (entry: Entry) => SlotContent;
+  paint: (entry: Entry, at: Slot) => SlotContent;
   dock?: (content: DockContent) => ReactNode;
 } & ReturnType<typeof useDeskShape>) {
   const entries = useMemo(() => Object.fromEntries(slots.map(at => [at, tabsAt(layout, tabs, at)])) as Record<Slot, Entry[]>, [layout, tabs]);
@@ -131,7 +132,7 @@ export function DeskWorkspace({
     if (!desk || !active) return null;
     return <DeskSlot key={at} at={at} entries={entries[at]} active={active} maximized={layout.maximized === at}
       desk={desk} words={words} pin={pin} historyHasNew={historyHasNew && layout.home.history === at}
-      tabBar={controls.tabBar} {...paint(active)} />;
+      tabBar={controls.tabBar} {...paint(active, at)} />;
   };
   const side: DockContent | null = desk && {
     key: desk, visible: right && !rightInMain, resize: center,
@@ -156,7 +157,7 @@ export function useCompactDeskTabs(ref: RefObject<HTMLDivElement | null>) {
   useLayoutEffect(() => {
     const bar = ref.current;
     if (!bar) return;
-    const sizedPart = ":is([data-desk-tab], [data-desk-tab-actions])";
+    const sizedPart = ":is([data-desk-tab], [data-desk-add], [data-desk-tab-actions])";
     const fit = () => {
       // A row not laid out has nothing to fit.
       const width = bar.getBoundingClientRect().width;
@@ -222,6 +223,7 @@ const DeskSlot = memo(function DeskSlot({
       <TabMarker place scope={desk} current={SHOWN_ITEM_TAB} />
       <OpenItemTabs task={desk} {...words} entries={stableEntries} selected={active.id}
         historyHasNew={historyHasNew} activate={activate} close={close} />
+      {!isFaceDesk(desk) && <AddTab task={desk} at={at} />}
       <div data-desk-tab-actions className={cn("ms-auto flex flex-none items-center [[data-desk-compact]>&>button]:w-(--layout-ctrl-sm-h)", HEAD_MARK_GAP)}>
         {badge}
         <Button type="button" variant="quiet" size="icon" data-desk-maximize aria-label={maxLabel} aria-pressed={maximized}

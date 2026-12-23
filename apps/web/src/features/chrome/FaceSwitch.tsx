@@ -12,6 +12,7 @@ import { openAutomations } from "@/features/automations/open";
 import { useAutomationsAttention } from "@/features/automations/home-data";
 import { changeHistoryFaceSurface } from "@/features/change-history/lazy";
 import { openChangeHistory } from "@/features/change-history/open";
+import { returnToTasks } from "@/features/inbox/task-face";
 
 /**
  * The bar's faces, beside the project's name: the list of tasks to work with (Use), what the records count (Analysis),
@@ -31,7 +32,7 @@ export function FaceSwitch({ className, onChose }: { className?: string; onChose
   const show = (next: FaceName) => next === "automations" ? openAutomations()
     : next === "analysis" ? openAnalysis()
     : next === "changes" ? openChangeHistory()
-    : useViewStore.getState().showAutomations(null);
+    : returnToTasks();
   const press = (next: FaceName) => {
     if (next !== face) show(next);
     // Analysis pressed while something is open over it (a list, the card, a task): they close as × closes them.

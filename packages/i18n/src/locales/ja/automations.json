@@ -380,7 +380,8 @@
     "dayDone_other": "完了 {{count}}",
     "dayRunning_other": "実行中 {{count}}",
     "dayStopped_other": "停止 {{count}}",
-    "filterCount_other": "{{label}} {{count}}"
+    "filterCount_other": "{{label}} {{count}}",
+    "emptyTask": "このタスクで動いた自動化はありません"
   },
   "schedule": {
     "custom": "カスタム設定（{{cron}}）",

@@ -8,6 +8,7 @@ import { effectiveTaskState, type TaskBaseState } from '@alpacawork/raw';
 import { addAutomationStats, touch } from '@alpacawork/db';
 import { systemChangeReason } from '../control/change-history-record.js';
 import { readFilePublication } from '../control/file-journal.js';
+import { taskTreeIds } from '../control/task-store.js';
 import { folderSnapshotSchema, isFolderWrite, type FolderSnapshot, type FolderWrite, type FolderWriteOperation } from './bundle-folder.js';
 import { operationErrorCode } from './bundle-ipc.js';
 import {
@@ -25,6 +26,7 @@ import {
   automationRunHasActiveTaskSql,
   automationRunListTasks,
   automationRunRequestedTaskIds,
+  automationRunsOnTasks,
 } from './automation-task-records.js';
 
 const WEEK_MS = 7 * 86_400_000;
@@ -497,7 +499,7 @@ function runListDetails(db: DatabaseSync, page: ReadonlyArray<readonly [SQLOutpu
 
 const runKey = (id: SQLOutputValue | undefined, number: SQLOutputValue | undefined) => JSON.stringify([id, number]);
 
-type RunsPage = { automation?: BundleAutomation; task?: string; scope: string | null; under?: string; ids?: string[];
+type RunsPage = { automation?: BundleAutomation; task?: string; taskTree?: string; scope: string | null; under?: string; ids?: string[];
   limit: number; before?: number; cursor?: string };
 
 function decodeRunCursor(cursor: string | undefined) {
@@ -509,7 +511,7 @@ function decodeRunCursor(cursor: string | undefined) {
   }
 }
 
-export function bundleRunsPage(db: DatabaseSync, { automation, task, scope, under, ids, limit, before, cursor }: RunsPage) {
+export function bundleRunsPage(db: DatabaseSync, { automation, task, taskTree, scope, under, ids, limit, before, cursor }: RunsPage) {
   const after = decodeRunCursor(cursor);
   if (scope !== null && under !== undefined && scope !== under) return { runs: [], nextCursor: null };
   const owners: [string, ...string[]][] = [];
@@ -526,6 +528,7 @@ export function bundleRunsPage(db: DatabaseSync, { automation, task, scope, unde
   const filters: [string, ...(string | number)[]][] = [];
   if (automation) filters.push(['r.automation_id=?', automation.uuid]);
   if (task) filters.push(["r.mode='live' AND r.task_id=?", task]);
+  if (taskTree) filters.push(automationRunsOnTasks('r', taskTreeIds(db, [taskTree])));
   if (before !== undefined) filters.push(['r.number<?', before]);
   if (after) {
     const [at, automationNumber, runNumber] = after;
@@ -540,7 +543,7 @@ export function bundleRunsPage(db: DatabaseSync, { automation, task, scope, unde
   let from = 'automation_runs r JOIN automations a ON a.id=r.automation_id';
   let conditions = [...ownerConditions, ...runConditions];
   let args = [...ownerArgs, ...runArgs, limit + 1];
-  if (!automation && !task && owners.length) {
+  if (!automation && !task && !taskTree && owners.length) {
     // Take at most a page from each matching owner, using its time index, before merging the candidates.
     prefix = `WITH selected AS MATERIALIZED (SELECT a.id,a.number,a.external_id,
         (SELECT json_group_array(number) FROM (

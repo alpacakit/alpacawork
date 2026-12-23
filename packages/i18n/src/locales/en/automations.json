@@ -401,7 +401,8 @@
     "dayStopped_one": "{{count}} stopped",
     "dayStopped_other": "{{count}} stopped",
     "filterCount_one": "{{label}} {{count}}",
-    "filterCount_other": "{{label}} {{count}}"
+    "filterCount_other": "{{label}} {{count}}",
+    "emptyTask": "No automations ran for this task"
   },
   "schedule": {
     "custom": "At set times ({{cron}})",

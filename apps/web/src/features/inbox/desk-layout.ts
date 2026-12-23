@@ -1,5 +1,5 @@
 import type { ViewerPosition } from "@/state/history-step";
-import { fixedKinds, isFixedKind, kindNames, kinds, tabId, type Column, type FaceDeskKind, type FixedKind, type Kind, type Slot, type TabRef } from "./tab-kinds";
+import { carriedTab, fixedKinds, isFixedKind, isSharedTab, kindNames, kinds, tabId, takeOverTabs, type Column, type FaceDeskKind, type FixedKind, type Kind, type Slot, type TabRef } from "./tab-kinds";
 
 export const columns = ["center", "right"] as const;
 export const slots = ["center.top", "center.bottom", "right.top", "right.bottom"] as const;
@@ -18,9 +18,10 @@ type LayoutRules = { itemLimit: number };
 export type DeskArrangement = DeskLayout & LayoutRules;
 const itemKinds = kindNames.filter(kind => !isFixedKind(kind) && kind !== "automation-preview" && !kind.startsWith("analysis-"));
 export const taskKinds: Kind[] = ["history", "overview", ...itemKinds.filter(kind => kind !== "task" && kind !== "task-overview")];
-export const analysisKinds = kindNames.filter(kind => (!isFixedKind(kind) || kind === "analysis") && kind !== "automation-preview");
+const besideTask = (kind: Kind) => kind.startsWith("app-");
+export const analysisKinds = kindNames.filter(kind => (!isFixedKind(kind) || kind === "analysis") && kind !== "automation-preview" && !besideTask(kind));
 export const resourceDeskKinds = (face: Exclude<FaceDeskKind, "analysis">): Kind[] =>
-  [face, ...itemKinds, "automation-preview"];
+  [face, ...itemKinds.filter(kind => !besideTask(kind)), "automation-preview"];
 const layoutFor = (available: readonly Kind[], itemLimit: number): DeskArrangement => ({
   home: Object.fromEntries(available.map((kind) => [kind, kinds[kind].defaultHome])) as DeskLayout["home"],
   fixedOrder: available.filter(isFixedKind),
@@ -163,7 +164,8 @@ export function showingTab(layout: DeskLayout, task: TaskTabs, rightVisible: boo
   return undefined;
 }
 
-type DeskDestination = { from?: Slot; rightVisible: boolean };
+/** `at` is the slot the person asked for; without it the tab goes beside the one it was opened from. */
+type DeskDestination = { from?: Slot; at?: Slot; rightVisible: boolean };
 
 /** The desktop destination rule for open intents, including items named by the URL. */
 export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, options: DeskDestination): Slot {
@@ -173,6 +175,7 @@ export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, option
   if (layout.maximized) return layout.maximized;
   const existing = task.open.find((tab) => tab.id === tabId(ref));
   if (existing?.at) return existing.at;
+  if (options.at) return options.at;
   const visible = visibleSlots(layout, task, rightVisible);
   const source = from && tabsAt(layout, task, from).length ? from : undefined;
   if (!source) {
@@ -189,8 +192,9 @@ export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, option
   return rightVisible ? topOf(opposite(columnOf(source))) : source;
 }
 
+/** Each slot keeps the latest few opened items; the tabs shared by every task are not among them. */
 function capItems({ itemLimit }: LayoutRules, open: Entry[], at: Slot, keep?: string): Entry[] {
-  const items = open.filter((tab) => tab.at === at && !kinds[tab.ref.kind].fixed);
+  const items = open.filter((tab) => tab.at === at && !isSharedTab(tab.ref));
   if (items.length <= itemLimit) return open;
   const ordered = items.filter((tab) => tab.id !== keep).sort((a, b) => a.lastUsed - b.lastUsed);
   const evicted = new Set(ordered.slice(0, items.length - itemLimit));
@@ -208,7 +212,7 @@ function upsert(open: Entry[], entry: Entry): Entry[] {
 }
 
 export function openTab(layout: DeskArrangement, task: TaskTabs, ref: TabRef, options: {
-  from?: Slot; rightVisible: boolean; now: number; maximize?: boolean;
+  from?: Slot; at?: Slot; rightVisible: boolean; now: number; maximize?: boolean;
 }): { layout: DeskArrangement; tabs: TaskTabs; at: Slot } {
   const at = placeFor(layout, task, ref, options);
   const id = tabId(ref);
@@ -268,31 +272,23 @@ export function closeTab(layout: DeskArrangement, tasks: DeskChange["tasks"], ta
   return changeTask(layout, tasks, task, remaining);
 }
 
-/** Carry task-wide faces across; return from an item to its origin if that origin is still in the slot. */
+/**
+ * The next task's tabs. The shared ones are open as they are for the task before, in the same slots; the items are the
+ * next task's own. A slot goes on showing its shared tab, or, from an item, the tab that item was opened from.
+ */
 export function switchTask(layout: DeskArrangement, before: TaskTabs, next: TaskTabs): TaskTabs {
+  const open = takeOverTabs(before.open, next.open, tab => tab.ref, ({ id, ref, at, lastUsed }, own): Entry =>
+    ({ ...own, id, at, lastUsed, ref: carriedTab(ref, own?.ref) }));
+  const tabs = { ...next, open };
   const shown = { ...next.shown };
-  let open = next.open;
-  const carried: TaskTabs["shown"] = {};
-  const relocated: TaskTabs["shown"] = {};
   for (const at of slots) {
     const last = shownAt(layout, before, at);
     if (!last) continue;
-    const available = tabsAt(layout, next, at);
-    shown[at] = available.find((tab) => tab.id === last.from)?.id
-      ?? available.find((tab) => kinds[tab.ref.kind].scope === "task")?.id
-      ?? shown[at];
-    if (kinds[last.ref.kind].scope !== "task") continue;
-    const fixed = kinds[last.ref.kind].fixed;
-    const existing = open.find((tab) => tab.id === last.id);
-    const destination = fixed ? layout.home[last.ref.kind] : existing?.at ?? at;
-    if (!fixed && !existing?.at) {
-      const ref = existing?.ref ?? (last.ref.kind === "files" ? { kind: "files" } as const : last.ref);
-      open = capItems(layout, upsert(open, { ...last, ref, at: destination, from: undefined }), destination, last.id);
-    }
-    (destination === at ? carried : relocated)[destination] = last.id;
+    const available = tabsAt(layout, tabs, at).filter(tab => isSharedTab(tab.ref));
+    const wanted = isSharedTab(last.ref) ? last.id : last.from;
+    shown[at] = (available.find(tab => tab.id === wanted) ?? available[0])?.id ?? shown[at];
   }
-  Object.assign(shown, carried, relocated);
-  return { ...next, open, shown };
+  return { ...tabs, shown };
 }
 
 export function trimSplits(layout: DeskArrangement, tasks: Record<string, TaskTabs>): DeskArrangement {

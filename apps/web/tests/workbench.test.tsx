@@ -99,7 +99,7 @@ test("the right column offers Files when a task has work files and no deliverabl
   // Files opens as an ordinary center tab: selected beside History, and its row carries the chosen mark.
   expect(useViewStore.getState().reader).toMatchObject({ open: true, pane: "files" });
   expect(new URLSearchParams(location.search).get("tab")).toBe("files");
-  expect(screen.getByRole("tab", { name: "Files", selected: true })).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "Deliverables", selected: true })).toBeTruthy();
   expect(screen.getByRole("tab", { name: "History", selected: false })).toBeTruthy();
   expect(document.querySelector('[data-inbox-widget="files"][data-active]')).toBeTruthy();
   // The tab's body is the center's content, as History is, so the reader's own button styles apply inside it too.

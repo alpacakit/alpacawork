@@ -514,7 +514,17 @@
       "historyUpdated": "历史有新内容",
       "close": "关闭 {{name}}",
       "checklistTab": "检查记录",
-      "emptyCheck": "未找到检查项"
+      "emptyCheck": "未找到检查项",
+      "add": "添加标签页",
+      "shown": "已打开",
+      "count_other": "{{count}} 项",
+      "taskCount_other": "此任务 {{count}} 项",
+      "scope": {
+        "label": "显示范围",
+        "task": "此任务",
+        "all": "全部"
+      },
+      "wholeApp": "整个应用"
     },
     "page": {
       "stats": "统计",

@@ -89,12 +89,30 @@ test("switching tasks returns an item slot to its face when its source is in ano
   const previousVisit = openTab(layout, emptyTabs, file, { from: "center.top", rightVisible: true, now: 2 }).tabs;
   expect(shownAt(layout, switchTask(layout, before, previousVisit), "right.top")?.id).toBe("overview");
   expect(shownAt(layout, switchTask(layout, before, previousVisit), "center.top")?.id).toBe("history");
-  const files = { kind: "files" } as const;
-  const filesOnRight = openTab(layout, emptyTabs, files, { from: "center.top", rightVisible: true, now: 3 }).tabs;
-  const filesOnCenter = openTab(layout, emptyTabs, files, { from: "right.top", rightVisible: true, now: 4 }).tabs;
-  const switched = switchTask(layout, filesOnRight, filesOnCenter);
-  expect(shownAt(layout, switched, "center.top")?.id).toBe("files");
-  expect(shownAt(layout, switched, "right.top")?.id).toBe("overview");
+});
+
+test("a shared tab is open for every task or for none, where and as it was for the task before", () => {
+  const layout = defaultLayout();
+  const changes = { kind: "app-changes", all: true } as const;
+  const open = (tabs: typeof emptyTabs, ref: Parameters<typeof openTab>[2], at: "center.top" | "right.top", now: number) =>
+    openTab(layout, tabs, ref, { at, rightVisible: true, now }).tabs;
+  const ids = (tabs: typeof emptyTabs, at: "center.top" | "right.top") => tabsAt(layout, tabs, at).map(tab => tab.id);
+  const before = open(open(emptyTabs, { kind: "turns" }, "center.top", 1), changes, "right.top", 2);
+  const own = open(open(open(emptyTabs, { kind: "app-changes" }, "center.top", 3), { kind: "stats" }, "right.top", 4), file, "right.top", 5);
+
+  const next = switchTask(layout, before, own);
+  expect(ids(next, "center.top")).toEqual(["history", "turns"]);
+  expect(new Set(ids(next, "right.top"))).toEqual(new Set(["overview", "app-changes", "file:notes.md"]));
+  expect(shownAt(layout, next, "center.top")?.id).toBe("turns");
+  expect(shownAt(layout, next, "right.top")?.ref).toEqual(changes);
+});
+
+test("shared tabs do not use up the places kept for opened items", () => {
+  const layout = defaultLayout();
+  const items = [1, 2, 3].map(id => ({ ...deliverable, deliverableId: `D${id}` }));
+  const tabs = [...items, { kind: "turns" } as const, { kind: "context" } as const].reduce((tabs, ref, now) =>
+    openTab(layout, tabs, ref, { at: "right.top", rightVisible: true, now }).tabs, emptyTabs);
+  expect(tabsAt(layout, tabs, "right.top")).toHaveLength(6);
 });
 
 test("an unused split disappears while a saved home keeps a split available", () => {

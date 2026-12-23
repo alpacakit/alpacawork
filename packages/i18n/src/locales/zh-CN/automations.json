@@ -380,7 +380,8 @@
     "dayDone_other": "完成 {{count}}",
     "dayRunning_other": "运行中 {{count}}",
     "dayStopped_other": "已停止 {{count}}",
-    "filterCount_other": "{{label}} {{count}}"
+    "filterCount_other": "{{label}} {{count}}",
+    "emptyTask": "此任务没有运行过自动化"
   },
   "schedule": {
     "custom": "按设定时间（{{cron}}）",

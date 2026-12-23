@@ -21,7 +21,6 @@ import {
   modelRuleTargetLabel,
   targetOpenIcon,
 } from "./format";
-import { openChangeHistoryDetailTab } from "./open";
 import { EntryTimelineRow } from "./TimelineRow";
 
 /** The open row's content starts where the row's title does (on a phone, where the row's words do). */
@@ -37,11 +36,14 @@ export function ChangeHistoryRowDetail({
   relatedEntries,
   onSelectEntry,
   onRequestRestore,
+  onOpenView,
 }: {
   entry: HistoryEntry;
   relatedEntries: readonly HistoryEntry[];
   onSelectEntry: (seq: number) => void;
   onRequestRestore: (request: HistoryRestoreInput, anchor: HistoryEntry) => void;
+  /** Opens what the change is about, by its address in the viewer. */
+  onOpenView: (view: string) => void;
 }) {
   const { t } = useTranslation("changes");
   const detailQuery = useChangeHistoryDetail(entry.seq, true);
@@ -77,13 +79,13 @@ export function ChangeHistoryRowDetail({
   const openLinkedTarget = () => {
     if (entry.target.kind === "check") {
       if (!projectForCheck || isFolderEntry) return;
-      openChangeHistoryDetailTab(
+      onOpenView(
         checkCatalogAddress(projectForCheck, { check: entry.target.id }),
       );
       return;
     }
     if (entry.target.kind === "automation") {
-      openChangeHistoryDetailTab(automationRunAddress(entry.target.id));
+      onOpenView(automationRunAddress(entry.target.id));
       return;
     }
     if (entry.target.kind === "project-policy") {
@@ -100,7 +102,7 @@ export function ChangeHistoryRowDetail({
       return;
     }
     if (entry.target.kind === "git" && git?.deliverable) {
-      openChangeHistoryDetailTab(
+      onOpenView(
         deliverableAddress(git.deliverable, { version: git.version, part: git.part }),
       );
     }

@@ -135,7 +135,8 @@
     "title": "Aún no hay cambios registrados",
     "body": "Los cambios en verificaciones, automatizaciones, políticas del proyecto, reglas de modelos y referencias de Git aparecerán aquí.",
     "filteredTitle": "No hay cambios que coincidan",
-    "filteredBody": "Prueba a limpiar o ajustar la búsqueda o los filtros de tipo y fecha."
+    "filteredBody": "Prueba a limpiar o ajustar la búsqueda o los filtros de tipo y fecha.",
+    "task": "En esta tarea no se cambió ningún ajuste ni código"
   },
   "detail": {
     "failed": "No se pudieron cargar los detalles del cambio",
