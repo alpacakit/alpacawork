@@ -103,7 +103,10 @@ export function LineRows({
   const parts = useRef<(HTMLDivElement | null)[]>([]);
   useEffect(() => {
     if (!partCount) return;
-    const area = findScrollContainer(parts.current[0]!)!;
+    // A diff's rows stand in a box that scrolls sideways, which reads as a scroller too: the lines move up and down in
+    // the first one that holds more than it shows.
+    let area = findScrollContainer(parts.current[0]!)!;
+    while (area !== document.body && area.scrollHeight <= area.clientHeight) area = findScrollContainer(area)!;
     const unlaid = () => parts.current.slice(0, partCount).find(part => part && !part.style.contentVisibility);
     // A reader who moves past what is laid out gets all of it up to what they see, at once.
     const reach = () => { if (unlaid()) layOutLines(area, area.clientHeight); };
