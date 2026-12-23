@@ -100,8 +100,8 @@ test(`right: a review's swipe writes a direct approval, and the card and state c
     const tops = (window as unknown as { stampTops: Record<string, number> }).stampTops = {};
     const top = (name: string, mark: Element | null) => { const box = mark?.getBoundingClientRect(); if (box?.height) Object.assign(tops, { [name]: box.top }); };
     (function look() {
-      top('finger', document.querySelector('[data-swipe-mark="done"] span'));
-      top('leaving', document.querySelector('[data-flying-card] [data-stamp]'));
+      top('finger', document.querySelector('[data-swipe-mark="done"]'));
+      top('leaving', document.querySelector('[data-stamp]'));
       requestAnimationFrame(look);
     })();
   });

@@ -14,15 +14,16 @@
    Hold    --motion-read 500ms  words that say what was just done, held still so they are read before what carries them
            moves on. Not motion, so reduced motion keeps it.
            --motion-notice 5000ms a line that says what has just happened, then gives its place back (state/chat-arrival.ts)
-   Stamp    the answered card, one rhythm for every way of answering and one part moving at a time, so the eye always
-           knows where to look: the stamp appears whole, with its words, over fast; its ring closes over --motion-stamp
-           280ms ease-in-out; its glyph lands over base ease-stamp, the one thing that bounces; everything rests for
-           --motion-stamp-rest 160ms; then the card takes the stamp off the screen over --motion-fling 300ms
-           ease-fling, gaining speed. The words are readable from fast on, longer than --motion-read. The next card lies
-           under it and does not move. The card fades on its way only where it passes over other panes. Reduced motion:
-           the stamp fades in whole, is held for --motion-read, and the card fades.
-           Under a finger the ring closes with the way to the line and the glyph lands on it. Let go, the card goes on
-           evenly at the finger's speed (from --motion-fast to --motion-base) while what is left of the stamp plays, whole by half the way.
+   Stamp    the answered card giving way to the next, one rhythm for every way of answering and one thing to look at at a
+           time: the stamp comes in the middle of the card, large, over the card dimmed to blank: its disc lands over
+           --motion-stamp 220ms ease-pop while its glyph is drawn, and it rests for base. Then it goes with the card
+           over --motion-fling 160ms, and half of that later the next card, blank until then, rises from behind (from
+           0.93 of its size and 14px lower) over --motion-rise 600ms ease-rise, a spring damped not to overshoot, its
+           blank cover fading on the way. Nothing goes across the panes beside it. Reduced motion: the stamp fades in whole over
+           the card, is held for --motion-read, and fades with it.
+           Under a finger the ring closes and the glyph is drawn with the way to the line, whole exactly there, always in the
+           middle of the screen; whole, it fills. Let go, the card goes on off the screen the way it was carried over fling; the
+           stamp stays, draws what was left, rests for fast and goes, and the next card rises.
    Swipe    a card follows the finger as it is. Let go without answering, it springs back from where it is at the
            finger's speed, as a spring of 30 rad/s damped 0.8 (lib/motion.ts settle): it eases in and out, goes a
            px or two past its place and settles in about 0.25s; a finger that catches it on the way carries it from there.
@@ -80,7 +81,7 @@
            in done's green, held for read; then row and frame fade together as the rows under it close up over base
            (lib/motion.ts useListMotion `lights`). A scroll ends the hold. Reduced motion: the row is simply gone
    Frequent things move least: the clock's tick moves nothing; a row's update only tints it.
-   Every question answered: once the stamp is read (its hold) and the card is half gone (fling ÷2), a ring of one
+   Every question answered: once the stamp has gone and the card saying so shows from under its cover, a ring of one
    piece per answer fills piece by piece (each base, all within slow ×2), its tick draws in base, it settles with
    ease-pop over slow, and the words and Close rise after it.
    Reduced motion: nothing travels (shifts are 0, moves between places are skipped), transitions are off,
@@ -94,15 +95,14 @@
   --motion-flash: 900ms;
   --motion-travel: 700ms;
   --motion-read: 500ms;
-  --motion-stamp: 280ms;
-  --motion-stamp-rest: 160ms;
-  --motion-fling: 300ms;
+  --motion-stamp: 220ms;
+  --motion-fling: 160ms;
+  --motion-rise: 600ms;
   --motion-beat: 3400ms;
   --motion-notice: 5000ms;
-  /* The stamp's curves live here, not in @theme: only script and parts.css read them, and Tailwind leaves
-     out a theme curve no class names. */
-  --ease-stamp: cubic-bezier(0.3, 2.1, 0.5, 1);
-  --ease-fling: cubic-bezier(0.4, 0, 0.7, 0.4);
+  /* Curves only script reads live here, not in @theme: Tailwind leaves out a theme curve no class names. The next card's
+     rise is a critically damped spring: it starts softly, never overshoots and settles long. */
+  --ease-rise: linear(0, 0.0399, 0.1308, 0.2424, 0.357, 0.4651, 0.5617, 0.6454, 0.7161, 0.7747, 0.8226, 0.8614, 0.8925, 0.9172, 0.9367, 0.9521, 0.9641, 0.9735, 0.9807, 0.9863, 0.9907, 0.994, 0.9965, 0.9985, 1);
   --ease-move: cubic-bezier(0.3, 0, 0, 1);
   /* A disclosure's height (components/ui/disclosure.tsx): also only script reads it. */
   --ease-unfold: cubic-bezier(0.25, 0.35, 0.5, 1);
@@ -218,6 +218,7 @@
     --motion-slow: var(--motion-fast);
     --motion-stamp: var(--motion-fast);
     --motion-fling: var(--motion-fast);
+    --motion-rise: var(--motion-fast);
     --motion-shift: 0px;
     --motion-shift-far: 0px;
     --motion-panel-shift: 0px;
@@ -307,9 +308,14 @@
   35%, 62% { opacity: 1; }
   68%, 100% { opacity: 0; }
 }
-@keyframes guide-swipe-glyph {
-  0%, 46% { opacity: 0; scale: 0.4; }
-  50%, 100% { opacity: 1; scale: 1; }
+@keyframes guide-swipe-outline {
+  0%, 32% { opacity: 0; }
+  46%, 48% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+@keyframes guide-swipe-disc {
+  0%, 48% { opacity: 0; scale: 0.84; }
+  52%, 100% { opacity: 1; scale: 1; }
 }
 @keyframes guide-swipe-finger {
   0%, 4% { translate: 36px 70px; opacity: 0; }

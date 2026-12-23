@@ -84,7 +84,7 @@ async function sample(page: Page) {
     const bind = () => {
       if (target) return;
       target = document.querySelector<HTMLElement>("[data-flying-card]");
-      mark = target?.querySelector<HTMLElement>("[data-stamp]") ?? null;
+      mark = document.querySelector<HTMLElement>("[data-stamp]");
     };
     // Ready/finished can happen between frames. Keep the same native Animation and subject throughout,
     // before removal cancels them; another copy/mark must never replace these times.
@@ -100,8 +100,7 @@ async function sample(page: Page) {
       const animation = animate.apply(this, args);
       if (!current()) return animation;
       bind();
-      // The stamp can be pressed on before its copy is in the page, where `bind` finds it: it is known by what it is.
-      if (!landing && this instanceof HTMLElement && this.matches('[data-stamp]') && this.closest('[data-flying-card]')) landing = animation;
+      if (!landing && this.matches('[data-stamp-disc]')) landing = animation;
       else if (this === target && !flight && (animation.effect as KeyframeEffect).getKeyframes().at(-1)?.opacity === "0") flight = animation;
       else return animation;
       void animation.ready.then(timing, () => {});
@@ -137,11 +136,11 @@ async function sample(page: Page) {
     const capture = (now: number) => {
       if (since === null) return;
       const ghost = target?.isConnected ? target : null;
-      const stamp = ghost && mark && ghost.contains(mark) ? mark : null;
-      const s = stamp && getComputedStyle(stamp), m = s && s.transform !== "none" ? new DOMMatrix(s.transform) : null;
+      const stamp = ghost && mark?.isConnected ? mark : null;
+      const s = stamp && getComputedStyle(stamp), scale = stamp && getComputedStyle(stamp.querySelector("[data-stamp-disc]")!).scale;
       const r = ghost?.getBoundingClientRect();
       w.stampFrames.push({ t: now - since, ghosts: ghost ? 1 : 0, x: r?.x ?? 0, y: r?.y ?? 0,
-        opacity: ghost ? Number(getComputedStyle(ghost).opacity) : 0, stamp: s ? Number(s.opacity) : 0, scale: m ? Math.hypot(m.a, m.b) : 1 });
+        opacity: ghost ? Number(getComputedStyle(ghost).opacity) : 0, stamp: s ? Number(s.opacity) : 0, scale: Number.parseFloat(scale ?? "1") || 1 });
     };
     const frame = () => {
       if (!current()) { stop(); return; }
@@ -160,22 +159,23 @@ async function sample(page: Page) {
 }
 const frames = (page: Page) => page.evaluate(() => (window as unknown as { stampFrames: Frame[] }).stampFrames);
 /**
- * The stamp has landed (from this frame on it stays at its own size and fully drawn until the copy moves), and the copy
- * first moves or fades.
+ * The stamp has landed (from this frame on it stays at its own size and fully drawn), and it or the copy first goes.
  */
 function times(all: Frame[]) {
   const first = all[0]!;
   // Removal is also an observed departure: a short fade can finish between two samples.
-  const leavingAt = all.findIndex(f => !f.ghosts || Math.hypot(f.x - first.x, f.y - first.y) > 2 || f.opacity < 0.97);
+  const full = all.findIndex(f => f.stamp >= 0.995);
+  const leavingAt = all.findIndex((f, at) => !f.ghosts || full >= 0 && at > full && f.stamp < 0.995 || Math.hypot(f.x - first.x, f.y - first.y) > 2 || f.opacity < 0.97);
   const before = all.slice(0, leavingAt < 0 ? all.length : leavingAt);
   let still = before.length;
   while (still > 0 && before[still - 1]!.ghosts && before[still - 1]!.stamp >= 0.995 && Math.abs(before[still - 1]!.scale - 1) < 0.003) still--;
   const readable = still < before.length ? before[still]!.t : Infinity;
   const leaving = leavingAt < 0 ? Infinity : all[leavingAt]!.t;
-  return { readable, leaving, rightmost: Math.max(...all.filter(f => f.ghosts).map(f => f.x - first.x)) };
+  return { readable, leaving };
 }
-const read = (page: Page) => page.evaluate(() => {
-  const value = getComputedStyle(document.documentElement).getPropertyValue("--motion-read").trim();
+/** How long a pressed answer's stamp rests once it has landed (motion.css, Stamp). */
+const rest = (page: Page) => page.evaluate(() => {
+  const value = getComputedStyle(document.documentElement).getPropertyValue("--motion-base").trim();
   return Number.parseFloat(value) * (value.endsWith("ms") ? 1 : 1000);
 });
 
@@ -208,9 +208,8 @@ test("a definite refusal restores the answer while its submitted copy finishes t
   await sample(page);
   await approve(page);
   await expect(page.locator("[data-toast]").getByRole("button", { name: "開く" })).toBeVisible(CARRIED_OUT);
-  const { rightmost, gone } = await settled(page);
+  const { gone } = await settled(page);
   // The optimistic departure is independent of its result; a refusal restores the answer, never rewinds its copy.
-  expect(rightmost).toBeGreaterThan(100);
   expect(gone).toBeLessThan(1600);
   await expect(page.locator('[data-toast]')).toHaveCount(1);
   await expect(page.locator('[data-empty-deck]')).toHaveCount(0);
@@ -253,7 +252,7 @@ test("presses and keys during the hold do not reach the next card hidden under t
   await approve(page, "dblclick");
   await expect(shown(page)).toHaveText(ids[2]!);
   const { leaving, readable } = await settled(page);
-  expect(leaving - readable).toBeGreaterThanOrEqual(await read(page) - FRAME);
+  expect(leaving - readable).toBeGreaterThanOrEqual(await rest(page) - FRAME);
   expect(pressed()).toEqual([[ids[0], "held"], [ids[1], "adopted"]]);
 
   // A press on the stamped card once it has landed: the copy goes now, and the press reaches nothing under it.
@@ -262,10 +261,10 @@ test("presses and keys during the hold do not reach the next card hidden under t
   await sample(page);
   await page.keyboard.press("h");
   await expect(shown(page)).toHaveText(ids[3]!);
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(210);
   await page.mouse.click(middle.x + middle.width / 2, middle.y + middle.height / 2);
   const after = await settled(page);
-  expect(after.leaving).toBeLessThan(200 + await read(page));
+  expect(after.leaving, "sooner than one left to itself").toBeLessThan(leaving - 2 * FRAME);
   await expect(shown(page)).toHaveText(ids[3]!);
   expect(pressed()).toEqual([[ids[0], "held"], [ids[1], "adopted"], [ids[2], "held"]]);
 });

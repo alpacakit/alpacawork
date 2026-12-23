@@ -1,35 +1,24 @@
 import { duration, easing, reducedMotion, stillCopy } from "@/lib/motion";
+import { behindPose, coverCard, paperOf, putAway, takeNextCard } from "./next-card";
 import { unnameReader } from "./reader-copy";
 import type { Answer } from "./next-question";
-import { RING_OPEN, stampLabel, stampPlace } from "./stamp";
+import { LINE_OPEN, stampDrawn, stampLabel, stampPlace } from "./stamp";
 
-/** Which way the answered card leaves the screen, as x and y. */
-const AWAY: Record<Answer, [number, number]> = { send: [1, 0], done: [1, 0], stop: [0, 1], hold: [-1, 0] };
+/** An answered card on its way out. */
+export type Flight = {
+  /** The stamp is read no longer: the card gives way to the next one now. */
+  leave: () => void;
+  /** Everything of it goes at once, and the next card is in its place: a finger or another answer has taken that one. */
+  settle: () => void;
+};
+/** The one answered card still giving way to the next, with how long its stamp still holds and the next is still covered. */
+let flying: Flight & { untilLeaving: () => number; untilShown: () => number; held: boolean } | null = null;
 
-/** A stamped copy still holding: `leave` sends it off now. */
-export type Flight = { leave: () => void; untilLeaving: () => number };
-/** The one stamped copy that has not yet started to leave: stamping another sends it off at once. */
-let holding: Flight | null = null;
+/** Takes away at once what is left of one settled a moment ago: the next departure uses the same places. */
+let clearSettled: (() => void) | null = null;
 
-/**
- * The answered card is copied where it stands, stamped, and held still while the stamp says what was done, one part
- * moving at a time: the stamp appears with its words, its ring closes, its glyph lands, all rests, and only then does
- * the copy leave the way the answer went, off the next card, which the real reader already shows still under it
- * (motion.css, Stamp). Every way of answering leaves through here, in the same rhythm; nothing waits on delivery. The
- * submission was saved locally before this copy was made. A card carried by a finger goes on at once from where it was
- * let go, at the finger's speed, its stamp going on from where the finger had brought it. With reduced motion the
- * stamp fades in whole, is held to be read, and the copy fades. The copy
- * is decoration: it takes no input and removes itself; while it holds, it keeps presses from reaching the next card it
- * covers: a second click of the same button does nothing, and a press after that, or a key outside a
- * field, sends the copy off at once.
- * Returns the hold, to cut short (`leave`: the card was left).
- */
-let flights = 0;
-/** Whether an answered card's copy is on the page now, held or flying: the reader has already shown it leaving. */
-export const cardFlying = () => flights > 0;
-
-/** A card as a finger let go of it: its speed (px/ms), and how far its stamp had come, in ms of the ring closing and the glyph landing. */
-export type Release = { speed: number; stamped: number };
+/** A card as a finger let go of it: how far its stamp was drawn (0..1), and for how long it had been whole (ms; null: not yet). */
+export type Release = { drawn: number; whole: number | null };
 /**
  * How the finger let go of the card it carries, or undefined when no finger carries it (swipe-answer
  * writes it in `data-carried`). Captured when submission starts, before the gesture releases the live panel's pose.
@@ -37,193 +26,237 @@ export type Release = { speed: number; stamped: number };
 export const departureRelease = (): Release | undefined => {
   const carried = document.querySelector('aside[data-reader-mode][data-carried]')?.getAttribute('data-carried');
   if (carried == null) return undefined;
-  const [speed = 0, stamped = 0] = carried.split(" ").map(Number);
-  return { speed, stamped };
+  const [drawn = "1", whole] = carried.split(" ");
+  return { drawn: Number(drawn || 1), whole: whole === undefined ? null : Number(whole) };
 };
 
-/** `letGo`: how a finger let go of a card it carried (departureRelease); a card let go is not held. */
-export function flyAway(answer: Answer, stamp: string, letGo?: Release): Flight | null {
+/** How far past the screen's edge a carried card goes, its shadow included. */
+const AWAY_PAST = 8;
+
+/**
+ * The answered card gives way to the next in one rhythm (motion.css, Stamp): the stamp is made whole and rests, still in
+ * the middle, over a blank card; then it goes and the next card rises from behind. The real reader already shows the
+ * next card under all of this, so nothing waits on delivery. A pressed answer's card fades under its stamp; one let go by a
+ * finger (`letGo`: departureRelease) goes on off the screen the way it was carried, its stamp staying where it is and
+ * finishing whatever was left to draw. With reduced motion the stamp fades in whole, is held to be read, and goes.
+ * All of it runs on one time line, so cutting the hold short is only moving that line on.
+ * The leaving card and its stamp are decoration: they take no input and remove themselves. While a pressed answer's stamp
+ * holds, presses are kept from the next card it hides: a second click of the same button does nothing, and a press after
+ * that, or a key outside a field, sends it off at once.
+ */
+export function flyAway(answer: Answer, words: string, letGo?: Release): Flight | null {
   const card = document.querySelector<HTMLElement>("aside[data-reader-mode]");
   if (!card) return null;
-  holding?.leave();
+  flying?.settle();
   if (document.visibilityState === 'hidden') return null;
+  // Everything is read before anything is placed on the page: a read after that would lay out the copy in the middle of
+  // starting the departure.
   const style = getComputedStyle(card);
-  const parsedOpacity = Number.parseFloat(style.opacity);
-  const cardOpacity = Number.isNaN(parsedOpacity) ? 1 : parsedOpacity;
-  // The viewport is read before the copy is placed: reading it afterwards would lay the newly placed copy out.
-  const viewWidth = innerWidth, viewHeight = innerHeight;
+  const viewWidth = innerWidth;
   const transform = style.transform || "none";
+  const carried = transform === "none" ? 0 : new DOMMatrix(transform).m41;
   // As laid out, fractions of a pixel included: a rounded copy would shift what stands in its middle and at its right edge.
   const width = Number.parseFloat(style.width) || card.offsetWidth, height = Number.parseFloat(style.height) || card.offsetHeight;
-  // The phone's sheet is a positioned ancestor. Convert the transformed card to viewport coordinates before
-  // placing its decorative copy on the page; offsetTop/Left belong to that ancestor, not to the screen.
+  // Laid out where it is drawn, less what moves it (all about its middle): the copy moves by the same.
   const rect = card.getBoundingClientRect();
-  const [ox, oy] = (style.transformOrigin || "0 0").split(" ").map(Number.parseFloat);
-  const matrix = transform === "none" ? null : new DOMMatrix(transform);
-  const corners = [[0, 0], [width, 0], [0, height], [width, height]].map(([x, y]) =>
-    matrix ? new DOMPoint(x! - ox!, y! - oy!).matrixTransform(matrix) : { x: x! - ox!, y: y! - oy! });
-  // Where it is laid out: the drawn box without its transform, nor its own translate (a card still coming in from the
-  // side), which the copy keeps as it was drawn and lets go of as it arrives.
-  const [tx = 0, ty = 0] = style.translate === "none" ? [] : style.translate.split(" ").map(Number.parseFloat);
-  const box = { left: rect.left - Math.min(...corners.map(p => p.x + ox!)) - tx,
-    top: rect.top - Math.min(...corners.map(p => p.y + oy!)) - ty, width, height };
-  // The timing tokens are read before anything is placed on the page: reading the page's style after that would lay out
-  // the copy it was just given, in the middle of starting the departure.
-  const reduced = reducedMotion();
-  const cross = duration("fling"), fast = duration("fast"), base = duration("base"), slow = duration("slow");
-  const close = duration("stamp"), rest = duration("stamp-rest"), read = duration("read");
-  const outCurve = easing("out"), closeCurve = easing("in-out"), landCurve = easing("stamp"), flingCurve = easing("fling");
-  // A card still coming in (opened a moment ago) goes on coming in as its copy: from as it was seen to whole and in
-  // place, in the time the card had left, so its stamp is read on the whole card and it leaves from there. Read before
-  // anything is placed on the page, so reading it does not lay out the copy.
+  const [tx = 0, ty = 0] = !style.translate || style.translate === "none" ? [] : style.translate.split(" ").map(Number.parseFloat);
+  const box = { left: rect.left + (rect.width - width) / 2 - carried - tx, top: rect.top + (rect.height - height) / 2 - ty };
+  const reduced = reducedMotion(), paper = paperOf(card);
+  // The overview beside it tells of the same card, so it goes over to the next one with it, not under the stamp.
+  const beside = reduced ? null : [...document.querySelectorAll<HTMLElement>("[data-widget-right]")].find(each => !card.contains(each) && each.offsetWidth) ?? null;
+  const besideBox = beside?.getBoundingClientRect(), besidePaper = beside && paperOf(beside);
+  const fast = duration("fast"), base = duration("base"), read = duration("read");
+  const draw = duration("stamp"), fling = duration("fling"), rise = duration("rise");
+  const outCurve = easing("out"), turnCurve = easing("in-out"), landCurve = easing("pop"), riseCurve = easing("rise");
+  // A card still coming in (opened, or risen from behind, a moment ago) goes on coming in as its copy.
   const coming = Math.max(0, ...(card.getAnimations?.() ?? []).map(each => Number(each.effect?.getComputedTiming().endTime ?? 0) - Number(each.currentTime ?? 0))
     .filter(Number.isFinite));
-  // Copied as it is seen, what was still moving in it (its column coming into place) held where it was.
+
+  // When each part comes, from the answer on. Under a finger the stamp is drawn already: what is left closes first (the less
+  // was left, the sooner), then its disc lands, and it rests as long as a pressed one.
+  const from = letGo ? { ...stampDrawn(letGo.drawn), ...letGo.whole === null ? {} : { words: 1, veil: 0.94 } } : null;
+  const closing = letGo && letGo.drawn < 1 ? fling / 3 + base * (1 - letGo.drawn) : 0;
+  const landing = letGo ? closing - (letGo.whole ?? 0) : 0;
+  const go = reduced ? fast + read : letGo ? Math.max(closing, landing + fling / 3) + draw + fast : fast * 0.75 + draw + base;
+  const up = reduced ? go : go + fling / 2, end = reduced ? go + fast : up + rise;
+  // From when what the reader shows next can be seen under its fading cover.
+  const seen = reduced ? go + fling / 2 : up + rise / 3;
+
   const { copy: ghost, place, remove: removeCopy } = stillCopy(card);
   unnameReader(ghost);
   ghost.setAttribute("data-flying-card", answer);
-  Object.assign(ghost.style, { position: "fixed", inset: "auto", left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`,
-    height: `${box.height}px`, margin: "0", transform, transition: "none", borderRadius: style.borderRadius, borderColor: style.borderColor, boxShadow: style.boxShadow, zIndex: "var(--layer-flying-card)", transformOrigin: style.transformOrigin });
+  const layer = { position: "fixed", inset: "auto", left: `${box.left}px`, top: `${box.top}px`, width: `${width}px`, height: `${height}px`,
+    margin: "0", zIndex: "var(--layer-flying-card)" };
+  Object.assign(ghost.style, layer, { transform, transition: "none", borderRadius: style.borderRadius, borderColor: style.borderColor, boxShadow: style.boxShadow });
+  const veil = document.createElement("div");
+  veil.className = "absolute inset-0 z-50 [background:var(--card-paper)]";
+  ghost.append(veil);
+  // The stamp stands over the card, not on it: it does not go where the card goes.
+  const over = document.createElement("div");
+  over.setAttribute("aria-hidden", "true");
+  // Its box has the card's borders, unseen, as the swipe's own stamp's has, so it stands where that one stood.
+  Object.assign(over.style, layer, { pointerEvents: "none", border: "0 solid transparent", borderWidth: style.borderWidth });
   const mark = document.createElement("div");
   mark.setAttribute("data-stamp", "");
-  mark.className = `${stampPlace} z-50`;
-  // In the middle of what still shows of a card carried aside, as the swipe's preview is.
-  mark.style.translate = `calc(-50% - ${(matrix?.m41 ?? 0) / 2}px) 0`;
-  mark.append(stampLabel(answer, stamp));
-  ghost.append(mark);
-  place();
-  flights++;
-  const arrival = coming > 0 ? ghost.animate([{ opacity: ghost.style.opacity || 1, translate: ghost.style.translate || "none" }, { opacity: 1, translate: "none" }],
-    { duration: coming, easing: outCurve, fill: "forwards" }) : null;
-  if (arrival) void arrival.finished.catch(() => {}); // Freezing the arrival cancels its owned animation.
-  /** As much of the copy as shows now: what it leaves from, its arrival ended where it is. */
-  const shown = () => {
-    if (arrival && arrival.playState !== 'finished') {
-      // Freeze only the properties this arrival owns. commitStyles can throw after a surface has been detached.
-      const drawn = getComputedStyle(ghost);
-      ghost.style.opacity = drawn.opacity;
-      ghost.style.translate = drawn.translate;
-      arrival.cancel();
-      const opacity = Number.parseFloat(drawn.opacity);
-      return Number.isNaN(opacity) ? 1 : opacity;
-    }
-    // A finished arrival ends whole; otherwise the copy has the opacity its card had, already read when copied.
-    return arrival ? 1 : cardOpacity;
+  mark.className = stampPlace;
+  mark.append(stampLabel(answer, words));
+  over.append(mark);
+  for (const each of [ghost, over]) each.style.setProperty("--card-paper", paper);
+  const told = beside && stillCopy(beside);
+  if (told) Object.assign(told.copy.style, layer, { left: `${besideBox!.left}px`, top: `${besideBox!.top}px`, width: `${besideBox!.width}px`, height: `${besideBox!.height}px`, backgroundColor: besidePaper });
+  place(); told?.place();
+  ghost.after(over);
+
+  clearSettled?.();
+  const own = {}, next = reduced ? null : takeNextCard(card, own), cover = next && coverCard(card);
+  const blank = cover?.firstElementChild as HTMLElement | undefined;
+  if (next) next.sheet.hidden = true;
+  const running: Animation[] = [];
+  /** One part of the time line: `at` and `time` in ms from the answer. What comes in is there from the start; what goes waits as it was. */
+  const play = (element: Element, frames: Keyframe[], at: number, time: number, curve: string, comes = true, rest = 0) => {
+    const animation = element.animate(frames, { delay: at, duration: time, endDelay: rest, easing: curve, fill: comes ? "both" : "forwards" });
+    void animation.finished.catch(() => {}); // Cancelled with the rest.
+    running.push(animation);
+    return animation;
   };
-  // Departure starts at local submission; this hold only makes a button's stamp readable. Under a finger the stamp is
-  // already there, and what is left of it plays as the card goes.
-  const appear = letGo ? 0 : fast;
-  const showing = mark.animate([{ opacity: 0 }, { opacity: 1 }],
-    { duration: appear, easing: outCurve, fill: "both" });
-  // The ring's line is drawn by its dash offset, which the compositor does not move alone: one 38px circle, for less than 0.3s.
-  const drawn = reduced ? [] : [
-    mark.querySelector("[data-stamp-ring]")!.animate([{ strokeDashoffset: RING_OPEN }, { strokeDashoffset: 0 }],
-      { duration: close, delay: appear, easing: letGo ? "linear" : closeCurve, fill: "both" }),
-    mark.querySelector("[data-stamp-glyph]")!.animate([{ opacity: 0, scale: 0.4 }, { opacity: 1, scale: 1 }],
-      { duration: base, delay: appear + close, easing: landCurve, fill: "both" }),
-  ];
-  if (letGo) for (const each of drawn) each.currentTime = letGo.stamped;
-  const hold = letGo ? 0 : reduced ? appear + read : appear + close + base + rest, called = performance.now();
-  // Counted on the stamp's own time line: a stamp that starts showing late (the next card being drawn first) is
-  // still held whole; before it starts, all of the hold is still to come. (Something
-  // with no time line, such as a test's stand-in, is counted from now.)
-  const left = () => showing.startTime === undefined ? hold - (performance.now() - called)
-    : showing.startTime === null ? hold : hold - (Number(document.timeline.currentTime) - Number(showing.startTime));
+  const part = (name: string) => mark.querySelector(`[data-stamp-${name}]`)!;
+  if (coming > 0) play(ghost, [{ opacity: ghost.style.opacity || 1, translate: ghost.style.translate || "none", scale: style.scale || "none" },
+    { opacity: 1, translate: "none", scale: "none" }], 0, coming, outCurve);
+  // The stamp's first part is the clock of the whole: it lasts to the end.
+  const clock = play(mark, [{ opacity: letGo ? 1 : 0 }, { opacity: 1 }], 0, fast, outCurve, true, end - fast);
+  if (from && !reduced) {
+    play(part("outline"), [{ opacity: 1 }, { opacity: 0 }], landing, fast, "linear");
+    play(part("outline").firstElementChild!, [{ opacity: from.seen, scale: from.scale }, { opacity: 1, scale: 0.84 }], 0, closing || 1, turnCurve);
+    play(part("ring"), [{ strokeDashoffset: from.ring }, { strokeDashoffset: 0 }], 0, closing || 1, turnCurve);
+    play(part("line"), [{ strokeDashoffset: from.line }, { strokeDashoffset: 0 }], 0, closing || 1, turnCurve);
+    play(part("disc"), [{ opacity: 0 }, { opacity: 1 }], landing, fling / 3, "linear");
+    play(part("disc"), [{ scale: 0.84 }, { scale: 1 }], landing, draw, landCurve);
+    play(part("words"), [{ opacity: from.words * from.seen }, { opacity: 1 }], 0, closing + fast, "linear");
+  } else if (!reduced) {
+    play(part("disc"), [{ scale: 0.7 }, { scale: 1 }], 0, draw, landCurve);
+    play(part("glyph"), [{ strokeDashoffset: LINE_OPEN }, { strokeDashoffset: 0 }], fast * 0.75, draw, turnCurve);
+  }
+  // The card's own words are covered but for a trace, and wholly before it fades.
+  play(veil, [{ opacity: from?.veil ?? 0 }, { opacity: 0.95 }], 0, letGo ? fling / 3 : fast, outCurve);
+  play(veil, [{ opacity: 0.95 }, { opacity: 1 }], Math.max(0, go - fling / 2), fling / 2, "linear", false);
+  const away = letGo && !reduced ? (carried || (answer === "hold" ? -1 : 1)) < 0 ? -(box.left + width + AWAY_PAST) : viewWidth - box.left + AWAY_PAST : 0;
+  const left = away ? play(ghost, [{ transform }, { transform: `translateX(${away}px)` }], 0, fling, "linear")
+    : play(ghost, [{ opacity: 0 }], go, reduced ? fast : fling, turnCurve, false);
+  play(mark, [{ opacity: 1 }, { opacity: 0 }], go, letGo || reduced ? fast : fling, "linear", false);
+  if (told) play(told.copy, [{ opacity: 1 }, { opacity: 0 }], up, fast, "linear", false);
+  if (next && cover && blank) {
+    const start = behindPose(Math.min(1, Math.abs(carried) / width)), waits = behindPose(1);
+    for (const each of [card, blank]) {
+      play(each, letGo ? [start, waits] : [waits, waits], 0, fling, "linear");
+      play(each, [waits, { translate: "0px 0px", scale: "1" }], up, rise, riseCurve, false);
+    }
+    play(blank, [{ opacity: 1 }, { opacity: 0 }], up + rise * 0.07, rise * 0.8, riseCurve, false);
+    play(next.behind, [{ opacity: 1 }, { opacity: 0 }], up, rise * 2 / 3, turnCurve, false);
+  }
+
+  const called = performance.now();
+  /** Where the time line is: the stamp's own, which starts late when the next card is being drawn first. (Something with no
+   * time line, such as a test's stand-in, is counted from the call.) */
+  const now = () => clock.currentTime === undefined ? performance.now() - called : Number(clock.currentTime ?? 0);
   // A press this soon is the same click again.
-  const shield = hold ? document.createElement("div") : null, again = () => left() > hold - base;
+  const again = () => now() < base;
+  const shield = letGo ? null : document.createElement("div");
   if (shield) {
     shield.setAttribute("aria-hidden", "true");
-    Object.assign(shield.style, { position: "fixed", left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`,
-      zIndex: "var(--layer-flying-card)", touchAction: "none" });
+    Object.assign(shield.style, layer, { touchAction: "none" });
     for (const kind of ["pointerdown", "pointerup", "click", "dblclick", "contextmenu"]) shield.addEventListener(kind, event => {
       event.preventDefault(); event.stopPropagation();
-      // A later press is the person moving on: the copy goes now.
-      if (kind === "pointerdown" && !again()) handle.leave();
+      // A later press is the person moving on: the card goes now.
+      if (kind === "pointerdown" && !again()) flight.leave();
     });
     document.body.append(shield);
   }
   // A key that acts (a letter such as H, Space, Enter, Escape, Delete) is not taken by the next card hidden under the
-  // stamp: like a press, it sends the copy off. Typing in a field, moving the focus (Tab,
+  // stamp: like a press, it sends the card off. Typing in a field, moving the focus (Tab,
   // Shift+Tab) and the browser's own keys go on as they are.
   const key = (event: KeyboardEvent) => {
     const acts = event.key.length === 1 || ["Enter", "Escape", "Backspace", "Delete"].includes(event.key);
     if (!acts || event.metaKey || event.ctrlKey || event.altKey || event.isComposing || event.target instanceof Element
       && event.target.closest("input, textarea, select, [contenteditable=true], [contenteditable='']")) return;
     event.preventDefault(); event.stopImmediatePropagation();
-    if (!again()) handle.leave();
+    if (!again()) flight.leave();
   };
   if (shield) window.addEventListener("keydown", key, true);
-  let gone: Animation | null = null, timer: ReturnType<typeof setTimeout> | undefined, deadline: ReturnType<typeof setTimeout> | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined, deadline: ReturnType<typeof setTimeout> | undefined;
   let removed = false;
-  const visibility = () => { if (document.visibilityState === 'hidden') remove(); };
-  /** The stamp's hold ends: the next card takes presses and keys again, whether the copy flies off or is taken away. */
+  /** The stamp's hold ends: the next card takes presses and keys again. */
   const release = () => {
     clearTimeout(timer);
+    flight.held = false;
     shield?.remove();
     window.removeEventListener("keydown", key, true);
-    if (holding === handle) holding = null;
   };
   const remove = () => {
     if (removed) return;
     removed = true;
     clearTimeout(deadline);
     release();
+    if (flying === flight) flying = null;
+    if (clearSettled === remove) clearSettled = null;
     window.removeEventListener('pagehide', remove);
     document.removeEventListener('visibilitychange', visibility);
-    flights--;
-    arrival?.cancel(); showing.cancel(); for (const each of drawn) each.cancel(); gone?.cancel();
-    removeCopy();
+    for (const each of running) each.cancel();
+    putAway(next, own);
+    if (cover) cover.hidden = true;
+    over.remove(); removeCopy(); told?.remove();
   };
-  const end = (animation: Animation) => {
-    release();
-    gone = animation;
-    void animation.finished.then(remove, remove);
+  const visibility = () => { if (document.visibilityState === 'hidden') remove(); };
+  /** The hold and the end follow the time line; the end is also bounded when that never runs (paused, or no time line). */
+  const follow = () => {
+    clearTimeout(timer); clearTimeout(deadline);
+    const wait = () => { const rest = go - now(); if (rest > 0) timer = setTimeout(wait, rest); else release(); };
+    wait();
+    deadline = setTimeout(remove, Math.max(0, end - now()) + duration("slow"));
   };
-  const [x, y] = AWAY[answer], past = 8;
-  const awayX = x > 0 ? viewWidth - box.left + past : x < 0 ? -(box.left + width + past) : 0;
-  const awayY = y > 0 ? viewHeight - box.top + past : 0;
-  // A card as wide as the screen, or one going down, goes whole. One going over the panes beside it fades on its way.
-  const beside = x !== 0 && width < viewWidth - 1;
-  const handle: Flight = {
-    untilLeaving: () => gone ? 0 : Math.max(0, left()),
+  const flight: NonNullable<typeof flying> = {
+    held: !!shield,
+    untilLeaving: () => Math.max(0, go - now()),
+    untilShown: () => Math.max(0, seen - now()),
     leave() {
-      if (removed || gone) return;
-      const from = shown();
-      // Let go by a finger, it goes on evenly at the finger's speed, within fast..base.
-      const way = Math.abs(awayX - (matrix?.m41 ?? 0));
-      const time = letGo?.speed ? Math.min(base, Math.max(fast, way / Math.abs(letGo.speed))) : cross;
-      // What is left of its stamp is hurried to be whole by half the way, so a short flick is seen answered too.
-      if (letGo) for (const each of drawn) each.playbackRate = Math.max(1, (close + base - letGo.stamped) / (time / 2));
-      end(ghost.animate(reduced ? [{ opacity: from }, { opacity: 0 }]
-        : [{ transform, opacity: from }, { opacity: from, offset: beside ? 0.25 : 0.5 }, { transform: `translate(${awayX}px, ${awayY}px)`, opacity: beside ? 0 : from }],
-        { duration: reduced ? cross : time, easing: reduced ? outCurve : letGo ? "linear" : flingCurve, fill: "forwards" }));
+      if (removed || now() >= go) return;
+      for (const each of running) if (Number(each.currentTime ?? 0) < go) each.currentTime = go;
+      release(); follow();
+    },
+    settle() {
+      if (removed) return;
+      const pose = blank && getComputedStyle(card), covered = blank && getComputedStyle(blank).opacity;
+      const at = pose && { translate: pose.translate, scale: pose.scale }, still = { translate: "0px 0px", scale: "1" };
+      const ground = next && getComputedStyle(next.behind).opacity;
+      const [gone, stamped] = [getComputedStyle(ghost).opacity, getComputedStyle(mark).opacity];
+      // From where each part is seen now: the leaving ones fade there, the next card comes the rest of its way.
+      for (const each of running.splice(0)) if (each !== left || !away) each.cancel(); else running.push(each);
+      if (flying === flight) flying = null;
+      release(); clearTimeout(deadline); told?.remove();
+      if (!away) play(ghost, [{ opacity: gone }, { opacity: 0 }], 0, fast, outCurve);
+      const last = play(mark, [{ opacity: stamped }, { opacity: 0 }], 0, fast, outCurve);
+      if (next && blank && at) {
+        play(next.behind, [{ opacity: ground! }, { opacity: 0 }], 0, fast, outCurve);
+        play(card, [at, still], 0, fast, outCurve);
+        play(blank, [{ ...at, opacity: covered! }, { ...still, opacity: 0 }], 0, fast, outCurve);
+      }
+      void last.finished.then(remove, () => {});
+      deadline = setTimeout(remove, fast + duration("slow"));
+      clearSettled = remove;
     },
   };
   document.addEventListener('visibilitychange', visibility);
   window.addEventListener('pagehide', remove);
-  // Decoration has a bounded lifetime even if its animation is cancelled, paused or never acquires a timeline.
-  const recovery = cross + slow;
-  const guard = () => {
-    clearTimeout(deadline);
-    deadline = setTimeout(remove, coming + Math.max(0, left()) + recovery);
-  };
-  guard();
-  // The stamp's native animation can acquire its timeline after creation. Its bounded recovery follows the same clock as
-  // the hold, rather than collecting a still-readable copy while the hold is legitimately waiting for it.
-  void showing.ready?.then(() => { if (!removed) guard(); }, remove);
-  void showing.finished.catch(remove);
-  for (const each of drawn) void each.finished.catch(() => {}); // Cancelled with the copy.
-  if (!hold) handle.leave();
-  else {
-    holding = handle;
-    const wait = () => { if (removed) return; const rest = left(); if (rest > 0) timer = setTimeout(wait, rest); else handle.leave(); };
-    timer = setTimeout(wait, hold);
-  }
-  return handle;
+  flying = flight;
+  follow();
+  void clock.ready?.then(() => { if (!removed && flying === flight) follow(); }, () => {});
+  void clock.finished.then(remove, () => {});
+  return flight;
 }
+/** A finger takes the card shown: one still giving way to it is out of the way at once. */
+export const settleDeparture = () => flying?.settle();
 
-/** How long until the stamped copy on screen starts to leave (0 when none holds): what follows it waits as long. */
-export const untilLeaving = () => holding?.untilLeaving() ?? 0;
+/** How long until the next card, or what the reader shows with none left, can be seen (0 when nothing covers it). */
+export const untilShown = () => flying?.untilShown() ?? 0;
 
-/** A resting copy shields the next reader action, including controls outside its panel. A carried swipe holds none. */
-export const readerActionsHeld = () => untilLeaving() > 0;
+/** A pressed answer's stamp shields the next reader action, including controls outside its panel. A carried swipe's holds none. */
+export const readerActionsHeld = () => !!flying?.held && flying.untilLeaving() > 0;

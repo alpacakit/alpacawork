@@ -301,23 +301,29 @@
 
 /* The moving pictures: parts found by their data marks, drawn and timed here. */
 @layer components {
-  /* The stamp previewed under a finger (swipe-answer.tsx): there soon after the finger sets off, its ring closing with the
-     way to the line, its glyph landing on the line and taken back short of it. */
-  [data-swipe-mark] { opacity: min(1, calc(4 * var(--swipe))); }
-  [data-swipe-mark] [data-stamp-ring] { stroke-dashoffset: calc(var(--ring-open) * (1 - var(--swipe))); }
-  [data-swipe-mark] [data-stamp-glyph] { opacity: 0; scale: 0.4; transition: opacity var(--motion-base) var(--ease-stamp), scale var(--motion-base) var(--ease-stamp); }
-  [data-armed] > [data-swipe-mark] [data-stamp-glyph] { opacity: 1; scale: 1; }
-  @media (prefers-reduced-motion: reduce) { [data-swipe-mark] [data-stamp-glyph] { scale: 1; } }
+  /* The card's own words are kept off a stamp's: its paper lies behind it, fading out at the edge. */
+  [data-stamp-halo] { background: radial-gradient(closest-side, var(--card-paper, transparent) 58%, transparent); }
+  /* Its outline is only for while it is drawn. */
+  [data-stamp-outline] { opacity: 0; }
+  /* The stamp drawn under a finger (swipe-answer.tsx, which draws its lines): whole, its disc fills, and taken back it empties. */
+  [data-swipe-mark] [data-stamp-outline] { opacity: 1; transition: opacity var(--motion-fast) linear; }
+  [data-swipe-mark] [data-stamp-disc] { opacity: 0; scale: 0.84; transition: opacity var(--motion-fast) linear, scale var(--motion-fast) linear; }
+  [data-swipe-mark] [data-stamp-words], [data-swipe-veil] { transition: opacity var(--motion-fast) var(--ease-out); }
+  [data-armed] > [data-swipe-mark] [data-stamp-outline] { opacity: 0; }
+  [data-armed] > [data-swipe-mark] [data-stamp-disc] { opacity: 1; scale: 1; transition: opacity calc(var(--motion-fast) / 2) linear, scale var(--motion-stamp) var(--ease-pop); }
+  /* The next card behind: its corners and edge as a sheet's, the ground filling what its corners leave. */
+  [data-next-sheet] { border: 1px solid var(--behind-edge); border-radius: var(--radius-surface); outline: 7px solid var(--behind-card); }
 
   /* The getting-started guide's picture of answering on a phone (PhoneSwipePicture), one loop: the finger touches the
-     card (on a question's, it taps a choice and that is picked), drags it right, the swipe's stamp shows and its glyph
-     lands, the card goes, and the next comes. Each part plays the same loop, so they keep in step. With motion reduced,
+     card (on a question's, it taps a choice and that is picked), drags it right, the swipe's stamp is drawn and
+     fills, the card goes, and the next comes. Each part plays the same loop, so they keep in step. With motion reduced,
      all stand still at the swipe. */
   [data-guide-phone-swipe] { --guide-swipe: 5s; }
   [data-guide-swipe-card] { animation: guide-swipe-card var(--guide-swipe) var(--ease-in-out) infinite; transform-origin: 50% 120%; }
   [data-guide-swipe-choice]::before { content: ""; position: absolute; inset: 0; background-color: color-mix(in oklab, var(--ink) 55%, transparent); opacity: 0; animation: guide-swipe-choice var(--guide-swipe) linear infinite; }
   [data-guide-swipe-stamp] { animation: guide-swipe-stamp var(--guide-swipe) var(--ease-out) infinite; }
-  [data-guide-swipe-stamp] [data-stamp-glyph] { animation: guide-swipe-glyph var(--guide-swipe) var(--ease-stamp) infinite; }
+  [data-guide-swipe-stamp] [data-stamp-outline] { animation: guide-swipe-outline var(--guide-swipe) linear infinite; }
+  [data-guide-swipe-stamp] [data-stamp-disc] { animation: guide-swipe-disc var(--guide-swipe) var(--ease-out) infinite; }
   [data-guide-swipe-finger] { animation: guide-swipe-finger var(--guide-swipe) var(--ease-in-out) infinite; }
   [data-guide-phone-swipe="send"] [data-guide-swipe-finger] { animation-name: guide-swipe-finger, guide-swipe-tap; }
   /* The way what is sent goes in the picture of who does what (RolesPicture, lit "sent"), one loop: a box's lit copy

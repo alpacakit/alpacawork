@@ -129,20 +129,10 @@ async function begin(page: Page, runtime: Runtime, project: string, task: string
   else await expect(reader(page).locator('[data-question="1"]')).toBeVisible();
 }
 
-test("an answer flies the card off stamped and the next question comes forward; Back returns to the answered one without moving again; the last says every question was answered", async ({ page, runtime, project }) => {
+test("an answer stamps the card, which fades, and the next question comes forward; Back returns to the answered one without moving again; the last says every question was answered", async ({ page, runtime, project }) => {
   const [first, second] = await serverOrder(runtime, await questions(runtime, project, 2));
   await page.setViewportSize({ width: 1440, height: 900 });
   await recordAnimations(page);
-  // Where the copy stands when its flight ends: a docked card starts away from the screen's edge (departure.ts's box.left).
-  await page.addInitScript(() => {
-    const cancel = Animation.prototype.cancel;
-    Animation.prototype.cancel = function () {
-      const target = (this.effect as KeyframeEffect)?.target;
-      if (target instanceof Element && target.matches("[data-flying-card]") && this.playState === "finished")
-        ((window as unknown as { flightEnds: { left: number }[] }).flightEnds ??= []).push({ left: target.getBoundingClientRect().left });
-      return cancel.call(this);
-    };
-  });
   await begin(page, runtime, project, first!);
   await expect(page.locator("[data-turn-pager]")).toHaveCount(0);
   // The answered card leaving is the flight alone: no crossfade's copy is laid over the reader as well.
@@ -154,7 +144,7 @@ test("an answer flies the card off stamped and the next question comes forward; 
   });
   const crossfades = () => page.evaluate(() => (window as unknown as { crossfades: { copies: number } }).crossfades.copies);
   await approve(page);
-  await expect(flying(page).locator("[data-stamp]")).toHaveText("Done");
+  await expect(page.locator("[data-stamp]")).toHaveText("Done");
   await baseExpect(flying(page)).toHaveAttribute("data-flying-card", "done");
   // The reader under the copy is already on the next question.
   await expect(shown(page)).toHaveText(second!);
@@ -163,8 +153,8 @@ test("an answer flies the card off stamped and the next question comes forward; 
   // The stamp said it; no toast says it again.
   await expect(page.locator("[data-toast]")).toHaveCount(0);
   const flights = await animationsOf(page, "flying");
-  baseExpect(String(flights[0]!.at(-1)!.transform)).toMatch(/^translate\(\d/);
-  baseExpect(await page.evaluate(() => (window as unknown as { flightEnds?: { left: number }[] }).flightEnds?.some(end => end.left > innerWidth))).toBe(true);
+  // A pressed answer's card crosses no pane: it fades where it is.
+  baseExpect(flights).toEqual([[{ opacity: 0 }]]);
   baseExpect(await crossfades()).toBe(0);
   // The press went as the user's words, and the coordinator confirmed the review quoting them.
   await quoted(runtime, first!, "review_approved", new RegExp(`^Approve ${first}$`));
@@ -182,7 +172,7 @@ test("an answer flies the card off stamped and the next question comes forward; 
 
   await approve(page);
   // The last: the answered card says every question was answered, with a ring of one piece per answer and how each was answered.
-  await expect(reader(page).getByText("You've answered everything awaiting review")).toBeVisible();
+  await expect(reader(page).getByText("You have answered everything awaiting review")).toBeVisible();
   await expect(reader(page).locator("[data-answered-ring]")).toHaveAttribute("data-answered-ring", "2");
   await expect(reader(page).locator("[data-answered-count]")).toHaveText("2 done");
   await settled(page);
@@ -353,7 +343,7 @@ for (const [width, count] of [[390, 1]] as [number, 1 | 2][]) residualQuestionTe
       }
       // This is the regression assertion: on old main one card reappears, or A returns after B, with the SAME Q ID.
       await expect(reader(page).locator('[data-empty-deck]'), 'A completed free-text send must remain outside the automatic deck').toBeVisible();
-      await expect(reader(page).getByText("You've answered everything awaiting review")).toBeVisible();
+      await expect(reader(page).getByText("You have answered everything awaiting review")).toBeVisible();
       await expect(shown(page)).toHaveText(ids.at(-1)!);
       await unchangedQuestions();
       // A visually covered question must not remain operable through Tab/Space or exposed to assistive readers.

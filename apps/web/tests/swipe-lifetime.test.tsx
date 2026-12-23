@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
 import { useRef } from 'react';
 import { useSwipeAnswer } from '../src/features/reader/swipe-answer';
-import { cardFlying, flyAway } from '../src/features/reader/departure';
+import { flyAway } from '../src/features/reader/departure';
 import { settle, settleTime } from '../src/lib/motion';
 
 const run = vi.fn(() => 'retired' as 'retained' | 'retired' | 'rejected');
@@ -77,11 +77,9 @@ test('a paused decorative flight has a deadline and removes its input shield too
   vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ startTime: null, playState: 'paused',
     finished: new Promise(() => {}), cancel() {} }) as unknown as Animation);
   flyAway('send', 'Sent');
-  expect(cardFlying()).toBe(true);
   expect(document.querySelector('[data-flying-card]')).toBeTruthy();
   await vi.advanceTimersByTimeAsync(10_000);
   expect(document.querySelector('[data-flying-card]')).toBeNull();
-  expect(cardFlying()).toBe(false);
   expect(document.body.children).toHaveLength(1);
   card.remove();
 });
@@ -94,7 +92,6 @@ test('hiding a flight removes it once and a hidden receipt creates no copy', () 
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
   document.dispatchEvent(new Event('visibilitychange'));
   window.dispatchEvent(new Event('pagehide'));
-  expect(cardFlying()).toBe(false);
   expect(document.querySelector('[data-flying-card]')).toBeNull();
   expect(flyAway('send', 'Sent')).toBeNull();
   expect(document.body.children).toHaveLength(1);
@@ -172,7 +169,7 @@ test("a departing card reads its own animations and opacity before its copy is p
   });
   const computed = vi.spyOn(window, 'getComputedStyle');
   vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ finished: new Promise(() => {}), cancel() {} }) as unknown as Animation);
-  flyAway('send', 'Sent', { speed: 2, stamped: 0 });
+  flyAway('send', 'Sent', { drawn: 0.5, whole: null });
   expect(card.getAnimations).toHaveBeenCalled();
   expect(placedWhileReading).toBe(false);
   expect(computed.mock.contexts.some(target => target instanceof Element && target.hasAttribute('data-flying-card'))).toBe(false);
@@ -186,19 +183,15 @@ test('a departing card that shows nothing at all leaves from opacity 0 rather th
   card.style.opacity = '0';
   card.append(document.createElement('div'));
   document.body.append(card);
-  const flights: Keyframe[][] = [];
-  vi.spyOn(Element.prototype, 'animate').mockImplementation(function (this: Element, frames) {
-    if (this.hasAttribute('data-flying-card')) flights.push(frames as Keyframe[]);
-    return { finished: new Promise(() => {}), cancel() {} } as unknown as Animation;
-  });
-  flyAway('send', 'Sent', { speed: 2, stamped: 0 });
-  expect(flights[0]?.[0]?.opacity).toBe(0);
+  vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ finished: new Promise(() => {}), cancel() {} }) as unknown as Animation);
+  flyAway('send', 'Sent', { drawn: 0.5, whole: null });
+  expect(document.querySelector<HTMLElement>('[data-flying-card]')!.style.opacity).toBe('0');
   window.dispatchEvent(new Event('pagehide'));
   card.remove();
 });
 
 test('a card caught on its way back goes on from where it is, and only the finger\'s own way decides', () => {
-  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(390); // the line at 86px
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(390); // the line at 150px
   render(<Swipe />);
   pointer('pointerdown', 50); pointer('pointermove', 210); pointer('pointercancel', 210);
   // Caught at once, it is still where it was let go (the stand-in animation has not moved it).
@@ -207,6 +200,20 @@ test('a card caught on its way back goes on from where it is, and only the finge
   // 20px of the finger, flicked or not, is short of answering, though the card is drawn past the line.
   pointer('pointermove', 120); pointer('pointerup', 120);
   expect(run).not.toHaveBeenCalled();
+});
+
+for (const [name, to, answers] of [
+  ['held at the line', [210, 210], true],
+  ['short of the line', [180, 180], false],
+  ['back a little from the line', [210, 206], true],
+  ['back further from the line', [210, 180], false],
+] as const) test(`a finger let go ${name} ${answers ? 'answers' : 'takes nothing'}`, () => {
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(390); // the line at 150px
+  render(<Swipe />);
+  pointer('pointerdown', 50); for (const x of to) pointer('pointermove', x);
+  pointerClock += 400; // Held still before it is let go.
+  pointer('pointerup', to[1]);
+  expect(run).toHaveBeenCalledTimes(answers ? 1 : 0);
 });
 
 test('a card let go springs back from where it is, at the speed it was let go, and comes to rest in place', () => {

@@ -7,7 +7,7 @@ import { readerHasTask } from "@/data/queries";
 import { useWorkspaceStore } from "@/data/workspace-store";
 import { readScheduler } from "@/data/read-scheduler";
 import { duration, easing, reducedMotion, rise } from "@/lib/motion";
-import { untilLeaving } from "./departure";
+import { untilShown } from "./departure";
 import { useViewStore } from "@/state/view-store";
 import { closeReaderStep } from "@/state/history-step";
 import { leaveAnsweredCard, moveOn, movingOn, submittedAnswers, takeCompletionAnimation, turnToCard, useSitting, type Answer, type Departure } from "./next-question";
@@ -93,7 +93,7 @@ export function useReaderReads() {
  * After the last card has flown, the answered card says every question was answered: a ring cut into one
  * piece per answered task fills piece by piece, a tick draws itself inside and the ring settles with a small overshoot;
  * then how many tasks ended with each kind of answer (each task once, by the answer given to it last; together they
- * are the ring's pieces), and Close, which has the focus so Enter closes. It starts as the flying card is half gone (after its stamp's hold), so it is seen. With reduced motion it only fades in.
+ * are the ring's pieces), and Close, which has the focus so Enter closes. It starts once the answered card's stamp has gone and this shows from under its cover, so it is seen. With reduced motion it only fades in.
  */
 /** The completion surface and the region it covers must share this one visibility decision. */
 export function useEmptyDeck(taskId: string | undefined) {
@@ -131,7 +131,7 @@ function AllAnswered({ taskId, answers }: { taskId: string; answers: Departure[]
   const ring = useRef<SVGSVGElement>(null), tick = useRef<SVGPathElement>(null), words = useRef<HTMLDivElement>(null), close = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (!takeCompletionAnimation(taskId)) return;
-    const start = untilLeaving() + duration("fling") / 2;
+    const start = untilShown();
     if (reducedMotion()) { for (const element of [ring.current, words.current, close.current]) rise(element, start); return; }
     // The pieces fill one after another, fast apart at most, the last one done within two slow lengths: many answers do
     // not make it longer.

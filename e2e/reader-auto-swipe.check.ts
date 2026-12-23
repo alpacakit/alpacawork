@@ -62,7 +62,7 @@ async function countFlights(page: Page) {
     const seen = { flights: 0 };
     (window as unknown as { seen: typeof seen }).seen = seen;
     new MutationObserver(records => { for (const record of records) for (const node of record.addedNodes)
-      if (node instanceof Element && node.hasAttribute("data-flying-card")) seen.flights++; }).observe(document, { childList: true, subtree: true });
+      if (node instanceof Element && (node.matches("[data-flying-card]") || node.querySelector("[data-flying-card]"))) seen.flights++; }).observe(document, { childList: true, subtree: true });
   });
 }
 const flights = (page: Page) => page.evaluate(() => (window as unknown as { seen: { flights: number } }).seen.flights);
