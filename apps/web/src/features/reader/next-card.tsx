@@ -1,7 +1,7 @@
 /**
  * The next card behind the answered one: a blank sheet, smaller and lower, on a darker ground. It shows from the first
  * pixel a finger carries the card aside, and stays blank until the stamp has been read, so there is nothing new to
- * read meanwhile; then it rises into place and its blank cover fades (departure.ts). The reader is one element that
+ * read meanwhile; then its blank cover fades as it rises into place (departure.ts). The reader is one element that
  * already shows the next card once the answer is admitted, so before that the sheet stands behind it (`CardBehind`), and after
  * it the reader itself takes the sheet's place under the same blank sheet as a cover (`CardCover`).
  */

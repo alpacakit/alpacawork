@@ -205,6 +205,22 @@ test.each([['goes on off a phone\'s screen', 390, true], ['fades where it is bes
   expect(moved.length > 0).toBe(crosses);
 });
 
+test('a pressed answer leaves no empty moment: the next card\'s words start to come as the answered card starts to go', () => {
+  const holder = document.createElement('div');
+  holder.innerHTML = '<div data-card-behind><div></div></div><aside data-reader-mode="pane"></aside><div data-card-cover><div data-blank></div></div>';
+  document.body.append(holder);
+  onTestFinished(() => holder.remove());
+  const fades = new Map<string, number>();
+  vi.spyOn(Element.prototype, 'animate').mockImplementation(function (this: Element, frames, timing) {
+    const part = this.matches('[data-flying-card]') ? 'answered' : this.matches('[data-blank]') ? 'cover' : null;
+    if (part && Number((frames as Keyframe[]).at(-1)!.opacity) === 0) fades.set(part, Number((timing as KeyframeAnimationOptions).delay));
+    return { startTime: null, finished: new Promise(() => {}), cancel() {} } as unknown as Animation;
+  });
+  flyAway('done', 'Done');
+  expect(fades.get('answered')).toBeGreaterThan(0);
+  expect(fades.get('cover')).toBe(fades.get('answered'));
+});
+
 test('a card caught on its way back goes on from where it is, and only the finger\'s own way decides', () => {
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(390); // the line at 150px
   render(<Swipe />);
