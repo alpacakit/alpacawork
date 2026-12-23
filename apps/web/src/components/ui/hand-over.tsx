@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { duration, easing, reducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { onFoldSettled } from "./fold-motion";
@@ -27,18 +27,28 @@ export type HandOver = {
  * `still`: the change is no move of the row (its first measure came), and is taken at once.
  */
 export function useHandOver(handed: boolean, still = false): HandOver {
-  const line = useRef<HTMLElement>(null), away = useRef<(() => void) | null>(null), stopLast = useRef<(() => void) | null>(null);
+  const line = useRef<HTMLElement>(null), away = useRef<(() => void) | null>(null);
+  const fade = useRef<Fade | null>(null), moves = useRef(false);
   const hand = useMemo<HandOver>(() => ({
     line, handed, still, away,
     room: () => line.current && !still && !reducedMotion() ? outerHeight(line.current) : 0,
     start: (body, opening) => {
       if (!line.current) return;
-      stopLast.current = dissolve(line.current, body, opening, stopLast.current, () => { stopLast.current = null; away.current?.(); });
+      moves.current = true;
+      fade.current = dissolve(line.current, body, opening, fade.current, () => away.current?.());
     },
   }), [handed, still]);
-  // What takes it over did not move (too far off the screen, drawn open at once): the line is gone at once too. React
+  // What takes it over did not move (too far off the screen, drawn open at once): the line is there or gone at once too. React
   // runs the layout effects of what a component draws before its own, so a body that moved has called `start` by now.
-  useLayoutEffect(() => { if (handed && !stopLast.current) away.current?.(); }, [handed]);
+  useLayoutEffect(() => {
+    if (!moves.current) {
+      fade.current?.drop();
+      fade.current = null;
+      if (handed) away.current?.();
+    }
+    moves.current = false;
+  }, [handed]);
+  useEffect(() => () => fade.current?.drop(), []);
   return hand;
 }
 
@@ -59,37 +69,48 @@ export function HandedLine({ hand: { handed, still, away }, className, children 
     className={cn("block min-w-0", className, leaving && "pointer-events-none h-0")}>{children}</span>;
 }
 
+/** A fade between a line and what takes it over. `drop` lets go of all of it at once, wherever it has got to. */
+type Fade = { running: boolean; drop: () => void };
+
 /**
  * Fades `line` and `body` over: words drawn alike into each other, both moving by the distance between them so they stay
- * on one place; words that differ one after the other, each where it stands. A turn on the way goes on from what is drawn. `ended` is told once nothing of it is left. Returns
- * how to drop it.
+ * on one place; words that differ one after the other, each where it stands. Turned on the way, it goes on from what
+ * `last` draws. `opened` is told once the body stands open and the line is to be taken away.
  */
-function dissolve(line: HTMLElement, body: HTMLElement, opening: boolean, stopLast: (() => void) | null, ended: () => void): () => void {
-  const drawn = stopLast && [line, body].map(part => {
+function dissolve(line: HTMLElement, body: HTMLElement, opening: boolean, last: Fade | null, opened: () => void): Fade {
+  const drawn = last?.running && [line, body].map(part => {
     const { opacity, transform } = getComputedStyle(part);
     return { opacity, transform };
   });
-  stopLast?.();
+  last?.drop();
   const said = words(line), taking = words(body), alike = !!said && !!taking && drawnAlike(said, taking);
   const apart = alike ? taking.lines[0]!.top - said.lines[0]!.top : 0;
   const seen = { opacity: "1", transform: "translateY(0px)" };
   const lineAway = { opacity: "0", transform: `translateY(${apart}px)` };
   const bodyAway = { opacity: "0", transform: `translateY(${-apart}px)` };
-  // Both on one curve, so their words stay on one place. Closing, it keeps to the fold's pace: the room the body still
-  // holds never stands empty. What faded stays so until the fold ends, and nothing of the fade outlives it.
-  const timing: KeyframeAnimationOptions = { duration: duration(opening ? "base" : "unfold"), easing: easing(opening ? "out" : "in-out"), fill: "forwards" };
-  const lineFrom = drawn?.[0] ?? (opening ? seen : lineAway), bodyFrom = drawn?.[1] ?? (opening ? bodyAway : seen);
-  const [goes, comes] = opening ? [lineFrom, bodyFrom] : [bodyFrom, lineFrom];
-  const [gone, come] = opening ? [lineAway, seen] : [bodyAway, seen];
+  const [lineFrom, bodyFrom] = drawn || (opening ? [seen, bodyAway] : [lineAway, seen]);
+  const [lineTo, bodyTo] = opening ? [lineAway, seen] : [seen, bodyAway];
   // Taking turns, one is gone half the way through and the other comes from there; turned back before the other showed,
   // there is nothing to wait for.
-  const turns = !alike && Number(goes.opacity) > 0;
-  const leave = [goes, ...(turns ? [{ ...gone, offset: 0.5 }] : []), gone];
-  const enter = [comes, ...(turns ? [{ ...comes, offset: 0.5 }] : []), come];
-  const fades = [line.animate(opening ? leave : enter, timing), body.animate(opening ? enter : leave, timing)];
-  const unsubscribe = onFoldSettled(body, settled => { if (settled === body) stop(); });
-  const stop = () => { unsubscribe(); for (const fade of fades) fade.cancel(); ended(); };
-  return stop;
+  const turns = !alike && Number((opening ? lineFrom : bodyFrom)!.opacity) > 0;
+  // Both on one curve, so their words stay on one place. Closing, it keeps to the fold's pace: the room the body still
+  // holds never stands empty. Each half of a turn runs the fold's own curve whole: neither goes in a blink, and the line
+  // is faint by the time what is under it comes up.
+  const curve = easing(turns ? "unfold" : opening ? "out" : "in-out");
+  const timing: KeyframeAnimationOptions = { duration: duration(opening && !turns ? "base" : "unfold"), fill: "forwards" };
+  const go = (part: HTMLElement, from: Keyframe, to: Keyframe, half: Keyframe) =>
+    part.animate([{ ...from, easing: curve }, ...(turns ? [{ ...half, offset: 0.5, easing: curve }] : []), to], timing);
+  const lineFade = go(line, lineFrom!, lineTo!, opening ? lineTo! : lineFrom!);
+  const bodyFade = go(body, bodyFrom!, bodyTo!, opening ? bodyFrom! : bodyTo!);
+  const end = () => { fade.running = false; unsubscribe(); bodyFade.cancel(); };
+  const fade: Fade = { running: true, drop: () => { end(); lineFade.cancel(); } };
+  // Settled closed, nothing of the fade outlives the fold. Settled open, the line keeps its fade until it is taken away:
+  // let go any sooner, it would be drawn once more over the open body.
+  const unsubscribe = onFoldSettled(body, settled => {
+    if (settled !== body) return;
+    if (opening) { end(); opened(); } else fade.drop();
+  });
+  return fade;
 }
 
 type Line = { left: number; right: number; top: number; bottom: number };

@@ -268,7 +268,7 @@ describe("motion rules", () => {
     }
   });
 
-  test("a glide that may stack runs on the compositor unless something else already moves the row", () => {
+  test("glides that stack on one row run on the compositor, each by a property of its own, until none is free", () => {
     const spy = installAnimateSpy(false);
     try {
       const row = document.createElement("div");
@@ -276,7 +276,9 @@ describe("motion rules", () => {
       const timing: KeyframeAnimationOptions = { duration: 120, composite: "add" };
       flipTranslateY(row, -40, timing);
       flipTranslateY(row, -20, timing);
-      expect(spy.calls.map(call => (call.options as KeyframeAnimationOptions).composite)).toEqual(["replace", "add"]);
+      flipTranslateY(row, -10, timing);
+      expect(spy.calls.map(call => [Object.keys((call.frames as Keyframe[])[0]!)[0], (call.options as KeyframeAnimationOptions).composite]))
+        .toEqual([["transform", "replace"], ["translate", "replace"], ["transform", "add"]]);
     } finally {
       spy.restore();
     }

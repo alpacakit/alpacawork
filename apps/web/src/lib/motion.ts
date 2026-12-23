@@ -149,33 +149,36 @@ export function syncStartTimes(animations: readonly Animation[], baseStart?: CSS
 /**
  * Single compositor-FLIP primitive for 1D vertical glides (shared by list motion, folds, framed boxes, and content
  * rooms). Defaults to animating from `translateY(fromY)` back to `"none"`, or to `translateY(to)` when provided.
- * `composite: "add"` asks for a glide that stacks on whatever else moves `element`; Chromium runs an additive effect on
- * the main thread, where a busy frame holds it back while folds' compositor clips go on, so it stacks only when
- * something else does move `element` and otherwise replaces, on the compositor.
+ * `composite: "add"` asks for a glide that stacks on whatever else moves `element`. Chromium runs an additive effect on
+ * the main thread, a frame or more behind the compositor clips it goes along with, so the glide takes whichever of
+ * `transform` and `translate` nothing else moves `element` by, both the compositor's, and adds only when both are taken.
  */
 export function flipTranslateY(
   element: HTMLElement,
   fromY: number,
   timing: KeyframeAnimationOptions,
-  options: { to?: number; startTime?: CSSNumberish | null; moved?: boolean } = {},
+  options: { to?: number; startTime?: CSSNumberish | null; taken?: Movers } = {},
 ): Animation {
   const toY = options.to ?? 0;
-  const composite = timing.composite === "add" && !(options.moved ?? movedByOthers(element)) ? "replace" : timing.composite;
-  const fromFrame = `translateY(${fromY}px)`;
-  const toFrame = toY === 0 ? (composite === "add" ? "translateY(0px)" : "none") : `translateY(${toY}px)`;
-  const animation = element.animate([{ transform: fromFrame }, { transform: toFrame }], { ...timing, composite });
+  const taken = timing.composite === "add" ? options.taken ?? moversOf(element) : { transform: false, translate: false };
+  const by = taken.transform && !taken.translate ? "translate" : "transform";
+  const composite = taken[by] ? "add" : "replace";
+  const at = (y: number) => by === "translate" ? `0px ${y}px` : `translateY(${y}px)`;
+  const animation = element.animate([{ [by]: at(fromY) }, { [by]: toY === 0 && composite === "replace" ? "none" : at(toY) }], { ...timing, composite });
   if (options.startTime !== undefined && options.startTime !== null) syncStartTimes([animation], options.startTime);
   return animation;
 }
 
-/** Whether a transform of its own or another animation in effect already moves `element`. */
-function movedByOthers(element: HTMLElement): boolean {
+type Movers = { transform: boolean; translate: boolean };
+
+/** Which of the two properties a style of its own or an animation in effect already moves `element` by. */
+function moversOf(element: HTMLElement): Movers {
   const style = getComputedStyle(element);
+  const frames = typeof element.getAnimations !== "function" ? []
+    : element.getAnimations().flatMap(animation => (animation.effect as KeyframeEffect | null)?.getKeyframes?.() ?? []);
   // An engine that does not know a property reports it empty: nothing set there moves it.
-  if ([style.transform, style.translate].some(value => value && value !== "none")) return true;
-  if (typeof element.getAnimations !== "function") return false;
-  return element.getAnimations().some(animation => (animation.effect as KeyframeEffect | null)?.getKeyframes?.()
-    .some(frame => "transform" in frame || "translate" in frame));
+  const taken = (by: keyof Movers) => (!!style[by] && style[by] !== "none") || frames.some(frame => by in frame);
+  return { transform: taken("transform"), translate: taken("translate") };
 }
 
 type FourRadii = [number, number, number, number];
@@ -318,7 +321,7 @@ const flowGlides = new WeakMap<Animation, { from: number; to: number }>();
 /**
  * Single owner for gliding surrounding flow around a height-changing element (`element`) without per-frame layout.
  * `shift` is where the flow after `element` is drawn, against where it is laid out, at the start and at the end:
- * - Following siblings drawn near the screen at any point of the glide move via additive `flipTranslateY`, omitted
+ * - Following siblings drawn near the screen at any point of the glide move via a stacking `flipTranslateY`, omitted
  *   symmetrically on both open and close when `pinnedBelow` indicates the scrollport's reading-position owner holds a
  *   pinned row below `element`. Siblings placed on the same row or above `element` (such as grid row-1 controls) are
  *   never moved. One laid out far off the screen is still drawn into it by the glide (what follows a tall body comes
@@ -401,12 +404,12 @@ export function glideFlowAround(
     ...(options.siblingId ? { id: options.siblingId } : {}),
     composite: "add",
   };
-  // Whether a sibling already moves elsewhere is read for the whole set before any glide starts, so the checks do not
+  // What a sibling is already moved by is read for the whole set before any glide starts, so the checks do not
   // each flush style after the previous sibling's animation was added.
-  const moved = siblingTiming.composite === "add" ? new Map(siblings.map(sibling => [sibling, movedByOthers(sibling)])) : null;
+  const taken = new Map(siblings.map(sibling => [sibling, moversOf(sibling)]));
   const glide = (sibling: HTMLElement) => {
     if (typeof sibling.animate !== "function") return null;
-    const animation = flipTranslateY(sibling, fromY, siblingTiming, { to: toY, moved: moved?.get(sibling) });
+    const animation = flipTranslateY(sibling, fromY, siblingTiming, { to: toY, taken: taken.get(sibling) });
     flowGlides.set(animation, { from: fromY, to: toY });
     siblingGlides.push({ element: sibling, animation, fromY, toY });
     return animation;
@@ -417,9 +420,12 @@ export function glideFlowAround(
   }
 
   const take = (sibling: HTMLElement) => {
-    if (siblingGlides.some(each => each.element === sibling) || !(element.compareDocumentPosition(sibling) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
+    if (pinnedBelow || siblingGlides.some(each => each.element === sibling) || !(element.compareDocumentPosition(sibling) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
     const animation = glide(sibling);
-    if (animation) surfaceCleanups.push(() => animation.cancel());
+    if (!animation) return;
+    const { startTime } = animations[0] ?? {};
+    if (startTime !== undefined && startTime !== null) syncStartTimes([animation], startTime);
+    surfaceCleanups.push(() => animation.cancel());
   };
   const surfaceTiming: KeyframeAnimationOptions = {
     ...baseTiming,
@@ -428,9 +434,13 @@ export function glideFlowAround(
   for (const { element: surface } of surfaces) {
     const moves = surfaceMoves.get(surface) ?? new Map<HTMLElement, SurfaceMove>();
     // A row one of them draws into sight goes the way of them all, also where another alone would leave it unseen.
-    for (const [holder, move] of moves) if (holder !== element) for (const sibling of siblings) move.take(sibling);
+    for (const [holder, move] of moves) {
+      if (holder === element) continue;
+      for (const { element: row } of move.glides) take(row);
+      for (const row of siblings) move.take(row);
+    }
     if (options.adds) {
-      surfaceMoves.set(surface, moves.set(element, { end: toY, take }));
+      surfaceMoves.set(surface, moves.set(element, { end: toY, glides: siblingGlides, take }));
       surfaceCleanups.push(() => moves.delete(element));
     }
     const others = [...moves].reduce((sum, [holder, move]) => holder === element ? sum : sum + move.end, 0);
@@ -580,9 +590,9 @@ function glideSurfaceEdge(
 }
 /**
  * A move under way in a surface: where it leaves the surface's bottom edge, against where it is laid out until the move
- * ends, and how a row below it that it left out as unseen is taken along.
+ * ends, the rows it glides, and how a row below it that it left out as unseen is taken along.
  */
-type SurfaceMove = { end: number; take: (sibling: HTMLElement) => void };
+type SurfaceMove = { end: number; glides: readonly FlowSiblingGlide[]; take: (sibling: HTMLElement) => void };
 const surfaceMoves = new WeakMap<HTMLElement, Map<HTMLElement, SurfaceMove>>();
 const activeSurfaceEdges = new WeakMap<HTMLElement, { stop: () => void; drawnBottom: () => number }>();
 
