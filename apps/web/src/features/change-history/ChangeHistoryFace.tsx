@@ -58,6 +58,9 @@ const FILTER_SELECT = "w-40 min-w-0 text-sm narrow:w-auto narrow:flex-1 narrow:b
 /** Every day's heading line, on the line the rows' words start on. */
 const DAY_HEAD_LINE = "flex min-h-8 items-center gap-2 narrow:min-h-11";
 
+/** What is left above a row the list goes to. */
+const ARRIVAL_ROOM = 8;
+
 export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
   const { t, i18n } = useTranslation("changes");
   const projectId = useViewStore((state) => state.project);
@@ -207,21 +210,24 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
     updateChangeHistory({ seq: isLineOpen(line) ? undefined : line.entry.seq });
   };
 
+  // The row stands on a day and page to be opened, so it is brought near the top of the list unless already in sight.
   const revealRelatedEntry = (seq: number) => {
     const targetGroup = dayGroups.find((group) => group.entries.some((entry) => entry.seq === seq));
     if (!targetGroup) return false;
-    if (!targetGroup.isToday) {
-      setOpenDays((prev) => ({ ...prev, [targetGroup.dayKey]: true }));
-      const index = targetGroup.lines.findIndex((line) => line.seqs.has(seq));
-      if (index >= 0) {
-        setDayPages((prev) => ({ ...prev, [targetGroup.dayKey]: Math.floor(index / PAST_DAY_PAGE_SIZE) }));
-      }
-    }
+    const index = targetGroup.lines.findIndex((line) => line.seqs.has(seq));
+    const find = () => scrollRef.current?.querySelector<HTMLElement>(`[data-change-row="${targetGroup.lines[index]!.entry.seq}"]`) ?? null;
+    const area = scrollRef.current?.getBoundingClientRect(), row = find()?.firstElementChild?.getBoundingClientRect();
+    if (!area || !row || row.top < area.top || row.bottom > area.bottom) anchorRef.current = { find, top: ARRIVAL_ROOM };
+    setOpenDays((prev) => ({ ...prev, [targetGroup.dayKey]: true }));
+    setDayPages((prev) => ({ ...prev, [targetGroup.dayKey]: Math.floor(index / PAST_DAY_PAGE_SIZE) }));
     return true;
   };
 
   const selectRelatedEntry = (seq: number) => {
     updateChangeHistory({ seq });
+    // Another reference of the open line takes its place there.
+    const openLine = dayGroups.flatMap((group) => group.lines).find(isLineOpen);
+    if (openLine?.seqs.has(seq)) return;
     setPendingRelatedSeq(revealRelatedEntry(seq) ? null : seq);
   };
 

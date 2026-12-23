@@ -264,6 +264,32 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(document.querySelector("[data-change-load-more]")).toBeNull();
   });
 
+  test("a related change of another day opens in sight", async () => {
+    const [today, yesterday] = [sampleEntries[3]!, sampleEntries[4]!].map((entry) => ({ ...entry, task: "T1" }));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("/api/change-history?")) return jsonResponse({ entries: [today, yesterday], nextBefore: null });
+      return jsonResponse({ ...detailsBySeq[102], entry: today });
+    });
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.matches("[data-change-timeline-scroll]")) return new DOMRect(0, 0, 400, 500);
+      return this.closest("[data-change-row]")?.getAttribute("data-change-row") === "90" ? new DOMRect(0, 1000, 400, 40) : new DOMRect();
+    });
+    render(
+      <TestWorkspace data={makeWorkspace()}>
+        <MountedFace />
+      </TestWorkspace>,
+    );
+    await waitFor(() => expect(document.querySelector('[data-change-row-toggle="102"]')).toBeTruthy());
+    fireEvent.click(document.querySelector('[data-change-row-toggle="102"]')!);
+    await waitFor(() => expect(document.querySelector('[data-change-related-entry="90"]')).toBeTruthy());
+    const area = document.querySelector("[data-change-timeline-scroll]")!;
+    expect(area.scrollTop).toBe(0);
+    fireEvent.click(document.querySelector('[data-change-related-entry="90"]')!);
+    await waitFor(() => expect(document.querySelector('[data-change-row-toggle="90"][aria-expanded="true"]')).toBeTruthy());
+    expect(area.scrollTop).toBeGreaterThan(900);
+  });
+
   test("opens detail tabs while preserving timeline search query, expanded row, and DOM surface", async () => {
     const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
