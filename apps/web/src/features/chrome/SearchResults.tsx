@@ -62,7 +62,7 @@ export function SearchResults() {
   // field) stays over the list, so a row reached by the keyboard is brought into view below the bar alone.
   return <div data-result-list>
     {/* The head stands as a day's name does, on a rule on the words line. */}
-    {headed && <div data-results-head className="mx-pane mb-0.5 flex items-center gap-2 border-b border-line/75 pb-1 text-xs text-soft narrow:has-[[data-results-read]]:pt-3">
+    {headed && <div data-results-head className="mx-pane mb-0.5 flex items-center gap-2 border-b border-line/75 pb-1 text-xs text-soft narrow:pt-3">
       <span className="flex min-w-0 flex-1 items-center gap-2">
         {counted !== null && <span data-results-count role={loading ? "status" : undefined} className="shrink-0 font-medium tabular-nums text-muted">{counted}</span>}
         {scope && <span data-search-project className="flex min-w-0 items-center gap-1" title={scope.title}>
@@ -71,7 +71,8 @@ export function SearchResults() {
         </span>}
       </span>
       {/* The press takes no height of the head's line. On a phone a finger's reach runs from its foot upwards, into the
-          head's room, so none of it lies over the first row. */}
+          head's room, so none of it lies over the first row. The room is there with or without the press, which comes
+          and goes while typing: the rows stay where they are. */}
       {unread && <Button variant="quiet" size="note" data-results-read onClick={() => { countUse('markAllRead'); markShownRead(tasks!); }}
         className="-my-1.5 -me-2 flex-none narrow:[--touch-room-y:--spacing(2)] narrow:[--touch-shift:calc(-1*--spacing(2))]">{t("gathered.markAllRead")}</Button>}
     </div>}
