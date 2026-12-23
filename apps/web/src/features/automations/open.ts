@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { navigate } from "@/lib/history";
 import { leaveSettingsFace, useViewStore } from "@/state/view-store";
-import { automationPlace, automationsHome, type AutomationsPane } from "./place";
+import { automationPlace, automationsHome, type AutomationPane, type AutomationsPane } from "./place";
 
 /** Where the automations face was last left: coming back finds it so. */
 let left = automationsHome;
@@ -48,7 +48,7 @@ export function clearAutomationFilters() {
  * Opens one automation in the reader's window over the face shown (the home's list stays under it, as under a task),
  * on what it does unless a pane is named. When a run number is given, opens directly to that run in history.
  */
-export const openAutomation = (id: string, pane?: "about" | "log" | "code", runNumber?: number) => {
+export const openAutomation = (id: string, pane?: AutomationPane, runNumber?: number) => {
   useFocusBeforeOn.setState(null, true);
   if (runNumber !== undefined) focusRun(id, runNumber);
   else clearFocusedRun();
@@ -62,7 +62,7 @@ export const openAutomationForEnable = (id: string) => {
 };
 
 /** Switches to the automations face and opens one automation there in a single move. */
-export const openAutomationInFace = (id: string, pane?: "about" | "log" | "code", runNumber?: number) => {
+export const openAutomationInFace = (id: string, pane?: AutomationPane, runNumber?: number) => {
   leaveSettingsFace(() => navigate(() => {
     if (!useViewStore.getState().automations) useViewStore.getState().showAutomations(left);
     openAutomation(id, pane, runNumber);

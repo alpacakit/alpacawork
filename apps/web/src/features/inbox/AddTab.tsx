@@ -5,7 +5,7 @@ import { Icon } from "@/components/ui/icon";
 import { MENU_GROUP, menuRow } from "@/components/ui/menu-rows";
 import { Popup } from "@/components/ui/popup";
 import { useTaskRunCount } from "@/features/automations/data";
-import { useTaskChangeCount } from "@/features/change-history/data";
+import { useTaskChangeSummary } from "@/features/change-history/data";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
 import { useDeskTabs } from "./desk-tabs";
@@ -41,7 +41,7 @@ function AddTabRows({ task, at, onDone }: { task: string; at?: Slot; onDone: () 
   const shown = new Set((narrow ? phone : desk)?.map(tab => tab.id));
   const describe = useTabPresentation(task, undefined, [], []);
   const { detail } = useOpenTaskCore();
-  const changes = useTaskChangeCount(task), runs = useTaskRunCount(task);
+  const changes = useTaskChangeSummary(task).data?.lines, runs = useTaskRunCount(task);
   const ofTask = (count: number | undefined) => count === undefined ? "" : t("inbox.tabs.taskCount", { count });
   const amounts: Partial<Record<string, string>> = {
     files: detail && t("inbox.tabs.count", { count: detail.deliverableCount }),

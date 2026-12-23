@@ -563,6 +563,9 @@
         "waitsFor": "待ち先",
         "waiter": "後続",
         "done": "前提"
+      },
+      "changes": {
+        "git_other": "PR・コミット {{count}}件"
       }
     },
     "side": "概要",

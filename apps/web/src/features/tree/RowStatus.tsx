@@ -32,7 +32,7 @@ import { resetDisplayMinute } from "@/domain/limits";
 import { useClockValue, useNow } from "@/state/clock";
 import { useOfflineShown } from "@/data/reach";
 import { cn } from "@/lib/utils";
-import { taskSetup } from "@/domain/lead";
+import { rowKind } from "@/domain/lead";
 
 /** Choosing a task from a tip ends that tip before opening the reader. */
 function followOrder(close: () => void, id: string) {
@@ -340,7 +340,7 @@ function StoppedAgent({ task }: { task: Task }) {
 function KindWord({ task }: { task: Task }) {
   const { t } = useTranslation("tree");
   const { t: ut } = useTranslation("ui");
-  const kind = taskSetup(task) === "aside" ? { kind: "question" as const } : task.rowFacts.kind;
+  const kind = rowKind(task);
   if (!kind) return null;
   if (kind.kind === "stopped" && kind.errorCause) return <CauseWord cause={kind.errorCause} />;
   if (kind.kind === "question" && task.state === "error") return <span data-row-kind="question" className="flex min-w-0 gap-x-1">

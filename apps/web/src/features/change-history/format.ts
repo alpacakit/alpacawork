@@ -91,6 +91,14 @@ export function gitLineMeta(t: TFunction<"changes">, line: Pick<HistoryLine, "en
   return gitRefsLabel(t, refsBesideTitle(line)) || kindLabel(t, "git");
 }
 
+/** A change in one line without its title: what kind of thing was changed, by its ID where people know it by one, and how. */
+export function historyEntrySummary(entry: Pick<HistoryEntry, "target" | "action">, t: TFunction<"changes">): string {
+  const values = { action: actionLabel(t, entry.action), target: kindLabel(t, entry.target.kind) };
+  return /^[KAP]\d+$/.test(entry.target.id)
+    ? t("entryLine", { ...values, target: `${values.target} ${entry.target.id}` })
+    : t("entryLineKindOnly", values);
+}
+
 export function actionLabel(t: TFunction<"changes">, action: HistoryEntry["action"]): string {
   return t(`action.${action}`);
 }

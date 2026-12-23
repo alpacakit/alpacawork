@@ -62,6 +62,9 @@ export const taskTriggerId = (ctx: BundleOperationContext) => 'task' in ctx.even
 const WORKSPACE_AI_DAILY_LIMIT = 200;
 const PREVIEW_AI_DAILY_LIMIT = 50;
 
+/** The day the workspace's own limit counts in: this server's, whatever time zone each automation keeps. */
+export const workspaceDay = (at: Date) => automationLocalDay(Intl.DateTimeFormat().resolvedOptions().timeZone, at);
+
 function safeRecord(value: unknown): unknown {
   if (typeof value === 'string') return redactSecrets(value);
   if (Array.isArray(value)) return value.map(safeRecord);
@@ -120,7 +123,7 @@ export function reserveOperation(db: DatabaseSync, ctx: BundleOperationContext, 
     at,local_day,workspace_day,target,outcome,call_id,trial) VALUES (?,?,?,?,?,?,?,?,?,?,?,'running',?,?)`).run(
     record.id, ctx.project?.uuid ?? null, ctx.automation?.uuid ?? null, 'runNumber' in ctx.target ? ctx.target.runNumber : null,
     'previewId' in ctx.target ? ctx.target.previewId : null, record.ordinal, record.name, at,
-    automationLocalDay(ctx.config.timezone, record.at), automationLocalDay(Intl.DateTimeFormat().resolvedOptions().timeZone, record.at),
+    automationLocalDay(ctx.config.timezone, record.at), workspaceDay(record.at),
     record.target === null ? null : JSON.stringify(safeRecord(record.target)), call ?? null, +isTrial(ctx));
   db.prepare('INSERT INTO automation_operation_data(operation_id,data) VALUES (?,?)').run(record.id, operationData(record, null));
   operationTouch(db, ctx);
@@ -230,6 +233,21 @@ export function todayUsage(db: DatabaseSync, ctx: BundleOperationContext, at: Da
   return bundleDailyUsage(db, ctx.automation?.uuid ?? null, ctx.project?.uuid ?? null, ctx.config.timezone, at, readScope);
 }
 
+/** The AI calls counted toward the workspace's limit on the day of `at`; `preview`: those the project's previews made. */
+function workspaceAiCalls(db: DatabaseSync, at: Date, project: string | null) {
+  const { all, preview } = db.prepare(`SELECT count(call_id) AS "all",
+    count(CASE WHEN preview_id IS NOT NULL AND project_task_id IS ? THEN call_id END) AS preview
+    FROM automation_operations WHERE workspace_day=? AND name IN (${AUTOMATION_AI_CALL_OPERATIONS_SQL}) AND trial=0`)
+    .get(project, workspaceDay(at))!;
+  return { all: Number(all), preview: Number(preview), reached: Number(all) >= WORKSPACE_AI_DAILY_LIMIT };
+}
+
+/** The workspace's daily AI limit while it is reached: every automation's AI calls are refused until this server's day turns. */
+export function reachedAiLimit(db: DatabaseSync, at: Date): { calls: number; until: string } | null {
+  if (!workspaceAiCalls(db, at, null).reached) return null;
+  return { calls: WORKSPACE_AI_DAILY_LIMIT, until: new Date(at.getFullYear(), at.getMonth(), at.getDate() + 1).toISOString() };
+}
+
 export function checkAiDailyBudget(
   db: DatabaseSync,
   ctx: BundleOperationContext,
@@ -237,13 +255,9 @@ export function checkAiDailyBudget(
   operation: AutomationAiCallOperation = 'agent.run',
 ): void {
   if (isTrial(ctx)) return;
-  const workspaceDay = automationLocalDay(Intl.DateTimeFormat().resolvedOptions().timeZone, at);
-  const { all, preview } = db.prepare(`SELECT count(call_id) AS "all",
-    count(CASE WHEN preview_id IS NOT NULL AND project_task_id IS ? THEN call_id END) AS preview
-    FROM automation_operations WHERE workspace_day=? AND name IN (${AUTOMATION_AI_CALL_OPERATIONS_SQL}) AND trial=0`)
-    .get(ctx.project?.uuid ?? null, workspaceDay)!;
-  if (Number(all) >= WORKSPACE_AI_DAILY_LIMIT
-      || (hasPreview(ctx) && Number(preview) >= PREVIEW_AI_DAILY_LIMIT)
+  const calls = workspaceAiCalls(db, at, ctx.project?.uuid ?? null);
+  if (calls.reached
+      || (hasPreview(ctx) && calls.preview >= PREVIEW_AI_DAILY_LIMIT)
       || (!hasPreview(ctx) && todayUsage(db, ctx, at).aiCalls >= (ctx.config.limits.aiCallsPerDay ?? 20))) {
     throw new AlpacaworkError('limit', operation, 'The daily AI call limit has been reached');
   }

@@ -1,4 +1,4 @@
-import type { HistoryEntry } from "@alpacawork/contract";
+import { gitLineKey, gitTargetKey, isCommitRef, type HistoryEntry } from "@alpacawork/contract";
 import { ApiError } from "@/data/client";
 import { localDayKey } from "./place";
 
@@ -39,13 +39,8 @@ export type DayPageSlice = {
   hasOlder: boolean;
 };
 
-/** A commit's target is its SHA, a pull request's its address. */
-const COMMIT_SHA = /^[a-f0-9]{7,64}$/i;
-export const isPullRequest = (entry: Pick<HistoryEntry, "target">) => !COMMIT_SHA.test(entry.target.id);
-
-/** The same for one commit recorded once whole and once, by a Run that knew no more, in short. */
-export const gitRefKey = (entry: Pick<HistoryEntry, "target">) =>
-  isPullRequest(entry) ? entry.target.id : entry.target.id.slice(0, 7);
+export const isPullRequest = (entry: Pick<HistoryEntry, "target">) => !isCommitRef(entry.target.id);
+export const gitRefKey = (entry: Pick<HistoryEntry, "target">) => gitTargetKey(entry.target.id);
 
 /** Takes a task's Git references together where its newest one stands; every other entry is a line of its own. */
 export function historyLines(entries: readonly HistoryEntry[]): HistoryLine[] {
@@ -56,7 +51,7 @@ export function historyLines(entries: readonly HistoryEntry[]): HistoryLine[] {
       heads.push({ id: String(entry.seq), entries: [entry] });
       continue;
     }
-    const id = `git-${entry.task ?? gitRefKey(entry)}`;
+    const id = `git-${gitLineKey(entry.task, entry.target.id)}`;
     const known = git.get(id);
     if (known) known.push(entry);
     else {

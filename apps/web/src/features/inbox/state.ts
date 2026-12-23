@@ -28,7 +28,7 @@ export function expandMobileSheetIfNarrow() {
 
 export type InboxNavTarget = "inbox" | "analysis" | "automations" | "changes";
 /** Right-column sections in the order the user judges a task. */
-export type InboxSectionKey = "checklist" | "artifacts" | "automations" | "family" | "dependencies" | "stats" | "context";
+export type InboxSectionKey = "checklist" | "artifacts" | "automations" | "family" | "dependencies" | "stats" | "context" | "changes";
 const deliverableTab = (deliverableId: string, view: DeliverableView = {}) =>
   itemTab({ kind: "deliverable", deliverableId, ...deliverableViewOf(view) });
 
@@ -290,6 +290,12 @@ export function addInboxTab(taskId: string, kind: AddedTab, at?: Slot) {
 /** The change history or the automations beside a task: of that task and the tasks below it, or all of them. */
 export function showAllInTab(taskId: string, kind: "app-changes" | "app-automations", all: boolean) {
   (isNarrow() ? changePhoneTab : changeDeskTab)(taskId, { kind }, { all: all || undefined });
+}
+
+/** Opens the change history tab beside a task, on that task and the tasks below it. */
+export function openInboxChanges(taskId: string) {
+  addInboxTab(taskId, "app-changes");
+  showAllInTab(taskId, "app-changes", false);
 }
 
 /** Opens what a change or a run points at as a tab of the task. */

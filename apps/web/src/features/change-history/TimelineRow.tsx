@@ -67,7 +67,7 @@ export function TimelineRow({ icon, title, aside, meta, time, open, oneLine = fa
         )}
       >
         <span className="min-w-0 whitespace-nowrap @max-md/changes:whitespace-normal">{meta}</span>
-        <span data-change-time={time === undefined ? undefined : ""} className="tabular-nums">
+        <span data-change-time={time === undefined ? undefined : ""} className="flex-none tabular-nums">
           {time}
         </span>
       </span>
@@ -89,9 +89,11 @@ export function GitRefName({ entry }: { entry: HistoryEntry }) {
  * A line of the list as a `TimelineRow`. A Git line is titled by its task and says what it holds. A linked line can
  * belong to another day than the open row, so its time carries the date.
  */
-export function LineTimelineRow({ line, linked = false, ...props }: {
+export function LineTimelineRow({ line, linked = false, showTask = false, ...props }: {
   line: HistoryLine;
   linked?: boolean;
+  /** Ends a setting change's facts with its task's ID; a Git line is already titled by its task. */
+  showTask?: boolean;
 } & Omit<ComponentProps<typeof TimelineRow>, "title" | "aside" | "icon" | "meta" | "time">) {
   const { t, i18n } = useTranslation("changes");
   const projectNames = useProjectNames();
@@ -101,7 +103,8 @@ export function LineTimelineRow({ line, linked = false, ...props }: {
     <TimelineRow
       icon={linked ? undefined : kindIcon(entry.target.kind)}
       title={historyEntryTitle(entry, t, projectNames)}
-      meta={git ? gitLineMeta(t, line) : `${kindLabel(t, entry.target.kind)} · ${actionLabel(t, entry.action)}`}
+      meta={git ? gitLineMeta(t, line)
+        : [kindLabel(t, entry.target.kind), actionLabel(t, entry.action), ...showTask && entry.task ? [entry.task] : []].join(" · ")}
       time={linked ? formatLogTime(new Date(line.at).toISOString(), i18n.language) : formatEntryClock(line.at)}
       quiet={git}
       {...props}

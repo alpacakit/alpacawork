@@ -599,6 +599,11 @@
         "waitsFor": "Espera a",
         "waiter": "Siguiente",
         "done": "Previa"
+      },
+      "changes": {
+        "git_one": "{{count}} PR o commit",
+        "git_many": "{{count}} PR y commits",
+        "git_other": "{{count}} PR y commits"
       }
     },
     "side": "Resumen",

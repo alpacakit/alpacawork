@@ -20,6 +20,10 @@ export function taskSetup(task: Pick<Task, "state" | "ball" | "userQuestionId">)
   return task.userQuestionId && task.state !== "held" && task.state !== "error" ? "aside" : "blocking";
 }
 
+/** What a waiting or stopped row says it is for: a question asked while its setup is missing comes first. */
+export const rowKind = (task: Pick<Task, "state" | "ball" | "userQuestionId" | "rowFacts">) =>
+  taskSetup(task) === "aside" ? { kind: "question" as const } : task.rowFacts.kind;
+
 /** The record that put a failed Task in error, as the ball reads it: not a hold's return. */
 const failureRecord = (task: Task, turn: ReasonedTurn) => task.stateLog.find(entry => entry.id === turn.key);
 

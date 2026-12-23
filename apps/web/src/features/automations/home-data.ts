@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next";
 import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import { queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { z } from "zod";
 import { commandRoute } from "@alpacawork/contract/command-path";
@@ -8,7 +9,9 @@ import { api } from "@/data/resources";
 import { useProjects, useWorkspaceInfo } from "@/data/queries";
 import { useFrameSelector, useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task } from "@/data/types";
+import { useClockValue } from "@/state/clock";
 import { useViewStore } from "@/state/view-store";
+import { formatNoticeTime } from "@/domain/time";
 import { inProject, triggerCategory } from "@/domain/automations";
 import { automationAttention } from "./attention";
 import { automationRuntimeModule } from "./runtime-lazy";
@@ -132,6 +135,20 @@ export function useAutomationsAttention() {
     const attention = automationAttention(automation);
     return attention ? [{ automation, attention }] : [];
   });
+}
+
+/** The workspace's daily AI limit while it holds up the automations in view: it is over by itself once its day turns. */
+export function useAiLimit(): NonNullable<AutomationList["aiLimit"]> | null {
+  const { automations, list } = useAutomationsInView();
+  const limit = automations?.length ? list?.aiLimit ?? null : null;
+  const holds = useClockValue(now => limit !== null && now < Date.parse(limit.until));
+  return holds ? limit : null;
+}
+
+/** When the limit is over, shortly, as the clock beside the screen says it. */
+export function useLimitUntil(limit: ReturnType<typeof useAiLimit>): string {
+  const { i18n } = useTranslation();
+  return useClockValue(now => limit ? formatNoticeTime(limit.until, i18n.language, new Date(now)) : "");
 }
 
 /** One automation by its ID, deleted ones too (a task made by one names it after it is gone). */
