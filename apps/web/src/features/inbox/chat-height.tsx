@@ -11,6 +11,8 @@ const VARIABLE = "--layout-chat-h";
 /** One arrow press moves the top edge this far. */
 const STEP_PX = 24;
 const LEAST_HEIGHT = 152;
+/** What stays clear between the header and the tallest conversation. */
+const HEADER_GAP = 4;
 
 const KEPT = deviceValue<number | null>("alpacawork.inbox.chatHeight", pixels, null);
 /** The last height kept clearly smaller than the tallest: what ↙↗ puts back (null: the first height). */
@@ -26,8 +28,7 @@ type ChatTargets = {
 function measure({ column, stage, panel }: ChatTargets) {
   if (!column || !stage || !panel) return null;
   const header = stage.querySelector<HTMLElement>("[data-inbox-left-head], [data-inbox-search]");
-  const gap = header ? parseFloat(getComputedStyle(stage).rowGap) || 0 : 0;
-  const tallest = Math.max(0, stage.offsetHeight - (header?.offsetHeight ?? 0) - gap);
+  const tallest = Math.max(0, stage.offsetHeight - (header?.offsetHeight ?? 0) - HEADER_GAP);
   const least = Math.min(tallest, LEAST_HEIGHT);
   return { column, drawn: panel.offsetHeight, least, tallest };
 }
@@ -95,6 +96,7 @@ export function useChatHeightStyle(): CSSProperties {
   const height = useDeviceValue(KEPT);
   return useMemo(() => ({
     "--layout-chat-least-h": `${LEAST_HEIGHT}px`,
+    "--layout-chat-header-gap": `${HEADER_GAP}px`,
     ...(height === null ? {} : { [VARIABLE]: `${height}px` }),
   }) as CSSProperties, [height]);
 }
