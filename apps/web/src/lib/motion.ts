@@ -1148,7 +1148,7 @@ export function useRowsMove(list: RefObject<HTMLElement | null>, keys: string) {
   }, [keys]);
 }
 
-/** How a line turns over from one thing it says to the next (motion.css, Swap): all of it in one time and curve. */
+/** How the words of a line turn over from one thing it says to the next (motion.css, Swap). */
 const turnsOver = () => ({ duration: duration("base"), easing: easing("in-out") });
 /**
  * One thing taking another's place in a line (components/ui/swap.tsx): the two cross-fade where they stand, `going` from
@@ -1170,7 +1170,8 @@ const after = (box: Element) => [...box.parentElement?.children ?? []].slice([..
   .flatMap(item => getComputedStyle(item).display === "contents" ? [...item.children] : [item]).filter(item => item instanceof HTMLElement);
 /**
  * A box in a line whose words change (`words`), and so its width: its frame, when it has one, and what stands after it
- * glide from where they were as the words cross-fade (swap).
+ * glide from where they were as the words cross-fade (swap): out early to have room for longer words, in late, once the
+ * longer ones are faint.
  * The box is laid out once, at its new width; where things were is read as the change is drawn (as useRowsMove reads its
  * rows). Reduced motion: they stand in their new places at once.
  */
@@ -1185,7 +1186,8 @@ export function useWidthMove(box: RefObject<HTMLElement | null>, words: string) 
     if (!was?.box.width || !canAnimate(element) || reducedMotion()) return;
     const now = element.getBoundingClientRect();
     if (!now.width || Math.abs(now.width - was.box.width) < 1) return;
-    const timing = { ...turnsOver(), fill: "backwards" as const }, radius = getComputedStyle(element).borderRadius;
+    const timing = { duration: duration("base"), easing: easing(now.width > was.box.width ? "out" : "in"), fill: "backwards" as const };
+    const radius = getComputedStyle(element).borderRadius;
     // Only its width is what changed here: a line on its way elsewhere is moved by what moves it.
     clipFramedBox(element, { left: now.left, top: now.top, width: was.box.width, height: now.height }, now, { ...timing, fromRadius: radius, toRadius: radius });
     for (const item of after(element)) {

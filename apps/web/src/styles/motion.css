@@ -62,7 +62,8 @@
            so it goes on smoothly while script runs and lays nothing out each frame; a size is set once, where it lands
    Swap    a place in a line saying one thing after another (the folded conversation's line): what stood there and what
            it says now cross-fade in place over base in-out, one as clear as the other is faint, so the line never dims
-           or blinks. A frame round the line, and what stands after it, glide to the new width in the same time and curve.
+           or blinks. A frame round the line, and what stands after it, glide to the new width in the same time:
+           ease-out to a wider one and ease-in to a narrower, so the words are inside it while they are seen.
            Every part of the line changes this one way, and a part that says the same stays still
            (lib/motion.ts swap, useWidthMove; components/ui/swap.tsx)
    Still copy  what a move takes off the page as its picture stands at the end of the body child it came from (`#root`
