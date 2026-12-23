@@ -77,7 +77,7 @@
            Starting, the light round the row, or the closed heading, gathers into the agent's mark there: held for read
            and until the place says the agent, it runs round both sides (slow ×1.4, ease-fling), leaps into the mark
            (fast), which pops with its count (slow ×1.3, ease-pop) and a ring round it, and passes through the speed
-           chart in the agent's colour, in its bars at their own heights or as one wave where it is empty (each bar over
+           chart in the agent's colour, tinting the bars it has or as one wave where it is empty (each bar over
            slow, 24ms apart); new figures come in as it reaches them (features/inbox/start-light.ts). The first output then
            counts up from 0 as its bar rises (slow). With no way to run (both ends level, or no start in sight) or with
            reduced motion, only the frame lights (lib/motion.ts beam, flash; features/inbox/send-signal.ts)

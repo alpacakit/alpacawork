@@ -8,9 +8,8 @@ beforeEach(() => {
   const over = new Promise<void>(done => { end = done; });
   Element.prototype.animate = vi.fn(() => ({ currentTime: 0, cancel() {}, finished: over })) as unknown as Element["animate"];
   Element.prototype.getClientRects = () => [{}] as unknown as DOMRectList;
-  vi.stubGlobal("DOMRect", class { constructor(public left: number, public top: number, public width: number, public height: number) {} });
 });
-afterEach(() => { Object.assign(Element.prototype, { animate, getClientRects }); vi.unstubAllGlobals(); document.body.replaceChildren(); });
+afterEach(() => { Object.assign(Element.prototype, { animate, getClientRects }); document.body.replaceChildren(); });
 
 const settled = () => new Promise(done => setTimeout(done));
 const place = (html: string) => { document.body.innerHTML = `<div>${html}</div>`; return document.body.firstElementChild as HTMLElement; };
@@ -32,7 +31,7 @@ test("the light waits for the agent's mark to be drawn, then gathers into it and
   expect(row.innerHTML).toBe(figures);
 });
 
-test("round the closed heading the light waits for its count of agents, then lights the bars it shows and no others", async () => {
+test("round the closed heading the light waits for its count of agents, then tints the bars it shows and draws none of its own", async () => {
   const heading = place('<span data-heading-agents=""><svg data-agent-mark="claude"></svg><b>2</b></span>'
     + '<span data-token-speed="">170</span><svg data-minute-bars=""><rect data-bar=""></rect><rect data-bar=""></rect></svg>');
   startLight(heading, "red", "claude");
@@ -43,7 +42,8 @@ test("round the closed heading the light waits for its count of agents, then lig
   heading.querySelector("b")!.textContent = "3";
   await settled();
   expect(drawn(heading)).toEqual(["ring", "gather"]);
-  expect(heading.querySelectorAll('[data-light="bar"]')).toHaveLength(2);
+  expect(vi.mocked(Element.prototype.animate).mock.instances).toEqual(expect.arrayContaining([...heading.querySelectorAll("[data-bar]")]));
+  expect(heading.querySelector('[data-light="bar"]')).toBeNull();
 });
 
 test("a row's speed counts up only for output that has just begun, not for a minute read late after a reload", () => {

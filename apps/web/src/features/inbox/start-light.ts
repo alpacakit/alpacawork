@@ -56,11 +56,10 @@ function gather({ place, light, mark, colour }: Lit, arriving: boolean) {
   const speed = place.querySelector(`:is(${FIGURES}) ~ [data-token-speed]`), chart = [...place.querySelectorAll("[data-minute-bars]")].find(drawn);
   // Every place is read before anything is drawn over the place.
   const box = place.getBoundingClientRect(), at = mark.getBoundingClientRect(), floor = chart?.getBoundingClientRect();
-  const bars = [...chart?.querySelectorAll("[data-bar]") ?? []].map(bar => bar.getBoundingClientRect());
   const x = at.left - box.left + at.width / 2, y = at.top - box.top + at.height / 2;
   const { width, height } = box, foot = height - 0.5, r = CORNER, arc = `A${r - 0.5},${r - 0.5} 0 0`;
 
-  // All of it is one layer over the place, so nothing is put into what the place itself draws. What moves by transform is a
+  // What is drawn is one layer over the place, so nothing is put into what the place itself draws. What moves by transform is a
   // box of its own there: a shape moved inside a drawing would be laid out again on every frame.
   const sky = document.createElement("span");
   sky.dataset.signalGather = "";
@@ -107,15 +106,21 @@ function gather({ place, light, mark, colour }: Lit, arriving: boolean) {
   } else for (const element of mark.closest("[data-agent]")?.children ?? [mark]) // its count too, which may have just gone up
     move(element, [{ transform: "none" }, { transform: "scale(1.35)", offset: 0.35 }, { transform: "none" }], { ...pop, easing: easing("out") });
 
-  // The light runs on, the way the place is read: the rate, then through the chart, in its bars where they stand or as a wave of its own along an empty floor.
+  // The light runs on, the way the place is read: the rate, then through the chart, as a tint of the bars it has or as a wave
+  // of its own along an empty floor. The tint is on the bars themselves, which move on every five seconds: it only repaints them.
   const on = lands + hop;
   if (arriving && speed) move(speed, [{ opacity: 0 }, { opacity: 1 }], { delay: on, duration: hop, fill: "backwards" });
   if (chart && floor) {
     if (arriving) move(chart, [{ transform: "scaleX(0)" }, { transform: "none" }], { delay: on + hop / 2, duration: slow, easing: easing("out"), fill: "backwards" });
-    const lit = bars.length ? bars : WAVE.map((lift, i) => new DOMRect(floor.left + i * 4, floor.bottom - lift, 3, lift));
-    for (const bar of lit) move(part("bar", bar.left - box.left, bar.top - box.top, bar.width, bar.height),
-      [{ opacity: 0.9, transform: "scaleY(0)", easing: easing("out") }, { opacity: 0.9, transform: "none", offset: 0.4, easing: easing("in-out") }, { opacity: 0.5, transform: "scaleY(0)" }],
-      { delay: on + hop / 2 + (bar.left - floor.left) / 4 * WAVE_STEP, duration: slow });
+    const passes = (i: number) => ({ delay: on + hop / 2 + i * WAVE_STEP, duration: slow });
+    const bars = [...chart.querySelectorAll("[data-bar]")];
+    for (const bar of bars) {
+      // Its own colour is said at both ends: left out, Chromium mixes it with a colour written another way into yellow.
+      const { fill } = getComputedStyle(bar);
+      move(bar, [{ fill }, { fill: colour, fillOpacity: 0.9, offset: 0.4 }, { fill }], passes(Number(bar.getAttribute("x")) / 4));
+    }
+    if (!bars.length) WAVE.forEach((lift, i) => move(part("bar", floor.left - box.left + i * 4, floor.bottom - box.top - lift, 3, lift),
+      [{ opacity: 0.9, transform: "scaleY(0)", easing: easing("out") }, { opacity: 0.9, transform: "none", offset: 0.4, easing: easing("in-out") }, { opacity: 0.5, transform: "scaleY(0)" }], passes(i)));
   }
   place.append(sky);
 
