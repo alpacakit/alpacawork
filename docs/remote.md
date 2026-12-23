@@ -8,10 +8,10 @@ Connect the PC and the phone over a VPN. This page uses [Tailscale](https://tail
 
 1. Install Tailscale on the PC and the phone, and log in with the same account. On Windows, install it on the Windows side.
 2. Start Claude Code or Codex in a terminal on the PC, and ask: "Make alpacawork usable from my phone."
-3. On the PC's screen, open "Settings → App & phone", and scan the QR code shown there with your phone. "Settings" is in the menu that opens from the project name at the top left of the screen.
+3. On the PC's screen, open "Settings → Phone", and scan the QR code shown there with your phone. "Settings" is in the menu that opens from the project name at the top left of the screen.
 4. Follow the steps on the screen to add it to the Home Screen (Safari on iPhone, Chrome on Android).
 
-<img src="images/phone-setup.png" alt="“Use from your phone” in the “App & phone” settings, showing three steps and a QR code" width="560">
+<img src="images/phone-setup.png" alt="“Use from your phone” in the “Phone” settings, showing five steps and a QR code" width="560">
 
 The screen has no login. Connect only your own devices to the VPN, and don't use settings that expose it to the internet (such as Tailscale Funnel). If you lose a device, remove it from the VPN.
 

@@ -31,7 +31,7 @@ test("a remembered phone guide on coarse input opens the first tab with no guide
   coarse = true;
   useDialogStore.getState().open("settings", { tab: "apps" });
   render(<TestWorkspace><SettingsBody /></TestWorkspace>);
-  expect(screen.queryByRole("tab", { name: "App & phone" })).toBeNull();
+  expect(screen.queryByRole("tab", { name: "Phone" })).toBeNull();
   expect(document.querySelector("[data-app-guide]")).toBeNull();
   expect(active()).toBe("AI");
   expect(useDialogStore.getState().settingsTab).toBe("ai");
@@ -45,7 +45,7 @@ test("changing the primary pointer replaces an open guide and does not resurrect
   expect(active()).toBe("AI");
   expect(document.querySelector("[data-app-guide]")).toBeNull();
   changePointer(false);
-  expect(screen.getByRole("tab", { name: "App & phone" })).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "Phone" })).toBeTruthy();
   expect(active()).toBe("AI");
   expect(useDialogStore.getState().settingsTab).toBe("ai");
   view.unmount();
@@ -71,7 +71,7 @@ test("later tab requests follow availability and retain the server draft", () =>
   expect(draft?.isConnected).toBe(true);
   changePointer(false);
   act(() => useDialogStore.getState().open("settings", { tab: "apps" }));
-  expect(active()).toBe("App & phone");
+  expect(active()).toBe("Phone");
   expect(document.querySelector("[data-app-guide]")).toBeTruthy();
 });
 

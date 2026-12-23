@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
  * does, the holder keeps 4px at its sides and each row 8px more (`row-inset`, or `row-press` for a row pressed as a
  * whole), so the words stand 12px in and a pressed row's ground stays clear of the frame.
  */
-export function SettingList({ as: Element = 'div', className, ...props }: ComponentProps<'div'> & { as?: 'div' | 'ul' }) {
+export function SettingList({ as: Element = 'div', className, ...props }: ComponentProps<'div'> & { as?: 'div' | 'ul' | 'ol' }) {
   const Tag = Element as 'div';
   return <Tag data-slot="setting-list" className={cn(
     '@container/setting-list row-lines m-0 flex min-w-0 list-none flex-col rounded-box border border-line px-1 py-0 [--row-inset:--spacing(2)] empty:hidden',

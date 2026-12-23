@@ -377,14 +377,14 @@ test("settings include a separate Models tab, AI holds nothing of a project, and
   render(<TestWorkspace data={screenData(tree())}><DialogHost /></TestWorkspace>);
   act(() => useDialogStore.getState().open("settings", { tab: "ai" }));
   const tabs = await screen.findAllByRole("tab");
-  expect(tabs.map((tab) => tab.textContent)).toEqual(["AI", "Models", "Snippets", "Recommended skills", "Notifications", "Projects", "General", "App & phone", "Resources", "Update"]);
+  expect(tabs.map((tab) => tab.textContent)).toEqual(["AI", "Models", "Snippets", "Recommended skills", "Notifications", "Projects", "General", "Phone", "Resources", "Update"]);
   await waitFor(() => expect(document.getElementById("server-limits")).toBeTruthy());
   expect(screen.queryByLabelText("Name")).toBeNull();
   expect(document.getElementById("project-policy")).toBeNull();
   act(() => useDialogStore.getState().close());
   act(() => useDialogStore.getState().open("settings"));
   expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "ai" });
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "App & phone" }), { button: 0, ctrlKey: false });
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Phone" }), { button: 0, ctrlKey: false });
   act(() => useDialogStore.getState().close());
   act(() => useDialogStore.getState().open("settings"));
   expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "apps" });

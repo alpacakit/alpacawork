@@ -1,19 +1,17 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { installSetupTexts } from "@alpacawork/i18n/setup";
 import type { SetupStep } from "@alpacawork/contract";
-import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { cn } from "@/lib/utils";
-import { desktopApp, useDesktopApp } from "@/lib/desktop-app";
 import { desktopShell } from "@/lib/desktop-shell";
 import type { DesktopAppearance } from "@alpacawork/contract/desktop-workspace";
 import { usePersonalSettings } from "@/data/personal-settings";
 import { useFirstRun, useFirstRunChange } from "@/data/first-run";
 import { useFrameSelector } from "@/data/workspace-store";
 import { useInputMode } from "@/state/input-mode";
-import { Loading, RecommendedMark, StepAction, StepButtons } from "./parts";
+import { Loading } from "./parts";
 import { leaveSetup } from "./entrance";
 import { initialSetupAppearance, setupProgress } from "./progress";
 import { DisplayStep } from "./DisplayStep";
@@ -25,8 +23,7 @@ import logo from "../../../public/icons/icon-192-2c.png?inline";
 /**
  * Each step of a new workspace's setup saves when left forward, and the step reached is recorded for reloads.
  * The desktop app has already asked for display settings. Finishing opens the page on
- * the project, in the same document; on a computer whose browser can make the page a desktop app, it first asks once
- * whether to (DesktopAppOffer).
+ * the project, in the same document.
  */
 export function SetupScreen() {
   installSetupTexts();
@@ -47,8 +44,6 @@ function Setup() {
   const [step, setStep] = useState<SetupStep | null>(null);
   // The project step keeps what was typed while the person goes back to an earlier step.
   const [projectSeen, setProjectSeen] = useState(false);
-  // Where finishing goes, once it is recorded and the person is asked about the desktop app on the way.
-  const [finished, setFinished] = useState<{ to: URL; way: "prompt" | "menu" } | null>(null);
   // Finishing here records it too: the read then says finished, and this screen, not the read, decides where to go.
   const finishing = useRef(false);
   useEffect(() => {
@@ -75,11 +70,8 @@ function Setup() {
     try { await change.mutateAsync({ kind: "finish" }); } catch (error) { finishing.current = false; throw error; }
     const url = new URL("/", location.href);
     url.searchParams.set("project", state.project);
-    const app = desktopApp();
-    if (app?.kind === "prompt" || app?.kind === "menu") setFinished({ to: url, way: app.kind });
-    else leaveSetup(url);
+    leaveSetup(url);
   };
-  if (finished) return <DesktopAppOffer {...finished} steps={steps} />;
   const index = steps.indexOf(step);
   const previous = steps[index - 1], next = steps[index + 1];
   const back = previous ? () => go(previous) : undefined;
@@ -137,12 +129,12 @@ function SaveAppearance({ appearance, onSaved }: { appearance: DesktopAppearance
  * Where the person is, as a bar of one part per step under "Step 2 of 4": the parts up to this step filled, each named under
  * its part. A step done can be gone back to from its name; the ones ahead wait.
  */
-function Steps({ steps, current, onPick }: { steps: readonly SetupStep[]; current: SetupStep | "done"; onPick?: (step: SetupStep) => void }) {
+function Steps({ steps, current, onPick }: { steps: readonly SetupStep[]; current: SetupStep; onPick: (step: SetupStep) => void }) {
   const { t } = useTranslation("setup");
-  const at = current === "done" ? steps.length : steps.indexOf(current);
+  const at = steps.indexOf(current);
   const names = { display: t("steps.display"), agents: t("steps.agents"), skills: t("steps.skills"), project: t("steps.project") };
   return <nav aria-label={t("steps.label")}>
-    {current !== "done" && <p className="m-0 mb-2 text-sm font-semibold text-muted" data-setup-step-count>{t("steps.of", { at: at + 1, total: steps.length })}</p>}
+    <p className="m-0 mb-2 text-sm font-semibold text-muted" data-setup-step-count>{t("steps.of", { at: at + 1, total: steps.length })}</p>
     <ol className="m-0 flex list-none gap-1.5 p-0 text-sm" data-setup-steps>
       {steps.map((step, index) => {
         const complete = index < at;
@@ -153,7 +145,7 @@ function Steps({ steps, current, onPick }: { steps: readonly SetupStep[]; curren
           {/* Size the track with the check and the heaviest label, regardless of the current step. */}
           <div className="mt-1 grid">
             <span aria-hidden className={cn(face, "invisible font-semibold")}>{label}</span>
-            {complete && onPick
+            {complete
               ? <button type="button" onClick={() => onPick(step)} className={cn(face, "text-muted hover:text-ink")}>{label}</button>
               : <span className={cn(face, complete ? "text-muted" : index === at ? "font-semibold text-ink" : "text-soft")}>{label}</span>}
           </div>
@@ -173,48 +165,6 @@ function Heading({ title, lead }: { title: string; lead?: string }) {
         the settings, and a phone, whose full-width lines are long enough, fills them instead of narrowing them to balance. */}
     {lead && <p className="m-0 text-md text-muted text-balance [word-break:auto-phrase] narrow:text-wrap">{lead}</p>}
   </div>;
-}
-
-/**
- * Once, right after setup is finished (it is already recorded, so a reload opens the page): how to make the page a
- * desktop app, while the browser has a way. Every way on opens the page on the project; asking the browser is the
- * only thing this screen does, and declining is not asked again (Settings keeps the way). The screen says the way
- * there was when setup finished; asking uses the browser's offer up, so the words stay while it asks. Should the way
- * go otherwise (the app was installed from the browser's own button), there is nothing left to ask and the page opens.
- */
-function DesktopAppOffer({ to, way, steps }: { to: URL; way: "prompt" | "menu"; steps: readonly SetupStep[] }) {
-  const { t } = useTranslation("setup");
-  const app = useDesktopApp();
-  const asks = way === "prompt";
-  const [asking, setAsking] = useState(false);
-  const markId = useId();
-  const open = () => leaveSetup(to);
-  useEffect(() => { if (!asking && app?.kind !== way) open(); }, [app, asking]);
-  const install = async () => {
-    if (app?.kind !== "prompt") return;
-    setAsking(true);
-    try { await app.install(); } finally { open(); }
-  };
-  return <Frame aside={<>
-    <Steps steps={steps} current="done" />
-    <Heading title={t("done.title")} />
-  </>}>
-    <div data-setup-desktop-app>
-      <h2 className="m-0 text-lg font-semibold">{t("done.appTitle")}</h2>
-      <p className="m-0 mt-2 text-muted [word-break:auto-phrase]">{asks ? t("done.appBody")
-        : <Trans t={t} i18nKey="done.menuBody" components={{ ui: <b className="font-semibold text-ink" /> }} />}</p>
-      {asks && <p className="m-0 mt-2 text-sm text-soft [word-break:auto-phrase]">
-        {t("done.later", { settings: t("settings.title", { ns: "panels" }), apps: t("settings.tabs.apps", { ns: "panels" }) })}</p>}
-      {asks
-        ? <StepButtons other={<Button variant="outline" size="touch" className="narrow:w-full" disabled={asking} onClick={open}>{t("done.browser")}</Button>}>
-          <span className="relative inline-flex narrow:w-full">
-            <RecommendedMark id={markId} className="pointer-events-none absolute -top-2.5 left-2" />
-            <StepAction aria-describedby={markId} disabled={asking} onClick={() => void install()}>{t("done.install")}</StepAction>
-          </span>
-        </StepButtons>
-        : <StepButtons><StepAction onClick={open}>{t("done.start")}</StepAction></StepButtons>}
-    </div>
-  </Frame>;
 }
 
 /** The header, then the step's description on the left and its settings on the right. */

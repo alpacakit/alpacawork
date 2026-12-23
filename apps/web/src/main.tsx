@@ -17,7 +17,6 @@ import { useEntrance } from "@/features/setup/entrance";
 import { registerServiceWorker } from "@/data/push";
 import { takeInitialShared } from "@/features/coordinator/shared";
 import { guardPinchZoom } from "@/lib/pinch-zoom";
-import { watchDesktopApp } from "@/lib/desktop-app";
 import { startWorkBeat } from "@/lib/work-beat";
 import "./styles.css";
 
@@ -30,8 +29,6 @@ watchUndoOffers();
 registerServiceWorker();
 guardPinchZoom(window);
 startWorkBeat();
-// Before anything is awaited: the browser offers to install the page soon after it loads.
-watchDesktopApp();
 void takeInitialShared();
 
 // The setup is its own chunk, fetched only on its address, before the data provider that draws it mounts.
