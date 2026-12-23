@@ -14,9 +14,8 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { useEffect, useMemo, useRef } from "react";
 import { ApiError, continuingMutationHeaders, mutationHeaders, retryOf } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
-import { useProjects, useWorkspaceInfo } from "@/data/queries";
+import { useHeldHistoryMarks, useProjects, useWorkspaceInfo } from "@/data/queries";
 import { api } from "@/data/resources";
-import { useTaskMarks } from "@/features/reader/turns/task-facts";
 import { dayFilterBounds } from "./place";
 
 /** The most the server gives at once: one task can record dozens of references in a day. */
@@ -140,9 +139,15 @@ export function useChangeHistorySummary(scope: ChangeHistoryScope, version?: str
   });
 }
 
-/** The summary of the changes a task and the tasks below it made, read again as their History moves. */
+/** Moves once with every record of a task or of one below it: what its changes are read again for. */
+export function useTaskChangeVersion(task: string) {
+  const root = useWorkspaceInfo((info) => info.root);
+  return useHeldHistoryMarks(root, task).history;
+}
+
+/** The summary of the changes a task and the tasks below it made. */
 export function useTaskChangeSummary(task: string, enabled = true) {
-  return useChangeHistorySummary({ taskTree: task }, useTaskMarks(task).subtree, enabled);
+  return useChangeHistorySummary({ taskTree: task }, useTaskChangeVersion(task), enabled);
 }
 
 /**
