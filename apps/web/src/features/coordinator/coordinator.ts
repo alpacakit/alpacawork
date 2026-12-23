@@ -281,13 +281,14 @@ export function withLearnt(conversation: CoordinatorSnapshot['conversation'], kn
 }
 /**
  * Statuses are kept while a send of this page's still waits to be settled by them: once its record is settled (drawn,
- * withdrawn, refused), nothing reads its status again, so it is let go rather than kept for every send of the session.
+ * withdrawn, refused) and its attempt has ended (its press draws it until then, shown.tsx), nothing reads its status
+ * again, so it is let go rather than kept for every send of the session.
  */
 function keepLearntFor(root: string) {
   const known = useConversationUi.getState().learnt;
   if (!known) return;
   const open = new Set(outgoing(useDraftStore.getState().entries, root, known.conversationId).map(item => item.requestId));
-  const ids = Object.keys(known.statuses), kept = ids.filter(id => open.has(id));
+  const ids = Object.keys(known.statuses), kept = ids.filter(id => open.has(id) || isLive(outgoingKey(root, id), 'ask'));
   if (kept.length === ids.length) return;
   useConversationUi.setState({ learnt: kept.length ? { conversationId: known.conversationId,
     statuses: Object.fromEntries(kept.map(id => [id, known.statuses[id]!])) } : null });

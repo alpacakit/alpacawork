@@ -4,6 +4,7 @@ import { endTime } from '@/features/telemetry/count';
 import { useObserveRead } from "@/state/read-store";
 import { useAnswerCueLifetime } from "./answer-cue";
 import { ReaderSwipe } from './swipe-answer';
+import { CardBehind, CardCover } from './next-card';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
@@ -167,6 +168,7 @@ function TaskReader({ mode, chrome, inline, deskHistory, taskTab }: {
   const swipeable = !taskTab && !completed && !inlinePlace && task.state !== 'held';
   const surface = <>
     <ReaderOperationStatus />
+    <CardBehind />
     <aside
       ref={box}
       aria-label={t("reader.label")}
@@ -200,6 +202,7 @@ function TaskReader({ mode, chrome, inline, deskHistory, taskTab }: {
       <TaskActions task={task} phone={sheet} waitingQuestion={waitingQuestion} />
       </div>
     </aside>
+    <CardCover />
     <PreservedSurface shown={surfaceShown}>
       <ReaderSwipe key={task.id} task={task} box={box} reading={readArea} content={content} className={mode === "embedded" ? "absolute inset-0" : readerBox(mode)} enabled={swipeable} />
     </PreservedSurface>
@@ -314,14 +317,14 @@ function ReaderSurface({
     <div ref={headerLayer} data-reader-header="shown" data-input-view={task.id} className="reader-heading relative flex-none bg-surface narrow:absolute narrow:inset-x-0 narrow:top-0 narrow:z-1">
       <StandingGrip />{header}
       <ResponsibleSection task={task} /><MoveSection task={task} />
-    </div>
-    {/* Under the head: the reports and whatever the URL opens above them in UrlViewer. */}
-    <div className="relative flex min-h-0 flex-1 flex-col">
       {historyShown && history.positioned && !historyWindowRefused(history.error) && <div className="flex justify-end px-pane">
         <Button type="button" variant="quiet" onClick={() => useInboxStore.getState().moveHistoryTo(task.id, { kind: 'latest' })}>
           {t("reportFeed.jumpToLatest")}
         </Button>
       </div>}
+    </div>
+    {/* Under the head: the reports and whatever the URL opens above them in UrlViewer. */}
+    <div className="relative flex min-h-0 flex-1 flex-col">
       <div ref={scroller} data-sheet-scroll data-reader-content style={{ touchAction: swipeable ? "pan-y pinch-zoom" : undefined }}
         onPointerDownCapture={() => cancelWorkAfterSend()} onClickCapture={() => cancelWorkAfterSend()}
         className="min-h-0 flex-1 overflow-auto py-2 text-base scroll-gutter [overflow-wrap:anywhere] narrow:pt-[calc(var(--reader-header-h,0px)+--spacing(2))]">

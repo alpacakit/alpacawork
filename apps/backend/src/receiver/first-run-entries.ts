@@ -12,7 +12,8 @@ function screenEndpoint(name: string, method: 'GET' | 'POST', fields: string[], 
   return withAct(defineEntryEndpoint(entry, { handler: work, channels: [bindHttpEntry({ method })] }), SCREEN);
 }
 function need<T>(value: T | undefined): T {
-  if (value === undefined) throw new Problem(PROBLEM_CODE.unavailable, 'Setup is not available here');
+  if (value === undefined) throw new Problem(PROBLEM_CODE.unavailable, 'Setup is not available here', undefined,
+    { reason: { kind: 'setup_unavailable' } });
   return value;
 }
 export const firstRunNodes = [

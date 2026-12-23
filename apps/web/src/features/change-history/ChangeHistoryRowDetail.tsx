@@ -14,7 +14,6 @@ import { useViewStore } from "@/state/view-store";
 import { useChangeHistoryDetail, useProjectNames } from "./data";
 import { FieldDiffList } from "./FieldDiffList";
 import {
-  displayGitRef,
   formatActor,
   formatVersionNumber,
   gitStatusLabel,
@@ -73,7 +72,6 @@ export function ChangeHistoryRowDetail({
 
   const detail = detailQuery.data;
   const git = detail.git;
-  const gitRef = git ? displayGitRef(entry, git) : null;
   const affectedNames = (detail.affectedProjects ?? []).map((id) => projectNames.get(id) ?? id);
   const projectForCheck = entry.project ?? activeProject ?? projects[0]?.id ?? null;
   // A check catalog folder is recorded with its path as the target ID (it starts with `/`).
@@ -172,9 +170,6 @@ export function ChangeHistoryRowDetail({
     // A check or an automation is titled by its name, so its number is a fact of its own; other titles carry it.
     if (entry.target.kind === "check" || entry.target.kind === "automation") {
       facts.push({ name: t("detail.id"), value: entry.target.id });
-    }
-    if (gitRef) {
-      facts.push({ name: t("field.ref"), "data-change-git-ref": true, value: <span className="font-mono">{gitRef}</span> });
     }
     if (entry.project) {
       facts.push({ name: t("detail.project"), value: projectNames.get(entry.project) ?? entry.project });

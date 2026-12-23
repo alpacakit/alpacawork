@@ -512,7 +512,8 @@ export function historyWindow(events: readonly HistoryEvent[], input: HistoryWin
     case 'older': end = through(start, request.limit); break;
     case 'since': end = Math.min(boundary(request.since), through(start, request.keep)); break;
     case 'protect':
-      if (request.protect < request.since) throw new Problem(PROBLEM_CODE.invalidInput, 'Protected event is outside the held window');
+      if (request.protect < request.since) throw new Problem(PROBLEM_CODE.invalidInput, 'Protected event is outside the held window', undefined,
+        { reason: { kind: 'request_parameters_invalid' } });
       // The protected position widens the window as far as it, never narrows it: the window `since` would read (the
       // newest HISTORY_WINDOW_SIZE of what is held) stays, so rows below the protected one are not cut and read back.
       end = Math.max(boundary(request.protect), Math.min(boundary(request.since), through(start, HISTORY_WINDOW_SIZE)));

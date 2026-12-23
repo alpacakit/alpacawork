@@ -178,7 +178,8 @@ export async function saveServerSettings(root: string, input: ConfigSetValues, o
  * control characters and trailing whitespace, so the screen can check a draft without knowing the server's OS. */
 function absoluteCommand(command: string): string {
   if (!platform.paths.isAbsolute(command))
-    throw new Problem(PROBLEM_CODE.invalidInput, ABSOLUTE_COMMAND_MESSAGE);
+    throw new Problem(PROBLEM_CODE.invalidInput, ABSOLUTE_COMMAND_MESSAGE, undefined,
+      { reason: { kind: 'agent_command_unavailable', path: command, detail: 'not_absolute' } });
   return command;
 }
 

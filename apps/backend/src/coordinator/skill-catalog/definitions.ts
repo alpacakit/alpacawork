@@ -2,7 +2,9 @@ import { parseDocument } from 'yaml';
 import { basename, dirname, join, relative } from 'node:path';
 import { Files, CatalogUnavailable } from './files.js';
 import { SKILL_NAME_PATTERN } from '@alpacawork/contract/coordinator';
-export type Definition = { name: string; description: string; path: string; invocable: boolean; commandName?: string };
+export type Definition = { name: string; description: string; path: string; invocable: boolean; commandName?: string;
+  /** What Claude knows the definition by, and lists it as when `name` is taken: a skill's folder. */
+  folder?: string };
 class InvalidDefinition extends Error {}
 /**
  * What the CLI cannot read is absent to it, and to the catalog: the skills beside it stay, and a namesake further down
@@ -40,8 +42,9 @@ const said = (value: unknown) => {
   return words || undefined;
 };
 const firstLine = (body: string) => said(body.split(/\r?\n/).find(line => line.trim() && line.trim() !== '---')?.replace(/^#+\s*/, ''));
-/** A name a message can carry as one word; another stays in its place in the order, not offered. */
 const MENTIONABLE = new RegExp(`^${SKILL_NAME_PATTERN}$`, 'u');
+/** A name a message can carry as one word; another stays in its place in the order, not offered. */
+export const mentionable = (name: string) => MENTIONABLE.test(name);
 async function definition(files: Files, path: string, fallback: string, kind: 'claude' | 'codex' | 'command' = 'claude'): Promise<Definition> {
   const { attrs: read, body } = header(await files.head(path), kind);
   // Codex refuses what it cannot read; Claude takes the folder's name and the first line of the text.
@@ -53,7 +56,7 @@ async function definition(files: Files, path: string, fallback: string, kind: 'c
   // Codex ignores Claude's flags. A hidden definition still holds its name against a project namesake.
   const listed = attrs['user-invocable'] === undefined || [true, 'true', 'yes'].includes(attrs['user-invocable'] as never);
   const shown = kind === 'codex' || listed && ![true, 'true'].includes(attrs['disable-model-invocation'] as never);
-  return { invocable: shown && MENTIONABLE.test(name), name, description, path: await files.canonical(path) };
+  return { invocable: shown, name, description, path: await files.canonical(path), ...kind === 'claude' && { folder: fallback } };
 }
 /** Claude skills are immediate child directories; legacy commands recurse and use colon namespaces. */
 export async function claudeDefinitions(files: Files, root: string, commands: boolean): Promise<Definition[]> {
@@ -118,7 +121,7 @@ export async function manifestDefinitions(files: Files, root: string, layout: Ma
       const { attrs, body } = header(await files.head(file), 'strict');
       const value = read({ name: said(attrs?.name), description: said(attrs?.description), attrs: attrs ?? {}, body }, fallback, file);
       if (!value) return null;
-      return { ...value, invocable: value.invocable !== false && MENTIONABLE.test(value.name), path: await files.canonical(file) };
+      return { ...value, invocable: value.invocable !== false, path: await files.canonical(file) };
     });
     if (result) results.push(result);
   };

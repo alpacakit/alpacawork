@@ -17,7 +17,7 @@ export function reportWords(text: string, truncated = false) {
   const section = said.length ? -1 : lines.findIndex((line, at) => at > 0 && line.length < 40 && !/[。.]$/u.test(line));
   const under = section > 0 ? lines[section + 1] : undefined, plain = (line: string) => line.replace(listItem, '');
   const words = said.length ? said.join('') === top.replace(listItem, '').replace(/(?<=[。！？])\s+/gu, '') ? top.replace(listItem, '') : said.join(/[。！？]/u.test(top) ? '' : ' ')
-    : under ? `${plain(lines[section]!)}：${plain(under)}` : lines.slice(1).map(plain).find(line => !checked.test(line)) ?? top;
+    : under ? `${plain(lines[section]!)}: ${plain(under)}` : lines.slice(1).map(plain).find(line => !checked.test(line)) ?? top;
   return { words, more: truncated || text.trim() !== words };
 }
 

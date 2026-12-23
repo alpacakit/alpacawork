@@ -669,17 +669,9 @@
       "bulk": {
         "allFailed_one": "Could not update 1 skill",
         "allFailed_other": "Could not update {{count}} skills",
-        "available_one": "1 skill can be updated",
-        "available_other": "{{count}} skills can be updated",
-        "current": "No skill updates available",
         "partialFailed": "Updated {{done}}, {{failed}} failed",
         "retryFailed_one": "Retry 1 failed skill",
         "retryFailed_other": "Retry {{count}} failed skills",
-        "retryHint": {
-          "details": "Check the details on each failed skill before retrying.",
-          "network": "Check your network connection, then retry to finish updating.",
-          "retry": "Retry to finish updating."
-        },
         "updated_one": "Updated 1 skill",
         "updated_other": "Updated {{count}} skills",
         "updating": "Updating skills ({{done}} / {{total}} done)"
@@ -706,11 +698,29 @@
         "installed": "Installed: {{version}}",
         "latest": "Latest: {{version}}",
         "unchecked": "Could not check for the latest",
-        "unknownInstalled": "Installed version unknown (update to get the latest)"
+        "unknownInstalled": "Installed version unknown"
       },
       "waiting": "Waiting",
       "withApp": "Updated with alpacawork",
-      "loadError": "Could not read the recommended skills."
+      "loadError": "Could not read the recommended skills.",
+      "groups": {
+        "update": "Updates available",
+        "install": "Not installed",
+        "installed": "Installed"
+      },
+      "details": {
+        "open": "Show details of {{name}}",
+        "close": "Hide details of {{name}}",
+        "name": "Skill name",
+        "source": "Source",
+        "version": "Version",
+        "tool": "Added tool",
+        "update": "Updates"
+      },
+      "finished": {
+        "install": "Installed “{{name}}”",
+        "update": "Updated “{{name}}”"
+      }
     },
     "snippets": {
       "add": "Add a snippet",

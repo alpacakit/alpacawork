@@ -20,7 +20,8 @@ export async function decideTask(root: string, input: z.output<typeof taskDecide
       if (existing.taken.code !== input.decision || existing.taken.cause !== (input.cause ?? null) ||
         JSON.stringify(existing.taken.aspects) !== JSON.stringify(input.aspects ?? []) || existing.taken.note !== input.note ||
         existing.actorPlacement !== (actor.kind === 'placement' ? actor.placementId : null))
-        throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Decision ID belongs to different input');
+        throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Decision ID belongs to different input', undefined,
+          { reason: { kind: 'operation_id_has_different_input' } });
       return { task: controlTaskHead(task), outcome: { kind: 'recorded' as const, opId: source } };
     }
     const pendingReview = speaksForUser(actor) && currentReview(task.meta);
@@ -39,7 +40,8 @@ export async function decideTask(root: string, input: z.output<typeof taskDecide
       throw new Problem(PROBLEM_CODE.invalidInput, 'A decision title or description is for a review approval');
     if (input.expectedTaskHash !== undefined) assertAtHash(task, input.expectedTaskHash);
     const used = operationIdUse(tx, source);
-    if (used.logged || used.request || tx.store.connection.prepare('SELECT 1 FROM result_decisions WHERE source_id=?').get(source)) throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Decision ID belongs to another operation');
+    if (used.logged || used.request || tx.store.connection.prepare('SELECT 1 FROM result_decisions WHERE source_id=?').get(source)) throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Decision ID belongs to another operation', undefined,
+      { reason: { kind: 'operation_id_belongs_another_operation' } });
     const targetRun = input.result && /^R[0-9]+$/.test(input.result) ? tx.runs.get(input.result) : null;
     const worker = targetRun?.role === 'worker' && targetRun.task === task.id ? targetRun.placementId : undefined;
     if (caller.kind === 'run' && caller.taskId === task.id && worker === undefined)

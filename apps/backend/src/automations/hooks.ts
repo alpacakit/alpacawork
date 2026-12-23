@@ -17,7 +17,8 @@ export function isHookIngressPath(pathname: string): boolean {
 }
 
 export function missingHook(): never {
-  throw new Problem(PROBLEM_CODE.notFound, 'HTTP hook does not exist');
+  throw new Problem(PROBLEM_CODE.notFound, 'HTTP hook does not exist', undefined,
+    { reason: { kind: 'automation_hook_does_not_exist' } });
 }
 
 function hookSeed(row: Record<string, SQLOutputValue> | undefined): string | undefined {

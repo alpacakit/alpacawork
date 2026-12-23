@@ -293,6 +293,7 @@ export class RunEventImporter {
         ? autoResumeAt(db, run.id, evidence.limit, event.occurredAt) : null;
       db.prepare('UPDATE run_attempts SET completed_digest=?,resume_evidence=?,resume_due_at=? WHERE attempt_id=?')
         .run(digest, evidence ? JSON.stringify(evidence) : null, resumeAt, attempt);
+      touch(db, { kind: 'attempt', id: attempt });
     }
   }
 }

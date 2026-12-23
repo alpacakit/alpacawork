@@ -1,5 +1,6 @@
 import { resumeStatus } from './control/auto-resume.js';
 import { modelRuleKeySchema, modelRulesPreviewLaunchSchema } from '@alpacawork/contract';
+import { savedLanguage } from './receiver/person-state.js';
 import { readAgentsSettings } from './agents-settings.js';
 import { coordinatorModelScope, ModelRules, modelPickInputs } from './control/model-rules.js';
 import { attachmentLimit } from './agents-settings.js';
@@ -959,7 +960,7 @@ export const taskCommands = {
       const { readScope } = authorize(db, caller, { name: 'task.list' }, { task: null, quote: null });
       if (input.project) authorize(db, caller, { name: 'task.read' }, { task: input.project, quote: null });
       return modelRules(root, db).list({ ...input, project: input.project ?? readScope ?? undefined },
-        key => canReadModelRule(db, caller, key));
+        key => canReadModelRule(db, caller, key), savedLanguage(root) ?? undefined);
     }),
   },
   'model/rules/get': {

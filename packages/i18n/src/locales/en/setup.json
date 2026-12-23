@@ -81,11 +81,12 @@
     "items": {
       "agent-browser": {
         "title": "Let the AI operate a browser",
-        "what": "For when you want the AI to open sites, look things up, or enter information for you. Requires Chrome. Your usual logins are not carried over."
+        "what": "Lets the AI open sites, look things up, and enter information for you. Requires Chrome.",
+        "more": "Your usual logins are not carried over."
       },
       "agent-desktop": {
         "title": "Let the AI operate PC apps",
-        "what": "For when you want the AI to read app screens, click, and type for you. On a Mac, you need to grant permission before using it."
+        "what": "Lets the AI read app screens, click, and type for you. On a Mac, you need to grant permission first."
       },
       "alpacawork-betterdecision": {
         "title": "Fewer questions for you",
@@ -93,7 +94,8 @@
       },
       "alpacawork-betterquality": {
         "title": "Better results, from plan to finish",
-        "what": "Before building, the AI sets the purpose and what counts as done, and compares rough versions for big decisions before polishing. Another AI, given only your words, then checks the result, and what it finds is fixed. This takes more time and tokens (light work is only self-checked)."
+        "what": "The AI sets what counts as done before building, then another AI checks the result and it is fixed. Uses more time and tokens.",
+        "more": "For big decisions, rough versions are compared before polishing. The AI that checks is given only your words. Light work is only checked by the AI that made it."
       },
       "alpacawork-betterreport": {
         "title": "Shorter, easier-to-read questions and reports",
@@ -101,7 +103,8 @@
       },
       "alpacawork-modelpickoptimizer": {
         "title": "Optimized model choice",
-        "what": "Work that gets reviewed can run on a lighter model or lower effort first. When asked, it also scans past turns for work with mismatched settings, replays a few in an isolated copy to verify, and saves its findings in the project to continue next time. If the lighter setting is enough, the AI proposes updating the project policy."
+        "what": "Work that gets reviewed can run on a lighter model or lower effort first.",
+        "more": "When asked, it also scans past turns for work with mismatched settings, replays a few in an isolated copy to verify, and saves its findings in the project to continue next time. If the lighter setting is enough, the AI proposes updating the project policy."
       }
     },
     "lead": "Skills change how the AI works and what it can do.",
