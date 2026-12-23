@@ -278,10 +278,6 @@
   [data-inbox-doing-toggle]:has([data-heading-arrival]) > :first-child { flex: none; }
   @media (prefers-reduced-motion: no-preference) {
     [data-heading-arrival] > svg { animation: agent-start var(--motion-slow) var(--ease-pop); }
-    /* The mark of the agent that took a sent message up pops as the frame lights, or as it is drawn a moment later. */
-    [data-row]:has(> [data-signal-ring="held"]) [data-row-running-runs] [data-agent-mark] {
-      animation: agent-take calc(var(--motion-slow) * 1.3) var(--ease-pop);
-    }
   }
 }
 

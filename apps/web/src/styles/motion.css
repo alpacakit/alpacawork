@@ -73,9 +73,13 @@
            from the line over the input to the row of each task a message names, answers or had made (the closed In
            progress heading; on a phone under an open task, its title) and light over flash; a new row's title comes in
            as they land, or after a second if the dot has not set off. An agent's light over tint: as it starts on a task
-           your words reached, its mark popping into the row (ease-pop), and as its task comes to wait for you, the dot
-           running from where it was at work. With no way to run (both ends level, or no start in sight) or with reduced
-           motion, only the frame lights (lib/motion.ts beam, flash; features/inbox/send-signal.ts)
+           your words reached, and as its task comes to wait for you, the dot running from where it was at work.
+           Starting, the light round a row gathers into the agent: held for read and until the mark is drawn, it runs
+           round both sides (slow ×1.4, ease-fling), leaps into the mark (fast), which pops (slow ×1.3, ease-pop) with a
+           ring round it, and passes through an empty speed chart as one wave in the agent's colour (each bar over slow,
+           24ms apart); the figures come in as it reaches them (features/inbox/start-light.ts). The first output then
+           counts up from 0 as its bar rises (slow). With no way to run (both ends level, or no start in sight) or with
+           reduced motion, only the frame lights (lib/motion.ts beam, flash; features/inbox/send-signal.ts)
    Frequent things move least: the clock's tick moves nothing; a row's update only tints it.
    Every question answered: once the stamp is read (its hold) and the card is half gone (fling ÷2), a ring of one
    piece per answer fills piece by piece (each base, all within slow ×2), its tick draws in base, it settles with
@@ -258,6 +262,18 @@
   }
   /* Round a title, which has no padding of its own, the frame stands a little outside the words. */
   [data-reader-title] > [data-signal-ring] { inset: 1px -8px -5px; }
+  /* The light round a row on its way to the agent's mark, and through its speed chart (features/inbox/start-light.ts). */
+  [data-signal-gather] {
+    position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; overflow: visible; pointer-events: none;
+    & > * { opacity: 0; fill: none; stroke: currentColor; stroke-linecap: round; }
+    & > [data-light="tail"] { stroke-width: 1.5; stroke-opacity: .55; }
+    /* What leads is the light at its brightest: nearer white on the dark ground, the agent's full colour on the light one. */
+    & > [data-light="head"] { --core: currentColor; stroke: var(--core); stroke-width: 2; }
+    [data-theme="dark"] & > [data-light="head"] { --core: color-mix(in oklab, currentColor 55%, var(--ink)); }
+    & > circle[data-light="head"] { stroke: none; fill: var(--core); filter: drop-shadow(0 0 4px currentColor); }
+    & > [data-light="ring"] { stroke-width: 1.25; }
+  }
+  [data-signal-wave] > rect { opacity: 0; fill: currentColor; transform-box: fill-box; transform-origin: bottom; }
   /* Words on their way (lib/motion.ts beam): a faint line, and a dot with its tail, in the line's colour, drawn running up. */
   [data-signal-rail] {
     position: fixed; z-index: var(--layer-coordinator); pointer-events: none;
@@ -277,7 +293,6 @@
 /* A line of the list or the input going (its coming is motion-fade), and the mark of the agent that starts on it. */
 @keyframes arrival-out { to { opacity: 0; } }
 @keyframes agent-start { from { opacity: 0; transform: scale(.3); } }
-@keyframes agent-take { from { opacity: 0; transform: scale(.3) rotate(-90deg); } }
 
 /* A question's ring. */
 @keyframes asked { 0%, 55% { outline-color: var(--turn); } to { outline-color: transparent; } }

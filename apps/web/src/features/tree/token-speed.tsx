@@ -6,7 +6,7 @@
  * cells follow the clock: each reads the workspace once a second and re-renders only when what it shows has changed,
  * so a tick neither re-renders the rows nor changes any layout (every number sits in a fixed-width slot).
  */
-import { useLayoutEffect, useRef, useSyncExternalStore, type ComponentProps } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore, type ComponentProps, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { OUTPUT_BARS, runOutputSpeed, type RunOutputSpeed } from "@alpacawork/contract/run";
 import { AgentMark } from "@/components/ui/agent-mark";
@@ -18,6 +18,7 @@ import { HelpTip } from "@/components/ui/tip";
 import type { Task } from "@/data/types";
 import { useWorkspaceSelector, useWorkspaceStore, type WorkspaceData } from "@/data/workspace-store";
 import { runningRunsSaid } from "@/domain/row-status";
+import { growBar, riseNumber } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 /** The one second clock the speed cells share, in Unix seconds as the ledgers count; it runs only while a cell shows on a visible page. */
@@ -209,11 +210,11 @@ function SpeedCell({ heading = false, className, ...props }: { heading?: boolean
  * The number in its right-aligned slot. In ink while output is counted now, and a step quieter while the latest rate
  * is held or at 0: on the light ground the soft grey, which keeps 7:1, as a faded ink there falls under it.
  */
-function Rate({ reading: { rate, live }, strong = false, title }: {
-  reading: Reading; strong?: boolean; title?: string;
+function Rate({ reading: { rate, live }, strong = false, title, figure }: {
+  reading: Reading; strong?: boolean; title?: string; figure?: Ref<HTMLSpanElement>;
 }) {
   return <span title={title} className="inline-flex min-w-(--layout-col-rate) flex-none items-baseline justify-end">
-    <span className={cn(!rate ? "text-soft dark:text-muted/50" : live ? "text-ink" : "text-soft dark:text-ink/55", strong && "font-medium")}>{formatRate(rate)}</span>
+    <span ref={figure} className={cn(!rate ? "text-soft dark:text-muted/50" : live ? "text-ink" : "text-soft dark:text-ink/55", strong && "font-medium")}>{formatRate(rate)}</span>
   </span>;
 }
 
@@ -224,14 +225,16 @@ const BARS_WIDTH = 48, BARS_HEIGHT = 9;
  * standing on one faint floor that is all a silent stretch shows. The drawing's middle is the middle of the capitals
  * beside it (CapCentred), as the agents' logos and the help mark are.
  */
-function MinuteBars({ reading: { bars, scale }, className, ...slot }: { reading: Reading; className?: string } & Record<`data-${string}`, boolean>) {
+function MinuteBars({ reading: { bars, scale }, className, chart, ...slot }: {
+  reading: Reading; className?: string; chart?: Ref<SVGSVGElement>;
+} & Record<`data-${string}`, boolean>) {
   return <CapCentred {...slot} aria-hidden="true" className={cn("w-(--layout-col-bars)", className)}>
-    <svg width={BARS_WIDTH} height={BARS_HEIGHT} viewBox={`0 0 ${BARS_WIDTH} ${BARS_HEIGHT}`} className="flex-none">
+    <svg ref={chart} data-minute-bars width={BARS_WIDTH} height={BARS_HEIGHT} viewBox={`0 0 ${BARS_WIDTH} ${BARS_HEIGHT}`} className="flex-none">
       <rect x={0} y={BARS_HEIGHT - 1} width={BARS_WIDTH - 1} height={1} className="fill-working" fillOpacity={0.25} />
       {bars.map((value, i) => {
         if (!value) return null;
         const top = Math.max(2, Math.round((value / scale) * BARS_HEIGHT));
-        return <rect key={i} x={i * 4} y={BARS_HEIGHT - top} width={3} height={top} className="fill-working" fillOpacity={i === bars.length - 1 ? 1 : 0.45} />;
+        return <rect key={i} data-bar x={i * 4} y={BARS_HEIGHT - top} width={3} height={top} className="fill-working" fillOpacity={i === bars.length - 1 ? 1 : 0.45} />;
       })}
     </svg>
   </CapCentred>;
@@ -248,15 +251,28 @@ function useRowSpeed(task: Task) {
 
 /** A working row's rate. Its bars are their own part (RowSpeedBars), so a full row can leave them out. */
 export function RowTokenSpeed({ task }: { task: Task }) {
-  const speed = useRowSpeed(task);
-  return speed && <SpeedCell title={speed.title}><Rate reading={speed.reading} /></SpeedCell>;
+  const speed = useRowSpeed(task), rate = speed?.reading.rate;
+  const figure = useRef<HTMLSpanElement>(null), before = useRef(rate);
+  // The first output after 0 counts up; from then on the number says each second's rate as it is.
+  useLayoutEffect(() => {
+    const first = before.current === 0 && !!rate, element = figure.current;
+    before.current = rate;
+    return first && element ? riseNumber(element, 0, rate, now => { element.textContent = formatRate(now); }) : undefined;
+  }, [rate]);
+  return speed && <SpeedCell title={speed.title}><Rate reading={speed.reading} figure={figure} /></SpeedCell>;
 }
 
 /** The last minute's bars of a working row, after its rate. */
 export function RowSpeedBars({ task }: { task: Task }) {
-  const speed = useRowSpeed(task);
+  const speed = useRowSpeed(task), silent = speed && !speed.reading.bars.some(Boolean);
+  const chart = useRef<SVGSVGElement>(null), before = useRef(silent);
+  // The first bar on an empty chart rises from its floor; later ones stand as they are.
+  useLayoutEffect(() => {
+    if (before.current && silent === false) growBar([...chart.current?.querySelectorAll("[data-bar]") ?? []].at(-1) ?? null);
+    before.current = silent;
+  }, [silent]);
   return speed && <span title={speed.title} className="relative z-1 flex flex-none items-baseline">
-    <MinuteBars reading={speed.reading} />
+    <MinuteBars reading={speed.reading} chart={chart} />
   </span>;
 }
 

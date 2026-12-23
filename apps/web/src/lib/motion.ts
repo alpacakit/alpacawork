@@ -1123,6 +1123,14 @@ export function riseNumber(element: Element, from: number, to: number, say: (now
   return () => cancelAnimationFrame(frame);
 }
 
+/** A chart's bar rising from its foot, for the first of an empty chart; with reduced motion it stands at once. */
+export function growBar(bar: Element | null) {
+  if (!canAnimate(bar) || reducedMotion()) return;
+  bar.style.transformBox = "fill-box";
+  bar.style.transformOrigin = "bottom";
+  bar.animate([{ transform: "scaleY(0)" }, { transform: "none" }], { duration: duration("slow"), easing: easing("pop") });
+}
+
 /**
  * A short list's rows (`data-moving-row`) when what it lists changes (`keys`): a new one fades in where it lands, coming
  * down the shift into it as a History row does (useListMotion), and the rest glide from where they were. Where they
@@ -1173,23 +1181,26 @@ export function tint(element: Element | null, tone: keyof typeof TINT, ring = fa
 }
 
 const flashes = new WeakMap<Element, Animation>();
+/** The part of its time a `held` light stands lit for; the rest is its way out. */
+export const LIT_UNTIL = 0.45;
 /**
  * "This reached here": a frame in `colour` comes up round a positioned `element` and goes; only its opacity moves, so it
  * lays nothing out. `held`, it is an agent's: lit fully and held, over --motion-tint; else it passes over
- * --motion-flash. Lit again before it has gone, it starts again.
+ * --motion-flash. Lit again before it has gone, it starts again. Returns its light, for what follows on from it.
  */
-export function flash(element: HTMLElement, colour: string, held: boolean): void {
-  if (!canAnimate(element)) return;
+export function flash(element: HTMLElement, colour: string, held: boolean): Animation | undefined {
+  if (!canAnimate(element)) return undefined;
   flashes.get(element)?.cancel();
   const frame = element.appendChild(document.createElement("i"));
   frame.dataset.signalRing = held ? "held" : "";
   frame.setAttribute("aria-hidden", "true");
   frame.style.color = colour;
-  const animation = frame.animate(held ? [{ opacity: 0 }, { opacity: 1, offset: 0.08 }, { opacity: 1, offset: 0.45 }, { opacity: 0 }]
+  const animation = frame.animate(held ? [{ opacity: 0 }, { opacity: 1, offset: 0.08 }, { opacity: 1, offset: LIT_UNTIL }, { opacity: 0 }]
     : [{ opacity: 0 }, { opacity: 0.75, offset: 0.15 }, { opacity: 0 }], { duration: duration(held ? "tint" : "flash"), easing: easing("out") });
   flashes.set(element, animation);
   const out = () => frame.remove();
   void animation.finished.then(out, out);
+  return animation;
 }
 
 /**

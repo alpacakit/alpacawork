@@ -14,6 +14,7 @@ import { flash } from "@/lib/motion";
 import { announceArrival, clearArrival, trackedArrival, useTrackedArrival } from "@/state/chat-arrival";
 import { useViewStore } from "@/state/view-store";
 import { inSight, sendSignal, signalPlace, spokenFrom } from "./send-signal";
+import { startLight } from "./start-light";
 
 /** How long after its message has ended a start is still taken as what that message asked for. */
 const RECENT = 60_000;
@@ -105,7 +106,7 @@ export function useChatArrivals(list: RefObject<HTMLElement | null>, sections: R
       each.unsaid = false;
       if (!each.arrived) return;
       const at = placeOf(each.task);
-      if (at) flash(at, themeOf(agent), true);
+      if (at) startLight(at, themeOf(agent));
     } else if (messages.some(message => message.id === each.message) || tasks.find(task => task.id === each.task)?.rowFacts.status?.kind === "queued") {
       each.until = Date.now() + RECENT;
       return;
