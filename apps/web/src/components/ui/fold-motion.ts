@@ -12,7 +12,7 @@ import {
   trackOwnHeight,
   type FlowSiblingGlide,
 } from "@/lib/motion";
-import { scheduleFrame, TAKE_OVER_MS, takeOver } from "@/lib/scroll-hub";
+import { askedFor, scheduleFrame, TAKE_OVER_MS, takeOver } from "@/lib/scroll-hub";
 
 const FOLD_HELD_ID = "fold-held";
 const FOLD_SIBLING_ID = "fold-sibling";
@@ -284,6 +284,7 @@ export function startFold({
   over = 0,
   lead = TAKE_OVER_MS,
   carries = false,
+  since = performance.now(),
   finalHeight,
 }: {
   body: HTMLElement;
@@ -293,6 +294,8 @@ export function startFold({
   to: number;
   /** How long, in ms, it goes on along the move it takes over from (`afterDrawn`). */
   lead?: number;
+  /** When the work on it began, for a caller that measured for it first. */
+  since?: number;
   /** How far in px the scroller went back as a close started, taken off its content's place (`scrollBack`). */
   contentShift?: number;
   /** While it moves, how far in px `body` is drawn up over what stands above it (a line it folds back into, `useHandOver`). */
@@ -377,7 +380,10 @@ export function startFold({
   const animations: Animation[] = [clipAnimation, heldAnimation, ...flow.animations];
   const siblingGlides = flow.siblingGlides;
   if (last?.path.length) takeOver(animations, now, lead);
-  else syncStartTimes(animations);
+  else {
+    syncStartTimes(animations);
+    askedFor(animations, since);
+  }
 
   const record = { from: laidOut + edge.from, to: laidOut + edge.to, time, ease };
   lastRecord.set(body, record);

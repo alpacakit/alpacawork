@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { DisclosureBody, registerFoldAnchor } from "@/components/ui/disclosure";
 import { HandedLine, useHandOver } from "@/components/ui/hand-over";
 import { glideFlowAround } from "@/lib/motion";
-import { flushFrame, scheduleFrame, takeOver } from "@/lib/scroll-hub";
+import { afterDrawn, askedFor, flushFrame, takeOver } from "@/lib/scroll-hub";
 
 type RecordedAnimation = {
   target: HTMLElement;
@@ -196,21 +196,26 @@ test("turned back on the way, a disclosure goes on as it went until the turned m
   expect(endY).toBeLessThan(startY);
 });
 
-// On a slow phone one frame may take longer than the turn: its time ran out before it showed, and the row jumped open.
-test("a turn put together too slowly to be seen starts once it shows", async () => {
+// On a slow phone a move takes longer to show than the least time a turned one goes on along it: turned any sooner, it
+// would be part of the way back by the time it showed, and the row would jump.
+test("a move turned back goes on along the last one for as long as that one took to show", () => {
   let now = 1000;
   vi.spyOn(performance, "now").mockImplementation(() => now);
-  const turn = async (work: number) => {
-    const move = { playState: "running", startTime: null, currentTime: null, play: vi.fn() };
-    scheduleFrame({}, "write", () => { takeOver([move as unknown as Animation], now, 100); now += work; });
-    flushFrame();
-    await Promise.resolve();
-    return move;
+  const move = () => ({ playState: "running", startTime: null }) as unknown as Animation;
+  const leadOver = (last: Animation) => {
+    let given = 0;
+    afterDrawn(lead => { given = lead; }, [last]);
+    drawFrame();
+    return given;
   };
-  expect(await turn(60)).toMatchObject({ startTime: 1000 });
-  const late = await turn(300);
-  expect(late).toMatchObject({ startTime: null, currentTime: 100 });
-  expect(late.play).toHaveBeenCalled();
+  const quick = move(), slow = move(), turned = move();
+  askedFor([quick, slow], now);
+  quick.startTime = 1040;
+  slow.startTime = 1300;
+  expect(leadOver(quick)).toBe(100);
+  expect(leadOver(slow)).toBe(300);
+  takeOver([turned], now, 300);
+  expect(leadOver(turned)).toBe(300);
 });
 
 // Unfolding, rows giving way to shorter ones (laid out once in sight): the move goes on from where it was drawn rather

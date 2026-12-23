@@ -204,6 +204,7 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
     }
     const turned = isFolding(box) && !reducedMotion();
     const turn = (lead?: number) => {
+      const since = performance.now();
       cancelTurn.current = null;
       shown.current = open;
       const back = open ? 0 : scrollBack?.(box) ?? 0;
@@ -223,6 +224,7 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
         over: open ? 0 : line,
         carries: line > 0,
         lead,
+        since,
         finalHeight,
       });
       if (session && line && !turned) takes?.start(box, open);

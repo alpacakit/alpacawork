@@ -30,8 +30,6 @@ const frameTasks: Record<ScrollPhase, Map<object, () => void>> = {
 };
 let frameId: number | null = null;
 let phaseNow: ScrollPhase | null = null;
-/** When the work of the frame under way began. */
-let frameAt = 0;
 
 function hasQueuedWork(): boolean {
   return pendingScrollHubs.size > 0 || frameTasks.read.size > 0 || frameTasks.write.size > 0;
@@ -73,7 +71,6 @@ export function flushFrame(): void {
   }
   if (!hasQueuedWork()) return;
 
-  frameAt = performance.now();
   try {
     phaseNow = "read";
     const sampled: Array<{ hub: Hub; samples: ReadonlyArray<readonly [HTMLElement, number]> }> = [];
@@ -123,49 +120,42 @@ export function scheduleFrame(key: object, phase: ScrollPhase, task: () => void)
 
 /**
  * The least time, in ms, a move that takes over from another goes on along that one before it leaves it. The compositor
- * carries the last move on until the new one is on the screen, which under a long body took 60 to 130 ms where measured:
- * starting from where the last one was read would step back. It leaves from rest, so a few frames more are not seen.
+ * carries the last move on until the new one is on the screen: starting from where the last one was read would step back.
+ * It leaves from rest, so a few frames more are not seen.
  */
 export const TAKE_OVER_MS = 100;
-/** How much of a turn, in ms, may go by before it is on the screen. */
-const UNSEEN_MS = 50;
+
+/** When each move was asked for. From then to its start is how long a move of the same things takes to show here. */
+const askedAt = new WeakMap<Animation, number>();
+
+/** Notes that work on `moves` began at `since`, for a move that takes over from them (`afterDrawn`). */
+export function askedFor(moves: readonly Animation[], since: number): void {
+  for (const move of moves) askedAt.set(move, since);
+}
 
 /**
  * Runs `task` on the frame after what is being drawn now is on the screen, and once `moves`, which it takes over from,
  * are too: how far one has gone is known only from when the compositor started it, some frames after it was asked for.
- * `lead`: how long what the task starts goes on along them (`TAKE_OVER_MS`). On a slow or busy device what it draws
- * takes longer to show, by about twice what this frame took to come. Returns a way to call it off.
+ * `lead`: how long what the task starts goes on along them, which is how long they took to show themselves
+ * (`TAKE_OVER_MS` at least): longer under a long body and on a slow device. Returns a way to call it off.
  */
 export function afterDrawn(task: (lead: number) => void, moves: readonly Animation[]): () => void {
-  const key = {}, asked = performance.now();
+  const key = {};
   // Told in the read phase, so that all that turn in one frame are given the same time.
   const next = () => {
     if (moves.some(move => move.playState === "running" && move.startTime === null)) { cancel = scheduleFrame(key, "read", next); return; }
-    const lead = Math.max(TAKE_OVER_MS, 2 * (performance.now() - asked));
+    const lead = Math.max(TAKE_OVER_MS, ...moves.map(move => Number(move.startTime) - (askedAt.get(move) ?? Infinity)));
     cancel = scheduleFrame(key, "write", () => task(lead));
   };
   let cancel = scheduleFrame(key, "write", () => { cancel = scheduleFrame(key, "read", next); });
   return () => cancel();
 }
 
-/**
- * Starts `moves`, which first draw what they take over from for `lead` ms, at `now`, where that one stands. On a slow
- * device putting the frame together alone may take longer than that: that one is at its end by the time they show, and
- * they start there, at `lead`, once they do. A turn whose time ran out unseen would be a jump to its end.
- */
+/** Starts `moves`, which first draw what they take over from for `lead` ms, at `now`, where that one stands. */
 export function takeOver(moves: readonly Animation[], now: number, lead: number): void {
   for (const move of moves) move.startTime = now;
-  const began = phaseNow ? frameAt : now;
-  // Once all that turns in this frame is under way, so that all of it starts alike.
-  queueMicrotask(() => {
-    if (performance.now() - began < lead + UNSEEN_MS) return;
-    for (const move of moves) {
-      if (move.playState !== "running") continue;
-      move.startTime = null;
-      move.currentTime = lead;
-      move.play();
-    }
-  });
+  // They are given `lead` to show; one that takes over from them in turn is given no less.
+  askedFor(moves, now - lead);
 }
 
 export function subscribeScroll(

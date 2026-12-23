@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, 
 import { duration, easing, elapsed, reducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { afterDrawn, takeOver } from "@/lib/scroll-hub";
-import { onFoldSettled } from "./fold-motion";
+import { foldMoves, onFoldSettled } from "./fold-motion";
 
 export type HandOver = {
   /** The line handed over: what the row says while it is closed. */
@@ -113,7 +113,8 @@ function dissolve(line: HTMLElement, body: HTMLElement, opened: () => void): Fad
       if (opening === going) return;
       // The compositor carries the fade on while the page draws the press, which for a long body takes many frames. What
       // is read before that is out of date by the time it shows, so it turns on the frame after, from what is on screen.
-      unwait = afterDrawn(begin, moves);
+      // The fold it goes along with is waited for too, and turns after the same time.
+      unwait = afterDrawn(begin, [...moves, ...foldMoves(body)]);
     },
     drop: () => {
       fade.running = false;
@@ -162,7 +163,7 @@ function cross(line: HTMLElement, body: HTMLElement, opening: boolean, last: Ani
   const go = (n: number, part: HTMLElement, from: Keyframe, to: Keyframe, half: Keyframe) => {
     const before = paths ? paths[n]!.map((frame, step) => ({ ...frame, offset: ahead * step / steps / whole })) : [];
     return part.animate([...before, { ...from, offset: ahead / whole, easing: ahead ? easing("in-out") : curve },
-      ...(turns ? [{ ...half, offset: (ahead + lasts / 2) / whole, easing: curve }] : []), to], { duration: whole, fill: "forwards" });
+      ...(turns ? [{ ...half, offset: (ahead + lasts / 2) / whole, easing: curve }] : []), to], { duration: whole, fill: "both" });
   };
   const moves = [go(0, line, lineFrom!, lineTo!, opening ? lineTo! : lineFrom!),
     go(1, body, bodyFrom!, bodyTo!, opening ? bodyFrom! : bodyTo!)];

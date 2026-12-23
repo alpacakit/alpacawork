@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type DependencyList, type
 import { STYLE_ATTRIBUTES_META, extractStyleAttributes } from "./style-attributes";
 import { pickVisibleCandidates } from "./visible-rows";
 import { layoutTop } from "./reading-scroll";
+import { afterDrawn } from "./scroll-hub";
 
 /**
  * The motion rules for what script moves: the same steps and curves styles.css names, read from it, so a Web
@@ -759,11 +760,14 @@ function visualClipShape(element: Element): { rect: DOMRect; radius: string } | 
 /**
  * Hands `element`'s own fill, border and shadow to the frame `clipFramedBox` paints behind its content, and returns the
  * way to take them back. Both hand-overs are instant: a surface whose ground eases between states (`transition-colors`)
- * would otherwise fade its ground out under the frame and, once the frame is gone, fade it back in over the page.
+ * would otherwise fade its ground out under the frame and, once the frame is gone, fade it back in over the page. Taken
+ * back, its transitions wait until it has been drawn so, rather than have the page style everything at once for it.
  */
 function handPaintToFrame(element: HTMLElement, positioned: boolean): () => void {
-  const { style } = element;
-  const saved = { transition: style.transition, backgroundColor: style.backgroundColor, borderColor: style.borderColor,
+  const { style } = element, waiting = heldTransitions.get(element);
+  waiting?.cancel();
+  heldTransitions.delete(element);
+  const saved = { transition: waiting?.transition ?? style.transition, backgroundColor: style.backgroundColor, borderColor: style.borderColor,
     boxShadow: style.boxShadow, isolation: style.isolation, position: style.position };
   style.transition = "none";
   style.backgroundColor = "transparent";
@@ -777,11 +781,15 @@ function handPaintToFrame(element: HTMLElement, positioned: boolean): () => void
     style.boxShadow = saved.boxShadow;
     style.isolation = saved.isolation;
     style.position = saved.position;
-    // The restored paint must be the style in force before transitions come back, or it would ease in from transparent.
-    void getComputedStyle(element).backgroundColor;
-    style.transition = saved.transition;
+    heldTransitions.set(element, { transition: saved.transition, cancel: afterDrawn(() => {
+      heldTransitions.delete(element);
+      style.transition = saved.transition;
+    }, []) });
   };
 }
+
+/** The transitions of what has its paint back but has not been drawn with it. */
+const heldTransitions = new WeakMap<HTMLElement, { transition: string; cancel: () => void }>();
 
 /** Stops and cleans up any active `clipFramedBox` overlay on `element`, restoring its static styles. */
 function stopClipBox(element: Element) {
