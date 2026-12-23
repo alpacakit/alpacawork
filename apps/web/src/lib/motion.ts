@@ -1883,6 +1883,17 @@ const endInside = (items: HTMLElement[]) => {
 };
 
 /**
+ * Whether an item drawn from `top` (on the screen) would be wholly outside the disclosure it stands in, which cuts away
+ * what is outside it: an item coming from there cannot be seen on the way.
+ */
+const cutAway = (root: HTMLElement, item: HTMLElement, top: number, height: number) => {
+  const body = item.parentElement?.closest("[data-disclosure-body]");
+  if (!body || !root.contains(body)) return false;
+  const box = body.getBoundingClientRect();
+  return top + height <= box.top + 1 || top >= box.bottom - 1;
+};
+
+/**
  * The id of a reveal: an item's foot drawn where it stood as the item under it moves, from there to where it now stands.
  * Grown, its new part shows from its foot down as the item under it makes room; shrunk, its ground (below) is drawn on
  * past its foot until the item under it has closed up. Neither moves a height, so nothing is laid out again on the way.
@@ -2811,11 +2822,16 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         if (item === still && internalHold) continue;
         const from = was.get(key)!;
         const by = from.top + (offsets.get(key) ?? 0) - to.top;
-        // Within a screen it glides; moved further, it fades where it was seen, and appears where it lands.
+        // Within a screen it glides; moved further, it fades where it was seen, and appears where it lands. So does one
+        // drawn anew in another part of the list whose disclosure would cut it away on the way; it fades in there.
         if (!stuck && !from.stuck && Math.abs(by) >= 1) {
-          if (Math.abs(by) < window.innerHeight && (seen(from.top) || seen(to.top)))
+          const cut = from.item !== item && cutAway(root, item, to.top + screen + by, to.height);
+          if (!cut && Math.abs(by) < window.innerHeight && (seen(from.top) || seen(to.top)))
             glides.push([item, by, Math.abs(from.top - to.top) < 1 ? underWay.get(key) ?? null : null]);
-          else if (seen(from.top)) leaving.push([item, { ...from, top: from.top + (offsets.get(key) ?? 0) }]);
+          else {
+            if (seen(from.top)) leaving.push([item, { ...from, top: from.top + (offsets.get(key) ?? 0) }]);
+            if (cut && seen(to.top) && decide.current(item, change)) { arriving.push(item); grow(item, to.height); continue; }
+          }
         }
         // Taller than it is drawn, it shows its new part as the items under it make room, so neither covers the other;
         // shorter, its ground's foot goes up with them.

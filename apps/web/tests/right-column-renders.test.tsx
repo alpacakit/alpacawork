@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { QueryClientProvider } from "@tanstack/react-query";
 import { startI18n } from "@alpacawork/i18n";
 import type { LiveRunDTO, ProjectedIndexDTO } from "@alpacawork/contract/control";
-import { useConnection } from "../src/data/connection";
+import { applyConnection, useConnection } from "../src/data/connection";
 import { queryClient } from "../src/data/query-client";
 import { mapWorkspace } from "../src/data/map";
 import { createWorkspaceStore, publishWorkspace, WorkspaceContext, type WorkspaceData } from "../src/data/workspace-store";
@@ -368,8 +368,12 @@ test("phone Overview draws its cards together once every read is here, and what 
   );
   const context = () => container.querySelector('[data-inbox-widget="context"]');
   expect(context()).toBeNull();
-  onTestFinished(() => useConnection.setState({ offline: false }));
-  act(() => useConnection.setState({ offline: true }));
+  const before = useConnection.getState();
+  onTestFinished(() => { useConnection.setState(before); });
+  // As on a reload: reads are held while the feed opens, but nothing has failed, so what is unread is still awaited.
+  act(() => { applyConnection({ state: "connecting", failures: 0, fresh: false }); });
+  expect(context()).toBeNull();
+  act(() => { applyConnection({ failures: 1 }); });
   expect(context()).toBeTruthy();
   vi.restoreAllMocks();
 });

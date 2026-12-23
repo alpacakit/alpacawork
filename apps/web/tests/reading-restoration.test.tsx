@@ -6,7 +6,7 @@ import { PreservedSurface } from '../src/components/ui/preserved-surface';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { useReaderReportPosition } from '../src/features/reader/reading-position';
-import { useReaderRestoration } from '../src/features/reader/reading-restoration';
+import { useReaderRestoration, useRestoringReading } from '../src/features/reader/reading-restoration';
 import { useViewStore } from '../src/state/view-store';
 import { noteReaderPosition, noteReaderScroll, readerHistoryPosition, showingNavigation } from '../src/state/reader-position';
 
@@ -43,6 +43,18 @@ beforeEach(() => {
     reader: { ...useViewStore.getInitialState().reader, open: true, pane: 'task' } });
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+test('only a place read below the top asks for the History above it to be drawn at once', () => {
+  const asked: boolean[] = [];
+  function History() { asked.push(useRestoringReading('T1')); return null; }
+  for (const scroll of [500, 0]) {
+    vi.mocked(readerHistoryPosition).mockReturnValue({ ...original, scroll });
+    asked.length = 0;
+    render(<><History /><Reading acquired={false} /></>);
+    expect(asked.at(-1)).toBe(scroll > 0);
+    cleanup();
+  }
+});
 
 // These are request lifetime checks without layout claims; real wheel/touch geometry lives in history-position E2E.
 test('the 30-second cap ends the attempt, while explicit Retry still chooses the original request', async () => {

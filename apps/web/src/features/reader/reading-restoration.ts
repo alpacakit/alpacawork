@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { noteReaderPlace, noteReaderPosition, noteReaderScroll, readerHistoryPosition, showingNavigation } from "@/state/reader-position";
 import { storedReaderTask, useViewStore, type ReaderPane } from "@/state/view-store";
+import type { ReaderPosition } from "@/state/history-step";
 import { isDisclosureMoving, onFoldSettled } from "@/components/ui/disclosure";
 import { tint } from "@/lib/motion";
 import { readerEventElement } from "./reader-event";
@@ -33,7 +34,10 @@ function isTaskRestoring(taskId: string) {
   for (const active of restoringByOwner.values()) if (active === taskId) return true;
   return false;
 }
-/** True while `useReaderRestoration` is placing a saved reading position for `taskId`. */
+/**
+ * True while `useReaderRestoration` is placing a saved reading position below the top for `taskId`: what stands above
+ * it has to be drawn first. A position at the top stands within the first screen, which is drawn as any opening is.
+ */
 export function useRestoringReading(taskId: string): boolean {
   return useSyncExternalStore(subscribeRestoring, () => isTaskRestoring(taskId), () => false);
 }
@@ -52,9 +56,9 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
   // The wait for the sizes of the records last put back: a newer one (a quick Back, Forward and Back) replaces it.
   const reported = useRef<{ sizes: ResizeObserver | null; frame: number } | null>(null);
   const restoringOwner = useRef<object>({});
-  const holdPlace = useCallback((key: string | null, taskId?: string) => {
+  const holdPlace = useCallback((key: string | null, position?: ReaderPosition) => {
     placing.current = key;
-    setRestoringTask(restoringOwner.current, key !== null ? taskId ?? null : null);
+    setRestoringTask(restoringOwner.current, key !== null && position && position.scroll > 0 ? position.task : null);
     const area = content.current;
     if (reported.current) { reported.current.sizes?.disconnect(); cancelAnimationFrame(reported.current.frame); reported.current = null; }
     if (key !== null) { area?.setAttribute("data-placing", ""); return; }
@@ -81,7 +85,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     noteReaderPlace();
     noteReaderPosition(original.position);
     original.moved = false;
-    holdPlace(original.key, original.position.task);
+    holdPlace(original.key, original.position);
     setAttempt(value => value + 1);
   }, [holdPlace]);
   const saveScroll = useCallback((scroll: number) => {
@@ -110,7 +114,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     const position = open && task && !resumed ? readerHistoryPosition(task, pane, shownPath) : null;
     request.current = position ? { moved: false, key: placeKey!,
       event: useViewStore.getState().event, position: { ...position } } : null;
-    holdPlace(request.current?.key ?? null, request.current?.position.task);
+    holdPlace(request.current?.key ?? null, request.current?.position);
     let cancelReset: (() => void) | null = null;
     if (resumed) {
       onStart(resumedTop > 0);

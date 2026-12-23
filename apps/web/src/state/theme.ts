@@ -40,8 +40,9 @@ const subscribe = (notify: () => void) => {
   return () => system.removeEventListener("change", notify);
 };
 
-/** The saved theme the server started the page in; it stands until the settings are read, so a reload does not flip. */
-const served = document.documentElement.dataset.theme;
+/** The saved theme the server started the page in; it stands until the settings are read, so a reload does not flip.
+ * A "system" one is already resolved to the OS's by theme-start.js, which keeps the choice beside it. */
+const served = document.documentElement.dataset.themeChoice ?? document.documentElement.dataset.theme;
 
 function useThemeChoice(): Theme | "system" {
   const preference = usePersonalSettings((state) => state.values.theme) ?? served;

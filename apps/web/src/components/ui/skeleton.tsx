@@ -191,7 +191,7 @@ function TurnWorkFace({ rows = 2 }: { rows?: number }) {
 export const turnWorkRoom = (rows: number) => ({ className: "h-[calc(var(--room)+135px)] @xl:h-[calc(var(--room)+117px)] narrow:h-[calc(var(--room)+139px)]",
   style: { "--room": `${(rows - 1) * 37}px` } as CSSProperties });
 
-/** How tall a turn's work stands while it is one line: shared by embedded result footers and standalone work rows. */
+/** How tall a turn's work stands while it is one line in a card (an embedded result footer, the working card). */
 export const WORK_LINE_ROOM = "h-10 narrow:h-11";
 /** A turn's work that is one line until it is opened. */
 const TurnWorkLine = () => (

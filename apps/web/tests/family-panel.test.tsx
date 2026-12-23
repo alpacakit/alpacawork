@@ -4,7 +4,7 @@ import { startI18n,i18n } from "@alpacawork/i18n";
 import { indexTasks } from "../src/domain/tasks";
 import { useReaderIndex } from "../src/data/queries";
 import type { Task } from "../src/data/types";
-import { branchOpen,familyRoot,familyShape,familySize,FAMILY_LEVEL_CAP,forgetFamilyShapes,hasChildren,openOn,shownChildren,wayTo } from "../src/features/reader/family";
+import { branchOpen,familyRoot,familyShape,familySize,finishedChildren,FAMILY_LEVEL_CAP,forgetFamilyShapes,hasChildren,openOn,shownChildren,wayTo } from "../src/features/reader/family";
 import { TestWorkspace,at,userBall,dto,homeFixture,screenData,tree } from "./fixtures";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { FamilyTree } from "../src/features/reader/FamilyTree";
@@ -117,9 +117,12 @@ const states = { todo: 0, doing: 0, error: 0, waiting: 0, held: 0, done: 2, stop
 
 test("a branch whose children are all finished has children, by the server's count, before any of them is read", () => {
   const at = indexTasks([{ id: "T1", parent: null, kind: "task" }, { id: "T2", parent: "T1", kind: "task" }] as unknown as Task[],
-    { T2: { live: 0, finished: 2, states, runningBelow: 0, below: 2 }, T1: { live: 1, finished: 0, states, runningBelow: 0, below: 3 } });
+    { T2: { live: 0, finished: 2, states, runningBelow: 0, below: 2 }, T1: { live: 0, finished: 1, states, runningBelow: 0, below: 3 } });
   expect(hasChildren("T2", at)).toBe(true);
   expect(familySize("T1", at)).toBe(4);
+  // Rows are kept only for what has yet to join the list: T1's finished child is in it already.
+  expect(finishedChildren("T1", at).coming).toBe(0);
+  expect(finishedChildren("T2", at).coming).toBe(2);
 });
 
 test("a branch with only finished children has its fold mark, and opening it reads their page", async () => {
