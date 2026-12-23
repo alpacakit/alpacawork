@@ -145,7 +145,7 @@ export async function readTaskView(root: string, id: string, options: TaskViewOp
     let histories: string[] | undefined;
     let snapshotProject: string | undefined = read;
     if (own) {
-      const related = repository.questionHistories(id, read);
+      const related = repository.questionHistories(id, read, includes.has('decisionsMade'));
       histories = related.histories;
       taskIds = repository.ancestorIds([...related.histories, ...related.destinations]);
     } else if (scope === null && usage && db.prepare('SELECT kind FROM tasks WHERE external_id=?').get(id)?.kind === 'project') {
@@ -292,8 +292,9 @@ export function taskView(source: ControlSource, id: string, options: TaskViewOpt
     questions,
     incomingQuestions: source.errors.length ? null : incomingQuestions(task.id, questionTasks),
     answersGiven: source.errors.length ? null : answersGiven(task.id, questionTasks),
-    decisionsMade: source.errors.length ? null : [...source.questions.values()]
-      .flatMap(other => decisionsOf(other.log).filter(decision => decision.actorTask === task.id)),
+    // Every decision this Task ever took, so it grows without bound: only on request.
+    ...(include.has('decisionsMade') ? { decisionsMade: source.errors.length ? null : [...source.questions.values()]
+      .flatMap(other => decisionsOf(other.log).filter(decision => decision.actorTask === task.id)) } : {}),
     relevantAnswers: source.errors.length ? null : relevantAnswers(task.id, questionTasks),
     result: latestResult(task.log)?.id ?? null,
     // The Run a review shows, as the ball and the approval check read it.

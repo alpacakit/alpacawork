@@ -244,8 +244,12 @@ function warningMessages(result: unknown): string[] {
   });
 }
 
+/** A reader that stops early (`| head`) closes the pipe: what it did not take is dropped and the exit code stands. */
+const dropUnread = (error: NodeJS.ErrnoException) => { if (error.code !== 'EPIPE') throw error; };
+
 export async function main(args = process.argv.slice(2), local: { server?: string } = {}): Promise<number> {
   platform.run.enterGroup(() => { process.exitCode = 143; });
+  for (const stream of [process.stdout, process.stderr]) stream.off('error', dropUnread).on('error', dropUnread);
   const own = appRoot(import.meta.url);
   try {
     if (args.length === 1 && (args[0] === 'version' || args[0] === '--version')) {

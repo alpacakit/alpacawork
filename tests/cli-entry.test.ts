@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -23,6 +24,21 @@ for (const app of ['cli', 'backend']) test(`the built ${app} runs through a syml
   assert.equal(imported.status, 0, imported.stderr);
   assert.equal(imported.stderr, '');
   assert.equal(imported.stdout, direct.stdout);
+});
+
+test('a reader that closes the pipe early, as `| head` does, ends the CLI without an exception', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'cli-pipe-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const env = { ...process.env, HOME: root, XDG_CONFIG_HOME: root, ALPACAWORK_RUN_CLI: '' };
+  const child = spawn(process.execPath, [resolve('apps/cli/dist/cli.js'), '--help'],
+    { env, stdio: ['ignore', 'pipe', 'pipe'], timeout: 10000 });
+  // Closed before the CLI has started, so its first write fails.
+  child.stdout.destroy();
+  let stderr = '';
+  child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
+  const [code] = await once(child, 'close');
+  assert.equal(stderr, '');
+  assert.equal(code, 0);
 });
 
 test('the packaged agent management command reaches the CLI inside and outside a Run, while the dedicated bridge keeps its entrance', t => {

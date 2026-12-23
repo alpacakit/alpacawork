@@ -114,7 +114,7 @@ test('a parent adopts only unjudged completed direct results, and a released chi
   assert.equal(rows.find(row => row[0] === drop!.id)?.[4], 'dropped');
   const childView = await readTaskView(f.root, use!.id, { include: ['reasons'] }, null);
   assert.ok(childView.reasons?.some(reason => reason.on === 'own_done' && reason.log === done.outcome.opId));
-  const parentView = await readTaskView(f.root, parent.id, {}, null);
+  const parentView = await readTaskView(f.root, parent.id, { include: ['decisionsMade'] }, null);
   assert.ok(parentView.decisionsMade?.some(decision => decision.origin === 'own_done'));
 
   await readWorkspaceProjection(f.root, async ({ frame }) => {

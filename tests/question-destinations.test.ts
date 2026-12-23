@@ -102,7 +102,7 @@ test('CLI requires a chosen recipient; Q1 to parent and Q2 to user retain separa
   await h.answer(h.top.id, q2);
   assert.equal((await h.current(h.child.id)).questions[0].id, q1, 'Q2 answer cannot close Q1');
   const answered = await h.answer(h.child.id, q1, parent);
-  const parentView = await h.current(h.top.id);
+  const parentView = await h.current(h.top.id, '--include', 'decisionsMade');
   assert.deepEqual(parentView.answersGiven.map(({ answerId }: { answerId: string }) => answerId), [answered.outcome.opId]);
   assert.deepEqual(parentView.decisionsMade, []);
   const records = (await h.current(h.child.id, '--include', 'closedQuestions')).questions;
@@ -226,7 +226,7 @@ test('late answers use the same acceptance rules and check the verdict when repl
   assert.equal(required.code, 2);
   assert.ok(JSON.parse(required.stderr).error.message.includes(`for request ${request} (Run ${follow.runId})`));
   const adopted = await call(h.server.url, [...ordinary, '--decision', 'adopted'], env);
-  const parent = await h.current(h.top.id);
+  const parent = await h.current(h.top.id, '--include', 'decisionsMade');
   assert.deepEqual(parent.decisionsMade.map(({ source, origin }: { source: string; origin: string }) => [source, origin]),
     [[accepted.outcome.opId, 'answer'], [adopted.outcome.opId, 'request']]);
   const initial = h.f.run(owner).requestId;
