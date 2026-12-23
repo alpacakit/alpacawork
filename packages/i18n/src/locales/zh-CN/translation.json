@@ -622,7 +622,7 @@
       "work_row_does_not_exist": "未找到此工作类型。",
       "model_rule_changed": "此工作的 AI 设置已更改。请重新加载后再保存。",
       "model_rule_temporary_active": "此工作正在使用临时设置。请确认要替换它。",
-      "model_rule_invalid": "无法按此内容设置 AI 的选择方式。请检查工作类型是否仍然存在，以及 AI 和结束日期是否正确。",
+      "model_rule_invalid": "无法按此内容选择 AI。请检查工作类型是否仍然存在，以及 AI 和结束日期是否正确。",
       "result_no_longer_open": "此结果已更改或已作出决定。请查看最新结果。",
       "stopped_conversation_cannot_resume": "此已停止的对话无法再继续。请发送新的请求。",
       "coordinator_reset_waits_for_reply": "请等回复结束后再开始新对话。",

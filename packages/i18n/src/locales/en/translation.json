@@ -622,7 +622,7 @@
       "work_row_does_not_exist": "This kind of work was not found.",
       "model_rule_changed": "The AI settings for this work changed. Reload, then save again.",
       "model_rule_temporary_active": "A temporary setting is in use for this work. Confirm that you want to replace it.",
-      "model_rule_invalid": "The choice of AI cannot be set up this way. Check that the kind of work still exists and that the AIs and the end date are right.",
+      "model_rule_invalid": "The AI cannot be chosen this way. Check that the kind of work still exists and that the AIs and the end date are right.",
       "result_no_longer_open": "This result changed or was already decided. Check the latest result.",
       "stopped_conversation_cannot_resume": "This stopped conversation can no longer be resumed. Send a new request.",
       "coordinator_reset_waits_for_reply": "Wait for the reply to finish, then start a new conversation.",

@@ -622,7 +622,7 @@
       "work_row_does_not_exist": "Este tipo de trabalho não foi encontrado.",
       "model_rule_changed": "As configurações de IA deste trabalho mudaram. Recarregue e salve novamente.",
       "model_rule_temporary_active": "Este trabalho usa uma configuração temporária. Confirme que deseja substituí-la.",
-      "model_rule_invalid": "Não é possível configurar a escolha da IA desta forma. Confira se o tipo de trabalho ainda existe e se as IAs e a data de término estão corretas.",
+      "model_rule_invalid": "Não é possível escolher a IA desta forma. Confira se o tipo de trabalho ainda existe e se as IAs e a data de término estão corretas.",
       "result_no_longer_open": "Este resultado mudou ou já foi decidido. Confira o resultado mais recente.",
       "stopped_conversation_cannot_resume": "Esta conversa interrompida não pode mais ser retomada. Envie uma nova solicitação.",
       "coordinator_reset_waits_for_reply": "Aguarde o fim da resposta e então inicie uma nova conversa.",
