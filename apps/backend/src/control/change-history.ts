@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import {
-  PROJECT_POLICY, modelRuleKeySchema, historyGitSchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema,
+  PROJECT_POLICY, modelRuleKeySchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema,
   type ChangeHistoryKind, type HistoryDetail, type HistoryEntry, type HistoryGit, type HistoryList, type HistoryListInput,
   type ModelRuleKey, type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryValue,
 } from '@alpacawork/contract';
@@ -13,9 +13,10 @@ import {
 import { appendRestoredChecks, checkRestoreCatalog } from './check-catalog.js';
 import { checkFieldsAt, checkOwner, checkSnapshotsAt, registeredCheck, type CheckFields, type CheckSnapshot, type Scope } from './check-catalog-state.js';
 import {
-  readApprovalVersion, readAutomationStateVersion, readStoredChangeReason, recordGitReference, saveChangeReason, validateChangeReason,
+  readApprovalVersion, readAutomationStateVersion, readStoredChangeReason, saveChangeReason, validateChangeReason,
   type AutomationStateVersion, type CanReadHistory,
 } from './change-history-record.js';
+import { commitUrl, pullRequestReference } from '../git-references.js';
 import { readValueVersionChanges } from './task-values-store.js';
 import { ControlTaskCommands } from './task-commands.js';
 import type { ControlTx } from './task-transition.js';
@@ -65,8 +66,8 @@ export function listChangeHistory(db: DatabaseSync, input: HistoryListInput): Hi
       // The trigram index cannot match one- or two-character titles and PR numbers.
       where.push(`EXISTS (SELECT 1 FROM change_history_search_terms s WHERE s.seq=change_history.seq
         AND (instr(lower(s.title),lower(?))>0 OR instr(lower(s.target_id),lower(?))>0
-          OR instr(lower(s.git_ref),lower(?))>0 OR instr(lower(s.git_branch),lower(?))>0))`);
-      params.push(query, query, query, query);
+          OR instr(lower(s.git_branch),lower(?))>0))`);
+      params.push(query, query, query);
     }
   }
   if (parsed.from !== undefined) { where.push('at>=?'); params.push(parsed.from); }
@@ -235,6 +236,24 @@ function folderChanges(db: DatabaseSync, row: Row): HistoryValue[] {
   });
 }
 
+/** What a Git entry shows beyond its target, read from the deliverable part or the Run's action it came from. */
+function gitDetail(db: DatabaseSync, row: Row): HistoryGit {
+  const ref = String(row.target_id), pullRequestUrl = () => pullRequestReference(ref).url;
+  if (row.deliverable_version_id !== null) {
+    const part = db.prepare(`SELECT v.deliverable_id,v.number,l.label,p.kind,p.repo FROM version_parts l
+      JOIN deliverable_versions v ON v.id=l.version_id JOIN deliverable_parts p ON p.id=l.part_id
+      WHERE l.version_id=? AND l.label=?`).get(row.deliverable_version_id!, row.deliverable_part!)!;
+    const commit = part.kind === 'commit';
+    return {
+      type: commit ? 'commit' : 'pr', url: commit ? commitUrl(String(part.repo), ref) : pullRequestUrl(), status: 'unknown',
+      deliverable: `D${Number(part.deliverable_id)}`, version: Number(part.number), part: String(part.label),
+    };
+  }
+  if (row.action === 'committed')
+    return { type: 'commit', url: null, status: 'unknown', ...(row.git_branch === null ? {} : { branch: String(row.git_branch) }) };
+  return { type: 'pr', url: pullRequestUrl(), status: row.action === 'merged' ? 'merged' : 'open' };
+}
+
 const hasSelectableRestoreItem = (plan: ComputedPlan) => plan.items.some(item => item.auto.status === 'ready');
 
 export function readChangeHistory(db: DatabaseSync, seq: number, canRead: CanReadHistory): HistoryDetail {
@@ -248,13 +267,7 @@ export function readChangeHistory(db: DatabaseSync, seq: number, canRead: CanRea
     canUndo: hasSelectableRestoreItem(computePlan(db, { seq: entry.seq, mode: 'undo' })),
     canRestorePoint: hasSelectableRestoreItem(computePlan(db, { seq: entry.seq, mode: 'point' })),
   };
-  if (kind === 'git') {
-    let git: HistoryGit | undefined;
-    if (typeof row.git_json === 'string') {
-      try { git = historyGitSchema.parse(JSON.parse(row.git_json)); } catch { git = undefined; }
-    }
-    return { entry, changes: [], ...capabilities, ...(git ? { git } : {}) };
-  }
+  if (kind === 'git') return { entry, changes: [], ...capabilities, git: gitDetail(db, row) };
   const reasons = historyReasonDetails(db, row, canRead);
   if (kind === 'model-rule') {
     const modelKey = modelRuleKeySchema.parse(JSON.parse(entry.target.id));
@@ -552,35 +565,4 @@ export function applyChangeRestore(tx: ControlTx, input: HistoryRestoreApply, ca
     }
   }
   return { restored };
-}
-
-/** Records a commit or pull-request reference already saved on a deliverable or observed in a Run. */
-export function recordGitHistory(db: DatabaseSync, input: {
-  at: number | string;
-  project: string | null;
-  actor: string | null;
-  task: string | null;
-  title: string;
-  git: HistoryGit;
-  sourceKey?: string;
-  action?: HistoryEntry['action'];
-}): void {
-  const git = historyGitSchema.parse(input.git);
-  const at = typeof input.at === 'number' ? Math.trunc(input.at) : Date.parse(input.at);
-  const safeAt = Number.isFinite(at) ? at : Date.now();
-  const action: HistoryAction = input.action ?? (git.deliverable !== undefined ? 'referenced'
-    : git.type === 'commit' ? 'committed'
-      : git.status === 'merged' ? 'merged' : 'referenced');
-  const title = input.title.trim() || (git.type === 'commit' ? `Commit ${git.ref.slice(0, 7)}` : 'PR');
-  recordGitReference(db, {
-    at: safeAt, project: input.project, actor: input.actor, task: input.task, title,
-    targetId: gitTargetId(git), action, git, sourceKey: input.sourceKey ?? null,
-  });
-}
-
-function gitTargetId(git: HistoryGit): string {
-  if (git.type === 'commit') return git.ref.slice(0, 7);
-  const match = /\/pull\/(\d+)/.exec(git.ref) ?? (git.url === null ? null : /\/pull\/(\d+)/.exec(git.url));
-  if (match) return `PR#${match[1]}`;
-  return git.ref;
 }

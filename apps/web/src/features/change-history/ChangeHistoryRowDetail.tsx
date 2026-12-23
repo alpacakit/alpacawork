@@ -14,7 +14,6 @@ import { useViewStore } from "@/state/view-store";
 import { useChangeHistoryDetail, useProjectNames } from "./data";
 import { FieldDiffList } from "./FieldDiffList";
 import {
-  displayGitRef,
   formatActor,
   formatVersionNumber,
   gitStatusLabel,
@@ -68,7 +67,8 @@ export function ChangeHistoryRowDetail({
 
   const detail = detailQuery.data;
   const git = detail.git;
-  const gitRef = git ? displayGitRef(entry, git) : null;
+  // The title names a commit, and the link carries a pull request's address; what has neither is shown as saved.
+  const gitRef = git?.type === "pr" && !git.url ? entry.target.id : null;
   const affectedNames = (detail.affectedProjects ?? []).map((id) => projectNames.get(id) ?? id);
   const projectForCheck = entry.project ?? activeProject ?? projects[0]?.id ?? null;
   // A check catalog folder is recorded with its path as the target ID (it starts with `/`).

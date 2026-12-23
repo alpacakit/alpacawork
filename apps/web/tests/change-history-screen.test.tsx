@@ -88,7 +88,7 @@ const sampleEntries: HistoryEntry[] = [
   {
     seq: 102,
     at: nowOffset(3, 0),
-    target: { kind: "git", id: "PR#315" },
+    target: { kind: "git", id: "https://github.com/alpacakit/alpacawork/pull/315" },
     project: "P1",
     title: "Add change history API",
     action: "merged",
@@ -138,7 +138,6 @@ const detailsBySeq: Record<number, HistoryDetail> = {
     canRestorePoint: true,
     git: {
       type: "pr",
-      ref: "PR #315",
       url: "https://github.com/alpacakit/alpacawork/pull/315",
       status: "merged",
       deliverable: "D42",
@@ -646,7 +645,6 @@ describe("ChangeHistoryFace screen behavior", () => {
         canRestorePoint: true,
         git: {
           type: "pr",
-          ref: "https://github.com/alpacakit/alpacawork/pull/315",
           url: "https://github.com/alpacakit/alpacawork/pull/315",
           status: "unknown",
           deliverable: "D42",

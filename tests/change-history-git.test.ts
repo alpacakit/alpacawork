@@ -39,14 +39,10 @@ test('Run step evidence turns only produced successful Git occurrences into refe
       { step: 5, url: 'https://github.com/Acme/App/pull/8', action: 'merged' }],
   }, step => times.get(step) ?? null);
   assert.deepEqual(observations, [
-    { step: 2, at: '2026-12-19T06:10:00.000Z', title: 'コミット abcdef1',
-      git: { type: 'commit', ref: 'abcdef1234567', url: null, status: 'unknown', branch: 'feature/change-history' } },
-    { step: 2, at: '2026-12-19T06:10:00.000Z', title: 'PR #7',
-      git: { type: 'pr', ref: 'https://github.com/acme/app/pull/7', url: 'https://github.com/acme/app/pull/7', status: 'open' } },
-    { step: 4, at: null, title: 'コミット abcdef0',
-      git: { type: 'commit', ref: 'abcdef0123456789', url: null, status: 'unknown' } },
-    { step: 5, at: '2026-12-19T06:12:00.000Z', title: 'PR #8',
-      git: { type: 'pr', ref: 'https://github.com/acme/app/pull/8', url: 'https://github.com/acme/app/pull/8', status: 'merged' } },
+    { step: 2, at: '2026-12-19T06:10:00.000Z', action: 'committed', ref: 'abcdef1234567', branch: 'feature/change-history' },
+    { step: 2, at: '2026-12-19T06:10:00.000Z', action: 'created', ref: 'https://github.com/acme/app/pull/7' },
+    { step: 4, at: null, action: 'committed', ref: 'abcdef0123456789', branch: null },
+    { step: 5, at: '2026-12-19T06:12:00.000Z', action: 'merged', ref: 'https://github.com/acme/app/pull/8' },
   ]);
 });
 
@@ -67,9 +63,9 @@ test('shared step evidence reader reads journal end times for observed Git occur
     { event: 'end', line: 0, id: 'pr', at: '2026-12-19T06:10:05.000Z', source: 'observed', state: 'done', output: null },
   ].map(row => JSON.stringify(row)).join('\n') + '\n');
   assert.deepEqual(observedRunGit(folder, AGENT_RUNTIME_ADAPTERS.codex, folder).observations
-    .map(item => [item.title, item.at]), [
-    ['コミット abcdef1', '2026-12-19T06:10:05.000Z'],
-    ['PR #12', '2026-12-19T06:10:05.000Z'],
+    .map(item => [item.ref, item.at]), [
+    [sha, '2026-12-19T06:10:05.000Z'],
+    [pr, '2026-12-19T06:10:05.000Z'],
   ]);
 });
 

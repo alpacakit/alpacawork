@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { historyDetailSchema, historyListSchema, historyRestorePlanSchema, historyRestoreResultSchema } from '@alpacawork/contract';
+import { runNumber } from '@alpacawork/contract/run';
 import { ControlStore } from '@alpacawork/db';
-import { recordGitHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
+import { recordGitReference } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { callerWorkspace, conversationHeaders } from './coordinator-caller.fixture.ts';
@@ -81,13 +82,13 @@ test('change history reads committed settings and protects a confirmed restore a
   assert.equal((await get(rootPath, { authorization })).status, 403);
   assert.equal((await get(`${rootPath}/${entry.seq}`, { authorization })).status, 403);
 
+  const pullRequest = (number: number) => `https://github.com/example/release/pull/${number}`;
   const store = new ControlStore(fixture.root);
   try {
     store.write(db => {
       for (const number of [17, 18]) {
-        const ref = `https://github.com/example/release/pull/${number}`;
-        recordGitHistory(db, { at: 1_700_000_000_000, project, actor: 'run', task: own.id,
-          title: `公開前の確認 PR #${number}`, git: { type: 'pr', ref, url: ref, status: 'open' } });
+        recordGitReference(db, { at: 1_700_000_000_000, project, actor: 'run', task: own.id, type: 'pr',
+          ref: pullRequest(number), action: 'created', source: { runId: runNumber(run.env.ALPACAWORK_RUN!), branch: null } });
       }
     });
   } finally { store.close(); }
@@ -97,16 +98,16 @@ test('change history reads committed settings and protects a confirmed restore a
   const currentPage = await all(2);
   assert.deepEqual(currentPage.entries.map(row => row.target.kind), ['project-policy', 'project-policy']);
   const lateObserved = await all(1, currentPage.nextBefore!);
-  assert.equal(lateObserved.entries[0]!.target.id, 'PR#18');
-  assert.equal((await all(1, lateObserved.nextBefore!)).entries[0]!.target.id, 'PR#17');
+  assert.equal(lateObserved.entries[0]!.target.id, pullRequest(18));
+  assert.equal((await all(1, lateObserved.nextBefore!)).entries[0]!.target.id, pullRequest(17));
   const earlierPoint = historyRestorePlanSchema.parse(await ok(post(`${rootPath}/restore-plan`, {
     seq: lateObserved.entries[0]!.seq, mode: 'point',
   })));
   assert.deepEqual(earlierPoint.items.map(item => item.entry.seq), [entry.seq]);
   const search = (q: string) =>
     ok(get(`${rootPath}?project=${project}&q=${encodeURIComponent(q)}`)).then(body => historyListSchema.parse(body));
-  assert.deepEqual((await search('公開前の確認')).entries.map(row => row.target.id), ['PR#18', 'PR#17']);
-  assert.deepEqual((await search('17')).entries.map(row => row.target.id), ['PR#17']);
+  assert.deepEqual((await search('PR #1')).entries.map(row => row.target.id), [pullRequest(18), pullRequest(17)]);
+  assert.deepEqual((await search('17')).entries.map(row => row.target.id), [pullRequest(17)]);
 
   const confirmation = await plan(entry.seq);
   const selection = confirmation.items.filter(item => item.status === 'ready')
