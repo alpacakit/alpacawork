@@ -83,12 +83,12 @@
   "day": {
     "todayWithDate": "Hoy ({{date}})",
     "yesterdayWithDate": "Ayer ({{date}})",
-    "count_one": "{{count}} cambio",
-    "count_many": "{{count}} cambios",
-    "count_other": "{{count}} cambios",
-    "countMore_one": "{{count}}+ cambio",
-    "countMore_many": "{{count}}+ cambios",
-    "countMore_other": "{{count}}+ cambios"
+    "count_one": "{{count}} entrada",
+    "count_many": "{{count}} entradas",
+    "count_other": "{{count}} entradas",
+    "countMore_one": "{{count}}+ entrada",
+    "countMore_many": "{{count}}+ entradas",
+    "countMore_other": "{{count}}+ entradas"
   },
   "minor": {
     "summary_one": "{{count}} cambio menor",
@@ -145,10 +145,10 @@
     "liveVersion": "En uso: {{version}}",
     "task": "Tarea",
     "affectedProjects": "Proyectos afectados: {{projects}}",
-    "affected": "Proyectos afectados",
-    "relatedTitle_one": "{{count}} cambio relacionado en la misma tarea",
-    "relatedTitle_many": "{{count}} cambios relacionados en la misma tarea",
-    "relatedTitle_other": "{{count}} cambios relacionados en la misma tarea",
+    "affected": "Afecta a",
+    "relatedTitle_one": "{{count}} entrada relacionada en la misma tarea",
+    "relatedTitle_many": "{{count}} entradas relacionadas en la misma tarea",
+    "relatedTitle_other": "{{count}} entradas relacionadas en la misma tarea",
     "reason": "Motivo del cambio",
     "systemReason": "El sistema actualizó esta configuración",
     "systemReasons": {
@@ -175,7 +175,9 @@
     "openDeliverable": "Abrir entregable",
     "openGeneralSettings": "Abrir configuración general",
     "openOnGitHub": "Abrir en GitHub",
-    "openOnHost": "Abrir en {{host}}"
+    "openOnHost": "Abrir en {{host}}",
+    "gitRefs": "PR y commits de esta tarea",
+    "at": "Hora"
   },
   "diff": {
     "empty": "(ninguno)",
@@ -245,5 +247,13 @@
       "liveOnly": "Solo cambió la versión activa. Abre la automatización para desactivarla o cambiar de versión.",
       "removeLiveAutomation": "Esta automatización está activa y no se puede eliminar desde la restauración. Ábrela para desactivarla primero."
     }
+  },
+  "git": {
+    "pulls_one": "{{count}} PR",
+    "pulls_many": "{{count}} PR",
+    "pulls_other": "{{count}} PR",
+    "commits_one": "{{count}} commit",
+    "commits_many": "{{count}} commits",
+    "commits_other": "{{count}} commits"
   }
 }

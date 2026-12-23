@@ -10,6 +10,7 @@ import { formatCalendarDate, formatClock } from "@/domain/time";
 import { factsSchema } from "@/features/automations/shape";
 import { limitItems, whenNotes, whenText } from "@/features/automations/words";
 import { buildFilesPatch, type FilesPatchSummary } from "@/features/reader/diff/text-diff";
+import { isPullRequest, type HistoryLine } from "./grouping";
 import { localDayKey } from "./place";
 
 export function kindIcon(kind: ChangeHistoryKind): IconName {
@@ -58,15 +59,36 @@ export function modelRuleTargetLabel(
 
 /** Readable target name for history rows, translating scope-level entries and resolving project titles. */
 export function historyEntryTitle(
-  entry: Pick<HistoryEntry, "target" | "project" | "title">,
+  entry: Pick<HistoryEntry, "target" | "project" | "title" | "taskTitle">,
   t: TFunction<"changes">,
   projects: ReadonlyMap<string, string>,
 ): string {
+  if (entry.target.kind === "git") return entry.taskTitle ?? entry.title;
   if (entry.target.kind === "automation-approval") {
     if (entry.target.id === "global" || entry.project === null) return t("scope.global");
     return projects.get(entry.project) ?? entry.title;
   }
   return entry.title;
+}
+
+/** What a task changed in Git: a lone pull request by its name, the rest by their number, as a bare SHA says nothing here. */
+function gitRefsLabel(t: TFunction<"changes">, refs: readonly HistoryEntry[]): string {
+  const pulls = refs.filter(isPullRequest);
+  const commits = refs.filter((ref) => !isPullRequest(ref));
+  return [
+    pulls.length > 1 ? t("git.pulls", { count: pulls.length }) : pulls[0]?.title,
+    commits.length > 0 && t("git.commits", { count: commits.length }),
+  ].filter(Boolean).join(" · ");
+}
+
+/** The references a Git line's title does not name. Without a task's name the title is the first reference. */
+export function refsBesideTitle({ entry, refs }: Pick<HistoryLine, "entry" | "refs">): readonly HistoryEntry[] {
+  return entry.taskTitle ? refs : refs.slice(1);
+}
+
+/** What a Git line says beside its title. */
+export function gitLineMeta(t: TFunction<"changes">, line: Pick<HistoryLine, "entry" | "refs">): string {
+  return gitRefsLabel(t, refsBesideTitle(line)) || kindLabel(t, "git");
 }
 
 export function actionLabel(t: TFunction<"changes">, action: HistoryEntry["action"]): string {
