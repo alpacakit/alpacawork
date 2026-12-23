@@ -17,6 +17,7 @@ import { setAutoSwipe } from "../src/features/reader/next-question";
 import * as messageTimes from '../src/features/coordinator/message-time';
 import { useDialogStore } from '../src/state/dialog-store';
 import { activateEditor } from './editor-helper';
+import { stillScreen } from './still-screen';
 
 const empty = { id: "conversation-1", nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] };
 const turn = { id: "turn-1", at: new Date().toISOString(), ask: "T13 ?",
@@ -214,6 +215,7 @@ test("a server accepted message appears and a later read supplies its answer", a
 });
 
 test("folded, a failed last turn says it failed, not the answer before it", async () => {
+  stillScreen();
   await i18n.changeLanguage("en");
   const earlier: FixtureTurn = { ...turn, id: "turn-0", status: "succeeded", waiting: false, answer: "Previous answer.Continued", answeredAt: "2026-10-16T08:00:00.000Z" };
   const failed: FixtureTurn = { ...turn, status: "failed", waiting: false, error: "conversation_busy", answeredAt: "2026-10-16T09:00:00.000Z" };
