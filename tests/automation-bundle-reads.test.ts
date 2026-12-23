@@ -141,7 +141,7 @@ test('shared automation reads show only execution evidence from the caller’s p
       }, 'live', time);
       settleBundleRun(db, a, run.number, time, { state, report: `Report ${number}`,
         ...(state === 'failed' ? { reason: 'Nested failure', error: { code: null, message: 'Nested failure', file: null, line: null } }
-          : { notify: true as const }) });
+          : {}) });
       return run.number;
     };
     const ownRun = record(own.id, 1, 'done'), foreignRun = record(foreign, 2, 'failed');
@@ -171,7 +171,7 @@ test('shared automation reads show only execution evidence from the caller’s p
   assert.equal(ownView.day.tasks, 1);
   assert.equal(ownView.week.matched, 1);
   assert.equal(ownView.week.done, 1);
-  assert.deepEqual(ownView.week.operations, ['notify']);
+  assert.deepEqual(ownView.week.operations, ['report']);
   assert.equal(ownView.stats, null);
   assert.equal(overview(person).stats?.calls, 2);
   assert.equal(overview(person).day.tasks, 2);
@@ -416,7 +416,7 @@ test('automation stats aggregate live runs, agent.run tokens, and descendant tas
 });
 
 test('a result is listed until opened, and only an urgent one the person has not opened yet notifies', async t => {
-  const { root, write, create } = await fixture(t);
+  const { root, project, write, create } = await fixture(t);
   const context = { actor: human, caller: () => human };
   let minute = 0;
   const settle = (id: string, outcome: Partial<Parameters<typeof settleBundleRun>[4]>, mode: 'live' | 'trial' = 'live') => write(db => {
@@ -440,7 +440,7 @@ test('a result is listed until opened, and only an urgent one the person has not
     [{ state: 'failed', kind: 'program_failed', report: 'Body', notify: true }, 'live']] as const) {
     assert.equal(delivery(await settle(id, outcome, mode)), null);
   }
-  assert.deepEqual(read().results, { choice: 'urgent', readRun: 0, unread: 0, latest: null });
+  assert.deepEqual(read().results, { choice: 'urgent', unread: 0, latest: null });
 
   const report = await settle(id, { report: 'Body' });
   assert.equal(delivery(report), 'list');
@@ -454,7 +454,7 @@ test('a result is listed until opened, and only an urgent one the person has not
   assert.equal(read().results.unread, 0);
   assert.deepEqual((await notified()).filter(item => item.includes('automationRun')), []);
   await open(report);
-  assert.equal(read().results.readRun, second, 'opening an older result does not make a newer one unread');
+  assert.equal(read().results.unread, 0, 'opening an older result does not make a newer one unread');
 
   await choose('list');
   await settle(id, { notify: true });
@@ -465,4 +465,13 @@ test('a result is listed until opened, and only an urgent one the person has not
   await choose('urgent');
   assert.equal(read().results.unread, 0, 'results that came while kept off the list are not news');
   assert.equal(read().hash, hash, 'reading and choosing do not disturb an edit in progress');
+
+  // A task that was only created has no work under way that would end in a review, so the run still tells its own result.
+  const at = '2026-01-08T13:00:00Z';
+  const number = await write(db => admit(db, readBundleAutomation(db, id), 'created-only', at).number);
+  const made = withControlWrite(root, tx => ControlTaskCommands.createAutomationTask(tx, { project, title: 'To review', awaitReview: true,
+    origin: { automationId: id, revision: 1, runNumber: number, digest: read().latest.digest, name: 'Synthetic results' } }));
+  await write(db => settleBundleRun(db, readBundleAutomation(db, id), number, when(at), { state: 'done', notify: true }));
+  assert.equal(delivery(number), 'urgent');
+  assert.deepEqual(read().results.latest?.tasks, [{ id: made.id, title: 'To review', state: 'todo' }]);
 });

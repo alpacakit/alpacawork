@@ -10,6 +10,8 @@ CREATE INDEX automation_run_delivery ON automation_runs(automation_id,number DES
 --> statement-breakpoint
 DROP INDEX automation_done_notification;
 --> statement-breakpoint
+DROP INDEX automation_live_notification;
+--> statement-breakpoint
 -- What the person chose for an automation's results, and the last run whose result they have seen. No row: the defaults.
 CREATE TABLE automation_results (
   automation_id TEXT PRIMARY KEY REFERENCES automations(id),

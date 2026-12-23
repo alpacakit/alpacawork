@@ -756,7 +756,7 @@ export type AutomationRun = {
   summary: string | null;
   /** Detailed report text returned by run(), or null when none was recorded. */
   report: string | null;
-  /** Whether this run requested a completion notification; always false for trials. */
+  /** Whether run() marked its result as urgent; always false for trials. */
   notify: boolean;
   /** How the result reaches the user: list (in the automations tab), urgent (there, with a notification), task (its task awaiting review tells them), or null when it stays in the run history. */
   delivery: "list" | "urgent" | "task" | null;
@@ -820,7 +820,7 @@ export type AutomationRunSummary = {
     | null;
   /** Single-line summary returned by run(), or null when none was recorded. */
   summary: string | null;
-  /** Whether this run requested a completion notification; always false for trials. */
+  /** Whether run() marked its result as urgent; always false for trials. */
   notify: boolean;
   /** How the result reaches the user: list (in the automations tab), urgent (there, with a notification), task (its task awaiting review tells them), or null when it stays in the run history. */
   delivery: "list" | "urgent" | "task" | null;

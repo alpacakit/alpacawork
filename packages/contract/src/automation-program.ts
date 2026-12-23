@@ -1050,7 +1050,7 @@ export const automationRunResultSchema = z.strictObject({
   summary: line.describe('Single-line summary shown in run history (up to 300 characters).'),
   report: bytes(16_384).optional().describe('Optional detailed report body (up to 16,384 UTF-8 bytes; defaults to none).'),
   notify: z.boolean().optional().describe('Whether the result is urgent and must reach the user now, by notification, in live runs (defaults to false; ignored in trials and previews). ' +
-    'A report without it waits unread in the automations tab. A task the run made with awaitReview: true notifies by itself, so the run does not.'),
+    'A report without it waits unread in the automations tab. When the run hands work to a task that will await the user\'s review, that task tells them instead: the result is listed as read and does not notify.'),
 }).describe('Outcome returned by run().');
 
 export const automationDeclarationDocs = {
@@ -1181,7 +1181,7 @@ export const automationProgramOutcomeSchema = z.strictObject({
   state: z.enum(['done', 'skipped', 'stopped', 'failed']).describe('Outcome state of the run or preview.'),
   summary: z.string().nullable().describe('Short summary returned by run(), or null when none was recorded.'),
   report: z.string().nullable().describe('Detailed report text returned by run(), or null when none was recorded.'),
-  notify: z.boolean().describe('Whether a completion notification is requested.'),
+  notify: z.boolean().describe('Whether run() marked its result as urgent.'),
   error: automationProgramErrorSchema.nullable().describe('Failure details when the outcome failed, or null otherwise.'),
 });
 export const automationProgramPreviewSchema = z.strictObject({
@@ -1288,7 +1288,7 @@ export const automationProgramRunSchema = z.strictObject({
     .describe('Condition decision recorded for this run, or null when no decision was recorded.'),
   summary: z.string().nullable().describe('Single-line summary returned by run(), or null when none was recorded.'),
   report: z.string().nullable().describe('Detailed report text returned by run(), or null when none was recorded.'),
-  notify: z.boolean().describe('Whether this run requested a completion notification; always false for trials.'),
+  notify: z.boolean().describe('Whether run() marked its result as urgent; always false for trials.'),
   delivery: automationRunDeliverySchema.nullable()
     .describe('How the result reaches the user: list (in the automations tab), urgent (there, with a notification), task (its task awaiting review tells them), or null when it stays in the run history.'),
   error: automationProgramErrorSchema.nullable().describe('Failure details when the run failed, or null otherwise.'),
@@ -1327,13 +1327,12 @@ const lastRunSchema = automationRunSummarySchema.pick({ number: true, state: tru
   .describe('Summary of the latest run shown on an automation.');
 export const automationResultsSchema = z.strictObject({
   choice: automationResultChoiceSchema.describe('How the user chose to be told: urgent (list results, notify urgent ones), list (list only), or history (run history only).'),
-  readRun: count.describe('Last run whose result the user has seen, or 0.'),
   unread: count.describe('Number of results the user has not opened.'),
   latest: z.strictObject({
     run: positive.describe('Run number of the latest result.'),
     at: date.describe('ISO 8601 UTC timestamp when the run finished.'),
     summary: z.string().nullable().describe('One-line summary returned by run(), or null.'),
-    tasks: z.array(automationRunTaskSchema.omit({ state: true })).describe('Tasks created or requested by the run.'),
+    tasks: z.array(automationRunTaskSchema).describe('Tasks created or requested by the run.'),
   }).nullable().describe('Latest result listed in the automations tab, or null if none.'),
 }).describe('Results shown in the automations tab.');
 export type AutomationResults = z.infer<typeof automationResultsSchema>;
@@ -1362,7 +1361,7 @@ export const automationWeekSchema = z.strictObject({
     reason: z.string().describe('Machine-readable skip reason code.'),
     count: count.describe('Number of skipped runs with this reason.'),
   })).describe('Skipped runs grouped by reason in the recent week.'),
-  operations: z.array(z.enum(["notify", "tasks.comment"])).describe('Notifiable operations used in the recent week.'),
+  operations: z.array(z.enum(["report", "tasks.comment"])).describe('What the automation told the user in the recent week: report (a result in the automations tab) or tasks.comment.'),
 });
 export const automationDaySchema = z.strictObject({
   arrivals: count.describe('Number of signal deliveries today.'),

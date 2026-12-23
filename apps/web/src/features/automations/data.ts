@@ -4,13 +4,14 @@ import { automationApprovalSetResultSchema, automationCalendarSchema, automation
   automationProgramRunsViewSchema, automationProgramViewResultSchema } from "@alpacawork/contract/automation-program";
 import { taskStateSchema } from "@alpacawork/contract/fields";
 import { z } from "zod";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LookTask } from "@/components/ui/tone";
 import { useNow } from "@/state/clock";
 import { api } from "@/data/resources";
 import { ApiError } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
+import { INPUT_EVENTS } from "@/data/presence";
 import { checkDirectIntent, sendDirectIntent } from "@/data/direct-write";
 import { intentKey, useCheckShownHere, useWriteIntentStore } from "@/data/write-intent";
 import { useTask, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
@@ -191,7 +192,10 @@ export function useResultChoice(automation: string) {
       { automation, choice }, crypto.randomUUID(), workspaceWriteBasis())) });
 }
 
-/** While its history is in sight, the automation's results are read. An agent looking at the screen reads nothing. */
+/**
+ * Opening an automation's history reads its results. One that arrives while the history stays open waits for the person's
+ * next touch: a page left open must not silence the notification. An agent looking at the screen reads nothing.
+ */
 export function useReadResults({ id, results }: Pick<Automation, "id" | "results">) {
   const storeSaved = useStoreSaved();
   const { mutate } = useMutation({ meta: { errorToast: false }, mutationFn: async (number: number) =>
@@ -199,17 +203,23 @@ export function useReadResults({ id, results }: Pick<Automation, "id" | "results
       { automation: id, number }, crypto.randomUUID(), workspaceWriteBasis())) });
   const writeDisabled = useWriteDisabled();
   const latest = results.unread > 0 ? results.latest?.run : undefined;
+  const opened = useRef<string>(undefined);
   useEffect(() => {
-    if (latest === undefined || writeDisabled || isAgentView()) return;
+    if (writeDisabled || isAgentView()) return;
+    const opening = opened.current !== id;
+    opened.current = id;
+    if (latest === undefined) return;
+    const events = ["visibilitychange", ...INPUT_EVENTS];
+    const stop = () => { for (const event of events) document.removeEventListener(event, read); };
     const read = () => {
       if (document.visibilityState !== "visible") return;
-      document.removeEventListener("visibilitychange", read);
+      stop();
       mutate(latest);
     };
-    document.addEventListener("visibilitychange", read);
-    read();
-    return () => document.removeEventListener("visibilitychange", read);
-  }, [latest, writeDisabled, mutate]);
+    for (const event of events) document.addEventListener(event, read, { passive: true });
+    if (opening) read();
+    return stop;
+  }, [id, latest, writeDisabled, mutate]);
 }
 
 /**

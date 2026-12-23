@@ -140,8 +140,6 @@ function Opened({ automation, pane, setPane, phone, inTab, onDeleted }: {
   const { t } = useTranslation("automations");
   const [trying, setTrying] = useState(false);
   const [reading, setReading] = useState<string | null>(null);
-  // Opening the history reads the results, so what was unread is told by where reading stood when the window opened.
-  const [readRun] = useState(automation.results.readRun);
   const title = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const [focusDestination, setFocusDestination] = useState(false);
@@ -180,7 +178,7 @@ function Opened({ automation, pane, setPane, phone, inTab, onDeleted }: {
     </div>
     {!inTab && <AutomationActions phone={phone} onTry={() => setTrying(true)} />}
     <div ref={body} className={COLUMN.body}>
-      {pane === "log" ? <LogPane automation={automation} readRun={readRun} /> : pane === "code" ? <CodePane key={automation.id} automation={automation} /> : <>
+      {pane === "log" ? <LogPane automation={automation} /> : pane === "code" ? <CodePane key={automation.id} automation={automation} /> : <>
         {attention?.band && <FailedBand automation={automation} attention={attention} setPane={setPane} />}
         {automation.disabledReason === "ai_unavailable" && <Message data-automation-builtin-off tone="info" size="band"
           className="mb-4" title={t("reason.builtinAiUnavailable")} description={t("builtin.configureAi")}
@@ -672,7 +670,7 @@ function ProgramSpecs({ docs }: { docs: Version["docs"] }) {
 
 type LogFilter = "ran" | "failed" | "all";
 
-function LogPane({ automation, readRun }: { automation: Automation; readRun: number }) {
+function LogPane({ automation }: { automation: Automation }) {
   const { t } = useTranslation("automations");
   const runs = useAutomationRuns(automation.id);
   useReadResults(automation);
@@ -709,8 +707,7 @@ function LogPane({ automation, readRun }: { automation: Automation; readRun: num
       : !runs.data ? <PendingRegion pending shape="reports" />
       : !all.length ? <Message tone="empty" size="line" title={t("runs.empty")} />
       : !shown.length ? <Message tone="empty" size="line" title={t("runs.emptyFiltered")} />
-      : <RunDays runs={shown} row={run => <RunRow automation={automation.id} run={run} facts={facts} autoOpen={target === run.number}
-        unread={automation.results.choice !== "history" && run.number > readRun && (run.delivery === "list" || run.delivery === "urgent")} />} />}
+      : <RunDays runs={shown} row={run => <RunRow automation={automation.id} run={run} facts={facts} autoOpen={target === run.number} />} />}
   </div>;
 }
 

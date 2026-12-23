@@ -735,9 +735,10 @@
       "urgent": "Avisar só os urgentes",
       "urgentHint": "Resultados urgentes vão para o celular; os demais ficam na aba Automações",
       "list": "Não avisar",
-      "listHint": "Todos os resultados ficam só na aba Automações",
+      "listHint": "Os resultados urgentes também ficam só na aba Automações",
       "history": "Não mostrar na lista",
-      "historyHint": "Os resultados ficam só no histórico de execuções"
+      "historyHint": "Os resultados ficam só no histórico de execuções",
+      "always": "Falhas e tarefas aguardando sua revisão avisam você em qualquer opção"
     },
     "unread_one": "{{count}} não lido",
     "unread_many": "{{count}} não lidos",

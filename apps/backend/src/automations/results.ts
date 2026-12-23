@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { AutomationResultChoice, AutomationResults, AutomationRunDelivery } from '@alpacawork/contract/automation-program';
 import { touch } from '@alpacawork/db';
-import { automationRunListTasks } from './automation-task-records.js';
+import { automationRunListTasks, runListTaskState } from './automation-task-records.js';
 import { bundleRunScope } from './bundle-run-scope.js';
 import type { BundleAutomation } from './bundle-store.js';
 
@@ -13,7 +13,7 @@ type Settled = { live: boolean; state: string; report?: string; notify?: boolean
  */
 export function runDelivery(db: DatabaseSync, key: { uuid: string; number: number }, run: Settled): AutomationRunDelivery | null {
   if (!run.live || run.state !== 'done') return null;
-  if (automationRunListTasks(db, [[key.uuid, key.number]], false).some(task => task.user_requested)) return 'task';
+  if (automationRunListTasks(db, [[key.uuid, key.number]], false).some(task => task.requested && task.user_requested)) return 'task';
   return run.notify ? 'urgent' : run.report ? 'list' : null;
 }
 
@@ -23,7 +23,7 @@ const UNREAD = `r.delivery IN ('list','urgent') AND r.number>coalesce(s.read_run
 /** What the automations tab shows for each automation: its latest result, and how many the person has not opened. */
 export function automationResults(db: DatabaseSync, uuids: string, scope: ReturnType<typeof bundleRunScope>): Map<string, AutomationResults> {
   const rows = db.prepare(`WITH listed AS (
-      SELECT a.id,coalesce(s.choice,'urgent') AS choice,coalesce(s.read_run,0) AS read_run,
+      SELECT a.id,coalesce(s.choice,'urgent') AS choice,
         CASE WHEN coalesce(s.choice,'urgent')<>'history' THEN (SELECT r.number FROM automation_runs r
           WHERE r.automation_id=a.id AND r.delivery IS NOT NULL AND ${scope.owned('r')} ORDER BY r.number DESC LIMIT 1) END AS latest,
         CASE WHEN coalesce(s.choice,'urgent')<>'history' THEN (SELECT count(*) FROM automation_runs r
@@ -32,12 +32,12 @@ export function automationResults(db: DatabaseSync, uuids: string, scope: Return
     ) SELECT listed.*,r.finished_at,r.summary FROM listed
     LEFT JOIN automation_runs r ON r.automation_id=listed.id AND r.number=listed.latest`).all(scope.params, uuids);
   const tasks = new Map<string, NonNullable<AutomationResults['latest']>['tasks']>();
-  for (const task of automationRunListTasks(db, rows.filter(row => row.latest !== null).map(row => [row.id!, row.latest!] as const), false)) {
+  for (const task of automationRunListTasks(db, rows.filter(row => row.latest !== null).map(row => [row.id!, row.latest!] as const), true)) {
     const id = String(task.automation_id);
-    tasks.set(id, [...tasks.get(id) ?? [], { id: task.task_id, title: task.title ?? '' }]);
+    tasks.set(id, [...tasks.get(id) ?? [], { id: task.task_id, title: task.title ?? '', state: runListTaskState(task) }]);
   }
   return new Map(rows.map(row => [String(row.id), {
-    choice: row.choice as AutomationResultChoice, readRun: Number(row.read_run), unread: Number(row.unread),
+    choice: row.choice as AutomationResultChoice, unread: Number(row.unread),
     latest: row.latest === null ? null : { run: Number(row.latest), at: String(row.finished_at),
       summary: row.summary === null ? null : String(row.summary), tasks: tasks.get(String(row.id)) ?? [] },
   }]));

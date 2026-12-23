@@ -1145,10 +1145,10 @@ test("deleting an automation can be confirmed with a blank reason", async () => 
 
 test("a result listed in the automations tab opens itself: its run over the history, the report in full first, and reads it", async () => {
   const data = screenData();
-  const news = automation({ id: "A2", name: "Morning", results: { choice: "urgent", readRun: 3, unread: 2,
+  const news = automation({ id: "A2", name: "Morning", results: { choice: "urgent", unread: 2,
     latest: { run: 5, at: "2026-11-27T00:00:00.000Z", summary: "3 new items", tasks: [] } } });
   const quiet = automation({ id: "A3", name: "Quiet" });
-  const listed = { ...run(5, { summary: "3 new items" }), delivery: "list" as const };
+  const listed = run(5, { summary: "3 new items" });
   seedAutomations(data, listOf([news, quiet]), { A2: [listed, { ...listed, number: 4 }, { ...listed, number: 3 }] });
   const request = vi.spyOn(api, "request").mockImplementation(async path => {
     if (path.includes("automation/run/get")) return { run: { ...serverRun(5), report: "## Findings\n\nThe full report" }, event: null } as never;
@@ -1163,5 +1163,10 @@ test("a result listed in the automations tab opens itself: its run over the hist
   await waitFor(() => expect(document.body.textContent).toContain("The full report"));
   expect(document.querySelector("h2, h3, h4")).not.toBeNull();
   expect(request.mock.calls.find(([path]) => path.includes("automation/result/read"))?.[3]).toEqual({ automation: "A2", number: 5 });
-  expect(document.querySelectorAll('[role="img"][aria-label="Unread"]')).toHaveLength(2);
+  const reads = () => request.mock.calls.filter(([path]) => path.includes("automation/result/read")).map(call => (call[3] as { number: number }).number);
+  const later = { ...news, results: { ...news.results, latest: { ...news.results.latest!, run: 6 } } };
+  await act(async () => { seedAutomations(data, listOf([later, quiet]), { A2: [{ ...listed, number: 6 }, listed] }); await new Promise(done => setTimeout(done)); });
+  expect(reads()).toEqual([5]);
+  fireEvent.pointerDown(document.body);
+  await waitFor(() => expect(reads()).toEqual([5, 6]));
 });

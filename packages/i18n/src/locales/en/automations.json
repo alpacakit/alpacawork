@@ -705,9 +705,10 @@
       "urgent": "Notify urgent only",
       "urgentHint": "Urgent results are sent to your phone; the rest wait in the Automations tab",
       "list": "Don’t notify",
-      "listHint": "Every result only waits in the Automations tab",
+      "listHint": "Urgent results wait in the Automations tab too",
       "history": "Keep off the list",
-      "historyHint": "Results stay in the run history only"
+      "historyHint": "Results stay in the run history only",
+      "always": "Failures and tasks awaiting your review notify you whichever you choose"
     },
     "unread_one": "{{count}} unread",
     "unread_other": "{{count}} unread",

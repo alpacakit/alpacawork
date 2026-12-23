@@ -29,7 +29,7 @@ export const automation = (extra: Partial<Automation> = {}): Automation => {
     editStatus: { state: "applied", by: "person" },
     enabled: true, disabledReason: null, hash: "h".repeat(64),
     latest, live, lastEnabledDigest: live?.digest ?? null, awaitingEnable: false, everEnabled: true, needsBeforeEnable: false, hook: { exists: false }, pendingSignal: null, lastRun: null, next: [],
-    attention: [], results: { choice: "urgent", readRun: 0, unread: 0, latest: null }, day: { arrivals: 0, done: 0, failed: 0, skipped: 0, tasks: 0 }, week: { matched: 0, started: 0, done: 0, failed: 0, stopped: 0, skipped: 0, skippedBy: [], busiestDay: 0, operations: [] }, stats: { calls: 0, durationMs: 0, tokens: 0 }, ...extra,
+    attention: [], results: { choice: "urgent", unread: 0, latest: null }, day: { arrivals: 0, done: 0, failed: 0, skipped: 0, tasks: 0 }, week: { matched: 0, started: 0, done: 0, failed: 0, stopped: 0, skipped: 0, skippedBy: [], busiestDay: 0, operations: [] }, stats: { calls: 0, durationMs: 0, tokens: 0 }, ...extra,
   };
 };
 
@@ -37,7 +37,7 @@ export const automation = (extra: Partial<Automation> = {}): Automation => {
 export const run = (number: number, extra: Partial<Run> = {}): Run => ({
   automationId: "A2", number, version: 1, at: "2026-11-27T00:00:00.000Z", lastAt: "2026-11-27T00:00:00.000Z",
   kind: "real", state: "done", phase: null,
-  event: { kind: "signal", ref: `s${number}`, manual: false }, digest: "sha256:" + "a".repeat(64), condition: null, summary: "Did it", notify: false, delivery: null,
+  event: { kind: "signal", ref: `s${number}`, manual: false }, digest: "sha256:" + "a".repeat(64), condition: null, summary: "Did it", notify: false,
   reasonKind: null, reasonText: null, error: null, startedAt: null, endedAt: null, tasks: [], httpStatus: null, ...extra,
 });
 

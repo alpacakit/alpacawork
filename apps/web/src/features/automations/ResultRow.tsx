@@ -1,7 +1,6 @@
 import { useId, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { TaskLabel } from "@/components/ui/state-label";
-import { useTask } from "@/data/queries";
 import { formatCalendarDate, formatClock } from "@/domain/time";
 import { sectionDays } from "@/features/tree/section-fold";
 import { preloadOnIntent } from "@/lib/lazy-surface";
@@ -9,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { useToday } from "@/state/clock";
 import { useViewStore } from "@/state/view-store";
 import { ROW_COVER } from "./AutomationMark";
+import { useMadeTaskLook } from "./data";
 import { useAutomationsInView } from "./home-data";
 import { automationWindowSurface } from "./lazy";
 import { openAutomation } from "./open";
@@ -60,10 +60,10 @@ export function ResultRow({ result, dated }: { result: AutomationResult; dated: 
 
 /** The task the result handed work to, with its state now, and how many more there are. */
 function ResultTasks({ tasks: [first, ...rest] }: { tasks: AutomationResult["latest"]["tasks"] }) {
-  const task = useTask(first?.id);
+  const look = useMadeTaskLook(first!);
   return <span className="flex flex-none items-center gap-x-1.5 tabular-nums">
     {first!.id}
-    {task && <TaskLabel task={task} />}
+    {look && <TaskLabel task={look} />}
     {rest.length > 0 && <span>+{rest.length}</span>}
   </span>;
 }

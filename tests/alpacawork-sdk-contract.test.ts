@@ -57,14 +57,14 @@ const view = {
   stats: null, hook: { exists: false }, pendingSignal: null,
   lastRun: { number: 1, state: 'done', at, lastAt: at, httpStatus: 202,
     tasks: [{ id: 'T1', title: 'Task' }], event: { ref: 'r1', manual: false, kind: 'signal' } },
-  attention: [], results: { choice: 'urgent', readRun: 0, unread: 0, latest: null }, failureDetails: null,
+  attention: [], results: { choice: 'urgent', unread: 0, latest: null }, failureDetails: null,
 } as const;
 
 const entry = {
   builtin: null, id: 'A1', project, name: 'Synthetic', hash: digest,
   enabled: true, disabledReason: null,
   awaitingEnable: false, everEnabled: true, needsBeforeEnable: false, nextAt: null, day: view.day, stats: null, hook: { exists: false },
-  pendingSignal: null, attention: [], results: { choice: 'urgent', readRun: 0, unread: 0, latest: null },
+  pendingSignal: null, attention: [], results: { choice: 'urgent', unread: 0, latest: null },
   latest: { when: version.facts.when, timezone: 'UTC', hasTasks: false, hasAi: false, hasDestinations: false, hasCondition: false },
   live: null,
   lastRun: { number: 1, state: 'done', at, lastAt: at, httpStatus: 202, tasks: [{ id: 'T1', title: 'Task' }] },

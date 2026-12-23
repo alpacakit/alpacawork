@@ -25,6 +25,7 @@ import {
   automationRunHasActiveTaskSql,
   automationRunListTasks,
   automationRunRequestedTaskIds,
+  runListTaskState,
 } from './automation-task-records.js';
 import { automationResults, runDelivery } from './results.js';
 
@@ -489,8 +490,7 @@ function runListDetails(db: DatabaseSync, page: ReadonlyArray<readonly [SQLOutpu
     item.tasks.push({
       id: row.task_id,
       title: text(row.title) ?? fallbackTitles.get(`${key}\0${row.task_id}`) ?? '',
-      state: row.base_state === null ? null
-        : effectiveTaskState({ baseState: row.base_state as TaskBaseState, hold: Boolean(row.hold) }),
+      state: runListTaskState(row),
     });
     details.set(key, item);
   }
@@ -596,15 +596,15 @@ function recentBundleActions(db: DatabaseSync, uuids: string, now: Date, read: R
     (SELECT o.at FROM automation_operations o WHERE o.automation_id=i.value AND o.name='tasks.comment'
       AND o.preview_id IS NULL AND o.trial=0 AND o.outcome='done' AND o.at BETWEEN ? AND ?
       AND ${read.evidence('o')} ORDER BY o.at DESC LIMIT 1) AS comment_at,
-    (SELECT r.finished_at FROM automation_runs r WHERE r.automation_id=i.value AND r.mode='live' AND r.notify=1
-      AND r.finished_at BETWEEN ? AND ? AND ${read.owned('r')} ORDER BY r.finished_at DESC LIMIT 1) AS notify_at
+    (SELECT r.finished_at FROM automation_runs r WHERE r.automation_id=i.value AND r.delivery IN ('list','urgent')
+      AND r.finished_at BETWEEN ? AND ? AND ${read.owned('r')} ORDER BY r.number DESC LIMIT 1) AS report_at
     FROM json_each(?) i`).all(read.params, since, end, since, end, uuids);
   for (const row of rows) actions.set(String(row.uuid), row);
   return actions;
 }
 
 function weekOperations(row: DbRow | undefined, inWeek: ReturnType<typeof weekDay>): AutomationProgramView['week']['operations'] {
-  return [...(inWeek(row?.notify_at) ? ['notify' as const] : []), ...(inWeek(row?.comment_at) ? ['tasks.comment' as const] : [])];
+  return [...(inWeek(row?.report_at) ? ['report' as const] : []), ...(inWeek(row?.comment_at) ? ['tasks.comment' as const] : [])];
 }
 
 function recentBundleWeek(db: DatabaseSync, automation: BundleAutomation, timezone: string, now: Date, read: RunScope): AutomationProgramView['week'] {

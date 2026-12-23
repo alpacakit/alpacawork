@@ -2,7 +2,7 @@ import { type DependencyList, Fragment, useLayoutEffect, useMemo, useRef, type R
 import { useTranslation } from "react-i18next";
 import { DisclosureBody } from "@/components/ui/disclosure";
 import { ReadFailure } from "@/components/ui/loadable";
-import { UnreadDot } from "@/components/ui/new-mark";
+import { NewDot } from "@/components/ui/new-mark";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Seg } from "@/components/ui/tabs";
 import { useConnection } from "@/data/connection";
@@ -153,7 +153,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
               onChange={setListMode}
               items={[
                 ["inbox", sectionName(tt, "review"), waitingCount],
-                ["automations", t("inbox.view.automations"), results.unread && <UnreadDot label={t("automations:results.unreadMark")} />],
+                ["automations", t("inbox.view.automations"), results.unread ? <NewDot role="img" aria-label={t("automations:results.unreadMark")} /> : undefined],
                 ["other", t("inbox.otherHeading"), otherCount],
               ]}
               className="gap-1"

@@ -43,6 +43,7 @@ export function ResultChoice({ automation }: { automation: Pick<Automation, "id"
           <span className="text-xs font-normal text-muted">{hint}</span>
         </span>
       </button>)}
+      <p className="m-0 border-t border-line px-2 pt-2 pb-1 text-xs text-muted">{t("results.choice.always")}</p>
     </PopoverContent>
   </Popover>;
 }

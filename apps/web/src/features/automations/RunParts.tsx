@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import { Disclosure, DisclosureBody, DisclosureChevron, InlineDisclosureMark } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
-import { UnreadDot } from "@/components/ui/new-mark";
 import { TaskLabel } from "@/components/ui/state-label";
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { Tag } from "@/components/ui/tag";
@@ -71,9 +70,9 @@ export function RunMark({ run }: { run: Pick<Run, "state"> }) {
 
 /**
  * One run of the automation open: its outcome mark, its line in one row, and its time on the right. What it made and
- * what it can still be told to do stand under the line. A result `unread` as the window opened keeps its dot.
+ * what it can still be told to do stand under the line.
  */
-export function RunRow({ automation, run, facts, autoOpen = false, unread = false }: { automation: string; run: Run; facts: Facts; autoOpen?: boolean; unread?: boolean }) {
+export function RunRow({ automation, run, facts, autoOpen = false }: { automation: string; run: Run; facts: Facts; autoOpen?: boolean }) {
   const { t } = useTranslation("automations");
   const [open, setOpen] = useState(autoOpen);
   const headRef = useRef<HTMLDivElement>(null);
@@ -100,7 +99,6 @@ export function RunRow({ automation, run, facts, autoOpen = false, unread = fals
         <span dir="auto" className={cn("block", open ? "wrap-anywhere" : "truncate", run.state === "skipped" && "text-muted")}>{line}</span>
       </button>
       <span className="flex flex-none items-center gap-2 text-xs text-muted tabular-nums">
-        {unread && <UnreadDot label={t("results.unreadMark")} />}
         {run.kind === "trial" && <Tag data-automation-trial>{t("origin.trial")}</Tag>}
         {formatClock(run.at)}
       </span>
