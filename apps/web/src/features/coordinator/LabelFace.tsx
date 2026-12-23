@@ -48,8 +48,9 @@ export function AutomationLabelText({ id, name, runAt }: { id: string; name: str
     {runAt ? t('input.resultOf', { time: `${formatCalendarDate(Date.parse(runAt), Date.now(), i18n.language)} ${formatClock(runAt)}` }) : name}</span></>;
 }
 /**
- * An automation's badge in the input stands alone at its start, the words written after it: its face takes up to most
- * of the input's width, so the name says which one it is (a phone still shows its number and the name's start).
+ * An automation's badge stands alone at the start of the input and of the sent message, the words written after it:
+ * its face takes up to most of the width, so the name, or when the result ran, says which one it is (a phone still
+ * shows its number and the name's start).
  */
 export const AUTOMATION_FACE = 'max-w-[min(28rem,70vw)] narrow:max-w-[60vw]';
 /** An answer's chip: the question's number, then the first word of the choice's name (what a choice answers by). */

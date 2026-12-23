@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { readAnswer } from '@/domain/questions';
 import { followTask } from './follow-task';
 import { useTaskCardOn } from './TaskCard';
-import { AutomationLabelText } from './LabelFace';
+import { AUTOMATION_FACE, AutomationLabelText } from './LabelFace';
 import { badgeClass, labelHoldClass, labelPlaceClass, taskTitleClass } from './label-style';
 import { cn } from '@/lib/utils';
 import { piecesClip, writeClip } from '@/lib/clipboard';
@@ -64,7 +64,7 @@ const LabelPlace = ({ children }: { children: ReactNode }) => <span className={l
 /** An automation's badge in a sent message reads as it did in the input. */
 const SentAutomation = ({ id, name, runAt }: { id: string; name: string; runAt?: string }) => <LabelPlace>
   <span data-label="automation" data-automation={id} title={`${id} ${name}`.trim()}
-    className={`${badgeClass} max-w-44 bg-hover text-muted`}><AutomationLabelText id={id} name={name} runAt={runAt} /></span></LabelPlace>;
+    className={`${badgeClass} ${AUTOMATION_FACE} bg-hover text-muted`}><AutomationLabelText id={id} name={name} runAt={runAt} /></span></LabelPlace>;
 
 export function SentMessage({ parts }: { parts: readonly MessagePart[] }) {
   return <span className="whitespace-pre-wrap">{parts.map((part, at) => {
