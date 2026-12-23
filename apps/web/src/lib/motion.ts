@@ -760,6 +760,7 @@ function stopClipBox(element: Element) {
  * - Soft drop shadows rasterize once as a static `box-shadow` layer behind the clipped contour and glide via GPU
  *   `transform`, avoiding per-frame `filter: drop-shadow(...)` blur repaints.
  * - Retargeting mid-flight automatically continues from the current interpolated visual rect and corner radii.
+ * - Reduced motion: only a wait is kept (`step-end`: the box stands at `from`, then at `to`), since nothing is seen to move.
  */
 export function clipFramedBox(
   element: HTMLElement | null,
@@ -776,7 +777,7 @@ export function clipFramedBox(
     startTime?: CSSNumberish | null;
   },
 ): Animation | null {
-  if (!canAnimate(element) || reducedMotion()) return null;
+  if (!canAnimate(element) || reducedMotion() && options.easing !== "step-end") return null;
   const live = visualClipShape(element);
   activeSurfaceEdges.get(element)?.stop();
   const effectiveFrom: BoxRect = live?.rect ?? from;
@@ -1218,7 +1219,7 @@ const after = (box: Element) => [...box.parentElement?.children ?? []].slice([..
  * glide from where they were: out as the words change (sweep), early to have room for longer ones; in only as the
  * sweep leaves the end of the longer ones, so nothing said is ever outside the frame.
  * The box is laid out once, at its new width; where things were is read as the change is drawn (as useRowsMove reads its
- * rows). Reduced motion: they stand in their new places at once.
+ * rows). Reduced motion: nothing glides; they stand in their new places at once, or once longer words have faded.
  */
 export function useWidthMove(box: RefObject<HTMLElement | null>, words: string) {
   const drawn = useRef(words), before = useRef<{ box: DOMRect; items: Map<Element, DOMRect> } | null>(null);
@@ -1228,12 +1229,14 @@ export function useWidthMove(box: RefObject<HTMLElement | null>, words: string) 
     const was = before.current, element = box.current;
     drawn.current = words;
     before.current = null;
-    if (!was?.box.width || !canAnimate(element) || reducedMotion()) return;
+    if (!was?.box.width || !canAnimate(element)) return;
     const now = element.getBoundingClientRect();
     // A frame still on its way starts from as wide as it is seen, not from where it was going.
     const seen = visualClipShape(element)?.rect.width ?? was.box.width;
     if (!now.width || Math.abs(now.width - seen) < 1) return;
-    const timing = { fill: "backwards" as const, ...now.width > seen ? { duration: duration("sweep"), easing: easing("out") }
+    const still = reducedMotion(), wider = now.width > seen;
+    if (still && wider) { stopClipBox(element); return; }
+    const timing = { fill: "backwards" as const, ...still ? { duration: duration("fast"), easing: "step-end" } : wider ? { duration: duration("sweep"), easing: easing("out") }
       : { delay: duration("sweep") - duration("fast"), duration: duration("unfold"), easing: easing("in-out") } };
     const radius = getComputedStyle(element).borderRadius;
     // Only its width is what changed here: a line on its way elsewhere is moved by what moves it.

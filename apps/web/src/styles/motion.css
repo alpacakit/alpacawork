@@ -68,7 +68,7 @@
            never lie over each other nor dim. A frame round the line, and what stands after it, glide to a wider
            one in the same time with ease-out, and to a narrower one over --motion-unfold ease-in-out from --motion-fast
            before the edge is through, so the words are inside it while they are seen. Every part of the line changes this one way, and a part that says the same stays still. Reduced
-           motion: they cross-fade over fast (lib/motion.ts sweep, useWidthMove; components/ui/swap.tsx)
+           motion: they cross-fade over fast, and a narrower frame is put on once they have (lib/motion.ts sweep, useWidthMove; components/ui/swap.tsx)
    Still copy  what a move takes off the page as its picture stands at the end of the body child it came from (`#root`
                or a popup's holder, else `body` with that child's shell too), among boxless `display: contents` shells
                of the ancestors between it and that place, so the page's selectors match and its inherited values pass
