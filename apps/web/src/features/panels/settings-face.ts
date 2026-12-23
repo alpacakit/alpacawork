@@ -1,7 +1,3 @@
-import { settingsFaceKind, useDialogStore } from "@/state/dialog-store";
-import { useNarrow } from "@/state/view-store";
+import { settingsSurfaceKind, useDialogStore } from "@/state/dialog-store";
 
-export function useSettingsFaceKind() {
-  const narrow = useNarrow();
-  return useDialogStore(state => settingsFaceKind(state.dialog, narrow));
-}
+export const useSettingsFaceKind = () => useDialogStore(state => settingsSurfaceKind(state.dialog));

@@ -61,7 +61,9 @@ export class WorkPacer {
     const work = this.store.getState().info.coordinatorWork;
     // Work of another turn or conversation says nothing of this one: like an ending, it is not held.
     if (work && paceKey(work.conversation, work.turn) !== key) { if (this.pace.label) this.show(key, null); return; }
-    const target = work?.name ?? null;
+    // No work while the turn still runs: its run has ended and its answer is on the way, so its last work stays until then.
+    if (!work) return;
+    const target = work.name;
     clearTimeout(this.timer); this.timer = undefined;
     if (target === this.pace.label || this.shownAt === null) return;
     const left = this.shownAt + HOLD_MS - this.now();

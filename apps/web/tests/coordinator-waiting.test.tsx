@@ -6,6 +6,7 @@ import { i18n, startI18n } from '@alpacawork/i18n';
 import type { CoordinatorTurn } from '../src/data/coordinator';
 import { CoordinatorThread } from '../src/features/coordinator/CoordinatorThread';
 import { LastWordsPill } from '../src/features/coordinator/LastWords';
+import { readWords } from './read-words';
 import { ThreadQueue } from '../src/features/coordinator/ThreadQueue';
 import { ShownConversationProvider, partitionTurns, type LocalTurn } from '../src/features/coordinator/shown';
 import { useConversation } from '../src/features/coordinator/coordinator';
@@ -16,6 +17,7 @@ import { textDocument } from '../src/features/coordinator/editor/document';
 import { useUndoOffers } from '../src/data/undo-offers';
 import { endSendGrace } from '../src/data/send-grace';
 import { TestWorkspace } from './fixtures';
+import { stillScreen } from './still-screen';
 
 const turn = (extra: Partial<CoordinatorTurn> = {}): CoordinatorTurn => servedTurn('waiting-test', { id: 'first', at: new Date().toISOString(), ask: 'One instruction',
   attachments: [], status: 'queued', waiting: false, answer: null, answeredAt: null, seen: false, error: null, result: null, ...extra });
@@ -112,6 +114,7 @@ test('a failed message sent again is drawn once, as the one sent in its place, u
 });
 
 test('the folded pill and message say waiting before dispatch, then sending only after begin', () => {
+  stillScreen();
   const root = '/fixture', cid = 'waiting-test', id = crypto.randomUUID(), key = draftKey(root, 'coordinator', cid);
   setConversationState({ root, expanded: false, conversation: conversation() });
   window.__ALPACAWORK_WRITE_GRACE_MS__ = 5000;
@@ -125,7 +128,7 @@ test('the folded pill and message say waiting before dispatch, then sending only
   const pill = document.querySelector('[data-coordinator-pill]')!;
   const row = document.querySelector('[data-coordinator-local=waiting]')!;
   expect(row).not.toBeNull();
-  expect(pill.textContent).toBe('Sending soonUndo');
+  expect(readWords(pill)).toBe('Sending soonUndo');
   expect(pill.getAttribute('data-coordinator-pill-state')).toBe('waiting');
   // The message and folded pill share the grace status and cancellation.
   expect(row.textContent).not.toContain('Waiting');
@@ -139,12 +142,12 @@ test('the folded pill and message say waiting before dispatch, then sending only
   expect(document.querySelector('[data-coordinator-local=waiting]')).toBe(row);
   clock.mockReturnValue(now + 4999);
   expect(begin(root, id)).toBeNull();
-  expect(pill.textContent).toBe('Sending soonUndo');
+  expect(readWords(pill)).toBe('Sending soonUndo');
   clock.mockReturnValue(now + 5000);
   act(() => { const attempt = begin(root, id)!; expect(attempt).not.toBeNull(); attempt.check(); });
   expect(document.querySelector('[data-coordinator-local=sending]')).toBe(row);
   expect(row.textContent).toContain('Sending…');
-  expect(document.querySelector('[data-coordinator-pill]')!.textContent).toBe('Sending…');
+  expect(readWords(document.querySelector('[data-coordinator-pill]')!)).toBe('Sending…');
   expect(document.querySelector('[data-coordinator-pill]')!.getAttribute('data-coordinator-pill-state')).toBe('running');
   clock.mockRestore();
 });
@@ -184,7 +187,7 @@ test('cancelling the head during grace leaves its follower within its own grace 
   const second = mixedQueue('Second grace'); offerOutgoingUndo('/fixture', second, document);
   render(<Surface />);
   await act(async () => { expect(await undo()).toBe('cancelled'); });
-  expect(document.querySelector('[data-coordinator-pill]')!.textContent).toBe('Sending soonUndo');
+  expect(readWords(document.querySelector('[data-coordinator-pill]')!)).toBe('Sending soonUndo');
   expect(begin('/fixture', first)).toBeNull(); expect(begin('/fixture', second)).toBeNull();
   expect(useDraftStore.getState().entries[outgoingKey('/fixture', first)]?.values.stage).toBe('refused');
   await act(() => vi.advanceTimersByTimeAsync(5000));
@@ -239,7 +242,7 @@ test(`folded ${unfinished} remains visible ahead of a newer ${terminal} row`, ()
     sending: ['Sending…', 'running'], unknown: ['Could not confirm whether it arrived.', 'unread'],
     withdrawing: ['Cancelling…', 'running'], withdrawUnknown: ['Could not confirm whether it was cancelled.', 'unread'] }[unfinished];
   const pill = document.querySelector('[data-coordinator-pill]')!;
-  expect(pill.textContent).toBe(expected[0]);
+  expect(readWords(pill)).toBe(expected[0]);
   expect(pill.getAttribute('data-coordinator-pill-state')).toBe(expected[1]);
 });
 test('when all local rows are finished the folded line shows the latest outcome', () => {
@@ -250,7 +253,7 @@ test('when all local rows are finished the folded line shows the latest outcome'
     [key]: { status: 'editing', values: { doc: JSON.stringify(textDocument('Occupied')), requestId: crypto.randomUUID(), phase: 'composing' } } } }));
   refuse('/fixture', first, 'earlier refusal'); refuse('/fixture', second, 'latest refusal');
   render(<Surface />);
-  expect(document.querySelector('[data-coordinator-pill]')!.textContent).toContain('latest refusal');
+  expect(readWords(document.querySelector('[data-coordinator-pill]')!)).toContain('latest refusal');
 });
 
 // The folded line says what the open conversation's row says, from the same facts: never at work while the row waits.
@@ -264,7 +267,7 @@ test.each([
   setConversationState({ root: '/fixture', expanded: true, conversation: value });
   render(<Surface />);
   expect(document.querySelector('[data-coordinator-thread] [data-coordinator-message=first]')!.textContent).toContain(words);
-  expect(document.querySelector('[data-coordinator-pill]')!.textContent).toContain(words);
+  expect(readWords(document.querySelector('[data-coordinator-pill]')!)).toContain(words);
 });
 
 test('waiting messages and later recoverable words keep their original send order in the open thread', () => {

@@ -1,10 +1,10 @@
 import { beforeAll, afterEach, beforeEach, test, expect, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { startI18n, i18n } from '@alpacawork/i18n';
 import { queryClient } from '../src/data/query-client';
 import { ProjectArchiveSection } from '../src/features/archive/ProjectArchiveSection';
 import { ProjectsSettingsTab } from '../src/features/panels/ProjectsSettingsTab';
-import { DialogHost } from '../src/features/shell/DialogHost';
+import { SettingsHost } from '../src/features/shell/DialogHost';
 import { useDialogStore } from '../src/state/dialog-store';
 import { archiveRefusal } from '../src/features/archive/archive-operations';
 import { ApiError } from '../src/data/client';
@@ -43,13 +43,13 @@ test('the projects tab lists every project, marks the archived ones, and opens e
   const restored = dto({ id: target.id, title: target.title, hash: target.hash, kind: 'project', path: 'tasks/P200', parentId: null, version: 2 });
   const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async url => String(url).includes('project/shelf') ? jsonAnswer(catalog) : jsonAnswer({ task: headOf(restored) }));
   useDialogStore.setState(useDialogStore.getInitialState());
-  render(<TestWorkspace data={data}><ProjectsSettingsTab /><DialogHost /></TestWorkspace>);
+  render(<TestWorkspace data={data}><ProjectsSettingsTab /><SettingsHost /></TestWorkspace>);
   const row = (id: string) => document.querySelector(`[data-project-row="${id}"]`)!;
   await waitFor(() => expect(row(target.id)).toBeTruthy());
   expect(row(listed.id).querySelector('[data-shelf-mark]')).toBeNull();
   expect(row(target.id).querySelector('[data-shelf-mark="archived"]')?.textContent).toBe('Archived');
   fireEvent.click(row(listed.id).querySelector('button')!);
-  expect((await screen.findByRole('dialog')).textContent).toContain(listed.title);
+  await within(await screen.findByRole('region')).findByRole('heading', { name: new RegExp(listed.title) });
   fireEvent.click(row(target.id).querySelector('button')!);
   const restore = await screen.findByRole('button', { name: 'Restore' });
   await waitFor(() => expect((restore as HTMLButtonElement).disabled).toBe(false)); fireEvent.click(restore);

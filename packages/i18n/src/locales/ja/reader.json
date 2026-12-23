@@ -535,6 +535,8 @@
       "unresumable": "（前の会話を続けられなかったため）"
     },
     "checklist": {
+      "workTimeNote": "確認以外も含む",
+      "took": "チェックにかかった時間",
       "follows": "グローバル {{check}} を引き継ぎ",
       "how": {
         "review": "別 AI によるレビュー",
@@ -791,6 +793,7 @@
       "to": "{{task}} へ依頼を送信"
     },
     "stats": {
+      "checksUnrecorded": "時間の記録なし：",
       "cacheRead": "キャッシュ読み取り",
       "cacheWrite": "キャッシュ書き込み",
       "ended": "作業時間と実行回数は実行中の分も含みます。トークンとスキル・MCP は終了した実行の集計です。",
@@ -872,6 +875,7 @@
   "viewer": {
     "collapsePanel": "パネルを折りたたむ",
     "binary": "テキストファイルではないため表示できません",
+    "browser": "ブラウザ",
     "cannotOpen": "このファイルは開けません",
     "close": "閉じる（Esc）",
     "copy": "コピー",
@@ -882,6 +886,7 @@
     "inGitFolder": "git 管理フォルダ内のファイルのため表示できません",
     "label": "差分とファイル",
     "missing": "このファイルはありません",
+    "openInBrowser": "ブラウザで開く",
     "outside": "プロジェクトの作業フォルダ外のため表示できません",
     "rendered": "整形",
     "shared": "別の場所と内容を共有しているため表示できません",

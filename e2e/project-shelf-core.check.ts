@@ -83,7 +83,7 @@ test('a shelved next page refused because the list changed is read again from it
   expect(reads.slice(0, 4)).toEqual(['first', 'next', 'first', 'next']);
 });
 
-// At a phone's width, where the Check stands over or beside the dialog and closing it is a history step (dialog.tsx useCloseOnBack);
+// At a phone's width, where the Check stands over the settings and closing them is a history step (close-on-back.ts);
 // the receipt's rules have no width.
 {
   const width = 390;
@@ -115,9 +115,9 @@ test('a shelved next page refused because the list changed is read again from it
     await page.locator('[data-archive-submit]').click();
     const check = page.locator('[data-toast] [data-toast-action]');
     await expect(check).toHaveText('Check');
-    await expect(page.locator('[role=dialog]')).toHaveCount(1);
+    await expect(page.locator('[data-settings-column]')).toHaveCount(1);
     await check.click();
-    await expect(page.locator('[role=dialog]')).toHaveCount(0);
+    await expect(page.locator('[data-settings-column]')).toHaveCount(0);
     expect(requests).toHaveLength(2);
     expect(requests[1]).toEqual(requests[0]);
     expect(receipts[1]).toEqual(receipts[0]);

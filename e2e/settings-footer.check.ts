@@ -73,7 +73,7 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
   await page.locator('#server-advanced > button').click();
   await expect(attachment).toHaveValue('60');
   await attachment.fill('70');
-  await page.locator('[data-slot="dialog-body"]').evaluate(element => element.scrollTo({ top: 0 }));
+  await page.locator('[data-settings-face-scroll]').evaluate(element => element.scrollTo({ top: 0 }));
   await expect(save).toBeInViewport();
   await discard.click();
 });
@@ -84,7 +84,7 @@ test('departing from a dirty settings editor confirms and only an explicit disca
   await openAdvancedOptions(page);
   // Back to another entry in this document asks before closing settings on a phone.
   await page.evaluate(() => history.pushState(history.state, ''));
-  const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+  const settings = page.getByRole('region', { name: 'Settings', exact: true });
   const ask = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
   const attachment = page.locator('#limit-attachment_mib');
   const before = await attachment.inputValue();

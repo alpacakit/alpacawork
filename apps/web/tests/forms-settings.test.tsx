@@ -111,7 +111,7 @@ const parallel = () => screen.getByLabelText("Max concurrent runs") as HTMLInput
 const limitsFold = () => document.getElementById("server-advanced")!.querySelector<HTMLButtonElement>(":scope > button")!;
 const limitsOpen = () => limitsFold().getAttribute("aria-expanded") === "true";
 /** The tab shown: a save row's messages stand in both tabs that show the draft. */
-const shown = () => within(screen.getByRole("dialog", { name: "Settings" }));
+const shown = () => within(screen.getByRole("region", { name: "Settings" }));
 
 const agentsField = () => screen.getByRole("textbox", { name: "Available values for model" }) as HTMLTextAreaElement;
 

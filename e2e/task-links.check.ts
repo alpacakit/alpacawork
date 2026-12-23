@@ -7,13 +7,14 @@ test.use({ isolated: true });
 
 test("at 390px a file link is pressed on its own line only", async ({ page, runtime }) => {
   for (const name of ["a.md", "b.md", "c.md"]) writeFileSync(join(taskFolder(runtime.root, "T113"), name), `${name}\n`);
-  patchTask(runtime.root, "T113", { values: { notes: `- [AAAAAA](a.md)\n- [BBBBBB](b.md)\n- [External explanation](https://example.com/explanation)\n- [CCCCCC](c.md)\n\nPlace [AAAAAA](a.md) inside a paragraph followed by a long sentence that wraps onto the next line, then place [BBBBBB](b.md) after it.\n\n[This long file label wraps naturally with the surrounding sentence instead of forcing an early break or keeping the whole link on one line](c.md).` } });
+  patchTask(runtime.root, "T113", { values: { notes: `- [AAAAAA](a.md)\n- [BBBBBB](b.md)\n- [External explanation](https://example.com/explanation)\n- [CCCCCC](c.md)\n\nPlace [AAAAAA](a.md) inside a paragraph followed by a long sentence that wraps onto the next line, then place [BBBBBB](b.md) after it.\n\n[This long file label wraps naturally with the surrounding sentence instead of forcing an early break or keeping the whole link on one line](c.md).\n\nThe version is [A long deliverable name that wraps with the sentence around it instead of standing as a box](deliverable:D12@1) here.` } });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${runtime.origin}/?task=T113`);
   await openAbout(page.locator("aside[data-reader-mode]"));
   // A phone's width shows the Context in the panel docked over the task.
   const body = page.locator('[data-phone-panel="context"]').locator("ul", { hasText: "AAAAAA" }).locator("..");
   await expect(body.locator("ul a", { hasText: "CCCCCC" })).toBeVisible();
+  expect(await body.locator("[data-deliverable-reference]").evaluate(link => link.getClientRects().length), "a long deliverable name folds with its sentence").toBeGreaterThan(1);
   // A time note's lines, the closest the screen sets them.
   await body.evaluate(element => {
     element.style.fontSize = "13px";

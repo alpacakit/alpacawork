@@ -87,14 +87,14 @@ function TurnCounts({ counts, compact }: { counts: Counts; compact?: CompactCoun
   );
 }
 
-function TurnProgress({ counts }: { counts: Counts }) {
+function TurnProgress({ counts, short }: { counts: Counts; short: boolean }) {
   const total = counts.ok + counts.ng + counts.unchecked;
   const width = (n: number) => `${(n / total) * 100}%`;
   return (
     <span
       data-turn-check-progress
       aria-hidden="true"
-      className="flex h-1 w-14 flex-none overflow-hidden rounded-full bg-line"
+      className={`flex h-1 flex-none overflow-hidden rounded-full bg-line ${short ? "w-10" : "w-14"}`}
     >
       {total > 0 && counts.ok > 0 && <span className="bg-done transition-[width] duration-(--motion-base)" style={{ width: width(counts.ok) }} />}
       {total > 0 && counts.ng > 0 && <span className="bg-(--sent-back) transition-[width] duration-(--motion-base)" style={{ width: width(counts.ng) }} />}
@@ -103,8 +103,17 @@ function TurnProgress({ counts }: { counts: Counts }) {
   );
 }
 
-function TurnCheckBand({ counts, origin, heading, end, compact, showCounts = true }: {
+/** How long checks took; `null` says that no time was recorded. */
+function CheckTook({ ms, className }: { ms: number | null; className: string }) {
+  const { t, ui, length } = useTurnWords();
+  return <span data-check-took title={t("turns.checklist.took")}
+    className={`flex-none whitespace-nowrap text-xs tabular-nums ${ms === null ? "text-muted" : className}`}>{ms === null ? ui("inbox.widgets.noRecord") : length(ms)}</span>;
+}
+
+function TurnCheckBand({ counts, tookMs = null, origin, heading, end, compact, showCounts = true }: {
   counts: Counts;
+  /** The turn's check time, beside its progress; null shows none. */
+  tookMs?: number | null;
   origin?: string;
   heading?: ReactNode;
   end?: ReactNode;
@@ -114,7 +123,11 @@ function TurnCheckBand({ counts, origin, heading, end, compact, showCounts = tru
   const { t } = useTurnWords();
   const empty = counts.ok + counts.ng + counts.unchecked === 0;
   return (
-    <TurnHeaderLine end={!empty ? <><TurnProgress counts={counts} />{end}</> : end}>
+    <TurnHeaderLine end={(!empty || tookMs !== null || end) && <>
+      {!empty && <TurnProgress counts={counts} short={tookMs !== null} />}
+      {tookMs !== null && <CheckTook ms={tookMs} className="font-medium text-ink" />}
+      {end}
+    </>}>
       {heading}
       {empty ? (
         <span data-turn-check-empty className="text-xs font-normal text-soft">{t("turns.checklist.turnView.noneInTurn")}</span>
@@ -156,6 +169,7 @@ function CheckItemRow({
   source,
   tag,
   sender,
+  tookMs,
   freshSeq,
   onSelect,
 }: {
@@ -165,6 +179,8 @@ function CheckItemRow({
   source: Item["source"];
   tag?: ReturnType<typeof useTransitionTag>;
   sender?: CheckSender | null;
+  /** How long its results took; null says none was recorded, undefined shows nothing. */
+  tookMs?: number | null;
   freshSeq?: number;
   onSelect: () => void;
 }) {
@@ -215,7 +231,10 @@ function CheckItemRow({
             />
           )}
         </span>
-        <span className="col-start-2 min-w-0 break-words text-sm text-ink">{text}</span>
+        <span className="col-start-2 flex min-w-0 items-baseline gap-x-2">
+          <span className="min-w-0 flex-1 break-words text-sm text-ink">{text}</span>
+          {tookMs !== undefined && <CheckTook ms={tookMs} className="text-soft" />}
+        </span>
       </button>
     </li>
   );
@@ -223,10 +242,12 @@ function CheckItemRow({
 
 function TurnEntryRow({
   entry,
+  showTook = false,
   freshSeq,
   onSelectItem,
 }: {
   entry: TurnCheckEntry;
+  showTook?: boolean;
   freshSeq?: number;
   onSelectItem: OpenCheck;
 }) {
@@ -239,6 +260,7 @@ function TurnEntryRow({
       source={entry.item.source}
       tag={tag ?? undefined}
       sender={entry.sender}
+      tookMs={showTook ? entry.tookMs : undefined}
       freshSeq={freshSeq}
       onSelect={() => onSelectItem(entry.item.id, entry.latestSeq !== standingAt(entry.item)?.seq ? entry.latestSeq : undefined)}
     />
@@ -260,9 +282,12 @@ export function TurnCheckList({
   cap,
   onSelectItem,
   fresh,
+  showTook = false,
 }: {
   checks: TurnChecks;
   cap: number;
+  /** Say on each check how long it took. */
+  showTook?: boolean;
   onSelectItem: OpenCheck;
   fresh?: ReadonlyMap<string, number>;
 }) {
@@ -281,6 +306,7 @@ export function TurnCheckList({
         <TurnEntryRow
           key={entry.item.id}
           entry={entry}
+          showTook={showTook}
           freshSeq={fresh?.get(entry.item.id)}
           onSelectItem={onSelectItem}
         />
@@ -714,8 +740,10 @@ function EarlierChecks({
   );
 }
 
-function TurnSummaryRow({ row, onClick, focused, open, accordionJump }: {
+function TurnSummaryRow({ row, says, onClick, focused, open, accordionJump }: {
   row: IndexedTurn;
+  /** The turn's time the row says: when it began, or how long its checks took. */
+  says: "began" | "took";
   onClick?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   focused?: boolean;
   open?: boolean;
@@ -730,8 +758,8 @@ function TurnSummaryRow({ row, onClick, focused, open, accordionJump }: {
   );
   const content = (
     <>
-      <TurnRowHead number={row.number} live={row.live} at={row.from} title={title} quiet={!row.title} />
-      <TurnCheckBand counts={countsOf(row.checks)} origin={originSummary(row.checks, t)} end={end} compact="list" />
+      <TurnRowHead number={row.number} live={row.live} at={says === "began" ? row.from : null} title={title} quiet={!row.title} />
+      <TurnCheckBand counts={countsOf(row.checks)} tookMs={says === "took" ? row.checks.tookMs : null} origin={originSummary(row.checks, t)} end={end} compact="list" />
     </>
   );
   if (!onClick) {
@@ -766,14 +794,14 @@ function AccordionTurnRow({ row, open, onToggle, onJump, onSelectItem }: {
   onSelectItem: OpenCheck;
 }) {
   if (row.checks.total === 0) {
-    return <TurnSummaryRow row={row} onClick={onJump} accordionJump={!!onJump} />;
+    return <TurnSummaryRow row={row} says="took" onClick={onJump} accordionJump={!!onJump} />;
   }
   return (
     <>
-      <TurnSummaryRow row={row} onClick={onToggle} open={open} />
+      <TurnSummaryRow row={row} says="took" onClick={onToggle} open={open} />
       <DisclosureBody open={open}>
         <div className={TURN_INDEX_DETAILS}>
-          <TurnCheckList checks={row.checks} cap={6} onSelectItem={onSelectItem} />
+          <TurnCheckList checks={row.checks} cap={6} onSelectItem={onSelectItem} showTook={row.checks.tookMs !== null} />
         </div>
       </DisclosureBody>
     </>
@@ -839,7 +867,7 @@ export function TurnCheckIndexList({
       {rows.map(row => (
         <li key={row.key} data-turn-index-row={mode === "accordion" ? row.key : undefined} className="py-1">
           {mode === "index" ? (
-            <TurnSummaryRow row={row} focused={focusedTurn === row.key} onClick={() => onJumpTurn?.(row.key)} />
+            <TurnSummaryRow row={row} says="began" focused={focusedTurn === row.key} onClick={() => onJumpTurn?.(row.key)} />
           ) : (
             <AccordionTurnRow
               row={row}

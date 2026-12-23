@@ -170,7 +170,7 @@ test.describe('coordinator three-second grace',()=>{
         await field(page).fill(words); await send.click();
       }
       await expect(page.locator('[data-coordinator-queue-button]')).toHaveText('2 waiting');
-      await page.locator('[data-coordinator-pill] [data-coordinator-expand], button[data-coordinator-pill]').click();
+      await page.locator('[data-coordinator-expand]').click();
       const final = thread(page).locator('[data-coordinator-waiting]').filter({ hasText: 'Folded final waiting message' });
       await expect(final).toBeInViewport();
       await expect(final.locator('[data-coordinator-withdraw]')).toBeInViewport();

@@ -36,3 +36,16 @@ test('a result sent for an earlier round or after exclusion stays in the history
   // One sender read back as another is lost names as many, and still another version.
   assert.equal(checklistVersion(events, runs.slice(1, 2)), '6:R2');
 });
+
+test('checks under way at the same time share it equally, and a result that did not count or has no start says no time', () => {
+  const added = (seq: number, item: number): ChecklistEvent => ({ seq, item, kind: 'added', at, run: 'R1', because: null,
+    detail: { text: 'Fits a phone', pass: 'No overflow at 390px', how: 'self', path: null, source: { kind: 'none' } } });
+  const minute = (n: number) => new Date(Date.parse(at) + n * 60_000).toISOString();
+  const sent = (seq: number, item: number, kind: 'ok' | 'ng', ended: number, started?: number, generation = 0): ChecklistEvent => ({ seq, item, kind,
+    at: minute(ended), run: 'R1', because: null, detail: { version: 1, generation, receivedVersion: 1, receivedGeneration: generation, how: 'self', via: kind,
+      ...(started !== undefined && { startedAt: minute(started) }) } });
+  const view = checklistView([added(1, 1), added(2, 2), added(3, 3), sent(4, 1, 'ng', 10, 0), sent(5, 2, 'ok', 16, 0),
+    sent(6, 1, 'ok', 18, 16), sent(7, 1, 'ok', 25, 20, 1), sent(8, 3, 'ok', 30)], []);
+  const minutes = view.groups[0]!.items.map(item => item.events.slice(1).map(event => event.tookMs === undefined ? null : event.tookMs / 60_000));
+  assert.deepEqual(minutes, [[5, null, 5], [11], [null]]);
+});

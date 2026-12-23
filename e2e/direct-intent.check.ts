@@ -13,7 +13,7 @@ async function projectDialog(page: Page) {
   // A pending result can stand over this menu on a narrow screen; the native keyboard entrance stays usable.
   await page.locator('[data-project-trigger]').press('Enter');
   await page.locator('[data-project-new]').press('Enter');
-  return page.getByRole('dialog', { name: 'New project', exact: true });
+  return page.getByRole('region', { name: 'New project', exact: true });
 }
 /** The parent the dialog starts with, and another it offers. */
 async function parents(dialog: Locator) {

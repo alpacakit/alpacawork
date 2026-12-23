@@ -1,5 +1,5 @@
 import { openReaderFile } from "../inbox/state";
-import { deliverableReference } from "@alpacawork/contract/report-media";
+import { deliverableReference, inlineLinkSpans } from "@alpacawork/contract/report-media";
 import { DeliverableFrame } from "./DeliverableFrame";
 import { EntityReference, TaskReference } from "./EntityReference";
 import { openView } from "./viewer/Viewer";
@@ -7,8 +7,7 @@ import { Message } from "@/components/ui/message";
 import { markdownDocument, markdownMediumId, type InlineContent, type List } from "@/domain/markdown";
 import { CodeBlock } from "./CodeBlock";
 import { CELL_FLOOR, TableFrame } from "./TableFrame";
-import type { DiffSource } from "./diff/DiffSummary";
-import { FENCE_PARTS, FILE_PARTS, fenceLabel } from "./embeds";
+import { FENCE_PARTS, FILE_PARTS, fenceLabel, type EmbedSource } from "./embeds";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createElement, memo, useCallback, useContext, useMemo, Fragment, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -36,7 +35,7 @@ import { CONTAINERS, decodeEntities, htmlPieces, headingAnchor, htmlNodes, inlin
 type Inners = ReactNode[][];
 import { resources } from "@/data/resources";
 import { PROSE_MEASURE } from "@/components/ui/prose";
-import { CapCentred } from "@/components/ui/text-mark";
+import { CapCentred, OpensHereMark } from "@/components/ui/text-mark";
 import { useImageViewer, useOpenUrlImage, type SliderImage } from "./ImageSlider";
 import { resolveCachedDeliverableSlides } from "./deliverable-data";
 import { fileMediaSlide, taskMediaSource, type FileMediaSource } from "./files/file-media";
@@ -79,18 +78,19 @@ function imageSource(target: MarkdownFile | LocalTarget | null): FileMediaSource
 
 /**
  * The Task file a paragraph of only `![…](path)` embeds when its kind draws such a paragraph as one piece (FILE_PARTS'
- * ownParagraph: a diff card), in a report, a body or a note alike. A Task file the Task does not hold is still its
+ * ownParagraph: a diff card, an HTML page's frame), in a report, a body or a note alike. A Task file the Task does not hold is still its
  * source, so the piece says it is missing where it would be.
  */
-function ownParagraphSource(text: string, scope: EmbedScope): { kind: keyof typeof FILE_PARTS; source: DiffSource } | null {
+function ownParagraphSource(text: string, scope: EmbedScope): { kind: keyof typeof FILE_PARTS; source: EmbedSource } | null {
   const { task } = scope;
-  const href = /^!\[[^\]]*\]\(([^)]+)\)$/.exec(text)?.[1];
-  const kind = href ? fileKind(href) : null;
-  if (!href || !kind || !FILE_PARTS[kind].ownParagraph) return null;
+  const [link] = inlineLinkSpans(text);
+  if (!link?.image || link.at > 0 || link.end < text.length) return null;
+  const { href, label: alt } = link, kind = fileKind(href);
+  if (!kind || !FILE_PARTS[kind].ownParagraph) return null;
   const target = imageTarget(href, scope);
-  if (target && "kind" in target) return target.kind === "task" ? { kind, source: { owner: target.id, path: target.path } } : null;
+  if (target && "kind" in target) return target.kind === "task" ? { kind, source: { owner: target.id, path: target.path, alt } } : null;
   const embed = !target && task ? reportEmbed(href) : null;
-  return embed && task ? { kind, source: { owner: task.id, path: embed.path } } : null;
+  return embed && task ? { kind, source: { owner: task.id, path: embed.path, alt } } : null;
 }
 
 /**
@@ -304,9 +304,10 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
         const own = paragraphs[i];
         if (own) {
           if (paragraphs[i - 1]?.kind === own.kind) return null;
-          const group: DiffSource[] = [];
+          const group: EmbedSource[] = [];
           for (let j = i; paragraphs[j]?.kind === own.kind; j++) group.push(paragraphs[j]!.source);
-          return <Fragment key={i}>{FILE_PARTS[own.kind].ownParagraph!(group, { space: standing[i - 1] ? spaceOf(i - 1) : space, standing: standing[i - 1] ?? [] })}</Fragment>;
+          const after = i + group.length < shown.length ? flow.frameAfter : undefined;
+          return <Fragment key={i}>{FILE_PARTS[own.kind].ownParagraph!(group, { space: standing[i - 1] ? spaceOf(i - 1) : space, after, standing: standing[i - 1] ?? [] })}</Fragment>;
         }
         if (standing[i]) return null;
         switch (block.type) {
@@ -496,7 +497,7 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
         : <code title={target.path} className={cn("font-[monospace] text-sm [overflow-wrap:anywhere]", !opens && "text-muted")}>{text}</code>;
     }
     const { id: owner, path, file } = target;
-    // A file drawn as a link in a sentence (FILE_PARTS: a diff) is its file's link; any other image reference is media.
+    // A file drawn as a link in a sentence (FILE_PARTS: a diff, an HTML page) is its file's link; any other image reference is media.
     const kind = fileKind(path);
     if (image && !(kind && FILE_PARTS[kind].inSentence === "link")) return <TaskMarkdownMedia owner={owner} path={path} knownFile={file} known={owner === task?.id}
       alt={typeof label === "string" ? label : ""} inline={mediaBlockSpace === undefined} space={mediaBlockSpace} variant={variant} mediaId={mediaId} galleryReportKey={galleryReportKey} />;
@@ -515,7 +516,7 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
           if (slide && gallery.open(from, slide)) return;
         }
         openReaderFile(owner, path);
-      }}>{name}</a>;
+      }}>{name}<OpensHereMark /></a>;
   };
   // Words outside code read their character references (&amp;, &middot;) as GitHub does.
   const references = (value: string) => split(value, entityReferences, written => reference(written), decodeEntities);
@@ -567,7 +568,9 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
       const target = imageTarget(href, scope);
       if (!target) return <span>{node.label}</span>;
       if (!("kind" in target) && target.removed) return <Removed name={node.label || target.name} path={href} />;
-      return "kind" in target ? place(target, node.label, true, mediaId)
+      if ("kind" in target) return place(target, node.label, true, mediaId);
+      const kind = fileKind(target.name);
+      return kind && FILE_PARTS[kind].inSentence === "link" ? linkTo(href, node.label, mediaId)
         : <MarkdownMedia file={target} alt={node.label} inline={mediaBlockSpace === undefined} space={mediaBlockSpace}
           variant={variant} mediaId={mediaId} galleryReportKey={galleryReportKey} />;
     }

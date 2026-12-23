@@ -1,8 +1,7 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { useProjects, useWriteDisabled } from "@/data/queries";
-import { settingsFaceKind, useDialogStore, type OpenDialog, type SettingsTab } from "@/state/dialog-store";
-import { useNarrow } from "@/state/view-store";
+import { settingsSurfaceKind, useDialogStore, type OpenDialog, type SettingsTab } from "@/state/dialog-store";
 
 type Example = { label: string; words: string };
 type Guidance = { placeholder: string; examples: Example[] };
@@ -39,10 +38,10 @@ const labeledExample = (t: TFunction<"panels">, key: string, values?: Record<str
   words: values ? t(`${key}.words`, values) : t(`${key}.words`),
 });
 
-/** Desktop settings tabs share one always-available placeholder; tabs with quick-insert prompts also list short-labeled examples. */
-export function settingsGuidance(t: TFunction<"panels">, dialog: OpenDialog | null, narrow: boolean,
+/** The settings' tabs share one always-available placeholder; tabs with quick-insert prompts also list short-labeled examples. */
+export function settingsGuidance(t: TFunction<"panels">, dialog: OpenDialog | null,
   projects: readonly { id: string; title: string }[]): Guidance | null {
-  const face = settingsFaceKind(dialog, narrow);
+  const face = settingsSurfaceKind(dialog);
   if (face === "create") return {
     placeholder: t("settings.ask.create.placeholder"),
     examples: CREATE_EXAMPLE_KEYS.map(key => labeledExample(t, key)),
@@ -67,8 +66,7 @@ export function settingsGuidance(t: TFunction<"panels">, dialog: OpenDialog | nu
 
 export function useSettingsGuidance() {
   const { t } = useTranslation("panels");
-  const narrow = useNarrow();
-  const dialog = useDialogStore(state => settingsFaceKind(state.dialog, narrow) ? state.dialog : null);
+  const dialog = useDialogStore(state => settingsSurfaceKind(state.dialog) ? state.dialog : null);
   const disabled = useWriteDisabled(), projects = useProjects();
-  return disabled ? null : settingsGuidance(t, dialog, narrow, projects);
+  return disabled ? null : settingsGuidance(t, dialog, projects);
 }

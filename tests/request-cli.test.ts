@@ -311,6 +311,8 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
   const passed = await cli(['task', 'checklist', 'ok', 'C1', '--note', note], memberEnv);
   assert.equal(passed.events.at(-1).detail.note, note);
   assert.equal(passed.item.status, 'ok');
+  assert.ok(Date.parse(passed.events.at(-1).detail.startedAt) <= Date.parse(passed.events.at(-1).at),
+    'a review is timed from when its request reached the member, with no start sent');
   await cli(['task', 'checklist', 'reopen', 'C1'], ownerEnv);
   const late = await cli(['task', 'checklist', 'ok', 'C1', '--note', note], memberEnv);
   assert.equal(late.item.status, 'unchecked');
@@ -387,6 +389,13 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
   assert.deepEqual(checks.map((item: { id: string; ngs: number }) => [item.id, item.ngs]), [['C1', 0], ['C2', 1]]);
   const history = await screen(`/api/task/history?task=${task}&mode=latest`);
   assert.equal(history.checklist, `${Math.max(...checks.flatMap((item: { events: { seq: number }[] }) => item.events.map(event => event.seq)))}:${Object.keys(shown.senders).sort().join(',')}`);
+
+  const own = (await cli(['task', 'checklist', 'add', '--new', '--text', 'The page opens', '--pass', 'It opens', '--how', 'self'], ownerEnv))
+    .groups.flatMap((group: { items: { id: string; text: string }[] }) => group.items).find((item: { text: string }) => item.text === 'The page opens').id;
+  const begun = await cli(['task', 'checklist', 'start', own], ownerEnv);
+  const startOf = (result: { events: { detail: { startedAt?: string } }[] }) => result.events.at(-1)!.detail.startedAt;
+  assert.equal(startOf(await cli(['task', 'checklist', 'ok', own, '--note', note], ownerEnv)), begun.startedAt);
+  assert.equal(startOf(await cli(['task', 'checklist', 'ok', own, '--note', note], ownerEnv)), undefined, 'a start times one result only');
 
   const completed = new RunStore(h.root, { busyTimeoutMs: 1000 });
   try {

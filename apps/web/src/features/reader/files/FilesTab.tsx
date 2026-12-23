@@ -114,7 +114,7 @@ function Sheet({ task, folder, onOpen }: { task: FilesTask; folder: string; onOp
               {set.items.map(item => <li key={item.file.name} className="min-w-0">
                 <button type="button" className="group flex w-full min-w-0 flex-col gap-1 rounded-control p-0 text-left" onClick={event => {
                   const path = item.file.name;
-                  if (fileOpeningInReader(task.id, path).view) openReaderFile(task.id, path, "files");
+                  if (fileOpeningInReader(task.id, path).view) openReaderFile(task.id, path, { sourcePane: "files" });
                   else openImage(event.currentTarget, path);
                 }}
                   aria-label={baseName(item.file.name)}>
@@ -192,7 +192,7 @@ function DocumentRow({ taskId, file, name }: { taskId: string; file: TaskFile; n
   const toggle = () => {
     if (entry && desk) closeDeskTab(desk, entry);
     else if (shown) closeView();
-    else openReaderFile(taskId, file.name, "files");
+    else openReaderFile(taskId, file.name, { sourcePane: "files" });
   };
   return <Button variant="quiet" size="touch" aria-current={shown || undefined} data-file-row={file.name}
     className={cn("flex w-full min-w-0 items-center justify-start gap-2 px-1 text-left text-base text-ink active:bg-press", shown && "bg-tint hover:bg-tint")}

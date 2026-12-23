@@ -271,7 +271,7 @@ test("the check stage changes the work summary above the skills with the selecte
   expect(agent.querySelector("[data-agent-mark]")).toBeTruthy();
   expect(agent.textContent).toBe("claude-opus-5-5(high)");
   expect(agent.querySelector("[data-agent-effort]")?.textContent).toBe("(high)");
-  expect(detailValue(details, "作業時間").textContent).toBe("5分");
+  expect(detailValue(details, "作業時間").textContent).toBe("5分確認以外も含む");
   expect(detailValue(details, "トークン").textContent).toBe("1.2M");
   expect(within(detailValue(details, "会話")).getByText("新しい会話で引き継ぎ")).toBeTruthy();
   expect(within(detailValue(details, "会話")).getByText("会話の圧縮2回")).toBeTruthy();
@@ -286,7 +286,7 @@ test("the check stage changes the work summary above the skills with the selecte
   await waitFor(() => expect(within(stage).getByText("first note")).toBeTruthy());
   const switchedDetails = (await within(stage).findByText("合格条件")).closest("[data-check-details]") as HTMLElement;
   await waitFor(() => expect(detailValue(switchedDetails, "エージェント").textContent).toBe("gpt-6.2-sol(medium)"));
-  expect(detailValue(switchedDetails, "作業時間").textContent).toBe("12分");
+  expect(detailValue(switchedDetails, "作業時間").textContent).toBe("12分確認以外も含む");
   expect(detailValue(switchedDetails, "トークン").textContent).toBe("350k");
   expect(detailValue(switchedDetails, "会話").textContent).toBe("会話の圧縮1回");
 });
@@ -310,7 +310,7 @@ test("a running confirming Run shows working time and tokens as working, and an 
   const details2 = (await within(stage2).findByText("合格条件")).closest("[data-check-details]") as HTMLElement;
   await waitFor(() => expect(within(details2).getByText("エージェント")).toBeTruthy());
   expect(detailValue(details2, "エージェント").textContent).toBe("claude(不明)");
-  expect(detailValue(details2, "作業時間").textContent).toBe("5分");
+  expect(detailValue(details2, "作業時間").textContent).toBe("5分確認以外も含む");
   expect(detailValue(details2, "トークン").textContent).toBe("記録なし");
   expect(detailValue(details2, "会話").textContent).toBe("記録なし");
 });
@@ -351,7 +351,7 @@ test("while the confirming Run is at work the check stage reads the timeline aga
     await waitFor(() => expect(read.timeline).toHaveBeenCalledTimes(2));
     expect(detailValue(details, "トークン").textContent).toBe("作業中");
     await vi.advanceTimersByTimeAsync(30_000);
-    await waitFor(() => expect(detailValue(details, "作業時間").textContent).toBe("5分"));
+    await waitFor(() => expect(detailValue(details, "作業時間").textContent).toBe("5分確認以外も含む"));
     expect(detailValue(details, "トークン").textContent).toBe("1.2M");
     expect(detailValue(details, "会話").textContent).toBe("引き継ぎ・圧縮なし");
 
@@ -374,7 +374,7 @@ test("the check stage says when the confirming Run's timeline could not be read 
   const retry = within(details).getByRole("button", { name: "再試行" });
   read.timeline.mockResolvedValueOnce(timeline({ R1: runContext("R1") }));
   fireEvent.click(retry);
-  await waitFor(() => expect(detailValue(details, "作業時間").textContent).toBe("5分"));
+  await waitFor(() => expect(detailValue(details, "作業時間").textContent).toBe("5分確認以外も含む"));
   expect(read.timeline).toHaveBeenCalledTimes(2);
 });
 

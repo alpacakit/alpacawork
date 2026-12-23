@@ -593,6 +593,18 @@ test("a missing relative image stays out of the gallery while an unreadable file
   expect(slide.querySelector("a[download]")?.getAttribute("href")).toMatch(/path=images%2Funreadable\.png&v=r2&download=1$/);
 });
 
+test("an HTML file embedded on its own line runs in a frame that opens it; within a sentence it is a link to it", async () => {
+  const data = screenData(tree({ tasks: [dto({ files: [{ name: "try.html", size: 8, revision: "r1", at: "2026-09-24T09:00:00Z" }] })] }));
+  const { container } = render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!} onFollow={() => {}}
+    text={"![Try it](try.html)\n\nSee ![the sample](try.html) here."} /></TestWorkspace>);
+  await waitFor(() => expect(container.querySelector("iframe")).toBeTruthy());
+  expect([...container.querySelectorAll("iframe")].map(frame => [frame.title, frame.getAttribute("sandbox"), frame.src.endsWith("&v=r1&frame=1")]))
+    .toEqual([["Try it", "allow-scripts", true]]);
+  expect(screen.getByRole("link", { name: "the sample" }).closest("p")?.textContent).toBe("See the sample here.");
+  fireEvent.click(screen.getByRole("button", { name: "Open in a tab Try it" }));
+  expect(useViewStore.getState().view).toBe(`${data.tasks[0]!.id}/try.html`);
+});
+
 test('a replaced Task file gets a fresh media lifetime after its prior revision failed', () => {
   const make = (revision: string) => screenData(tree({ tasks: [dto({ files: [{ name: 'fig.png', size: 8, revision, at: '2026-09-24T09:00:00Z' }] })] }));
   const first = make('rev1');

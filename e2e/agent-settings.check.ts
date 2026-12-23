@@ -141,7 +141,7 @@ test.describe('AI stack controls on a phone', () => {
     const agent = pi.getByLabel('Primary: Agent');
     await expect(agent).toHaveValue('pi');
     // Nothing in the opened order may make the window itself scroll: its title and tabs would leave the screen.
-    expect(await page.locator('[data-slot=dialog-content]').evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);
+    expect(await page.locator('[data-settings-column]').evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);
     // What a finger presses is the select laid over the box, which reaches past the box's face.
     expect((await pi.getByLabel('Primary: Effort').boundingBox())!.height).toBeGreaterThanOrEqual(44);
 

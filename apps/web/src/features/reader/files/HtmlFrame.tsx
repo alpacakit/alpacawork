@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { pageUrl } from "@/data/task-file-url";
 import { cn } from "@/lib/utils";
-
-export const isHtml = (name: string) => /\.html$/i.test(name);
 
 const MIN_HEIGHT = 120;
 const MAX_HEIGHT = 6000;
@@ -35,7 +34,7 @@ function HtmlDocument({ url, name, className, fill = false }: HtmlFrameProps) {
   }, [fill]);
 
   // An inset ring keeps the viewport equal to the assigned height, including for pages sized with vh.
-  return <iframe ref={frame} data-html-frame={name} title={name} src={`${url}${url.includes("?") ? "&" : "?"}frame=1`}
+  return <iframe ref={frame} data-html-frame={name} title={name} src={pageUrl(url)}
     sandbox="allow-scripts" referrerPolicy="no-referrer"
     className={cn("block w-full border-0 bg-sheet transition-none", fill ? "min-h-0 flex-1" : "rounded-box ring-1 ring-inset ring-line", className)}
     style={fill ? undefined : { height: height ?? INITIAL_HEIGHT }} />;

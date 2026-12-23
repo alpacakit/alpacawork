@@ -1,4 +1,4 @@
-import { memo, useRef, useState } from "react";
+import { memo, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { liveWorkTimeMs, totalTokenCounters as sum, type TaskRunStats } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron, MoreLine } from "@/components/ui/disclosure";
@@ -19,6 +19,8 @@ import { Seg } from "@/components/ui/tabs";
 import { useTaskRunStats } from "./task-facts";
 import { UseMark } from "@/components/ui/use-mark";
 import { useTurnWords } from "./turn-words";
+import { checkTimes, useTaskTurnChecks, type CheckTime } from "./turn-checks";
+import { TurnTag } from "./TurnTag";
 
 const calls = (list: readonly { calls: number }[]) => list.reduce((total, each) => total + each.calls, 0);
 
@@ -46,7 +48,7 @@ export function TaskStats({ taskId }: { taskId: string }) {
     <div><Seg label={t("turns.stats.title")} value={below ? "subtree" : "self"} onChange={next => setBelow(next === "subtree")} items={[["self", t("turns.stats.self")], ["subtree", t("turns.stats.subtree")]]} /></div>
     {waiting && all.isError ? <ReadFailure error={all.error} what={t("turns.stats.unread")} retry={() => all.refetch()} />
       : <div aria-busy={waiting || undefined} className={`transition-opacity duration-(--motion-base) ${waiting ? "opacity-40" : ""}`}>
-        {shown.runs ? <Figures key={String(below && !waiting)} stats={shown} />
+        {shown.runs ? <Figures key={String(below && !waiting)} stats={shown} checksOf={below && !waiting ? undefined : taskId} />
           : <Message tone="empty" size="line" title={t("turns.stats.none")} />}</div>}
   </div>;
 }
@@ -70,7 +72,8 @@ function TickingWorkTime({ ms, runningSince }: { ms: number; runningSince: reado
   return <>{workTimeWords(liveWorkTimeMs(ms, runningSince, now), t)}</>;
 }
 
-const Figures = memo(function Figures({ stats }: { stats: TaskRunStats }) {
+/** `checksOf`: the Task whose check times stand among the figures. Checks of the Tasks under it are not added up. */
+const Figures = memo(function Figures({ stats, checksOf }: { stats: TaskRunStats; checksOf?: string }) {
   const { t } = useTurnWords();
   const { t: tu } = useTranslation("ui");
   const { models } = stats;
@@ -89,6 +92,7 @@ const Figures = memo(function Figures({ stats }: { stats: TaskRunStats }) {
     <p className="m-0 text-sm text-soft tabular-nums"><Rising value={stats.runs} say={count => live > 0 ? t("turns.stats.runsTimesLive", { count, live }) : t("turns.stats.runsTimes", { count })} /></p></div>
     {/* Token composition sits directly under the totals so the reader sees how the headline token number divides before reading per-model rows. */}
     <TokenParts tokens={stats.tokens} />
+    {checksOf && <CheckTimes taskId={checksOf} />}
     <section data-stats-models className="flex flex-col gap-1"><h3 className={HEADING}>{t("turns.stats.models")}</h3>
       <ul className="m-0 list-none p-0">{models.map(model => <ModelLine key={modelKey(model)} model={model} most={most} />)}</ul></section>
     {hasUses && <div className="@container/uses"><div className="grid gap-x-8 gap-y-6 @2xl/uses:grid-cols-2"><UseList kind="skill" list={stats.skills} /><UseList kind="mcp" list={stats.mcp} /></div></div>}
@@ -114,6 +118,13 @@ function roleLabel(role: TaskRunStats["models"][number]["role"], t: ReturnType<t
   return t("reportFeed.row.party.member");
 }
 
+/** A figure's row, pressed to open what it is made of; without `open` it has nothing more to say. */
+function StatsRow({ open, onToggle, children }: { open?: boolean; onToggle: () => void; children: ReactNode }) {
+  const row = "flex w-full py-3 text-left";
+  return open === undefined ? <div className={row}>{children}</div>
+    : <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); onToggle(); }} className={`group/row ${row} focus-inset hover:bg-hover narrow:min-h-11`}>{children}</button>;
+}
+
 function ModelLine({ model, most }: { model: TaskRunStats["models"][number]; most: number }) {
   const { t } = useTurnWords();
   const [open, setOpen] = useState(false), first = model.words[0];
@@ -125,10 +136,48 @@ function ModelLine({ model, most }: { model: TaskRunStats["models"][number]; mos
       <span className="flex h-lh w-3 flex-none items-center justify-end">{first && <DisclosureChevron open={open} />}</span></span>
     <span className="flex items-baseline gap-3 pr-6 text-sm text-soft"><span className="min-w-0 flex-1 truncate">{live > 0 ? t("turns.stats.roleRunsLive", { role, count: model.runs, live }) : t("turns.stats.roleRuns", { role, count: model.runs })}</span><span className={NUMBER}><Said of="time" /><LiveWorkTime ms={model.ms} runningSince={model.runningSince} /></span></span></span>
     <span className="pr-6"><Share of={model.tokens ?? 0} most={most} className="h-0.5" /></span></span>;
-  const row = "flex w-full py-3 text-left";
-  return <li className="border-t border-line first:border-t-0">{first ? <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`group/row ${row} focus-inset hover:bg-hover narrow:min-h-11`}>{inside}</button> : <div className={row}>{inside}</div>}
+  return <li className="border-t border-line first:border-t-0"><StatsRow open={first ? open : undefined} onToggle={() => setOpen(!open)}>{inside}</StatsRow>
     {first && <DisclosureBody open={open}><div className="flex flex-col gap-1 pr-6 pb-3 text-sm text-row-words">{model.output !== null && <p className="m-0 text-soft tabular-nums">{t("turns.stats.outputOf", { tokens: tokenText(model.output) })}</p>}
       <ul className="m-0 flex list-disc flex-col gap-1 pl-4 marker:text-soft">{model.words.map((words, at) => <li key={at}>{words}</li>)}</ul></div></DisclosureBody>}</li>;
+}
+
+/** How many checks without a recorded time are named before the rest are only counted. */
+const NAMED = 3;
+/** How long the Task's checks took, by check and longest first. Nothing while no check has a recorded time. */
+function CheckTimes({ taskId }: { taskId: string }) {
+  const { t, length } = useTurnWords();
+  const { checklist, turns, failure, retry } = useTaskTurnChecks(taskId);
+  const [whole, setWhole] = useState(false);
+  const times = useMemo(() => checklist ? checkTimes(checklist, turns) : null, [checklist, turns]);
+  if (!times) return failure ? <ReadFailure error={failure} what={t("turns.checklist.unread")} retry={retry} /> : null;
+  const { checks, unrecorded } = times, rest = checks.length > SHOWN + 1 ? checks.length - SHOWN : 0;
+  const row = (check: CheckTime) => <CheckTimeLine key={check.item.id} check={check} most={checks[0]!.ms} />;
+  return <section data-stats-checks className="flex flex-col gap-1">
+    <h3 className={`${HEADING} flex items-baseline gap-3 pr-6`}><span className="min-w-0 flex-1">{t("turns.checklist.took")}</span><span className={NUMBER}>{length(times.total)}</span></h3>
+    <div><ul className="m-0 list-none p-0">{(rest ? checks.slice(0, SHOWN) : checks).map(row)}</ul>
+      {rest > 0 && <><DisclosureBody open={whole}><ul className="m-0 list-none border-t border-line p-0">{checks.slice(SHOWN).map(row)}</ul></DisclosureBody>
+        <MoreLine open={whole} onClick={event => { if (whole) keepPressedRow(event.currentTarget); setWhole(!whole); }}
+          label={whole ? t("turns.stats.fewer") : t("turns.stats.more", { count: rest })} /></>}</div>
+    {unrecorded.length > 0 && <p className="m-0 break-words text-xs text-soft">{t("turns.stats.checksUnrecorded")}
+      {unrecorded.slice(0, NAMED).map(item => <span key={item.id} className="me-2"><span className="font-mono">{item.id}</span> {item.text}</span>)}
+      {unrecorded.length > NAMED && t("turns.stats.more", { count: unrecorded.length - NAMED })}</p>}
+  </section>;
+}
+
+function CheckTimeLine({ check: { item, ms, turns, earlierMs }, most }: { check: CheckTime; most: number }) {
+  const { t, length } = useTurnWords();
+  const [open, setOpen] = useState(false);
+  const parts = turns.length + (earlierMs > 0 ? 1 : 0) > 1;
+  const inside = <span className="flex w-full flex-col gap-2"><span className="flex items-baseline gap-3">
+    <span className="min-w-0 flex-1 break-words text-sm font-medium text-ink"><span className="font-mono text-xs font-normal text-soft">{item.id}</span> {item.text}</span>
+    <span className={`${NUMBER} font-semibold text-ink`}>{length(ms)}</span>
+    <span className="flex h-lh w-3 flex-none items-center justify-end">{parts && <DisclosureChevron open={open} />}</span></span>
+    <span className="pr-6"><Share of={ms} most={most} className="h-0.5" /></span></span>;
+  const part = (key: string | number, name: ReactNode, took: number) => <li key={key} className="flex items-center gap-2"><span className="flex min-w-0 flex-1">{name}</span><span className={NUMBER}>{length(took)}</span></li>;
+  return <li data-stats-check={item.id} className="border-t border-line first:border-t-0"><StatsRow open={parts ? open : undefined} onToggle={() => setOpen(!open)}>{inside}</StatsRow>
+    {parts && <DisclosureBody open={open}><ul className="m-0 flex list-none flex-col gap-1.5 p-0 pr-6 pb-3 text-sm text-soft">
+      {turns.map(turn => part(turn.number, <TurnTag n={turn.number} />, turn.ms))}
+      {earlierMs > 0 && part("earlier", t("turns.checklist.turnView.olderTurns"), earlierMs)}</ul></DisclosureBody>}</li>;
 }
 
 /** What the tokens are, from the dearest kind to the least, deeper as it is dearer. */

@@ -127,7 +127,7 @@ function SnippetPage({ draft, list, actions }: { draft: Draft; list: Snippet[]; 
   const formId = useId();
   const leave = useSettingsLeave()!.leave;
   useSettingsDraft({ dirty, busy, tabs: ['snippets'], discard: () => write(null) });
-  useEffect(() => { form.current?.closest('[data-slot="dialog-body"], [data-slot="settings-body"]')?.scrollTo(0, 0); }, []);
+  useEffect(() => { form.current?.closest('[data-slot="settings-body"]')?.scrollTo(0, 0); }, []);
   useEffect(() => { if (problem && problem.at !== 'form') document.getElementById(`snippet-${problem.at}`)?.focus(); }, [problem]);
   const fail = (error: unknown, saving = true) => {
     const kind = error instanceof ApiError ? error.reason?.kind : undefined;

@@ -6,7 +6,7 @@ import { act,cleanup,fireEvent,render,screen,waitFor,within } from "@testing-lib
 import { i18n,startI18n } from "@alpacawork/i18n";
 import { DEFAULT_LIMITS,DEFAULT_SCHEMA } from "@alpacawork/contract";
 import { Workbench } from "../src/features/shell/Workbench";
-import { DialogHost } from "../src/features/shell/DialogHost";
+import { SettingsHost } from "../src/features/shell/DialogHost";
 import { useDialogStore } from "../src/state/dialog-store";
 import { useViewStore } from "../src/state/view-store";
 import { useConnection } from "../src/data/connection";
@@ -378,7 +378,7 @@ test("a new project is named and put in the project chosen (the one in view at f
     return new Response(JSON.stringify({ task: headOf(made) }), { headers: { "Content-Type": "application/json" } });
   });
   act(() => useViewStore.getState().setProject("P200"));
-  render(<TestWorkspace data={screenData(value)}><DialogHost /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(value)}><SettingsHost /></TestWorkspace>);
   act(() => useDialogStore.getState().openProject());
   const parent = await waitFor(() => {
     const select = document.getElementById("project-parent") as HTMLSelectElement | null;
@@ -405,7 +405,7 @@ async function madeBeforeListed() {
   const value = projectsTree();
   queryClient.setQueryData(indexKey, indexOf(value));
   vi.mocked(globalThis.fetch).mockImplementation(async () => new Response(JSON.stringify({ task: headOf(made) }), { headers: { "Content-Type": "application/json" } }));
-  render(<TestWorkspace data={screenData(value)}><DialogHost /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(value)}><SettingsHost /></TestWorkspace>);
   act(() => useDialogStore.getState().openProject());
   await waitFor(() => expect(document.getElementById("project-new-name")).not.toBeNull());
   fireEvent.change(document.getElementById("project-new-name")!, { target: { value: "Mobile tools" } });
