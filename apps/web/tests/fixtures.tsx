@@ -1,3 +1,4 @@
+import { historyVersion, turnResources } from "../src/data/turns";
 import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
 import { planRead,completeReadDemand } from '../src/data/read-demand';
 import { setConversationState } from './conversation-fixture';
@@ -342,6 +343,8 @@ export function seedViews(value: Served) {
 }
 /** A task's folder's files as `GET /api/task/files` answers them. */
 export const filesOf = (task: ControlTaskDTO, sourcePv = 0): TaskProjectedFilesDTO => ({ generation: "a", sourcePv: sourcePv as TaskProjectedFilesDTO["sourcePv"], files: task.files ?? [] });
+/** A task's figures as `GET /api/task/run-stats` answers them before any Run, read at `of`. */
+export const noFigures = (of: string) => ({ of, stats: { ms: 0, runningSince: [], runs: 0, tokens: null, tokensUnknown: 0, usesUnknown: 0, models: [], skills: [], mcp: [] } });
 /** Each task's first History page as the test gave it, supplied through the same Query key the reader requests. */
 export function seedHistory(value: Served) {
   for (const task of value.tasks) {
@@ -349,6 +352,12 @@ export function seedHistory(value: Served) {
     const key = resources.history(value.root, task.id).queryKey;
     const data = { pages: [page], pageParams: [null] };
     if (JSON.stringify(queryClient.getQueryData(key)) !== JSON.stringify(data)) queryClient.setQueryData(key, data);
+    // Its turns, none unless the test gave some.
+    const version = historyVersion(indexOf(value), task.id), turns = turnResources.index(value.root, task.id, version).queryKey;
+    if (!queryClient.getQueryData(turns)) queryClient.setQueryData(turns, { pages: [{ turns: {}, nextBefore: null, of: version }], pageParams: [null] });
+    // Its figures, unless the test gave a History to read them from.
+    const figures = turnResources.stats(value.root, task.id, "self", version).queryKey;
+    if (!value.history?.[task.id] && !queryClient.getQueryData(figures)) queryClient.setQueryData(figures, noFigures(`history:${version}`));
   }
 }
 /** The read marks of `tasks` and of the fixture's project, which is never news. */

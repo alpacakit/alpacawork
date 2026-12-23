@@ -55,7 +55,7 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading }:
   const { t } = useTranslation("ui");
   const { t: reader } = useTranslation("reader");
   const { data, read } = useTaskOverview(task);
-  const { widgets, checklist } = read;
+  const { widgets, checklist } = read.content;
   const [visitedFor, setVisitedFor] = useState<string | null>(null);
   const visited = open || visitedFor === task.id;
   useEffect(() => {
@@ -146,7 +146,7 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading }:
     </div>
     <PhoneItemPanels key={task.id} data={data} tab={panel} checklist={checklist} />
     {visited && <div data-phone-fold-view hidden={!open}>
-      <TaskOverviewView data={data} read={read} phone foldFlow={foldFlow} />
+      <TaskOverviewView read={read} phone foldFlow={foldFlow} />
     </div>}
   </div>;
 }

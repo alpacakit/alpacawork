@@ -255,3 +255,19 @@ test("StatsCard clarifies self scope on desktop, phone, and finished parents, an
   expect(container.querySelectorAll<HTMLElement>('[data-inbox-widget="stats"]')[1]?.textContent).toContain("1.0M");
   expect(container.querySelectorAll<HTMLElement>('[data-inbox-widget="stats"]')[1]?.textContent).toContain("このタスクのみ：実行4回");
 });
+
+test("StatsCard says there is no record when the figures cannot be read, never zero", async () => {
+  await i18n.changeLanguage("ja");
+  vi.stubGlobal("fetch", async () => Response.json({ error: { code: "forbidden", message: "no" } }, { status: 403 }));
+  const data = served(tree({ tasks: [dto({ id: "T11" })], history: { T11: historyFor("T11", "s1", "s1") as never } }));
+  const { container } = render(
+    <TestWorkspace data={data}>
+      <TurnWordsScope><StatsCard taskId="T11" /><StatsCard taskId="T11" phone /></TurnWordsScope>
+    </TestWorkspace>,
+  );
+  await waitFor(() => expect(container.querySelectorAll('[data-inbox-widget="stats"]')).toHaveLength(2));
+  for (const card of container.querySelectorAll('[data-inbox-widget="stats"]')) {
+    expect(card.textContent).toContain("記録なし");
+    expect(card.textContent).not.toMatch(/\d/);
+  }
+});

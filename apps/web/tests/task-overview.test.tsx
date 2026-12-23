@@ -14,7 +14,7 @@ import { useTask } from "../src/data/queries";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
 import { turnResources } from "../src/data/turns";
-import { dto, historyFixture, homeFixture, screenData, TestWorkspace, tree } from "./fixtures";
+import { dto, historyFixture, homeFixture, noFigures, screenData, TestWorkspace, tree } from "./fixtures";
 
 vi.mock("../src/features/analysis/lazy", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/features/analysis/lazy")>();
@@ -168,6 +168,7 @@ test("a task with a checklist keeps History free of the old checklist bar when a
   queryClient.setQueryData(turnResources.index(root, "T1", "a:0").queryKey, {
     pages: [{ turns: {}, of: "a:0", nextBefore: null }], pageParams: [null],
   });
+  queryClient.setQueryData(turnResources.stats(root, "T1", "self", "").queryKey, noFigures(""));
   history.replaceState(null, "", overview("T1"));
   const view = render(<TestWorkspace data={{ ...seeded, seed: () => {} }}><Workbench /></TestWorkspace>);
   const selected = (id: string) => view.container.querySelector(`[data-desk-tab="${id}"] [role="tab"]`)?.getAttribute("aria-selected");

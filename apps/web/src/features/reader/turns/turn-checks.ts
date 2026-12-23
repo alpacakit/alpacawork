@@ -70,6 +70,7 @@ export function useTaskTurnChecks(taskId: string, focusedTurn?: string) {
   return {
     turns,
     checklist,
+    historyLoading: history.isPending,
     checksLoading: history.isPending || (last !== undefined && checks.isPending),
     turnsLoading: index.isPending,
     failure: failed?.error,
