@@ -582,6 +582,8 @@
       "unresumable": " (a anterior não podia continuar)"
     },
     "checklist": {
+      "workTimeNote": "Inclui também outros trabalhos",
+      "took": "Tempo gasto nas verificações",
       "follows": "Segue a verificação global {{check}}",
       "how": {
         "review": "Revisão por outra IA",
@@ -874,6 +876,7 @@
       "to": "Solicitação enviada para {{task}}"
     },
     "stats": {
+      "checksUnrecorded": "Sem tempo registrado:",
       "cacheRead": "Leitura de cache",
       "cacheWrite": "Gravação de cache",
       "ended": "O tempo de trabalho e a contagem de execuções incluem execuções em andamento. Tokens, skills e MCP contam apenas as concluídas.",
@@ -979,6 +982,7 @@
   "viewer": {
     "collapsePanel": "Recolher painel",
     "binary": "Não é um arquivo de texto, por isso não pode ser aberto",
+    "browser": "Navegador",
     "cannotOpen": "Este arquivo não pode ser aberto",
     "close": "Fechar (Esc)",
     "copy": "Copiar",
@@ -989,6 +993,7 @@
     "inGitFolder": "Fica dentro da pasta do próprio git, por isso não pode ser aberto",
     "label": "Diff e arquivos",
     "missing": "Arquivo não encontrado",
+    "openInBrowser": "Abrir no navegador",
     "outside": "Fica fora da pasta de trabalho registrada no projeto, por isso não pode ser aberto",
     "rendered": "Formatado",
     "shared": "Compartilha o conteúdo com outro local, por isso não pode ser aberto",

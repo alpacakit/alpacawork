@@ -512,6 +512,7 @@ test('key advances preserve old publications and agree with full reads across Ta
   assert.deepEqual(records.schemaUsers('P15'), ['P15']);
   step([{ kind: 'task', id: 'P15' }], () => h.db.prepare("UPDATE tasks SET lifecycle='archived',revision=revision+1 WHERE external_id='P15'").run());
   assert.deepEqual(records.scopes('T16'), ['root']);
+  assert.deepEqual(records.scopes('P15'), ['root', 'P1'], 'a shelved project counts in the project above it');
   step([{ kind: 'project_field', id: 'P15' }], () => h.db.prepare("DELETE FROM project_fields WHERE project_task_id=(SELECT id FROM tasks WHERE external_id='P15')").run());
   assert.deepEqual(records.fieldUsers(custom.id), ['P1', 'P15']);
   step([{ kind: 'project_field', id: 'P1' }], () => h.db.prepare("DELETE FROM project_fields WHERE project_task_id=(SELECT id FROM tasks WHERE external_id='P1')").run());

@@ -2,9 +2,10 @@ import { useQuery, useQueryClient, type QueryKey, type UseQueryOptions } from "@
 import { useTranslation } from "react-i18next";
 import { deliverableFrame } from "@alpacawork/contract";
 import type { CatalogCheck } from "@alpacawork/contract";
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { OpensHereMark } from "@/components/ui/text-mark";
 import { referenceCheckOptions } from "@/data/checks";
 import { retryUnlessMissing } from "@/data/client";
 import { readerTask, taskIndex, useWorkspaceInfo } from "@/data/queries";
@@ -119,11 +120,11 @@ type ReadReferenceProps<T, Key extends QueryKey> = {
 };
 
 function ReadReference<T, Key extends QueryKey>({ label, opens = false, canPreview, ...props }: ReadReferenceProps<T, Key> & {
-  label?: ReactNode; opens?: boolean; canPreview?: (anchor: HTMLButtonElement) => boolean;
+  label?: ReactNode; opens?: boolean; canPreview?: (anchor: HTMLElement) => boolean;
 }) {
   const { kind, name, options, destination } = props;
   const client = useQueryClient();
-  const { anchor, trigger, card } = useReferenceCardOn<HTMLButtonElement>((source, previewed) => {
+  const { anchor, trigger, card } = useReferenceCardOn<HTMLElement>((source, previewed) => {
     const fromSlot = deskSourceSlot(source);
     const resolve = (data: T) => {
       const follow = destination(data);
@@ -136,7 +137,17 @@ function ReadReference<T, Key extends QueryKey>({ label, opens = false, canPrevi
     }
     return client.fetchQuery(options).then(resolve, () => undefined);
   }, surface => <ReadReferenceCard {...props} surface={surface} />, { opens, canPreview });
-  return <><Button ref={anchor} variant="ref" {...{ [`data-${kind}-reference`]: name }} {...trigger}>{label ?? name}</Button>{card}</>;
+  // The name folds with the sentence, its mark after the last letter: `inline` in place of the button's box, on a span
+  // because a <button> is laid out as a box whatever its display.
+  return <><Button asChild variant="ref" className="inline"><span ref={anchor} role="button" tabIndex={0} {...{ [`data-${kind}-reference`]: name }} {...trigger}
+    onKeyDown={pressByKey}>{label ?? name}{opens && <OpensHereMark />}</span></Button>{card}</>;
+}
+
+/** Enter and Space press a reference as they press a button. */
+function pressByKey(event: KeyboardEvent<HTMLElement>) {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  event.preventDefault();
+  if (!event.repeat) event.currentTarget.click();
 }
 
 function ReadReferenceCard<T, Key extends QueryKey>({ surface, kind, name, options, destination, summary }: ReadReferenceProps<T, Key> & {

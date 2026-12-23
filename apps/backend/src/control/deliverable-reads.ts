@@ -373,7 +373,7 @@ export function itemChangesSincePreviousTurn(db: DatabaseSync, parts: readonly R
 function textCandidate(part: Part) {
   if (part.kind !== 'file') return false;
   const kind = fileKind(String(part.path));
-  return kind === null || kind === 'diff';
+  return kind === null || kind === 'diff' || kind === 'html';
 }
 
 function unifiedDiff(left: Buffer, right: Buffer) {

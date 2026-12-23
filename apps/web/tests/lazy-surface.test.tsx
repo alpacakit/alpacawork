@@ -1,12 +1,17 @@
 import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient } from "@tanstack/react-query";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { ReadFailure } from "@/components/ui/loadable";
 import { queryClient as appQueryClient } from "@/data/query-client";
 import { defineLazyModule, lazyModuleFailure } from "@/lib/lazy-module";
 import { defineLazySurface, LazyFailureView, preloadOnIntent } from "@/lib/lazy-surface";
+
+import { settingsDialogSurface } from "@/features/panels/lazy";
+import { DialogHost } from "@/features/shell/DialogHost";
+import { useDialogStore } from "@/state/dialog-store";
+import { screenData, TestWorkspace, tree } from "./fixtures";
 
 beforeAll(async () => {
   startI18n();
@@ -297,4 +302,14 @@ describe("defineLazySurface", () => {
     expect(screen.getByLabelText<HTMLInputElement>("Draft")).toBe(input);
     expect(input.value).toBe("unsaved text");
   });
+});
+
+it("names the settings and lets them be closed while their code is still loading", async () => {
+  render(<TestWorkspace data={screenData(tree())}><DialogHost placement="face" /></TestWorkspace>);
+  act(() => useDialogStore.getState().open("settings"));
+  expect(settingsDialogSurface.loaded()).toBe(false);
+  expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(useDialogStore.getState().dialog).toBeNull();
+  await act(async () => { await settingsDialogSurface.preload(); });
 });

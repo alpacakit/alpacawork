@@ -79,6 +79,16 @@ test('inbox badge stays on the header button across scroll and views, and pressi
     expect(await scroller.evaluate(el => el.scrollTop)).toBeGreaterThan(100);
     await expect(dot).toBeVisible();
     expect(Math.abs((await inboxButton.boundingBox())!.x - atTop.x)).toBeLessThanOrEqual(1);
+    if (phone) {
+      // The shade under the phone's header leaves with the header instead of staying over the words of the list.
+      await scroller.evaluate(el => el.scrollTo({ top: 0 }));
+      await expect.poll(async () => {
+        await scroller.evaluate(el => el.scrollBy(0, 24));
+        return page.locator('[data-inbox]').getAttribute('data-bar-away');
+      }).toBe('hidden');
+      await expect.poll(() => page.locator('[data-scroll-fade]', { has: scroller }).evaluate(el => getComputedStyle(el, '::before').opacity)).toBe('0');
+      await scroller.evaluate(el => el.scrollTo({ top: el.scrollHeight }));
+    }
 
     if (phone) await page.locator('[data-coordinator-expand], [data-one-input]').first().click();
     else await openCoordinator(page);

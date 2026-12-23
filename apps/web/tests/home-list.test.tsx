@@ -6,6 +6,8 @@ import { resolveAgentSetting } from "@alpacawork/contract/agent-settings";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
 import { messageTasks, withHandedOver } from "../src/domain/handed-over";
+import { intentKey, useWriteIntentStore } from "../src/data/write-intent";
+import { rememberSent, useSentHere } from "../src/features/coordinator/sent-here";
 import { LastWordsPill } from "../src/features/coordinator/LastWords";
 import { readWords } from "./read-words";
 import { stillScreen } from "./still-screen";
@@ -39,6 +41,21 @@ const nothingInSight = () => {
   document.elementFromPoint = () => null;
   onTestFinished(() => { delete (document as Partial<Document>).elementFromPoint; setConversationState({ conversation: null }); });
 };
+
+test("Archived lists an archived project, which is no project of the workspace any more, and it can be restored", () => {
+  const data = screenData(tree({ tasks: [dto({ id: "T1" }), dto({ id: "T2", title: "Old task", lifecycle: "archived" }),
+    dto({ id: "P2", kind: "project", title: "Old project", lifecycle: "archived" })] }));
+  const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="other" widthTier="wide" /></TestWorkspace>);
+  const section = container.querySelector<HTMLElement>("[data-shelved]")!;
+  fireEvent.click(within(section).getByRole("button", { name: /^Archived/ }));
+  const [task, project] = [...section.querySelectorAll("li")];
+  expect(task!.textContent).toContain("Old task");
+  expect(project!.textContent).toContain("Old project");
+  // A project is told from a task by its mark.
+  expect(within(task!).queryByRole("img", { name: "Project" })).toBeNull();
+  expect(within(project!).getByRole("img", { name: "Project" })).toBeTruthy();
+  expect(within(project!).getByRole<HTMLButtonElement>("button", { name: "Restore" }).disabled).toBe(false);
+});
 
 test("each row is in the section the server lists it in, in its order, with the server's counts; a Task it does not list has no row", () => {
   // T1 works but waits on the user (its automatic requests stopped at their limit); T2 waits for a review that is not
@@ -174,6 +191,32 @@ test("a task whose agent was at work is lit once as it comes to wait; one alread
   rerender(list(["review", "review", "review"], false));
   arrive();
   expect(lit()).toEqual([]);
+});
+
+test("a row goes lit when the completion sent here took it, not when it goes after that was taken back", () => {
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const animate = Element.prototype.animate;
+  onTestFinished(() => { Element.prototype.animate = animate; useWriteIntentStore.setState({ entries: {} }); useSentHere.setState({ sends: [] }); });
+  Element.prototype.animate = vi.fn(() => ({ cancel() {}, finished: new Promise(() => {}) })) as unknown as Element["animate"];
+  const list = (...ids: string[]) => <TestWorkspace data={screenData(tree({ tasks: ids.map(id => dto({ id })),
+    home: homeFixture(ids.map(id => ({ taskId: id, section: "review" }))) }))}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>;
+  const { container, rerender } = render(list("T1", "T2", "T3"));
+  const completion = (id: string, status: "cancelled" | "confirmed") => act(() => {
+    const key = intentKey("/fixture", "task/report", id);
+    rememberSent(`op-${id}`, [id], key);
+    useWriteIntentStore.setState(state => ({ entries: { ...state.entries, [key]: { status, operationId: `op-${id}`, transport: "receipt", payload: {},
+      reader: { taskId: id, title: id, turn: "", phase: "", answer: "done", recovery: "done" }, attempt: "a", at: "" } } }));
+  });
+  const lit = () => [...container.querySelectorAll("[data-signal-ring]")].map(ring => ring.parentElement?.dataset.row);
+  completion("T1", "cancelled");
+  now = 2000;
+  rerender(list("T2", "T3"));
+  expect(lit()).toEqual([]);
+  completion("T2", "confirmed");
+  now = 4000;
+  rerender(list("T3"));
+  expect(lit()).toEqual(["T2"]);
 });
 
 test("a new chat task is asked for while its message is at work, then says the same queue or warning in the heading and its row", () => {

@@ -13,6 +13,9 @@ export function taskFileUrl(taskId: string, name: string, revision?: string) {
  */
 export const originalUrl = (fileUrl: string) => `${fileUrl}${fileUrl.includes("?") ? "&" : "?"}download=1`;
 
+/** An HTML file's address as a running page: the server sends it sandboxed, its own scripts allowed (`frame=1`). */
+export const pageUrl = (fileUrl: string) => `${fileUrl}${fileUrl.includes("?") ? "&" : "?"}frame=1`;
+
 /** Where a link to a file itself leads, and whether following it saves the file rather than opening it in a tab. */
 export type FileLink = { href: string; saves: boolean };
 /** A link that saves a managed file's original under its own name. */

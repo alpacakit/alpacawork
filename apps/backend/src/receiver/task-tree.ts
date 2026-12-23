@@ -44,8 +44,11 @@ export function projectOf(summary: SummaryLookup, task: TaskId): TaskId {
   throw new Error(`Task has no project: ${task}`);
 }
 
+/** The scopes a Task is counted in: every project's (`root`) and each listed project that holds it. A shelved project
+ * itself is counted where it stands, in the project above it; what is below it only in `root`. */
 export function scopesOf(summary: SummaryLookup, listed: ReadonlySet<string>, task: TaskId): readonly string[] {
-  const project = projectOf(summary, task);
+  const own = projectOf(summary, task), above = parentOf(summary, task);
+  const project = own === task && !listed.has(own) && above !== null ? projectOf(summary, above) : own;
   return !listed.has(project) ? ['root'] : ['root', ...[project, ...ancestorsOf(summary, project)].reverse()
     .filter(id => summary(id)?.kind === 'project' && listed.has(id))];
 }

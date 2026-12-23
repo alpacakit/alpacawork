@@ -1,3 +1,4 @@
+import { historyVersion, turnResources } from "../src/data/turns";
 import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
 import { planRead,completeReadDemand } from '../src/data/read-demand';
 import { setConversationState } from './conversation-fixture';
@@ -313,7 +314,7 @@ export function indexOf(value: Served, rev = 1, requiredPv: Partial<RequiredPvDT
     finishedMarksPv: rev,
     counts: { children: value.children ?? {},
       closed: Object.fromEntries(scopes.map(scope => [scope, { finished: listing(scope, "done"),
-        shelved: rows.filter(row => row.lifecycle !== "active" && within(scope, row.id)).length }])),
+        shelved: rows.filter(row => row.lifecycle === "archived" && within(scope, row.id)).length }])),
       tasks: Object.fromEntries(scopes.map(scope => [scope, rows.filter(row => row.kind === "task" && within(scope, row.id)).length])),
       home: Object.fromEntries(scopes.map(scope => [scope, { doing: listing(scope, "doing"), error: listing(scope, "error"), review: listing(scope, "review"), awaited: listing(scope, "awaited"),
         held: listing(scope, "held"), todo: listing(scope, "todo") }])), all: menu("root") } });
@@ -342,6 +343,8 @@ export function seedViews(value: Served) {
 }
 /** A task's folder's files as `GET /api/task/files` answers them. */
 export const filesOf = (task: ControlTaskDTO, sourcePv = 0): TaskProjectedFilesDTO => ({ generation: "a", sourcePv: sourcePv as TaskProjectedFilesDTO["sourcePv"], files: task.files ?? [] });
+/** A task's figures as `GET /api/task/run-stats` answers them before any Run, read at `of`. */
+export const noFigures = (of: string) => ({ of, stats: { ms: 0, runningSince: [], runs: 0, tokens: null, tokensUnknown: 0, usesUnknown: 0, models: [], skills: [], mcp: [] } });
 /** Each task's first History page as the test gave it, supplied through the same Query key the reader requests. */
 export function seedHistory(value: Served) {
   for (const task of value.tasks) {
@@ -349,6 +352,12 @@ export function seedHistory(value: Served) {
     const key = resources.history(value.root, task.id).queryKey;
     const data = { pages: [page], pageParams: [null] };
     if (JSON.stringify(queryClient.getQueryData(key)) !== JSON.stringify(data)) queryClient.setQueryData(key, data);
+    // Its turns, none unless the test gave some.
+    const version = historyVersion(indexOf(value), task.id), turns = turnResources.index(value.root, task.id, version).queryKey;
+    if (!queryClient.getQueryData(turns)) queryClient.setQueryData(turns, { pages: [{ turns: {}, nextBefore: null, of: version }], pageParams: [null] });
+    // Its figures, unless the test gave a History to read them from.
+    const figures = turnResources.stats(value.root, task.id, "self", version).queryKey;
+    if (!value.history?.[task.id] && !queryClient.getQueryData(figures)) queryClient.setQueryData(figures, noFigures(`history:${version}`));
   }
 }
 /** The read marks of `tasks` and of the fixture's project, which is never news. */
@@ -392,15 +401,16 @@ export function screenData(value: Served = tree(), baseline = baselines(value.ta
       const stateMark = [...stateLog].reverse().find(entry => entry.toState === task.state) ?? null;
       const latestReport = [...stateLog].reverse().find(entry => entry.kind === "reported") ?? null;
       return { ...fields, ...(ball ? { ball } : {}), ...(question ? { question } : {}),
-        movedAt: Date.parse(task.log.at(-1)?.at ?? at), stateMark, latestReport, childCounts: { live: 0, finished: 0 } };
+        movedAt: Date.parse(task.log.at(-1)?.at ?? at), stateMark, latestReport, childCounts: { live: 0, finished: 0 },
+        ...(task.kind === "project" ? { color: "#39659b" } : {}) };
     });
     const page = (rows: typeof pageRows) => ({ pages: [{ rows, total: rows.length, nextAfter: null, ...served0 }], pageParams: [null] });
-    // The top level's finished page is the home list's Done rows, in their order; the shelved page every shelved task.
+    // The top level's finished page is the home list's Done rows, in their order; the shelved page every archived task.
     const finishedKey = resources.finished(value.root, null).queryKey;
     const finishedPage = page((value.home ?? []).flatMap(item => item.section === "done" ? pageRows.filter(row => row.id === item.taskId) : []));
     if (JSON.stringify(queryClient.getQueryData(finishedKey)) !== JSON.stringify(finishedPage)) queryClient.setQueryData(finishedKey, finishedPage);
     const shelvedKey = resources.shelved(value.root, null).queryKey;
-    const shelvedPage = page(pageRows.filter(row => row.lifecycle !== "active"));
+    const shelvedPage = page(pageRows.filter(row => row.lifecycle === "archived"));
     if (JSON.stringify(queryClient.getQueryData(shelvedKey)) !== JSON.stringify(shelvedPage)) queryClient.setQueryData(shelvedKey, shelvedPage);
     // These are the actual server answers supplied by this fixture. Unrelated reads
     // (personal state, conversation, searches) retain their own acquisition evidence.

@@ -97,7 +97,7 @@ export type GuideFacts = {
    * (anything else, or not read yet), and when no step left reads it.
    */
   pushOff: boolean;
-  /** Settings hold the guide to the installed app and the phone here (not on a touch screen). */
+  /** Settings hold the guide to the phone here (not on a touch screen). */
   apps: boolean;
 };
 

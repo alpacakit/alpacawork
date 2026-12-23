@@ -180,7 +180,7 @@ export function openInboxFile(taskId: string, path: string) {
   openItem(taskId, itemTab({ kind: "file", path }));
 }
 
-export function openReaderFile(taskId: string, path: string, sourcePane?: ReaderPane) {
+export function openReaderFile(taskId: string, path: string, { sourcePane, maximize }: { sourcePane?: ReaderPane; maximize?: boolean } = {}) {
   const reader = useViewStore.getState();
   const onTaskFace = faceOf(reader) === "use";
   if (!isNarrow() && (!onTaskFace || (reader.reader.open && reader.selected === taskId))) {
@@ -188,7 +188,7 @@ export function openReaderFile(taskId: string, path: string, sourcePane?: Reader
     if (tab?.kind === "file") {
       const source = sourcePane ?? reader.reader.pane;
       // The Files list stays in its own desk tab. Other panes remain part of the address for Back.
-      openItem(taskId, tab, null, onTaskFace && source !== "files" ? source : undefined);
+      openItem(taskId, tab, null, onTaskFace && source !== "files" ? source : undefined, { maximize });
       return;
     }
   }

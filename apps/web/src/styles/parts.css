@@ -132,6 +132,23 @@
     text-decoration-color: var(--ink);
   }
 }
+/* The mark after a link's words (OpensHereMark), in their size and quiet as the `↗` of an address that leaves the
+   screen. A word joiner keeps it on the last letter's line; written here, it stays out of the link's own text. */
+@utility link-mark {
+  white-space: nowrap;
+  &::before {
+    content: "\2060";
+  }
+  & > svg {
+    display: inline-block;
+    width: 0.85em;
+    height: 0.85em;
+    margin-inline: 0.2em 0.15em;
+    color: var(--muted);
+    vertical-align: -0.08em;
+    stroke-width: 2;
+  }
+}
 /* A label in a line of text: a zero-width character of its own, in the text's size, starts its place and stands
    on the text's baseline as a word does, and the label is centred on that character's box, so it meets the text and
    the caret in their middle whatever the font's metrics, also after a wrap. `align-middle` (the font's x-height) set
@@ -218,7 +235,7 @@
 /* A vertical scroll frame that fades each edge where more lies beyond (`data-more`: start, end or both), sharing the
    conversation surface's 16px gradient (`--pane-fade-ground`) without masking the scrollbar
    (`--pane-fade-end`). `data-scroll-fade="start"` draws only the top edge (phone lists keep the foot fade on the
-   docked coordinator). */
+   docked coordinator). `--pane-fade-start: 0` holds the top edge back while nothing stands above it. */
 @utility scroll-more-y {
   position: relative;
   isolation: isolate;
@@ -240,7 +257,7 @@
     inset: auto var(--pane-fade-end, 0px) 0 0;
     background: linear-gradient(transparent, var(--pane-fade-ground, var(--surface)));
   }
-  &[data-more~="start"]::before { opacity: 1; }
+  &[data-more~="start"]::before { opacity: var(--pane-fade-start, 1); }
   &[data-more~="end"]::after { opacity: 1; }
   &[data-scroll-fade="start"]::after { display: none; }
 }

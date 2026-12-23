@@ -12,6 +12,7 @@ import { Bar, OverviewWidgetFace, RegionSkeleton } from "@/components/ui/skeleto
 import { TaskId } from "@/components/ui/task-id";
 import { TaskIcon } from "@/components/ui/state-label";
 import { taskLook, useTaskLook, type LookTask, type Tone } from "@/components/ui/tone";
+import { useConnection } from "@/data/connection";
 import { useTaskIndexFor } from "@/data/queries";
 import type { Task, TaskDetail } from "@/data/types";
 import { startOrderOf, waitersOf } from "@/domain/start-order";
@@ -26,7 +27,7 @@ import { FamilyTree } from "@/features/reader/FamilyTree";
 import { LiveWorkTime } from "@/features/reader/turns/TaskStats";
 import { Thumb } from "@/features/reader/files/FilesTab";
 import { useShelfSheet } from "@/features/reader/files/file-shelves";
-import { TurnWordsScope, useTaskMarks, useTaskRunStats } from "@/features/reader/turns/task-facts";
+import { TurnWordsScope, useTaskRunStats } from "@/features/reader/turns/task-facts";
 import { tries, useTaskTurnChecks, type TurnBoundary } from "@/features/reader/turns/turn-checks";
 import { TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
 import { useTurnWords } from "@/features/reader/turns/turn-words";
@@ -372,10 +373,34 @@ export type OpenTaskData = ReturnType<typeof useSideTaskData> & { task: Task };
 
 const EMPTY_WIDGETS: Widget[] = [];
 
+/** One task's cards and everything they draw from. */
+type OverviewContent = Pick<OpenTaskData, "task" | "detail" | "shelves" | "index" | "lists"> & {
+  widgets: Widget[];
+  checklist: TaskChecklistView | undefined;
+  turns: readonly TurnBoundary[];
+  hasOlderTurns: boolean;
+  loadOlderTurns: () => void;
+  loadingOlderTurns: boolean;
+};
+
+export type OverviewRead = {
+  /** What is here so far. */
+  content: OverviewContent;
+  loading: boolean;
+  /** Whether `content` is all there is to show: everything is here, or the rest is not on its way. */
+  complete: boolean;
+  /** Whether the task itself is not on its way. */
+  stopped: boolean;
+};
+
 /** Everything the cards are made from, read for the opened task. */
-export function useWidgets({ task, detail, index, lists, deliverables, deliverableEntities, deliverablesLoading }: OpenTaskData) {
+export function useWidgets({ task, detail, detailStopped, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading }: OpenTaskData): OverviewRead {
   const { id } = task;
-  const { turns, checklist, checksLoading, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = useTaskTurnChecks(id);
+  const { turns, checklist: checks, historyLoading, checksLoading, turnsLoading, failure, hasOlderTurns, loadOlderTurns: fetchOlderTurns, loadingOlderTurns } = useTaskTurnChecks(id);
+  const offline = useConnection((state) => state.offline);
+  // The checks are listed by turn: until the turns are here they have no list to stand in. Without turns to come, they are listed plainly.
+  const turnsAwaited = turnsLoading && !failure && !offline;
+  const checklist = turnsAwaited ? undefined : checks;
   const automationQuery = useTaskAutomationRuns(id);
   const automationRuns = automationQuery.data;
   const cachedAutomations = useCachedAutomationList().data?.automations;
@@ -383,24 +408,26 @@ export function useWidgets({ task, detail, index, lists, deliverables, deliverab
     () => new Map(cachedAutomations?.map((item) => [item.id, item.name]) ?? []),
     [cachedAutomations],
   );
-  const { self } = useTaskMarks(id);
-  const hasStats = self !== undefined;
+  // History says which figures are current: read before it, they would be read again.
+  const { query: stats, ready: hasStats } = useTaskRunStats(id, "self", !historyLoading);
   const hasTurns = turns.length > 0 || hasOlderTurns;
 
   const widgets = useMemo(
     () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, hasStats, hasTurns }),
     [task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, hasStats, hasTurns],
   );
+  const loadOlderTurns = useCallback(() => { void fetchOlderTurns(); }, [fetchOlderTurns]);
+  const content = useMemo(
+    () => ({ task, detail, shelves, index, lists, widgets, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns }),
+    [task, detail, shelves, index, lists, widgets, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns],
+  );
   const detailLoading = !detail || detail.id !== id;
-  const automationLoading = automationQuery.isLoading;
+  const loading = detailLoading || checksLoading || turnsAwaited || deliverablesLoading || automationQuery.isLoading || stats.isLoading;
   return {
-    widgets,
-    loading: detailLoading || checksLoading || deliverablesLoading || automationLoading,
-    checklist,
-    turns,
-    hasOlderTurns,
-    loadOlderTurns,
-    loadingOlderTurns,
+    content,
+    loading,
+    complete: !loading || (widgets.length > 0 && (offline || detailStopped)),
+    stopped: detailStopped,
   };
 }
 
@@ -524,71 +551,44 @@ export const InboxRightPanel = memo(function InboxRightPanel({ placement, desk }
   );
 });
 
-type ReadySnapshot = {
-  task: Task;
-  detail: TaskDetail | undefined;
-  shelves: FileShelves | undefined;
-  index: TaskIndex;
-  lists: Lists;
-  widgets: Widget[];
-  checklist: TaskChecklistView | undefined;
-  turns: readonly TurnBoundary[];
-  hasOlderTurns: boolean;
-  loadOlderTurns: () => void;
-  loadingOlderTurns: boolean;
-};
+/**
+ * What the Overview shows while a task is read, wherever it stands: another task's last complete cards until the shared
+ * loading delay elapses, then none (its skeleton); the same task's stay until the next complete set. State is adjusted
+ * during render so ready updates commit once.
+ */
+export function useShownOverview({ content, complete, stopped }: OverviewRead) {
+  const ready = complete ? content : null;
+  const [held, setHeld] = useState(ready);
+  if (ready !== null && held !== ready) setHeld(ready);
+  else if (ready === null && stopped && held !== null) setHeld(null);
+  const busy = ready === null && held !== null && held.task.id !== content.task.id;
+  const waited = useWaited(busy);
+  return { shown: ready ?? (waited ? null : held), held, busy };
+}
+
+/** The Overview before any of its cards are here. */
+export function TaskOverviewSkeleton({ phone }: { phone?: boolean }) {
+  const part = (name: "primary" | "secondary") => phone ? { "data-phone-skeleton": true } : { "data-inbox-widget-skeleton": name };
+  return <>
+    <div {...part("primary")}><RegionSkeleton shape="overviewPrimary" /></div>
+    <div {...part("secondary")}><RegionSkeleton shape="overviewSecondary" /></div>
+  </>;
+}
+
+/** The Overview's cards, their skeleton before any are here, or the line that says there are none. */
+export function OverviewCards({ shown, arrived, phone }: { shown: OverviewContent | null; arrived: Arrived; phone?: boolean }) {
+  const { t } = useTranslation("ui");
+  if (!shown) return <TaskOverviewSkeleton phone={phone} />;
+  if (!hasRightContent(shown.widgets, shown.detail)) return <p className={cn(EMPTY_NOTE, phone && "px-0")}>{t("inbox.widgets.nothing")}</p>;
+  return <TurnWordsScope><Widgets key={shown.task.id} {...shown} arrived={arrived} phone={phone} /></TurnWordsScope>;
+}
 
 function TaskRightPanel({ data, placement, desk }: { data: OpenTaskData; placement: RightPlacement; desk?: DeskRight }) {
-  const { task, detail, shelves, index, lists } = data;
-  const { widgets, loading, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = useWidgets(data);
-  const { t } = useTranslation("ui");
-  // Keep the last complete set inert until the shared loading delay elapses, adjusting state during render so ready updates commit once.
+  const { shown, held, busy } = useShownOverview(useWidgets(data));
   // The rail's icons keep their places while the task is read, without the figures of the task left (WidgetStrip's `busy`).
-  const waited = useWaited(loading);
-  const loadOlder = useCallback(() => { void loadOlderTurns(); }, [loadOlderTurns]);
-  const ready = useMemo(
-    () => (loading ? null : { task, detail, shelves, index, lists, widgets, checklist, turns, hasOlderTurns, loadOlderTurns: loadOlder, loadingOlderTurns }),
-    [loading, task, detail, shelves, index, lists, widgets, checklist, turns, hasOlderTurns, loadOlder, loadingOlderTurns],
-  );
-  const [held, setHeld] = useState<ReadySnapshot | null>(ready);
-  if (ready !== null && held !== ready) setHeld(ready);
-  else if (data.detailStopped && held !== null) setHeld(null);
-  const shown = waited ? null : ready ?? held;
-
   return (
-    <RightPanel
-      placement={placement}
-      arrivalsTask={shown?.task}
-      widgets={held?.widgets ?? EMPTY_WIDGETS}
-      busy={loading && held !== null}
-      desk={desk}
-    >
-      {({ arrived }) => !shown ? (
-        <>
-          <div data-inbox-widget-skeleton="primary"><RegionSkeleton shape="overviewPrimary" /></div>
-          <div data-inbox-widget-skeleton="secondary"><RegionSkeleton shape="overviewSecondary" /></div>
-        </>
-      ) : !hasRightContent(shown.widgets, shown.detail) ? (
-        <p className={EMPTY_NOTE}>{t("inbox.widgets.nothing")}</p>
-      ) : (
-        <TurnWordsScope>
-          <Widgets
-            key={shown.task.id}
-            task={shown.task}
-            detail={shown.detail}
-            shelves={shown.shelves}
-            index={shown.index}
-            lists={shown.lists}
-            widgets={shown.widgets}
-            checklist={shown.checklist}
-            turns={shown.turns}
-            hasOlderTurns={shown.hasOlderTurns}
-            loadOlderTurns={shown.loadOlderTurns}
-            loadingOlderTurns={shown.loadingOlderTurns}
-            arrived={arrived}
-          />
-        </TurnWordsScope>
-      )}
+    <RightPanel placement={placement} arrivalsTask={shown?.task} widgets={held?.widgets ?? EMPTY_WIDGETS} busy={busy} desk={desk}>
+      {({ arrived }) => <OverviewCards shown={shown} arrived={arrived} />}
     </RightPanel>
   );
 }
@@ -758,21 +758,7 @@ export const Widgets = memo(function Widgets({
   loadOlderTurns,
   loadingOlderTurns,
   arrived,
-}: {
-  task: Task;
-  detail: TaskDetail | undefined;
-  shelves: FileShelves | undefined;
-  index: TaskIndex;
-  lists: Lists;
-  widgets: Widget[];
-  checklist: TaskChecklistView | undefined;
-  turns: readonly TurnBoundary[];
-  hasOlderTurns: boolean;
-  loadOlderTurns: () => void;
-  loadingOlderTurns: boolean;
-  arrived: Arrived;
-  phone?: boolean;
-}) {
+}: OverviewContent & { arrived: Arrived; phone?: boolean }) {
   const { t } = useTranslation(["ui", "reader"]);
   const deliverableNames = useMemo(() => {
     const names = new Map<string, string>();
@@ -1832,23 +1818,26 @@ export function StatsCard({
   const { t: tu } = useTranslation("ui");
   const { t } = useTurnWords();
   const active = useOverviewTab(taskId, (ref) => ref.kind === "stats");
-  const { query, ready, hasChildren: marksHasChildren } = useTaskRunStats(taskId, "self");
+  const { query, hasChildren: marksHasChildren } = useTaskRunStats(taskId, "self");
   const index = useTaskIndexFor(taskId);
   const hasChildren = marksHasChildren ?? ((index.childCounts?.[taskId]?.below ?? 0) > 0 || childrenOf(taskId, index).length > 0);
+  if (query.isPending) return <RegionSkeleton shape="rows" />;
+  // Figures that could not be read are unknown, not none.
   const stats = query.data?.stats;
-  if (ready && query.isPending) return <RegionSkeleton shape="rows" />;
-  const worked = <LiveWorkTime ms={stats?.ms ?? 0} runningSince={stats?.runningSince ?? []} />;
+  const noRecord = tu("inbox.widgets.noRecord");
+  const worked = stats && <LiveWorkTime ms={stats.ms} runningSince={stats.runningSince} />;
   // Null where witnessed runs left no token record (still running or unknown).
-  const tokens = stats
-    ? (stats.tokens !== null ? tokenText(totalTokenCounters(stats.tokens)) : stats.runs > 0 ? null : tokenText(0))
-    : tokenText(0);
+  const tokens = stats && (stats.tokens !== null ? tokenText(totalTokenCounters(stats.tokens)) : stats.runs > 0 ? null : tokenText(0));
   const live = stats?.runningSince.length ?? 0;
-  const runsCount = live > 0
-    ? t("turns.stats.runsTimesLive", { count: stats?.runs ?? 0, live })
-    : t("turns.stats.runsTimes", { count: stats?.runs ?? 0 });
-  const runsLine = hasChildren
-    ? t("turns.stats.runsWithScope", { runs: runsCount, scope: t("turns.stats.self") })
-    : runsCount;
+  const runs = stats && (live > 0
+    ? t("turns.stats.runsTimesLive", { count: stats.runs, live })
+    : t("turns.stats.runsTimes", { count: stats.runs }));
+  const runsLine = runs && (
+    <span data-widget-meta className="pt-1 tabular-nums">
+      {hasChildren ? t("turns.stats.runsWithScope", { runs, scope: t("turns.stats.self") }) : runs}
+    </span>
+  );
+  const figure = (value: ReactNode) => value ?? <span data-widget-meta className="font-normal">{noRecord}</span>;
   return (
     <button
       type="button"
@@ -1860,26 +1849,22 @@ export function StatsCard({
       <Caption
         icon="activity"
         label={tu("inbox.widgets.card.stats")}
-        count={phone ? <>{worked} · {tokens ?? tu("inbox.widgets.noRecord")}</> : undefined}
+        count={!phone ? undefined : stats ? <>{worked} · {tokens ?? noRecord}</> : noRecord}
         end={phone ? <Icon name="right" data-widget-caption-icon /> : undefined}
       />
-      {phone ? (
-        <span data-widget-meta className="pt-1 tabular-nums">{runsLine}</span>
-      ) : (
+      {phone ? runsLine : (
         <>
           <dl data-widget-figures className="m-0 pt-2">
             <div className="contents">
               <dt data-widget-meta>{t("turns.columns.time")}</dt>
-              <dd data-widget-figure className="m-0 tabular-nums">{worked}</dd>
+              <dd data-widget-figure className="m-0 tabular-nums">{figure(worked)}</dd>
             </div>
             <div className="contents">
               <dt data-widget-meta>{t("turns.columns.tokens")}</dt>
-              <dd data-widget-figure className="m-0 tabular-nums">
-                {tokens ?? <span data-widget-meta className="font-normal">{tu("inbox.widgets.noRecord")}</span>}
-              </dd>
+              <dd data-widget-figure className="m-0 tabular-nums">{figure(tokens)}</dd>
             </div>
           </dl>
-          <span data-widget-meta className="pt-1 tabular-nums">{runsLine}</span>
+          {runsLine}
         </>
       )}
     </button>

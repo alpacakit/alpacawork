@@ -28,7 +28,7 @@
      they pull its top edge or press ↗↙ (--layout-chat-h, chat-height.tsx), clamped between the least and the tallest
      below the header. Until then it opens at a share of that room. */
   [data-inbox] [data-inbox-left] > [data-coordinator-panel] {
-    --layout-chat-tallest: calc(100% - var(--header-h) - --spacing(1));
+    --layout-chat-tallest: calc(100% - var(--header-h) - var(--layout-chat-header-gap));
     --layout-chat-first: max(min(var(--layout-chat-tallest), var(--layout-chat-min-h)), calc(var(--layout-chat-tallest) * var(--layout-chat-share)));
     --layout-chat-asked: var(--layout-chat-h, var(--layout-chat-first));
     --layout-chat-drawn: clamp(min(var(--layout-chat-tallest), var(--layout-chat-least-h)), var(--layout-chat-asked), var(--layout-chat-tallest));

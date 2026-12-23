@@ -4,8 +4,8 @@ import { Icon } from "@/components/ui/icon";
 import { useNarrow } from "@/state/view-store";
 import { STAGE_ICON } from "./deliverable-look";
 
-
-export function DeliverableOpenActions({ name, onOpenInTab, onOpenMaximized }: {
+/** How an embed's frame opens what it shows: in its tab, or there maximized; a phone has the one way. */
+export function FrameOpenActions({ name, onOpenInTab, onOpenMaximized }: {
   name: string;
   onOpenInTab: () => void;
   onOpenMaximized: () => void;

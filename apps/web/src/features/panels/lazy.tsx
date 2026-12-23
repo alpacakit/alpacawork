@@ -31,9 +31,15 @@ const dialogFailure = {
   ),
 };
 
-const settingsFailure = {
+const settingsOptions = {
+  fallback: <SettingsPending />,
   renderFailure: (failure: LazyModuleFailure, actions: LazyFailureActions) => <SettingsLoadFailure failure={failure} {...actions} />,
 };
+
+function SettingsPending() {
+  const { Pending } = useSettingsFrame();
+  return <Pending />;
+}
 
 function SettingsLoadFailure({ failure, retry, reload }: { failure: LazyModuleFailure } & LazyFailureActions) {
   const { Root, Bar, Body } = useSettingsFrame();
@@ -43,7 +49,7 @@ function SettingsLoadFailure({ failure, retry, reload }: { failure: LazyModuleFa
 export const settingsDialogSurface = defineLazySurface(
   () => import("./SettingsDialog"),
   (mod) => mod.SettingsDialog,
-  settingsFailure,
+  settingsOptions,
 );
 
 export const diagnosticsDialogSurface = defineLazySurface(
@@ -55,7 +61,7 @@ export const diagnosticsDialogSurface = defineLazySurface(
 export const projectDialogSurface = defineLazySurface(
   () => import("./ProjectDialog"),
   (mod) => mod.ProjectDialog,
-  settingsFailure,
+  settingsOptions,
 );
 
 export const runFormDialogSurface = defineLazySurface(
