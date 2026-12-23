@@ -158,8 +158,9 @@ function draw(db: DatabaseSync, store: RunStore, conversation: string, requests:
     const latest = trials.get(request.id)?.at(-1);
     return latest ? [{ request, ...latest }] : [];
   });
-  const done = resultsOf(db, last.filter(({ run, row }) => isEnded(run) &&
-    (run.state !== 'joined' || !['queued', 'running', 'needs_review'].includes(String(row.carrier_state)))).map(({ run }) => run.requestId));
+  const receipts = resultsOf(db, last.map(({ run }) => run.requestId));
+  const settled = ({ run, row }: (typeof last)[number]) => isEnded(run) &&
+    (run.state !== 'joined' || !['queued', 'running', 'needs_review'].includes(String(row.carrier_state)));
   const messageOf = new Map<string, string>();
   const carrier = db.prepare('SELECT request_id FROM runs WHERE id=?');
   for (const { run } of last) {
@@ -176,7 +177,8 @@ function draw(db: DatabaseSync, store: RunStore, conversation: string, requests:
     WHERE external_id IN (SELECT value FROM json_each(?))`).all(JSON.stringify(badges)).map(row => [String(row.external_id), String(row.name)]) : []);
   const badgeRunAt = db.prepare(`SELECT r.at FROM automations a JOIN automation_runs r ON r.automation_id=a.id
     WHERE a.external_id=? AND r.number=?`);
-  return last.map(({ request, run, row }) => {
+  return last.map(trial => {
+    const { request, run, row } = trial, receipt = receipts.get(run.requestId) ?? null, ended = settled(trial);
     const handover = inputs.get(run.id);
     const waiting = run.state === 'queued' && (!!handover && inputUnsettled(handover.state) || !!laneAhead(lane, run, blocked, reservations));
     const attempts = trials.get(run.requestId)!;
@@ -184,7 +186,7 @@ function draw(db: DatabaseSync, store: RunStore, conversation: string, requests:
     const inputDigest = coordinatorMessageDigest({ ...attempts[0]!.run.message, conversationId: conversation, id: String(request.id),
       text: String(request.body), replyTo: typeof request.reply_to === 'string' ? request.reply_to : null });
     const turn = drawnTurn(request, run, { text: row.result as string | null, state: String(row.result_state) },
-      handover, messageOf, done.get(run.requestId) ?? null, waiting, inputDigest);
+      handover, messageOf, ended ? receipt : null, waiting, inputDigest);
     const failed = turn.status === 'failed';
     const failure = failed ? readRunFailure(store.root, run) : undefined;
     const errorCause = failed ? runErrorCause(run.availability, failureAvailability(failure)) : undefined;
@@ -192,7 +194,7 @@ function draw(db: DatabaseSync, store: RunStore, conversation: string, requests:
     const workedBy = readable(turn) && isEnded(run) && endedRunTookSteps(store.root, run.id) ? run.id : undefined;
     const automationName = turn.automation === undefined ? undefined : automationNames.get(turn.automation);
     const automationRunAt = turn.automationRun === undefined ? undefined : badgeRunAt.get(turn.automation!, turn.automationRun)?.at;
-    return { ...turn, ...(automationName === undefined ? {} : { automationName }),
+    return { ...turn, ...(!ended && receipt?.writes.length ? { written: receipt.writes } : {}), ...(automationName === undefined ? {} : { automationName }),
       ...(automationRunAt === undefined ? {} : { automationRunAt: String(automationRunAt) }),
       ...(attempts.length < 2 && !run.availability ? {} : { attempts: attempts.map(({ run: trial }) => ({
         agent: trial.agent, values: trial.launch.values,

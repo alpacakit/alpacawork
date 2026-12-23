@@ -45,7 +45,6 @@
     "conversationChanged": "La conversación cambió",
     "coordinatorAiChanged": "No se envió: la IA coordinadora cambió. Revisa las skills y vuelve a enviar.",
     "copyAnswer": "Copiar respuesta",
-    "created": "Creada",
     "deliveryRefused": "El agente no pudo recibir el mensaje. Sigue en cola.",
     "done": "Completar tarea",
     "draft": "Borrador",
@@ -88,6 +87,8 @@
     "foldHint": "Cerrar la conversación (Esc)",
     "goToReply": "Ir a la respuesta original",
     "handoff": {
+      "changed": "{{task}} actualizada",
+      "created": "{{task}} creada",
       "none": "Sin instrucción a una tarea",
       "openTask": "Abrir tarea",
       "openTaskNamed": "Abrir tarea {{task}}",

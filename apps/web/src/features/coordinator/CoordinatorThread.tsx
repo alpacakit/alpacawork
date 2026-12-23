@@ -1,8 +1,9 @@
-import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useState, useRef, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useState, useRef, type ReactNode, type Ref, type RefObject } from "react";
 import { COORDINATOR_HISTORY_LIMIT } from "@/data/coordinator-history";
 import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "react-i18next";
 import { CopyButton } from "@/components/ui/copy-button";
+import { makeRoomForWords, wordsFade } from "@/lib/motion";
 import { textClip } from "@/lib/clipboard";
 import { InlineDisclosureMark } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
@@ -19,7 +20,7 @@ import { opening } from "./read-boundary";
 import { firstSentence } from "./foot";
 import { answerBodyFiles, MessageFiles, type OpenMessageImages } from "./MessageFiles";
 import { SentMessage, useMessageCopy, useMessageParts } from "./SentMessage";
-import { Attempts, coordinatorErrorReason, Thinking, TurnWork } from "./parts";
+import { Attempts, coordinatorErrorReason, Thinking, TurnWork, useWorkOf } from "./parts";
 import { AutomationResults } from "./AutomationResults";
 import { partitionTurns, useShownConversation, type LocalTurn, type SentTurn } from "./shown";
 import { ReplyLabel } from './ReplyLabel';
@@ -36,7 +37,6 @@ import { ResetLine } from "./ResetLine";
 import { useEarlierHistory } from "./earlier-history";
 import { handoffs, sameHandoff, type Handoff } from "./handoff";
 import { HandoffLines } from "./HandoffLines";
-import { CreatedTasks } from "./CreatedTasks";
 
 /**
  * A message's head line: who and when, and what it was sent with. `mark` is its turn's mark on the rail: drawn here and
@@ -93,41 +93,76 @@ function Exchange({ turn, open, skills, joined, mark, fold, reply }: { turn: Sen
   </>;
 }
 /**
- * The room over an answer's signature. Under the answer's words it is a head's room, as "you" keeps over a message. Under
- * the answer's slips (HandoffLines) it is the room between blocks, the room the slips keep from the words: a slip's box
- * has no leading of its own to stand it off, so a head's room would set the signature against it.
+ * The room over a reply's foot. Under the answer's words it is a head's room, as "you" keeps over a message. Under
+ * the reply's slips (HandoffLines) it is the room between blocks, the room the slips keep from the words: a slip's box
+ * has no leading of its own to stand it off, so a head's room would set the foot against it.
  */
-const ANSWER_FOOT = { words: "mt-type-close", slips: "mt-type-block" };
+const REPLY_FOOT = { words: "mt-type-close", slips: "mt-type-block" };
 /** On its way or at work: said on the message's one delivery line, not an answer yet. */
 const delivering = (turn: CoordinatorTurn) => turn.status === "queued" || turn.status === "sending" || turn.status === "running";
-function Answer({ turn, retry, handoff }: { turn: CoordinatorTurn; retry: (turn: CoordinatorTurn) => void; handoff: Handoff }) {
+/**
+ * The reply place of a message serve has taken: its work, its words (the latest at work, then the answer's), the Tasks its
+ * words went to, and at its foot how it stands (on its way, at work, answered, failed). Each keeps its place here
+ * throughout: the work's line never moves, the last words at work stand on as the answer, and the slips of what a message
+ * sent while at work are the same elements under its answer, with what was unfolded in them.
+ */
+function Reply({ turn, joined, retry, handoff }: { turn: CoordinatorTurn; joined: readonly CoordinatorTurn[]; retry: (turn: CoordinatorTurn) => void; handoff: Handoff }) {
+  const answered = turn.status === "succeeded" && turn.answer !== null, work = useWorkOf(turn);
+  const said = answered ? turn.answer! : turn.status === "running" ? work?.words ?? null : null;
+  const words = useRef<HTMLDivElement>(null), slips = useRef<HTMLDivElement>(null), foot = useRef<HTMLDivElement>(null);
+  useWordsArrive(said, words, slips, foot);
+  return <>
+    <TurnWork turn={turn} work={work} />
+    {said !== null && <div ref={words}>{answered
+      ? <AnswerBody id={turn.id} answer={said} answerFiles={turn.answerFiles} filesExpired={turn.filesExpired} />
+      : <div data-working-words dir="auto" className="[overflow-wrap:anywhere]"><MarkdownBody text={said} task={null} variant="note" onFollow={followTask} /></div>}</div>}
+    {handoff && <HandoffLines ref={slips} handoff={handoff} live={delivering(turn)} apart={said !== null} />}
+    {delivering(turn) ? <MessageDelivery turn={turn} /> : answered ? <AnswerFoot ref={foot} turn={turn} under={handoff ? "slips" : "words"} /> : <Failure ref={foot} turn={turn} retry={retry} className={handoff ? REPLY_FOOT.slips : undefined} />}
+    <Attempts turn={turn} />
+    <AutomationResults turn={turn} joined={joined} />
+  </>;
+}
+/** New words (`said`) fade in, and the slips under them go from where they stood to their place, as they do when the words
+ * go (a reply that failed). The last words at work are the answer's already, so nothing moves as it comes. */
+function useWordsArrive(said: string | null, words: RefObject<HTMLDivElement | null>, slips: RefObject<HTMLDivElement | null>, foot: RefObject<HTMLDivElement | null>) {
+  // Where the slips stood is read as the change is drawn, before the thread is laid out for it.
+  const drawn = useRef(said), stood = useRef<number | null>(null);
+  if (drawn.current !== said) stood.current ??= slips.current?.offsetTop ?? null;
+  useLayoutEffect(() => {
+    const from = stood.current, changed = drawn.current !== said;
+    drawn.current = said; stood.current = null;
+    if (from !== null && slips.current) makeRoomForWords(words.current, [slips.current, foot.current], from - slips.current.offsetTop);
+    // Each time but the first: words the conversation opens with stand there.
+    if (changed) wordsFade(words.current);
+  }, [said]);
+}
+/** Who answered, when, and what can be done with the answer. */
+function AnswerFoot({ turn, under, ref }: { turn: CoordinatorTurn; under: keyof typeof REPLY_FOOT; ref: Ref<HTMLDivElement> }) {
   const { t, i18n } = useTranslation("ui");
   const disabled = useWriteDisabled();
-  if (turn.status === "succeeded" && turn.answer !== null) {
-    const seconds = Math.max(0, Math.round((Date.parse(turn.answeredAt ?? turn.at) - Date.parse(turn.at)) / 1000));
-    return <div>
-      <AnswerBody id={turn.id} answer={turn.answer} answerFiles={turn.answerFiles} filesExpired={turn.filesExpired} />
-      <HandoffLines handoff={handoff} apart />
-      <div data-coordinator-answer-meta className={cn(handoff ? ANSWER_FOOT.slips : ANSWER_FOOT.words, "flex flex-wrap items-center gap-x-1.5 text-xs text-muted")}>
-        {/* A line high on its own, so a line it keeps when the presses wrap under it. */}
-        <span className="flex min-h-lh items-center gap-x-1.5"><span className="cap-box font-medium text-ink">{t("coordinatorCard.title")}</span>
-        {turn.answeredAt && <><time dateTime={turn.answeredAt} className="cap-box tabular-nums">{messageTime(turn.answeredAt, i18n.language)}</time>
-          <span className="cap-box">· {seconds < 60 ? t("coordinatorCard.seconds", { count: seconds }) : t("coordinatorCard.minutes", { count: Math.round(seconds / 60) })}</span></>}</span>
-        <span className="inline-flex gap-0">
-          <CopyButton clip={() => textClip(turn.answer!)} label={t("coordinatorCard.copyAnswer")} className="-my-1 h-8 w-7 narrow:-my-2 narrow:h-10 narrow:w-9" />
-          <Button type="button" variant="quiet" size="icon" disabled={disabled} data-reply-answer={turn.id}
-            aria-label={t('coordinatorCard.replyAnswer')} title={t('coordinatorCard.replyAnswer')}
-            className="-my-1 h-8 w-7 text-muted hover:text-ink narrow:-my-2 narrow:h-10 narrow:w-9"
-            onClick={() => replyInDraft({ id: turn.id, answeredAt: turn.answeredAt ?? turn.at })}><Icon name="reply" className="size-3.5" /></Button>
-        </span>
-      </div>
-    </div>;
-  }
+  const seconds = Math.max(0, Math.round((Date.parse(turn.answeredAt ?? turn.at) - Date.parse(turn.at)) / 1000));
+  return <div ref={ref} data-coordinator-answer-meta className={cn(REPLY_FOOT[under], "flex flex-wrap items-center gap-x-1.5 text-xs text-muted")}>
+    {/* A line high on its own, so a line it keeps when the presses wrap under it. */}
+    <span className="flex min-h-lh items-center gap-x-1.5"><span className="cap-box font-medium text-ink">{t("coordinatorCard.title")}</span>
+    {turn.answeredAt && <><time dateTime={turn.answeredAt} className="cap-box tabular-nums">{messageTime(turn.answeredAt, i18n.language)}</time>
+      <span className="cap-box">· {seconds < 60 ? t("coordinatorCard.seconds", { count: seconds }) : t("coordinatorCard.minutes", { count: Math.round(seconds / 60) })}</span></>}</span>
+    <span className="inline-flex gap-0">
+      <CopyButton clip={() => textClip(turn.answer!)} label={t("coordinatorCard.copyAnswer")} className="-my-1 h-8 w-7 narrow:-my-2 narrow:h-10 narrow:w-9" />
+      <Button type="button" variant="quiet" size="icon" disabled={disabled} data-reply-answer={turn.id}
+        aria-label={t('coordinatorCard.replyAnswer')} title={t('coordinatorCard.replyAnswer')}
+        className="-my-1 h-8 w-7 text-muted hover:text-ink narrow:-my-2 narrow:h-10 narrow:w-9"
+        onClick={() => replyInDraft({ id: turn.id, answeredAt: turn.answeredAt ?? turn.at })}><Icon name="reply" className="size-3.5" /></Button>
+    </span>
+  </div>;
+}
+function Failure({ turn, retry, className, ref }: { turn: CoordinatorTurn; retry: (turn: CoordinatorTurn) => void; className?: string; ref: Ref<HTMLDivElement> }) {
+  const { t } = useTranslation("ui");
+  const disabled = useWriteDisabled();
   // The Run's own error words follow in full, even with a known cause: only they carry details such as when a limit resets.
-  return <><div role="alert" className="text-error">{t("coordinatorCard.failed", { reason: coordinatorErrorReason(turn) })}
+  return <div ref={ref} role="alert" className={cn(className, "text-error")}>{t("coordinatorCard.failed", { reason: coordinatorErrorReason(turn) })}
     {turn.status === "failed" && !turn.attachments.length && !turn.sentAgain && <button type="button" disabled={disabled} className={LINE_ACTION}
       onClick={() => retry(turn)}>{t("coordinatorCard.retry")}</button>}
-    {turn.failure && <span data-coordinator-failure-message className="mt-type-close block whitespace-pre-wrap text-xs [overflow-wrap:anywhere]">{turn.failure.message}</span>}</div></>;
+    {turn.failure && <span data-coordinator-failure-message className="mt-type-close block whitespace-pre-wrap text-xs [overflow-wrap:anywhere]">{turn.failure.message}</span>}</div>;
 }
 
 /**
@@ -284,7 +319,7 @@ const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined
     return <li data-action-focus-place tabIndex={-1} data-coordinator-turn={turn.status} data-coordinator-waiting={turn.waiting ? turn.id : undefined} data-coordinator-message={turn.id} data-exchange={open ? "open" : "folded"}
       className="relative animate-rise border-b border-line py-3 pl-(--gutter) last:border-b-0">
       {open ? <Exchange key={EXCHANGE} turn={turn} open={viewer} skills={skills} joined={joined} mark={mark} fold={turn.waiting ? undefined : button}
-        reply={<><TurnWork turn={turn} />{turn.status !== "succeeded" && <CreatedTasks turn={turn} joined={joined} />}{delivering(turn) ? <MessageDelivery turn={turn} /> : <Answer turn={turn} retry={retry} handoff={handoff} />}<Attempts turn={turn} /><AutomationResults turn={turn} joined={joined} /></>} />
+        reply={<Reply turn={turn} joined={joined} retry={retry} handoff={handoff} />} />
       : <div className="cursor-pointer" onClick={event => {
         // A press opens it, on a slip that reached no Task too; a press on what it holds (a task's label, a handed slip and
         // its words), or a drag that selects its words, does not.
@@ -299,7 +334,7 @@ const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined
         <div data-exchange-outcome className="mt-type-close flex min-h-lh min-w-0 items-center text-sm">
           <Outcome turn={turn} />
         </div>
-        <HandoffLines handoff={handoff} />
+        {handoff && <HandoffLines handoff={handoff} live={delivering(turn)} />}
       </div>}
     </li>;
 });

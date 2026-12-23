@@ -45,7 +45,6 @@
     "conversationChanged": "对话已切换",
     "coordinatorAiChanged": "未发送：协调员 AI 已变更。请确认技能后重新发送。",
     "copyAnswer": "复制回复",
-    "created": "已创建",
     "deliveryRefused": "智能体未能接收这条消息，消息仍在排队。",
     "done": "完成任务",
     "draft": "草稿",
@@ -82,6 +81,8 @@
     "foldHint": "关闭对话（Esc）",
     "goToReply": "前往原回复",
     "handoff": {
+      "changed": "已更新 {{task}}",
+      "created": "已创建 {{task}}",
       "none": "未向任务发出指示",
       "openTask": "打开任务",
       "openTaskNamed": "打开任务 {{task}}",

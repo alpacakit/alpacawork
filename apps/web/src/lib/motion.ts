@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DependencyList, type RefObject } from "react";
 import { STYLE_ATTRIBUTES_META, extractStyleAttributes } from "./style-attributes";
 import { pickVisibleCandidates } from "./visible-rows";
+import { layoutTop } from "./reading-scroll";
 
 /**
  * The motion rules for what script moves: the same steps and curves styles.css names, read from it, so a Web
@@ -1139,7 +1140,11 @@ export function growChart(chart: Element | null) {
  */
 export function useRowsMove(list: RefObject<HTMLElement | null>, keys: string) {
   const drawn = useRef<string | null>(null), before = useRef<Map<string, number> | null>(null);
-  const tops = () => new Map([...list.current?.querySelectorAll<HTMLElement>(":scope > [data-moving-row]") ?? []].map(row => [row.dataset.movingRow!, row.offsetTop]));
+  // Within the list, which may move whole in the same change: that is not its rows' move.
+  const tops = () => {
+    const root = list.current, top = root ? layoutTop(root) : 0;
+    return new Map([...root?.querySelectorAll<HTMLElement>(":scope > [data-moving-row]") ?? []].map(row => [row.dataset.movingRow!, layoutTop(row) - top]));
+  };
   if (drawn.current !== null && drawn.current !== keys && !before.current) before.current = tops();
   useLayoutEffect(() => {
     const was = before.current, root = list.current;
@@ -1662,6 +1667,27 @@ export function glideReading(element: HTMLElement, by: number, curve: Curve = "m
   const from = by + drawn;
   if (reducedMotion() || Math.abs(from) < 1) return;
   return element.animate([{ transform: `translateY(${from}px)` }, { transform: "none" }], { id: "reading-glide", duration: duration("base"), easing: easing(curve) });
+}
+
+/** Words new in their place fade in, in the time what is under them makes room (makeRoomForWords). */
+export function wordsFade(words: HTMLElement | null) {
+  if (canAnimate(words)) words.animate([{ opacity: 0 }, { opacity: 1 }], { duration: duration("base"), easing: easing("move") });
+}
+/**
+ * A reply's `words` changed (or went: null) over what stands `under` them, which now stands `by` px from where it was laid out. All of it
+ * slides to its place in the time and on the curve the reading glides (glideReading), so a thread following its end carries
+ * it one way only, and the words show only as far as it has made room (a clip, which lays nothing out), so it never passes
+ * over them. A change on the way goes on from where it is drawn. Reduced motion: nothing slides.
+ */
+export function makeRoomForWords(words: HTMLElement | null, under: readonly (HTMLElement | null)[], by: number) {
+  const first = under[0] ?? null;
+  if (!canAnimate(first) || Math.abs(by) < 1) return;
+  const drawn = new DOMMatrixReadOnly(getComputedStyle(first).transform).m42, from = by + drawn;
+  for (const element of [words, ...under]) element?.getAnimations().filter(each => each.id === "words-room").forEach(each => each.cancel());
+  if (reducedMotion() || Math.abs(from) < 1) return;
+  const timing = { id: "words-room", duration: duration("base"), easing: easing("move") };
+  for (const element of under) if (element) flipTranslateY(element, from, timing);
+  if (from < 0 && words) clipBottom(words, -from, 0, timing);
 }
 
 /** What a surface looks like, for the one that takes its place: its height and its corners (top left, top right, bottom

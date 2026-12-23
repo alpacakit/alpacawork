@@ -31,15 +31,11 @@ export function signalPlace(list: HTMLElement | null, id: string, listing: Listi
 }
 
 /**
- * Where the conversation speaks of a task from: the line over its input while it is folded; open, the line of the task it
- * has just made, while that is in sight, or else its input.
+ * Where the conversation speaks of a task from: the line over its input while it is folded, or else its input.
  */
-export function spokenFrom(task: string) {
-  const pill = document.querySelector("[data-coordinator-fold-area]:not([inert]) [data-coordinator-pill]");
-  if (pill) return pill;
-  const panel = document.querySelector("[data-coordinator-panel]:not([inert])");
-  const line = panel?.querySelector(`[data-created-task="${task}"]`);
-  return line && inSight(line) ? line : panel?.querySelector("[data-one-input]") ?? document.querySelector("[data-one-input]");
+export function spokenFrom() {
+  return document.querySelector("[data-coordinator-fold-area]:not([inert]) [data-coordinator-pill]")
+    ?? document.querySelector("[data-coordinator-panel]:not([inert]) [data-one-input]") ?? document.querySelector("[data-one-input]");
 }
 
 /** The moves now under way that carry either end with them, or are still uncovering it. */
