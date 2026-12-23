@@ -123,7 +123,11 @@ function TurnCheckBand({ counts, tookMs = null, origin, heading, end, compact, s
   const { t } = useTurnWords();
   const empty = counts.ok + counts.ng + counts.unchecked === 0;
   return (
-    <TurnHeaderLine end={!empty ? <><TurnProgress counts={counts} short={tookMs !== null} />{tookMs !== null && <CheckTook ms={tookMs} className="font-medium text-ink" />}{end}</> : end}>
+    <TurnHeaderLine end={(!empty || tookMs !== null || end) && <>
+      {!empty && <TurnProgress counts={counts} short={tookMs !== null} />}
+      {tookMs !== null && <CheckTook ms={tookMs} className="font-medium text-ink" />}
+      {end}
+    </>}>
       {heading}
       {empty ? (
         <span data-turn-check-empty className="text-xs font-normal text-soft">{t("turns.checklist.turnView.noneInTurn")}</span>

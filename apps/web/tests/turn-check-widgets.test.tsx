@@ -332,6 +332,14 @@ test("0-check turns remain listed in both overview modes, jumpable in index mode
   expect(acc.container.querySelector("[data-turn-check-row]")).toBeNull();
 });
 
+test("a turn whose checks were all set aside still says how long they took", () => {
+  const setAside = { ...added(t(20)), kind: "excluded", detail: { reason: "r" } } as unknown as Event;
+  const list = checklist([item("C1", "Set aside", [added(t(1)), { ...sent("ok", t(10)), tookMs: 300_000 } as Event, setAside])]);
+  const { container } = render(wrap(<TurnCheckIndexList checklist={list} turns={[boundary("T1", t(0), t(60), 1)]} mode="accordion" onSelectItem={() => {}} />));
+  expect(container.querySelector("[data-turn-check-empty]")).not.toBeNull();
+  expect(container.querySelector("[data-check-took]")).not.toBeNull();
+});
+
 test("the overview accordion resets opened turns when switching tasks", () => {
   const turnsA = [boundary("A1", t(0), null, 1)];
   const listA = checklist([item("C1", "Alpha", [added(t(5)), sent("ng", t(10))])]);
