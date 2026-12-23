@@ -19,5 +19,5 @@ export function FileLines({ path, text, wrap = true }: { path?: string; text: st
   const shown = !file || settled;
   const rows = useMemo(() => letters.map((line, at): Line => ({ kind: "line", id: `l${at + 1}`, numbers: [at + 1],
     text: colours?.[at] ? paint(line, colours[at], null, "", 0) : line })), [letters, colours]);
-  return <LineRows rows={rows} wrap={wrap} className={cn(!shown && "invisible")} />;
+  return <LineRows rows={rows} letters={text} wrap={wrap} className={cn(!shown && "invisible")} />;
 }

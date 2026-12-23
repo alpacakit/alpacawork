@@ -26,7 +26,8 @@
     content: "";
     position: absolute;
     z-index: -1;
-    inset: --spacing(1) calc(var(--pane-inset) - var(--hang));
+    /* The line the rows' grounds stand on: the words' line, less what a row hangs out. */
+    inset: --spacing(1) calc(--theme(--spacing-pane) - var(--hang));
     border-radius: var(--radius-control);
     transition: background-color var(--motion-fast) var(--ease-out);
   }

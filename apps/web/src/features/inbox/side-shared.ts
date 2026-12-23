@@ -23,8 +23,9 @@ export function useOpenTaskCore(taskId?: string | null) {
   // Nothing more is on its way: the read failed or was refused, or the feed is out of reach.
   const detailStopped = !detail && (read.isError || unreachable && !fetching);
   const shelves = useFileShelves(detail);
-  const deliverables = useMemo(() => deliverablesOf(shelves), [shelves]);
   const deliverableQuery = useTaskDeliverables(detail?.deliverableCount ? detail.id : undefined);
+  // Files do not stand in for recorded deliverables that are still on their way.
+  const deliverables = useMemo(() => (deliverableQuery.isLoading ? [] : deliverablesOf(shelves)), [shelves, deliverableQuery.isLoading]);
   const deliverableEntities = deliverableQuery.data ?? EMPTY_ENTITIES;
   return { task, detail, detailStopped, shelves, deliverables, deliverableEntities, deliverablesLoading: deliverableQuery.isLoading };
 }

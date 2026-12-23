@@ -19,6 +19,11 @@
        over whatever was touched, a flash of a frame that is not the app's. */
     -webkit-tap-highlight-color: transparent;
   }
+  /* A picture not asked for yet has no file: the browser would draw its broken mark and alternative words there.
+     It is left out of sight only, so it still takes its room and is still read out. */
+  img:not([src]) {
+    opacity: 0;
+  }
   time {
     white-space: nowrap;
   }

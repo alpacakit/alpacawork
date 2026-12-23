@@ -69,7 +69,10 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading }:
   useInboxTabEscape(!history && !panel, () => onChange(false));
 
   // Top two scannable summaries in desktop order (plus dependencies when no second brief exists), always labelled in words.
-  const summaryItems = widgets
+  // Say a task's figures once its cards are all here, not the ones that arrive first, and keep them while more is read.
+  const whole = useRef<{ task: string; widgets: typeof widgets }>(undefined);
+  if (read.complete) whole.current = { task: task.id, widgets };
+  const summaryItems = (whole.current?.task === task.id ? whole.current.widgets : [])
     .flatMap(card => {
       if (card.brief) return [{ card, brief: card.brief }];
       if (card.key === "dependencies" && card.count) {
