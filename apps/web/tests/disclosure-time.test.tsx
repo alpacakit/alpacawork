@@ -1,8 +1,7 @@
 import { act, render } from "@testing-library/react";
-import { useRef } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { DisclosureBody, registerFoldAnchor, unfoldTime } from "@/components/ui/disclosure";
-import { useHandOver } from "@/features/reader/hand-over";
+import { HandedLine, useHandOver } from "@/components/ui/hand-over";
 
 type RecordedAnimation = {
   target: HTMLElement;
@@ -474,7 +473,7 @@ test("a releasing disclosure awaits a started fold animation and releases on idl
   }
 });
 
-test("disclosure and instruction hand-over animate only compositor properties and skip motion under reduced motion", () => {
+test("a handed line dissolves into the body that unfolds from its room, by compositor properties alone, and at once under reduced motion", async () => {
   const { recorded } = installWaapiHarness();
   let openHeight = 160;
   let previewHeight = 24;
@@ -489,11 +488,10 @@ test("disclosure and instruction hand-over animate only compositor properties an
   });
 
   function HandedRow({ open }: { open: boolean }) {
-    const words = useRef<HTMLParagraphElement>(null);
-    const leaving = useHandOver(open, words);
+    const hand = useHandOver(open);
     return <div>
-      {(!open || leaving) && <p ref={words} data-row-said-lines aria-hidden={leaving || undefined}>First line preview</p>}
-      <DisclosureBody open={open}><p>Full instruction body</p></DisclosureBody>
+      <HandedLine hand={hand}><span ref={hand.line} data-row-said-lines>First line preview</span></HandedLine>
+      <DisclosureBody open={open} takes={hand}><p>Full instruction body</p></DisclosureBody>
     </div>;
   }
 
@@ -501,9 +499,14 @@ test("disclosure and instruction hand-over animate only compositor properties an
   const body = view.container.querySelector<HTMLElement>("[data-disclosure-body]")!;
   expect(body.className).not.toContain("transition-[height]");
 
+  // The line stays drawn while it fades, out of the flow, and the body unfolds once, from the line's height.
+  const folds = () => recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip"));
+  const line = () => view.container.querySelector("[data-row-said-lines]");
   view.rerender(<HandedRow open={true} />);
-  expect(view.container.querySelector("[data-row-said-lines]")).toBeNull();
-  expect(recorded.length).toBeGreaterThan(0);
+  expect(line()!.closest("[data-leaving]")).not.toBeNull();
+  expect(folds()).toHaveLength(1);
+  expect(verticalSpan(folds()[0]!)).toEqual({ startY: previewHeight - openHeight, endY: 0, distance: openHeight - previewHeight });
+  for (const part of [line(), body]) expect(recorded.some(entry => entry.target === part && "opacity" in entry.frames[0]!)).toBe(true);
 
   const allowed = new Set(["transform", "clipPath", "opacity", "offset", "easing", "composite"]);
   for (const entry of recorded) {
@@ -514,11 +517,15 @@ test("disclosure and instruction hand-over animate only compositor properties an
     }
   }
 
-  // Closing also uses only compositor properties and restores the preview line.
+  await act(async () => { folds()[0]!.finish(); await Promise.resolve(); });
+  expect(line()).toBeNull();
+
+  // Closing, the line stands in its room at once and the body folds back into it, drawn over it until it has.
   recorded.length = 0;
   view.rerender(<HandedRow open={false} />);
-  expect(view.container.querySelector("[data-row-said-lines]")).not.toBeNull();
-  expect(recorded.length).toBeGreaterThan(0);
+  expect(line()!.closest("[data-leaving]")).toBeNull();
+  expect(folds()).toHaveLength(1);
+  expect(body.style.marginTop).toBe(`${-previewHeight}px`);
   for (const entry of recorded) {
     for (const frame of entry.frames) {
       for (const prop of Object.keys(frame)) {

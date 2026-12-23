@@ -19,7 +19,7 @@ import { AgentLabel } from "@/features/people/AgentLabel";
 import { reducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { watchCut } from "@/lib/words-cut";
-import { useHandOver } from "../hand-over";
+import { HandedLine, useHandOver } from "@/components/ui/hand-over";
 import type { WorkNote, WorkRow } from "@/domain/work-rows";
 import type { MarkdownTask } from "../MarkdownBody";
 import { AgentNames, historyRecordHeading } from "../feed-context";
@@ -171,16 +171,13 @@ function DetailRow({ rowKey, at, kind, sender, senderName, from, receiver, recei
     ? { ...agentModelName(initialAgent.modelId, initialAgent.effort, initialAgent.agent), agent: initialAgent.agent } : undefined;
   // Name the recipient where a line can't identify them, including a request connected to a later attempt.
   const toShown = !!recipient && (!receiver || receiver !== sender);
-  const previewLine = useRef<HTMLSpanElement>(null);
+  // Opened onto a body that says its first line, the line hands over as History's rows hand theirs over.
+  const handsOver = shown && !!replacesPreview;
+  const hand = useHandOver(handsOver), previewLine = hand.line;
   const preview = useCallback((node: HTMLSpanElement | null) => {
     previewLine.current = node;
     if (node && !more && !shown) return watchCut(node, setCut);
-  }, [more, shown, text]);
-  // Opened onto a body that says its first line, the line hands over as History's rows hand theirs over: it folds away
-  // over the body's own step rather than going in a frame, so the rows under it only move down as it opens and up as it
-  // closes. The body is taller than the line, so the two on one curve never turn the row back.
-  const handsOver = shown && !!replacesPreview;
-  const leaving = useHandOver(handsOver, previewLine);
+  }, [more, shown, text, previewLine]);
   const openedNamed = useRef(false);
   useEffect(() => {
     if (!named) { openedNamed.current = false; return; }
@@ -222,7 +219,7 @@ function DetailRow({ rowKey, at, kind, sender, senderName, from, receiver, recei
       {afterRecipient && <span className="min-w-0 text-soft">{afterRecipient}</span>}
       {leading}
     </span>
-    {text && (!handsOver || leaving) && <span ref={preview} data-turn-preview className={`min-w-0 wrap-anywhere text-sm ${shown ? "text-ink" : "text-row-words"} line-clamp-2 narrow:line-clamp-1`}>{text}</span>}
+    {text && <HandedLine hand={hand}><span ref={preview} data-turn-preview className={`min-w-0 wrap-anywhere text-sm ${shown ? "text-ink" : "text-row-words"} line-clamp-2 narrow:line-clamp-1`}>{text}</span></HandedLine>}
     {summary && <span className="sr-only">{summary}</span>}
   </span>;
   const trigger = "flex w-full min-w-0 items-start gap-x-1.5 text-left";
@@ -245,7 +242,7 @@ function DetailRow({ rowKey, at, kind, sender, senderName, from, receiver, recei
       {outcome && <div className="mt-0.5 min-w-0 text-xs text-soft">{outcome}</div>}
       {action}
     </div>
-    {canOpen && <DisclosureBody release open={shown} swap={arrival} className="turn-detail-panel relative">
+    {canOpen && <DisclosureBody release open={shown} takes={replacesPreview ? hand : undefined} swap={arrival} className="turn-detail-panel relative">
       {expanded ? expanded(close, setArrival, shown ? readingAnchor : undefined)
         : text && <DetailBody readingAnchor={shown ? readingAnchor : undefined} readingSurface={readingSurface}>{renderText ? renderText(text) : text}</DetailBody>}
     </DisclosureBody>}

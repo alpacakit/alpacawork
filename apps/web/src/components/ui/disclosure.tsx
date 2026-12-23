@@ -16,6 +16,7 @@ import {
   syncFoldsToPinnedRow,
   unfoldTime,
 } from "./fold-motion";
+import type { HandOver } from "./hand-over";
 import { reducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -34,10 +35,12 @@ export { isDisclosureMoving, onArrival, onFoldFrame, onFoldSettled, registerFold
  * while it folds. What it holds is first mounted as it opens; with `eager`, from the start, closed and out of reach
  * (fields a draft registers, places a jump looks for). With `scrollBack`, a close whose top is scrolled out of sight ends in sight: as it starts, it scrolls the
  * list back and returns by how much, and the body folds from the height still seen, its content staying where it is drawn.
+ * With `takes`, it takes over the words of a line above it (`useHandOver`): it unfolds from that line's room and folds back
+ * into it.
  * What it holds stands in one `flow-root` box so foot margins stay inside its measured height.
  */
-export function DisclosureBody({ open, least, swap, release, eager, scrollBack, id, className, children }: { open: boolean; least?: number | (() => number); swap?: string; release?: boolean;
-  eager?: boolean; scrollBack?: (body: HTMLElement) => number; id?: string; className?: string;
+export function DisclosureBody({ open, least, swap, release, eager, scrollBack, takes, id, className, children }: { open: boolean; least?: number | (() => number); swap?: string; release?: boolean;
+  eager?: boolean; scrollBack?: (body: HTMLElement) => number; takes?: HandOver; id?: string; className?: string;
   children: ReactNode }) {
   const [seen, setSeen] = useState(open);
   // Latch before committing: the body's first opening must not cause a second commit just to remember it was seen.
@@ -169,8 +172,9 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
     // From where it is drawn, a move turned back on the way included.
     const drawnHeight = currentFoldHeight(box);
     const back = open ? 0 : scrollBack?.(box) ?? 0;
-    const from = drawnHeight - back;
-    const to = open ? whole() : preview;
+    const line = takes?.room() ?? 0;
+    const from = (drawnHeight || (open ? line : 0)) - back;
+    const to = open ? whole() : preview + line;
     const finalHeight = open ? "" : folded;
     target.current = to;
     const scheduleRelease = !open && release;
@@ -181,8 +185,11 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
       from,
       to,
       contentShift: back,
+      over: open ? 0 : line,
+      carries: line > 0,
       finalHeight,
     });
+    if (session && line) takes?.start(box, open);
     if (!session) {
       target.current = null;
       steady.current = open ? to : null;

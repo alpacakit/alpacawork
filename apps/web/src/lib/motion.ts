@@ -340,6 +340,8 @@ export function glideFlowAround(
     siblingId?: string;
     surfaceId?: string;
     startTime?: CSSNumberish | null;
+    /** The move is one of several a surface may hold at once, laid out at their ends together: its edge goes to the sum. */
+    adds?: boolean;
   },
 ): { animations: Animation[]; siblingGlides: FlowSiblingGlide[]; cleanup: () => void } {
   const { from: fromY, to: toY } = shift;
@@ -415,7 +417,13 @@ export function glideFlowAround(
     ...(options.surfaceId ? { id: options.surfaceId } : {}),
   };
   for (const { element: surface } of surfaces) {
-    const edge = glideSurfaceEdge(surface, fromY, toY, surfaceTiming);
+    const ends = surfaceEnds.get(surface) ?? new Map<HTMLElement, number>();
+    if (options.adds) {
+      surfaceEnds.set(surface, ends.set(element, toY));
+      surfaceCleanups.push(() => ends.delete(element));
+    }
+    const others = [...ends].reduce((sum, [holder, end]) => holder === element ? sum : sum + end, 0);
+    const edge = glideSurfaceEdge(surface, fromY, toY + others, surfaceTiming);
     if (!edge) continue;
     animations.push(...edge.animations);
     surfaceCleanups.push(edge.stop);
@@ -559,6 +567,8 @@ function glideSurfaceEdge(
   void animations[0]!.finished.then(() => { if (!keepFill) stop(); }, stop);
   return { animations, stop };
 }
+/** Where each move under way in a surface leaves its bottom edge, against where it is laid out until that move ends. */
+const surfaceEnds = new WeakMap<HTMLElement, Map<HTMLElement, number>>();
 const activeSurfaceEdges = new WeakMap<HTMLElement, { stop: () => void; drawnBottom: () => number }>();
 
 /** `rect` cut out of `box`: a clip-path inset that shows only `rect` with its rounded corners (0 layout per frame). */

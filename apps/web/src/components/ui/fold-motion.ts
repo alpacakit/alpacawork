@@ -269,8 +269,9 @@ export function startFold({
   from,
   to,
   contentShift = 0,
+  over = 0,
+  carries = false,
   finalHeight,
-  preserveVelocity = true,
   onFinish,
 }: {
   body: HTMLElement;
@@ -278,17 +279,19 @@ export function startFold({
   held: HTMLElement;
   from: number;
   to: number;
-  /** Vertical offset in px already covered by a restored preview line above `body` when closing. */
+  /** How far in px the scroller went back as a close started, taken off its content's place (`scrollBack`). */
   contentShift?: number;
+  /** While it moves, how far in px `body` is drawn up over what stands above it (a line it folds back into, `useHandOver`). */
+  over?: number;
+  /** Whether something fades along with it, so it runs its time even where the height stays the same. */
+  carries?: boolean;
   /** Inline `style.height` to apply once the fold completes (`""` for open/auto, `"0px"` or `"<least>px"` for closed). */
   finalHeight: string;
-  /** Whether to carry velocity from an in-flight fold; false when retargeting before first paint. */
-  preserveVelocity?: boolean;
   onFinish?: () => void;
 }): FoldSession | null {
   const prevSession = activeFolds.get(body);
   const prevRecord = lastRecord.get(body);
-  const moving = preserveVelocity !== false && prevSession && !prevSession.finished ? prevSession : null;
+  const moving = prevSession && !prevSession.finished ? prevSession : null;
   const speed = prevRecord && moving
     ? (prevRecord.to - prevRecord.from) * slope(prevRecord.curve, elapsed(moving, prevRecord) / prevRecord.time) / prevRecord.time
     : 0;
@@ -305,7 +308,7 @@ export function startFold({
   const landsOutOfView = !!seen && !opening && body.getBoundingClientRect().top + to < seen.top;
   const kept = seen && landsOutOfView ? firstFlowInView(body, seen, anchor?.scope) : null;
   if (kept) anchor?.host.keepRow(kept);
-  if (Math.abs(to - from) < 1 || landsOutOfView || reducedMotion() || typeof clip.animate !== "function" || typeof held.animate !== "function" || body.ownerDocument.hidden) {
+  if (!carries && Math.abs(to - from) < 1 || landsOutOfView || reducedMotion() || typeof clip.animate !== "function" || typeof held.animate !== "function" || body.ownerDocument.hidden) {
     body.style.height = finalHeight;
     anchor?.host.onHeightCommit();
     return null;
@@ -318,6 +321,7 @@ export function startFold({
   // the fold, but the clip, surface and following rows must keep the same reference height until then.
   const laidOut = opening ? to : from;
   body.style.height = `${laidOut}px`;
+  if (over) body.style.marginTop = `${-over}px`;
   trackOwnHeight(body, from);
   if (opening) anchor?.host.onHeightCommit();
   // Where the body's edge is drawn against its laid-out bottom, at the start and at the end. A close kept to what is
@@ -325,8 +329,9 @@ export function startFold({
   const below = seen ? Math.min(0, seen.bottom - body.getBoundingClientRect().bottom) : 0;
   const edge = opening ? { from: from - to, to: 0 } : { from: Math.max(to - from, below), to: to - from };
   const distance = Math.abs(edge.to - edge.from);
-  if (distance < 1) {
+  if (!carries && distance < 1) {
     trackOwnHeight(body, null);
+    body.style.marginTop = "";
     body.style.height = finalHeight;
     anchor?.host.onHeightCommit();
     return null;
@@ -358,6 +363,7 @@ export function startFold({
     siblingId: FOLD_SIBLING_ID,
     surfaceId: FOLD_SURFACE_ID,
     startTime: clipAnimation.startTime,
+    adds: true,
   });
   const animations: Animation[] = [clipAnimation, heldAnimation, ...flow.animations];
   const siblingGlides = flow.siblingGlides;
@@ -386,6 +392,7 @@ export function startFold({
       runningFolds.delete(session);
       if (activeFolds.get(body) === session) activeFolds.delete(body);
       trackOwnHeight(body, null);
+      body.style.marginTop = "";
       for (const anim of session.animations) {
         anim.cancel();
       }
@@ -433,38 +440,9 @@ export function startFold({
   void clipAnimation.finished.then(() => {
     if (session.finished) return;
     commitFolds([...runningFolds].filter(each => each.clipAnimation.playState === "finished"));
-  }, () => {
-    if (session.finished) return;
-    runningFolds.delete(session);
-    if (activeFolds.get(body) === session) activeFolds.delete(body);
-    trackOwnHeight(body, null);
-    flow.cleanup();
-    session.finished = true;
-    session.siblingGlides = [];
-  });
+  }, () => session.cancel());
 
   return session;
-}
-
-/**
- * Adjusts a fold started in the current commit when a paired preview line (`useHandOver`) above `body` unmounts on
- * open or mounts on close. Called synchronously before paint from `useHandOver`'s layout effect so the first line of
- * the body seamlessly continues the preview's height without animating the preview's `height` or `marginTop`.
- */
-export function adjustFoldForHandOver(body: HTMLElement, previewHeight: number, opening: boolean): void {
-  if (previewHeight < 1) return;
-  const session = activeFolds.get(body);
-  if (!session || session.finished) return;
-  if (opening && session.closing) return;
-  if (!opening && !session.closing) return;
-  const { clip, held, from, to, finalHeight, onFinish } = session;
-  if (opening) {
-    const nextFrom = Math.min(to, Math.max(from, previewHeight));
-    startFold({ body, clip, held, from: nextFrom, to, finalHeight, preserveVelocity: false, onFinish });
-    return;
-  }
-  const nextFrom = Math.max(to, from - previewHeight);
-  startFold({ body, clip, held, from: nextFrom, to, contentShift: previewHeight, finalHeight, preserveVelocity: false, onFinish });
 }
 
 function findFoldAnchor(element: HTMLElement): { scope: HTMLElement; host: FoldAnchorHost } | null {

@@ -1632,7 +1632,7 @@ test("a row's head says who sent it and on which model, in the same place closed
   for (const rule of ["stack", "data-lit:bg-history-turn-hover", "data-lit:outline-2", "[--card-px:calc(var(--history-inset)-1px)]"]) expect(record.classList).toContain(rule);
   expect(record.className).not.toMatch(/hover:bg-|(^| )px-|overflow-clip/);
   const recordHead = report.querySelector<HTMLElement>("[data-record-head]")!;
-  for (const rule of ["stack-row", "px-card"]) expect(recordHead.classList).toContain(rule);
+  for (const rule of ["rounded-(--corner-inner)", "px-card"]) expect(recordHead.classList).toContain(rule);
   expect(record.className).not.toMatch(/isolate|z-1/);
   expect(head(report).hasAttribute("data-record-toggle")).toBe(true);
   expect(head(report).className).not.toMatch(/hover:bg-(row-)?hover|peer\/head|-mx-|outline-offset-2/);
