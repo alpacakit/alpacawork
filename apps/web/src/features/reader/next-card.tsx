@@ -19,10 +19,10 @@ const LINES = ["w-3/5", "w-11/12", "w-4/5", "w-1/3", "w-3/4", "w-5/6", "w-1/3", 
 /** Gaps as between words, elsewhere on each line, so that it blurs into words and not into a bar. */
 const WORDS = "[mask-image:repeating-linear-gradient(90deg,#000_0_22px,transparent_22px_28px,#000_28px_70px,transparent_70px_77px,#000_77px_108px,transparent_108px_113px)]";
 // Blurred itself, not what is behind it, so it is drawn once however the sheet moves.
-const StandIn = () => <div data-next-stand-in className="absolute inset-0 overflow-hidden rounded-[inherit] [background:var(--card-paper)]">
-  <div className="px-5 pt-11 opacity-55 blur-[4px] narrow:px-4 narrow:pt-14">
-    <div className={`h-4 w-3/4 bg-ink/55 ${WORDS}`} />
-    <div className="mt-14 ml-4 flex h-120 flex-col gap-4 border border-history-turn-wait-line bg-history-turn-wait px-3 pt-4 narrow:mt-23">
+const StandIn = () => <div data-next-stand-in className="absolute inset-0 overflow-hidden rounded-surface [background:var(--card-paper)]">
+  <div className="absolute inset-0 opacity-55 blur-[4px]">
+    <div className={`absolute top-11 left-5 h-4 w-2/3 bg-ink/55 narrow:top-14 narrow:left-4 ${WORDS}`} />
+    <div className="absolute top-29 right-5 left-9 flex h-120 flex-col gap-4 border border-history-turn-wait-line bg-history-turn-wait px-3 pt-4 narrow:top-41 narrow:right-4 narrow:left-8">
       {LINES.map((width, at) => <div key={at} className={`h-2 shrink-0 bg-ink/45 ${WORDS} ${width}`} style={{ maskPosition: `${at * -41}px 0` }} />)}
     </div>
   </div>
