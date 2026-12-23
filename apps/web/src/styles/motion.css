@@ -277,9 +277,12 @@
   }
 }
 
-/* For the one step in which the theme changes (state/theme.ts setTheme). */
-:root[data-theme-swap], :root[data-theme-swap] *, :root[data-theme-swap] *::before, :root[data-theme-swap] *::after {
-  transition: none !important;
+/* For the one step in which the theme changes (state/theme.ts setTheme). In the first layer that styles elements, where
+ * an important rule wins over every later layer's. */
+@layer base {
+  :root[data-theme-swap], :root[data-theme-swap] *, :root[data-theme-swap] *::before, :root[data-theme-swap] *::after {
+    transition: none !important;
+  }
 }
 
 /* In the utilities layer: it must win over animate-placeholder, whose shorthand would set the delay back to 0. */
