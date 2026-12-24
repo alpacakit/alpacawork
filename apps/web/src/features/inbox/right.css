@@ -23,7 +23,8 @@
     min-height: --spacing(9);
   }
   [data-inbox="columns"] [data-widget-caption] {
-    height: --spacing(7);
+    --caption-h: --spacing(7);
+    height: var(--caption-h);
   }
   [data-overview-card] [data-widget-caption] {
     container: card-heading / inline-size;
@@ -31,7 +32,7 @@
   }
   /* On one line the controls hang out of the heading's height, so a second line of figures is all that adds to it. */
   [data-overview-card] [data-widget-caption] > * {
-    margin-block: calc((--spacing(7) - var(--control)) / 2);
+    margin-block: calc((var(--caption-h) - var(--control)) / 2);
   }
   /* In the narrowest column its words come before the mark that it opens. */
   @container card-heading (max-width: 15.75rem) {
