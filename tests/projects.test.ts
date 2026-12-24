@@ -496,6 +496,9 @@ test('policies are saved whole over the CLI however long, and a Run reads those 
   const listed = (await h.ok(['policy', 'list', '--texts'], { env })).policies as { project: string | null; text: string }[];
   assert.deepEqual(listed.map(({ project, text }) => [project, text]),
     [[null, 'For everyone'], ['P1', ''], [mobile.id, long.trim()], [nested.id, 'Nested rules']]);
+  // As the person, one project's: what its agents get, and nothing beside it.
+  const own = (await h.ok(['policy', 'list', '--project', mobile.id])).policies as { project: string | null; characters: number }[];
+  assert.deepEqual(own.map(({ project, characters }) => [project, characters]), [[null, 12], ['P1', 0], [mobile.id, long.trim().length]]);
   assert.equal((await h.cli(['policy', 'get', '--project', beside.id], { env })).body.error.code, 'forbidden');
   const file = join(h.base, 'run.md');
   writeFileSync(file, 'Changed by a Run');

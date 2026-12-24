@@ -128,14 +128,15 @@ test('the system instructions give the global policy, then each project\'s summa
   for (const responsible of [true, false]) assert.equal((await launch(w, work, { responsible })).includes('Ship a small increment'), false);
 });
 
-test('a project policy too long for the system instructions becomes the command that reads it', async t => {
+test('a project policy too long for the system instructions becomes the command that reads it, the summaries kept', async t => {
   const w = await workspace(t);
+  await w.write('P1', { project_summary: 'All the products' });
   const work = await w.create('Work', w.project);
   seedPolicy(w.root, w.project, 'p'.repeat(PROTOCOL_LIMITS.instructions));
   const instructions = await instructionsOf(w, work);
   assert.ok(Buffer.byteLength(instructions) <= PROTOCOL_LIMITS.instructions);
   assert.ok(instructions.includes(`${POLICY}\nToo large to include. Read each of these; where two conflict, follow the one listed later.\n` +
-    `- Test project: alpacawork policy get --project ${w.project}\n`), instructions);
+    `- alpacawork (All the products)\n- Test project: alpacawork policy get --project ${w.project}\n`), instructions);
 });
 
 test('a new request asks its owner to open the skills for the work before starting it', async t => {

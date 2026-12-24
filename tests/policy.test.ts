@@ -56,7 +56,7 @@ test('a policy is saved over the revision last read, the global one and each pro
     return writePolicy(db, { project: scope, text, expectedRevision, actor: { kind: 'human' }, at,
       reasonId: () => saveChangeReason(db, { at: Date.parse(at), actor: 'human', kind: 'policy/set', reason: 'Set in a test' }) });
   });
-  const list = () => readControl(root, db => listPolicies(db, true, () => true).policies
+  const list = () => readControl(root, db => listPolicies(db, { texts: true }, () => true).policies
     .filter(policy => policy.revision > 0).map(({ project: scope, revision, text }) => [scope, revision, text]));
   await save(null, ' For everyone \n', 0);
   await save(project, 'For this one', 0);

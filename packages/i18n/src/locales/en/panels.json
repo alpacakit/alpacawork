@@ -617,12 +617,16 @@
       "pushThisPc": "This machine"
     },
     "policy": {
-      "changedElsewhere": "This was changed elsewhere. Save again to replace it with what is here",
+      "changedElsewhere": "This policy was changed elsewhere. Save again to replace it with what you typed.",
       "global": "Global policy",
       "globalExample": "For example:\nReports: lead with the conclusion, in plain words\nNever: send anything outside without approval",
       "globalNote": "Given as written to every agent in every project. Where it conflicts with a project policy, the project policy wins.",
       "loadError": "Could not read the policies.",
-      "projectsNote": "Given as written to every agent in the project and the projects inside it."
+      "projectsNote": "Given as written to every agent in the project and the projects inside it.",
+      "savedEmpty": "Nothing is written",
+      "savedNow": "The policy as saved now",
+      "takeSaved": "Discard what I typed and use the saved policy",
+      "unconfirmed": "It could not be confirmed whether the policy was saved. What you typed is still here. Save it again."
     },
     "scope": {
       "server": "Changes to the display language or theme are saved automatically and apply to everyone on this server."
@@ -770,6 +774,7 @@
     "status": {
       "dirty": "Unsaved changes",
       "dirtyIn": "Unsaved changes ({{places}})",
+      "offline": "You are offline. You can save once you are back online.",
       "placeSeparator": ", ",
       "saved": "Saved"
     },

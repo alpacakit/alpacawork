@@ -28,14 +28,14 @@ export const policyListSchema = z.strictObject({
     project: scope,
     title: z.string().nullable().describe('The project\'s title; null for the global policy.'),
     revision: policyRevision,
-    characters: z.number().int().nonnegative().describe('Length of the text; 0 when there is none.'),
+    characters: z.number().int().nonnegative().optional().describe('Length of the text, 0 when there is none; without --texts.'),
     savedAt,
     text: z.string().optional().describe('The policy as written, with --texts.'),
-  })).describe('The global policy, then each project\'s own.'),
+  })).describe('The global policy, then each project\'s own; with --project, from the root down to that project.'),
 });
 export type PolicyList = z.infer<typeof policyListSchema>;
 
-export const policyListInput = z.strictObject({ texts: z.boolean().optional() });
+export const policyListInput = z.strictObject({ project: projectIdSchema.optional(), texts: z.boolean().optional() });
 export const policyGetInput = z.strictObject({ project: projectIdSchema.optional(), revision: policyRevision.positive().optional() });
 export const policySetInput = z.strictObject({
   project: projectIdSchema.optional(), text: z.string(), expectedRevision: policyRevision, reason: changeReasonInputSchema,

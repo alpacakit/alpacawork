@@ -16,7 +16,7 @@ import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { DEFAULT_SCHEMA, MAX_PROJECT_ALIAS_LENGTH } from "@alpacawork/contract";
 import { useFieldCatalog, useTaskSchema } from "@/data/fields";
-import { policyChanged as isPolicyChanged, usePolicies } from "@/data/policies";
+import { policyChanged as isPolicyChanged, usePolicies, type PolicyNotSaved } from "@/data/policies";
 import { useTask, useTaskView, useWorkspaceInfo } from "@/data/queries";
 import type { WorkspaceInfo } from "@/data/types";
 import { Textarea } from "@/components/ui/textarea";
@@ -28,7 +28,7 @@ import { SettingsSaveError } from "./SettingsSaveError";
 import { SchemaFields } from "./SchemaFields";
 import { TabsContent } from "@/components/ui/tabs";
 import type { ProjectTab } from "@/state/dialog-store";
-import { PolicyEditor } from "./PolicyEditor";
+import { PolicyEditor, policyProblemId } from "./PolicyEditor";
 import { ProjectBehaviorRows, ProjectNotificationRows, scopedFieldId, useScopedSettingName } from "./ScopedSettings";
 import { draftSummary, unreadableLimits, type ProjectDraft } from "./settings-draft";
 import { useSettingsDraft } from "./settings-leave";
@@ -51,7 +51,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, onArch
 }) {
   const { t } = useTranslation("panels");
   const settingName = useScopedSettingName();
-  const { form, base, task, query, tasksSchema, scopedQuery, policiesQuery, pending, busy, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason } = useProjectSave(project, { scoped: true });
+  const { form, base, task, query, tasksSchema, scopedQuery, policiesQuery, pending, busy, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason, policyProblem, setPolicyProblem } = useProjectSave(project, { scoped: true });
   const { fields: views, query: catalog } = useFieldCatalog();
   const above = useTaskSchema(project.parentId);
   const { isDirty, isSubmitting, isSubmitSuccessful, submitCount, errors } = useFormState({ control: form.control });
@@ -62,7 +62,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, onArch
   else if (errors.root?.server) status = "";
   else if (!unconfirmed && dirty) status = t("settings.status.dirty");
   else if (!unconfirmed && !form.blocked) status = t("settings.status.saved");
-  const discard = () => { form.reset(undefined, { keepErrors: form.blocked }); setReason(""); };
+  const discard = () => { form.reset(undefined, { keepErrors: form.blocked }); setReason(""); setPolicyProblem(null); };
   useSettingsDraft({ dirty, busy: isSubmitting || pending, tabs: PROJECT_DRAFT_TABS, discard });
   const draft = useWatch({ control: form.control }) as ProjectDraft;
   const policyChanged = base !== null && isPolicyChanged(base.draft.policy, draft.policy ?? "");
@@ -71,6 +71,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, onArch
   // A save refused for a field of Basic shows that field, whichever tab the save was pressed on.
   const basicRefused = !!(errors.title || errors.alias || errors.summary || errors.cwd);
   useEffect(() => { if (submitCount && basicRefused) onTab("basic"); }, [submitCount]);
+  useEffect(() => { if (policyProblem) onTab("basic"); }, [policyProblem]);
   // The field a press on the save row's hint takes the eye to; Behavior does it once its fields are there.
   const [toFix, setToFix] = useState<string | null>(null);
   // The draft waits for all reads: any failing is said with a retry, never left as the skeleton.
@@ -117,7 +118,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, onArch
         <ProjectLocationRow project={project} projects={projects} />
       </SettingList>
       <div className="mt-8" />
-      <ProjectPolicySection project={project} projects={projects} />
+      <ProjectPolicySection project={project} projects={projects} problem={policyProblem} onProblemSettled={() => setPolicyProblem(null)} />
       {views ? <SchemaFields heading={fieldsHeading} fields={fields} own={draft.ownFields ?? false} views={views} inheritedFrom={inheritedFrom}
         inherited={inheritedFields}
         onChange={(next, own) => { form.setValue("fields", next, { shouldDirty: true }); form.setValue("ownFields", own, { shouldDirty: true }); }} />
@@ -204,20 +205,29 @@ export function ProjectLocationRow({ project, projects, rootHint, preview, stack
 }
 
 /** One free text: what to write is the person's own; the example only suggests what helps (how to work, what not to do). */
-export function ProjectPolicySection({ project, projects, note, unread, short = false }: { project: Project; projects: WorkspaceInfo["projects"]; unread?: string;
+export function ProjectPolicySection({ project, projects, note, unread, problem, onProblemSettled, short = false }: { project: Project; projects: WorkspaceInfo["projects"]; unread?: string;
+  /** Why the last save left the policy unsaved, until the policy saved elsewhere is taken in its place. */
+  problem: PolicyNotSaved | null; onProblemSettled: () => void;
   /** Where it is read before the project has any inside it (setup), a note that names only this project's agents. */
   note?: string;
   /** Setup's panel, which is short: the box starts lower. */
   short?: boolean }) {
   const { t } = useTranslation("panels");
-  const { control, register } = useFormContext<ProjectDraft>();
+  const { control, register, resetField } = useFormContext<ProjectDraft>();
   const policy = useWatch({ control, name: "policy" }) ?? "";
+  useEffect(() => {
+    if (!problem) return;
+    // After the paint: a save pressed on another tab brings this one back first.
+    const frame = requestAnimationFrame(() => document.getElementById(policyProblemId("project-policy"))?.scrollIntoView?.({ block: "center" }));
+    return () => cancelAnimationFrame(frame);
+  }, [problem]);
   return <SettingSection id="project-policy-heading" title={t("project.policy")} note={note ?? t("project.policyNote")} spaced>
     {/* Shown, not behind a hover, so a phone gets it too; the detail is an element so it starts its own line under the title. */}
     <Message data-policy-vs-agents-md tone="info" size="band" className="rounded-box" title={t("project.policyVsAgentsMd.title")}
       description={<>{t("project.policyVsAgentsMd.detail")}</>} />
     <PolicyEditor key={unread === undefined ? "draft" : "unread"} id="project-policy" project={project.id} aria-labelledby="project-policy-heading"
       length={unread === undefined ? [...policy].length : null}
+      problem={problem ?? undefined} onTakeSaved={() => { resetField("policy"); onProblemSettled(); }}
       placeholder={unread ?? t("project.policyExample")} className={short ? "min-h-40" : "min-h-56"}
       {...(unread === undefined ? register("policy") : { value: "", readOnly: true })} />
     <InheritedLines project={project} projects={projects} />
@@ -244,7 +254,7 @@ export function locationAbove(projects: WorkspaceInfo["projects"], parent: strin
 /** What else this project's agents are given, folded: the global policy, then what each project above passes on, the nearest last. */
 function InheritedLines({ project, projects }: { project: Project; projects: WorkspaceInfo["projects"] }) {
   const { t } = useTranslation("panels");
-  const { policyOf } = usePolicies();
+  const { policyOf } = usePolicies(project.id);
   const above = ancestorsOf(projects, project).reverse(), shared = policyOf(null)?.text ?? "";
   if (!above.length && !shared) return null;
   return <Disclosure className="mt-2 text-sm" data-project-inherited swap="" rowClassName="touch-target-y text-muted" summary={t("project.inherited")}>

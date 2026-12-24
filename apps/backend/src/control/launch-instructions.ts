@@ -27,7 +27,8 @@ export function policySections(source: PolicySource, taskId: string, lead = ''):
       return `\n### ${link.title}${link.project === null ? '' : ` (${link.project})`}\n${body}`;
     })]),
     short: section('Policy', ['Too large to include. Read each of these; where two conflict, follow the one listed later.',
-      ...chain.map(link => `- ${link.title}: alpacawork policy get${link.project === null ? '' : ` --project ${link.project}`}`)]),
+      ...chain.map(link => `- ${[link.summary ? `${link.title} (${link.summary})` : link.title,
+        link.policy && `alpacawork policy get${link.project === null ? '' : ` --project ${link.project}`}`].filter(Boolean).join(': ')}`)]),
   };
 }
 const policySection = (source: PolicySource, taskId: string, room: number): string => {

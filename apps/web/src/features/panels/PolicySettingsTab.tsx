@@ -8,20 +8,18 @@ import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { SettingsActions } from "@/components/settings/SettingsActions";
 import { SettingSection } from "@/components/settings/SettingSection";
 import { Button } from "@/components/ui/button";
-import { FieldError } from "@/components/ui/field";
 import { ProjectTile } from "@/components/ui/project-tile";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { ApiError } from "@/data/client";
-import { policyChanged, usePolicies, useSavePolicy } from "@/data/policies";
+import { PolicyNotSaved, policyChanged, usePolicies, useSavePolicy } from "@/data/policies";
 import { useProjects, useWriteDisabled } from "@/data/queries";
 import { isAppFailure, problemText } from "@/features/forms/problem-text";
 import { useHoldReload } from "@/features/update/reload-holds";
 import { notify } from "@/lib/notify";
-import { PolicyEditor } from "./PolicyEditor";
+import { PolicyEditor, policyProblemId, type PolicyProblem } from "./PolicyEditor";
 import { useSettingsDraft } from "./settings-leave";
 
-/** One policy as typed, against the revision it was typed over; `problem` is why its last save was refused. */
-type Draft = { text: string; revision: number; problem?: string };
+/** One policy as typed, and the one it was typed over: written back to that, it is no draft. `problem` is why its last save was not made. */
+type Draft = { text: string; over: Policy; problem?: PolicyProblem };
 
 /**
  * The policy agents follow, all of it in one place: the global one, then every listed project's own under it, each in
@@ -31,7 +29,7 @@ type Draft = { text: string; revision: number; problem?: string };
 export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) {
   const { t } = useTranslation("panels");
   const projects = useProjects();
-  const { query, policyOf } = usePolicies();
+  const { query, policyOf } = usePolicies(null);
   const save = useSavePolicy(), denied = useWriteDisabled();
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
   const [reason, setReason] = useState("");
@@ -39,11 +37,11 @@ export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) 
   // The first policy the last save refused: its box is brought into view, since the boxes run past the screen.
   const [refused, setRefused] = useState<{ project: string | null } | null>(null);
   useEffect(() => {
-    if (refused) document.getElementById(`policy-${policyKey(refused.project)}-problem`)?.scrollIntoView?.({ block: "center" });
+    if (refused) document.getElementById(policyProblemId(`policy-${policyKey(refused.project)}`))?.scrollIntoView?.({ block: "center" });
   }, [refused]);
   const changed = [null, ...projects.map(({ id }) => id)].flatMap(project => {
-    const policy = policyOf(project), draft = drafts[policyKey(project)];
-    return policy && draft && policyChanged(policy.text, draft.text) ? [{ project, draft }] : [];
+    const draft = drafts[policyKey(project)];
+    return draft && policyChanged(draft.over.text, draft.text) ? [{ project, draft }] : [];
   });
   const dirty = changed.length > 0;
   const put = (project: string | null, draft: Draft | null) => setDrafts(({ [policyKey(project)]: _, ...rest }) =>
@@ -57,15 +55,15 @@ export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) 
     let failed = false, first: { project: string | null } | null = null;
     for (const { project, draft } of changed) {
       try {
-        await save({ project, text: draft.text, expectedRevision: draft.revision, reason });
+        await save({ project, text: draft.text, expectedRevision: draft.over.revision, reason });
         put(project, null);
       } catch (error) {
         failed = true;
-        if (isAppFailure(error)) { notify.failure(error, { about: "save policy" }); break; }
-        // Changed elsewhere meanwhile: what is typed stays, and saving again goes over the policy as it now is.
-        const now = error instanceof ApiError && error.retry === "reread" ? (await query.refetch()).data?.policies.find(each => each.project === project) : undefined;
+        if (!(error instanceof PolicyNotSaved) && isAppFailure(error)) { notify.failure(error, { about: "save policy" }); break; }
         first ??= { project };
-        put(project, now ? { ...draft, revision: now.revision, problem: t("settings.policy.changedElsewhere") } : { ...draft, problem: problemText(error) });
+        // What is typed stays; over a policy saved elsewhere meanwhile, saving again goes over that one.
+        put(project, error instanceof PolicyNotSaved ? { ...draft, over: error.current ?? draft.over, problem: error }
+          : { ...draft, problem: problemText(error) });
       }
     }
     setSaving(false);
@@ -80,16 +78,13 @@ export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) 
 
   const editor = (policy: Policy, labelledBy: string, example: string, className: string) => {
     const key = policyKey(policy.project), draft = drafts[key], text = draft?.text ?? policy.text;
-    return <>
-      <PolicyEditor id={`policy-${key}`} project={policy.project} length={[...text].length} aria-labelledby={labelledBy} aria-invalid={!!draft?.problem}
-        {...(draft?.problem && { "aria-describedby": `policy-${key}-problem` })}
-        placeholder={example} className={className} value={text}
-        onChange={event => { setSaved(false); put(policy.project, { text: event.target.value, revision: draft?.revision ?? policy.revision }); }} />
-      {draft?.problem && <FieldError id={`policy-${key}-problem`} className="mt-0 flex flex-wrap items-center gap-3">
-        <span>{draft.problem}</span>
-        <Button type="button" variant="outline" onClick={() => put(policy.project, null)}>{t("settings.server.reload")}</Button>
-      </FieldError>}
-    </>;
+    return <PolicyEditor id={`policy-${key}`} project={policy.project} length={[...text].length} aria-labelledby={labelledBy}
+      problem={draft?.problem} onTakeSaved={() => put(policy.project, null)}
+      placeholder={example} className={className} value={text}
+      // What was saved elsewhere stays in sight while it is worked into the words typed.
+      onChange={({ target }) => { setSaved(false); const over = draft?.over ?? policy;
+        put(policy.project, target.value === over.text ? null : { text: target.value, over,
+          problem: typeof draft?.problem === "object" ? draft.problem : undefined }); }} />;
   };
   const shared = policyOf(null)!;
   return <div data-settings-policy>

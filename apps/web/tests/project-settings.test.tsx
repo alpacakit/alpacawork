@@ -240,15 +240,20 @@ test("a goal changed elsewhere keeps the draft; Load the latest reads the projec
   await waitFor(() => expect(body().value).toBe("# Other"));
 });
 
-test("a policy whose save got no answer stays as typed when the latest is read; one changed elsewhere gives way to it", async () => {
+test("a policy whose save got no answer stays as typed and is saved again; one changed elsewhere is shown beside it and taken when asked", async () => {
   const fetcher = serve([refusal(404)]);
   await openProject();
   fireEvent.change(policy(), { target: { value: "Mine" } });
   fetcher.policies.lose = "before";
+  // Pressed on another tab, the save not made comes back to the box that says why.
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Notifications" }));
+  const seen = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
   fireEvent.click(save());
-  fireEvent.click(await screen.findByRole("button", { name: "Load the latest" }));
+  await screen.findByText(/could not be confirmed whether the policy was saved/);
   await waitFor(() => expect(save().disabled).toBe(false));
   expect(policy().value).toBe("Mine");
+  expect(screen.getByRole("tab", { name: "Basics" }).getAttribute("aria-selected")).toBe("true");
+  await waitFor(() => expect(seen.mock.contexts).toContain(document.getElementById("project-policy-problem")));
   // Written, its answer lost: reading it back finds the words sent, so the save is done.
   fetcher.policies.lose = "after";
   fireEvent.click(save());
@@ -257,8 +262,11 @@ test("a policy whose save got no answer stays as typed when the latest is read; 
   fireEvent.change(policy(), { target: { value: "Mine again" } });
   await waitFor(() => expect(save().disabled).toBe(false));
   fireEvent.click(save());
-  fireEvent.click(await screen.findByRole("button", { name: "Load the latest" }));
+  expect((await screen.findByRole("group", { name: "The policy as saved now" })).textContent).toBe("Theirs");
+  expect(policy().value).toBe("Mine again");
+  fireEvent.click(screen.getByRole("button", { name: "Discard what I typed and use the saved policy" }));
   await waitFor(() => expect(policy().value).toBe("Theirs"));
+  expect(screen.queryByText(/changed elsewhere/)).toBeNull();
 });
 
 test("fields reordered elsewhere refuse the save; Load the latest shows the new order, not the one read before", async () => {

@@ -610,12 +610,16 @@
       "pushThisPc": "此主机"
     },
     "policy": {
-      "changedElsewhere": "此内容已在其他位置更改。再次保存将以当前内容覆盖",
+      "changedElsewhere": "此准则已在其他位置更改。再次保存将以你输入的内容覆盖。",
       "global": "全局准则",
       "globalExample": "例如：\n报告：先写结论，用通俗的话\n禁止：未经批准向外部发送内容",
       "globalNote": "会原样交给所有项目的每个智能体。与项目准则冲突时，以项目准则为准。",
       "loadError": "无法读取准则。",
-      "projectsNote": "会原样交给该项目及其中各项目的每个智能体。"
+      "projectsNote": "会原样交给该项目及其中各项目的每个智能体。",
+      "savedEmpty": "没有内容",
+      "savedNow": "当前已保存的准则",
+      "takeSaved": "放弃输入，恢复为已保存的准则",
+      "unconfirmed": "无法确认准则是否已保存。你输入的内容仍在这里，请再次保存。"
     },
     "scope": {
       "server": "界面语言或主题的更改会自动保存，并对使用此服务器的所有人生效。"
@@ -760,6 +764,7 @@
     "status": {
       "dirty": "有未保存的更改",
       "dirtyIn": "有未保存的更改（{{places}}）",
+      "offline": "你已离线。恢复联网后即可保存。",
       "placeSeparator": "、",
       "saved": "已保存"
     },

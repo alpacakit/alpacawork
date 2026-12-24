@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { ControlTaskHeadDTO } from "@alpacawork/contract/control";
@@ -6,7 +6,7 @@ import { retryOf } from "@/data/client";
 import { rowWriteBasis, workspaceWriteBasis, type WriteBasis } from "@/data/connection";
 import { useTask, useTaskView, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
 import { saveSchema, useTaskSchema } from "@/data/fields";
-import { policyChanged, usePolicies, useSavePolicy } from "@/data/policies";
+import { PolicyNotSaved, policyChanged, usePolicies, useSavePolicy } from "@/data/policies";
 import { useSaveScopedSettings, useScopedSettings } from "@/data/scoped-settings";
 import type { WorkspaceInfo } from "@/data/types";
 import { intentKey, useWriteIntent } from "@/data/write-intent";
@@ -40,10 +40,10 @@ export function useProjectSave(project: Project, options?: { scoped?: boolean })
   const tasksSchema = useTaskSchema(project.id);
   const scopedQuery = useScopedSettings(project.id, includeScoped);
   const saveScoped = useSaveScopedSettings();
-  const { query: policiesQuery, policyOf } = usePolicies();
+  const { query: policiesQuery, policyOf } = usePolicies(project.id);
   const savePolicy = useSavePolicy();
-  // A policy sent with no answer, and not found saved: the next read of the latest keeps it as typed.
-  const unsettledPolicy = useRef<string | null>(null);
+  // Why the last save left the policy unsaved; what is typed stays, over the policy as it is now saved.
+  const [policyProblem, setPolicyProblem] = useState<PolicyNotSaved | null>(null);
   const [base, setBase] = useState<Base | null>(null);
   const [reason, setReason] = useState("");
   const send = (input: ProjectUpdate, opId: string, basis?: WriteBasis) => saveProject(client, input, opId, basis);
@@ -92,10 +92,17 @@ export function useProjectSave(project: Project, options?: { scoped?: boolean })
         }
         if (policyChanged(was.policy, sent.policy)) {
           const written = await savePolicy({ project: project.id, text: sent.policy, expectedRevision: saved.policyRevision, reason }).catch((error: unknown) => {
-            if (retryOf(error) === "check") unsettledPolicy.current = sent.policy;
+            if (error instanceof PolicyNotSaved) return error;
             throw error;
           });
           if (!answer.sameDraft()) return;
+          if (written instanceof PolicyNotSaved) {
+            const { current } = written;
+            keep(current ? { ...saved, policyRevision: current.revision, draft: { ...saved.draft, policy: current.text } } : saved, valid);
+            setPolicyProblem(written);
+            return false;
+          }
+          setPolicyProblem(null);
           saved = { ...saved, policyRevision: written.revision, draft: { ...saved.draft, policy: written.text } };
         }
         if (Object.keys(scoped).length) {
@@ -145,8 +152,7 @@ export function useProjectSave(project: Project, options?: { scoped?: boolean })
       scoped: scopedDraft(includeScoped ? scopedQuery.data?.settings : undefined),
       summary: draftSummary(detail.values.values), policy: policy.text };
     form.reset(start);
-    if (unsettledPolicy.current !== null) form.setValue("policy", unsettledPolicy.current, { shouldDirty: true });
-    unsettledPolicy.current = null;
+    setPolicyProblem(null);
     setBase({ hash: detail.hash, policyRevision: policy.revision, revision: scopedQuery.data?.revision ?? 0, draft: start });
   }, [base, read, query.isFetching, detail, tasksSchema.data, tasksSchema.isFetching, includeScoped, scopedQuery.data, scopedQuery.isFetching, policiesQuery.data, policiesQuery.isFetching, project.cwd, form]);
 
@@ -172,5 +178,5 @@ export function useProjectSave(project: Project, options?: { scoped?: boolean })
     setBase(null);
   };
   const { pending, busy, unproven, unconfirmed, blocked } = writes;
-  return { form, base, task, query, tasksSchema, scopedQuery, policiesQuery, pending, busy, writeDisabled, reread, unproven, unconfirmed, blocked, reason, setReason };
+  return { form, base, task, query, tasksSchema, scopedQuery, policiesQuery, pending, busy, writeDisabled, reread, unproven, unconfirmed, blocked, reason, setReason, policyProblem, setPolicyProblem };
 }

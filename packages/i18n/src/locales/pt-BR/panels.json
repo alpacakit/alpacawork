@@ -624,12 +624,16 @@
       "pushThisPc": "Este PC"
     },
     "policy": {
-      "changedElsewhere": "Isto foi alterado em outro lugar. Salve novamente para substituir por este conteúdo",
+      "changedElsewhere": "Esta política foi alterada em outro lugar. Salve novamente para substituí-la pelo que você digitou.",
       "global": "Política global",
       "globalExample": "Por exemplo:\nRelatórios: começar pela conclusão, em palavras simples\nNunca: enviar algo para fora sem aprovação",
       "globalNote": "É passada, tal como está, a todos os agentes de todos os projetos. Se divergir da política de um projeto, vale a do projeto.",
       "loadError": "Não foi possível ler as políticas.",
-      "projectsNote": "É passada, tal como está, a todos os agentes do projeto e dos projetos dentro dele."
+      "projectsNote": "É passada, tal como está, a todos os agentes do projeto e dos projetos dentro dele.",
+      "savedEmpty": "Não há nada escrito",
+      "savedNow": "Política salva atualmente",
+      "takeSaved": "Descartar o que digitei e usar a política salva",
+      "unconfirmed": "Não foi possível confirmar se a política foi salva. O que você digitou continua aqui. Salve novamente."
     },
     "scope": {
       "server": "As alterações de idioma da interface ou de tema são salvas automaticamente e aplicadas a todos neste servidor."
@@ -780,6 +784,7 @@
     "status": {
       "dirty": "Alterações não salvas",
       "dirtyIn": "Alterações não salvas ({{places}})",
+      "offline": "Você está offline. Será possível salvar quando a conexão voltar.",
       "placeSeparator": ", ",
       "saved": "Salvo"
     },

@@ -49,7 +49,7 @@ function ProjectForm({ project, projects, busy, failed, onBack, onFinish }: {
   onBack?: () => void; onFinish: (save?: () => Promise<boolean>) => Promise<void>;
 }) {
   const { t } = useTranslation("setup");
-  const { form, base, query, tasksSchema, policiesQuery, busy: saving, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason } = useProjectSave(project);
+  const { form, base, query, tasksSchema, policiesQuery, busy: saving, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason, policyProblem, setPolicyProblem } = useProjectSave(project);
   const { isDirty, isSubmitting } = useFormState({ control: form.control });
   const title = useWatch({ control: form.control, name: "title" }) ?? "";
   const policy = useWatch({ control: form.control, name: "policy" }) ?? "";
@@ -72,6 +72,7 @@ function ProjectForm({ project, projects, busy, failed, onBack, onFinish }: {
         </div>
         <div className="mt-8" />
         <ProjectPolicySection short project={project} projects={projects} note={t("project.policyNote")}
+          problem={policyProblem} onProblemSettled={() => setPolicyProblem(null)}
           unread={hasDraft ? undefined : loading ? loadingText : "—"} />
       </fieldset>
       {policyChanged && <ChangeReasonField id="setup-project-reason" className="mt-4"

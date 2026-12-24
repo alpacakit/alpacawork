@@ -437,7 +437,7 @@ export function useWidgets({ task, detail, detailStopped, shelves, index, lists,
   // History says which figures are current: read before it, they would be read again.
   const { query: stats, ready: hasStats } = useTaskRunStats(id, "self", !historyLoading);
   const hasTurns = turns.length > 0 || hasOlderTurns;
-  const policy = usePolicies(task.kind === "project").policyOf(id)?.text;
+  const policy = usePolicies(id, task.kind === "project").policyOf(id)?.text;
   const changes = useTaskChangeSummary(id, !historyLoading);
 
   const widgets = useMemo(

@@ -29,7 +29,7 @@ export function TaskAbout({ task, onFollow }: { task: ContextTask; onFollow: (id
   const needsCatalog = task.values.fields.some(id => task.values.values[id] !== undefined && !isDefaultField(id));
   const { catalog, query } = useFieldCatalog(needsCatalog);
   const isProject = task.kind === "project";
-  const { query: policies, policyOf } = usePolicies(isProject);
+  const { query: policies, policyOf } = usePolicies(task.id, isProject);
   const pending = needsCatalog && query.isLoading || isProject && policies.isLoading;
   const [goal, values] = pending ? ["", ""] : shownContextParts(task.values, catalog);
   const policy = isProject && policyOf(task.id)?.text;

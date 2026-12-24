@@ -12,7 +12,7 @@ Find out why the tests are failing, and fix it.
 
 What you send goes to the coordinator, the AI you talk to. The coordinator turns it into a task and hands it to an AI that takes it on. You can keep making requests without waiting for earlier ones to finish.
 
-Write how you want the work done in the request, too ("Make 3 options and compare them", "When it's done, have another AI check it"). What you always want goes in the [project policy](projects.md#project-policy).
+Write how you want the work done in the request, too ("Make 3 options and compare them", "When it's done, have another AI check it"). What you always want goes in the [project policy](projects.md#project-policy), or in the global policy when it is for every project.
 
 Attach images or files with the "+" in the input box, or by pasting.
 

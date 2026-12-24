@@ -19,11 +19,12 @@ export function policyServer(texts: Readonly<Record<string, string>> = { [PROJEC
     return saved;
   };
   const server = {
-    sets, write, lose: null as "before" | "after" | null,
+    sets, write, add: (project: string) => { policies.set(project, { project, revision: 0, text: "", savedAt: null }); },
+    lose: null as "before" | "after" | null,
     reply(url: unknown, init?: RequestInit): Response | undefined {
       const at = new URL(String(url), "http://screen").pathname;
       if (at.endsWith("/api/commands/policy/list")) return Response.json({ policies: [...policies.values()]
-        .map(policy => ({ ...policy, title: policy.project, characters: [...policy.text].length })) });
+        .map(policy => ({ ...policy, title: policy.project })) });
       if (!at.endsWith("/api/commands/policy/set")) return undefined;
       const sent = JSON.parse(String(init?.body)) as (typeof sets)[number], project = sent.project ?? null;
       sets.push(sent);

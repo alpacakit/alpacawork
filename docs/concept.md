@@ -60,7 +60,7 @@ Instead of looking for a setting, ask in plain sentences.
 - "When it's done, have a model other than the one that made it check it"
 - "The AI on this task seems confused; switch to a new AI and carry on"
 
-What you always want goes in the [project policy](projects.md#project-policy). The policy is an agreement with the AI, not something a mechanism enforces.
+What you always want goes in the [project policy](projects.md#project-policy), or in the global policy when it is for every project. The policy is an agreement with the AI, not something a mechanism enforces.
 
 The `AGENTS.md`, `CLAUDE.md`, skills and MCP you use now keep working as they are.
 

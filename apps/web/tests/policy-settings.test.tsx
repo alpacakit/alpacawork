@@ -28,9 +28,31 @@ test("the Policy tab shows every policy whole and saves each changed one against
   expect(policies.sets).toEqual([{ text: "Report last", expectedRevision: 1, reason: "Tidy up" },
     { project: "P100", text: "My rules", expectedRevision: 1, reason: "Tidy up" }]);
   expect(box(/^Shop/).value).toBe("My rules");
+  expect(screen.getByRole("group", { name: "The policy as saved now" }).textContent).toBe("Their rules");
   // Saving again goes over the policy as it now is.
   press("Save");
   await screen.findByText("Saved");
   expect(policies.sets.at(-1)).toEqual({ project: "P100", text: "My rules", expectedRevision: 2, reason: "Tidy up" });
-  expect(within(document.querySelector<HTMLElement>("[data-settings-policy]")!).queryByRole("button", { name: "Load the latest" })).toBeNull();
+  expect(within(document.querySelector<HTMLElement>("[data-settings-policy]")!).queryByRole("group", { name: "The policy as saved now" })).toBeNull();
+});
+
+test("a box written back to what it was is no draft, and a project made while the tab is open gets its box", async () => {
+  const policies = policyServer({ global: "", P100: "Shop rules" });
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => policies.reply(url, init) ?? refusal(404));
+  const shop = project({ id: "P100", title: "Shop" });
+  const view = (tasks: ReturnType<typeof dto>[], policyRevisions = {}) => {
+    const data = screenData(tree({ tasks }));
+    return <TestWorkspace data={{ ...data, info: { ...data.info, policyRevisions } }}><SettingsHost /></TestWorkspace>;
+  };
+  const { rerender } = render(view([dto(), shop]));
+  act(() => useDialogStore.getState().open("settings", { tab: "policy" }));
+  const box = (name: string | RegExp) => screen.findByRole<HTMLTextAreaElement>("textbox", { name });
+  fireEvent.change(await box("Global policy"), { target: { value: "x" } });
+  fireEvent.change(await box("Global policy"), { target: { value: "" } });
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  policies.write(null, "Theirs");
+  policies.add("P200");
+  rerender(view([dto(), shop, project({ id: "P200", title: "App" })], { global: 1 }));
+  await box(/^App/);
+  expect((await box("Global policy")).value).toBe("Theirs");
 });
