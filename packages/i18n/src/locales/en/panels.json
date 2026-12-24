@@ -1045,6 +1045,7 @@
     "inherit": "Same as “{{name}}”",
     "inheritScope": "Same as {{name}}",
     "inheritGlobal": "Same as global settings",
+    "inheritModels": "AIs and models from “{{name}}”",
     "quotedName": "“{{name}}”",
     "override": "Set custom order",
     "cleared": "Custom order cleared",

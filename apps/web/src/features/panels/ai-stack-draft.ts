@@ -1,5 +1,5 @@
 import { completeAiStack, type AiStackPrefix } from '@alpacawork/contract';
-import { InvalidAgentSelection, coordinatorStartValues, editOfferedSelection, offeredChoices, resolveOfferedSelection, type SelectionOffer } from '@alpacawork/contract/agent-selection';
+import { InvalidAgentSelection, coordinatorStartValues, editOfferedSelection, offeredChoices, resolveOfferedSelection, sharedWithCoordinator, type Selection, type SelectionOffer } from '@alpacawork/contract/agent-selection';
 import { agentOffer, type AgentDraft } from './agent-settings-draft';
 
 /**
@@ -91,10 +91,15 @@ export function withRowValue(row: StackRowDraft, key: string, value: string | nu
 export const withRowAgent = (agent: AgentDraft, row: StackRowDraft,
   start: (agent: AgentDraft) => Values = startValues): StackRowDraft => ({ ...row, agent: agent.name, values: start(agent) });
 /** Where the input's AI starts on `agent`: the contract's one rule (`coordinatorStartValues`), read from the agent's card. */
-export function coordinatorStart(agent: AgentDraft): Values {
+export function coordinatorStart(agent: AgentDraft, explicit: Selection = {}): Values {
   const offer = agentOffer(agent);
-  try { return offer ? coordinatorStartValues(offer) : {}; }
+  try { return offer ? coordinatorStartValues(offer, explicit) : {}; }
   catch (error) { if (error instanceof InvalidAgentSelection) return {}; throw error; }
+}
+/** A row of the Default order as the input's AI takes it: the same AI and model, from the input's own effort. */
+export function sharedRow(row: StackRowDraft, agents: readonly AgentDraft[]): StackRowDraft {
+  const agent = agents.find(each => each.name === row.agent), values = sharedWithCoordinator(row.values);
+  return { ...row, values: { ...(agent && coordinatorStart(agent, values)), ...values } };
 }
 /** A generated row follows the agent's defaults until the person edits the order or values of this stack. */
 function fillStack(rows: readonly StackRowDraft[], agents: readonly AgentDraft[],

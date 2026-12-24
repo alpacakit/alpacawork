@@ -29,8 +29,8 @@ export function resolveAiRow(config: AgentsSettings, row: AiPrefixRow, options: 
   const sameModel = agentRows.filter(candidate => (candidate.values?.model === undefined ? defaultModel : candidate.values.model) === model);
   const inherited: Selection = Object.assign({}, ...sameModel.reverse().map(candidate => candidate.values));
   const modelValue: Selection = model === undefined ? {} : { model };
-  const initialForModel = options.coordinator ? coordinatorStartValues(offer, modelValue) : modelValue;
-  const values = { ...initialForModel, ...inherited, ...row.values };
+  const chosen = { ...modelValue, ...inherited, ...row.values };
+  const values = options.coordinator ? { ...coordinatorStartValues(offer, chosen), ...chosen } : chosen;
   return { agent: row.agent, values: resolveAgentSelection(compiled, values).values };
 }
 

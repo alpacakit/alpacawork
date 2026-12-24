@@ -386,7 +386,7 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
   /** Whose order `key` follows, when it has none of its own. */
   const followsText = (key: ModelOrderKey, followed: ModelOrderKey, source = table) =>
     followed.work !== key.work || followed.coordinator !== key.coordinator || !same(followed.target, key.target)
-      ? t('models.inherit', { name: orderSource(followed, source) })
+      ? t(key.coordinator && !followed.coordinator ? 'models.inheritModels' : 'models.inherit', { name: orderSource(followed, source) })
       : followed.project ? t('models.inheritScope', { name: name(followed.project) }) : t('models.inheritGlobal');
   const context = { table, scopes, agents, name, orderSource, followsText, change };
   const openOrder = (key: ModelOrderKey) => {

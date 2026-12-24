@@ -4,7 +4,7 @@ import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import {
   AgentUnavailable, InvalidAgentSelection, SelectionRequired, aiStackPrefixSchema, checklistNumber,
-  modelWorkOrderStages, modelRowRestoration, modelOrderKey, modelRowNameSchema, modelExclusionMatches, restoredModelContent, modelRulesResultSchema, offeredChoices, selectionOffer, recommendedModelEdits,
+  modelWorkOrderStages, modelRowRestoration, modelOrderKey, modelRowNameSchema, modelExclusionMatches, restoredModelContent, modelRulesResultSchema, offeredChoices, selectionOffer, sharedWithCoordinator, recommendedModelEdits,
   modelRuleKeySchema, modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema, placementModelPickSchema,
   type AiRow, type AiStackPrefix, type ModelExclusion, type ModelPickInputs, type ModelRuleEdit, type ModelRuleKey,
   type ModelAvailability, type ModelRuleListInput, type ModelRuleSelector, type ModelRuleSetInput,
@@ -51,6 +51,12 @@ export const modelRootKey = (coordinator = false) => modelOrderKey(null, null, n
 const orderOf = (version: ModelRuleVersion | null): ModelRuleOrder => version ? modelRuleOrderSchema.parse(version.content) : EMPTY_ORDER;
 const rowOf = (version: Pick<ModelRuleVersion, 'content'>): ModelRuleRow => modelRuleRowSchema.parse(version.content);
 const explicitRows = (prefix: AiStackPrefix): AiPrefixRow[] => prefix.filter(row => row !== 'stop');
+/** The order's AIs as this reader takes them: the coordinator shares the Default order, apart from its effort. */
+function prefixOf(version: ModelRuleVersion | null, coordinator: boolean): AiStackPrefix {
+  const { prefix } = orderOf(version);
+  if (!coordinator || version?.key.kind !== 'order' || version.key.coordinator) return prefix;
+  return prefix.map(row => row === 'stop' || !row.values ? row : { ...row, values: sharedWithCoordinator(row.values) });
+}
 const taskKey = (coordinator = false): ModelWorkKey => ({ coordinator, work: null, target: null });
 export const coordinatorModelScope = () => ({ project: null, key: taskKey(true) });
 const candidatesOf = (scope: ModelPickInputs, key: ModelWorkKey, project: string | null) =>
@@ -364,13 +370,13 @@ export class ModelRules {
       versions.flatMap(version => {
         if (!version) return [];
         const order = orderOf(version);
-        return [{ prefix: order.prefix, source: candidateSource(kind, version), root: kind === 'root',
+        return [{ prefix: prefixOf(version, coordinator), source: candidateSource(kind, version), root: kind === 'root',
           filter: { scope: kind === 'root' ? 'root' : 'work', version: version.id, rules: order.exclude } }];
       });
     const specific = orderStages(beforeParent, preferWork ? 'preferred_work' : 'work');
     const parentStage = focus ? null : find(stageKey('parent'));
     const defaults = [...specific.flatMap(row => explicitRows(row.prefix)),
-      ...explicitRows(orderOf(parentStage).prefix), ...rootStages.flatMap(row => explicitRows(orderOf(row).prefix))];
+      ...explicitRows(orderOf(parentStage).prefix), ...rootStages.flatMap(row => explicitRows(prefixOf(row, coordinator)))];
     const policyStages = [
       ...requestPolicies.map(p => ({ prefix: p.prefix, source: candidateSource('request_policy', null, false, p.source) })),
       ...placementPolicies.map(p => ({ prefix: p.prefix, source: candidateSource('placement_policy', null, false, p.source) })),
@@ -389,8 +395,8 @@ export class ModelRules {
     addFilter(filters, 'placement', null, placing?.input.exclude ?? []);
     const excluded: Rejection[] = [], accepted: (Candidate & { filters: Filter[] })[] = [];
     const overlay = selected && Object.keys(selected).length ? selected : undefined;
-    const resolve = (row: AiPrefixRow, source: Source, rank: number, lookup: readonly AiPrefixRow[], auto = false) => {
-      try { return resolveAiRow(this.config, row, { rows: lookup, coordinator: auto && coordinator }); }
+    const resolve = (row: AiPrefixRow, source: Source, rank: number, lookup: readonly AiPrefixRow[]) => {
+      try { return resolveAiRow(this.config, row, { rows: lookup, coordinator }); }
       catch (error) {
         if (!expectedSelectionError(error)) throw error;
         if (source.named) throw this.invalidLaunch(row.agent, error);
@@ -435,7 +441,7 @@ export class ModelRules {
       const lookup = entry.root ? explicitRows(entry.prefix) : source.source === 'completion' ? [] : defaults;
       for (const [rank, row] of entry.prefix.entries()) {
         if (row === 'stop') break stagesLoop;
-        const resolved = resolve(row, source, rank, lookup, source.source === 'completion');
+        const resolved = resolve(row, source, rank, lookup);
         if (resolved) {
           if (entry.root) explicit.push(resolved);
           consider(resolved, source, rank, applicable);

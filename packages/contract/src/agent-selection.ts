@@ -149,6 +149,11 @@ export function duplicateListedAgent(compiled: CompiledAgentSetting): WrittenAge
   return { ...structuredClone(compiled.setting), adapter: compiled.adapter, params, without, models,
     initialModel: offer.model?.initial ?? undefined, context: copiedContext };
 }
+/** What the coordinator takes from the Default order: its AIs and models, not the effort chosen there for tasks. */
+export function sharedWithCoordinator({ effort: _, ...values }: Selection): Selection {
+  return values;
+}
+
 /** The coordinator starts on the agent's initial values, with low effort where the first model supports it. */
 export function coordinatorStartValues(offer: SelectionOffer, explicit: Selection = {}): Selection {
   const { values, choices } = resolveOfferedSelection(offer, explicit);

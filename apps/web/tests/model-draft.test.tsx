@@ -23,6 +23,22 @@ test('a project inherits the generated default before any model order is saved',
   expect(source?.rows.map(row => row.agent)).toEqual(['claude', 'codex']);
 });
 
+test('the input takes the default order at its own effort, as the server does', () => {
+  const agents = readServerAgents(`agents:
+  claude:
+    params:
+      model: [sonnet]
+      effort: [high, low]
+`);
+  if (!agents.ok) throw new Error('Invalid agent fixture');
+  const saved = modelOrderKey(null);
+  const edits = new Map<string, Draft>([[modelRuleId(saved), { ...draftOf(saved),
+    rows: [{ id: 'first', agent: 'claude', values: { model: 'sonnet', effort: 'high' } }] }]]);
+  const table = modelTable([], edits, [null], agents.value.agents);
+  expect(table.resolve(modelOrderKey(null, null, null, true))?.rows[0]?.values).toEqual({ model: 'sonnet', effort: 'low' });
+  expect(table.resolve(saved)?.rows[0]?.values).toEqual({ model: 'sonnet', effort: 'high' });
+});
+
 test('the continuation uses the parent and default orders, and ends at a fixed parent', () => {
   const parent = modelOrderKey(null, 'W1');
   const child = modelOrderKey(null, 'W2');
