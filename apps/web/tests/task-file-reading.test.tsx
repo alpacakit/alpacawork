@@ -2,24 +2,39 @@ import { expect, test } from "vitest";
 import { fileOpening } from "../src/domain/task-files";
 import { deliverableAddress, turnsAddress, viewerCopy, viewerTarget } from "../src/domain/viewer-target";
 import { tabAddress, tabFromView } from "@/features/inbox/tab-kinds";
+import { pickWorkTurn } from "@/features/inbox/TurnWorkTab";
+import type { TurnBoundary } from "@/features/reader/turns/turn-checks";
 import { decodeText } from "../src/domain/text-bytes";
 import { fileReading } from "../src/features/reader/viewer/FilePages";
 import { fileTakes } from "../src/features/reader/viewer/Viewer";
 import { isStep } from "../src/state/history-step";
 import type { Navigation } from "../src/state/view-store";
 
-test("turn links keep an opaque turn key and select one item tab for the addressed task", () => {
+test.each(["turns", "work"] as const)("%s links keep an opaque turn key and select one item tab for the addressed task", kind => {
   const turnKey = "返事 + &?/#";
-  const address = turnsAddress("T1", turnKey);
-  expect(viewerTarget(address)).toEqual({ kind: "turns", task: "T1", turnKey });
-  expect(viewerTarget(turnsAddress("T1"))).toEqual({ kind: "turns", task: "T1" });
-  expect(viewerTarget("turns:T1/notes.md")).toBeNull();
+  const address = turnsAddress(kind, "T1", turnKey);
+  expect(viewerTarget(address)).toEqual({ kind, task: "T1", turnKey });
+  expect(viewerTarget(turnsAddress(kind, "T1"))).toEqual({ kind, task: "T1" });
+  expect(viewerTarget(`${kind}:T1/notes.md`)).toBeNull();
   for (const device of ["desk", "phone"] as const) {
     const tab = tabFromView("T1", "task", address, undefined, device);
-    expect(tab).toMatchObject({ kind: "turns", id: "turns", turnKey });
+    expect(tab).toMatchObject({ kind, id: kind, turnKey });
     expect(tabAddress("T1", tab!)).toEqual({ pane: "task", view: address });
     expect(tabFromView("T2", "task", address, undefined, device)).toBeNull();
   }
+});
+
+test("the Work details tab shows the turn picked, waits while it is looked for, and goes to the newest when it is gone", () => {
+  const turns = ["D3", "D2", "D1"].map(key => ({ key })) as TurnBoundary[];
+  const pick = (key: string | undefined, looking = false) => {
+    const { shown, newer, older } = pickWorkTurn(turns, key, looking);
+    return [older?.key, shown?.key, newer?.key];
+  };
+  expect(pick(undefined)).toEqual(["D2", "D3", undefined]);
+  expect(pick("D2")).toEqual(["D1", "D2", "D3"]);
+  expect(pick("D1")).toEqual([undefined, "D1", "D2"]);
+  expect(pick("D0", true)).toEqual([undefined, undefined, undefined]);
+  expect(pick("D0")).toEqual(["D2", "D3", undefined]);
 });
 
 test("a Task's folder opens as the Files tab's sheet, a picture as its slide, any other file in the viewer over its folder", () => {

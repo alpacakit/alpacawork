@@ -108,11 +108,15 @@
     min-height: var(--header-sub-h);
   }
 
-  /* The one inset for Files, Context, Stats and the turns list: the pane's, on the desktop and in the phone's sheet. */
+  /* The one inset for Files, Context, Stats and the turns list: the pane's, on the desktop and in the phone's sheet.
+   * A heading that stays while its rows pass (.lane-head) stops at the page's top edge, over that inset. */
+  [data-widget-page] { --day-over: 0px; }
   [data-inbox="columns"] [data-widget-page] {
+    --history-sticky-edge: calc(-1 * --spacing(5));
     padding: --spacing(5) var(--pane-inset);
   }
   [data-phone-panel] [data-widget-page] {
+    --history-sticky-edge: calc(-1 * --spacing(2));
     padding-block-start: --spacing(2);
     padding-inline: var(--pane-inset);
   }

@@ -28,6 +28,8 @@ type TabFields = {
   "check-catalog": CheckCatalogView & { owner?: string; specificCheck?: true };
   checklist: { itemId: string; seq?: number; owner?: string };
   turns: { turnKey?: string; owner?: string };
+  /** One turn's work: the turn picked, or the newest as it comes. */
+  work: { turnKey?: string };
   stats: { owner?: string };
   context: { owner?: string };
   files: { path?: string; owner?: string };
@@ -149,10 +151,16 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   },
   turns: {
     ...onRight, scope: "task",
-    idOf: (tab) => tab.owner ? turnsAddress(tab.owner) : "turns",
+    idOf: (tab) => tab.owner ? turnsAddress("turns", tab.owner) : "turns",
     fromView: (task, _, target, destination) => target?.kind === "turns" && (target.task === task || destination === "analysis")
       ? { kind: "turns", turnKey: target.turnKey, ...(destination === "analysis" && { owner: target.task }) } : null,
-    address: (task, tab) => itemAddress(turnsAddress(tabOwner(task, tab), tab.turnKey)),
+    address: (task, tab) => itemAddress(turnsAddress("turns", tabOwner(task, tab), tab.turnKey)),
+  },
+  work: {
+    ...onRight, scope: "task", besideTask: true,
+    fromView: (task, _, target, destination) => target?.kind === "work" && target.task === task && (destination === "desk" || destination === "phone")
+      ? { kind: "work", turnKey: target.turnKey } : null,
+    address: (task, tab) => itemAddress(turnsAddress("work", task, tab.turnKey)),
   },
   stats: {
     ...onRight, scope: "task",

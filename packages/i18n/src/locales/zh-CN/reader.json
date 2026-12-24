@@ -854,6 +854,11 @@
     },
     "within": "（{{what}}）",
     "work": "工作详情",
+    "workTab": {
+      "next": "下一回合",
+      "pick": "选择回合",
+      "previous": "上一回合"
+    },
     "workUnread": "无法读取工作详情",
     "you": "你",
     "legend": {

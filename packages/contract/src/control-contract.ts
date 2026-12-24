@@ -952,15 +952,17 @@ export type TaskProjectedFilesDTO = z.infer<typeof taskProjectedFilesSchema>;
 export const HISTORY_WINDOW_SIZE = 80;
 export const HISTORY_WINDOW_MAX = 2000;
 /**
- * Read one continuous range. Its upper edge is the latest event or the inclusive cursor `at`. Refreshes
- * keep the newest `keep` events since the lower edge, or widen to a protected key within HISTORY_WINDOW_MAX.
- * An older page continues below `before`.
+ * Read one continuous range, or one turn. A range's upper edge is the latest event or the inclusive cursor `at`.
+ * Refreshes keep the newest `keep` events since the lower edge, or widen to a protected key within HISTORY_WINDOW_MAX.
+ * An older page continues below `before`. `turn` reads every event of that turn wherever they stand, without what its
+ * own work tells.
  */
 export const historyWindowRequestSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('latest'), at: historyCursorSchema.optional() }).strict(),
   z.object({ mode: z.literal('since'), at: historyCursorSchema.optional(), since: historyCursorSchema, keep: z.number().int().min(1).max(HISTORY_WINDOW_MAX) }).strict(),
   z.object({ mode: z.literal('protect'), at: historyCursorSchema.optional(), since: historyCursorSchema, protect: historyCursorSchema }).strict(),
   z.object({ mode: z.literal('older'), before: historyCursorSchema, limit: z.number().int().min(1).max(HISTORY_WINDOW_SIZE) }).strict(),
+  z.object({ mode: z.literal('turn'), turn: z.string().min(1).max(512) }).strict(),
 ]);
 export type HistoryWindowRequest = z.infer<typeof historyWindowRequestSchema>;
 /**

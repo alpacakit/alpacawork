@@ -490,8 +490,13 @@ function* recordedEventSteps(records: RecordsReader, id: string, fromChild = fal
 const wordsSaidOn = (records: RecordsReader, id: string): ReadonlySet<string> => new Set(records.recordParts(id, historyDialogues)?.dialogues.map(dialogue => dialogue.messageId));
 
 /** Slice by cursor position, including an absent/deleted boundary; timestamps alone cannot describe a History window. */
-export function historyWindow(events: readonly HistoryEvent[], input: HistoryWindowRequest, told: (event: HistoryEvent) => boolean = () => false): Pick<TaskHistoryWindowDTO, 'events' | 'oldestKey' | 'hasOlder'> {
+export function historyWindow(events: readonly HistoryEvent[], input: HistoryWindowRequest, turnOf: (event: HistoryEvent) => HistoryEvent['turn'] = () => undefined): Pick<TaskHistoryWindowDTO, 'events' | 'oldestKey' | 'hasOlder'> {
   const request = historyWindowRequestSchema.parse(input);
+  const told = (event: HistoryEvent) => turnOf(event)?.part === 'told';
+  if (request.mode === 'turn') {
+    const page = events.filter(event => turnOf(event)?.key === request.turn && !told(event));
+    return { events: page, oldestKey: page.length ? historyCursor(page.at(-1)!) : null, hasOlder: false };
+  }
   // A read ends at the events it was asked for; what the work tells between them comes with them, within the limit.
   const through = (start: number, count: number) => Math.min(historyCount(events, count, start, at => told(events[at]!)), start + Math.max(count, HISTORY_WINDOW_MAX / 4));
   // The list is newest first, in code-unit cursor order (the same comparison as compareHistoryEvents).
@@ -807,7 +812,7 @@ export class ProjectedHistory {
     const held = history.releasedTurns, pv = frame.requiredPv.history[id] ?? 0;
     const valid = held?.events === history.events && held.pv === pv &&
       (held.checkedPv === frame.pv || readsUnchanged(frame.records, held.reads)) ? held : undefined;
-    const slice = (parts: WindowTurns['parts']) => historyWindow(history.events, request, event => parts.get(event)?.part === 'told');
+    const slice = (parts: WindowTurns['parts']) => historyWindow(history.events, request, event => parts.get(event));
     const keysOf = (window: ReturnType<typeof historyWindow>, parts: WindowTurns['parts']) =>
       new Set(window.events.flatMap(event => { const key = parts.get(event)?.key; return key ? [key] : []; }));
     if (valid) {

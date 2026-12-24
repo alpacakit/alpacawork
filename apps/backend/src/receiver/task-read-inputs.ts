@@ -10,6 +10,7 @@ export const historyWindowInput = z.discriminatedUnion('mode', [
   z.object({ task: taskIdSchema, mode: z.literal('protect'), at: historyCursorSchema.optional(), since: historyCursorSchema, protect: historyCursorSchema }).strict(),
   z.object({ task: taskIdSchema, mode: z.literal('older'), before: historyCursorSchema,
     limit: z.coerce.number().int().min(1).max(HISTORY_WINDOW_SIZE).default(HISTORY_WINDOW_SIZE) }).strict(),
+  z.object({ task: taskIdSchema, mode: z.literal('turn'), turn: z.string().min(1).max(512) }).strict(),
 ]).superRefine((value, ctx) => {
   if (value.mode === 'protect' && value.protect < value.since)
     ctx.addIssue({ code: 'custom', path: ['protect'], message: 'Protected event is outside the held window' });

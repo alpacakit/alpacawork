@@ -348,7 +348,7 @@ export type TurnBoundary = {
  * The one place that collects TurnHead records from loaded History pages and merges the live working turn's head.
  * The History window may include a focused turn beyond the currently loaded catalog pages.
  */
-export function collectTurnHeads(pages: readonly TaskHistoryDTO[] | undefined): Map<string, TurnHead> {
+export function collectTurnHeads(pages: readonly (Pick<TaskHistoryDTO, "turns"> & Partial<Pick<TaskHistoryDTO, "live">>)[] | undefined): Map<string, TurnHead> {
   const heads = new Map<string, TurnHead>();
   for (const page of pages ?? []) {
     for (const [key, head] of Object.entries(page.turns ?? {})) heads.set(key, head);

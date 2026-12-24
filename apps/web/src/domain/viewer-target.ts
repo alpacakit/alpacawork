@@ -5,6 +5,7 @@ import { fileKind, isAbsolutePath, TASK_ID_PATTERN, type CheckListScope } from "
  * - `<Task ID>/<path>`: a file of that Task's folder (relative) or code location (absolute).
  * - `checklist:<Task ID>[/<C#>[@<seq>]]`: a checklist item (optionally focused on one verdict sequence).
  * - `turns:<Task ID>[?turn=<key>]`: the turn list, optionally focused on a turn.
+ * - `work:<Task ID>[?turn=<key>]`: the work of one turn; the newest without a turn.
  * - `changes:<Task ID>[?scope=all]`, `automations:<Task ID>[?scope=all]`: the change history or the automations beside a
  *   task, of that task and the tasks below it unless the scope says all.
  * - `check-catalog:<Task or Project ID>[/<K#>][?path=<folder>&scope=global|project]`: the registered checks available to the named scope.
@@ -37,7 +38,8 @@ export type AutomationViewerTarget = {
 };
 export type CheckCatalogView = { check?: string; path?: string; scope?: CheckListScope };
 type CheckCatalogTarget = { kind: "check-catalog"; task: string } & CheckCatalogView;
-export type TurnsViewerTarget = { kind: "turns"; task: string; turnKey?: string };
+export type TurnsKind = "turns" | "work";
+export type TurnsViewerTarget = { kind: TurnsKind; task: string; turnKey?: string };
 export type AppContentKind = "changes" | "automations";
 export type AppContentViewerTarget = { kind: AppContentKind; task: string; all?: true };
 export type ViewerTarget = AppContentViewerTarget | CheckCatalogTarget | FileViewerTarget | ChecklistViewerTarget | DeliverableViewerTarget | DeliverableDiffViewerTarget | DeliverableHtmlViewerTarget | AutomationViewerTarget | TurnsViewerTarget;
@@ -92,10 +94,10 @@ export function viewerTarget(value: string): ViewerTarget | null {
     return { kind: "check-catalog", task: catalog[1]!, check: catalog[2], path: params.get("path") || undefined,
       scope: scope === "global" || scope === "project" ? scope : undefined };
   }
-  const turns = /^turns:(T\d+)(?:\?(\S+))?$/.exec(value);
+  const turns = /^(turns|work):(T\d+)(?:\?(\S+))?$/.exec(value);
   if (turns) {
-    const turnKey = new URLSearchParams(turns[2]).get("turn");
-    return { kind: "turns", task: turns[1]!, ...(turnKey && { turnKey }) };
+    const turnKey = new URLSearchParams(turns[3]).get("turn");
+    return { kind: turns[1] as TurnsKind, task: turns[2]!, ...(turnKey && { turnKey }) };
   }
   const app = /^(changes|automations):(T\d+)(\?scope=all)?$/.exec(value);
   if (app) return { kind: app[1] as AppContentKind, task: app[2]!, ...(app[3] && { all: true }) };
@@ -117,8 +119,8 @@ export function checklistAddress(task: string, item?: string, seq?: number): str
   return seq ? `checklist:${task}/${item}@${seq}` : `checklist:${task}/${item}`;
 }
 
-export function turnsAddress(task: string, turnKey?: string): string {
-  const base = `turns:${task}`;
+export function turnsAddress(kind: TurnsKind, task: string, turnKey?: string): string {
+  const base = `${kind}:${task}`;
   return turnKey ? `${base}?${new URLSearchParams({ turn: turnKey })}` : base;
 }
 
