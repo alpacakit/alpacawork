@@ -48,3 +48,20 @@ test("coming back to the tasks from another face shows the task, its tab and the
   act(() => returnToTasks());
   expect(useViewStore.getState()).toMatchObject({ automations: null, list: "other", selected: "T1", reader: { open: true, pane: "stats" } });
 });
+
+test("coming back on the phone shows what was open over the summary, with the summary still under it", () => {
+  vi.stubGlobal("matchMedia", (media: string) => ({ matches: true, media, addEventListener() {}, removeEventListener() {} }));
+  const view = useViewStore.getState();
+  act(() => {
+    view.openTask("T1", { reader: true });
+    view.setReaderSummary(true);
+    view.showFileList("T1", "work");
+    view.setView("deliverable:D1");
+  });
+  const { view: item, filePath, reader: { pane, summary } } = useViewStore.getState();
+  expect({ item, filePath, pane, summary }).toEqual({ item: "deliverable:D1", filePath: { taskId: "T1", path: "work" }, pane: "files", summary: true });
+  act(() => view.showAutomations({ tab: "list" }));
+  expect(useViewStore.getState().selected).toBeNull();
+  act(() => returnToTasks());
+  expect(useViewStore.getState()).toMatchObject({ automations: null, selected: "T1", view: item, filePath, reader: { open: true, pane, summary } });
+});

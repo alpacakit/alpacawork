@@ -59,8 +59,7 @@ test("a bare address of this screen opens in the same tab without loading again,
   await expect.poll(() => page.url()).toBe(before);
   await openReference(page.locator('[data-task-reference="T114"]').filter({ hasText: /^T114$/ }));
   await expect.poll(target).toEqual(["T114", "files"]);
-  const files = page.locator('[data-inbox-center-pane] [data-inbox-center]').getByRole('toolbar', { name: 'Path', exact: true });
-  await expect(files).toBeVisible();
+  await expect(page.locator('[data-widget-page="files"]')).toBeVisible();
   await page.goBack();
   await expect.poll(() => page.url()).toBe(before);
   await page.goForward();

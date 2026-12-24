@@ -22,9 +22,11 @@ export function returnToTasks() {
     view.setList(place?.list ?? "inbox");
     // Another project was chosen since: its list is what the person comes to.
     if (!place?.task || place.project !== view.project) return;
-    view.openTask(place.task, { reader: true, pane: place.pane, event: null });
-    if (place.summary) view.setReaderSummary(true);
-    else if (place.view) view.setView(place.view, place.pane);
-    else if (place.path !== undefined) view.showFileList(place.task, place.path);
+    // From the base up, as they stood over one another: History or the summary, the tab, its folder, the item opened.
+    view.openTask(place.task, { reader: true, event: null });
+    view.setReaderSummary(place.summary);
+    if (place.pane !== "task") view.setReaderPane(place.pane);
+    if (place.path !== undefined) view.showFileList(place.task, place.path);
+    if (place.view) view.setView(place.view);
   });
 }
