@@ -211,8 +211,7 @@
   --shade: oklch(36.9% 0.0074 240 / 10%);
 }
 
-/* What is mixed from a theme's colours; mention is written by a style element (coordinator/parts.tsx), so it is a
-   variable rather than a class. */
+/* What is mixed from a theme's colours. */
 :root, .theme-light, .theme-dark {
   --list: color-mix(in oklab, var(--sheet) 56%, var(--bg));
   --focus-ring: var(--accent);
