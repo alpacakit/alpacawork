@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { TestCoordinatorCard } from "./coordinator-card-fixture";
 import { useConversation } from "../src/features/coordinator/coordinator";
-import { allRead, learn, opening, stand } from "../src/features/coordinator/read-boundary";
+import { arrive, allRead, learn, opening, stand } from "../src/features/coordinator/read-boundary";
 import type { CoordinatorConversation, CoordinatorTurn } from "../src/data/coordinator";
 import { TestWorkspace, screenData } from "./fixtures";
 
@@ -40,10 +40,19 @@ test("an opening shows the latest reply not read yet, over a request sent after 
   const working = answered(5, { status: 'running', answer: null, answeredAt: null, seen: false });
   const pressed = opening([answered(3), answered(4), working], 1);
   expect(pressed).toMatchObject({ latest: 'turn-4', from: 'turn-4', replies: ['turn-4'] });
-  expect(learn(pressed, [answered(3), answered(4, { seen: true }), working], 1)).toMatchObject({ latest: 'turn-4', from: 'turn-4', settled: true });
+  expect(learn(pressed, [answered(3), answered(4, { seen: true }), working], 1, [])).toMatchObject({ latest: 'turn-4', from: 'turn-4', settled: true });
   // One that failed is a reply too.
   expect(opening([answered(3), answered(4, { status: 'failed', answer: null, error: 'exit' }), working], 1)).toMatchObject({ latest: 'turn-4', replies: ['turn-4'] });
   expect(opening([answered(3), answered(4, { seen: true }), working])).toMatchObject({ latest: 'turn-5', replies: [] });
+});
+
+test("a message drawn whole before its reply came is cut short only once the thread has come to it", () => {
+  const before = [answered(3), answered(4, { status: 'running', answer: null, answeredAt: null })];
+  const replied = learn(opening(before, 1), [answered(3), answered(4, { seen: false }), answered(5, { seen: false })], 1, before);
+  expect(replied).toMatchObject({ replies: ['turn-5'], short: ['turn-5'] });
+  const known = learn(opening(before, 1), [answered(3), answered(4, { seen: false })], 1, before);
+  expect(known).toMatchObject({ replies: ['turn-4'], short: [] });
+  expect(arrive(known).short).toEqual(['turn-4']);
 });
 
 test("a reply that the press's own read brings is opened at without taking away what the press drew", async () => {
@@ -52,8 +61,8 @@ test("a reply that the press's own read brings is opened at without taking away 
   const drawn = document.querySelector('[data-coordinator-message="turn-4"]')!;
   const pressed = opening(before, 1), after = [...before, answered(5)];
   // Not once the person has moved.
-  expect(learn(stand(pressed), after, 1)).toMatchObject({ latest: 'turn-4', replies: ['turn-4'] });
-  act(() => setConversationState({ conversation: conversation(after), opening: learn({ ...pressed, id: useConversation.getState().opening!.id }, after, 1) }));
+  expect(learn(stand(pressed), after, 1, before)).toMatchObject({ latest: 'turn-4', replies: ['turn-4'] });
+  act(() => setConversationState({ conversation: conversation(after), opening: learn({ ...pressed, id: useConversation.getState().opening!.id }, after, 1, before) }));
   expect(useConversation.getState().opening).toMatchObject({ latest: 'turn-5', from: 'turn-4' });
   expect(document.querySelector('[data-coordinator-message="turn-4"]')).toBe(drawn);
   expect(shape()).toBe('Eoo');

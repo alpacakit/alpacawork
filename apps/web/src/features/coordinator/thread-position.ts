@@ -5,7 +5,7 @@ import { glideReading, reducedMotion } from '@/lib/motion';
 import { layoutTop } from '@/lib/reading-scroll';
 import { sizeObserver } from '@/lib/surface';
 import { useConversation } from './coordinator';
-import { stand, type Opening } from './read-boundary';
+import { arrive, stand, type Opening } from './read-boundary';
 
 const rows = '[data-earlier], [data-coordinator-message]';
 /** Space over the latest words at the opening target. */
@@ -69,8 +69,8 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     const area = body.closest<HTMLElement>('[data-card-scroll]');
     if (!active || !area) return;
     let pending = true, following = false, stayOnQuestion = false;
-    // The exchange the opening was last placed at.
-    let placedAt: string | null = null;
+    // What the opening was last placed at (targetOf), and whether where it stands is still the opening's to choose.
+    let placedAt: string | null = null, placing = false;
     let localIds = new Set(localNow.current.map(turn => turn.id));
     let rememberedTop = area.scrollTop;
     let rememberedHeight = area.scrollHeight, rememberedRoom = area.clientHeight, rememberedWidth = area.clientWidth;
@@ -201,7 +201,7 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
       if (movedByReader()) { forgoIfUp(area.scrollTop < rememberedTop); remember(); return; }
       // The opening's own read brought a later exchange to open at, and it is drawn now.
       const { opening } = useConversation.getState();
-      if (stayOnQuestion && opening && opening.latest !== placedAt && rowOf(opening.latest)) { place(opening); return; }
+      if (placing && opening && targetOf(opening) !== placedAt && rowOf(opening.latest)) { place(opening); return; }
       // A pane made shorter (the input grown under it, the keyboard up) is cut from its foot: with the end in sight, the
       // line at the foot stays there, whatever is otherwise held at the top.
       const cut = rememberedRoom - area.clientHeight;
@@ -255,9 +255,11 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
       }
       remember();
     };
+    const changeOpening = (change: (taken: Opening) => Opening) =>
+      useConversation.setState(state => { const opening = state.opening && change(state.opening); return opening === state.opening ? state : { opening }; });
     const leaveQuestion = () => {
-      stayOnQuestion = false;
-      useConversation.setState(state => { const opening = state.opening && stand(state.opening); return opening === state.opening ? state : { opening }; });
+      stayOnQuestion = false; placing = false;
+      changeOpening(stand);
     };
     const takeOver = (down = false) => {
       pending = false; leaveQuestion(); forgoIfUp(!down);
@@ -272,8 +274,17 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
       remember();
     };
     const rowOf = (id: string | null) => id === null ? null : body.querySelector<HTMLElement>(`[data-coordinator-message="${CSS.escape(id)}"]`);
-    const place = ({ latest, replies }: Opening) => {
-      const row = rowOf(latest), replied = row && replies.includes(latest!) ? saidIn(row) : null, said = replied ?? lastSaid(), from = area.scrollTop;
+    const isReply = ({ latest, replies }: Opening) => latest !== null && replies.includes(latest);
+    // An exchange is gone on to once more when its reply comes: with a request waiting, the end was shown until then.
+    const targetOf = (opening: Opening) => isReply(opening) ? `reply ${opening.latest}` : opening.latest;
+    /** Once no glide is on its way to it, the thread has come to what it opened at, unless the person has moved. */
+    const arrived = () => {
+      const glide = body.getAnimations?.().find(each => each.id === 'reading-glide');
+      if (glide) void glide.finished.then(arrived, arrived);
+      else if (placing) changeOpening(arrive);
+    };
+    const place = (opening: Opening) => {
+      const row = rowOf(opening.latest), replied = row && isReply(opening) ? saidIn(row) : null, said = replied ?? lastSaid(), from = area.scrollTop;
       // As far as it goes: a last exchange too short to reach the top stops at the thread's end, with no room added.
       if (!replied && body.querySelector('[data-coordinator-waiting]')) {
         stayOnQuestion = false;
@@ -284,8 +295,9 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
       } else area.scrollTo({ top: 0 });
       // Only from an exchange already shown: the first one stands where it is.
       if (placedAt !== null) glideReading(body, area.scrollTop - from, 'in-out');
-      placedAt = row ? latest : null;
+      placedAt = row ? targetOf(opening) : null; placing = true;
       remember();
+      arrived();
     };
     const update = () => {
       const state = useConversation.getState();
@@ -372,7 +384,7 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     positions.set(area, controller);
     update();
     return () => {
-      owner.current = null;
+      owner.current = null; placing = false;
       positions.delete(area);
       stopMove(); changes.disconnect(); sizes.disconnect(); area.removeEventListener('scroll', scrolled);
       area.removeEventListener('pointerdown', hold, true); area.removeEventListener('touchstart', hold, true);

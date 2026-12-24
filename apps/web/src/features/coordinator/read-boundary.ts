@@ -23,8 +23,10 @@ export function hasNewUnreadReply(next: CoordinatorConversation | null, previous
  *   under it); with none, the latest exchange.
  * - `from`: where the history folds. What the press drew stays drawn when its read brings a later reply.
  * - `replies`: the exchanges it opened at for a reply not read yet. The press itself reads them, so they are kept here.
+ * - `short`: those whose message is shown cut short. One drawn whole before its reply came is cut once the thread has
+ *   come to it (`arrive`).
  */
-export type Opening = { id: number; from: string | null; latest: string | null; replies: readonly string[]; waitFor: number; settled: boolean };
+export type Opening = { id: number; from: string | null; latest: string | null; replies: readonly string[]; short: readonly string[]; waitFor: number; settled: boolean };
 function shownAt(turns: readonly CoordinatorTurn[], before: Pick<Opening, "from" | "replies">): Pick<Opening, "from" | "latest" | "replies"> {
   const thread = partitionTurns(turns).thread;
   const reply = before.replies.length || thread.some(isUnread) ? thread.filter(hasAnswer).at(-1)?.id : undefined;
@@ -36,12 +38,17 @@ function shownAt(turns: readonly CoordinatorTurn[], before: Pick<Opening, "from"
 export const stand = (taken: Opening): Opening => taken.settled || taken.latest === null ? taken : { ...taken, settled: true };
 let openings = 0;
 export function opening(turns: readonly CoordinatorTurn[], waitFor?: number): Opening {
-  return { id: ++openings, ...shownAt(turns, { from: null, replies: [] }), waitFor: waitFor ?? 0, settled: waitFor === undefined };
+  const shown = shownAt(turns, { from: null, replies: [] });
+  return { id: ++openings, ...shown, short: shown.replies, waitFor: waitFor ?? 0, settled: waitFor === undefined };
 }
-/** The opening's first fresh snapshot supplies its position; later reads do not move an established opening. */
-export function learn(taken: Opening, turns: readonly CoordinatorTurn[], request: number): Opening {
-  return taken.settled ? taken : { ...taken, ...shownAt(turns, taken), settled: request >= taken.waitFor };
+/** The opening's first fresh snapshot supplies its position; later reads do not move an established opening. `before`: what was drawn until then. */
+export function learn(taken: Opening, turns: readonly CoordinatorTurn[], request: number, before: readonly CoordinatorTurn[]): Opening {
+  if (taken.settled) return taken;
+  const shown = shownAt(turns, taken);
+  return { ...taken, ...shown, short: shown.replies.filter(id => taken.short.includes(id) || !before.some(turn => turn.id === id)), settled: request >= taken.waitFor };
 }
+/** The thread stands at what it opened at: a message drawn whole until its reply came is cut short now, under the eye. */
+export const arrive = (taken: Opening): Opening => taken.short.length === taken.replies.length ? taken : { ...taken, short: taken.replies };
 
 /**
  * Input only a person makes. Pointer moves are left out because browsers send them when the page changes under a

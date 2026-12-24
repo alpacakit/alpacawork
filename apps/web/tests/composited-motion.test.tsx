@@ -479,6 +479,46 @@ describe("motion rules", () => {
     }
   });
 
+  test("useListMotion stops a surface's glide of what stands after it once the surface leaves, so it is not moved twice", () => {
+    const spy = installAnimateSpy(false);
+    try {
+      let bodyHeight = 110;
+      function Feed({ version, working }: { version: number; working: boolean }) {
+        const list = useRef<HTMLDivElement>(null);
+        useListMotion(list, [version], undefined, undefined, { watchesDrawing: true });
+        return <div ref={list}>
+          {working && <div key="working" data-motion-key="working">
+            <div data-fold-surface="">
+              <div data-motion-content><div data-body>{version}</div></div>
+            </div>
+          </div>}
+          <div key="next" data-motion-key="next">next</div>
+        </div>;
+      }
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+        if (this.getAttribute("data-motion-key") === "next") return new DOMRect(0, bodyHeight, 320, 32);
+        return new DOMRect(0, 0, 320, bodyHeight);
+      });
+      vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(() => 320);
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+        return this.getBoundingClientRect().height;
+      });
+
+      const view = render(<Feed version={1} working />);
+      spy.calls.length = 0;
+      bodyHeight = 60;
+      view.rerender(<Feed version={2} working />);
+      const next = view.container.querySelector('[data-motion-key="next"]')!;
+      const glide = spy.calls.find(call => call.target === next && call.frames.some(frame => "translate" in frame))!;
+      expect(glide.playState).toBe("running");
+
+      view.rerender(<Feed version={3} working={false} />);
+      expect(glide.playState).toBe("idle");
+    } finally {
+      spy.restore();
+    }
+  });
+
   test("glideSurfaceEdge skips transparent top-divider surfaces and copies per-side borders on filled top-divider trays", () => {
     const spy = installAnimateSpy(false);
     try {
