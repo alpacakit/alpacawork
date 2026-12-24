@@ -140,6 +140,12 @@ test("the folded heading announces only a new screen coordinator task and follow
   expect(readWords(pill())).not.toContain(title);
 });
 
+test("every language starts a task's notice with its title, which a narrow line keeps", () => {
+  const trees = import.meta.glob<{ home: { created: string; started: string } }>("../../../packages/i18n/src/locales/*/tree.json", { eager: true, import: "default" });
+  expect(Object.keys(trees).length).toBeGreaterThan(1);
+  for (const { home } of Object.values(trees)) for (const words of [home.created, home.started]) expect(words).toMatch(/^\p{P}\{\{title\}\}/u);
+});
+
 test("a start is told once the task stands in progress, not while its row is still where it is leaving from", () => {
   stillScreen();
   nothingInSight();

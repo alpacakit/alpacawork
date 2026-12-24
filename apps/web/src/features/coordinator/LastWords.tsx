@@ -91,7 +91,8 @@ function useLastWords(): LastWords {
 /**
  * "“Title” was created T12": the title in its quotes gives way first, down to a few words of it (`basis-24`); where even
  * those have no room beside the rest of the sentence, the rest goes to a second line, which is not seen, and the title
- * takes what room there is. The sentence is never wider than its place.
+ * takes what room there is. The sentence is never wider than its place. Every language puts the title first: words
+ * before it would take its room.
  */
 function TitledLine({ line, title, id }: { line: "created" | "started"; title: string; id: string }) {
   const { t } = useTranslation("tree");
