@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { useComposedRefs } from "radix-ui/internal";
@@ -44,7 +44,7 @@ export function pickWorkTurn(turns: readonly TurnBoundary[], picked: string | un
 /** The work of a task's turns, one at a time: what History folds under "Work details", for the turn picked in the bar above it. */
 export function TurnWorkTab({ taskId, turnKey }: { taskId: string; turnKey?: string }) {
   const { t } = useTranslation("reader");
-  const { detail, query: task } = useTaskDetail(useReaderTask(taskId));
+  const { detail, query: task, retry: readTask } = useTaskDetail(useReaderTask(taskId));
   const index = useTaskTurnIndex(taskId, true, turnKey);
   const { heads, turns } = useMemo(() => {
     const pages = index.data?.pages ?? [], heads = collectTurnHeads(pages);
@@ -88,7 +88,7 @@ export function TurnWorkTab({ taskId, turnKey }: { taskId: string; turnKey?: str
         <div data-reading-column="" className={COLUMN.body}>
           {shown && head && detail ? <WorkOfTurn key={shown.key} task={detail} turnKey={shown.key} head={head} openRows={openRows[shown.key] ?? NO_OPEN_ROWS} onRowOpenChange={openRow} />
             : index.isError ? <Unread error={index.error} retry={() => index.isFetchNextPageError ? fetchNextPage() : index.refetch()} />
-            : shown && task.isError ? <Unread error={task.error} retry={task.refetch} />
+            : shown && task.isError ? <Unread error={task.error} retry={readTask} />
             : shown || looking ? <RegionSkeleton shape="turnWork" rows={2} />
             : <Message tone="empty" title={t("turns.nothing")} />}
         </div>
@@ -97,32 +97,42 @@ export function TurnWorkTab({ taskId, turnKey }: { taskId: string; turnKey?: str
   </TurnWordsScope>;
 }
 
+/** A button that cannot be pressed for now, but keeps the focus it was pressed with. */
+const RESTING = "aria-disabled:cursor-default aria-disabled:opacity-38 aria-disabled:hover:bg-transparent aria-disabled:active:bg-transparent";
+
 function TurnBar({ turns, shown, newer, older, onShow, hasOlder, loadingOlder, onLoadOlder }: {
   turns: readonly TurnBoundary[]; shown: TurnBoundary; newer?: TurnBoundary; older?: TurnBoundary; onShow: (key: string) => void;
   hasOlder: boolean; loadingOlder: boolean; onLoadOlder: () => void;
 }) {
   const { t } = useTranslation("reader");
   const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
+  const button = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null), readFrom = useRef<number | null>(null);
+  // The button that reads older turns goes with the last of them: the focus it held goes on to the first turn it brought.
+  useLayoutEffect(() => {
+    if (hasOlder || readFrom.current === null) return;
+    if (document.activeElement === document.body) list.current?.querySelectorAll<HTMLElement>("[data-work-turn-row]")[readFrom.current]?.focus();
+    readFrom.current = null;
+  }, [hasOlder]);
   const step = (turn: TurnBoundary | undefined, icon: "left" | "right", label: string) =>
-    <Button type="button" variant="quiet" size="icon" data-work-step={icon} className="flex-none" disabled={!turn} aria-label={label} {...inboxTip(label)}
+    <Button type="button" variant="quiet" size="icon" data-work-step={icon} className={cn("flex-none", RESTING)} aria-disabled={!turn || undefined} aria-label={label} {...inboxTip(label)}
       onClick={() => turn && onShow(turn.key)}><Icon name={icon} className="size-4" /></Button>;
   return <div data-inbox-subbar data-work-turn={shown.key} className="flex flex-none items-center gap-1">
     {step(older, "left", t("turns.workTab.previous"))}
     <button ref={button} type="button" data-work-turn-pick aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
       className="focus-inset touch-target-y flex h-(--control) min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-left hover:bg-hover active:bg-press">
       <TurnTag n={shown.number} />
-      <span className="min-w-0 truncate text-sm font-medium text-ink">{shown.title}</span>
+      <span title={shown.title} className="min-w-0 truncate text-sm font-medium text-ink">{shown.title}</span>
       <Icon name="down" className="size-3 flex-none text-muted" />
     </button>
     {step(newer, "right", t("turns.workTab.next"))}
     {open && <Popup open onOpenChange={setOpen} label={t("turns.workTab.pick")} anchorRef={button} pad="menu" className="w-96 max-h-[60dvh]">
-      {turns.map(turn => <button key={turn.key} type="button" data-work-turn-row={turn.key} data-popup-focus={turn === shown ? "" : undefined}
+      <div ref={list}>{turns.map(turn => <button key={turn.key} type="button" data-work-turn-row={turn.key} data-popup-focus={turn === shown ? "" : undefined}
         aria-current={turn === shown || undefined} onClick={() => { setOpen(false); onShow(turn.key); }}
         className={cn(TURN_SUMMARY_ROW, "focus-inset hover:bg-hover active:bg-press aria-current:bg-tint narrow:min-h-11")}>
         <TurnRowHead number={turn.number} live={turn.live} at={turn.from} title={turn.title} />
-      </button>)}
-      {hasOlder && <Button type="button" variant="quiet" className="w-full" disabled={loadingOlder} onClick={onLoadOlder}>
+      </button>)}</div>
+      {hasOlder && <Button type="button" variant="quiet" className={cn("w-full", RESTING)} aria-disabled={loadingOlder || undefined}
+        onClick={() => { if (!loadingOlder) { readFrom.current = turns.length; onLoadOlder(); } }}>
         {t("turns.checklist.turnView.loadOlder")}
       </Button>}
     </Popup>}
