@@ -133,3 +133,17 @@ test('a condition that opens with a full-width bracket follows its seat without 
   expect(problemReasonText({ kind: 'authorization_required', action: 'task report', grants: [['own', 'held']] }))
     .toContain(`${i18n.t('problem.authorization.seat.own')} ${i18n.t('problem.authorization.condition.held')}`);
 });
+
+test("a read asked for ahead answers the first read once; one that failed is asked again", async () => {
+  let sent = 0;
+  vi.stubGlobal("fetch", vi.fn(async () => ++sent === 2 ? new Response("", { status: 503 }) : Response.json({ sent })));
+  const api = createApi(), schema = z.object({ sent: z.number() });
+  api.askAhead("held", schema);
+  expect(await api.request("held", schema)).toEqual({ sent: 1 });
+  api.askAhead("failed", schema);
+  expect(await api.request("failed", schema)).toEqual({ sent: 3 });
+  // The first read asked another window of it: what was asked ahead is not kept for a later one.
+  api.askAhead("held?task=T1&mode=latest", schema);
+  expect(await api.request("held?task=T1&mode=since", schema)).toEqual({ sent: 5 });
+  expect(await api.request("held?task=T1&mode=latest", schema)).toEqual({ sent: 6 });
+});

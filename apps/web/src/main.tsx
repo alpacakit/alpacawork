@@ -4,7 +4,7 @@ import { startReadScheduler } from '@/data/read-scheduler';
 import { watchUndoOffers } from '@/features/undo/undo-toast';
 import { recordFailure } from '@/lib/notify';
 import { restoreReadPersistence, startReadPersistence } from '@/data/read-persistence';
-import { observeReadRefusals, onReadEvent, startRequiredReadSession } from '@/data/resources';
+import { askForOpenedTask, observeReadRefusals, onReadEvent, startRequiredReadSession } from '@/data/resources';
 import { StrictMode, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -19,6 +19,7 @@ import { registerServiceWorker } from "@/data/push";
 import { takeInitialShared } from "@/features/coordinator/shared";
 import { guardPinchZoom } from "@/lib/pinch-zoom";
 import { startWorkBeat } from "@/lib/work-beat";
+import { urlValue } from "@/state/screen-settings";
 import "./styles.css";
 
 // index.html is written in English; the document follows the running language.
@@ -31,6 +32,8 @@ registerServiceWorker();
 guardPinchZoom(window);
 startWorkBeat();
 void takeInitialShared();
+const opened = urlValue("task");
+if (opened) askForOpenedTask(opened);
 
 // The setup is its own chunk, fetched only on its address, before the data provider that draws it mounts.
 const [Setup] = await Promise.all([
