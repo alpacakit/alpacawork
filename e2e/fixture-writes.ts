@@ -79,7 +79,7 @@ export async function fixtureWriter(root:string,changed:()=>void){
  if(!/^alpacawork-e2e-/.test(root.split('/').at(-1)!))throw Error('Fixture writer requires an isolated E2E workspace');
  writers.add(root);const token=randomUUID(),sockets=new Set<import('node:net').Socket>();
  const server=createServer(socket=>{sockets.add(socket);socket.on('close',()=>sockets.delete(socket));let input='';socket.on('data',bytes=>{input+=bytes;if(input.length>1024*1024){socket.destroy();return}if(!input.endsWith('\n'))return;try{const request=JSON.parse(input);if(request.token!==token)throw Error('Fixture token mismatch');const op=request.operation;let value;
-  if(op.kind==='task')value=seedTask(root,op.parentId,op.title,op.values);
+  if(op.kind==='task')value=seedTask(root,op.parentId,op.title,op.values,op.actor);
   else if(op.kind==='patchTask')value=patchTask(root,op.id,op.patch);
   else if(op.kind==='config')writeFixtureConfig(root,op.text,op.roots);
   else if(op.kind==='filesChanged')value=undefined;

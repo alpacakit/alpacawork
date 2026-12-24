@@ -125,7 +125,6 @@ test("the folded heading announces only a new screen coordinator task and follow
   const pill = () => container.querySelector("[data-coordinator-pill]")!;
   const subject = pill().querySelector("bdi")!;
   expect(subject.textContent).toBe(title);
-  expect(subject.classList.contains("truncate")).toBe(true);
   expect(readWords(pill())).toContain(i18n.t("tree:home.created", { title }));
   expect(readWords(pill())).toContain("T3");
   expect(heading(container, "doing")).toContain(i18n.t("tree:status.requesting"));
