@@ -315,6 +315,24 @@ test('the runs of a task are those its events started and those that made or ask
   assert.deepEqual(of(other.id), [5, 3]);
 });
 
+test('the latest runs of each automation leave none out for a busier one, and put skipped runs last', async t => {
+  const { root, project, write, create } = await fixture(t);
+  const [busy, quiet] = await write(db => {
+    const busy = create(db, 'Busy automation'), quiet = create(db, 'Quiet automation');
+    admit(db, quiet, 'quiet', '2026-01-08T01:00:00Z');
+    for (let hour = 2; hour < 6; hour++) admit(db, busy, `busy ${hour}`, `2026-01-08T0${hour}:00:00Z`);
+    settleBundleRun(db, busy, 4, when('2026-01-08T05:00:01Z'), { state: 'skipped', kind: 'condition_rejected', reason: 'No match' });
+    return [busy, quiet];
+  });
+  const read = (input: { perAutomation: number; automation?: string; under?: string }) => automationProgramRunsViewSchema.parse(
+    bundleCommands['automation/run/list'].run(root, input, { actor: human, caller: () => human }));
+  const of = (input: Parameters<typeof read>[0]) => read(input).runs.map(run => [run.automationId, run.number]);
+  assert.deepEqual(of({ perAutomation: 2 }), [[busy.id, 3], [busy.id, 2], [quiet.id, 1]]);
+  assert.equal(read({ perAutomation: 2 }).nextCursor, null);
+  assert.deepEqual(of({ perAutomation: 1, under: project }), [[busy.id, 3], [quiet.id, 1]]);
+  assert.deepEqual(of({ perAutomation: 9, automation: busy.id }), [[busy.id, 4], [busy.id, 3], [busy.id, 2], [busy.id, 1]]);
+});
+
 test('the directory checkpoint returns changed rows and deletions, with a full read after an unknown write', async t => {
   const { root, write, create } = await fixture(t);
   const journal = keepControlChanges(root);

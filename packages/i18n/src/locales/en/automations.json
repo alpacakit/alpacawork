@@ -403,7 +403,6 @@
     "dayStopped_other": "{{count}} stopped",
     "filterCount_one": "{{label}} {{count}}",
     "filterCount_other": "{{label}} {{count}}",
-    "emptyTask": "No automations ran for this task or the tasks below it",
     "details": "Run details"
   },
   "schedule": {
@@ -737,5 +736,11 @@
     "emptySettings": "No settings changes",
     "ofRun_one": "{{count}} change from this run",
     "ofRun_other": "{{count}} changes from this run"
+  },
+  "taskTab": {
+    "empty": "No automations are related to this task or the tasks below it",
+    "showAll": "Show all automations",
+    "notRun": "No runs",
+    "older": "Show earlier runs"
   }
 }

@@ -7,7 +7,9 @@ import { launchName } from "@/domain/agent-label";
 import { formatLogDay } from "@/domain/time";
 import { workTimeWords } from "@/domain/work-time-words";
 import type { Facts, Operation, Run } from "./shape";
-export { outcomeWord } from "./home-data";
+import { outcomeWord } from "./home-data";
+
+export { outcomeWord };
 
 /**
  * An automation said in the screen's words, made here from the facts the server took from its `config` and from its
@@ -207,6 +209,13 @@ export function runLine(t: T, run: Pick<Run, "state" | "summary" | "condition" |
     ? t("runs.waitingForPrevious") : reasonText(t, run);
   if (run.state === "failed" || run.state === "stopped") return reasonText(t, run);
   return null;
+}
+
+/** What a run's row says in a list: its line, or its outcome (which its mark shows) when there is nothing more to say. */
+export function runWords(t: T, run: Parameters<typeof runLine>[1] & Parameters<typeof outcomeWord>[1]): string {
+  // A skipped run's line counts the ones folded into it already.
+  const folded = run.folded && run.state !== "skipped" ? t("runs.folded", { count: run.folded + 1 }) : "";
+  return (runLine(t, run) ?? outcomeWord(t, run)) + folded;
 }
 
 /** Why a run did not go through, in words the screen has for the server's kind, else the server's own sentence. */

@@ -16,8 +16,8 @@ import { cn } from "@/lib/utils";
 import { jumpFromInboxTurns, openInboxCheck, showInboxHistory } from "./state";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
 import { ITEM_TAB, ITEM_TAB_CLOSE } from "@/components/ui/tabs";
-import { changeDeskTab, DeskTabsContext, useDeskTabReading } from "./desk-tabs";
-import { changePhoneTab } from "./phone-tabs";
+import { changeDeskTab, closeDeskTabById, DeskTabsContext, useDeskTabReading } from "./desk-tabs";
+import { changePhoneTab, closePhoneTab } from "./phone-tabs";
 import { isFixedKind, kinds, tabAddress, tabId, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
 import type { Entry } from "./desk-layout";
 import { inboxTip } from "./ui/tooltip";
@@ -50,7 +50,7 @@ import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { COLUMN } from "@/features/reader/reading-column";
 import { useAutomation, useCachedAutomationList } from "@/features/automations/home-data";
 import { AutomationRunStage } from "@/features/automations/AutomationRunStage";
-import { taskAutomationsSurface } from "@/features/automations/lazy";
+import { LazyAutomationWindow, taskAutomationsSurface } from "@/features/automations/lazy";
 import { taskChangesSurface } from "@/features/change-history/lazy";
 import { CHECK_TONE, CHECK_MARK } from "@/components/ui/check-look";
 
@@ -420,9 +420,12 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
   }
 
   if (activeTab.kind === "automation") {
+    if (activeTab.runNumber === undefined)
+      return <LazyAutomationWindow key={activeTab.automationId} id={activeTab.automationId} mode="embedded" inTab
+        onDeleted={() => desk && !inPanel ? closeDeskTabById(desk, tabId(activeTab)) : closePhoneTab(task, tabId(activeTab))} />;
     return (
       <AutomationRunStage
-        key={`${activeTab.automationId}:${activeTab.runNumber ?? ""}`}
+        key={`${activeTab.automationId}:${activeTab.runNumber}`}
         taskId={task}
         automationId={activeTab.automationId}
         runNumber={activeTab.runNumber}
