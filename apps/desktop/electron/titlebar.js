@@ -11,7 +11,8 @@ export function titlebarOptions(platform) {
 /**
  * Draws the hidden title bar from the preload: a strip in the page's ground that moves the window. The page only keeps
  * its content below `--desktop-titlebar-height` (the web UI's `--screen-top`), so a window can be moved whatever the
- * connected server's page knows.
+ * connected server's page knows. The strip reads `--bg` and `--layer-bar` from the web UI and `--bg` from the first-run
+ * page, so renaming either there turns it transparent or misplaces it.
  */
 export function drawTitlebar(platform, webFrame) {
   if (!hidden(platform)) return;
