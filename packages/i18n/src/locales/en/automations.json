@@ -738,7 +738,7 @@
     "ofRun_other": "{{count}} changes from this run"
   },
   "taskTab": {
-    "empty": "No automations belong with this task or the tasks below it",
+    "empty": "No automations are related to this task or its subtasks",
     "showAll": "Show all automations",
     "notRun": "No runs",
     "older": "Show earlier runs"

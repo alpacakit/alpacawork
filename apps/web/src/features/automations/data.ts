@@ -168,13 +168,13 @@ export function useTaskAutomations(task: string, all = false) {
     if (!list.data || !latest.data) return undefined;
     const byAutomation = new Map<string, Run[]>();
     for (const run of latest.data) byAutomation.set(run.automationId, [...byAutomation.get(run.automationId) ?? [], run]);
-    const lastAt = (id: string) => Date.parse(byAutomation.get(id)?.[0]?.at ?? "") || 0;
+    const lastAt = ({ runs }: AutomationRuns) => Date.parse(runs[0]?.at ?? "") || 0;
     return list.data.automations.filter(item => all || byAutomation.has(item.id) || startsOnTasksOf(item, project))
-      .sort((a, b) => lastAt(b.id) - lastAt(a.id) || Number(b.enabled) - Number(a.enabled))
       .map((automation): AutomationRuns => {
         const runs = ranOrSkipped(byAutomation.get(automation.id) ?? []), more = runs.length > LATEST_SHOWN + 1;
         return { automation, runs: more ? runs.slice(0, LATEST_SHOWN) : runs, more };
-      });
+      })
+      .sort((a, b) => lastAt(b) - lastAt(a) || Number(b.automation.enabled) - Number(a.automation.enabled));
   }, [list.data, latest.data, all, project]);
   return { rows, error: list.error ?? latest.error, retry: () => Promise.all([list, latest].filter(read => read.error).map(read => read.refetch())) };
 }

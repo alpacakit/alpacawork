@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -44,37 +44,55 @@ function Scroller({ children }: { children: ReactNode }) {
 function Automations({ task, all, wide }: { task: string; all: boolean; wide: boolean }) {
   const { t } = useTranslation("automations");
   const { rows, error, retry } = useTaskAutomations(task, all);
+  const { initial, note } = useViewerReading();
+  const [unfolded, setUnfolded] = useState(initial?.unfolded ?? []);
+  const unfold = (id: string) => {
+    const next = [...unfolded, id];
+    setUnfolded(next);
+    note({ unfolded: next });
+  };
   if (!rows) return error ? <ReadFailure what={t("list.failed")} error={error} retry={retry} /> : <PendingRegion pending shape="rows" />;
   if (!rows.length) return all ? <Message tone="empty" size="region" title={t("empty.title")} />
     : <Message tone="empty" size="region" title={t("taskTab.empty")}
       secondary={{ label: t("taskTab.showAll"), run: () => showAllInTab(task, "app-automations", true) }} />;
   return <div className="flex items-start gap-8">{(wide ? twoColumns(rows) : [rows]).map((column, at) =>
-    <ul key={at} className="m-0 min-w-0 flex-1 list-none p-0">{column.map(row => <Group key={row.automation.id} task={task} all={all} {...row} />)}</ul>)}</div>;
+    <ul key={at} className="m-0 min-w-0 flex-1 list-none p-0">{column.map(row => <Group key={row.automation.id} task={task} all={all} open={unfolded.includes(row.automation.id)} onUnfold={() => unfold(row.automation.id)} {...row} />)}</ul>)}</div>;
 }
 
-/** Each automation goes to the shorter column so far, so that unfolding one moves only what stands under it. */
-function twoColumns(rows: readonly AutomationRuns[]): AutomationRuns[][] {
-  const columns: AutomationRuns[][] = [[], []], lines = [0, 0];
-  for (const row of rows) {
-    const at = lines[1]! < lines[0]! ? 1 : 0;
-    columns[at]!.push(row);
-    lines[at]! += 2 + row.runs.length + Number(row.more);
-  }
-  return columns.filter(column => column.length);
+/** Read down the left column, then the right: the list is cut where the taller column is shortest. */
+function twoColumns(rows: readonly AutomationRuns[]): (readonly AutomationRuns[])[] {
+  const lines = rows.map(row => 2 + row.runs.length + Number(row.more)), all = lines.reduce((sum, count) => sum + count, 0);
+  let cut = rows.length, least = all, left = 0;
+  lines.forEach((count, at) => {
+    left += count;
+    const taller = Math.max(left, all - left);
+    if (taller < least) [cut, least] = [at + 1, taller];
+  });
+  return [rows.slice(0, cut), rows.slice(cut)].filter(column => column.length);
 }
 
-function Group({ task, all, automation, runs, more }: AutomationRuns & { task: string; all: boolean }) {
+function Group({ task, all, open, onUnfold, automation, runs, more }: AutomationRuns & { task: string; all: boolean; open: boolean; onUnfold: () => void }) {
   const { t } = useTranslation("automations");
-  const [open, setOpen] = useState(false);
+  const group = useRef<HTMLLIElement>(null), pressed = useRef(false);
   const older = useOlderRuns(automation.id, all ? null : task, open);
-  return <li data-automation-group={automation.id} className="border-b border-line py-2 last:border-b-0">
+  const answer = !open ? null : older.data ? "read" : older.error ? "failed" : null, shown = runs.length;
+  // The pressed button is gone once its answer stands: the first older run, or the retry, takes its focus.
+  useEffect(() => {
+    if (!answer || !pressed.current) return;
+    if (answer === "read") pressed.current = false;
+    if (document.activeElement !== document.body) return;
+    const next = answer === "read" ? group.current?.querySelectorAll<HTMLElement>("[data-automation-run] button")[shown]
+      : [...group.current?.querySelectorAll<HTMLElement>("button") ?? []].at(-1);
+    next?.focus({ preventScroll: true });
+  }, [answer, shown]);
+  return <li ref={group} data-automation-group={automation.id} className="border-b border-line py-2 last:border-b-0">
     <AutomationHead automation={automation} showProject={all} idle={!runs.length} onOpen={() => openInboxAutomationRun(task, automation.id)} />
     {runs.length > 0 && <ul className="m-0 list-none p-0">{(open && older.data || runs).map(run =>
       <RunLine key={run.number} run={run} onOpen={() => openInboxAutomationRun(task, automation.id, run.number)} />)}</ul>}
     {more && !(open && older.data) && (older.error
       ? <ReadFailure what={t("runs.failed")} error={older.error} retry={() => older.refetch()} />
-      : <Button type="button" variant="quiet" size="small" data-automation-older disabled={open} className="ms-4 text-muted"
-        onClick={() => setOpen(true)}>{t("taskTab.older")}</Button>)}
+      : <Button type="button" variant="quiet" size="small" data-automation-older className="ms-4 text-muted"
+        onClick={() => { pressed.current = true; if (!open) onUnfold(); }}>{t("taskTab.older")}</Button>)}
   </li>;
 }
 

@@ -120,7 +120,7 @@ export function AutomationRunStage({ taskId, automationId, runNumber }: {
         <Message data-run-missing tone="empty" size="line" title={t("runTab.runMissing")} />
         {ownRuns.length > 0
           ? <OtherRunsList taskId={taskId} automationId={automationId} runs={ownRuns} activeNumber={null} />
-          : <RunOverview taskId={taskId} automation={automation} version={version} showNoRun />}
+          : <RunOverview taskId={taskId} automation={automation} version={version} />}
       </>;
     } else {
       body = <ReadFailure what={t("runs.detailFailed")} error={detail.error} retry={() => detail.refetch()} />;
@@ -233,18 +233,17 @@ function StepCard({ step, title, meta, children }: {
   );
 }
 
-function RunOverview({ taskId, automation, version, showNoRun }: {
+function RunOverview({ taskId, automation, version }: {
   taskId: string;
   automation: Automation;
   version: Version;
-  showNoRun: boolean;
 }) {
   const { t } = useTranslation("automations");
   const summary = version.docs.run.summary || version.docs.condition?.summary || automation.name;
   return (
     <section data-run-overview className="frame-box-3 frame-lined min-w-0 border-line bg-well">
       <h3 className="m-0 mb-1 text-xs font-semibold text-muted">{t("runTab.summary")}</h3>
-      {showNoRun && <p className="m-0 mb-2 text-sm text-muted">{t("runTab.noRun", { task: taskId })}</p>}
+      <p className="m-0 mb-2 text-sm text-muted">{t("runTab.noRun", { task: taskId })}</p>
       <div data-run-overview-summary className="min-w-0 text-sm">
         <MarkdownBody variant="note" text={summary} task={null} onFollow={noop} />
       </div>
