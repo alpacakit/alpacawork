@@ -496,7 +496,8 @@ checklistPlaceTest("a phone checklist tab switches past verdicts, survives reloa
 
 async function expectWrapped(root: import('@playwright/test').Locator) {
   const blocks = root.locator('p, dd', { hasText: longRoute });
-  expect(await blocks.count()).toBeGreaterThan(0);
+  // The heading can stand before the words under it are read.
+  await expect(blocks.first()).toBeVisible();
   expect(await blocks.evaluateAll(elements => elements.filter(each => each.scrollWidth > each.clientWidth + 1).map(each => each.textContent))).toEqual([]);
 }
 
