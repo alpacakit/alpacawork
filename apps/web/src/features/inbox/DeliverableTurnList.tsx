@@ -6,18 +6,16 @@ import { turnTitle } from "@/features/reader/turns/turn-checks";
 import type { DeliverableTurn, DeliverableTurnIndex, TurnDeliverable } from "./deliverable-turns";
 import type { DeliverableSummary } from "./side-shared";
 
-/** How many deliverables a turn shows before its "more" line: the newest turn on a computer, on a phone, and older turns. */
-const ROWS_NEWEST = 4;
-const ROWS_NEWEST_PHONE = 3;
-const ROWS_OLDER = 3;
+/** How many deliverables a turn shows before its "more" line. */
+const ROWS = 3;
 
 type Row = (entry: TurnDeliverable | { item: DeliverableSummary; version?: undefined }) => ReactNode;
 
-function TurnGroup({ taskId, turn, cap, row }: { taskId: string; turn: DeliverableTurn; cap: number; row: Row }) {
+function TurnGroup({ taskId, turn, row }: { taskId: string; turn: DeliverableTurn; row: Row }) {
   const { t } = useTranslation(["ui", "reader"]);
   const [more, setMore] = useState(false);
-  const shown = turn.rows.slice(0, cap);
-  const rest = turn.rows.slice(cap);
+  const shown = turn.rows.slice(0, ROWS);
+  const rest = turn.rows.slice(ROWS);
   const head = turn.turn.number === null ? null : turn.turn;
   const title = head ? turnTitle(taskId, head.headings) : "";
   return (
@@ -54,22 +52,21 @@ function TurnGroup({ taskId, turn, cap, row }: { taskId: string; turn: Deliverab
 
 /**
  * The deliverables by the turn that added their versions, as the checks are listed by turn: the newest such turn (or
- * what was added after the newest report) first, then the older ones, which a phone folds under "earlier turns", and at
+ * what was added after the newest report) first, then the older ones, folded under "earlier turns", and at
  * their end the deliverables no turn added.
  */
-export function DeliverableTurnList({ taskId, index, row, phone }: {
+export function DeliverableTurnList({ taskId, index, row }: {
   taskId: string;
   index: DeliverableTurnIndex;
   row: Row;
-  phone?: boolean;
 }) {
   const { t } = useTranslation("reader");
   const [newest, ...older] = index.turns;
-  const turnList = (turns: readonly DeliverableTurn[], cap: number) => (
+  const turnList = (turns: readonly DeliverableTurn[]) => (
     <ul data-turn-index-list className="my-0 list-none p-0">
       {turns.map(turn => (
         <li key={turn.turn.number ?? "after-report"} className="py-1">
-          <TurnGroup taskId={taskId} turn={turn} cap={cap} row={row} />
+          <TurnGroup taskId={taskId} turn={turn} row={row} />
         </li>
       ))}
     </ul>
@@ -84,11 +81,10 @@ export function DeliverableTurnList({ taskId, index, row, phone }: {
   );
   return (
     <div data-deliverable-turns data-deliverable-turns-task={taskId} className="@container/turns">
-      {newest && turnList([newest], phone ? ROWS_NEWEST_PHONE : ROWS_NEWEST)}
-      {!phone && older.length > 0 && turnList(older, ROWS_OLDER)}
-      {phone && older.length > 0 ? (
+      {newest && turnList([newest])}
+      {older.length > 0 ? (
         <WidgetDisclosure key={taskId} data-turn-older-toggle label={t("turns.checklist.turnView.olderTurns")} count={older.length}>
-          {turnList(older, ROWS_OLDER)}
+          {turnList(older)}
           {before}
         </WidgetDisclosure>
       ) : before}

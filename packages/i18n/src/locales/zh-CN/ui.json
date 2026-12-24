@@ -565,7 +565,7 @@
       },
       "fold": "收起{{name}}",
       "unfold": "展开{{name}}",
-      "byTurn": "按回合查看",
+      "wholeTree": "显示整个任务树",
       "moved": "{{name}}已移到第 {{place}} 位",
       "choose": "添加或移除栏目",
       "empty": "暂无内容"

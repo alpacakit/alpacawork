@@ -7,7 +7,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { seedReviewRun } from "./fixture-writes.ts";
-import { expect, keepShot, open, openAbout, readOnlyTest, saveInboxWidths, settleMotion, test } from "./fixtures.ts";
+import { expect, keepShot, open, openAbout, readOnlyTest, settleMotion, test } from "./fixtures.ts";
 import { patchTask, taskFolder } from "./fixture/task-state.ts";
 import { instructionText, seedInstruction } from "./fixture/instruction.ts";
 
@@ -53,6 +53,8 @@ const checklistTest = readOnlyTest(root => {
       const { id } = db.prepare("SELECT id FROM tasks WHERE external_id='T111'").get()!;
       appendChecklistEvent(db, String(id), { kind: 'added', item: 1, at: '2026-10-01T12:00:00.000Z', run: null, because: null,
         detail: { text: 'Check the saved file', pass: 'The file opens', how: 'self', path: null, source: { kind: 'none' } } });
+      appendChecklistEvent(db, String(id), { kind: 'ng', item: 1, at: '2026-10-01T12:30:00.000Z', run: null, because: null,
+        detail: { version: 1, generation: 0, receivedVersion: 1, receivedGeneration: 0, how: 'self', via: 'ng', note: 'The file does not open' } });
     });
   } finally { control.close(); }
 });
@@ -62,8 +64,6 @@ checklistTest('the checklist opens from task details and returns to History wher
   await open(page, runtime, '?task=T111&agent=1');
   const history = page.locator('[data-inbox-center-pane] [data-inbox-center] [data-reader-content]');
   const check = page.locator('[data-inbox-right-panel]').getByRole('button', { name: 'Check the saved file' });
-  await page.locator('[data-inbox-right-panel] [data-inbox-widget="checklist"] [data-widget-by-turn]').click();
-  await page.locator('[data-inbox-right-panel] [data-turn-accordion-toggle]').click();
   await expect(check).toBeInViewport();
   // The History places itself once its records arrive; scroll until the chosen position stays.
   await expect(async () => {
@@ -112,22 +112,6 @@ checklistTest.describe('es-ES', () => {
   });
 });
 
-const turnChecklistTest = readOnlyTest(root => {
-  projectRows(root, ['T111']);
-  seedReportRange(root);
-  seedInstruction(root);
-  patchTask(root, 'T111', { logs: [{ id: 'after-handoff', at: new Date(Date.now() + 1000).toISOString(), kind: 'reported',
-    actor: { kind: 'human' }, fromState: null, toState: null, title: 'Note after the handoff', description: null }] });
-  const control = new ControlStore(root);
-  try {
-    control.write(db => {
-      const { id } = db.prepare("SELECT id FROM tasks WHERE external_id='T111'").get()!;
-      appendChecklistEvent(db, String(id), { kind: 'added', item: 1, at: '2026-10-01T12:00:00.000Z', run: null, because: null,
-        detail: { text: 'Check the saved file', pass: 'The file opens', how: 'self', path: null, source: { kind: 'none' } } });
-    });
-  } finally { control.close(); }
-});
-
 async function atHistoryTop(row: import('@playwright/test').Locator) {
   await expect.poll(() => row.evaluate(element => {
     const history = element.closest<HTMLElement>('[data-reader-content]');
@@ -138,124 +122,6 @@ async function atHistoryTop(row: import('@playwright/test').Locator) {
     return Math.abs(element.getBoundingClientRect().top - top);
   })).toBeLessThanOrEqual(1);
 }
-
-turnChecklistTest('a desktop checklist turn opens its drawer in Overview and scrolls History without auto-opening checks', async ({ page, browser, runtime }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await open(page, runtime, '?task=T111&agent=1');
-  const index = page.locator('[data-inbox-right-panel] [data-turn-check-index="accordion"]');
-  const rows = index.locator('[data-turn-index-row]');
-  await page.locator('[data-inbox-right-panel] [data-inbox-widget="checklist"] [data-widget-by-turn]').click();
-  const link = rows.first();
-  const drawerToggle = link.locator('[data-turn-accordion-toggle]');
-  await expect(drawerToggle).toBeVisible();
-  await expect(drawerToggle).toHaveAttribute('aria-expanded', 'false');
-  const key = await link.getAttribute('data-turn-index-row');
-  const turn = page.locator(`[data-inbox-center-pane] [data-turn="${key}"]`);
-  const report = turn.locator('[data-report-key="log:T111:review-instruction-handoff"]');
-  // This note stands above the report inside the same turn, so jumping to the turn itself would also miss.
-  await expect(turn.locator('[data-report-key="log:T111:after-handoff"]')).toBeAttached();
-  const toggle = turn.locator('[data-turn-check-toggle]');
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  const history = page.locator('[data-inbox-center-pane] [data-reader-content]');
-  await history.evaluate(element => { element.scrollTop = element.scrollHeight; });
-  await expect(toggle).not.toBeInViewport();
-  const drawerCheck = link.getByRole('button', { name: /Check the saved file/ });
-  await drawerToggle.click();
-  await expect(drawerToggle).toHaveAttribute('aria-expanded', 'true');
-  await expect(drawerCheck).toBeVisible();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await atHistoryTop(report);
-
-  // Closing the drawer does not jump History; manually opening History checks stays open when re-opening the drawer.
-  await history.evaluate(element => { element.scrollTop = element.scrollHeight; });
-  await expect(report.locator('time')).not.toBeInViewport();
-  await drawerToggle.click();
-  await expect(drawerToggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(report.locator('time')).not.toBeInViewport();
-  await drawerToggle.click();
-  await expect(drawerToggle).toHaveAttribute('aria-expanded', 'true');
-  await atHistoryTop(report);
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await drawerToggle.click();
-  await drawerToggle.click();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await keepShot(page, 'desktop-turn-checks-revealed');
-
-  await expect(rows).toHaveCount(2);
-  const current = rows.nth(1);
-  const currentKey = await current.getAttribute('data-turn-index-row');
-  expect(currentKey).not.toBe(key);
-  const currentDrawer = current.locator('[data-turn-accordion-toggle]');
-  await currentDrawer.click();
-  await expect(currentDrawer).toHaveAttribute('aria-expanded', 'true');
-  await expect(current.getByRole('button', { name: /Check the saved file/ })).toBeVisible();
-  const currentTurn = page.locator(`[data-inbox-center-pane] [data-turn="${currentKey}"]`);
-  const currentToggle = currentTurn.locator('[data-turn-check-toggle]');
-  // A working turn starts expanded on desktop; collapsing it and re-opening the Overview drawer leaves it closed.
-  await expect(currentToggle).toHaveAttribute('aria-expanded', 'true');
-  await currentToggle.click();
-  await expect(currentToggle).toHaveAttribute('aria-expanded', 'false');
-  await currentDrawer.click();
-  await currentDrawer.click();
-  await expect(currentToggle).toHaveAttribute('aria-expanded', 'false');
-  await keepShot(page, 'desktop-current-turn-checks-revealed');
-
-  // At the right panel's minimum width, translated labels and trailing controls fit in both states.
-  const narrowCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'pt-BR' });
-  try {
-    const narrowPage = await narrowCtx.newPage();
-    await narrowPage.addInitScript(saveInboxWidths, { right: 280 });
-    await narrowPage.route('**/settings/get*', async route => {
-      const resp = await route.fetch();
-      const body = await resp.json();
-      if (body?.values) body.values.language = 'pt-BR';
-      await route.fulfill({ response: resp, json: body });
-    });
-    await open(narrowPage, runtime, '?task=T111&agent=1');
-    const narrowIndex = narrowPage.locator('[data-inbox-right-panel] [data-turn-check-index="accordion"]');
-    const narrowRows = narrowIndex.locator('[data-turn-index-row]');
-    const expectRowsToFit = async (state: string) => {
-      await settleMotion(narrowPage, narrowIndex);
-      const layout = await narrowIndex.evaluate(index => {
-        const panel = index.closest('[data-inbox-right-panel]')!.getBoundingClientRect();
-        const issues: string[] = [];
-        const outside = (part: DOMRect, box: DOMRect) => part.left < box.left - 1 || part.right > box.right + 1;
-        for (const row of index.querySelectorAll('[data-turn-accordion-toggle], [data-turn-accordion-jump]')) {
-          const rowRect = row.getBoundingClientRect();
-          if (outside(rowRect, panel)) issues.push(`row overflows panel: ${row.textContent}`);
-          const meta = row.querySelector('[data-turn-summary-meta]');
-          const band = meta && row.lastElementChild;
-          const bandText = band?.firstElementChild;
-          const tokens = [
-            ...[...row.children].filter(el => el !== meta && el !== band),
-            ...(meta?.children ?? []),
-            ...[...(bandText?.children ?? [])].flatMap(el => el.hasAttribute('data-turn-check-counts') ? [...el.children] : [el]),
-            ...(band?.lastElementChild?.children ?? []),
-          ].map(el => ({ label: el.textContent || el.querySelector('[data-icon]')?.getAttribute('data-icon'), box: el.getBoundingClientRect() }));
-          for (const [i, { label, box: a }] of tokens.entries()) {
-            if (outside(a, rowRect)) issues.push(`token overflows row: ${label}`);
-            for (const { label: other, box: b } of tokens.slice(i + 1)) {
-              if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) {
-                issues.push(`overlap: "${label}" vs "${other}"`);
-              }
-            }
-          }
-        }
-        return { panelWidth: Math.round(panel.width), issues };
-      });
-      expect(layout, state).toEqual({ panelWidth: 280, issues: [] });
-    };
-    await narrowPage.locator('[data-inbox-right-panel] [data-inbox-widget="checklist"] [data-widget-by-turn]').click();
-    await expect(narrowRows).toHaveCount(2);
-    await expect(narrowRows.nth(1)).toContainText('Em andamento');
-    await expect(narrowRows.locator('[data-turn-accordion-toggle] [data-icon="down"]')).toHaveCount(2);
-    await expectRowsToFit('expanded');
-  } finally {
-    await narrowCtx.close();
-  }
-});
 
 const longHistories = [
   { task: 'T115', before: 86, gaps: [], after: 0, titles: ['集計結果を確認しました'] },
@@ -326,44 +192,21 @@ for (const width of [1440, 320]) {
     // The narrow width repeats only the history with gaps, the one whose jumps cross History pages.
     for (const { task, titles, gaps, after } of width === 1440 ? longHistories : longHistories.filter(each => each.gaps.length)) {
       const report = page.locator(`[data-report-key="log:${task}:${task}-result-1"]`);
-      const overview = page.locator(width === 320 ? '[data-phone-details]' : '[data-inbox-right-panel]');
-      const section = overview.locator('[data-inbox-widget="checklist"]');
-      const rows = section.locator('[data-turn-index-row]');
-      const older = section.locator('[data-turn-older-toggle]');
-      await open(page, runtime, `?task=${task}&agent=1`);
       if (width === 320) {
+        // The phone's details fold the older turns.
+        const section = page.locator('[data-phone-details] [data-inbox-widget="checklist"]');
+        const rows = section.locator('[data-turn-index-row]');
+        const older = section.locator('[data-turn-older-toggle]');
+        await open(page, runtime, `?task=${task}&agent=1`);
         await page.locator('[data-phone-switch]').click();
         const head = section.locator('[data-widget-fold-head]');
         if (await head.getAttribute('aria-expanded') === 'false') await head.click();
-      } else await section.locator('[data-widget-by-turn]').click();
-      // A phone folds the older turns; the right column lists every turn at once.
-      await expect(rows).toHaveCount(width === 320 ? 1 : titles.length);
-      await expect(rows.first()).toContainText(titles.at(-1)!);
-      if (width === 1440) await expect(rows.last()).toContainText(titles[0]);
-      if (width === 1440 || titles.length === 1) {
-        await expect(older).toHaveCount(0);
-        await expect(rows.last()).toContainText(/ターン\s*1/);
-      } else {
+        await expect(rows).toHaveCount(1);
+        await expect(rows).toContainText(titles.at(-1)!);
         await expect(older).toHaveAttribute('aria-expanded', 'false');
         await older.click();
         await expect(rows).toHaveCount(titles.length);
         await expect(rows.last()).toContainText(titles[0]);
-      }
-      const counts = await rows.evaluateAll(entries => entries.map(row => {
-        const summary = row.querySelector('[data-turn-accordion-toggle], [data-turn-accordion-static]') ?? row;
-        return [...summary.querySelectorAll('[data-turn-check-counts] > span > span:not([aria-hidden])')]
-          .map(count => count.textContent).join(' ');
-      }));
-      expect(counts.every(Boolean)).toBe(true);
-      if (width === 1440) {
-        if (after || gaps.length) await expect(report).toHaveCount(0);
-        await rows.last().locator('[data-turn-accordion-toggle]').click();
-        await expect(rows.last()).toContainText('資料を確認する 1');
-        await atHistoryTop(report);
-        const band = report.locator('[data-turn-check-toggle]');
-        await expect(band).toHaveAttribute('aria-expanded', 'false');
-        await expect(report.locator('[data-turn-check-counts] > span > span:not([aria-hidden])')).toHaveText(counts.at(-1)!);
-      } else {
         await rows.last().locator('[data-turn-accordion-toggle]').click();
         await expect(rows.last()).toContainText('資料を確認する 1');
       }
@@ -372,7 +215,7 @@ for (const width of [1440, 320]) {
       await expect(listed).toHaveCount(titles.length);
       for (const [offset, title] of [...titles].reverse().entries()) {
         await expect(listed.nth(offset)).toContainText(title);
-        await expect(listed.nth(offset).locator('[data-turn-check-counts] > span > span:not([aria-hidden])')).toHaveText(counts[offset]!);
+        await expect(listed.nth(offset).locator('[data-turn-check-counts]')).toBeVisible();
       }
       if (after || gaps.length) await expect(report).toHaveCount(0);
       await listed.last().click();
@@ -496,11 +339,8 @@ checklistPlaceTest('the desktop checklist switches past verdicts, survives navig
   await expect(sideWindow.locator('[data-checklist-toggle]')).toHaveCount(0);
   await sideWindow.locator('[data-reader-overview-button]').click();
   await expect(overview.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
-  const checks = center.locator('[data-inbox-widget="checklist"]');
-  await checks.locator('[data-widget-by-turn]').click();
-  await checks.getByRole('button', { name: /^Turn 1 / }).click();
-  await checks.getByRole('button', { name: /The long comment keeps its place/ }).click();
-  await expect(right.locator('[data-desk-tab^="checklist"]').getByRole('tab')).toHaveAttribute('aria-selected', 'true');
+  await sideWindow.getByRole('button', { name: /The long comment keeps its place/ }).click();
+  await expect(center.locator('[data-desk-tab^="checklist"]').getByRole('tab')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('[data-check-stage="T111/C13"]')).toBeVisible();
   await page.locator('[data-check-source-btn]').click();
   await expect(page.getByRole('tab', { name: /List of checks/ })).toHaveAttribute('aria-selected', 'true');
@@ -514,7 +354,7 @@ checklistPlaceTest('the desktop checklist switches past verdicts, survives navig
   const source = catalogCheck.getByRole('button', { name: 'T112' });
   await source.click();
   await expect(page).toHaveURL(/task=T112/);
-  await expect(right.locator('[data-desk-tab="task:T112"]').getByRole('tab')).toHaveAttribute('aria-selected', 'true');
+  await expect(center.locator('[data-desk-tab="task:T112"]').getByRole('tab')).toHaveAttribute('aria-selected', 'true');
   await expect(catalog).toBeVisible();
   await expect(catalog.locator('[data-seg="all"]')).toHaveAttribute('aria-current', 'true');
   await page.goBack();

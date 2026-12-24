@@ -118,7 +118,7 @@ test("the turn list shows the History tag, title, start time, progress and curre
   expect(rows[1]!.hasAttribute("data-turn-focused")).toBe(true);
 });
 
-test("the overview accordion keeps turns folded initially, calls onJumpTurn when opening, and keeps earlier confirmed items folded", async () => {
+test("the overview accordion keeps turns folded initially and keeps earlier confirmed items folded", async () => {
   const list = checklist([
     item("C1", "One", [added(t(10)), sent("ok", t(20))]),
     item("C2", "Two", [added(t(70)), sent("ng", t(80))]),
@@ -128,9 +128,8 @@ test("the overview accordion keeps turns folded initially, calls onJumpTurn when
   ]);
   const turns = [boundary("T2", t(60), null, 2), boundary("T1", t(0), t(60), 1)];
   const selected: string[] = [];
-  const jumped: string[] = [];
   const { container, getByRole } = render(wrap(<TurnCheckIndexList checklist={list} turns={turns} mode="accordion"
-    initialVisibleTurns={1} onSelectItem={id => selected.push(id)} onJumpTurn={key => jumped.push(key)} />));
+    initialVisibleTurns={1} onSelectItem={id => selected.push(id)} />));
   const t2Toggle = container.querySelector<HTMLButtonElement>('[data-turn-accordion-toggle="T2"]')!;
   expect(t2Toggle.getAttribute("aria-expanded")).toBe("false");
   expect(t2Toggle.querySelector('[data-icon="down"]')).not.toBeNull();
@@ -140,17 +139,14 @@ test("the overview accordion keeps turns folded initially, calls onJumpTurn when
   expect(container.querySelectorAll("[data-turn-check-row]")).toHaveLength(0);
   fireEvent.click(t2Toggle);
   expect(t2Toggle.getAttribute("aria-expanded")).toBe("true");
-  expect(jumped).toEqual(["T2"]);
   expect(container.querySelector('[data-turn-check-row="C2"]')).not.toBeNull();
   fireEvent.click(t2Toggle);
   expect(t2Toggle.getAttribute("aria-expanded")).toBe("false");
-  expect(jumped).toEqual(["T2"]);
   fireEvent.click(getByRole("button", { name: /turnView\.olderTurns\s*1$/ }));
   const t1Toggle = container.querySelector<HTMLButtonElement>('[data-turn-accordion-toggle="T1"]')!;
   expect(t1Toggle.getAttribute("aria-expanded")).toBe("false");
   fireEvent.click(t1Toggle);
   expect(t1Toggle.getAttribute("aria-expanded")).toBe("true");
-  expect(jumped).toEqual(["T2", "T1"]);
   container.querySelector<HTMLButtonElement>('[data-turn-check-row="C1"]')!.click();
   expect(selected).toEqual(["C1"]);
   // C3 was passed before the loaded turns, never touched by them; C4 was set aside.
@@ -311,22 +307,9 @@ test("0-check turns remain listed in both overview modes, jumpable in index mode
   expect(jumped).toEqual(["T3"]);
   cleanup();
 
-  // Zero-check turns remain jumpable in accordion mode when onJumpTurn is provided (without rendering a second data-turn-index-row).
-  const accJump: string[] = [];
-  const accWithJump = render(wrap(<TurnCheckIndexList checklist={list} turns={turns} mode="accordion" onSelectItem={() => {}} onJumpTurn={key => accJump.push(key)} />));
-  expect(accWithJump.container.querySelectorAll("[data-turn-index-row]")).toHaveLength(3);
-  const t3Jump = accWithJump.container.querySelector<HTMLButtonElement>('[data-turn-accordion-jump="T3"]')!;
-  expect(t3Jump).not.toBeNull();
-  expect(t3Jump.querySelector('[data-icon="right"]')).not.toBeNull();
-  t3Jump.click();
-  expect(accJump).toEqual(["T3"]);
-  expect(accWithJump.container.querySelector('[data-turn-accordion-toggle="T3"]')).toBeNull();
-  cleanup();
-
   const acc = render(wrap(<TurnCheckIndexList checklist={list} turns={turns} mode="accordion" onSelectItem={() => {}} />));
   expect(acc.container.querySelector('[data-turn-accordion-static="T3"]')).not.toBeNull();
   expect(acc.container.querySelector('[data-turn-accordion-toggle="T3"]')).toBeNull();
-  expect(acc.container.querySelector('[data-turn-accordion-jump="T3"]')).toBeNull();
   expect(acc.container.querySelector('[data-turn-accordion-static="T1"]')).not.toBeNull();
   expect(acc.container.querySelector<HTMLButtonElement>('[data-turn-accordion-toggle="T2"]')?.getAttribute("aria-expanded")).toBe("false");
   expect(acc.container.querySelector("[data-turn-check-row]")).toBeNull();

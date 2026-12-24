@@ -16,7 +16,7 @@ const checklist = { summary, senders: {}, groups: [{ path: null, summary, items:
   version: 1, generation: 1, status: "unchecked", ngs: 0, events: [],
 }] }] } as unknown as TaskChecklistView;
 const card = { key: "checklist", icon: "checks", rows: [], rest: [], folded: [], brief: { value: "0/1" },
-  gist: { tally: { ok: "0/1", ng: 0 }, lines: [] } };
+  gist: { tally: { ok: "0/1", ng: 0 }, lines: [] }, summary: { lines: [], rest: [] } };
 
 function renderWidgets(phone = false, one: object = card, failures = {}) {
   return render(<QueryClientProvider client={new QueryClient()}>

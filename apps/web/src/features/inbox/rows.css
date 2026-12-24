@@ -51,7 +51,7 @@
 
   /* Rows fill their boxes to the edge, so the focus ring is drawn inside them. */
   :root[data-input="keyboard"] [data-inbox] :is(li[data-row], [data-inbox-scan-row], [data-inbox-tab], [data-inbox-tab] [role="tab"], [data-inbox-tab-close], button[data-inbox-widget], [data-phone-link], [data-coordinator-fold-row] [data-coordinator-pill] button):focus-visible,
-  :root[data-input="keyboard"] :is([data-inbox], [data-inbox-controls]) :is(button[data-turn-index-row], [data-turn-accordion-toggle], [data-turn-accordion-jump]):focus-visible {
+  :root[data-input="keyboard"] :is([data-inbox], [data-inbox-controls]) :is(button[data-turn-index-row], [data-turn-accordion-toggle]):focus-visible {
     @apply focus-inset;
   }
   /* A multi-line right-column row (a deliverable with a thumbnail, a two-line check) is framed as it stands. */

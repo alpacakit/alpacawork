@@ -30,7 +30,7 @@ test("folding a History record leaves a hidden deliverable closed", async ({ pag
   await open(page, runtime, "?agent=1&task=T111");
   const right = page.locator("[data-desk-right]");
   const tab = page.getByRole("tab", { name: "Synthetic preview" });
-  await right.locator(`[data-deliverable-row="${id}"]`).click();
+  await right.locator(`[data-summary-line="${id}"]`).click();
   await tab.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Move to right" }).click();
   await expect(right.getByRole("tab", { name: "Synthetic preview" })).toBeVisible();
@@ -136,7 +136,7 @@ for (const phone of [false, true]) test.describe(phone ? "phone history" : "desk
     // A phone folds what was made before any turn.
     if (phone) await page.locator("[data-deliverable-earlier]").getByRole("button", { name: /Deliverables before these turns/ }).click();
     const overview = await screen(page);
-    await page.locator(`[data-deliverable-row="${id}"]:visible`).click();
+    await page.locator(`[${phone ? "data-deliverable-row" : "data-summary-line"}="${id}"]:visible`).click();
     await expect(opening(page)).toBeVisible();
     await sameStep(page, overview);
     const item = await screen(page);

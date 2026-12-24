@@ -56,37 +56,11 @@ for (const viewport of [{ width: 1440, height: 900, name: "desktop" }]) {
     // The right column counts reader-facing deliverables separately from the folder filters.
     const panel = page.locator('[data-inbox-right-panel] [data-inbox-widget="artifacts"]');
     await expect(panel.locator('[data-widget-caption-count]')).toHaveText("5");
-    await panel.locator('[data-widget-more]').click();
-    await expect(panel).toContainText("notes/plan.md");
+    await expect(panel.locator("[data-summary-line]")).toHaveCount(3);
     await expect(panel).toContainText("report.md");
-    await expect(panel.getByRole("button", { name: /chart\.png/ })).toBeVisible();
-    await expect(panel.getByRole("button", { name: /screen-desktop-dark\.png/ })).toBeVisible();
     await expect(panel).not.toContainText("index.md");
-
-    const folders = panel.getByRole("toolbar");
-    const taskFiles = folders.getByRole("button", { name: "Task files 6", exact: true });
-    const work = folders.getByRole("button", { name: "Work files 1", exact: true });
-    const earlierCopy = panel.getByRole("button", { name: /files\/old\.txt/ });
-    const workLog = panel.getByRole("button", { name: /log\.txt/ });
-    await expect(taskFiles).toHaveAttribute("aria-pressed", "true");
-    await expect(earlierCopy).toBeVisible();
-    await expect(workLog).toBeHidden();
-
-    await work.click();
-    await expect(work).toHaveAttribute("aria-pressed", "true");
-    await expect(workLog).toBeVisible();
-    await expect(earlierCopy).toBeHidden();
-
-    await taskFiles.click();
-    await expect(taskFiles).toHaveAttribute("aria-pressed", "true");
-    await expect(earlierCopy).toBeVisible();
-    await expect(workLog).toBeHidden();
-    const preview = panel.getByRole('button', { name: /^images\/chart\.png / }).locator('img');
-    await preview.scrollIntoViewIfNeeded();
-    await expect.poll(() => preview.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
-    await panel.evaluate(element => element.scrollTo(0, 0));
     // A document is read in the viewer, its pictures by its own folder.
-    await panel.getByRole("button", { name: /notes\/plan.md/ }).click();
+    await panel.getByRole("button", { name: /plan\.md/ }).click();
     const viewer = page.locator("[data-inbox-file-scroll]");
     await expect(viewer.getByRole("img", { name: "Screen" })).toBeVisible();
     expect(await viewer.getByRole("img", { name: "Screen" }).evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
@@ -94,12 +68,17 @@ for (const viewport of [{ width: 1440, height: 900, name: "desktop" }]) {
     expect(new URL(page.url()).searchParams.get("view")).toBe(`${id}/notes/plan.md`);
     await page.goBack();
     await expect(viewer).toHaveCount(0);
-    await expect(panel.getByRole("button", { name: /notes\/plan.md/ })).toBeVisible();
+    await expect(panel.getByRole("button", { name: /plan\.md/ })).toBeVisible();
     await page.goForward();
     await expect(viewer.getByRole("img", { name: "Screen" })).toBeVisible();
+    // The card's name opens every file, the work files set apart.
+    await panel.locator("[data-widget-open]").click();
+    const files = page.locator('[data-widget-page="files"]');
+    await files.getByRole("button", { name: "Work files 1", exact: true }).click();
+    await expect(files.locator('[data-file-row="work/log.txt"]')).toBeVisible();
+    await expect(files.locator('[data-file-row="report.md"]')).toHaveCount(0);
     // A link to the images folder opens its file sheet and the shared slider.
     await open(page, runtime, `?task=${encodeURIComponent(id)}&tab=files&path=${encodeURIComponent("images/")}`);
-    const files = page.locator('[data-widget-page="files"]');
     const images = files.getByRole("button", { name: "images 3", exact: true });
     await expect(images).toHaveAttribute("aria-current", "true");
     await expect(page).toHaveURL(url => url.searchParams.get("path") === "images/");

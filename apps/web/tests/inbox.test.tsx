@@ -200,6 +200,24 @@ test("a folded card names what needs attention first, two at most, or its newest
   expect(calm.marks).toBeUndefined();
 });
 
+test("a computer's card names three records at most, and keeps the others only where no tab lists them", () => {
+  const summaryOf = (facts: Partial<WidgetFacts>, key: string) => {
+    const { lines, rest } = widgetsOf(baseFacts(facts)).find((w) => w.key === key)!.summary;
+    return [lines, rest].map((part) => part.map(({ item }) => item.key));
+  };
+  // The turns' tab lists the checks once there is a turn: then only the failed ones are worth the card's room.
+  const checklist = checklistView(["ok", "unchecked", "ng", "unchecked", "ng"]);
+  expect(summaryOf({ checklist, hasTurns: true }, "checklist")).toEqual([["c3", "c5"], []]);
+  expect(summaryOf({ checklist, hasTurns: false }, "checklist")).toEqual([["c3", "c5", "c2"], ["c4", "c1"]]);
+  // Each automation once, by its latest run.
+  const automationRuns = [
+    automationRun(1, { automationId: "A1", at: "2026-12-01T00:00:00Z", state: "failed" }),
+    automationRun(2, { automationId: "A1", at: "2026-12-02T00:00:00Z" }),
+    automationRun(5, { automationId: "A2", at: "2026-12-01T00:00:00Z" }),
+  ];
+  expect(summaryOf({ automationRuns }, "automations")).toEqual([["A1:2", "A2:5"], []]);
+});
+
 test("the folded task tree draws its children as one bar and names the ones that need attention, failed first", () => {
   const at = "2026-12-01T00:00:00.000Z";
   const count = (live: number, done: number) => ({ live, finished: done, below: live + done, states: { done } }) as NonNullable<TaskIndex["childCounts"]>[string];
@@ -413,8 +431,8 @@ test("Overview offers a jump to History while the URL still names a file on the 
     const overview = view.container.querySelector('[data-desk-tab="overview"] [role="tab"]')!;
     fireEvent.click(overview);
     expect(useViewStore.getState().view).toBe("T1/notes.md");
-    fireEvent.click(view.container.querySelector("[data-widget-right] [data-widget-by-turn]")!);
-    const jump = view.container.querySelector<HTMLButtonElement>("[data-widget-right] button[data-turn-accordion-jump]");
+    fireEvent.click(view.container.querySelector('[data-widget-right] [data-widget-open="checklist"]')!);
+    const jump = view.container.querySelector<HTMLButtonElement>('[data-widget-page="turns"] button[data-turn-index-row]');
     expect(jump).not.toBeNull();
     expect(jump?.textContent).toContain("The notes are ready");
     expect(jump?.querySelector('[data-turn-tag="1"]')).not.toBeNull();

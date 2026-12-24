@@ -306,15 +306,13 @@ analysisTaskTest("a task tab opens History without a menu, and Overview opens sh
   await overview.getByRole("tab").click();
   await expect(overview.getByRole("tab")).toHaveAttribute("aria-selected", "true");
   const files = page.locator('[data-inbox-widget="artifacts"]:visible');
-  await files.locator("[data-deliverable-row]").first().click();
+  await files.locator("[data-summary-line]").first().click();
   await expect(page.locator("[data-deliverable-stage]:visible")).toBeVisible();
 
   await overview.getByRole("tab").click();
   await expect(overview.getByRole("tab")).toHaveAttribute("aria-selected", "true");
   const checks = page.locator('[data-inbox-widget="checklist"]:visible');
-  await checks.locator("[data-widget-by-turn]").click();
-  await checks.locator("[data-turn-accordion-toggle]").click();
-  await checks.locator("[data-turn-check-row]").first().click();
+  await checks.locator("[data-summary-line]").first().click();
   await expect(page.locator("[data-check-stage]:visible")).toBeVisible();
 });
 

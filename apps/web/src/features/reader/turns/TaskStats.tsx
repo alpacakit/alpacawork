@@ -59,7 +59,7 @@ const modelKey = (model: ModelRow) => model.role + modelOf(model);
 const Tokens = ({ value }: { value: number }) => <Rising value={value} say={tokenText} />;
 
 /** How many models the Overview names. */
-const MODELS_AT_REST = 3;
+const MODELS_AT_REST = 2;
 /** The models the tokens went to, the most first, whoever ran them; one that ran alone needs no share. */
 export function ModelShares({ models }: { models: TaskRunStats["models"] }) {
   const byModel = new Map<string, { model: ModelRow; tokens: number | null }>();
@@ -68,12 +68,11 @@ export function ModelShares({ models }: { models: TaskRunStats["models"] }) {
     byModel.set(key, { model, tokens: model.tokens === null ? held : (held ?? 0) + model.tokens });
   }
   const rows = [...byModel].sort(([, a], [, b]) => (b.tokens ?? 0) - (a.tokens ?? 0)).slice(0, MODELS_AT_REST);
-  const most = Math.max(1, rows[0]?.[1].tokens ?? 0), alone = byModel.size === 1;
-  return <ul className="m-0 mt-2 flex list-none flex-col gap-2 p-0">{rows.map(([key, { model, tokens }]) =>
-    <li key={key} className="flex flex-col gap-1">
-      <span className="flex items-baseline gap-3 text-sm"><span className="min-w-0 flex-1"><AgentLabel label={runModelLabel(model)} agent={model.agent} /></span>
-        {!alone && <span className="text-soft tabular-nums"><Said of="tokens" />{tokens !== null ? <Tokens value={tokens} /> : "–"}</span>}</span>
-      {!alone && <Share of={tokens ?? 0} most={most} />}
+  const alone = byModel.size === 1;
+  return <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0">{rows.map(([key, { model, tokens }]) =>
+    <li key={key} className="flex items-baseline gap-3 text-sm">
+      <span className="min-w-0 flex-1"><AgentLabel label={runModelLabel(model)} agent={model.agent} /></span>
+      {!alone && <span className="text-soft tabular-nums"><Said of="tokens" />{tokens !== null ? <Tokens value={tokens} /> : "–"}</span>}
     </li>)}</ul>;
 }
 

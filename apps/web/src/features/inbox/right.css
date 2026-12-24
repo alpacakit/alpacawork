@@ -41,7 +41,7 @@
     }
   }
   [data-inbox="columns"] [data-widget-body] {
-    padding-block: --spacing(1) --spacing(2);
+    padding-block: --spacing(1);
   }
   [data-inbox="columns"] [data-widget-body] [data-widget-share] {
     margin-block: --spacing(1);
@@ -61,7 +61,7 @@
     opacity: 0;
     transition: margin var(--motion-base) var(--ease-out), grid-template-columns var(--motion-base) var(--ease-out), opacity var(--motion-base) var(--ease-out);
   }
-  [data-widget-brief][data-folded] {
+  [data-widget-brief][data-shown] {
     grid-template-columns: 1fr;
     margin-inline-start: calc(-1 * --spacing(2));
     opacity: 1;
@@ -222,22 +222,12 @@
     margin-top: --spacing(2);
   }
 
-  [data-inbox] :is([data-widget-big], [data-widget-figure]) {
+  [data-inbox] [data-widget-big] {
     font-size: var(--text-lg);
     line-height: var(--text-lg--line-height);
     font-weight: 600;
     color: var(--ink);
     white-space: nowrap;
-  }
-
-  [data-inbox] [data-widget-figures] {
-    display: grid;
-    grid-template-rows: auto auto;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, max-content);
-    justify-content: start;
-    align-items: baseline;
-    column-gap: --spacing(6);
   }
 
   [data-inbox] [data-widget-total] {
@@ -405,9 +395,8 @@
     margin-inline: calc(-1 * var(--hang));
   }
 
-  /* Open or check-origin row that is not the currently focused tab keeps a quiet framed indicator. */
-  [data-inbox] [data-widget-right] [data-check-row][data-in-tab]:not([data-active]) {
+  /* The check the deliverable being read was opened from. */
+  [data-inbox] [data-widget-right] [data-summary-line][data-origin] {
     background: var(--hover);
-    border-color: var(--lit-line);
   }
 }
