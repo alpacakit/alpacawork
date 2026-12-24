@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { useComposedRefs } from "radix-ui/internal";
@@ -17,6 +17,7 @@ import { AgentNames } from "@/features/reader/feed-context";
 import { COLUMN } from "@/features/reader/reading-column";
 import { TurnWordsScope } from "@/features/reader/turns/task-facts";
 import { collectTurnHeads, turnBoundaries, useTaskTurnIndex, type TurnBoundary } from "@/features/reader/turns/turn-checks";
+import { useOlderTurnsFocus } from "@/features/reader/turns/older-focus";
 import { TURN_SUMMARY_ROW, TurnRowHead } from "@/features/reader/turns/TurnRowHead";
 import { TurnTag } from "@/features/reader/turns/TurnTag";
 import { EVERYONE, held, TurnWorkDetails, useTurnWork, useTurnWorkAbsence } from "@/features/reader/turns/TurnWork";
@@ -106,13 +107,8 @@ function TurnBar({ turns, shown, newer, older, onShow, hasOlder, loadingOlder, o
 }) {
   const { t } = useTranslation("reader");
   const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null), readFrom = useRef<number | null>(null);
-  // The button that reads older turns goes with the last of them: the focus it held goes on to the first turn it brought.
-  useLayoutEffect(() => {
-    if (hasOlder || readFrom.current === null) return;
-    if (document.activeElement === document.body) list.current?.querySelectorAll<HTMLElement>("[data-work-turn-row]")[readFrom.current]?.focus();
-    readFrom.current = null;
-  }, [hasOlder]);
+  const button = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null);
+  const readingOlder = useOlderTurnsFocus(list, "[data-work-turn-row]", hasOlder);
   const step = (turn: TurnBoundary | undefined, icon: "left" | "right", label: string) =>
     <Button type="button" variant="quiet" size="icon" data-work-step={icon} className={cn("flex-none", RESTING)} aria-disabled={!turn || undefined} aria-label={label} {...inboxTip(label)}
       onClick={() => turn && onShow(turn.key)}><Icon name={icon} className="size-4" /></Button>;
@@ -132,7 +128,7 @@ function TurnBar({ turns, shown, newer, older, onShow, hasOlder, loadingOlder, o
         <TurnRowHead number={turn.number} live={turn.live} at={turn.from} title={turn.title} />
       </button>)}</div>
       {hasOlder && <Button type="button" variant="quiet" className={cn("w-full", RESTING)} aria-disabled={loadingOlder || undefined}
-        onClick={() => { if (!loadingOlder) { readFrom.current = turns.length; onLoadOlder(); } }}>
+        onClick={() => { if (!loadingOlder) { readingOlder(); onLoadOlder(); } }}>
         {t("turns.checklist.turnView.loadOlder")}
       </Button>}
     </Popup>}

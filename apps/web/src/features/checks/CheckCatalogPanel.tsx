@@ -20,6 +20,7 @@ import { followingGlobal } from "./check-registration";
 import { CheckRegistration } from "./CheckRegistration";
 import { CheckVerification } from "./CheckVerification";
 import { useProjects } from "@/data/queries";
+import { useWidthBucket } from "@/lib/element-width";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 import type { CheckCatalogView } from "@/domain/viewer-target";
@@ -35,13 +36,23 @@ type CatalogState = {
   checks: ReadonlySet<string>;
   focusCheck: string | null;
   toggleFolder: (path: string) => void;
-  toggleCheck: (id: string) => void;
+  toggleCheck: (check: Summary) => void;
   clearFocus: () => void;
 };
 
 /** A folder and its ancestors: opened on the way to a check's folder. */
 const pathTree = (path: string | null | undefined) =>
   path ? path.split("/").map((_part, index, parts) => parts.slice(0, index + 1).join("/")) : [];
+/** A folder opened with those it is in, each now the last opened of its depth. */
+const opened = (all: ReadonlySet<string>, path: string | null | undefined) => {
+  const tree = pathTree(path);
+  return new Set([...[...all].filter(each => !tree.includes(each)), ...tree]);
+};
+const toggled = (all: ReadonlySet<string>, one: string) => {
+  const next = new Set(all);
+  if (!next.delete(one)) next.add(one);
+  return next;
+};
 /** The read a failure belongs to: a failure is kept only while the same search and scope are asked for again. */
 const readKey = (scope: CheckScopeFilter, text = "") => `${scope}\0${text}`;
 
@@ -62,7 +73,7 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
   const destination = target.data?.replacement ?? target.data?.check;
   // Apply the destination once without remounting the list or moving focus after the user starts browsing.
   if (focus === "pending" && destination) {
-    setOpenFolders(current => new Set([...current, ...pathTree(destination.path)]));
+    setOpenFolders(current => opened(current, destination.path));
     setOpenChecks(current => new Set([...current, destination.id]));
     setFocus({ id: destination.id });
   }
@@ -71,18 +82,16 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
   const scope = view.scope ?? "all";
   const typing = useTypingPause(value => { setText(value.trim()); });
   const clearFocus = useCallback(() => setFocus(null), []);
-  const toggleFolder = useCallback((path: string) => setOpenFolders(current => {
-    const next = new Set(current);
-    if (next.has(path)) next.delete(path); else next.add(path);
-    return next;
-  }), []);
-  const toggleCheck = useCallback((id: string) => setOpenChecks(current => {
-    const next = new Set(current);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    return next;
-  }), []);
+  const toggleFolder = (path: string) => setOpenFolders(openFolders.has(path) ? toggled(openFolders, path) : opened(openFolders, path));
+  const toggleCheck = ({ id, path }: Summary) => {
+    // Its folders open with it, so it stays shown whichever width the panel turns to.
+    if (!openChecks.has(id)) setOpenFolders(opened(openFolders, path));
+    setOpenChecks(toggled(openChecks, id));
+  };
+  const panel = useRef<HTMLElement>(null);
+  const railed = useWidthBucket(panel, width => width >= RAIL_ROOM, { ignoreZero: true });
   const state: CatalogState = { folders: openFolders, checks: openChecks, focusCheck, toggleFolder, toggleCheck, clearFocus };
-  return <section aria-label={t("checkCatalog.title")} data-check-catalog
+  return <section ref={panel} aria-label={t("checkCatalog.title")} data-check-catalog
     className={cn("pane-side flex min-h-0 flex-1 flex-col", className)}>
     {focus === "pending" && failure.failed && <div className="px-pane pt-3">
       <ReadFailure error={failure.error} retry={missing ? undefined : failure.retry} />
@@ -105,7 +114,12 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
           ["global", t("checkCatalog.scopeGlobal")],
           ["project", t("checkCatalog.scopeProject")],
         ]} onChange={next => { clearFocus(); onScopeChange(next === "all" ? undefined : next); }} />
-      <CheckFolder project={projectId} path="" text={text} scope={scope} state={state} top />
+      <div className="@container/checks"><CheckFolder project={projectId} scope={scope} state={state} path="" text={text} top rail={railed ? {
+        // The top folder read is the last opened of those still open, and picking one leaves it the only one open: the
+        // folders open are all that is kept, so a tight and a wide panel cannot disagree.
+        path: [...openFolders].filter(each => !each.includes("/")).at(-1),
+        pick: path => { clearFocus(); setOpenFolders(new Set([...openFolders].filter(each => each.includes("/")).concat(path))); },
+      } : undefined} /></div>
     </div>
   </section>;
 }
@@ -115,12 +129,39 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
  * Drawn as a Task's checklist draws its checks: the top a list between two rules, each folder a quiet heading over its
  * rows one step in.
  */
-function CheckFolder({ project, path, text, scope, state, top }: {
-  project: string; path: string; text?: string; scope: CheckScopeFilter; state: CatalogState; top?: boolean;
+function CheckFolder({ project, path, text, scope, state, top, when, rail }: {
+  project: string; path: string; text?: string; scope: CheckScopeFilter; state: CatalogState; top?: boolean; when?: string; rail?: Rail;
 }) {
   const read = useCheckFolder(project, path, text, scope);
   return <FolderContents read={read} failure={useReadFailure(read, readKey(scope, text))}
-    {...{ project, scope, state, top }} shown />;
+    {...{ project, scope, state, top, when, rail }} shown />;
+}
+
+/** The width the folders' own column needs beside the checks. */
+const RAIL_ROOM = 720;
+/** The top folder read beside the folders' column, and picking another. */
+type Rail = { path?: string; pick: (path: string) => void };
+
+/** The top folders in a column of their own, and beside it the whole of the one picked: the first until one is. */
+function FolderRail({ folders, rail, project, scope, state }: {
+  folders: Listed["folders"]; rail: Rail; project: string; scope: CheckScopeFilter; state: CatalogState;
+}) {
+  const { t } = useTranslation("reader");
+  const shown = folders.find(({ path }) => path === rail.path) ?? folders[0]!;
+  return <div className="mt-2 grid grid-cols-[--spacing(56)_minmax(0,1fr)] items-start gap-x-8">
+    <nav aria-label={t("checkCatalog.folders")} data-check-folders className="sticky top-0">
+      <ul className="m-0 flex list-none flex-col gap-0.5 p-0">{folders.map(folder => <li key={folder.path}>
+        <button type="button" data-check-folder-pick={folder.path} aria-current={folder === shown || undefined} onClick={() => rail.pick(folder.path)}
+          className="hang focus-inset flex min-h-8 items-center gap-2 rounded-control py-1 text-left text-sm text-soft hover:bg-hover hover:text-ink active:bg-press aria-[current=true]:bg-tint aria-[current=true]:font-semibold aria-[current=true]:text-ink">
+          <span className="min-w-0 flex-1 break-words">{folder.path}</span>
+          <span className="flex-none text-xs font-normal tabular-nums">{folder.count}</span>
+        </button></li>)}</ul>
+    </nav>
+    <section aria-label={shown.path} data-check-folder-shown={shown.path} className="@container/checks min-w-0">
+      <p className="m-0 pt-1.5 pb-2 text-sm text-soft">{shown.when}</p>
+      <CheckFolder key={shown.path} {...{ project, scope, state }} path={shown.path} when={shown.when} top />
+    </section>
+  </div>;
 }
 
 /**
@@ -144,9 +185,9 @@ const checkFace = (read: ReturnType<typeof useCatalogCheck>, failure: Failure) =
  * A folder's contents, read by whoever holds its height: it moves to them rather than taking their height at once.
  * `when`: the folder's own, which a check that says the same does not repeat.
  */
-function FolderContents({ read, failure, project, scope, state, when, top = false, shown }: {
+function FolderContents({ read, failure, project, scope, state, when, top = false, rail, shown }: {
   read: ReturnType<typeof useCheckFolder>; failure: Failure; project: string; scope: CheckScopeFilter;
-  state: CatalogState; when?: string; top?: boolean; shown: boolean;
+  state: CatalogState; when?: string; top?: boolean; rail?: Rail; shown: boolean;
 }) {
   const { t } = useTranslation("reader");
   const face = folderFace(read, failure);
@@ -162,11 +203,13 @@ function FolderContents({ read, failure, project, scope, state, when, top = fals
   }
   // A match is found wherever it stands, so it is drawn at the top's depth with its folder said under it.
   const flat = !!found;
-  return <ul className={cn("m-0 list-none p-0", top ? "border-b border-line py-1" : "pb-1 pl-3")}>
+  const railed = rail && !flat && folders.length > 0;
+  const list = (!railed || checks.length > 0) && <ul className={cn("m-0 list-none p-0", top ? "border-b border-line py-1" : "pb-1 pl-3")}>
     {checks.map(check => <CheckRow key={check.id} project={project} check={check} state={state} flat={flat} when={when} shown={shown} />)}
-    {folders.map(folder => <FolderRow key={folder.path} project={project} folder={folder} scope={scope} state={state}
+    {!railed && folders.map(folder => <FolderRow key={folder.path} project={project} folder={folder} scope={scope} state={state}
       flat={flat} top={top} parentShown={shown} />)}
   </ul>;
+  return <>{list}{railed && <FolderRail {...{ folders, rail, project, scope, state }} />}</>;
 }
 
 /** A folder is a heading over its rows, quieter than they are, its count beside its name and when it is needed under it. */
@@ -219,10 +262,10 @@ function CheckRow({ project, check, state, flat, when, shown }: {
   }, [focusHere, state.clearFocus]);
   return <li data-check={check.id}>
     <button ref={row} type="button" aria-expanded={open} aria-busy={line.busy || undefined}
-      onClick={() => state.toggleCheck(check.id)} className={CHECK_LINE}>
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className={cn("break-words text-ink", !line.shown && "line-clamp-2")}>{check.text}</span>
-        <span className="flex min-w-0 flex-col gap-0.5 text-xs">
+      onClick={() => state.toggleCheck(check)} className={CHECK_LINE}>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5 @md/checks:flex-row @md/checks:items-baseline @md/checks:gap-3">
+        <span className={cn("break-words text-ink @md/checks:flex-1", !line.shown && "line-clamp-2")}>{check.text}</span>
+        <span className="flex min-w-0 flex-col gap-0.5 text-xs @md/checks:max-w-2/5">
           <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
             {flat && check.path && <span className="min-w-0 wrap-anywhere">{check.path}</span>}
             <CheckRegistration owner={check.project} current={project} />

@@ -101,7 +101,8 @@ const Figures = memo(function Figures({ stats, checksOf }: { stats: TaskRunStats
   const live = stats.runningSince.length;
   const notes = [stats.tokensUnknown > 0 && t("turns.stats.tokensUnknown", { count: stats.tokensUnknown }), stats.usesUnknown > 0 && t("turns.stats.usesUnknown", { count: stats.usesUnknown })].filter(note => note !== false);
   const hasUses = stats.skills.length > 0 || stats.mcp.length > 0;
-  return <div className="flex flex-col gap-6">
+  return <div className="@container/stats"><div className="flex flex-col gap-6">
+    <div className="grid gap-6 @3xl/stats:grid-cols-2 @3xl/stats:items-start">
     {/* The whole first and largest: what the task took, read before what it is made of. */}
     <div data-stats-total className="flex flex-col gap-1"><dl className="m-0 flex flex-wrap gap-x-8 gap-y-3">
       <div className="min-w-0 max-w-full"><dt className="text-sm text-soft">{t("turns.columns.time")}</dt><dd className={LEAD}><LiveWorkTime ms={stats.ms} runningSince={stats.runningSince} /></dd></div>
@@ -110,14 +111,15 @@ const Figures = memo(function Figures({ stats, checksOf }: { stats: TaskRunStats
       </dd></div>
     </dl>
     <p className="m-0 text-sm text-soft tabular-nums"><Rising value={stats.runs} say={count => live > 0 ? t("turns.stats.runsTimesLive", { count, live }) : t("turns.stats.runsTimes", { count })} /></p></div>
-    {/* Token composition sits directly under the totals so the reader sees how the headline token number divides before reading per-model rows. */}
+    {/* Token composition sits right with the totals so the reader sees how the headline token number divides before reading per-model rows. */}
     <TokenParts tokens={stats.tokens} />
+    </div>
     {checksOf && <CheckTimes taskId={checksOf} />}
     <section data-stats-models className="flex flex-col gap-1"><h3 className={HEADING}>{t("turns.stats.models")}</h3>
       <ul className="m-0 list-none p-0">{models.map(model => <ModelLine key={modelKey(model)} model={model} most={most} />)}</ul></section>
-    {hasUses && <div className="@container/uses"><div className="grid gap-x-8 gap-y-6 @2xl/uses:grid-cols-2"><UseList kind="skill" list={stats.skills} /><UseList kind="mcp" list={stats.mcp} /></div></div>}
+    {hasUses && <div className="grid gap-x-8 gap-y-6 @2xl/stats:grid-cols-2"><UseList kind="skill" list={stats.skills} /><UseList kind="mcp" list={stats.mcp} /></div>}
     {/* One note a line: no language's way of running sentences together is assumed. */}
-    <div className="flex flex-col gap-0.5 text-xs text-muted">{[t("turns.stats.ended"), ...notes].map(note => <p key={note} className="m-0">{note}</p>)}</div></div>;
+    <div className="flex flex-col gap-0.5 text-xs text-muted">{[t("turns.stats.ended"), ...notes].map(note => <p key={note} className="m-0">{note}</p>)}</div></div></div>;
 });
 
 const LEAD = "m-0 break-words text-display font-semibold text-ink tabular-nums";
@@ -138,9 +140,15 @@ function roleLabel(role: TaskRunStats["models"][number]["role"], t: ReturnType<t
   return t("reportFeed.row.party.member");
 }
 
+/** A row's name, figure and mark over its facts and its share; one line, each in its column, where the page has room. */
+const ROW = "grid w-full grid-cols-[minmax(0,1fr)_auto_--spacing(3)] items-baseline gap-x-3 gap-y-1";
+const MODEL_ROW = `${ROW} @3xl/stats:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)_--spacing(24)_--spacing(16)_--spacing(3)]`;
+const CHECK_ROW = `${ROW} @3xl/stats:grid-cols-[minmax(0,3.5fr)_minmax(0,2fr)_--spacing(24)_--spacing(3)]`;
+const ROW_SHARE = "col-span-2 mt-1 @3xl/stats:col-span-1 @3xl/stats:row-start-1 @3xl/stats:mt-0 @3xl/stats:self-center";
+
 /** A figure's row, pressed to open what it is made of; without `open` it has nothing more to say. */
 function StatsRow({ open, onToggle, children }: { open?: boolean; onToggle: () => void; children: ReactNode }) {
-  const row = "flex w-full py-3 text-left";
+  const row = "flex w-full py-3 text-left @3xl/stats:py-2";
   return open === undefined ? <div className={row}>{children}</div>
     : <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); onToggle(); }} className={`group/row ${row} focus-inset hover:bg-hover narrow:min-h-11`}>{children}</button>;
 }
@@ -150,12 +158,13 @@ function ModelLine({ model, most }: { model: TaskRunStats["models"][number]; mos
   const [open, setOpen] = useState(false), first = model.words[0];
   const role = roleLabel(model.role, t);
   const live = model.runningSince.length;
-  const inside = <span className="flex w-full flex-col gap-2"><span className="flex flex-col gap-1">
-    <span className="flex items-baseline gap-3"><span className="min-w-0 flex-1"><AgentLabel label={runModelLabel(model)} agent={model.agent} className="font-medium text-ink" /></span>
-      <span className={`${NUMBER} font-semibold text-ink`}><Said of="tokens" />{model.tokens !== null ? <Tokens value={model.tokens} /> : <span className="font-normal text-muted">–</span>}</span>
-      <span className="flex h-lh w-3 flex-none items-center justify-end">{first && <DisclosureChevron open={open} />}</span></span>
-    <span className="flex items-baseline gap-3 pr-6 text-sm text-soft"><span className="min-w-0 flex-1 truncate">{live > 0 ? t("turns.stats.roleRunsLive", { role, count: model.runs, live }) : t("turns.stats.roleRuns", { role, count: model.runs })}</span><span className={NUMBER}><Said of="time" /><LiveWorkTime ms={model.ms} runningSince={model.runningSince} /></span></span></span>
-    <span className="pr-6"><Share of={model.tokens ?? 0} most={most} className="h-0.5" /></span></span>;
+  const inside = <span className={MODEL_ROW}>
+    <span className="min-w-0"><AgentLabel label={runModelLabel(model)} agent={model.agent} className="font-medium text-ink" /></span>
+    <span className={`${NUMBER} font-semibold text-ink @3xl/stats:col-start-5`}><Said of="tokens" />{model.tokens !== null ? <Tokens value={model.tokens} /> : <span className="font-normal text-muted">–</span>}</span>
+    <span className="flex h-lh items-center justify-end @3xl/stats:col-start-6">{first && <DisclosureChevron open={open} />}</span>
+    <span className="col-start-1 min-w-0 truncate text-sm text-soft @3xl/stats:col-start-2 @3xl/stats:row-start-1">{live > 0 ? t("turns.stats.roleRunsLive", { role, count: model.runs, live }) : t("turns.stats.roleRuns", { role, count: model.runs })}</span>
+    <span className={`${NUMBER} text-sm text-soft @3xl/stats:col-start-4 @3xl/stats:row-start-1`}><Said of="time" /><LiveWorkTime ms={model.ms} runningSince={model.runningSince} /></span>
+    <span className={`${ROW_SHARE} @3xl/stats:col-start-3`}><Share of={model.tokens ?? 0} most={most} className="h-0.5 @3xl/stats:h-1" /></span></span>;
   return <li className="border-t border-line first:border-t-0"><StatsRow open={first ? open : undefined} onToggle={() => setOpen(!open)}>{inside}</StatsRow>
     {first && <DisclosureBody open={open}><div className="flex flex-col gap-1 pr-6 pb-3 text-sm text-row-words">{model.output !== null && <p className="m-0 text-soft tabular-nums">{t("turns.stats.outputOf", { tokens: tokenText(model.output) })}</p>}
       <ul className="m-0 flex list-disc flex-col gap-1 pl-4 marker:text-soft">{model.words.map((words, at) => <li key={at}>{words}</li>)}</ul></div></DisclosureBody>}</li>;
@@ -188,11 +197,11 @@ function CheckTimeLine({ check: { item, ms, turns, earlierMs }, most }: { check:
   const { t, length } = useTurnWords();
   const [open, setOpen] = useState(false);
   const parts = turns.length + (earlierMs > 0 ? 1 : 0) > 1;
-  const inside = <span className="flex w-full flex-col gap-2"><span className="flex items-baseline gap-3">
-    <span className="min-w-0 flex-1 break-words text-sm font-medium text-ink"><span className="font-mono text-xs font-normal text-soft">{item.id}</span> {item.text}</span>
-    <span className={`${NUMBER} font-semibold text-ink`}>{length(ms)}</span>
-    <span className="flex h-lh w-3 flex-none items-center justify-end">{parts && <DisclosureChevron open={open} />}</span></span>
-    <span className="pr-6"><Share of={ms} most={most} className="h-0.5" /></span></span>;
+  const inside = <span className={CHECK_ROW}>
+    <span className="min-w-0 break-words text-sm font-medium text-ink"><span className="font-mono text-xs font-normal text-soft">{item.id}</span> {item.text}</span>
+    <span className={`${NUMBER} font-semibold text-ink @3xl/stats:col-start-3`}>{length(ms)}</span>
+    <span className="flex h-lh items-center justify-end @3xl/stats:col-start-4">{parts && <DisclosureChevron open={open} />}</span>
+    <span className={`${ROW_SHARE} @3xl/stats:col-start-2`}><Share of={ms} most={most} className="h-0.5 @3xl/stats:h-1" /></span></span>;
   const part = (key: string | number, name: ReactNode, took: number) => <li key={key} className="flex items-center gap-2"><span className="flex min-w-0 flex-1">{name}</span><span className={NUMBER}>{length(took)}</span></li>;
   return <li data-stats-check={item.id} className="border-t border-line first:border-t-0"><StatsRow open={parts ? open : undefined} onToggle={() => setOpen(!open)}>{inside}</StatsRow>
     {parts && <DisclosureBody open={open}><ul className="m-0 flex list-none flex-col gap-1.5 p-0 pr-6 pb-3 text-sm text-soft">

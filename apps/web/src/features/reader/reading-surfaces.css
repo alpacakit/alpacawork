@@ -63,3 +63,19 @@
     @apply font-medium;
   }
 }
+
+/* The context tab, where it has room: each field's title in a column of its own, level with what it says beside it, so
+ * the titles alone can be run down. A utility layer, since the page's own margins and float are utilities. */
+@layer utilities {
+  @container context (min-width: 48rem) {
+    [data-task-about] [data-task-dates] { float: none; justify-content: flex-end; }
+    [data-context-field] > [data-markdown-body] {
+      display: grid;
+      grid-template-columns: --spacing(36) minmax(0, 1fr);
+      column-gap: --spacing(6);
+    }
+    [data-context-field] > [data-markdown-body] > * { grid-column: 2; min-width: 0; }
+    [data-context-field] > [data-markdown-body] > :first-child { grid-column: 1; }
+    [data-context-field] > [data-markdown-body] > :first-child + * { margin-top: 0; }
+  }
+}

@@ -449,7 +449,7 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
   if (activeTab.kind === "stats") {
     return (
       <div ref={measureScrollGutter} data-sheet-scroll data-widget-page="stats" className="min-h-0 flex-1 overflow-auto scroll-gutter">
-        <div data-reading-column="" className={COLUMN.body}>
+        <div data-reading-column="" className={COLUMN.list}>
           <TurnWordsScope>
             <TaskStats taskId={task} />
           </TurnWordsScope>
@@ -502,7 +502,7 @@ function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTur
   return (
     // The rows hang: their ground reaches past the line their words stand on.
     <div ref={measureScrollGutter} data-sheet-scroll data-widget-page="turns" className="min-h-0 flex-1 overflow-auto scroll-gutter-ground">
-      <div ref={list} data-reading-column="" className={COLUMN.body}>
+      <div ref={list} data-reading-column="" className={COLUMN.list}>
         {hasTurns ? <TurnWordsScope>
           <TurnCheckIndexList taskId={taskId} checklist={checklist} turns={turns} mode="index"
             focusedTurn={focusedTurn} hasOlderTurns={hasOlderTurns} onLoadOlder={() => void loadOlderTurns()}
@@ -516,7 +516,7 @@ function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTur
   );
 }
 
-/** The deliverables, the one read under them, and the file the URL opens over both. */
+/** The deliverables, the one read beside them (under them where the tab is tight), and the file the URL opens over both. */
 function FilesPane({ task, project, savedPath, inPanel }: { task: FilesTask; project: string; savedPath?: string; inPanel: boolean }) {
   const filePath = useViewStore((state) => state.filePath);
   const ownsView = useViewStore((state) => state.reader.pane === "files");
@@ -529,22 +529,25 @@ function FilesPane({ task, project, savedPath, inPanel }: { task: FilesTask; pro
   const [picked, setPicked] = useState<string>();
   const [filesPreference, setFilesPreference] = useState<boolean>();
   const filesOpen = !task.deliverableCount || (filesPreference ?? !!folderOf(path));
-  // The other files unfold over the whole tab; folded, the deliverable read stands under the list.
+  // The other files unfold over the whole tab; folded, the deliverable read stands with the list.
   const shown = filesOpen ? undefined : list.data?.find(item => item.id === picked) ?? list.data?.[0];
   // The files sheet is the reader's own, so it keeps the reader's style scope. The file viewer opened over it stands
   // outside that scope, on its own opaque surface.
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
-      <div data-inbox-center className="contents">
-        <div ref={scroller} data-sheet-scroll data-widget-page="files" data-reader-content className={cn("min-h-0 overflow-auto text-base scroll-gutter [overflow-wrap:anywhere]", shown ? "max-h-2/5 flex-none border-b border-line" : "flex-1")}
-          onScroll={(event) => noteScroll(event.currentTarget.scrollTop)}>
-          <div data-reading-column="" className={COLUMN.body}>
-            <FilesTab task={task} path={path} deliverables={list} shown={shown?.id} filesOpen={filesOpen} onFilesOpenChange={setFilesPreference}
-              onPick={id => { setPicked(id); setFilesPreference(false); }} />
+    <div className="@container/files relative flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col @3xl/files:flex-row">
+        <div data-inbox-center className="contents">
+          <div ref={scroller} data-sheet-scroll data-widget-page="files" data-reader-content className={cn("min-h-0 overflow-auto text-base scroll-gutter [overflow-wrap:anywhere]", shown
+            ? "max-h-2/5 flex-none border-b border-line @3xl/files:max-h-none @3xl/files:w-80 @6xl/files:w-96 @3xl/files:border-e @3xl/files:border-b-0" : "flex-1")}
+            onScroll={(event) => noteScroll(event.currentTarget.scrollTop)}>
+            <div data-reading-column="" className={COLUMN.body}>
+              <FilesTab task={task} path={path} deliverables={list} shown={shown?.id} filesOpen={filesOpen} onFilesOpenChange={setFilesPreference}
+                onPick={id => { setPicked(id); setFilesPreference(false); }} />
+            </div>
           </div>
         </div>
+        {shown && <DeliverableStage key={shown.id} target={{ kind: "deliverable", id: shown.id }} onFollow={openTaskLink} presentation={inPanel ? "panel" : "pane"} />}
       </div>
-      {shown && <DeliverableStage key={shown.id} target={{ kind: "deliverable", id: shown.id }} onFollow={openTaskLink} presentation={inPanel ? "panel" : "pane"} />}
       {ownsView && !inPanel && <UrlViewer task={{ id: task.id, projectId: project }} renderProse={renderFileProse} onFollow={openTaskLink} />}
     </div>
   );
@@ -560,7 +563,7 @@ function ContextTab({ task }: { task: ContextTask }) {
   return (
     <div ref={scroller} data-sheet-scroll data-widget-page="context" data-reader-content className="min-h-0 flex-1 overflow-auto scroll-gutter"
       onScroll={event => noteScroll(event.currentTarget.scrollTop)}>
-      <div data-reading-column="" className={cn(COLUMN.body, "text-sm")}>
+      <div data-reading-column="" className={cn(COLUMN.body, "@container/context max-w-5xl text-sm")}>
         <ContextPage task={task} onFollow={openTaskLink} />
       </div>
     </div>

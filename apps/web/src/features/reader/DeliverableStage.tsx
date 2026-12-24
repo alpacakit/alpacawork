@@ -567,7 +567,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
   );
 
   return (
-    <div ref={stage} data-deliverable-stage={id} data-deliverable-view={mode} className="flex min-h-0 flex-1 flex-col bg-surface text-ink">
+    <div ref={stage} data-deliverable-stage={id} data-deliverable-view={mode} className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface text-ink">
       {inPanel ? (
         current && (
           <div

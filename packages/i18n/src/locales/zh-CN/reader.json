@@ -99,6 +99,7 @@
     "recommended": "推荐"
   },
   "checkCatalog": {
+    "folders": "文件夹",
     "count_other": "{{count}} 项",
     "empty": "还没有。同一项检查在两个任务中都需要时，AI 会登记它。",
     "noMatch": "没有包含这些文字的检查。",

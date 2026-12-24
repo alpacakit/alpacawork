@@ -97,7 +97,7 @@ test("loading more turns keeps the fold open until switching tasks", () => {
   expect(getByRole("button", { name: /turnView\.earlier\s*1$/ }).getAttribute("aria-expanded")).toBe("false");
 });
 
-test("the turn list shows the History tag, title, start time, progress and current location", () => {
+test("the turn list shows the History tag, title, start time, counts and current location", () => {
   const list = checklist([
     item("C1", "One", [added(t(10)), sent("ok", t(20))]),
     item("C2", "Two", [added(t(70)), sent("ng", t(80))]),
@@ -113,7 +113,7 @@ test("the turn list shows the History tag, title, start time, progress and curre
   expect(rows[1]!.textContent).toContain("The receipt is ready");
   expect(rows[1]!.textContent).not.toContain("turns.checklist.turnView.currentTurn");
   expect(rows[1]!.querySelector("time")?.dateTime).toBe(t(0));
-  expect(rows[1]!.querySelector("[data-turn-check-progress]")).not.toBeNull();
+  expect(rows[1]!.querySelector("[data-turn-check-counts]")?.textContent).toContain("turns.checklist.turn.ok");
   expect(rows[1]!.getAttribute("aria-current")).toBe("location");
   expect(rows[1]!.hasAttribute("data-turn-focused")).toBe(true);
 });
@@ -300,7 +300,6 @@ test("0-check turns remain listed in both overview modes, jumpable in index mode
   expect(indexRows.map(row => row.dataset.turnIndexRow)).toEqual(["T3", "T2", "T1"]);
   expect(indexRows[0]!.querySelector("[data-turn-check-empty]")?.textContent).toBe("turns.checklist.turnView.noneInTurn");
   expect(indexRows[0]!.textContent).toContain("turns.checklist.turnView.noReport");
-  expect(indexRows[0]!.querySelector("[data-turn-check-progress]")).toBeNull();
   expect(indexRows[1]!.querySelector("[data-turn-check-empty]")).toBeNull();
   expect(indexRows[2]!.querySelector("[data-turn-check-empty]")?.textContent).toBe("turns.checklist.turnView.noneInTurn");
   indexRows[0]!.click();

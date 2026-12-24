@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DisclosureBody, MoreLine, WidgetDisclosure } from "@/components/ui/disclosure";
-import { TURN_SUMMARY_ROW, TurnRowHead } from "@/features/reader/turns/TurnRowHead";
+import { TURN_SUMMARY_ROW, TurnRowHead, useTurnRowTitle } from "@/features/reader/turns/TurnRowHead";
 import { turnTitle } from "@/features/reader/turns/turn-checks";
 import type { DeliverableTurn, DeliverableTurnIndex, TurnDeliverable } from "./deliverable-turns";
 import type { DeliverableSummary } from "./side-shared";
@@ -13,6 +13,7 @@ type Row = (entry: TurnDeliverable | { item: DeliverableSummary; version?: undef
 
 function TurnGroup({ taskId, turn, row }: { taskId: string; turn: DeliverableTurn; row: Row }) {
   const { t } = useTranslation(["ui", "reader"]);
+  const rowTitle = useTurnRowTitle();
   const [more, setMore] = useState(false);
   const shown = turn.rows.slice(0, ROWS);
   const rest = turn.rows.slice(ROWS);
@@ -26,7 +27,7 @@ function TurnGroup({ taskId, turn, row }: { taskId: string; turn: DeliverableTur
           number={turn.turn.number ?? t("reader:deliverable.afterReport")}
           live={head?.live ?? false}
           at={head?.from ?? turn.rows[0]?.version.created_at ?? null}
-          title={title || (head && !head.live ? t("reader:turns.checklist.turnView.noReport") : "")}
+          title={head ? rowTitle(title, head.live) : ""}
           quiet={!title}
           lines={1}
         />
