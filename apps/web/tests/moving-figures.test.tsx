@@ -34,7 +34,7 @@ test("only the digits that changed turn over, and a number that changes meanwhil
 function Chart({ values, slot }: { values: number[]; slot: number }) {
   const chart = useRef<SVGSVGElement>(null);
   useMovingBars(chart, values, slot);
-  return <svg ref={chart}>{values.map((value, i) => <rect key={slot + i} data-bar={slot - values.length + 1 + i} x={i * 4} height={value} opacity={i === values.length - 1 ? 1 : 0.45} />)}</svg>;
+  return <svg ref={chart}>{values.map((value, i) => value > 0 && <rect key={slot + i} data-bar={slot - values.length + 1 + i} x={i * 4} height={value} opacity={i === values.length - 1 ? 1 : 0.45} />)}</svg>;
 }
 
 test("the bars stand as first drawn and while nothing changed, move one place on with the clock, and simply show the latest after a longer absence", () => {
@@ -53,4 +53,10 @@ test("the bars stand as first drawn and while nothing changed, move one place on
   rerender(<Chart values={[7, 8, 9]} slot={20} />);
   expect(moved()).toEqual([]);
   expect(container.querySelectorAll("rect[data-bar]")).toHaveLength(3);
+});
+
+test("the first bar after a silence of any length grows from the empty chart", () => {
+  const { rerender } = render(<Chart values={[0, 0, 0]} slot={10} />);
+  rerender(<Chart values={[0, 0, 5]} slot={40} />);
+  expect(moved().map(bar => bar.getAttribute("data-bar"))).toEqual(["40"]);
 });

@@ -80,8 +80,8 @@ export function useMovingBars(chart: RefObject<SVGSVGElement | null>, values: re
       bars.set(at, { rect, value: values[at - first]!, x: said("x"), height: said("height"), opacity: said("opacity") });
     }
     before.current = { slot, bars };
-    // Out of sight for longer than a step, the chart is simply what it is now.
-    if (!was || slot < was.slot || slot > was.slot + 1 || !canAnimate(root) || reducedMotion()) return;
+    // Out of sight for longer than a step, the chart is simply what it is now; an empty one had nothing to step on meanwhile.
+    if (!was || slot < was.slot || was.bars.size && slot > was.slot + 1 || !canAnimate(root) || reducedMotion()) return;
     const step = slot > was.slot && was.bars.size ? 4 : 0, glide = { duration: duration("sweep"), easing: easing("out") };
     const from = ({ x, height }: { x: number; height: number }, to: Bar) =>
       `translateX(${x - to.x}px) scaleY(${Math.max(height / to.height, 0.01)})`;
