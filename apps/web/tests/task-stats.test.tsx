@@ -3,9 +3,10 @@ import { afterEach, expect, test, vi } from "vitest";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { i18n } from "@alpacawork/i18n";
 import type { TaskRunStats } from "@alpacawork/contract";
+import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
 import { useTaskHistory, useWorkspaceInfo } from "../src/data/queries";
 import { queryClient } from "../src/data/query-client";
-import { resources } from "../src/data/resources";
+import { receiveFullIndex, resources } from "../src/data/resources";
 import { StatsCard } from "../src/features/inbox/RightPanel";
 import { TaskStats } from "../src/features/reader/turns/TaskStats";
 import { TurnWordsScope } from "../src/features/reader/turns/task-facts";
@@ -189,12 +190,14 @@ test("StatsCard clarifies self scope on desktop, phone, and finished parents, an
     mcp: [],
   };
   let t10Version: [string, string] = ["s1", "all1"];
-  let statsReads = 0;
+  let statsReads = 0, historyReads = 0, sourcePv = 0, answer = Promise.resolve();
   vi.stubGlobal("fetch", async (url: string) => {
     const parsed = new URL(String(url), "http://fixture");
     if (parsed.pathname === "/api/task/history") {
       const task = parsed.searchParams.get("task") ?? "T10";
-      return Response.json(task === "T11" ? historyFor(task, "s1", "s1") : historyFor(task, t10Version[0], t10Version[1]));
+      historyReads++;
+      await answer;
+      return Response.json(task === "T11" ? historyFor(task, "s1", "s1") : { ...historyFor(task, t10Version[0], t10Version[1]), sourcePv });
     }
     if (parsed.pathname === "/api/task/run-stats") {
       statsReads++;
@@ -254,6 +257,20 @@ test("StatsCard clarifies self scope on desktop, phone, and finished parents, an
   expect(container.querySelectorAll<HTMLElement>('[data-inbox-widget="stats"]')[0]?.textContent).toContain("このタスクのみ：実行4回");
   expect(container.querySelectorAll<HTMLElement>('[data-inbox-widget="stats"]')[1]?.textContent).toContain("1.0M");
   expect(container.querySelectorAll<HTMLElement>('[data-inbox-widget="stats"]')[1]?.textContent).toContain("このタスクのみ：実行4回");
+
+  // A record that moves the History but not the figures reads the History again, never the figures.
+  const readsAfter = statsReads, historyRead = historyReads;
+  sourcePv = 1;
+  let arrive!: () => void;
+  answer = new Promise(resolve => { arrive = resolve; });
+  const index = queryClient.getQueryData<ProjectedIndexDTO>(["index"])!;
+  act(() => { receiveFullIndex(queryClient, { ...index, rev: index.rev + 1,
+    requiredPv: { ...index.requiredPv, history: { ...index.requiredPv.history, T10: 1 as never } } }); });
+  await waitFor(() => expect(historyReads).toBeGreaterThan(historyRead));
+  // Its answer is on the way long enough for the screen to draw meanwhile.
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
+  await act(async () => { arrive(); await new Promise(resolve => setTimeout(resolve, 30)); });
+  expect(statsReads).toBe(readsAfter);
 });
 
 test("StatsCard says there is no record when the figures cannot be read, never zero", async () => {
