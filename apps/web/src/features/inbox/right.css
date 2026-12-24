@@ -97,6 +97,7 @@
 
   [data-inbox="columns"] :is([data-widget-open], [data-widget-name]) {
     min-height: var(--control);
+    padding-block: --spacing(1.5);
     gap: --spacing(2);
   }
   /* The name's ground hangs out of the words' line, as a row's does. */

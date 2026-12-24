@@ -1461,7 +1461,7 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, action, childr
     <>
       <Icon name={card.icon} data-widget-caption-icon />
       {/* Where the figures do not fit after the name (a long word, a narrow column), they stand under it whole. */}
-      <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+      <span className={cn("flex flex-wrap items-center gap-x-2", brief ? "flex-none" : "min-w-0")}>
         <span className="min-w-0 max-w-full truncate text-sm font-semibold text-ink">{label}</span>
         {(count !== undefined || !!ng) && (
           <span className="flex min-w-0 items-center gap-x-2 tabular-nums">
