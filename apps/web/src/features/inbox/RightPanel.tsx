@@ -942,7 +942,7 @@ function FilesEntryButton({ taskId, phone }: { taskId: string; phone?: boolean }
         ? { "data-phone-link": true }
         : { "data-inbox-widget": "files", "data-active": active || undefined })}
       onClick={() => openInboxFiles(taskId)}
-      className="flex w-full cursor-pointer items-center text-left"
+      className={cn("flex cursor-pointer items-center text-left", phone && "w-full")}
     >
       <LinkLine icon="folder" label={t("files.otherFiles")} />
     </button>
@@ -1072,16 +1072,16 @@ function ChecklistWidgetCard({
       </WidgetSection>
     );
   }
-  const fresh = [...card.rows, ...card.rest, ...card.folded].some((item) => arrived(card.key, item.key));
+  const news = [...card.rows, ...card.rest, ...card.folded].filter((item) => arrived(card.key, item.key));
   const failed = [...card.rows, ...card.rest].filter((item) => item.kind === "check" && item.item.status === "ng").slice(0, AT_REST);
   return (
     <WidgetSection {...section} count={card.brief && t("inbox.right.ok", { n: card.brief.value })} ng={card.brief?.ng}
-      fresh={fresh}>
+      fresh={news.length > 0}>
       {checklist && <ShareBar parts={checkShares(checklist.summary)} />}
       {turnList ? (
         <>
           {failed.length > 0 && <ul className="m-0 flex list-none flex-col p-0">{failed.map(row)}</ul>}
-          <ByTurn fresh={fresh && !failed.some((item) => arrived(card.key, item.key))}>{turnList}</ByTurn>
+          <ByTurn fresh={news.some((item) => !failed.includes(item))}>{turnList}</ByTurn>
         </>
       ) : flatList}
     </WidgetSection>
