@@ -7,7 +7,7 @@ import { useTaskHistory, useWorkspaceInfo } from "../src/data/queries";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
 import { StatsCard } from "../src/features/inbox/RightPanel";
-import { TaskStats } from "../src/features/reader/turns/TaskStats";
+import { ModelShares, TaskStats } from "../src/features/reader/turns/TaskStats";
 import { TurnWordsScope } from "../src/features/reader/turns/task-facts";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { TestWorkspace, dto, homeFixture, run, tree } from "./fixtures";
@@ -268,4 +268,18 @@ test("StatsCard says there is no record when the figures cannot be read, never z
     expect(card.textContent).toContain("記録なし");
     expect(card.textContent).not.toMatch(/\d/);
   }
+});
+
+test("a model whose tokens left no record says so in the Overview, never zero", async () => {
+  await i18n.changeLanguage("ja");
+  const model = (modelId: string, tokens: number | null) => ({ role: "member", agent: "claude", modelId, effort: "high", tokens }) as never;
+  const { container } = render(
+    <TestWorkspace data={served(tree({ tasks: [dto({ id: "T11" })] }))}>
+      <TurnWordsScope><ModelShares models={[model("opus", 2_000_000), model("sonnet", null)]} /></TurnWordsScope>
+    </TestWorkspace>,
+  );
+  const rows = container.querySelectorAll("li");
+  expect(rows[0]?.textContent).toContain("2.0M");
+  expect(rows[1]?.textContent).toContain("–");
+  expect(rows[1]?.textContent).not.toContain("0");
 });

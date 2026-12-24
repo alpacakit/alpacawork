@@ -111,6 +111,8 @@ export function useRowDrag(list: RefObject<HTMLElement | null>, drop: (id: strin
       handle.removeEventListener('lostpointercapture', onLost);
       window.removeEventListener('keydown', onKey, true);
       if (!lifted) return;
+      // Measured before a row came or went, its new place says nothing.
+      if (root.children.length !== boxes.length) keep = false;
       if (handle.hasPointerCapture(pointer)) handle.releasePointerCapture(pointer);
       swallowClick();
       landed.current = { index: keep ? now.to : from, top: box.top + now.dy };

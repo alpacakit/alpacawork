@@ -462,7 +462,7 @@ export function useWidgets({ task, detail, detailStopped, shelves, index, lists,
 }
 
 /**
- * One arrival rule for every card, all of which are always open:
+ * One arrival rule for every card:
  * - The first signature seen for a task and card is the baseline.
  * - While the column shows, records new since the baseline get the dot and the new pill until another task opens.
  * - While the column is folded, the card's icon on the thin rail gets the dot instead.
@@ -1073,14 +1073,15 @@ function ChecklistWidgetCard({
       </WidgetSection>
     );
   }
+  const fresh = [...card.rows, ...card.rest, ...card.folded].some((item) => arrived(card.key, item.key));
   const failed = [...card.rows, ...card.rest].filter((item) => item.kind === "check" && item.item.status === "ng").slice(0, AT_REST);
   return (
     <WidgetSection {...section} count={card.brief && t("inbox.right.ok", { n: card.brief.value })}
       brief={card.brief?.ng ? <span data-widget-ng className="tabular-nums">{t("inbox.right.ng", { n: card.brief.ng })}</span> : undefined}
-      fresh={[...card.rows, ...card.rest, ...card.folded].some((item) => arrived(card.key, item.key))}>
+      fresh={fresh}>
       {checklist && <ShareBar parts={checkShares(checklist.summary)} />}
       {turnList ? (
-        <ByTurn open={byTurn} onToggle={() => setByTurn((prev) => !prev)} turns={turnList}>
+        <ByTurn open={byTurn} onToggle={() => setByTurn((prev) => !prev)} turns={turnList} fresh={fresh && !failed.some((item) => arrived(card.key, item.key))}>
           {failed.length > 0 && <ul className="m-0 flex list-none flex-col p-0">{failed.map(row)}</ul>}
         </ByTurn>
       ) : flatList}
@@ -1089,13 +1090,13 @@ function ChecklistWidgetCard({
 }
 
 /** What a card says first, and in its place, once asked for, the same by turn. */
-function ByTurn({ open, onToggle, turns, children }: { open: boolean; onToggle: () => void; turns: ReactNode; children: ReactNode }) {
+function ByTurn({ open, onToggle, turns, fresh, children }: { open: boolean; onToggle: () => void; turns: ReactNode; fresh?: boolean; children: ReactNode }) {
   const { t } = useTranslation("ui");
   return (
     <div className="flex flex-col">
       <DisclosureBody open={!open}>{children}</DisclosureBody>
       <DisclosureBody open={open}>{turns}</DisclosureBody>
-      <MoreLine data-widget-by-turn label={open ? t("inbox.widgets.collapse") : t("inbox.widgets.byTurn")} open={open} onClick={onToggle} />
+      <MoreLine data-widget-by-turn label={open ? t("inbox.widgets.collapse") : t("inbox.widgets.byTurn")} open={open} fresh={!open && fresh} onClick={onToggle} />
     </div>
   );
 }
@@ -1466,7 +1467,7 @@ function DeskCard({ taskId, card, label, count, brief, fresh, action, children }
     </>
   );
   return (
-    <section data-inbox-widget={card.key} data-widget-folded={(!!children && folded) || undefined} data-active={active || undefined}
+    <section data-inbox-widget={card.key} data-active={active || undefined}
       aria-label={label} tabIndex={-1} className="flex flex-col">
       <div data-widget-caption className="flex flex-none items-center">
         {opens ? (

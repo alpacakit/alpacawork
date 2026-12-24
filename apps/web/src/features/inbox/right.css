@@ -81,7 +81,6 @@
 
   [data-overview-choose] {
     flex: none;
-    width: auto;
     min-height: --spacing(10);
     margin-inline: calc(--theme(--spacing-pane) - var(--hang));
     border: 1px dashed var(--lit-line);
@@ -108,6 +107,11 @@
     inset: --spacing(1) calc(--theme(--spacing-pane) - var(--hang));
     border-radius: var(--radius-control);
     transition: background-color var(--motion-fast) var(--ease-out);
+  }
+  /* A card that is one button answers on the whole of its own ground. */
+  [data-inbox="columns"] button[data-inbox-widget]::before {
+    inset: 0;
+    border-radius: inherit;
   }
   @media (hover: hover) {
     [data-inbox] :is(button[data-inbox-widget], [data-phone-link]):not([data-active]):not(:disabled):hover::before {

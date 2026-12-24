@@ -605,10 +605,10 @@
         "git_many": "{{count}} PR y commits",
         "git_other": "{{count}} PR y commits"
       },
-      "fold": "Plegar {{name}}",
-      "unfold": "Desplegar {{name}}",
+      "fold": "Contraer {{name}}",
+      "unfold": "Expandir {{name}}",
       "byTurn": "Por turno",
-      "moved": "{{name}} pasó al puesto {{place}}",
+      "moved": "{{name}} pasó a la posición {{place}}",
       "choose": "Añadir o quitar secciones"
     },
     "side": "Resumen",

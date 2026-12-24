@@ -59,7 +59,7 @@ export function CardChooser({ cards, shown }: { cards: readonly { key: InboxSect
   const label = t("inbox.widgets.choose");
   return <>
     <button ref={button} type="button" data-overview-choose aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
-      className="flex w-full cursor-pointer items-center justify-center gap-2 text-sm text-muted">
+      className="flex cursor-pointer items-center justify-center gap-2 text-sm text-muted">
       <Icon name="plus" className="size-4" />{label}
     </button>
     {open && <Popup open onOpenChange={setOpen} label={label} anchorRef={button} className="w-60">

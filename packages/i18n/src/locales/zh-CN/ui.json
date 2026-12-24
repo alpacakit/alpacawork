@@ -567,7 +567,7 @@
       "changes": {
         "git_other": "{{count}} 个 PR 和提交"
       },
-      "fold": "折叠{{name}}",
+      "fold": "收起{{name}}",
       "unfold": "展开{{name}}",
       "byTurn": "按回合查看",
       "moved": "{{name}}已移到第 {{place}} 位",
