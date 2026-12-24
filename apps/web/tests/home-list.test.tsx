@@ -15,6 +15,7 @@ import { ShownConversationProvider } from "../src/features/coordinator/shown";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { LeftColumn } from "../src/features/inbox/LeftColumn";
 import { Reader } from "../src/features/reader/Reader";
+import { announceArrival, clearArrival } from "../src/state/chat-arrival";
 import { useDialogStore } from "../src/state/dialog-store";
 import { useViewStore } from "../src/state/view-store";
 import { TestWorkspace,at,dto,homeFixture,logEntry,narrowScreen,project,run,screenData,taskFixture,tree,userBall } from "./fixtures";
@@ -312,16 +313,21 @@ test("the light goes over the folded In progress heading once as output comes in
     expect(first).toBeTruthy();
     second(4);
     expect(light()).toBe(first);
+    fireEvent(first!.firstElementChild!, new Event("webkitAnimationEnd", { bubbles: true }));
+    expect(light()).toBeNull();
     act(() => { vi.advanceTimersByTime(8000); });
-    expect(light()).toBe(first);
+    expect(light()).toBeNull();
     second(13);
     expect(light()).toBeTruthy();
-    expect(light()).not.toBe(first);
     fireEvent.click(heading);
     expect(light()).toBeNull();
     fireEvent.click(heading);
     expect(light()).toBeNull();
-  } finally { focus.mockRestore(); vi.useRealTimers(); }
+    act(() => announceArrival("T1", "running"));
+    second(23);
+    expect(heading.querySelector("[data-heading-arrival]")).toBeTruthy();
+    expect(light()).toBeNull();
+  } finally { act(clearArrival); focus.mockRestore(); vi.useRealTimers(); }
 });
 
 test("the folded In progress heading counts only the agents working on the shown project's rows", () => {

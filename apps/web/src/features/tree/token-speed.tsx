@@ -18,10 +18,13 @@ import { HelpTip } from "@/components/ui/tip";
 import type { Task } from "@/data/types";
 import { useWorkspaceSelector, useWorkspaceStore, type WorkspaceData } from "@/data/workspace-store";
 import { runningRunsSaid } from "@/domain/row-status";
-import { growChart, riseNumber } from "@/lib/motion";
+import { growChart, reducedMotion, riseNumber } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
-/** The one second clock the speed cells share, in Unix seconds as the ledgers count; it runs only while a cell shows on a visible page. */
+/**
+ * The one second clock the speed cells and the heading's light share, in Unix seconds as the ledgers count; it runs only
+ * while one of them needs it on a visible page.
+ */
 let second = Math.floor(Date.now() / 1000);
 const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -202,7 +205,7 @@ const LIGHT_REST_SECONDS = 6;
 /**
  * How many times output has come in for the light over the heading to go over, since `on`; 0 before the first. It counts
  * on the clock the figures change on, so the light sets off as they do. What comes in less than LIGHT_REST_SECONDS after
- * the last light, or while the page is not the one in use, has none, then or later.
+ * the last light, under reduced motion, or while the page is hidden or not the one in use has none, then or later.
  */
 export function useOutputLight(tops: readonly Task[], on: boolean): number {
   const store = useWorkspaceStore();
@@ -225,14 +228,18 @@ export function useOutputLight(tops: readonly Task[], on: boolean): number {
       return came;
     };
     cameIn();
+    let ticked = second;
     const stop = subscribeSecond(() => {
-      if (!cameIn() || second - last.current < LIGHT_REST_SECONDS || !document.hasFocus()) return;
+      // The clock stands still while the page is hidden: its first tick back brings what came in meanwhile.
+      const back = second - ticked > 2;
+      ticked = second;
+      if (!cameIn() || back || reducedMotion() || second - last.current < LIGHT_REST_SECONDS || !document.hasFocus()) return;
       last.current = second;
       setPasses(count => count + 1);
     });
     return () => { stop(); setPasses(0); };
   }, [store, on]);
-  return passes;
+  return on ? passes : 0;
 }
 
 /**
