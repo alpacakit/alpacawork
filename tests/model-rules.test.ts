@@ -162,13 +162,14 @@ test('a coordinator restore checks the final default order in either batch order
   }
 });
 
-test('coordinator falls back to the configured default order before automatic completion', t => {
+test('coordinator falls back to the default order, at low effort unless its own order names one', t => {
   const { model, add } = fixture(t);
-  add([edit(modelRootKey(), { prefix: [spare, 'stop'], exclude: [], preferTo: [] }),
-    edit(modelRootKey(true), { prefix: [say], exclude: [], preferTo: [] })]);
+  const own = [{ agent: 'claude', values: { model: 'opus' } }, { agent: 'claude', values: { model: 'fable', effort: 'high' } }];
+  add([edit(modelRootKey(), { prefix: [say, 'stop'], exclude: [], preferTo: [] }),
+    edit(modelRootKey(true), { prefix: own, exclude: [], preferTo: [] })]);
   modelRulesReadResultSchema.parse(model().list({ project: 'P1', editor: 'settings' }, () => true));
-  assert.deepEqual(model().select({ project: null, key: { coordinator: true, work: null, target: null } }).rows.map(row => row.agent),
-    ['claude', 'codex']);
+  assert.deepEqual(model().select({ project: null, key: { coordinator: true, work: null, target: null } }).rows
+    .map(row => [row.values.model, row.values.effort]), [['opus', 'low'], ['fable', 'high'], ['sonnet', 'low']]);
 });
 
 test('a project Run can read the ancestor rule version listed by the CLI and is denied sibling rules', async t => {

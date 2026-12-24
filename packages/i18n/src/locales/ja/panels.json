@@ -1027,6 +1027,7 @@
     "inherit": "『{{name}}』と同じ",
     "inheritScope": "{{name}}と同じ",
     "inheritGlobal": "全体と同じ",
+    "inheritModels": "『{{name}}』のモデル",
     "quotedName": "『{{name}}』",
     "override": "個別に設定",
     "cleared": "個別設定を解除",

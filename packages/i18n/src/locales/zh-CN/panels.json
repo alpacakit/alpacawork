@@ -1027,6 +1027,7 @@
     "inherit": "与“{{name}}”相同",
     "inheritScope": "与{{name}}相同",
     "inheritGlobal": "与全局相同",
+    "inheritModels": "“{{name}}”的模型",
     "quotedName": "“{{name}}”",
     "override": "单独设置顺序",
     "cleared": "已清除单独设置",

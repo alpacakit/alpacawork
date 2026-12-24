@@ -149,11 +149,47 @@ export function duplicateListedAgent(compiled: CompiledAgentSetting): WrittenAge
   return { ...structuredClone(compiled.setting), adapter: compiled.adapter, params, without, models,
     initialModel: offer.model?.initial ?? undefined, context: copiedContext };
 }
+/** What the coordinator takes from the Default order: its AIs and models, not the effort chosen there for tasks. */
+export function sharedWithCoordinator({ effort: _, ...values }: Selection): Selection {
+  return values;
+}
+
 /** The coordinator starts on the agent's initial values, with low effort where the first model supports it. */
 export function coordinatorStartValues(offer: SelectionOffer, explicit: Selection = {}): Selection {
   const { values, choices } = resolveOfferedSelection(offer, explicit);
   const effort = choices.find(choice => choice.key === 'effort');
   return effort?.active && effort.candidates.includes('low') ? { ...values, effort: 'low' } : values;
+}
+type OrderRow = { agent: string; values?: Selection };
+/**
+ * The values a row of a model order starts on, before the agent's remaining initial values. A choice it does not name
+ * comes from the order's first row of the same agent and model that names it; for the coordinator, an effort no row
+ * names is low. Launches and the settings screen both read rows through this.
+ */
+export function orderRowValues(offer: SelectionOffer, row: OrderRow, order: readonly OrderRow[], coordinator = false): Selection {
+  const offered = order.filter(candidate => {
+    if (candidate.agent !== row.agent) return false;
+    try {
+      resolveOfferedSelection(offer, candidate.values);
+      return true;
+    } catch (error) {
+      if (!(error instanceof InvalidAgentSelection || error instanceof SelectionRequired)) throw error;
+      return false;
+    }
+  });
+  const implicit = offered.find(candidate => candidate.values?.model !== undefined)?.values?.model;
+  const defaultModel = implicit !== undefined ? implicit : offer.model?.initial;
+  const model = row.values?.model !== undefined ? row.values.model : defaultModel;
+  const sameModel = offered.filter(candidate => (candidate.values?.model === undefined ? defaultModel : candidate.values.model) === model);
+  const inherited: Selection = Object.assign({}, ...sameModel.reverse().map(candidate => candidate.values));
+  const chosen: Selection = { ...(model !== undefined && { model }), ...inherited, ...row.values };
+  if (!coordinator) return chosen;
+  try { return { ...coordinatorStartValues(offer, chosen), ...chosen }; }
+  catch (error) {
+    // A row that cannot launch stays as it is, for the check of its values to refuse.
+    if (!(error instanceof InvalidAgentSelection || error instanceof SelectionRequired)) throw error;
+    return chosen;
+  }
 }
 export type ResolvedAgentSelection = {
   /** Preserve latent values even when without makes them inactive. */

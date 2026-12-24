@@ -64,7 +64,7 @@ These settings have one value for the whole workspace, and a project can decide 
 
 ## Model rules
 
-In **Settings → Models**, edit **Default**, the work rows under **Models by work**, and (in the global scope) **Coordinator AI**. Work rows form a tree up to two levels deep; each row has a stable ID (`W<number>`), a name, a description of when to use it, an optional parent row, and an optional model order (plus optional orders per check or check category). When a row's candidates run out, selection continues to its parent row, then **Default**, then enabled agents unless `"stop"` ends the order. A project can override orders on inherited rows or **Default**, and add rows of its own.
+In **Settings → Models**, edit **Default**, the work rows under **Models by work**, and (in the global scope) **Coordinator AI**. Work rows form a tree up to two levels deep; each row has a stable ID (`W<number>`), a name, a description of when to use it, an optional parent row, and an optional model order (plus optional orders per check or check category). When a row's candidates run out, selection continues to its parent row, then **Default**, then enabled agents unless `"stop"` ends the order. **Coordinator AI** takes the AIs and models of **Default** but not their effort: it starts at `low` where the model offers it, unless the **Coordinator AI** order sets one. A project can override orders on inherited rows or **Default**, and add rows of its own.
 
 From the CLI, read rules and versions before writing:
 
