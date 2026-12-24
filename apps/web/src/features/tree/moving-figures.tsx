@@ -98,7 +98,7 @@ export function useMovingBars(chart: RefObject<SVGSVGElement | null>, values: re
       if (grew && at < slot) {
         old?.light?.cancel();
         bar.light = rect.animate([{ opacity: start.opacity, easing: easing("out") }, { opacity: 1, offset: 0.1 },
-          { opacity: 1, offset: 0.35, easing: easing("out") }, { opacity }], duration("tint") * 0.7);
+          { opacity: 1, offset: 0.2, easing: easing("unfold") }, { opacity }], duration("tint") * 0.7);
       } else if (old && old.opacity !== opacity) {
         old.light?.cancel();
         bar.light = rect.animate([{ opacity: start.opacity }, { opacity }], glide);
