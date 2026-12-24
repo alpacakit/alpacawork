@@ -41,10 +41,10 @@ test('rows read as a launch reads them: from their own values, their order, then
     return { table, launches: table.read(key).rows.map(row => launched(agents.value.agents, row)) };
   };
   const at = (effort: string) => ({ model: 'sonnet', effort });
-  // The default order keeps its effort; the input takes its AI and model at low.
-  const { table } = read(saved, at('high'));
+  // The default order keeps its efforts; the input takes its AI and model at low, once.
+  const { table } = read(saved, at('high'), at('low'));
   expect(table.resolve(own)?.rows.map(row => launched(agents.value.agents, row))).toEqual([at('low')]);
-  expect(table.resolve(saved)?.rows.map(row => launched(agents.value.agents, row))).toEqual([at('high')]);
+  expect(table.resolve(saved)?.rows.map(row => launched(agents.value.agents, row))).toEqual([at('high'), at('low')]);
   // The input's own rows: low when none names an effort, else the one a row of the same model names.
   expect(read(own, { model: 'sonnet' }).launches).toEqual([at('low')]);
   expect(read(own, { model: 'sonnet' }, at('high')).launches).toEqual([at('high'), at('high')]);
