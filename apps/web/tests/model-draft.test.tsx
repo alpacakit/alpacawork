@@ -35,7 +35,7 @@ test('rows read as a launch reads them: from their own values, their order, then
 `);
   if (!agents.ok) throw new Error('Invalid agent fixture');
   const saved = modelOrderKey(null), own = modelOrderKey(null, null, null, true);
-  const read = (key: typeof saved, ...values: Record<string, string>[]) => {
+  const read = (key: typeof saved, ...values: Record<string, string | null>[]) => {
     const rows = values.map((each, index) => ({ id: `row-${index}`, agent: 'claude', values: each }));
     const table = modelTable([], new Map<string, Draft>([[modelRuleId(key), { ...draftOf(key), rows }]]), [null], agents.value.agents);
     return { table, launches: table.read(key).rows.map(row => launched(agents.value.agents, row)) };
