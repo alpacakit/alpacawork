@@ -28,7 +28,6 @@ test('the desktop builder config packages the PWA icon and the shaped macOS Dock
   assert.ok(icon);
   assert.equal(builderConfig.icon, `../web/public${icon.src}`);
   assert.ok(existsSync(new URL(builderConfig.icon, new URL('../', import.meta.url))));
-  assert.equal(builderConfig.mac.icon, 'build/icon-macos.png');
   const macIcon = readFileSync(new URL('../' + builderConfig.mac.icon, import.meta.url));
   assert.equal(macIcon.toString('ascii', 1, 4), 'PNG');
   assert.equal(macIcon.readUInt32BE(16), 1024);

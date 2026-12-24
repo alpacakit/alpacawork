@@ -76,24 +76,6 @@ main {
   margin-bottom: 20px;
 }
 
-/* macOS Electron keeps native traffic lights over a page-painted title bar. */
-:root[data-desktop-titlebar="hidden"] {
-  --desktop-titlebar-height: 28px;
-}
-
-.titlebar-drag { display: none; }
-
-:root[data-desktop-titlebar="hidden"] .titlebar-drag {
-  display: block;
-  position: fixed;
-  inset: 0 0 auto;
-  z-index: 10;
-  height: var(--desktop-titlebar-height);
-  background: var(--bg);
-  -webkit-app-region: drag;
-  user-select: none;
-}
-
 h1 {
   margin: 0 0 var(--space-title);
   font-size: var(--text-xl);

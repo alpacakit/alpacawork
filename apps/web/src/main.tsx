@@ -46,20 +46,11 @@ observeReadRefusals(queryClient);
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <DesktopTitlebar />
       <Workspace><Entrance Setup={Setup} /></Workspace>
       <Toaster />
     </QueryClientProvider>
   </StrictMode>,
 );
-
-/** The macOS desktop window's hidden title bar: the page's ground over what scrolls under it, moving the window. */
-function DesktopTitlebar() {
-  return document.documentElement.dataset.desktopTitlebar === "hidden"
-    ? <div data-desktop-titlebar-drag aria-hidden="true"
-      className="fixed inset-x-0 top-0 z-(--layer-bar) h-(--screen-top) bg-bg select-none [-webkit-app-region:drag]" />
-    : null;
-}
 
 /** The setup until it is finished, then the page, in the same document. */
 function Entrance({ Setup }: { Setup: ComponentType | null }) {
