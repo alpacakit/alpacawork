@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 import { defaultAgentOrder } from '@alpacawork/contract/agent-adapters';
 import type { AgentDraft } from './agent-settings-draft';
 import { coordinatorStart, startValues, moveRow, newStackRow, repeatedRow, rowChoices, rowValues, stackIssues, withRowAgent, withRowValue, type StackIssue, type StackRowDraft } from './ai-stack-draft';
-import { useRowDrag } from './row-drag';
+import { useRowDrag } from '@/lib/row-drag';
 
 /** Which of the two workspace model orders a list edits: the one tasks run on, or the input's. */
 export type StackKind = 'tasks' | 'coordinator';

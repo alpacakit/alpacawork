@@ -348,9 +348,14 @@ export function closeFaceReaderTab(): boolean {
   const key = deskTask(navigation);
   if (!key || !isFaceDesk(key)) return false;
   const ref = deskAddress(navigation, key);
-  const entry = ref && deskModel(key).store.getState().tasks[key]?.open.find(tab => tab.id === tabId(ref));
+  return !!ref && closeDeskTabById(key, tabId(ref));
+}
+
+/** Closes an opened tab by its id; false when it is not open there or never closes. */
+export function closeDeskTabById(task: string, id: string): boolean {
+  const entry = deskModel(task).store.getState().tasks[task]?.open.find(tab => tab.id === id);
   if (!entry || isFixedKind(entry.ref.kind)) return false;
-  closeDeskTab(key, entry);
+  closeDeskTab(task, entry);
   return true;
 }
 

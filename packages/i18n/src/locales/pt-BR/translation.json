@@ -1,4 +1,9 @@
 {
+  "crash": {
+    "copy": "Copiar detalhes do erro",
+    "description": "Recarregue a página. Se isso continuar acontecendo, copie os detalhes do erro para incluir ao relatar o problema.",
+    "title": "Não foi possível exibir esta tela"
+  },
   "dialog": {
     "back": "Voltar",
     "close": "Fechar"
