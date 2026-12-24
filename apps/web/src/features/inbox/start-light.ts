@@ -5,8 +5,7 @@ type Lit = { place: HTMLElement; light: Animation; mark: Element; colour: string
 
 /** Where a place says which agents are at work: a row's figures, or the folded heading's, or the heading's line for what has just come in. */
 const FIGURES = "[data-row-running-runs], [data-heading-agents]", SAID = `:is(${FIGURES}, [data-heading-arrival])`;
-/** On the screen, and not the brighter copy a passing light shows (components/ui/passing-light.tsx). */
-const drawn = (element: Element) => element.getClientRects().length > 0 && !element.closest("[data-passing-light]");
+const drawn = (element: Element) => element.getClientRects().length > 0;
 
 /**
  * "An agent has taken this up": the frame round a task's place lights in the agent's colour, and that light gathers into
@@ -118,7 +117,7 @@ function gather({ place, light, mark, colour }: Lit, arriving: boolean) {
     for (const bar of bars) {
       // Its own colour is said at both ends: left out, Chromium mixes it with a colour written another way into yellow.
       const { fill } = getComputedStyle(bar);
-      move(bar, [{ fill }, { fill: colour, fillOpacity: 0.9, offset: 0.4 }, { fill }], passes(Number(bar.getAttribute("x")) / 4));
+      move(bar, [{ fill }, { fill: colour, opacity: 0.9, offset: 0.4 }, { fill }], passes(Number(bar.getAttribute("x")) / 4));
     }
     if (!bars.length) WAVE.forEach((lift, i) => move(part("bar", floor.left - box.left + i * 4, floor.bottom - box.top - lift, 3, lift),
       [{ opacity: 0.9, transform: "scaleY(0)", easing: easing("out") }, { opacity: 0.9, transform: "none", offset: 0.4, easing: easing("in-out") }, { opacity: 0.5, transform: "scaleY(0)" }], passes(i)));
