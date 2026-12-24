@@ -1,8 +1,8 @@
 {
   "crash": {
     "copy": "Copy error details",
-    "description": "Reload the page. To have the cause looked into, copy the error details into a request.",
-    "title": "Something went wrong while showing the screen"
+    "description": "Reload the page. If this keeps happening, copy the error details and include them when you report the problem.",
+    "title": "Could not display this screen"
   },
   "dialog": {
     "back": "Back",

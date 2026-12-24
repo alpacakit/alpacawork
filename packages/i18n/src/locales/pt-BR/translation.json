@@ -1,8 +1,8 @@
 {
   "crash": {
     "copy": "Copiar detalhes do erro",
-    "description": "Recarregue a página. Para que a causa seja investigada, copie os detalhes do erro em uma solicitação.",
-    "title": "Ocorreu um erro ao mostrar a tela"
+    "description": "Recarregue a página. Se isso continuar acontecendo, copie os detalhes do erro para incluir ao relatar o problema.",
+    "title": "Não foi possível exibir esta tela"
   },
   "dialog": {
     "back": "Voltar",
