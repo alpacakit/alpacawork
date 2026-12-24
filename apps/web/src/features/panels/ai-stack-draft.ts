@@ -96,11 +96,15 @@ export function coordinatorStart(agent: AgentDraft, explicit: Selection = {}): V
   try { return offer ? coordinatorStartValues(offer, explicit) : {}; }
   catch (error) { if (error instanceof InvalidAgentSelection) return {}; throw error; }
 }
-/** A row of the Default order as the input's AI takes it: the same AI and model, from the input's own effort. */
-export function sharedRow(row: StackRowDraft, agents: readonly AgentDraft[]): StackRowDraft {
-  const agent = agents.find(each => each.name === row.agent), values = sharedWithCoordinator(row.values);
-  return { ...row, values: { ...(agent && coordinatorStart(agent, values)), ...values } };
+/** A row of the input's order with what it launches on: an effort it does not name is the input's own start. */
+export function coordinatorRow(row: StackRowDraft, agents: readonly AgentDraft[]): StackRowDraft {
+  const agent = agents.find(each => each.name === row.agent);
+  const effort = agent && coordinatorStart(agent, row.values).effort;
+  return effort === undefined ? row : { ...row, values: { effort, ...row.values } };
 }
+/** A row of the Default order as the input's AI takes it: the same AI and model, from the input's own effort. */
+export const sharedRow = (row: StackRowDraft, agents: readonly AgentDraft[]): StackRowDraft =>
+  coordinatorRow({ ...row, values: sharedWithCoordinator(row.values) }, agents);
 /** A generated row follows the agent's defaults until the person edits the order or values of this stack. */
 function fillStack(rows: readonly StackRowDraft[], agents: readonly AgentDraft[],
   start: (agent: AgentDraft) => Values, first?: string): StackRowDraft[] {

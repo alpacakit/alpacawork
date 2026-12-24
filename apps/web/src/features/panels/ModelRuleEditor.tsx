@@ -125,8 +125,8 @@ function HistoryEntry({ version, previous, row, context }: {
   const { t, i18n } = useTranslation('panels');
   const { t: changes } = useTranslation('changes');
   const choice = useChoiceText();
-  const { agents, change, name } = context;
-  const at = (entry: Version) => draftOf(row.key, row.base, entry);
+  const { table, agents, change, name } = context;
+  const at = (entry: Version) => table.shown(draftOf(row.key, row.base, entry));
   const now = at(version);
   const current = version.id === row.base?.activeVersion || !row.base?.active && !!now.order.cleared && version.version === row.base?.latestVersion;
   const list = (words: string[]) => new Intl.ListFormat(i18n.resolvedLanguage).format(words);
