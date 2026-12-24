@@ -39,7 +39,7 @@ export function InboxWorkbench({ ready, regionReady, progress, settings, dialogs
     <div
       data-page
       data-inbox="columns"
-      className="surface-page flex h-dvh overflow-hidden"
+      className="surface-page flex h-dvh overflow-hidden pt-(--screen-top)"
     >
       {progress}
 
