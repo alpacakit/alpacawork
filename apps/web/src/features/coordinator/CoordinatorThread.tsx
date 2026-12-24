@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import { CopyButton } from "@/components/ui/copy-button";
 import { makeRoomForWords, wordsFade } from "@/lib/motion";
 import { textClip } from "@/lib/clipboard";
-import { wholeLinesHeight } from "@/lib/use-line-clip";
 import { DisclosureBody, InlineDisclosureMark, onArrival, SwapBody, type SwapBodyHandle } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { HelpTip } from "@/components/ui/tip";
@@ -66,7 +65,10 @@ function Message({ turn, open, skills, mark, fold, brief }: { turn: SentTurn; op
   const [shut, setShut] = useState(short), [lines, setLines] = useState<{ least: number; cut: boolean }>();
   if (!short && shut) setShut(false);
   const box = useRef<HTMLDivElement>(null);
-  const measure = useCallback(() => box.current ? wholeLinesHeight(box.current, 3) : 0, []);
+  const measure = useCallback(() => {
+    const words = box.current?.firstElementChild;
+    return words ? Math.min(words.scrollHeight, 3 * parseFloat(getComputedStyle(words).lineHeight)) : 0;
+  }, []);
   useEffect(() => {
     if (short && !shut) return onArrival(box.current?.closest("[data-disclosure-body]"), () => setShut(true));
   }, [short, shut]);
