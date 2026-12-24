@@ -28,7 +28,7 @@ import { SettingsSaveError } from "./SettingsSaveError";
 import { SchemaFields } from "./SchemaFields";
 import { TabsContent } from "@/components/ui/tabs";
 import type { ProjectTab } from "@/state/dialog-store";
-import { PolicyEditor, policyProblemId } from "./PolicyEditor";
+import { PolicyEditor, useShowPolicyProblem } from "./PolicyEditor";
 import { ProjectBehaviorRows, ProjectNotificationRows, scopedFieldId, useScopedSettingName } from "./ScopedSettings";
 import { draftSummary, unreadableLimits, type ProjectDraft } from "./settings-draft";
 import { useSettingsDraft } from "./settings-leave";
@@ -72,6 +72,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, onArch
   const basicRefused = !!(errors.title || errors.alias || errors.summary || errors.cwd);
   useEffect(() => { if (submitCount && basicRefused) onTab("basic"); }, [submitCount]);
   useEffect(() => { if (policyProblem) onTab("basic"); }, [policyProblem]);
+  useShowPolicyProblem("project-policy", policyProblem, tab === "basic");
   // The field a press on the save row's hint takes the eye to; Behavior does it once its fields are there.
   const [toFix, setToFix] = useState<string | null>(null);
   // The draft waits for all reads: any failing is said with a retry, never left as the skeleton.
@@ -215,12 +216,6 @@ export function ProjectPolicySection({ project, projects, note, unread, problem,
   const { t } = useTranslation("panels");
   const { control, register, resetField } = useFormContext<ProjectDraft>();
   const policy = useWatch({ control, name: "policy" }) ?? "";
-  useEffect(() => {
-    if (!problem) return;
-    // After the paint: a save pressed on another tab brings this one back first.
-    const frame = requestAnimationFrame(() => document.getElementById(policyProblemId("project-policy"))?.scrollIntoView?.({ block: "center" }));
-    return () => cancelAnimationFrame(frame);
-  }, [problem]);
   return <SettingSection id="project-policy-heading" title={t("project.policy")} note={note ?? t("project.policyNote")} spaced>
     {/* Shown, not behind a hover, so a phone gets it too; the detail is an element so it starts its own line under the title. */}
     <Message data-policy-vs-agents-md tone="info" size="band" className="rounded-box" title={t("project.policyVsAgentsMd.title")}

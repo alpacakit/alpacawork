@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import { useEffect, useRef, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { policyKey } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
@@ -51,4 +51,14 @@ export function PolicyEditor({ id, project, length, problem, onTakeSaved, classN
 }
 
 /** Where a policy's box says why it was not saved. */
-export const policyProblemId = (id: string) => `${id}-problem`;
+const policyProblemId = (id: string) => `${id}-problem`;
+
+/** Brings why box `id` was not saved into view, once for each save not made and only when the box is `shown`. */
+export function useShowPolicyProblem(id: string | null, problem: unknown, shown = true) {
+  const seen = useRef<unknown>(null);
+  useEffect(() => {
+    if (!id || !problem || !shown || seen.current === problem) return;
+    seen.current = problem;
+    document.getElementById(policyProblemId(id))?.scrollIntoView?.({ block: "center" });
+  }, [id, problem, shown]);
+}

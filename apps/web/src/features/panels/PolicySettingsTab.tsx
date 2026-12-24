@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { policyKey, type Policy } from "@alpacawork/contract";
@@ -15,7 +15,7 @@ import { useProjects, useWriteDisabled } from "@/data/queries";
 import { isAppFailure, problemText } from "@/features/forms/problem-text";
 import { useHoldReload } from "@/features/update/reload-holds";
 import { notify } from "@/lib/notify";
-import { PolicyEditor, policyProblemId, type PolicyProblem } from "./PolicyEditor";
+import { PolicyEditor, useShowPolicyProblem, type PolicyProblem } from "./PolicyEditor";
 import { useSettingsDraft } from "./settings-leave";
 
 /** One policy as typed, and the one it was typed over: written back to that, it is no draft. `problem` is why its last save was not made. */
@@ -36,9 +36,7 @@ export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) 
   const [saving, setSaving] = useState(false), [saved, setSaved] = useState(false);
   // The first policy the last save refused: its box is brought into view, since the boxes run past the screen.
   const [refused, setRefused] = useState<{ project: string | null } | null>(null);
-  useEffect(() => {
-    if (refused) document.getElementById(policyProblemId(`policy-${policyKey(refused.project)}`))?.scrollIntoView?.({ block: "center" });
-  }, [refused]);
+  useShowPolicyProblem(refused && `policy-${policyKey(refused.project)}`, refused);
   const changed = [null, ...projects.map(({ id }) => id)].flatMap(project => {
     const draft = drafts[policyKey(project)];
     return draft && policyChanged(draft.over.text, draft.text) ? [{ project, draft }] : [];
@@ -77,7 +75,10 @@ export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) 
     : <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={6} /></SettingPlaceholder>;
 
   const editor = (policy: Policy, labelledBy: string, example: string, className: string) => {
-    const key = policyKey(policy.project), draft = drafts[key], text = draft?.text ?? policy.text;
+    const key = policyKey(policy.project), held = drafts[key];
+    // Only space around it typed is no draft to keep over a policy saved elsewhere since.
+    const draft = held && (held.over.revision >= policy.revision || policyChanged(held.over.text, held.text)) ? held : undefined;
+    const text = draft?.text ?? policy.text;
     return <PolicyEditor id={`policy-${key}`} project={policy.project} length={[...text].length} aria-labelledby={labelledBy}
       problem={draft?.problem} onTakeSaved={() => put(policy.project, null)}
       placeholder={example} className={className} value={text}

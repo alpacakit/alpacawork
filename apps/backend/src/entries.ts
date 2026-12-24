@@ -1037,7 +1037,7 @@ export const taskCommands = {
   'policy/list': {
     run: (root, input, context) => readControl(root, db => {
       const caller = requireCaller(context);
-      authorize(db, caller, { name: 'task.list' }, { task: null, quote: null });
+      authorize(db, caller, { name: input.project === undefined ? 'task.list' : 'task.read' }, { task: input.project ?? null, quote: null });
       return listPolicies(db, input,
         project => canReadHistoryScope(db, caller, { kind: 'policy', targetId: policyKey(project), project }));
     }),

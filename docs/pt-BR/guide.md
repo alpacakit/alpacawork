@@ -12,7 +12,7 @@ Descubra por que os testes estão falhando e corrija.
 
 O que você envia chega à IA que é seu ponto de contato (o coordenador). O coordenador transforma a solicitação em uma tarefa e a entrega a uma IA responsável. Você pode continuar pedindo sem esperar a solicitação anterior terminar.
 
-Indicações de como fazer também vão direto no texto (“Faça 3 propostas e compare”, “Quando terminar, peça para outra IA verificar”). O que você quer sempre, escreva na [política do projeto](projects.md#política-do-projeto).
+Indicações de como fazer também vão direto no texto (“Faça 3 propostas e compare”, “Quando terminar, peça para outra IA verificar”). O que você quer sempre, escreva na [política do projeto](projects.md#política-do-projeto) ou, se valer para todos os projetos, na política global.
 
 Para anexar imagens ou arquivos, use o “＋” do campo de mensagem ou cole.
 
