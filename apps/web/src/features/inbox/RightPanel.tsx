@@ -7,7 +7,7 @@ import { isFinished } from "@alpacawork/contract/branch";
 import { DisclosureBody, DisclosureChevron, MoreLine, WidgetDisclosure } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
-import { useKeptWhileWaiting } from "@/components/ui/loadable";
+import { ReadFailure, useKeptWhileWaiting } from "@/components/ui/loadable";
 import { Bar, OverviewWidgetFace, RegionSkeleton } from "@/components/ui/skeleton";
 import { TaskId } from "@/components/ui/task-id";
 import { TaskIcon } from "@/components/ui/state-label";
@@ -412,6 +412,8 @@ type OverviewContent = Pick<OpenTaskData, "task" | "detail" | "shelves" | "index
   widgets: Widget[];
   /** Every card there is, in the reader's order, those not in view included. */
   offered: Widget[];
+  /** Why a card's records could not be read: without them a card that is empty may not be. */
+  failures: Partial<Record<InboxSectionKey, unknown>>;
   checklist: TaskChecklistView | undefined;
   turns: readonly TurnBoundary[];
   hasOlderTurns: boolean;
@@ -430,7 +432,7 @@ export type OverviewRead = {
 };
 
 /** Everything the cards are made from, read for the opened task. */
-export function useWidgets({ task, detail, detailStopped, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading }: OpenTaskData): OverviewRead {
+export function useWidgets({ task, detail, detailStopped, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading, deliverablesError }: OpenTaskData): OverviewRead {
   const { id } = task;
   const { turns, checklist: checks, historyLoading, checksLoading, turnsLoading, failure, hasOlderTurns, loadOlderTurns: fetchOlderTurns, loadingOlderTurns } = useTaskTurnChecks(id);
   const unreachable = useOutOfReach();
@@ -439,7 +441,8 @@ export function useWidgets({ task, detail, detailStopped, shelves, index, lists,
   const checklist = turnsAwaited ? undefined : checks;
   const automationQuery = useTaskAutomationRuns(id);
   const automationRuns = automationQuery.data;
-  const cachedAutomations = useCachedAutomationList().data?.automations;
+  const { data: automationList, error: automationListError } = useCachedAutomationList();
+  const cachedAutomations = automationList?.automations;
   const automationNames = useMemo(
     () => new Map(cachedAutomations?.map((item) => [item.id, item.name]) ?? []),
     [cachedAutomations],
@@ -460,10 +463,14 @@ export function useWidgets({ task, detail, detailStopped, shelves, index, lists,
     const all = order.map((key) => cards.find((card) => card.key === key) ?? EMPTY_CARD[key]);
     return { widgets: all.filter(({ key, empty }) => shown[key] ?? !empty), offered: all };
   }, [cards, order, shown]);
+  const failures = useMemo(
+    () => ({ artifacts: deliverablesError, checklist: failure, automations: automationQuery.error ?? automationListError, changes: changes.error }),
+    [deliverablesError, failure, automationQuery.error, automationListError, changes.error],
+  );
   const loadOlderTurns = useCallback(() => { void fetchOlderTurns(); }, [fetchOlderTurns]);
   const content = useMemo(
-    () => ({ task, detail, shelves, index, lists, widgets, offered, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns }),
-    [task, detail, shelves, index, lists, widgets, offered, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns],
+    () => ({ task, detail, shelves, index, lists, widgets, offered, failures, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns }),
+    [task, detail, shelves, index, lists, widgets, offered, failures, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns],
   );
   const detailLoading = !detail || detail.id !== id;
   const loading = detailLoading || checksLoading || turnsAwaited || deliverablesLoading || automationQuery.isLoading || changes.isLoading || stats.isLoading;
@@ -580,11 +587,11 @@ type DeskRight = DockContent & {
 };
 
 export const InboxRightPanel = memo(function InboxRightPanel({ placement, desk }: { placement: RightPlacement; desk?: DeskRight }) {
-  const { task, detail, detailStopped, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading } = useSideTaskData();
+  const { task, detail, detailStopped, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading, deliverablesError } = useSideTaskData();
   const { t } = useTranslation("ui");
   const openData = useMemo<OpenTaskData | null>(
-    () => (task ? { task, detail, detailStopped, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading } : null),
-    [task, detail, detailStopped, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading],
+    () => (task ? { task, detail, detailStopped, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading, deliverablesError } : null),
+    [task, detail, detailStopped, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading, deliverablesError],
   );
   return openData ? (
     <TaskRightPanel placement={placement} data={openData} desk={desk} />
@@ -797,6 +804,7 @@ export const Widgets = memo(function Widgets({
   lists,
   widgets: inView,
   offered,
+  failures,
   checklist,
   turns,
   hasOlderTurns,
@@ -814,7 +822,10 @@ export const Widgets = memo(function Widgets({
 
   const draw = (card: Widget, label: string) => {
     if (card.empty) {
-      return <WidgetSection taskId={task.id} card={card} label={label}><p className="m-0 text-sm text-muted">{t("inbox.widgets.empty")}</p></WidgetSection>;
+      const error = failures[card.key];
+      return <WidgetSection taskId={task.id} card={card} label={label}>
+        {error ? <ReadFailure error={error} /> : <p className="m-0 text-sm text-muted">{t("inbox.widgets.empty")}</p>}
+      </WidgetSection>;
     }
     if (card.key === "family") {
       const root = lists?.family?.root;
