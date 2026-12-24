@@ -10,7 +10,7 @@ import { readCoordinator, type CoordinatorSnapshot } from './coordinator';
 import { historyPath, historyResource, missingHistoryRange, trimClosedHistory } from './history-resource';
 import { freshHistoryRequest } from './history-window';
 import { pendingReadPage, readDemandPending, readDemandReady, readExecution, readHasLaterDemand, readPageFailed, readRecoveryPending, requestRead, requestReadRecovery } from './read-demand';
-import { acceptedGet, admitsRead, anchorReadScope, beginReadReceipt, beginResourceGet, captureReadBoundary, captureReadProof, deriveReadAcquisition, displayReadFacts, ensureReadCodecs, evaluateRead, readSelfVersioned, failedGetAccepted, getReadProof, hasCurrentReadGet, holdsRowPages, isWrittenRead, minimumTaskVersion, observeReadProofs, preserveReadProof, readAcquisition, readCodec, readEntry, readGetTicket, readIndex, readMarker, readOnce, readQuery, readRefusalCovers, readRefused, readScope, readSerial, readStartedProof, readViewSchema, receiveReadScope, recordIndexGetResult, unlistedAggregates, viewRow, writtenFloors, rowsOfPages, recordIndexProof, recordReadAcquired, recordReadError, recordReadProof, recordReadResult, recordIndexStructure, recordCheckedRead, refuseRead, requireTaskVersion, requiredReadKeys, requiredVersion, responseSource, sameReadSession, serverReadFacts, taskReadState, verifiedReadAcquisition, type TaskRead } from './read-model';
+import { acceptedGet, admitsRead, anchorReadScope, beginReadReceipt, beginResourceGet, captureReadBoundary, captureReadProof, deriveReadAcquisition, displayReadFacts, ensureReadCodecs, evaluateRead, readSelfVersioned, failedGetAccepted, getReadProof, hasCurrentReadGet, holdsRowPages, isWrittenRead, meetsRequiredVersion, minimumTaskVersion, observeReadProofs, preserveReadProof, readAcquisition, readCodec, readEntry, readGetTicket, readIndex, readMarker, readOnce, readQuery, readRefusalCovers, readRefused, readScope, readSerial, readStartedProof, readViewSchema, receiveReadScope, recordIndexGetResult, unlistedAggregates, viewRow, writtenFloors, rowsOfPages, recordIndexProof, recordReadAcquired, recordReadError, recordReadProof, recordReadResult, recordIndexStructure, recordCheckedRead, refuseRead, requireTaskVersion, requiredReadKeys, requiredVersion, responseSource, sameReadSession, serverReadFacts, taskReadState, verifiedReadAcquisition, type TaskRead } from './read-model';
 
 import { decodeText } from "@/domain/text-bytes";
 import { isWorking } from "@/domain/working";
@@ -564,7 +564,13 @@ export async function readResource<T>(client: QueryClient, key: QueryKey, fetch:
   const ticket = query && readGetTicket(query);
   const codecs = ensureReadCodecs([key]);
   let value: T;
-  try { value = await fetch(); } catch (cause) {
+  try {
+    value = await fetch();
+    // A server answers no older than the list the read started under, so only an answer asked for ahead of that list
+    // (askForOpenedTask) can be, and a read that holds nothing yet takes it: it is asked again.
+    const source = index && query?.state.data === undefined && value && typeof value === 'object' ? responseSource(key, value) : undefined;
+    if (source && meetsRequiredVersion(index!, key, source.sourcePv) === false) value = await fetch();
+  } catch (cause) {
     const shelving = shelvedReadDetail(cause);
     const error = cause instanceof ApiError && cause.reason?.kind === 'task_archived'
       && (!shelving || key[0] === 'task' && shelving.task.id !== key[2])
