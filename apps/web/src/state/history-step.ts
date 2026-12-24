@@ -29,7 +29,8 @@ export type ReaderPosition = { task: string; pane: ReaderPane; path: string | nu
  */
 type Opened = { key: string | null; here: boolean };
 export type CheckSubjectPosition = { verdict: number; index: number; view?: DeliverableView };
-export type ViewerPosition = { scroll?: number; pages?: string[]; commits?: boolean; checkSubject?: CheckSubjectPosition; unfolded?: string[] };
+/** `workRows`: the rows open in each turn's work, by turn. */
+export type ViewerPosition = { scroll?: number; pages?: string[]; workRows?: Record<string, string[]>; commits?: boolean; checkSubject?: CheckSubjectPosition; unfolded?: string[] };
 type ViewerEntry = { id: string; position?: ViewerPosition };
 export type HistoryEntry = { [HISTORY_KEY]: 1; desk?: DeskStep; readerPosition?: ReaderPosition; viewer?: ViewerEntry;
   turnSequence?: boolean; opened?: Opened[] };

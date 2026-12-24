@@ -961,6 +961,11 @@
     },
     "within": " ({{what}})",
     "work": "Detalhes do trabalho",
+    "workTab": {
+      "next": "Próximo turno",
+      "pick": "Escolher um turno",
+      "previous": "Turno anterior"
+    },
     "workUnread": "Não foi possível ler os detalhes do trabalho",
     "you": "você",
     "legend": {

@@ -3,7 +3,6 @@ import { ReaderCardFrame } from "./ReaderCardFrame";
 import { DayHead } from "./DayHead";
 import { wholeLinesHeight } from "@/lib/use-line-clip";
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { orderRecordWords } from './StartOrder';
 import { readQuery } from '@/data/read-model';
 import { moveHistory } from '@/data/history-resource';
 import { holdHistory, type HistoryReader, type HistoryWindow } from '@/data/history-window';
@@ -24,8 +23,8 @@ import { useStagedCount } from "./staged-count";
 import { usePeopleFor, usePeopleStatusFor, useTaskHistory } from "@/data/queries";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { compareHistoryEvents, inGallery, reportEmbed, toldByWork, type TurnHead, type TurnWork as TurnWorkDTO } from "@alpacawork/contract";
-import type { LivePlacementDTO, LiveRunActivityDTO, LiveRunDTO, HistoryCrewDTO, LiveWorkingTurnDTO, TaskHistoryDTO } from "@alpacawork/contract/control";
+import { compareHistoryEvents, inGallery, reportEmbed, type TurnHead, type TurnWork as TurnWorkDTO } from "@alpacawork/contract";
+import type { LiveRunActivityDTO, LiveRunDTO, LiveWorkingTurnDTO } from "@alpacawork/contract/control";
 import { Button } from "@/components/ui/button";
 import { PendingRegion } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
@@ -38,21 +37,20 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { CopyButton } from "@/components/ui/copy-button";
 import { taskFileUrl } from "@/data/task-file-url";
-import { useLiveTurnStart, useTaskNames, useWorkspaceInfo, useWriteDisabled, useReadState, useHistoryReplacingWindow } from "@/data/queries";
+import { useLiveTurnStart, useWorkspaceInfo, useWriteDisabled, useReadState, useHistoryReplacingWindow } from "@/data/queries";
 import { resources } from "@/data/resources";
 import { usePageSentinel } from "@/data/page-sentinel";
 import type { TaskDetail } from "@/data/types";
-import { isCurrentWait } from "@/domain/pending-report";
 import { FINISH_MARK, firstReportMedia, isInstruction, reportEvent, reportTone, turnRecord, type ReportEvent } from "@/domain/report-events";
-import { endAgents, type EndAgent, type EndAgentName } from "@/domain/end-agent";
+import { type EndAgent, type EndAgentName } from "@/domain/end-agent";
 import { firstReportLine, previewWords, recordHeading } from "@/domain/report-labels";
-import { answerLine, closedSaysAll, historyRows, namesRecipient, namesUnmetRecipient, rowGround, rowTargets, sameRow, sameValue, type HistoryRow, type NameEnd, type RowOutcome, type RowGround } from "@/domain/history-rows";
+import { answerLine, closedSaysAll, namesRecipient, namesUnmetRecipient, rowGround, sameRow, type HistoryRow, type NameEnd, type RowOutcome, type RowGround } from "@/domain/history-rows";
 import { crewOf, type PeopleIndex } from "@/domain/people";
 import { childWork, working, type ChildWork } from "@/domain/working";
 import { isMedia } from "@/domain/task-files";
 import { calendarDays, sameCalendarDay } from "@/domain/time";
 import { useToday } from "@/state/clock";
-import { agentModelName, modelLabel, peopleAgentNames, placementAgentLabel, runAgentLabel, samePeopleAgentNames, visibleAgentNames, type ModelName } from "@/domain/agent-label";
+import { agentModelName, modelLabel, placementAgentLabel, runAgentLabel, samePeopleAgentNames, type ModelName } from "@/domain/agent-label";
 import { useActivityText, useDuration } from "@/features/people/labels";
 import { StepList, WorkLine, stepCount, useRunSteps } from "@/features/people/RunSteps";
 import { tookSteps } from "@alpacawork/contract/run";
@@ -60,8 +58,7 @@ import { AgentLabel } from "@/features/people/AgentLabel";
 import { ContextMeter } from "@/features/people/ContextMeter";
 import { sameForFeed } from "@/domain/people";
 import { reportCopy, taskCopy, textClip } from "@/lib/clipboard";
-import { finishedBy } from "@/domain/tasks";
-import { eventKey, logKey, type HistoryEvent } from "@/domain/history";
+import { eventKey } from "@/domain/history";
 import { duration, reducedMotion, useFadeIn, useListMotion } from "@/lib/motion";
 import { pickVisibleCandidates } from "@/lib/visible-rows";
 import { useHistoryEvent } from "@/state/history-event";
@@ -84,23 +81,22 @@ import { feedNews } from "./feed-news";
 import { useNearRows } from "./near-rows";
 import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
+import { useHistoryRows, useStableRowTask, type RowTask } from "./use-history-rows";
 import { ReplySlip, TaskSlip } from "@/features/coordinator/HandoffLines";
-import { carriesAnswer, feedTurns, meetAbove, replyKey, sameRows, turnEnd, turnRail, waitingTurnForWork, type FeedTurn, type RailPlace as TurnPlace, type Told } from "@/domain/history-turns";
+import { carriesAnswer, meetAbove, replyKey, sameRows, turnEnd, turnRail, waitingTurnForWork, type FeedTurn, type RailPlace as TurnPlace } from "@/domain/history-turns";
 import type { Flow } from "@/domain/flow";
 import { EVERYONE, HeldVerdicts, held, LastLiveTurn, TurnWork, useTakenAsIs, WorkingSince, type TurnWorkProps } from "./turns/TurnWork";
 import { useTurnWords } from "./turns/turn-words";
 import { tokenText } from "@/domain/tokens";
 import { CARD_HOVER, CARD_PRESS, CARD_ROW, LiveFlow, LiveOutcome, MoreRow, partAim, personKey, CardEnd, WorkingSection, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
 import { HasWorkingRows, TaskPeople, WorkingView } from "./working-context";
-import { collectTurnHeads, turnHeadSpan, useTaskTurnIndex, useTurnChecks } from "./turns/turn-checks";
+import { turnHeadSpan, useTaskTurnIndex, useTurnChecks } from "./turns/turn-checks";
 import { TaskChecklist } from "./turns/Checklist";
 import { useFeedWordSet } from "./turns/task-facts";
 import { HistoryTurnTrigger } from "./turns/HistoryTurnTrigger";
 import { turnJumpTarget } from "./turns/turn-jump-target";
 import { HeldCheckFold, PastTurnCheckFooter, QuestionTurnChecks, ReviewDoneTurnChecks, WorkingTurnChecks } from "./turns/TurnChecks";
 import { ClosedQuestion, FeedTask, FeedWaitingActions } from './WaitingReportActions';
-import { questionReports } from '@/domain/question-reports';
-import { reviewReports } from '@/domain/review-reports';
 import { AttachmentCards } from "./Attachments";
 import { splitAttachments } from "@/domain/attachments";
 import { TaskAbout, type ContextTask } from "./TaskAbout";
@@ -375,105 +371,8 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   const failure = useDeferredValue(history.isError ? history.error : null);
   // So does the shape of an older page: it stands until the rows read take its place.
   const readingOlder = useDeferredValue(history.isFetchingNextPage);
-  // The server's History, one row per record and newest first (the task's own and what it sees of its children): this
-  // only says how each looks. A page read again after a write brings a record once more; it is drawn once.
-  const named = useMemo(() => {
-    const named = new Map<string, NonNullable<TaskHistoryDTO["tasks"]>[string]>();
-    pages?.forEach(page => {
-      for (const [id, task] of Object.entries(page.tasks ?? {})) named.set(id, task);
-    });
-    return named;
-  }, [pages]);
-  const events = useMemo(() => {
-    const events = new Map<string, HistoryEvent>();
-    pages?.forEach(page => page.events.forEach(event => events.set(eventKey(event), event)));
-    return events;
-  }, [pages]);
-  // The list is read for the Tasks this History names alone (their titles and parents): a change to any other row, or
-  // a Run's activity, rebuilds no row here.
-  const namedIds = useMemo(() => {
-    const ids = new Set<string>([task.id, ...(task.parent ? [task.parent] : [])]);
-    for (const event of events.values()) {
-      ids.add(event.taskId);
-      if (event.author?.kind === "parent") ids.add(event.author.taskId);
-      if (event.kind === "question" && event.askedTo && event.askedTo !== "user") ids.add(event.askedTo);
-      if (event.dependencies) for (const id of [...event.dependencies.after, ...event.dependencies.previous]) ids.add(id);
-    }
-    for (const [id, each] of named) { ids.add(id); if (each.parentId) ids.add(each.parentId); }
-    return [...ids].sort();
-  }, [events, named, task.id, task.parent]);
-  const everyName = useTaskNames(namedIds, false), shownName = useTaskNames(namedIds, true);
-  // A failed Run still waiting for a decision can be closed from its row: only which of this History's Runs those are.
-  const reviewRuns = useMemo(() => [...events.values()].filter(event => event.kind === "error"
-    && people.runs.get(event.id)?.state === "needs_review").map(event => event.id).join(" "), [events, people.runs]);
-  // Who stood at each end, as the rows say it: only placements and Runs of the Tasks this History names.
-  const crewPeople = useAgentFacts(people, namedIds);
-  const { id, state, ball, rowFacts, userQuestions, userReviews } = task;
-  const { position, kind } = rowFacts;
-  const turn = turnRecord(task), finished = finishedBy(task)?.id;
-  const reports = useMemo(() => {
-    const waiting = new Set(reviewRuns.split(" "));
-    const recordTask = { id, state, ball, rowFacts: { position, kind }, userQuestions, userReviews };
-    const finish = finished && logKey(id, finished);
-    const ordered = [...events.values()].sort(compareHistoryEvents);
-    const ranks = new Map<string, number>();
-    for (let at = 0; at < ordered.length; at++) ranks.set(eventKey(ordered[at]!), at);
-    return reviewReports(questionReports(ordered.filter(event => !toldByWork(event)).map(event => {
-      const said = reportEvent(event, taskId => taskId === id ? turn : null);
-      const words = event.dependencies ? orderRecordWords(event.dependencies, id => everyName.get(id)?.title
-        ?? named.get(id)?.title, t) : null;
-      // The server's own continuation past a usage limit is said by that fact, in the reader's language, not by its body.
-      const auto = event.autoResumed ? { text: t("ui:resume.autoResumed"), description: t("ui:resume.autoResumed") } : null;
-      const report = words ? { ...said, ...words } : auto ? { ...said, ...auto } : said;
-      // A failed Run that still waits for a decision on it can be closed from its row.
-      return report.key === finish ? { ...report, finish: true }
-        : report.kind === "error" && waiting.has(event.id) ? { ...report, runId: event.id } : report;
-    }), recordTask), recordTask).map(report => isCurrentWait(recordTask, report) ? { ...report, currentWait: true } : report).sort((a, b) => b.at.localeCompare(a.at) || (ranks.get(a.key) ?? Infinity) - (ranks.get(b.key) ?? Infinity) || b.key.localeCompare(a.key));
-  }, [events, id, state, ball, position, kind, userQuestions, userReviews, turn, finished, reviewRuns, everyName, named, t]);
-  // Who each Task a row names is: the page says, finished Tasks too, and the live index is there for a page that does not.
-  // Who stood at each end, when its record does not say: the placements and their Runs, the live ones and those each
-  // page brings of the Tasks it names (end-agent).
-  const agentAt = useMemo(() => {
-    const crews: (readonly [string, HistoryCrewDTO])[] = [];
-    for (const page of pages ?? []) {
-      for (const [id, each] of Object.entries(page.tasks ?? {})) if (each.crew) crews.push([id, each.crew]);
-    }
-    return endAgents(crewPeople, crews);
-  }, [pages, crewPeople]);
-  const rows = useMemo(() => {
-    const taskOf = (id: string) => {
-      return named.get(id) ?? shownName.get(id);
-    };
-    // A Task right below its project has no parent Task: what it reports goes to you.
-    return historyRows(reports, { id: task.id, parentId: task.parent }, taskOf, agentAt);
-  }, [reports, named, shownName, task.id, task.parent, agentAt]);
-  const targets = useMemo(() => rowTargets(rows), [rows]);
-  const agentNames = useMemo(() => {
-    const known: ModelName[] = [...peopleAgentNames(people)];
-    for (const page of pages ?? []) for (const task of Object.values(page.tasks ?? {})) {
-      if (!task.crew) continue;
-      for (const run of task.crew.runs) known.push(agentModelName(run.modelId, run.effort, run.agent));
-      for (const placement of task.crew.placements) known.push(agentModelName(null, null, placement.profileKey));
-    }
-    const names: string[] = [];
-    const addFlow = (end: HistoryRow["flow"]["to"]) => {
-      if (end?.profileKey && end.modelId !== undefined) known.push(agentModelName(end.modelId, end.effort, end.profileKey));
-    };
-    for (const row of rows) {
-      if ("own" in row.name) {
-        if (row.name.own.agent) names.push(row.name.own.agent);
-      } else for (const end of row.name.ends) if (end.agent) names.push(end.agent);
-      addFlow(row.flow.from);
-      addFlow(row.flow.to);
-    }
-    return visibleAgentNames(names, known);
-  }, [people, rows, pages, t]);
+  const { rows, reports, targets, agentAt, agentNames, heads, told, turns: everyTurn } = useHistoryRows(task, people, pages);
   const liveWorkingTurn = pages?.[0]?.live ?? null;
-  const heads = useMemo(() => collectTurnHeads(pages), [pages]);
-  const told = useMemo((): Told[] => [...events.values()].flatMap(event => toldByWork(event) ? [{ key: eventKey(event), at: event.at, turn: event.turn!.key, ...(event.kind === "request" ? { request: event.id } : { run: event.runId }) }] : []), [events]);
-  const drawnTurns = useRef<FeedTurn[]>([]);
-  const everyTurn = useMemo(() => feedTurns(rows, heads, told, drawnTurns.current), [rows, heads, told]);
-  drawnTurns.current = everyTurn;
   /** The turn the work going on is for: the live projection's active turn when known, else the newest live work turn in History. */
   const liveTurn = liveWorkingTurn
     ? everyTurn.find(turn => turn.key === liveWorkingTurn.key) ?? null
@@ -1263,7 +1162,6 @@ const HistoryItem = memo(function HistoryItem({ row, hands, defaultOpen, flash, 
   && a.turnHead === b.turnHead && a.turnNumber === b.turnNumber
   && a.gallery === b.gallery && a.onFollow === b.onFollow && a.onToggle === b.onToggle);
 
-type RowTask = MarkdownTask & Pick<TaskDetail, "questions">;
 /** The minimal turn fields a row needs for its verdicts mark and line, compared by value rather than by turn reference. */
 type RowVerdicts = { turn: string; head: TurnHead; result?: string };
 const sameVerdicts = (a: RowVerdicts | null, b: RowVerdicts | null) =>
@@ -2252,41 +2150,3 @@ const HistoryDayHead = memo(function HistoryDayHead({ at, motionKey }: { at: num
   if (sameCalendarDay(at, today)) return null;
   return <DayHead at={at} today={today} motionKey={motionKey} rail={<span aria-hidden className={`${RAIL_STROKE} day-rail`} />} />;
 });
-
-/** Keep the same `RowTask` reference while id, title, files and questions remain value-equal across refetches. */
-function useStableRowTask(task: TaskDetail): RowTask {
-  const held = useRef<RowTask | null>(null);
-  const prev = held.current;
-  if (!prev || prev.id !== task.id || prev.title !== task.title
-    || !sameValue(prev.files, task.files) || !sameValue(prev.questions, task.questions)) {
-    held.current = { id: task.id, title: task.title, files: task.files, questions: task.questions };
-  }
-  return held.current!;
-}
-
-/**
- * The people as History's rows name them (end-agent): only placements and Runs of the Tasks this History names.
- * The same object while those say the same, so unrelated Tasks' Runs or activity updates do not rebuild rows.
- */
-function useAgentFacts(people: PeopleIndex, taskIds: readonly string[]): Pick<PeopleIndex, "placements" | "runsByPlacement"> {
-  const held = useRef<{ key: string; facts: Pick<PeopleIndex, "placements" | "runsByPlacement"> } | null>(null);
-  const scoped = useMemo(() => {
-    const wanted = new Set(taskIds);
-    const placements = new Map<string, LivePlacementDTO>();
-    const runsByPlacement = new Map<string, LiveRunDTO[]>();
-    const parts: string[] = [];
-    for (const placement of people.placements.values()) {
-      if (!wanted.has(placement.taskId)) continue;
-      placements.set(placement.id, placement);
-      parts.push(`${placement.id} ${placement.taskId} ${placement.profileKey} ${placement.responsible} ${placement.startedAt} ${placement.endedAt}`);
-      const runs = people.runsByPlacement.get(placement.id);
-      if (!runs?.length) continue;
-      runsByPlacement.set(placement.id, runs);
-      for (const run of runs)
-        parts.push(`${run.id} ${run.placementId} ${run.agent} ${run.modelId ?? ""} ${run.effort ?? ""} ${run.createdAt} ${run.startedAt}`);
-    }
-    return { key: parts.join("\n"), facts: { placements, runsByPlacement } };
-  }, [people.placements, people.runsByPlacement, taskIds]);
-  if (held.current?.key !== scoped.key) held.current = scoped;
-  return held.current.facts;
-}

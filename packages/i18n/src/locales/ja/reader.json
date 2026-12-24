@@ -854,6 +854,11 @@
     },
     "within": "（{{what}}）",
     "work": "作業の詳細",
+    "workTab": {
+      "next": "次のターン",
+      "pick": "ターンを選択",
+      "previous": "前のターン"
+    },
     "workUnread": "作業の詳細を読み込めませんでした",
     "you": "あなた",
     "legend": {

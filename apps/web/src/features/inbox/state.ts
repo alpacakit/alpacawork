@@ -274,8 +274,8 @@ export function openInboxFiles(taskId: string) {
   openItem(taskId, itemTab({ kind: "files" }));
 }
 
-/** The tabs the add menu offers, in its order: what a task has much of, then the app's own content beside it. */
-export const ADDED_TABS = { task: ["turns", "files", "context", "stats"], app: ["app-changes", "app-automations"] } as const;
+/** The tabs the add menu offers, in its order: what a task has much of, then what is not one task's. */
+export const ADDED_TABS = { task: ["turns", "work", "files", "context", "stats"], app: ["app-changes", "app-automations", "check-catalog"] } as const;
 type AddedTab = typeof ADDED_TABS[keyof typeof ADDED_TABS][number];
 
 /** Shows a tab of the add menu: where it already stands, else at the end of the tabs the button is of. */
@@ -290,6 +290,11 @@ export function addInboxTab(taskId: string, kind: AddedTab, at?: Slot) {
 /** The change history or the automations beside a task: of that task and the tasks below it, or all of them. */
 export function showAllInTab(taskId: string, kind: "app-changes" | "app-automations", all: boolean) {
   (isNarrow() ? changePhoneTab : changeDeskTab)(taskId, { kind }, { all: all || undefined });
+}
+
+/** The turn whose work the tab shows: the one named, or the newest as it comes. */
+export function showWorkOfTurn(taskId: string, turnKey?: string) {
+  (isNarrow() ? changePhoneTab : changeDeskTab)(taskId, { kind: "work" }, { turnKey });
 }
 
 /** Opens the change history or the automations beside a task, on that task and the tasks below it. */

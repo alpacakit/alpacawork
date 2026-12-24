@@ -184,6 +184,30 @@ const initialFlowView = (turnKey: string): FlowView => ({ turnKey, oldFirst: fal
 const viewFor = (prev: FlowView, turnKey: string): FlowView => prev.turnKey === turnKey ? prev : initialFlowView(turnKey);
 
 /**
+ * What a turn's work opens to, in its turn or in a tab: each agent with its time and tokens (`seats`), and everyone's
+ * work in one flow under them.
+ */
+export function TurnWorkDetails({ reading, seats }: { reading: ReturnType<typeof useTurnWork>; seats: boolean }) {
+  const { work, projection, head, flow, seatFilter, jobsOnly, onFilterChange } = reading;
+  const rows = useMemo(() => work ? rowsOf(work) : [], [work]);
+  if (!work || !head) return null;
+  const hasSeatList = seats && rows.length > 0 && !!projection?.hasTimeline;
+  return <>
+    {seats && projection && <LiveSeats live={head.live} work={work} rows={rows} seatFilter={seatFilter}
+      onSeatFilterChange={next => onFilterChange({ seatFilter: next, jobsOnly })} projection={projection} interactive={hasSeatList} />}
+    <div data-turn-flow-all>{flow(hasSeatList)}</div>
+  </>;
+}
+
+/** Why a turn's work is not here and nothing brings it by waiting: it could not be read, there is none, or it is out of reach. */
+export function useTurnWorkAbsence({ read, gone }: Pick<ReturnType<typeof useTurnWork>, "read" | "gone">): ReactNode {
+  const { t } = useTurnWords(), offline = useOfflineShown();
+  return read.isError ? <ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} />
+    : gone ? <p className="m-0 text-soft">{t("turns.nothing")}</p>
+    : offline ? <ReadNote kind="absent" /> : null;
+}
+
+/**
  * The work of one turn, between what was asked and what came of it. It is read when the turn comes near the screen, apart
  * from the messages: they neither wait for it nor are drawn again by it. Until it is read it keeps about its room.
  */
@@ -191,7 +215,9 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   const { embedded, inTray = false, figures, notice, turnKey, open, explicitClosed, setOpen } = props;
   const { t, length } = useTurnWords();
   const box = useRef<HTMLDivElement>(null);
-  const { read, head: effectiveHead, work, projection, gone, worked, near, flow, hasOpenDetail, seatFilter, jobsOnly, onFilterChange } = useTurnWork(props, box, false, props.liveWork), offline = useOfflineShown(), waitFrom = useWaitFrom();
+  const reading = useTurnWork(props, box, false, props.liveWork), waitFrom = useWaitFrom();
+  const { head: effectiveHead, work, worked, near, hasOpenDetail } = reading;
+  const absence = useTurnWorkAbsence(reading);
   // Wherever it stands, it stays folded until opened explicitly or carried open by an expanded detail row in this turn.
   const shown = open !== null || (!explicitClosed && hasOpenDetail);
   const head = effectiveHead ?? props.head;
@@ -233,12 +259,7 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   );
   const fold = () => setOpen(turnKey, shown ? null : EVERYONE);
   if (!work) {
-    const waiting = read.isError ? (embedded ? embeddedFallback(<ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} />)
-        : <div className="px-(--history-inset) py-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div>)
-      : gone ? (embedded ? embeddedFallback(<p className="m-0 text-soft">{t("turns.nothing")}</p>)
-        : <p className="m-0 px-(--history-inset) py-3 text-soft">{t("turns.nothing")}</p>)
-      : offline ? (embedded ? embeddedFallback(<ReadNote kind="absent" />)
-        : <div className="px-(--history-inset) py-3"><ReadNote kind="absent" /></div>)
+    const waiting = absence ? (embedded ? embeddedFallback(absence) : <div className="px-(--history-inset) py-3">{absence}</div>)
       // Embedded folded rows already have the turn's head figures before detail loads, so render them in-place to avoid pop-in.
       : !notice && embedded && oneLine && figures ? header()
       // Far from the screen it keeps the room alone: blocks that pulse out of sight are work for nothing.
@@ -263,9 +284,7 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
     <span className="text-soft">{t(work.toResult ? "turns.untilResult" : "turns.untilLast", { time: length(work.ms) })}</span>
     {work.tokens !== null && <span className="text-soft"><Rising value={work.tokens} say={value => t("turns.total", { tokens: tokenText(value) })} /></span>}
   </>;
-  const hasSeatList = !quiet && rows.length > 0 && !!projection?.hasTimeline;
-  const details = <>{shownNotice}{!quiet && projection && <LiveSeats live={head.live} work={work} rows={rows} seatFilter={seatFilter}
-    onSeatFilterChange={next => onFilterChange({ seatFilter: next, jobsOnly })} projection={projection} interactive={hasSeatList} />}<div data-turn-flow-all>{flow(hasSeatList)}</div></>;
+  const details = <>{shownNotice}<TurnWorkDetails reading={reading} seats={!quiet} /></>;
   // Opened, each agent's time and tokens stand in a list at its top, and everyone's work under it, open as it is.
   // Only standalone TurnWork owns its own fold surface; embedded TurnWork glides with the enclosing tray and card frame.
   return <>{!embedded && verdicts.length > 0 && <TurnVerdicts verdicts={verdicts} byOf={verdict => verdictBy(verdict, t)} result={props.result} taskId={props.task.id} />}

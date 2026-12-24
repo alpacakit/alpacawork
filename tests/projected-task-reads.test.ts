@@ -64,16 +64,32 @@ test('a protected position inside the default window keeps the window at its def
   assert.equal(window.hasOlder, false);
 });
 
-test('History queries accept exactly one of the four window operations and bound older/keep requests', () => {
+test('a read of one turn gives all of its records however far down they are, without what the work told', () => {
+  const events = Array.from({ length: 300 }, (_, n) => event(n + 1)).sort(compareHistoryEvents);
+  // L1–L100 are the old turn's, every tenth of them told by its work; the rest belong to the turn after it.
+  const turnOf = ({ id }: { id: string }) => {
+    const n = Number(id.slice(1));
+    return n > 100 ? { key: 'new', part: 'said' as const } : { key: 'old', part: n % 10 ? 'said' as const : 'told' as const };
+  };
+  const read = historyWindow(events, { mode: 'turn', turn: 'old' }, turnOf);
+  assert.equal(read.events.length, 90);
+  assert.ok(read.events.every(item => turnOf(item).key === 'old' && turnOf(item).part !== 'told'));
+  assert.equal(read.hasOlder, false);
+  assert.deepEqual(historyWindow(events, { mode: 'turn', turn: 'gone' }, turnOf), { events: [], oldestKey: null, hasOlder: false });
+});
+
+test('History queries accept exactly one of the window operations and bound older/keep requests', () => {
   const key = historyCursor(event(1));
   const parse = (query: object) => historyWindowInput.parse({ task: 'T1', ...query }).window;
   assert.deepEqual(parse({ mode: 'latest' }), { mode: 'latest' });
   assert.deepEqual(parse({ mode: 'since', since: key, keep: '80' }), { mode: 'since', since: key, keep: 80 });
   assert.deepEqual(parse({ mode: 'protect', since: key, protect: key }), { mode: 'protect', since: key, protect: key });
   assert.deepEqual(parse({ mode: 'older', before: key }), { mode: 'older', before: key, limit: 80 });
+  assert.deepEqual(parse({ mode: 'turn', turn: 'D1' }), { mode: 'turn', turn: 'D1' });
   for (const query of [{}, { mode: 'since', since: key }, { mode: 'since', since: key, keep: '80', protect: key },
     { mode: 'older', before: key, since: key, keep: '80' }, { mode: 'older', before: key, limit: '81' },
-    { mode: 'latest', keep: '80' }, { mode: 'since', since: key, keep: '2001' }, { mode: 'latest', after: at(1) }])
+    { mode: 'latest', keep: '80' }, { mode: 'since', since: key, keep: '2001' }, { mode: 'latest', after: at(1) },
+    { mode: 'turn' }, { mode: 'turn', turn: 'D1', keep: '80' }])
     assert.throws(() => parse(query));
 });
 

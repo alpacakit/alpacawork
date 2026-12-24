@@ -1,9 +1,10 @@
 import { TURNS_READ_MAX, analysisTurnTextSchema, taskChecklistTimelineSchema, taskChecklistViewSchema, taskRunStatsSchema, taskTurnIndexSchema, taskTurnsSchema, type TurnWork } from '@alpacawork/contract';
-import type { ProjectedIndexDTO } from '@alpacawork/contract/control';
+import { taskHistoryWindowSchema, type ProjectedIndexDTO } from '@alpacawork/contract/control';
 import { useEffect, useRef } from 'react';
 import { infiniteQueryOptions, queryOptions, type UseQueryResult } from '@tanstack/react-query';
 import { ApiError } from './client';
 import { useConnection } from './connection';
+import { replaceHistory } from './history-window';
 import type { z } from 'zod';
 import type { heldChecklistSchema, heldRunStatsSchema, heldTurnSchema } from './read-model';
 import { api, readResource } from './resources';
@@ -62,6 +63,13 @@ export const turnResources = {
     queryKey: ['history-turn', root, task, turn] as const,
     queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey, async (): Promise<z.infer<typeof heldTurnSchema>> => ({ work: await readTurn(task, turn, signal) })),
     ...HELD, retry: (count, error) => count < 2 && error instanceof ApiError && error.retry === 'later',
+  }),
+  /** Every record of one turn as a History page, however far below the held window it stands; read again for each version of the History. */
+  records: (root: string, task: string, turn: string, version: string) => queryOptions({
+    queryKey: ['history-turn-records', root, task, turn] as const,
+    queryFn: async ({ signal }) => ({ of: version,
+      page: replaceHistory(await api.request(`task/history?${new URLSearchParams({ task, mode: 'turn', turn })}`, taskHistoryWindowSchema, signal)).pages[0]! }),
+    ...HELD, retry: false,
   }),
   /** A request's whole words, read when it is opened: an accepted request never changes. */
   request: (root: string, task: string, turn: string, job: string) => queryOptions({

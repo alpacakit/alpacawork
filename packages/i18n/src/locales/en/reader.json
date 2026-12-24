@@ -907,6 +907,11 @@
     },
     "within": " ({{what}})",
     "work": "Work details",
+    "workTab": {
+      "next": "Next turn",
+      "pick": "Choose a turn",
+      "previous": "Previous turn"
+    },
     "workUnread": "Could not load work details",
     "you": "you",
     "legend": {

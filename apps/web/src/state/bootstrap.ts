@@ -97,7 +97,7 @@ function validImage(value: string | null, pane: ReaderPane, path: string | null,
 /** Resources that open over History, some only for the task they name. */
 function usesTaskPane(target: ViewerTarget | null, task: string | null): boolean {
   if (!target || !task) return false;
-  if (target.kind === "checklist" || target.kind === "turns" || target.kind === "changes" || target.kind === "automations") return target.task === task;
+  if (target.kind === "checklist" || target.kind === "turns" || target.kind === "work" || target.kind === "changes" || target.kind === "automations") return target.task === task;
   return target.kind === "deliverable" || target.kind === "deliverable-diff" || target.kind === "deliverable-html" || target.kind === "automation" || target.kind === "check-catalog";
 }
 

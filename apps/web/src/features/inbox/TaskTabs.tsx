@@ -17,6 +17,7 @@ import { jumpFromInboxTurns, openInboxCheck, showInboxHistory } from "./state";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
 import { ITEM_TAB, ITEM_TAB_CLOSE } from "@/components/ui/tabs";
 import { changeDeskTab, closeDeskTabById, DeskTabsContext, useDeskTabReading } from "./desk-tabs";
+import { TurnWorkTab } from "./TurnWorkTab";
 import { changePhoneTab, closePhoneTab } from "./phone-tabs";
 import { isFixedKind, kinds, tabAddress, tabId, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
 import type { Entry } from "./desk-layout";
@@ -223,6 +224,10 @@ export function useTabPresentation(
       case "turns":
         name = t("reader:turns.navigation.heading");
         icon = "list";
+        break;
+      case "work":
+        name = t("reader:turns.work");
+        icon = "agent";
         break;
       case "context":
         name = t("inbox.page.context");
@@ -463,6 +468,10 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
   }
 
   const id = tabId(activeTab);
+  if (activeTab.kind === "work") {
+    return <DeskTabReading key={`${task}:${id}`} desk={desk} tabId={id}><TurnWorkTab taskId={task} turnKey={activeTab.turnKey} /></DeskTabReading>;
+  }
+
   if (activeTab.kind === "app-changes" || activeTab.kind === "app-automations") {
     const { Surface } = activeTab.kind === "app-changes" ? taskChangesSurface : taskAutomationsSurface;
     return <DeskTabReading key={`${task}:${id}`} desk={desk} tabId={id}><Surface task={task} all={!!activeTab.all} /></DeskTabReading>;
