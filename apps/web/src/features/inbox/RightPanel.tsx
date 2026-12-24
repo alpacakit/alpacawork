@@ -1236,7 +1236,7 @@ function SummaryCard({ taskId, card, label, arrived }: { taskId: string; card: W
   const news = [...card.rows, ...card.rest, ...card.folded].filter((item) => arrived(card.key, item.key));
   const checks = card.key === "checklist";
   // The commits have a count of their own on their line, which the heading's would contradict.
-  const count = checks ? (card.rows.length ? card.brief && t("inbox.right.ok", { n: card.brief.value }) : t("inbox.widgets.empty")) : card.key === "changes" ? undefined : card.count;
+  const count = checks ? (summary.bar?.length ? card.brief && t("inbox.right.ok", { n: card.brief.value }) : t("inbox.widgets.empty")) : card.key === "changes" ? undefined : card.count;
   return (
     <DeskCard taskId={taskId} card={card} label={label} count={count} ng={card.brief?.ng}
       fresh={news.length > 0} unlisted={news.some(({ key }) => !lines.some(({ item }) => item.key === key))}
