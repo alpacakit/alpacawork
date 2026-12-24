@@ -7,12 +7,10 @@ import { readTaskValues, writeKnownTaskValues } from '@alpacawork/backend/test-d
 import { now } from '@alpacawork/raw';
 
 /** writeKnownTaskValues for a Task named by its ID alone. */
-export function writeTaskValues(db: DatabaseSync, taskId: string, values: TaskValues, at: string = now(), changeLog: string | null = null,
-  history?: Parameters<typeof writeKnownTaskValues>[5]): number | null {
-  const row = db.prepare('SELECT id,kind,title FROM tasks WHERE external_id=?').get(taskId);
+export function writeTaskValues(db: DatabaseSync, taskId: string, values: TaskValues, at: string = now(), changeLog: string | null = null): void {
+  const row = db.prepare('SELECT id FROM tasks WHERE external_id=?').get(taskId);
   assert.ok(row, `Task ${taskId} does not exist`);
-  return writeKnownTaskValues(db, { id: String(row.id), externalId: taskId, kind: String(row.kind), title: String(row.title) },
-    values, at, changeLog, history);
+  writeKnownTaskValues(db, String(row.id), values, at, changeLog);
 }
 
 /** A decide value of one question per entry: its text, and its choices as `[name, detail]`. */

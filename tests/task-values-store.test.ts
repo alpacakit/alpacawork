@@ -122,7 +122,7 @@ test('definitions: a shipped field changes only whether it is required, a used f
   writeProjectSchema(db, 'P1', [...DEFAULT_SCHEMA, 'risk']);
   writeTaskValues(db, 'T2', { risk: ['r'] });
   assert.throws(() => deleteFieldDef(db, 'risk'), problem('field_in_use'));
-  for (const id of ['notes', 'goal', 'decide_note', 'project_policy']) assert.throws(() => deleteFieldDef(db, id), problem('field_locked'));
+  for (const id of ['notes', 'goal', 'decide_note', 'project_summary']) assert.throws(() => deleteFieldDef(db, id), problem('field_locked'));
   writeProjectSchema(db, 'P1', null);
   assert.deepEqual(deleteFieldDef(db, 'risk'), { field: 'risk', values: 1 });
   assert.equal(readFieldCatalog(db).has('risk'), false);

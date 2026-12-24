@@ -274,7 +274,7 @@ export function createFirstRunState(root: string, beforeFinish: () => void) {
 }
 /**
  * The one sentence on language that every AI conversation alpacawork launches is given: the coordinator on the screen,
- * and each owner's and member's Run. It is written plainly so that the user, the project policy or another instruction
+ * and each owner's and member's Run. It is written plainly so that the user, the policy or another instruction
  * the agent follows can name a language for a particular output (a PR in English, a translation); which instruction
  * wins a conflict is the skill's ("Policy" in SKILL.md), not this sentence's.
  */
@@ -283,7 +283,7 @@ export const languageLine = (tag: string) =>
   'Write your replies, progress updates included, and what you write in alpacawork (titles, values, requests, reports, ' +
   'questions, records) in this language, ' +
   'even when what you receive is written in another. ' +
-  'Where the user, the project policy or other instructions you follow name a language for a particular output, ' +
+  'Where the user, the policy or other instructions you follow name a language for a particular output, ' +
   'or the work itself needs another language, follow that.\n';
 export function createNoticeState(root: string) {
   const name = 'notice-state.json';

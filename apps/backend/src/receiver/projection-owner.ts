@@ -31,6 +31,7 @@ import { holdingKeys, type HeldNotice } from './push.js';
 import { finishRecordsAsync, type RecordWork } from './record-work.js';
 import { controlTaskView } from '../control/task-dto.js';
 import { scopedRevisions } from '../control/scoped-settings.js';
+import { readPolicyRevisions } from '../control/policies.js';
 
 export type ProjectionMeta = Required<IndexPatchDTO['meta']>;
 export type PersonalProjection = Pick<ProjectionMeta, 'person' | 'presence' | 'host' | 'coordinatorWork'> & { errors?: ProjectionMeta['errors']; migrationVerify?: boolean };
@@ -667,10 +668,11 @@ export class ProjectionOwner {
       ? pv : before!.meta.finishedMarksPv;
     // The automations are not Tasks: any write of one, of an approval setting, or of a run, moves their one version.
     const automationsVersion = full || keys.some(key => key.kind === 'automation' || key.kind === 'scoped_settings' || key.kind === 'automation_run') ? String(through) : before!.meta.automationsVersion;
+    const policyRevisions = full || keys.some(key => key.kind === 'policy') ? readPolicyRevisions(db) : before!.meta.policyRevisions;
     const scopedSettingsRevisions = full || keys.some(key => key.kind === 'scoped_settings') ? scopedRevisions(db) : before!.meta.scopedSettingsRevisions;
     const migrationVerify = personal.migrationVerify === true;
     const meta: ProjectionMeta = { ...environment, writable: environment.writable && !migrationVerify, migrationVerify,
-      finishedMarksPv, projects, projectShelfVersion: records.shelf().revision, automationsVersion, scopedSettingsRevisions, staleIds: [...taskFailures.keys()],
+      finishedMarksPv, projects, projectShelfVersion: records.shelf().revision, automationsVersion, scopedSettingsRevisions, policyRevisions, staleIds: [...taskFailures.keys()],
       person: personal.person, presence: personal.presence, host: personal.host, coordinatorWork: personal.coordinatorWork,
       errors: [...environment.errors, ...personal.errors ?? [], ...[...taskFailures.values()].map(failure => failure.error)] };
     let proofs = full ? new RecordsMap<TaskProof>() : applyRebuiltProofs(before!.proofs, before!.rebuiltProofs);

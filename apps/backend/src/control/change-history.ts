@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import {
-  PROJECT_POLICY, gitLineKey, gitTargetKey, modelRuleKeySchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema,
+  gitLineKey, gitTargetKey, modelRuleKeySchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema,
   type ChangeHistoryKind, type ChangeHistoryScope, type HistoryDetail, type HistoryEntry, type HistoryGit, type HistoryList, type HistoryListInput,
   type HistorySummary, type HistorySummaryInput, type ModelRuleKey, type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryValue,
 } from '@alpacawork/contract';
@@ -19,8 +19,7 @@ import {
   type AutomationStateVersion, type CanReadHistory,
 } from './change-history-record.js';
 import { commitUrl, pullRequestReference } from '../git-references.js';
-import { readValueVersionChanges } from './task-values-store.js';
-import { ControlTaskCommands } from './task-commands.js';
+import { policyTextOf, readPolicy, writePolicy } from './policies.js';
 import { taskTreeIds } from './task-store.js';
 import type { ControlTx } from './task-transition.js';
 
@@ -212,18 +211,10 @@ function automationChanges(db: DatabaseSync, uuid: string, versions: ReturnType<
   return changes;
 }
 
-function policyChangeForRow(db: DatabaseSync, row: Row): { before: string | null; after: string | null } {
-  const versionId = versionIdValue(row.task_version_id);
-  if (versionId === null) throw new Error(`Project policy history is missing its value version: ${String(row.seq)}`);
-  const change = readValueVersionChanges(db, [versionId]).get(versionId);
-  if (!change || change.id !== PROJECT_POLICY) throw new Error(`Project policy version is missing: ${versionId}`);
-  const text = (value: unknown) => typeof value === 'string' ? value : null;
-  return { before: text(change.before), after: text(change.after) };
-}
-
-function effectiveProjects(db: DatabaseSync, project: string): string[] {
+/** The projects whose agents a policy reaches: the project and those below it, or every project for the global one. */
+function effectiveProjects(db: DatabaseSync, project: string | null): string[] {
   const rows = db.prepare(`WITH RECURSIVE scope(id) AS (
-      SELECT id FROM tasks WHERE external_id=? AND kind='project'
+      SELECT id FROM tasks WHERE kind='project' AND CASE WHEN ?1 IS NULL THEN parent_id IS NULL ELSE external_id=?1 END
       UNION ALL
       SELECT t.id FROM tasks t JOIN scope s ON t.parent_id=s.id WHERE t.kind='project'
     ) SELECT t.external_id FROM tasks t JOIN scope s ON s.id=t.id
@@ -331,10 +322,11 @@ export function readChangeHistory(db: DatabaseSync, seq: number, canRead: CanRea
     const changes: HistoryValue[] = before === after ? [] : [{ label: 'editApproval', before, after }];
     return { entry, changes, ...capabilities, ...reasons };
   }
-  if (kind === 'project-policy') {
-    const change = policyChangeForRow(db, row);
-    const changes: HistoryValue[] = change.before === change.after ? [] : [{ label: 'policy', before: change.before, after: change.after }];
-    const affectedProjects = effectiveProjects(db, entry.target.id)
+  if (kind === 'policy') {
+    const before = policyTextOf(db, versionIdValue(row.before_policy_version_id));
+    const after = policyTextOf(db, versionIdValue(row.after_policy_version_id));
+    const changes: HistoryValue[] = before === after ? [] : [{ label: 'policy', before, after }];
+    const affectedProjects = effectiveProjects(db, entry.project)
       .filter(project => canRead({ kind, targetId: project, project }));
     return { entry, changes, ...capabilities, ...reasons, ...(affectedProjects.length ? { affectedProjects } : {}) };
   }
@@ -360,7 +352,7 @@ export function readChangeHistory(db: DatabaseSync, seq: number, canRead: CanRea
 // Restore planning
 
 type InternalCheck = { kind: 'check'; entry: string; scope: Scope; snapshot: CheckSnapshot };
-type InternalPolicy = { kind: 'project-policy'; project: string; value: string | null; affectedProjects: string[] };
+type InternalPolicy = { kind: 'policy'; project: string | null; text: string; expectedRevision: number; affectedProjects: string[] };
 type InternalAutomation = { kind: 'automation'; automationId: string; target: { name: string; latest: string; deleted: boolean }; liveDigest: string | null };
 type InternalItem = InternalCheck | InternalPolicy | InternalAutomation;
 type Planned = { auto: PlanItem; internal: InternalItem };
@@ -375,13 +367,9 @@ function latestHistoryRow(db: DatabaseSync, kind: HistoryEntry['target']['kind']
   return row ?? null;
 }
 
-function currentPolicy(db: DatabaseSync, project: string): { value: string | null } | null {
-  const row = db.prepare(`SELECT v.value FROM tasks t LEFT JOIN task_values v ON v.task_id=t.id AND v.field_id=?
-    WHERE t.external_id=? AND t.kind='project' AND t.lifecycle='active'`).get(PROJECT_POLICY, project);
-  if (!row) return null;
-  const value: unknown = row.value === null ? null : JSON.parse(String(row.value));
-  return { value: typeof value === 'string' ? value : null };
-}
+/** Whether a restore may write the policy: always the global one, and an active project's own. */
+const policyWritable = (db: DatabaseSync, project: string | null) => project === null ||
+  db.prepare("SELECT 1 FROM tasks WHERE external_id=? AND kind='project' AND lifecycle='active'").get(project) !== undefined;
 
 function defaultSelected(mode: 'undo' | 'point', status: PlanItem['status'], entry: HistoryEntry): boolean {
   if (status !== 'ready') return false;
@@ -415,13 +403,12 @@ function planCheck(catalog: ReturnType<typeof checkRestoreCatalog>, mode: 'undo'
 
 function planPolicy(db: DatabaseSync, mode: 'undo' | 'point', row: Row, targetValue: string | null,
   entry: HistoryEntry, latestSeq: number): Planned | null {
-  const project = String(row.target_id);
-  const current = currentPolicy(db, project);
-  const currentValue = current?.value ?? null;
+  const { project } = entry, current = readPolicy(db, project), writable = policyWritable(db, project);
+  const currentValue = current.text || null;
   const changes: HistoryValue[] = currentValue === targetValue ? [] : [{ label: 'policy', before: currentValue, after: targetValue }];
-  const affectedProjects = current ? effectiveProjects(db, project) : [];
+  const affectedProjects = writable ? effectiveProjects(db, project) : [];
   let status: PlanItem['status'];
-  if (!current) status = 'unsupported';
+  if (!writable) status = 'unsupported';
   else if (mode === 'undo' && latestSeq !== Number(row.seq)) status = 'changed-later';
   else status = 'ready';
   if (status !== 'unsupported' && changes.length === 0) return null;
@@ -431,7 +418,7 @@ function planPolicy(db: DatabaseSync, mode: 'undo' | 'point', row: Row, targetVa
   };
   return {
     auto,
-    internal: { kind: 'project-policy', project, value: targetValue, affectedProjects },
+    internal: { kind: 'policy', project, text: targetValue ?? '', expectedRevision: current.revision, affectedProjects },
   };
 }
 
@@ -478,8 +465,8 @@ function planTargets(db: DatabaseSync, mode: 'undo' | 'point', targets: readonly
       const check = checks.get(entry.target.id);
       if (!check) throw new Error(`Check history is missing its registration: ${entry.seq}`);
       planned = planCheck(catalog, mode, check, entry, latestSeq);
-    } else if (entry.target.kind === 'project-policy') {
-      planned = planPolicy(db, mode, row, policyChangeForRow(db, version)[side], entry, latestSeq);
+    } else if (entry.target.kind === 'policy') {
+      planned = planPolicy(db, mode, row, policyTextOf(db, versionIdValue(version[`${side}_policy_version_id`])), entry, latestSeq);
     } else if (entry.target.kind === 'automation') {
       const state = readAutomationStateVersion(db, versionIdValue(version[`${side}_version_id`]));
       planned = planAutomation(db, mode, row, state, entry, latestSeq);
@@ -514,7 +501,7 @@ function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'p
   // the restore against changes since confirmation, including backdated entries.
   const afterRows = db.prepare(`WITH affected AS (
       SELECT DISTINCT h.kind,h.target_id FROM change_history h
-      WHERE h.project IS :project AND (h.at,h.seq)>(:at,:seq) AND h.kind IN ('check','automation','project-policy')
+      WHERE h.project IS :project AND (h.at,h.seq)>(:at,:seq) AND h.kind IN ('check','automation','policy')
         AND (h.kind<>'check' OR substr(h.target_id,1,1)<>'/')
     )
     SELECT newest.*, (
@@ -612,9 +599,11 @@ export function applyChangeRestore(tx: ControlTx, input: HistoryRestoreApply, ca
     const internal = item.internal;
     if (internal.kind === 'check') {
       restored.push(checked.get(internal.entry)!);
-    } else if (internal.kind === 'project-policy') {
-      const commands = new ControlTaskCommands(tx.store.root, { kind: storedActor });
-      restored.push(commands.restoreProjectPolicy(tx, internal.project, internal.value, reasonId));
+    } else if (internal.kind === 'policy') {
+      const { project, text, expectedRevision } = internal;
+      const seq = writePolicy(db, { project, text, expectedRevision, reasonId: () => reasonId, actor: { kind: storedActor }, at: atIso, restored: true });
+      if (seq === null) throw new Problem(PROBLEM_CODE.conflict, 'The policy did not change', undefined, { reason: { kind: 'restore_already_current' } });
+      restored.push(seq);
     } else {
       restored.push(restoreBundleAutomation(db, internal.automationId, internal.target, { kind: storedActor }, atIso, reasonId));
     }

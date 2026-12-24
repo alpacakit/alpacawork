@@ -4,14 +4,15 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { ChangeReasonField } from "@/components/settings/ChangeReasonField";
 import { Message } from "@/components/ui/message";
-import { ReadFailure } from "@/components/ui/loadable";
+import { ReadFailure, ReadNote } from "@/components/ui/loadable";
+import { policyChanged as isPolicyChanged } from "@/data/policies";
 import { useWorkspaceInfo } from "@/data/queries";
 import type { WorkspaceInfo } from "@/data/types";
 import { problemText } from "@/features/forms/problem-text";
 import { ProjectLocationRow, ProjectNameRow, ProjectPolicySection } from "@/features/panels/ProjectSettings";
+import { useShowPolicyProblem } from "@/features/panels/PolicyEditor";
 import { SettingsSaveError } from "@/features/panels/SettingsSaveError";
 import { useProjectSave, type Project } from "@/features/panels/use-project-save";
-import { projectPolicyChanged } from "@/features/panels/settings-draft";
 import { FailureLine, StepButtons } from "./parts";
 
 /**
@@ -49,13 +50,14 @@ function ProjectForm({ project, projects, busy, failed, onBack, onFinish }: {
   onBack?: () => void; onFinish: (save?: () => Promise<boolean>) => Promise<void>;
 }) {
   const { t } = useTranslation("setup");
-  const { form, base, query, tasksSchema, busy: saving, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason } = useProjectSave(project);
+  const { form, base, query, tasksSchema, policiesQuery, busy: saving, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason, policyProblem, setPolicyProblem } = useProjectSave(project);
+  useShowPolicyProblem("project-policy", policyProblem);
   const { isDirty, isSubmitting } = useFormState({ control: form.control });
   const title = useWatch({ control: form.control, name: "title" }) ?? "";
   const policy = useWatch({ control: form.control, name: "policy" }) ?? "";
   const hasDraft = base !== null;
-  const policyChanged = base !== null && projectPolicyChanged(base.draft, { policy });
-  const failedReads = hasDraft ? [] : [query, tasksSchema].filter(read => read.isError);
+  const policyChanged = base !== null && isPolicyChanged(base.draft.policy, policy);
+  const failedReads = hasDraft ? [] : [query, tasksSchema, policiesQuery].filter(read => read.isError);
   const loading = !hasDraft && failedReads.length === 0;
   const loadingText = t("loading", { ns: "ui" });
   const working = busy || saving || isSubmitting;
@@ -72,6 +74,7 @@ function ProjectForm({ project, projects, busy, failed, onBack, onFinish }: {
         </div>
         <div className="mt-8" />
         <ProjectPolicySection short project={project} projects={projects} note={t("project.policyNote")}
+          problem={policyProblem} onProblemSettled={() => setPolicyProblem(null)}
           unread={hasDraft ? undefined : loading ? loadingText : "—"} />
       </fieldset>
       {policyChanged && <ChangeReasonField id="setup-project-reason" className="mt-4"
@@ -79,7 +82,8 @@ function ProjectForm({ project, projects, busy, failed, onBack, onFinish }: {
       {hasDraft && <SettingsSaveError form={form} reread={reread} rereadLabel={t("project.reread")} unconfirmed={unconfirmed} unproven={unproven} />}
       <StepButtons back={onBack && { onClick: onBack, disabled: working }}
         failure={failedReads.length > 0 ? <ReadFailure className="mb-3" what={t("project.title")} error={failedReads[0]!.error}
-          disabled={failedReads.some(read => read.isFetching)} retry={() => failedReads.forEach(read => void read.refetch())} /> : failed}>
+          disabled={failedReads.some(read => read.isFetching)} retry={() => failedReads.forEach(read => void read.refetch())} />
+          : writeDisabled ? <ReadNote kind="absent" className="mb-3">{t("project.offline")}</ReadNote> : failed}>
         <Button data-setup-finish className="min-h-11 px-6 narrow:w-full" disabled={!hasDraft || working || !title.trim() || blocked || writeDisabled}
           onClick={() => void onFinish(isDirty ? form.save : undefined)}>{t("project.finish")}</Button>
       </StepButtons>

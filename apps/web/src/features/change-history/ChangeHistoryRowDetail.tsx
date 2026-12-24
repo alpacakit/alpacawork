@@ -99,8 +99,9 @@ export function ChangeHistoryRowDetail({
       onOpenView(automationRunAddress(entry.target.id));
       return;
     }
-    if (entry.target.kind === "project-policy") {
-      useDialogStore.getState().openProject(entry.target.id);
+    if (entry.target.kind === "policy") {
+      if (entry.project) useDialogStore.getState().openProject(entry.project);
+      else openSettings("policy");
       return;
     }
     if (entry.target.kind === "automation-approval") {
@@ -123,7 +124,7 @@ export function ChangeHistoryRowDetail({
   const canOpenTarget =
     (entry.target.kind === "check" && Boolean(projectForCheck) && !isFolderEntry) ||
     (entry.target.kind === "automation" && entry.target.id !== shownAutomation) ||
-    entry.target.kind === "project-policy" ||
+    entry.target.kind === "policy" ||
     entry.target.kind === "automation-approval" ||
     entry.target.kind === "model-rule" ||
     (entry.target.kind === "git" && Boolean(git?.deliverable));
@@ -133,10 +134,10 @@ export function ChangeHistoryRowDetail({
       ? t("detail.openCheck")
       : entry.target.kind === "automation"
         ? t("detail.openAutomation")
-        : entry.target.kind === "project-policy"
-          ? t("detail.openProjectPolicy")
+        : entry.target.kind === "policy"
+          ? t(entry.project ? "detail.openProjectSettings" : "detail.openPolicySettings")
           : entry.target.kind === "automation-approval"
-            ? t(entry.project ? "detail.openProjectPolicy" : "detail.openGeneralSettings")
+            ? t(entry.project ? "detail.openProjectSettings" : "detail.openGeneralSettings")
             : entry.target.kind === "model-rule"
             ? t("detail.openModelSettings")
             : t("detail.openDeliverable");

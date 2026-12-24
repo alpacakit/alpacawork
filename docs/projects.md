@@ -22,7 +22,9 @@ You can archive a project you no longer use from the bottom of the project's set
 
 In "Project policy" in the project's settings, write in plain sentences what the AI may decide on its own, what it should ask you first, and what it must not do. It reaches every AI in that project.
 
-It serves basically the same purpose as `AGENTS.md`. Write in the project policy the instructions you want the AI to read only when it works through alpacawork.
+What you want in every project goes in "Global policy" at the top of "Settings → Policy". The same tab lists the policies of all your projects, so you can read and edit them side by side. Where the two conflict, the AI follows the project policy. For a project inside another, the inner project's policy comes first.
+
+It serves basically the same purpose as `AGENTS.md`. Write in the policy the instructions you want the AI to read only when it works through alpacawork.
 
 ```text
 How to work: For changes to how it looks, show me a sample and ask before building

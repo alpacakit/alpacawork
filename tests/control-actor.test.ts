@@ -27,6 +27,7 @@ import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-r
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { POLL_INTERVAL_MS } from '@alpacawork/backend/test-dist/poll-interval.js';
+import { seedPolicy } from './helpers/policies.ts';
 
 const human = { kind: 'human' } as const;
 /** A version no Task, placement or config.yaml has: an allowed write is refused for it, after authorize. */
@@ -66,8 +67,7 @@ async function actors(t: TestContext) {
     try { await close?.(); }
     finally { cleanup(); }
   });
-  await f.commands.update({ id: f.project, values: { project_policy: `Development\n${POLICY}` },
-    reason: () => 'Set project policy for actors fixture', expectedTaskHash: (await f.get(f.project)).hash });
+  seedPolicy(f.root, f.project, `Development\n${POLICY}`);
   const other = (await f.commands.create({ kind: 'project', color: '#39659b', parentId: 'P1', userRequested: null,
     tasks: [{ title: 'Q' }] })).tasks[0].id as string;
   const A = await f.task('A'), a = await f.work(A);
@@ -289,8 +289,8 @@ export function run() { return { summary: 'Reviewed' }; }
       allow: ['C', 'A', ...proxies] },
     { act: 'task.update.values', call: post('/api/commands/task/update', { ...task(H.id), values: { notes: 'New notes' } }, true),
       allow: ['A', ...proxies], note: 'a held Task\'s Run writes no values' },
-    { act: 'task.update.values', call: post('/api/commands/task/update', { ...task(f.project), values: { project_policy: 'New policy' }, reason: 'Change project policy for test' }, true),
-      allow: proxies, note: 'a project\'s policy is the user\'s words' },
+    { act: 'task.update.values', call: post('/api/commands/task/update', { ...task(f.project), values: { project_summary: 'New summary' } }, true),
+      allow: proxies },
     { act: 'task.update.analysisSubject', call: post('/api/commands/task/update',
       { ...task(C.id), analysisSubject: { kind: 'cause', key: 'look_feel' } }, true), allow: ['C', 'A', ...proxies] },
     { act: 'task.update.cwd', call: post('/api/commands/task/update', { ...task(f.project), cwd: tmpdir() }, true),
@@ -412,6 +412,8 @@ export function run() { return { summary: 'Reviewed' }; }
       execution: true, allowed: [200] }, allow: proxies },
     { act: 'config.set', call: post('/api/commands/config/set', { config: stringify({ limits: settings.limits }),
       agents: settings.agentsText, expectedConfigHash: STALE }), allow: proxies },
+    { act: 'policy.set', call: post('/api/commands/policy/set', { text: 'New policy', expectedRevision: 100, reason: 'Change the policy for test' }),
+      allow: proxies, note: 'a policy is the user\'s words' },
     { act: 'model.rules.write', call: post('/api/commands/model/rules/set', {
       root: true, aiStack: [], expectedVersion: 100, expectedActiveVersion: null, reason: 'Replace the root order',
     }), allow: proxies },

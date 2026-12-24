@@ -15,7 +15,7 @@ useViewStore.subscribe((state) => {
 /** Opens the change history face where it was last left. */
 export const openChangeHistory = () => useViewStore.getState().showChanges(left);
 
-/** Opens change history narrowed to one item (check, automation, or project policy). */
+/** Opens change history narrowed to one item (check, automation, or policy). */
 export function openItemChangeHistory(options: {
   kind: ChangeHistoryKind;
   target: string;

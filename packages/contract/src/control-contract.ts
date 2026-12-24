@@ -560,6 +560,8 @@ const indexFields = {
    * it shows when their own scope or one above it moves.
    */
   scopedSettingsRevisions: z.record(z.string(), z.number().int().positive()),
+  /** Each saved policy's revision by policyKey: the screen reads the policies again when these move. */
+  policyRevisions: z.record(z.string(), z.number().int().positive()),
   projects: z.array(z.object({ id: projectIdSchema, title: z.string().min(1), alias: projectAliasSchema.optional(), parentId: projectIdSchema.nullable(),
     color: projectColorSchema, cwd: z.string().nullable(), depth: z.number().int().nonnegative(), counts: menuCountsSchema }).strict()),
   profiles: controlTreeSchema.shape.profiles,

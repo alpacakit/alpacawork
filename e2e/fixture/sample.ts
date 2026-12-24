@@ -27,6 +27,8 @@ type SampleTask = {
   owner: string;
   children: string[];
   change: SampleChange | null;
+  /** A project's own policy. */
+  policy?: string;
   /** Its values by field ID (task_values), as its owner writes them with --values-file. */
   values: TaskValues;
   version: number;
@@ -99,11 +101,11 @@ export function createSampleTasks(): SampleTask[] {
   const projects = new Set(tasks.filter((n) => n.kind === "project").map((n) => n.id));
   for (const n of tasks) n.userRequested = n.kind === "task" && (projects.has(n.parent!) || n.state === "waiting");
   for (const n of tasks) {
+    if (n.kind === "project") n.policy = "Goal: close September's books on time with every difference explained.\n\n" +
+      "- Reconcile against the source documents before adjusting an entry\n- Ask before posting an adjustment over 100,000 yen\n" +
+      "- Do not send anything to vendors without approval";
     n.values = n.kind === "project" ? {
       project_summary: "Month-end accounting, reconciliation, and financial reporting.",
-      project_policy: "Goal: close September's books on time with every difference explained.\n\n" +
-        "- Reconcile against the source documents before adjusting an entry\n- Ask before posting an adjustment over 100,000 yen\n" +
-        "- Do not send anything to vendors without approval",
     } : {
       goal: "Review 100% of the scope",
       conclusion: "Organized the scope and approach.",

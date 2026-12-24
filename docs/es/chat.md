@@ -40,9 +40,10 @@ Puedes señalar una tarea por su número (como T12) o por palabras de su título
 | Cambiar el modelo principal | `usa opus normalmente para las tareas` | — |
 | Hacer disponible un modelo nuevo | `salió un modelo nuevo de Codex; actualiza la lista de modelos y actívalo` | — |
 | Cambiar la política del proyecto | `añade "usa opus para el diseño" a la política del proyecto` | — |
+| Cambiar la política de todos los proyectos | `añade "responde con brevedad" a la política global` | — |
 | Guardar un fragmento (texto que se inserta en el cuadro de texto con `;` y su clave o sus primeras palabras) | `guarda "Haz que otra persona lo revise" como el fragmento review` | — |
 | Actualizar a la última versión | `actualiza a la última versión` | `alpacawork deploy npm:alpacawork` |
 | Detener, iniciar o reiniciar | `reinicia alpacawork` | `alpacawork stop`, `start`, `restart` |
 | Desinstalar | `desinstala alpacawork` | `alpacawork uninstall` y después `npm uninstall -g alpacawork` |
 
-Los cambios de configuración, de modelos y de la política del proyecto también se pueden pedir en el cuadro de entrada de la pantalla. Detener, reiniciar y desinstalar no se pueden hacer desde el cuadro de entrada de la pantalla. Los demás comandos se consultan con `alpacawork -h` ([Volver a abrir, detener y actualizar](manage.md)).
+Los cambios de configuración, de modelos y de las políticas también se pueden pedir en el cuadro de entrada de la pantalla. Detener, reiniciar y desinstalar no se pueden hacer desde el cuadro de entrada de la pantalla. Los demás comandos se consultan con `alpacawork -h` ([Volver a abrir, detener y actualizar](manage.md)).

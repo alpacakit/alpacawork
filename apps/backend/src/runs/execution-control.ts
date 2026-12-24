@@ -11,6 +11,8 @@ import { startDecision } from '../control/task-start-facts.js';
 import { TaskRepository, TaskTree } from '../control/task-store.js';
 import { readTaskContexts } from '../control/task-context.js';
 import { automationCoordinatorInstructions, launchInstructions } from '../control/launch-instructions.js';
+import { readPolicies } from '../control/policies.js';
+import type { PolicySource } from '../control/project-settings.js';
 import { savedReplyLanguage } from '../receiver/person-state.js';
 /** Serve owns invocation reservations and command delivery. The DB outbox is authoritative until published. */
 import { randomUUID } from 'node:crypto';
@@ -47,18 +49,19 @@ export function attemptOf(store: Pick<RunStore, 'connection'>, id: string): Laun
   const row = store.connection.prepare('SELECT a.launch_json,r.prompt FROM run_attempts a JOIN runs r ON r.id=a.run_no WHERE a.run_no=?').get(runNumber(id));
   return row ? launchSchema.parse({ ...JSON.parse(String(row.launch_json)), prompt: String(row.prompt) }) : null;
 }
-/** A Task's Run is told its role, the reply language and the project policy as they stand when its attempt is reserved. */
+/** What the policy chain of a Task or project is read from: it and those above it, with the policies that apply. */
+function readPolicySource(store: RunStore, taskId: string): PolicySource {
+  const db = store.connection, tasks = new TaskRepository(store.root, db), ancestry = tasks.ancestry(taskId);
+  const tree = new TaskTree(tasks.getMany(ancestry.map(each => each.id)));
+  return { tree, contexts: readTaskContexts(db, tree), policies: readPolicies(db, tree.projects(taskId).map(project => project.id)) };
+}
+/** A Task's Run is told its role, the reply language and the policies as they stand when its attempt is reserved. */
 function taskRunInstructions(store: RunStore, run: RunRecord, limit?: number): string {
-  const db = store.connection, task = run.task;
-  const tasks = new TaskRepository(store.root, db);
-  const tree = new TaskTree(tasks.getMany(tasks.ancestry(task).map(each => each.id)));
-  return launchInstructions({ tree, contexts: readTaskContexts(db, tree) }, task, run.role === 'owner', savedReplyLanguage(store.root), limit);
+  const task = run.task;
+  return launchInstructions(readPolicySource(store, task), task, run.role === 'owner', savedReplyLanguage(store.root), limit);
 }
 function automationCoordinatorRunInstructions(store: RunStore, projectId: string, limit?: number): string {
-  const db = store.connection;
-  const tasks = new TaskRepository(store.root, db);
-  const tree = new TaskTree(tasks.getMany(tasks.ancestry(projectId).map(each => each.id)));
-  return automationCoordinatorInstructions({ tree, contexts: readTaskContexts(db, tree) }, projectId, savedReplyLanguage(store.root), limit);
+  return automationCoordinatorInstructions(readPolicySource(store, projectId), projectId, savedReplyLanguage(store.root), limit);
 }
 /**
  * The launch with its system instructions, in the first form that fits the launch's limits: with the full policy, with

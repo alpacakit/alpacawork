@@ -468,8 +468,10 @@ test('Core: a leaf asks a distant ancestor, rejects invalid seats and supplies a
   const { startText } = await import('@alpacawork/backend/test-dist/control/start-text.js');
   const { readTaskContexts } = await import('@alpacawork/backend/test-dist/control/task-context.js');
   const { readControl } = await import('@alpacawork/backend/test-dist/control/task-store.js');
+  const { readPolicies } = await import('@alpacawork/backend/test-dist/control/policies.js');
   const read = await readControlSource(h.f.root);
-  const source = { ...read, contexts: readControl(h.f.root, db => readTaskContexts(db, read.tree)) };
+  const source = { ...read, contexts: readControl(h.f.root, db => readTaskContexts(db, read.tree)),
+    policies: readControl(h.f.root, db => readPolicies(db, [])) };
   const prompt = startText({ source, taskId: h.top.id, responsible: true, mode: 'new', at: new Date().toISOString(), body: 'Handover', since: null, carried: [] });
   assert.ok(prompt.includes(q1) && prompt.includes(q2), 'open incoming questions are supplied independently of carried notifications');
   await h.answer(h.leaf.id, q1, h.parent);

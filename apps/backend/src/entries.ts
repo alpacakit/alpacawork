@@ -1,5 +1,5 @@
 import { resumeStatus } from './control/auto-resume.js';
-import { modelRuleKeySchema, modelRulesPreviewLaunchSchema } from '@alpacawork/contract';
+import { policyKey, modelRuleKeySchema, modelRulesPreviewLaunchSchema } from '@alpacawork/contract';
 import { savedLanguage } from './receiver/person-state.js';
 import { readAgentsSettings } from './agents-settings.js';
 import { coordinatorModelScope, ModelRules, modelPickInputs } from './control/model-rules.js';
@@ -17,7 +17,8 @@ import type { VerifyHttpDestination } from './automations/http-transport.js';
 import { readRunSummary } from './analysis/run-summary-read.js';
 import { managedInstallation } from './installation/setup.js';
 import { controlTaskHead } from './control/task-dto.js';
-import { validateChangeReason } from './control/change-history-record.js';
+import { saveChangeReason, validateChangeReason } from './control/change-history-record.js';
+import { listPolicies, readPolicy, writePolicy } from './control/policies.js';
 /** Server implementations of shared commands and the local CLI’s workspace administration. */
 import type { DatabaseSync } from 'node:sqlite';
 import {
@@ -748,7 +749,7 @@ export const taskCommands = {
       for (const draft of drafts) authorizeAnalysisSubject(root, context, draft.analysisSubject);
       const commands = new ControlTaskCommands(root, requireActor(context));
       const creation = { kind: input.kind, color: input.color, alias: input.alias, parentId, tasks: drafts,
-        expectedParentHash: input.expectedParentHash, reason: () => validateChangeReason(caller, input.reason) };
+        expectedParentHash: input.expectedParentHash };
       if (caller.kind === 'automation_coordinator_run') {
         const tasks = withCoordinatorTaskBudget(root, caller, { additionalCount: drafts.length }, (tx, _db, { origin }) =>
           commands.createIn(tx, { ...creation, userRequested: caller.awaitReview }, origin).tasks);
@@ -766,10 +767,9 @@ export const taskCommands = {
     act: input => taskAct('task.update', input),
     run: async (root, input, context) => {
       authorizeAnalysisSubject(root, context, input.analysisSubject);
-      const caller = requireCaller(context);
       const { task, result } = await new ControlTaskCommands(root, requireActor(context)).update({ id: input.task,
         title: input.title, values: input.values, color: input.color, alias: input.alias, userRequested: input.fromUser, analysisSubject: input.analysisSubject,
-        expectedTaskHash: input.expectedTaskHash, reason: () => validateChangeReason(caller, input.reason),
+        expectedTaskHash: input.expectedTaskHash,
         trigger: input.trigger, triggerNote: input.triggerNote });
       if (input.cwd !== undefined) await writeProjectLocation(root, input.task, input.cwd, locationOperation(context));
       return { task, ...(result && { ignoredTrigger: true as const }) };
@@ -1033,6 +1033,32 @@ export const taskCommands = {
       if (context.changed) context.afterCommit?.(context.changed);
       return result;
     }),
+  },
+  'policy/list': {
+    run: (root, input, context) => readControl(root, db => {
+      const caller = requireCaller(context);
+      authorize(db, caller, { name: input.project === undefined ? 'task.list' : 'task.read' }, { task: input.project ?? null, quote: null });
+      return listPolicies(db, input,
+        project => canReadHistoryScope(db, caller, { kind: 'policy', targetId: policyKey(project), project }));
+    }),
+  },
+  'policy/get': {
+    run: (root, input, context) => readControl(root, db => {
+      const project = input.project ?? null;
+      authorize(db, requireCaller(context), { name: project === null ? 'task.list' : 'task.read' }, { task: project, quote: null });
+      return readPolicy(db, project, input.revision);
+    }),
+  },
+  'policy/set': {
+    act: input => ({ action: { name: 'policy.set' }, task: input.project ?? null }),
+    run: (root, input, context) => withControlWrite(root, (_tx, db) => {
+      const project = input.project ?? null, actor = requireActor(context), at = new Date().toISOString();
+      const reason = validateChangeReason(requireCaller(context), input.reason);
+      writePolicy(db, { project, text: input.text, expectedRevision: input.expectedRevision, actor, at,
+        reasonId: () => saveChangeReason(db, { at: Date.parse(at), actor, kind: 'policy/set', reason }) });
+      return readPolicy(db, project);
+    }),
+    limit: DOCUMENT_REQUEST_LIMIT,
   },
   'config/get': {
     run: root => readServerSettings(root),

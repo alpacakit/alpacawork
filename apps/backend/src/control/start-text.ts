@@ -8,7 +8,7 @@ import { questionView, incomingQuestions, relevantAnswers } from './question-vie
  */
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { digest, MAX_INSTRUCTION_BYTES, questionsOf, type ChildObservations, type ChildVersions } from '@alpacawork/raw';
-import { eventOf, PARENT_VISIBLE_EVENTS, isReviewMark, type HistoryEventKind } from '@alpacawork/contract';
+import { eventOf, GLOBAL_POLICY, PARENT_VISIBLE_EVENTS, isReviewMark, type HistoryEventKind, type Policy } from '@alpacawork/contract';
 import { terminal } from '@alpacawork/contract/task-policy';
 import { isRunInTrouble } from '@alpacawork/contract/run';
 import { PROTOCOL_LIMITS } from '@alpacawork/contract/run-protocol';
@@ -22,12 +22,13 @@ import type { Obligations } from './return-lifecycle.js';
 
 type LaunchTask = ControlSnapshot['tasks'][number];
 /**
- * What a launch reads: the Task tree, the Tasks' contexts (task-context: the policy chain, the Task's and its parent's
- * values, the user's instructions and the children's conclusions all come from them), and the Tasks and Runs its
+ * What a launch reads: the Task tree, the Tasks' contexts (task-context: the projects' summaries, the Task's and its parent's
+ * values, the user's instructions and the children's conclusions all come from them), the policies of its
+ * chain (policies.ts), and the Tasks and Runs its
  * estimate examples are scored from.
  */
 export type LaunchSource = Pick<ControlSource, 'tasks' | 'runRecords' | 'errors'> & { tree: TaskTree<LaunchTask>;
-  contexts: TaskContexts; estimates?: ControlSource['estimates'] };
+  contexts: TaskContexts; policies: ReadonlyMap<string, Policy>; estimates?: ControlSource['estimates'] };
 export const requestBodyFits = (body: string) => Buffer.byteLength(body) <= MAX_INSTRUCTION_BYTES;
 
 const size = (text: string) => Buffer.byteLength(text);
@@ -81,6 +82,12 @@ function parentOf(tree: LaunchSource['tree'], task: LaunchTask): LaunchTask | nu
 const chainChanged = (tree: LaunchSource['tree'], task: LaunchTask, since: number) =>
   [task, ...tree.ancestors(task.id)].some(each => each.meta.log.some(entry => Date.parse(entry.at) > since &&
     (entry.kind === 'moved' || (entry.kind === 'body_updated' || entry.kind === 'retitled') && each.meta.kind === 'project')));
+/** Whether the policy chain reads differently from `since` on: the chain itself changed, or one of its policies was saved. */
+const policiesChanged = ({ tree, policies }: LaunchSource, task: LaunchTask, since: number) => chainChanged(tree, task, since) ||
+  [GLOBAL_POLICY, ...tree.projects(task.id).map(project => project.id)].some(key => {
+    const savedAt = policies.get(key)?.savedAt;
+    return savedAt != null && Date.parse(savedAt) > since;
+  });
 
 /**
  * The top Task under this project owns the user's instructions (its user_instructions value); descendants never
@@ -293,11 +300,10 @@ export function startText({ source, taskId, responsible, mode, at, body, conditi
   const { tree } = source, task = taskOf(tree, taskId), continued = mode === 'continue';
   const sinceAt = since === null ? null : Date.parse(since);
   // A new conversation's system instructions carry the policy chain; a continuation repeats it when it changed.
-  const changed = continued && (sinceAt === null || chainChanged(tree, task, sinceAt));
-  const lead = 'Changed since your previous request. Where it differs from the policy in your system instructions, the ' +
-    `latest is in alpacawork task get --task <project ID>.`;
-  const changedPolicy = changed ? policySections(source, taskId, `${lead} Listed from the root project down.`) ?? {
-    full: section('Project policy', ['None since your previous request.']), short: section('Project policy', ['None since your previous request.']) } : null;
+  const changed = continued && (sinceAt === null || policiesChanged(source, task, sinceAt));
+  const lead = 'Changed since your previous request; this replaces the policy in your system instructions. ';
+  const none = section('Policy', ['None since your previous request.']);
+  const changedPolicy = changed ? policySections(source, taskId, lead) ?? { full: none, short: none } : null;
   const policy: Part | null = changedPolicy && { full: () => changedPolicy.full, short: changedPolicy.short };
   const message = section('Request', author ? [AUTHOR_LINE[author], body] : [body]);
   const checks = checklistPart(checklist, review);

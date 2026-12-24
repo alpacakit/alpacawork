@@ -22,6 +22,7 @@ import type { TaskProjectedPageDTO } from "@alpacawork/contract/control";
 import { indexKey,resources,showWrittenTask } from "../src/data/resources";
 import { ProjectDialog } from "./settings-fixture";
 import { RowProjectTile } from "../src/features/tree/RowProjectTile";
+import { policyServer } from "./policy-fixture";
 import { scopedAnswer } from "./scoped-fixture";
 /** `field get` as the server answers a project: the fields its Tasks use (the default ones here). */
 const schemaOfTasks = (url: URL) => ({ task: url.searchParams.get("task"), from: null, fields: [...DEFAULT_SCHEMA], version: "v".repeat(64), schema: {} });
@@ -172,7 +173,10 @@ test("a project whose parent project is archived (not listed) stands at the top,
   // Mobile rewrite (P200) is archived: Mobile web (P300) still names it as its parent, which the index does not list.
   const value = tree({ tasks: [alpWaits, webWaits, PROJECTS[0]!, { ...PROJECTS[1]!, lifecycle: "archived" }, PROJECTS[2]!],
     home: homeFixture([{ taskId: "T1", section: "review" }, { taskId: "T4", section: "review" }]) });
+  const policies = policyServer({ P300: "" });
   vi.mocked(globalThis.fetch).mockImplementation(async (input) => {
+    const policy = policies.reply(input);
+    if (policy) return policy;
     const url = new URL(String(input), "http://screen");
     const answer = url.pathname === "/api/task/view" ? viewsOf(value).find((view) => view.task.id === url.searchParams.get("task"))
       : url.pathname === "/api/commands/field/get" ? schemaOfTasks(url) : url.pathname === "/api/commands/field/list" ? fieldList()
@@ -197,7 +201,7 @@ test("a project whose parent project is archived (not listed) stands at the top,
   // Its settings open on its own goal.
   useDialogStore.getState().openProject("P300");
   render(<TestWorkspace data={screenData(value)}><ProjectDialog /></TestWorkspace>);
-  await waitFor(() => expect((document.getElementById("project-policy") as HTMLTextAreaElement | null)?.value).toBe("# web"));
+  await waitFor(() => expect((document.getElementById("project-summary") as HTMLTextAreaElement | null)?.value).toBe("# web"));
 });
 
 test("⌘ and a number narrow to that project; ⌘0 shows every project again", async () => {

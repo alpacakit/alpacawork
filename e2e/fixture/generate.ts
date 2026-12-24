@@ -8,7 +8,7 @@ import { ControlStore, openControlDatabase, taskHash } from "@alpacawork/db";
 import { RunStore } from "@alpacawork/runs";
 import { TaskTransition } from "@alpacawork/backend/test-dist/control/task-transition.js";
 import { PlacementStore } from "@alpacawork/backend/test-dist/control/placements.js";
-import { saveChangeReason } from "@alpacawork/backend/test-dist/control/change-history-record.js";
+import { writePolicyText } from "../../tests/helpers/policies.ts";
 import { writeTaskValues } from "../../tests/helpers/task-values.ts";
 import { stringify } from "yaml";
 import { createSampleRuns, createSampleTasks, sampleTaskId } from "./sample.ts";
@@ -41,11 +41,10 @@ export function generate(root: string): void {
           task.userRequested ? 1 : 0, task.kind === 'project' ? JSON.stringify({ color: '#39659b' }) : null, task.version, task.logs[0]!.at, task.logs.at(-1)!.at);
       }
       // Each Task's values as its owner writes them: a row per field (task_values).
-      for (const task of tasks) writeTaskValues(db, task.id, task.values, task.logs[0]!.at, null, {
-        changeReason: at => saveChangeReason(db, {
-          at: Date.parse(at), actor: null, kind: 'project-policy', reason: 'Seed the sample project policy',
-        }),
-      });
+      for (const task of tasks) {
+        writeTaskValues(db, task.id, task.values, task.logs[0]!.at);
+        if (task.policy) writePolicyText(db, task.id, task.policy, { at: task.logs[0]!.at });
+      }
       db.prepare('UPDATE task_sequence SET next_number=? WHERE singleton=1')
         .run(Math.max(...tasks.map(task => Number(task.id.slice(1)))) + 1);
     });

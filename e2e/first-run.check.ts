@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { stringify } from "yaml";
-import { initialFirstRun, PROJECT_POLICY } from "@alpacawork/contract";
+import { initialFirstRun } from "@alpacawork/contract";
 import { fixtureAgentSetting } from "../tests/helpers/agent-stub.ts";
 import { archiveFixtureProject, writeFixtureConfig } from "./fixture-writes.ts";
 import { test, expect } from "./fixtures.ts";
@@ -165,8 +165,8 @@ test("a new person goes through the setup steps and lands on the welcome of thei
   expect(config.agentsText).toMatch(/^\s*grok:/m);
   const saved = await (await page.request.get(`${runtime.origin}/api/first-run`)).json();
   expect(saved.state.finishedAt).not.toBeNull();
-  const savedProject = await (await page.request.get(`${runtime.origin}/api/commands/task/get?task=${sample}`)).json();
-  expect(savedProject.task.values?.[PROJECT_POLICY] ?? "").toBe("Use the repository guide.");
+  const savedPolicy = await (await page.request.get(`${runtime.origin}/api/commands/policy/get?project=${sample}`)).json();
+  expect(savedPolicy.text).toBe("Use the repository guide.");
 });
 
 test("agent choices can be made while setup waits for the usage data decision", async ({ page, runtime }) => {

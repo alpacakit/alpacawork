@@ -92,11 +92,11 @@ function generate(root: string, spec: Spec) {
         project ? 'Synthetic development project' : `Synthetic task ${n}`,
         n > 10 && n % 19 === 0 ? 'archived' : 'active', state, !project && n % 13 === 0 ? 1 : 0,
         !project && (state === 'waiting' || n === 2) ? 1 : 0, project ? json({ color: '#39659b' }) : null, fixedTime, fixedTime);
-      const values: Record<string, unknown> = project ? {
-        project_policy: 'Goal: ship the synthetic app in a shape its users can work with unaided.\n\n' +
-          '- Tests guard only what users would miss if it broke\n- The agent decides and goes on; it asks only what it must\n' +
-          `- Nothing leaves this PC without approval\n\n${notes}`,
-      } : {
+      if (project) db.prepare('INSERT INTO policy_versions(project,revision,text,created_at) VALUES(?,1,?,?)').run('P1',
+        'Goal: ship the synthetic app in a shape its users can work with unaided.\n\n' +
+        '- Tests guard only what users would miss if it broke\n- The agent decides and goes on; it asks only what it must\n' +
+        `- Nothing leaves this PC without approval\n\n${notes}`, fixedTime);
+      const values: Record<string, unknown> = project ? {} : {
         goal: `Finish synthetic task ${n} and say what changed`,
         policy: ['Measure first, then change one thing at a time'],
         ...state === 'done' ? { conclusion: `Synthetic task ${n} is done; the fictional numbers met the target.` } : {},

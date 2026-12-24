@@ -458,6 +458,8 @@ test('explicit orders, policy, check, folders, row, parent, and default share on
   add([{ ...revision(rules, local), content: order([ai('opus', 'medium')], [], ['P1']) }]);
   assert.deepEqual(solve().candidates.slice(2, 7).map(row => row.source),
     ['preferred_work', 'preferred_work', 'preferred_work', 'preferred_work', 'request_policy']);
+  const fromGlobal = rules.select({ project, key, input: { policyCandidates: [{ ...policy, source: null }] } }).record;
+  assert.equal(fromGlobal.candidates[0]?.source, 'request_policy', 'the global policy names an order like a project\'s');
   add([{ ...revision(rules, check), content: order([ai('sonnet', 'low'), 'stop']) }]);
   assert.deepEqual(solve().candidates.map(row => row.source), ['selected', 'placement', 'preferred_work']);
   assert.equal(rules.select({ project, key: { coordinator: false, work: null, target: null } }).record.rootVersion, versions[5]?.activeVersion);

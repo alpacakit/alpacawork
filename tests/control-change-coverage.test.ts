@@ -48,6 +48,7 @@ import { RequestService } from '@alpacawork/backend/test-dist/control/requests.j
 import { closeUnrecoverableAutomationRun } from '@alpacawork/backend/test-dist/runs/automation-lifetime.js';
 import { changeFixture } from './helpers/change-fixture.ts';
 import { setScopedSettings } from './helpers/scoped-settings.ts';
+import { writePolicyText } from './helpers/policies.ts';
 import { changeAudit } from './helpers/control-change-audit.ts';
 import { assignResponsible, grantFixtureRequest } from './helpers/control-fixture.ts';
 import { fields } from './runs-fixtures.ts';
@@ -143,6 +144,8 @@ export async function run(event, context) {
     await step('set project edit approval policy', () => setScopedSettings(root, { 'automations.edit_approval': 'manual' }, 'P1'));
     await step('clear project edit approval policy back to inherit', () => setScopedSettings(root, { 'automations.edit_approval': null }, 'P1'));
     await step('reset global edit approval policy to manual', () => setScopedSettings(root, { 'automations.edit_approval': 'manual' }));
+    await step('save the global policy', () => write(db => writePolicyText(db, null, 'For everyone')), ['policy']);
+    await step('save a project policy', () => write(db => writePolicyText(db, 'P1', 'For this project')), ['policy']);
     await step('set individual automation edit approval override', () =>
       bundleCommands['automation/approval/set'].run(root, {
         automation: id, expectedHash: control.read(db => readBundleAutomation(db, id)).hash, approval: 'manual', reason: 'Synthetic approval',

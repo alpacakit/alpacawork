@@ -6,7 +6,7 @@ import type { ReaderCard } from "@/features/reader/next-question";
  * phone, then this PC and updates. The settings open on the first one until another has been picked.
  * Resources can be opened from its banner and its push, Projects from the archive notices.
  */
-export const SETTINGS_TABS = ["general", "ai", "models", "skills", "snippets", "projects", "notifications", "apps", "host", "update"] as const;
+export const SETTINGS_TABS = ["general", "ai", "models", "skills", "snippets", "policy", "projects", "notifications", "apps", "host", "update"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 /** The tabs of one project's settings. Basic, Notifications and Behavior are one draft; Models saves on its own. */
 export type ProjectTab = "basic" | "models" | "notifications" | "behavior";

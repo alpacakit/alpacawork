@@ -12,7 +12,7 @@
   "kind": {
     "check": "チェック",
     "automation": "自動化",
-    "project-policy": "プロジェクト方針",
+    "policy": "方針",
     "git": "Git",
     "model-rule": "モデル表",
     "automation-approval": "自動化の新しい版の確認設定"
@@ -126,7 +126,7 @@
   },
   "empty": {
     "title": "まだ変更履歴はありません",
-    "body": "チェック、自動化、プロジェクト方針、モデル表、Git の変更がここに時系列で記録されます。",
+    "body": "チェック、自動化、方針、モデル表、Git の変更がここに時系列で記録されます。",
     "filteredTitle": "条件に合う変更が見つかりません",
     "filteredBody": "検索語や種類・日付の絞り込みを解除して確認してください。",
     "task": "このタスクと配下の変更は、まだ記録されていません"
@@ -163,7 +163,8 @@
     "restorePoint": "これより後の変更を戻す…",
     "openCheck": "チェックを開く",
     "openAutomation": "自動化を開く",
-    "openProjectPolicy": "プロジェクト設定を開く",
+    "openPolicySettings": "方針の設定を開く",
+    "openProjectSettings": "プロジェクト設定を開く",
     "openDeliverable": "成果物を開く",
     "openGeneralSettings": "一般設定を開く",
     "openOnGitHub": "GitHub で開く",
@@ -204,7 +205,7 @@
       "removeCheck": "作成を取り消すため、このチェックは一覧から削除されます。過去のタスク判定は残ります。",
       "removeAutomation": "作成を取り消すため、この自動化は削除されます。作成済みのタスクは残ります。",
       "clearPolicyTag": "方針を空にする",
-      "clearPolicy": "プロジェクト方針の本文を空にします。プロジェクト自体は残ります。",
+      "clearPolicy": "方針の本文を空にします。",
       "recreateTag": "再登録",
       "recreate": "削除された設定を元の内容で戻します。"
     },
