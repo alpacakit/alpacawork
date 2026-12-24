@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { clearedModelOrder, emptyModelOrder, modelOrderKey, modelRuleId, type ModelRuleView } from '@alpacawork/contract';
 import { readServerAgents } from '../src/features/panels/server-agent-draft';
+import { launched } from '../src/features/panels/ai-stack-draft';
 import { draftOf, identifyNewWork, modelOrderPreview, modelTable, nextDraftWork, orderChanges, renumberNewWork, serialize, type Draft, type RowDraft } from '../src/features/panels/model-draft';
 import { resetModelDrafts, restorationDrafts, stageDrafts, stageModelRemoval, undoStage, type Drafts } from '../src/features/panels/model-settings-stage';
 
@@ -23,28 +24,33 @@ test('a project inherits the generated default before any model order is saved',
   expect(source?.rows.map(row => row.agent)).toEqual(['claude', 'codex']);
 });
 
-test('the input takes the default order at its own effort, as the server does', () => {
+test('rows read as a launch reads them: from their own values, their order, then low effort for the input', () => {
   const agents = readServerAgents(`agents:
   claude:
     params:
-      model: [sonnet]
+      model: [sonnet, opus]
       effort: [high, low]
+    models:
+      opus: { off: [low] }
 `);
   if (!agents.ok) throw new Error('Invalid agent fixture');
-  const saved = modelOrderKey(null);
-  const edits = new Map<string, Draft>([[modelRuleId(saved), { ...draftOf(saved),
-    rows: [{ id: 'first', agent: 'claude', values: { model: 'sonnet', effort: 'high' } }] }]]);
-  const table = modelTable([], edits, [null], agents.value.agents);
-  expect(table.resolve(modelOrderKey(null, null, null, true))?.rows[0]?.values).toEqual({ model: 'sonnet', effort: 'low' });
-  expect(table.resolve(saved)?.rows[0]?.values).toEqual({ model: 'sonnet', effort: 'high' });
-  // The input's own order without an effort, as switching models in a row leaves it.
-  const own = modelOrderKey(null, null, null, true);
-  edits.set(modelRuleId(own), { ...draftOf(own), rows: [{ id: 'own', agent: 'claude', values: { model: 'sonnet' } }] });
-  expect(modelTable([], edits, [null], agents.value.agents).read(own).rows[0]?.values).toEqual({ model: 'sonnet', effort: 'low' });
-  // Another row of the same model names the effort, so that is what launches, wherever it stands.
-  edits.set(modelRuleId(own), { ...draftOf(own), rows: [
-    { id: 'bare', agent: 'claude', values: { model: 'sonnet' } }, { id: 'named', agent: 'claude', values: { model: 'sonnet', effort: 'high' } }] });
-  expect(modelTable([], edits, [null], agents.value.agents).read(own).rows.map(row => row.values.effort)).toEqual(['high', 'high']);
+  const saved = modelOrderKey(null), own = modelOrderKey(null, null, null, true);
+  const read = (key: typeof saved, ...values: Record<string, string>[]) => {
+    const rows = values.map((each, index) => ({ id: `row-${index}`, agent: 'claude', values: each }));
+    const table = modelTable([], new Map<string, Draft>([[modelRuleId(key), { ...draftOf(key), rows }]]), [null], agents.value.agents);
+    return { table, launches: table.read(key).rows.map(row => launched(agents.value.agents, row)) };
+  };
+  const at = (effort: string) => ({ model: 'sonnet', effort });
+  // The default order keeps its effort; the input takes its AI and model at low.
+  const { table } = read(saved, at('high'));
+  expect(table.resolve(own)?.rows.map(row => launched(agents.value.agents, row))).toEqual([at('low')]);
+  expect(table.resolve(saved)?.rows.map(row => launched(agents.value.agents, row))).toEqual([at('high')]);
+  // The input's own rows: low when none names an effort, else the one a row of the same model names.
+  expect(read(own, { model: 'sonnet' }).launches).toEqual([at('low')]);
+  expect(read(own, { model: 'sonnet' }, at('high')).launches).toEqual([at('high'), at('high')]);
+  // A row naming no model takes the order's, and one the order makes unusable is refused instead of failing the screen.
+  expect(read(own, {}, { model: 'opus' }).launches[0]).toMatchObject({ model: 'opus' });
+  expect(read(own, { model: 'opus' }, { effort: 'low' }).launches[1]).toBeNull();
 });
 
 test('the continuation uses the parent and default orders, and ends at a fixed parent', () => {

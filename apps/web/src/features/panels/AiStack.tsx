@@ -12,7 +12,7 @@ import { useChoiceText } from '@/features/forms/choice-text';
 import { cn } from '@/lib/utils';
 import { defaultAgentOrder } from '@alpacawork/contract/agent-adapters';
 import type { AgentDraft } from './agent-settings-draft';
-import { coordinatorStart, startValues, moveRow, newStackRow, repeatedRow, rowChoices, stackIssues, withRowAgent, withRowValue, type StackIssue, type StackRowDraft } from './ai-stack-draft';
+import { coordinatorStart, startValues, moveRow, newStackRow, repeatedRow, rowChoices, rowValues, stackIssues, withRowAgent, withRowValue, type StackIssue, type StackRowDraft } from './ai-stack-draft';
 import { useRowDrag } from './row-drag';
 
 /** Which of the two workspace model orders a list edits: the one tasks run on, or the input's. */
@@ -141,7 +141,7 @@ function StackRow({ row, place, movable, agents, enabled, start, issues, repeats
   const name = role(place);
   const agent = agents.find(each => each.name === row.agent);
   const listed = enabled.some(each => each.name === row.agent);
-  const choices = agent ? rowChoices(agent, row.values) : [];
+  const choices = agent ? rowChoices(agent, rowValues(row)) : [];
   const others = choices.filter(({ key }) => key !== 'model' && key !== 'effort');
   const shown = (value: string | null) => value === null ? text(null) : value;
   const optionValue = (value: string | null) => value === null ? '-' : value;

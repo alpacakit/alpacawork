@@ -183,7 +183,13 @@ export function orderRowValues(offer: SelectionOffer, row: OrderRow, order: read
   const sameModel = offered.filter(candidate => (candidate.values?.model === undefined ? defaultModel : candidate.values.model) === model);
   const inherited: Selection = Object.assign({}, ...sameModel.reverse().map(candidate => candidate.values));
   const chosen: Selection = { ...(model !== undefined && { model }), ...inherited, ...row.values };
-  return coordinator ? { ...coordinatorStartValues(offer, chosen), ...chosen } : chosen;
+  if (!coordinator) return chosen;
+  try { return { ...coordinatorStartValues(offer, chosen), ...chosen }; }
+  catch (error) {
+    // A row that cannot launch stays as it is, for the check of its values to refuse.
+    if (!(error instanceof InvalidAgentSelection || error instanceof SelectionRequired)) throw error;
+    return chosen;
+  }
 }
 export type ResolvedAgentSelection = {
   /** Preserve latent values even when without makes them inactive. */

@@ -22,7 +22,7 @@ import {
   type ModelRuleRow,
   type ModelAvailability,
 } from '@alpacawork/contract';
-import { activeStackRows, coordinatorRows, launched, readStack, repeatedRow, savedStackRows, sharedRows, stackIssues, syncAiStacks, writeStack, type StackRowDraft } from './ai-stack-draft';
+import { activeStackRows, launched, readStack, repeatedRow, savedStackRows, sharedRows, stackIssues, syncAiStacks, withGiven, writeStack, type StackRowDraft } from './ai-stack-draft';
 import type { AgentDraft } from './agent-settings-draft';
 
 const saveRefusalDetail = z.discriminatedUnion('kind', [
@@ -90,9 +90,8 @@ export function modelTable(rows: ListingView[], drafts: Map<string, Draft>, scop
     else if (row.active) table.set(modelRuleId(key), { key, base: row, definition: modelRuleRowSchema.parse(row.active.content) });
   }
   for (const [key, draft] of drafts) table.set(key, draft);
-  /** An order as the screen shows it: the input's rows hold what they launch on, as the server fills it. */
-  const shown = (order: OrderDraft): OrderDraft => order.key.coordinator
-    ? { ...order, rows: coordinatorRows(order.rows, agents) } : order;
+  /** An order as the screen shows it: its rows read as a launch reads them. */
+  const shown = (order: OrderDraft): OrderDraft => ({ ...order, rows: withGiven(order.rows, agents, order.key.coordinator) });
   for (const [key, row] of table) if ('order' in row) table.set(key, shown(row));
   const orders = [...table.values()].filter((row): row is OrderDraft =>
     'order' in row && scopes.includes(row.key.project) && !row.order.cleared && (!!row.base?.active || drafts.has(modelRuleId(row.key))));

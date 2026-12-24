@@ -76,7 +76,7 @@ import {
 } from './model-draft';
 import { plannedDrafts, restorationDrafts, stageDrafts, stageModelRemoval, resetModelDrafts, undoStage, type StagedChange } from './model-settings-stage';
 import type { StackKind } from './AiStack';
-import { activeStackRows, launched } from './ai-stack-draft';
+import { activeStackRows, launched, writtenRows } from './ai-stack-draft';
 import { DeletedModelRows } from './DeletedModelRows';
 
 type Target = ModelOrderKey['target'];
@@ -374,7 +374,8 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
         JSON.stringify(row.definition) === JSON.stringify(modelRuleRowSchema.parse(row.base.active.content))) next.delete(modelRuleId(row.key));
       else {
         const prior = drafts.get(modelRuleId(row.key));
-        next.set(modelRuleId(row.key), 'order' in row && prior?.restore && row.restore === prior.restore ? { ...row, restore: undefined } : row);
+        next.set(modelRuleId(row.key), 'order' in row ? { ...row, rows: writtenRows(row.rows),
+          ...(prior?.restore && row.restore === prior.restore && { restore: undefined }) } : row);
       }
     }
     const numbered = updateDrafts(next);
