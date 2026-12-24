@@ -178,9 +178,9 @@ test('a model rule counts the requests it could apply to, by the version their R
   assert.deepEqual(rules.change(`model-rule:${work}`).placed.filter(each => each.includes('no-rule')),
     ['named-with-no-rule before bypassed', 'no-rule before counted']);
   assert.deepEqual(rules.change(`model-rule:${changedCheck}`).placed, ['one-after after counted', 'one-before before counted']);
-  assert.deepEqual(rules.change(`model-rule:${changedWork}`).placed, ['child-work after counted', 'judged-gone after unresolved',
+  assert.deepEqual(rules.change(`model-rule:${changedWork}`).placed, ['child-work after counted', 'judged-gone after unknownVersion',
     'named after bypassed', 'one-after after bypassed', 'one-before before bypassed', 'other-check before counted',
-    'two-candidates after unresolved', 'unrun after unresolved']);
+    'two-candidates after unknownVersion', 'unrun after unknownVersion']);
 });
 
 test('a model rule stands at its own version until it expires or is removed, then at the rule above', t => {
@@ -218,7 +218,7 @@ test('saving an automation changes nothing until it is enabled', t => {
   run(1, 2, 'done', day(19));
   run(2, 4, 'failed', day(21));
 
-  const automations = counts(reading(db), 'automation', ref => `run ${ref.run}`);
+  const automations = counts(reading(db), 'automation', ref => `run ${ref.number}`);
   const enabled = automations.change('automation:A1:3');
   assert.equal(enabled.record.id, 'automation:A1:4');
   assert.deepEqual(enabled.record.points.map(point => [point.id, point.effective]), [['automation:A1:3', false], ['automation:A1:4', true]]);
@@ -274,7 +274,7 @@ test('a skill changes when its readable content does, and only its own folder\'s
   const skills = counts(reading(db, { units, launches, conditions: id => conditions.get(id) ?? null }), 'skill');
   assert.deepEqual(skills.records.map(record => record.id), [`skill:.agents/skills:ask@${Date.parse(day(20))}`]);
   assert.deepEqual(skills.change(skills.records[0]!.id).placed,
-    ['after after counted', 'before before counted', 'partly-unrecorded after unresolved', 'two-contents after unresolved']);
+    ['after after counted', 'before before counted', 'partly-unrecorded after unknownVersion', 'two-contents after unknownVersion']);
   // The last Run that read the earlier content, not a later one that could not read it.
   assert.equal(skills.records[0]!.points[0]!.previousSeenAt, Date.parse(day(17)));
 });
@@ -388,7 +388,7 @@ test('an owner\'s Run reads the same numbers as a person reading its project alo
   const asPerson = await reader.changeResults({ project, scope: 'self', period: '28d' }, person) as ChangeResultsView;
   const asRun = await reader.changeResults({ period: '28d' }, run) as ChangeResultsView;
   const numbers = (view: ChangeResultsView) => ({ project: view.head.project, scope: view.head.scope,
-    changes: view.changes.map(({ id, casesDuring, measures, otherChanges }) => ({ id, casesDuring, measures, otherChanges })) });
+    changes: view.changes.map(({ id, casesDuring, measures, otherChangeCounts }) => ({ id, casesDuring, measures, otherChangeCounts })) });
   assert.deepEqual(numbers(asRun), numbers(asPerson));
   // Besides the global rules every workspace starts with, only the project's own check changes are listed.
   const mine = asRun.changes.filter(change => change.kind === 'check');
@@ -407,6 +407,7 @@ test('an owner\'s Run reads the same numbers as a person reading its project alo
   }
   const detail = await reader.changeResults({ change: `check:${changed}` }, run);
   assert.ok('cases' in detail && detail.cases.every(entry => 'task' in entry.ref && entry.ref.task === own));
+  assert.deepEqual(detail.cases.map(entry => entry.measures[0]!.result), ['positive', 'negative']);
   const opening = await reader.changeResults({ change: `check:${changed}`, limit: 1 }, run);
   assert.ok('cursor' in opening && opening.cursor && 'editChanges' in opening && opening.editChanges && opening.otherChanges);
   const next = await reader.changeResults({ change: `check:${changed}`, limit: 1, cursor: opening.cursor }, run);

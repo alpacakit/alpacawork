@@ -59,13 +59,16 @@ const sideSchema = z.strictObject({
   /** The result came after the window, or it ran under both versions. */
   straddled: count,
   /** The version it ran under cannot be read, is not one, or does not match the window's. */
-  unresolved: count,
+  unknownVersion: count,
   /** Ended with no verdict recorded (stopped and dropped included). */
   noResult: count,
   /** A more specific choice took precedence, so this setting did not apply. */
   bypassed: count,
-  /** Of those counted that rest on a Run, how many have one with no conditions record; null when none rests on a Run. */
-  unconfirmed: count.nullable(),
+  /**
+   * A part of `counted`, not an exclusion: of those counted that rest on a Run, how many have one with no conditions
+   * record. Null when none rests on a Run.
+   */
+  countedWithoutConditions: count.nullable(),
 });
 
 const windowSchema = z.strictObject({
@@ -81,7 +84,7 @@ const comparisonSchema = z.union([
   z.strictObject({ state: z.literal('compared'), difference: z.enum(['higher', 'lower', 'unclear']), ...compared }),
   /** `readyInMs`: about how long until both sides reach 10 at the pace so far. */
   z.strictObject({ state: z.literal('too-few'), cause: z.literal('waiting'), readyInMs: count, ...compared }),
-  z.strictObject({ state: z.literal('too-few'), cause: z.enum(['before-short', 'after-short', 'slow']), ...compared }),
+  z.strictObject({ state: z.literal('too-few'), cause: z.enum(['before-few', 'after-few', 'slow']), ...compared }),
   /** A first version or a removal where cases exist only with the setting: the one side there is, compared with nothing. */
   z.strictObject({ state: z.literal('not-comparable'), cause: z.literal('new'), window: windowSchema, before: z.null(),
     after: sideSchema }),
@@ -98,13 +101,13 @@ export const changeResultSchema = z.strictObject({
   firstAt: instant, lastAt: instant,
   /** Oldest first. Saves before `firstAt` are included (automations). */
   edits: z.array(editSchema).min(1),
-  basis: z.enum(['exact', 'approximate']),
+  accuracy: z.enum(['exact', 'approximate']),
   /** How many cases began between the edits grouped into this change, counted on neither side. */
   casesDuring: count,
   /** Each measure of the change, compared before and after it. */
   measures: z.array(z.strictObject({ id: measureIdSchema, comparison: comparisonSchema })).min(1),
   /** Changes of other settings in the same time that could reach the same cases. */
-  otherChanges: z.strictObject({ total: count, byKind: z.partialRecord(settingKindSchema, count) }),
+  otherChangeCounts: z.strictObject({ total: count, byKind: z.partialRecord(settingKindSchema, count) }),
 });
 
 const caseSchema = z.strictObject({
@@ -112,7 +115,7 @@ const caseSchema = z.strictObject({
     z.strictObject({ kind: z.literal('task'), task: taskIdSchema }),
     z.strictObject({ kind: z.literal('check-item'), task: taskIdSchema, item: z.string() }),
     z.strictObject({ kind: z.literal('request'), task: taskIdSchema, request: z.string() }),
-    z.strictObject({ kind: z.literal('automation-run'), automation: z.string(), run: z.number().int().positive() }),
+    z.strictObject({ kind: z.literal('automation-run'), automation: z.string(), number: z.number().int().positive() }),
   ]),
   /** The Runs the result rests on. */
   runs: z.array(runIdSchema),
@@ -124,9 +127,9 @@ const caseSchema = z.strictObject({
   measures: z.array(z.strictObject({
     id: measureIdSchema,
     /** The count of the side the case falls in; null for a case that began during the change. */
-    bin: z.enum(['counted', 'open', 'straddled', 'unresolved', 'noResult', 'bypassed']).nullable(),
-    /** Whether the result was good; set only for a counted case. */
-    positive: z.boolean().nullable(),
+    bin: z.enum(['counted', 'open', 'straddled', 'unknownVersion', 'noResult', 'bypassed']).nullable(),
+    /** Set only for a counted case: `positive` ones are those the side's `positive` counts. */
+    result: z.enum(['positive', 'negative']).nullable(),
   })).min(1),
 });
 
@@ -142,9 +145,9 @@ export const changeResultDetailSchema = z.strictObject({
   change: changeResultSchema,
   /** What each edit changed; a `changes` of null where no change history entry holds it. Null after the first page. */
   editChanges: z.array(z.strictObject({ edit: z.string(), changes: z.array(historyValueSchema).nullable() })).nullable(),
-  /** The changes `change.otherChanges` counts, with when their version changed. Null after the first page. */
+  /** The changes `change.otherChangeCounts` counts, with when their version changed. Null after the first page. */
   otherChanges: z.array(z.strictObject({ id: changeId, kind: settingKindSchema, title: z.string(), at: instant,
-    when: z.enum(['before', 'during', 'after']) })).nullable(),
+    side: z.enum(['before', 'during', 'after']) })).nullable(),
   cases: z.array(caseSchema), total: count, cursor: z.string().nullable(),
 });
 

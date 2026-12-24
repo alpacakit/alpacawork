@@ -129,7 +129,7 @@ function requestedUnits(read: SettingRead, wanted: Wanted) {
 // Policies
 
 const policies: SettingSource = {
-  kind: 'policy', measure: 'accepted-as-is', basis: 'approximate', countsWithoutVersion: true,
+  kind: 'policy', measure: 'accepted-as-is', accuracy: 'approximate', countsWithoutVersion: true,
   open(read) {
     const rows = read.db.prepare(`SELECT id,project,text,created_at FROM policy_versions WHERE ${inProjects('project')}
       ORDER BY id`).all(...projectValues(read.reaching));
@@ -239,7 +239,7 @@ function checkSettings(read: SettingRead) {
 }
 
 const checks: SettingSource = {
-  kind: 'check', measure: 'first-check-ok', basis: 'exact', countsWithoutVersion: false,
+  kind: 'check', measure: 'first-check-ok', accuracy: 'exact', countsWithoutVersion: false,
   open(read) {
     const timelines = checkSettings(read);
     const byId = new Map(timelines.map(timeline => [timeline.target.id, timeline]));
@@ -290,7 +290,7 @@ const checks: SettingSource = {
 // Automations
 
 const automations: SettingSource = {
-  kind: 'automation', measure: 'automation-done', basis: 'exact', countsWithoutVersion: false,
+  kind: 'automation', measure: 'automation-done', accuracy: 'exact', countsWithoutVersion: false,
   open(read) {
     // A global automation runs in each project, so it is read whatever is counted. One of a project runs in it alone.
     const rows = read.db.prepare(`SELECT c.automation_id AS uuid,c.revision,c.kind,c.actor,c.digest,c.at,a.external_id AS id,a.name,
@@ -350,7 +350,7 @@ const automations: SettingSource = {
           const positive = row.state === 'done' ? true : row.state === 'failed' ? false : null;
           const ended = row.finished_at !== null;
           yield {
-            target: setting.target.id, ref: { kind: 'automation-run', automation: setting.target.id, run: Number(row.number) },
+            target: setting.target.id, ref: { kind: 'automation-run', automation: setting.target.id, number: Number(row.number) },
             runs: called.get(`${setting.target.id}\0${row.number}`) ?? [],
             began: Date.parse(String(row.at)), settled: ended && positive !== null ? Date.parse(String(row.finished_at)) : null,
             ended, positive, version: version === undefined ? { state: 'unreadable' } : { state: 'known', id: version },
@@ -453,7 +453,7 @@ function skillSettings(read: SettingRead): SkillSetting[] {
 }
 
 const skills: SettingSource = {
-  kind: 'skill', measure: 'accepted-as-is', basis: 'approximate', countsWithoutVersion: false,
+  kind: 'skill', measure: 'accepted-as-is', accuracy: 'approximate', countsWithoutVersion: false,
   *prepare(read) {
     for (const run of observers(read)) {
       if (run.started === null) continue;
@@ -596,7 +596,7 @@ function byRequest<T extends Record<string, unknown>>(rows: readonly T[]) {
 }
 
 const modelRules: SettingSource = {
-  kind: 'model-rule', measure: 'request-adopted', basis: 'exact', countsWithoutVersion: true,
+  kind: 'model-rule', measure: 'request-adopted', accuracy: 'exact', countsWithoutVersion: true,
   open(read) {
     const versions = readModelVersions(read.db, read.reaching);
     const timelines = modelSettings(read, versions);

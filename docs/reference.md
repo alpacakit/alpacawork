@@ -230,8 +230,10 @@ counts of the side it has are still given. What is counted depends on the kind:
 | Model rule | A request it could apply to | The result is adopted |
 | Policy, skill | A task you requested in its project, or one that used the skill | Accepted with no correction |
 
-Policy and skill results are marked `approximate`: much besides that one setting decides whether a task is accepted.
-`otherChanges` lists the other settings whose version in effect changed in the same time. `--scope self` leaves out
+Policy and skill changes have the `accuracy` `approximate`, the others `exact`: much besides that one setting decides
+whether a task is accepted. `otherChangeCounts` on each change counts, by kind, the changes of other settings whose
+version in effect changed in the time compared and could reach the same cases. With `--change`, `otherChanges` lists
+those changes one by one, each with the `side` it falls on: before, during or after. `--scope self` leaves out
 nested projects; a Task Run always reads its own project alone, so a person gets the same numbers with `--project` and
 `--scope self`. The change ids of the list are what `--change` takes. `--period`, `--from` and `--to` pick changes by
 when the version in effect changed, not the time each side covers.

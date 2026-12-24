@@ -18,7 +18,7 @@ const ALPHA = 0.05;
 export type SettingKindRules = {
   kind: SettingKind;
   measure: ChangeMeasureId;
-  basis: ChangeResult['basis'];
+  accuracy: ChangeResult['accuracy'];
   /** Whether cases exist while the setting does not. If not, a first version has nothing to compare with. */
   countsWithoutVersion: boolean;
 };
@@ -178,7 +178,7 @@ type Bin = NonNullable<ChangeCase['measures'][number]['bin']>;
 function binOf(entry: Case, expected: string | null, to: number, now: number): Bin {
   if (entry.version.state === 'bypassed') return 'bypassed';
   if (entry.version.state === 'mixed') return 'straddled';
-  if (entry.version.state !== 'known' || entry.version.id !== expected) return 'unresolved';
+  if (entry.version.state !== 'known' || entry.version.id !== expected) return 'unknownVersion';
   if (entry.settled !== null && entry.positive !== null && entry.settled <= now)
     return entry.settled <= to ? 'counted' : 'straddled';
   return entry.ended ? 'noResult' : 'open';
@@ -201,11 +201,11 @@ export type Measured = { casesDuring: number; comparison: ChangeComparison; plac
 
 /** One change's cases placed and counted, before what its counted ones ran under is confirmed. */
 export type Counting = {
-  /** The comparison of these cases, its sides' `unconfirmed` still to be filled. */
+  /** The comparison of these cases, its sides' `countedWithoutConditions` still to be filled. */
   comparison: ChangeComparison;
   /** The Runs behind the counted cases: what `confirm` asks about. */
   runs: readonly string[];
-  /** Fills each side's `unconfirmed`; `unrecorded` tells whether a Run lacks its conditions record. */
+  /** Fills each side's `countedWithoutConditions`; `unrecorded` tells whether a Run lacks its conditions record. */
   confirm(unrecorded: (run: string) => boolean): Measured;
 };
 
@@ -224,14 +224,14 @@ export function measureChange(record: ChangeRecord, cases: readonly Case[], now:
     runs: toConfirm.flatMap(each => each.runsOf.flat()),
     confirm(unrecorded) {
       for (const { side, runsOf } of toConfirm)
-        side.unconfirmed = runsOf.length ? runsOf.filter(runs => runs.some(unrecorded)).length : null;
+        side.countedWithoutConditions = runsOf.length ? runsOf.filter(runs => runs.some(unrecorded)).length : null;
       return { casesDuring: during.length, comparison, placed };
     },
   });
   if (undone) return counting({ state: 'not-comparable', cause: undone });
   const { window, length } = windowOf(record, now);
   const side = (name: 'before' | 'after', from: number, to: number, expected: string | null): ChangeSide => {
-    const counts: Record<Bin, number> = { counted: 0, open: 0, straddled: 0, unresolved: 0, noResult: 0, bypassed: 0 };
+    const counts: Record<Bin, number> = { counted: 0, open: 0, straddled: 0, unknownVersion: 0, noResult: 0, bypassed: 0 };
     let positive = 0;
     const runsOf: string[][] = [];
     for (const entry of begun) {
@@ -244,7 +244,7 @@ export function measureChange(record: ChangeRecord, cases: readonly Case[], now:
       if (entry.runs.length) runsOf.push(entry.runs);
     }
     const counted: ChangeSide = { from: iso(from), to: iso(to), ...counts, positive, share: shareOf(positive, counts.counted),
-      unconfirmed: null };
+      countedWithoutConditions: null };
     toConfirm.push({ side: counted, runsOf });
     return counted;
   };
@@ -262,8 +262,8 @@ export function measureChange(record: ChangeRecord, cases: readonly Case[], now:
   // The counted cases the side before would hold at its longest, newest first.
   const reachable = begun.filter(entry => entry.began >= h1 - window.maxMs && entry.began < h1 &&
     binOf(entry, earlier.version, h1, now) === 'counted').map(entry => entry.began).reverse();
-  if (reachable.length < SHARE_MINIMUM) return counting({ state: 'too-few', cause: 'before-short', ...sides });
-  if (length >= window.maxMs) return counting({ state: 'too-few', cause: 'after-short', ...sides });
+  if (reachable.length < SHARE_MINIMUM) return counting({ state: 'too-few', cause: 'before-few', ...sides });
+  if (length >= window.maxMs) return counting({ state: 'too-few', cause: 'after-few', ...sides });
   // How often one is counted: after at its pace so far; until it counts one, at the pace of the side before at its longest.
   const every = after.counted ? length / after.counted : window.maxMs / reachable.length;
   // The length at which each side holds enough: before from its records, after at that pace.
@@ -275,7 +275,7 @@ export function measureChange(record: ChangeRecord, cases: readonly Case[], now:
     : { state: 'too-few', cause: 'slow', ...sides });
 }
 
-export type OtherChange = { record: ChangeRecord; at: number; when: 'before' | 'during' | 'after' };
+export type OtherChange = { record: ChangeRecord; at: number; side: ChangeCase['side'] };
 /**
  * The changes of other settings whose version in effect changed in the time the sides cover (the change's own edits when
  * nothing is compared) and that could reach the same cases. `reaches` tells whether two settings' projects can.
@@ -288,6 +288,6 @@ export function otherChanges(record: ChangeRecord, comparison: ChangeComparison,
     if (other.rules.kind === kind && other.timeline.identity === identity) return [];
     if (!reaches(target.project, other.timeline.target.project)) return [];
     const at = other.points.find(point => point.effective && point.at >= from && point.at < to)?.at;
-    return at === undefined ? [] : [{ record: other, at, when: at < h1 ? 'before' as const : at >= h2 ? 'after' as const : 'during' as const }];
+    return at === undefined ? [] : [{ record: other, at, side: at < h1 ? 'before' as const : at >= h2 ? 'after' as const : 'during' as const }];
   }).sort((a, b) => a.at - b.at);
 }

@@ -521,14 +521,23 @@ const definitions = {
     'The period lists the changes by the days their version in effect changed. It does not cut the time compared: each side is as long as ' +
     'the other, up to 7 days, and stops at the neighbouring versions, so a change reads the same numbers whatever the period. ' +
     'The same numbers need the same --project and --scope: pass head.project and head.scope with --change. ' +
-    'editChanges and otherChanges come with the first page of --change and are null on later ones.',
+    'otherChangeCounts counts the changes of other settings in the time compared that could reach the same cases. --change also gives ' +
+    'otherChanges, those changes one by one with the side each falls on, and editChanges; both come with its first page and are null ' +
+    'on later ones.',
     'Results: check, the first verdict of a new checklist item is OK; model-rule, the request was judged adopted (a review request adopted ' +
-    'means the review was accepted as work); automation, the run ended done; policy and skill (approximate), the requested task was ' +
-    'accepted with no correction. Many cases get no verdict: always read a share with noResult beside it.',
-    'measures lists what is measured, each with its comparison, and a case\'s measures give its bin and positive under each; a change ' +
-    'has one measure now, named by its kind. casesDuring counts the cases that began between the edits of one change.',
+    'means the review was accepted as work); automation, the run ended done; policy and skill, the requested task was accepted with ' +
+    'no correction (their accuracy is approximate, the others\' exact). Many cases get no verdict: always read a share with noResult ' +
+    'beside it.',
+    'measures lists what is measured, each with its comparison, and a case\'s measures give its bin and result under each; a change ' +
+    'has one measure now, named by its kind. casesDuring counts the cases that began between the edits of one change: their bin is null.',
+    'A case that began in a side falls in one bin there. counted: it ran under that side\'s version and got a result by the side\'s ' +
+    'end. Not counted: bypassed (a more specific choice took precedence), straddled (it ran under two contents of a skill, or its ' +
+    'result came after the side\'s end), unknownVersion (no single version it ran under can be told, or it is not the side\'s), noResult (ended with no ' +
+    'verdict) and open (still running). positive is how many of counted had a good result, share is positive / counted from 10 ' +
+    'counted, and a counted case\'s result is positive or negative (null for any other). countedWithoutConditions is a part of ' +
+    'counted, those resting on a Run with no conditions record: do not add it to the cases left out.',
     'compared: both sides have 10 counted; difference is unclear unless Fisher\'s exact test gives p < 0.05. too-few: waiting, about ' +
-    'readyInMs more, estimated from the pace before the change while nothing is counted after it; before-short, after-short and slow ' +
+    'readyInMs more, estimated from the pace before the change while nothing is counted after it; before-few, after-few and slow ' +
     'will not reach 10. not-comparable: new or removed (no version on one side: the counts of the side there is are still given), ' +
     'reverted, not-live (saved, not in effect) or unsupported (no record says which version was used).',
     'Skills are listed per personal folder, so one edit can show a row for each. Project skills are not listed.') }),

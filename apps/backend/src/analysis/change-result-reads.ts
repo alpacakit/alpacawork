@@ -180,7 +180,7 @@ export async function readChangeResults(db: DatabaseSync, root: string, caller: 
   /** What a change says whatever its cases. */
   const factsOf = (record: ChangeRecord) => ({
     id: record.id, kind: record.rules.kind, target: record.timeline.target, firstAt: iso(record.h1), lastAt: iso(record.h2),
-    edits: editsOf(record), basis: record.rules.basis,
+    edits: editsOf(record), accuracy: record.rules.accuracy,
   });
   /** A change's facts with what was counted: each measure it has, here the one of its kind, beside its comparison. */
   const resultOf = (record: ChangeRecord, { casesDuring, comparison }: Pick<Measured, 'casesDuring' | 'comparison'>) =>
@@ -189,7 +189,7 @@ export async function readChangeResults(db: DatabaseSync, root: string, caller: 
     const others = otherChanges(record, measured.comparison, records, related);
     const byKind: Partial<Record<SettingKind, number>> = {};
     for (const other of others) byKind[other.record.rules.kind] = (byKind[other.record.rules.kind] ?? 0) + 1;
-    const change: ChangeResult = { ...resultOf(record, measured), otherChanges: { total: others.length, byKind } };
+    const change: ChangeResult = { ...resultOf(record, measured), otherChangeCounts: { total: others.length, byKind } };
     return { change, others };
   };
   const head = { ...counted.head, scope, generatedAt: iso(now) };
@@ -203,7 +203,8 @@ export async function readChangeResults(db: DatabaseSync, root: string, caller: 
     const rows = measured.placed.sort((a, b) => a.entry.began - b.entry.began).map(({ entry, side, bin }) => ({
       ref: entry.ref, runs: [...entry.runs].sort((a, b) => runNumber(a) - runNumber(b)), startedAt: iso(entry.began),
       resultAt: entry.settled === null ? null : iso(entry.settled), side,
-      measures: [{ id: record.rules.measure, bin, positive: bin === 'counted' ? entry.positive : null }],
+      measures: [{ id: record.rules.measure, bin,
+        result: bin !== 'counted' ? null : entry.positive ? 'positive' as const : 'negative' as const }],
     }));
     const page = pageOf(rows, ['change-result', record.id, project, scope], input.cursor, input.limit ?? 100,
       { fits: pageBytes(row => row) });
@@ -211,8 +212,8 @@ export async function readChangeResults(db: DatabaseSync, root: string, caller: 
       head: { timeZone: head.timeZone, project: head.project, scope, generatedAt: head.generatedAt }, change,
       editChanges: input.cursor !== undefined ? null : record.points.map(point => ({ edit: point.id,
         changes: point.historySeq === null ? null : readHistoryChanges(db, point.historySeq) })),
-      otherChanges: input.cursor !== undefined ? null : others.map(({ record: other, at, when }) => ({ id: other.id,
-        kind: other.rules.kind, title: other.timeline.target.title, at: iso(at), when })),
+      otherChanges: input.cursor !== undefined ? null : others.map(({ record: other, at, side }) => ({ id: other.id,
+        kind: other.rules.kind, title: other.timeline.target.title, at: iso(at), side })),
       cases: page.rows, total: page.total, cursor: page.cursor,
     };
   }

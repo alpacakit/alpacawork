@@ -7,7 +7,7 @@ const HOUR = 3_600_000, DAY = 24 * HOUR;
 const T0 = Date.parse('2026-12-01T00:00:00Z');
 const day = (days: number) => T0 + days * DAY;
 
-const check: SettingKindRules = { kind: 'check', measure: 'first-check-ok', basis: 'exact', countsWithoutVersion: false };
+const check: SettingKindRules = { kind: 'check', measure: 'first-check-ok', accuracy: 'exact', countsWithoutVersion: false };
 
 type Step = { at: number; version: string | null; content?: string | null; by?: 'edit' | 'expiry' | 'inherited' };
 /** A setting whose first version was in effect from `day(0)`, then changed as `steps` say. */
@@ -86,10 +86,10 @@ test('every case falls in exactly one count, and a result after the side is not 
   ];
   const measured = measureAt(change(value), all, day(30));
   assert.deepEqual(measured.placed.map(placed => placed.bin),
-    ['counted', 'straddled', 'open', 'noResult', 'straddled', 'unresolved', 'unresolved', 'bypassed']);
+    ['counted', 'straddled', 'open', 'noResult', 'straddled', 'unknownVersion', 'unknownVersion', 'bypassed']);
   const { after } = sides(measured);
   assert.equal(after.counted, 1);
-  assert.equal(after.counted + after.open + after.straddled + after.unresolved + after.noResult + after.bypassed, all.length);
+  assert.equal(after.counted + after.open + after.straddled + after.unknownVersion + after.noResult + after.bypassed, all.length);
 });
 
 test('a difference is stated only where 10 on each side bear it out', () => {
@@ -114,9 +114,9 @@ test('too few says why, and how long to wait when waiting helps', () => {
     return comparison;
   };
   // Before cannot reach 10 even at its longest.
-  assert.equal(few(cases('v0', day(8), 9), day(11)).cause, 'before-short');
+  assert.equal(few(cases('v0', day(8), 9), day(11)).cause, 'before-few');
   // Seven days have passed and after holds too few.
-  assert.equal(few([...cases('v0', day(8), 12), ...cases('v1', day(11), 3)], day(20)).cause, 'after-short');
+  assert.equal(few([...cases('v0', day(8), 12), ...cases('v1', day(11), 3)], day(20)).cause, 'after-few');
   // One day in, with 5 after: 10 more are due in another day. Before reaches 10 within two days.
   const waiting = few([...cases('v0', day(8), 20), ...cases('v1', day(10), 5, 5, { span: 12 * HOUR })], day(11));
   assert.ok(waiting.cause === 'waiting');
@@ -131,7 +131,7 @@ test('too few says why, and how long to wait when waiting helps', () => {
   assert.equal(early.readyInMs, Math.round(10 * 7 * DAY / 12 - HOUR));
   // With nothing after, it waits until the pace before would have given 10 (a day here); from then on it is too slow.
   const steady = (days: number) => few(cases('v0', day(3), 70, 70, { span: 7 * DAY }), day(10) + days * DAY);
-  assert.deepEqual([0, 2, 6, 7].map(days => steady(days).cause), ['waiting', 'slow', 'slow', 'after-short']);
+  assert.deepEqual([0, 2, 6, 7].map(days => steady(days).cause), ['waiting', 'slow', 'slow', 'after-few']);
   // One after in a day is too slow a pace to reach 10 within the 7 days.
   assert.equal(few([...cases('v0', day(8), 12), ...cases('v1', day(10), 1)], day(11)).cause, 'slow');
 });
@@ -165,7 +165,7 @@ test('an undone change, a first version and a save not yet in effect are not com
 test('the Runs without a conditions record are counted only where a counted case rests on a Run', () => {
   const value = timeline([{ at: day(5), version: 'v1' }]);
   const rest = (runs: string[][]) => runs.map((each, index): Case => ({ ...cases('v1', day(6) + index, 1)[0]!, runs: each }));
-  const after = (runs: string[][]) => sides(measureAt(change(value), rest(runs), day(30), run => run === 'R2')).after.unconfirmed;
+  const after = (runs: string[][]) => sides(measureAt(change(value), rest(runs), day(30), run => run === 'R2')).after.countedWithoutConditions;
   assert.equal(after([[], []]), null);
   assert.equal(after([[], ['R1']]), 0);
   assert.equal(after([[], ['R1', 'R2'], ['R3']]), 1);
@@ -179,6 +179,6 @@ test('other changes are those in the time compared that could reach the same cas
   records.push(...of('K5', 'P1', day(10)),
     ...changeRecords(check, timeline([], { id: 'K6', saved: [day(11)] })));
   const found = otherChanges(record, measureAt(record, [], day(30)).comparison, records, (a, b) => a === null || b === null || a === b);
-  assert.deepEqual(found.map(other => [other.record.timeline.target.id, other.when]),
+  assert.deepEqual(found.map(other => [other.record.timeline.target.id, other.side]),
     [['K2', 'before'], ['K5', 'after'], ['K3', 'after']]);
 });
