@@ -54,7 +54,7 @@
   },
   "home": {
     "awaited": "Waiting",
-    "created": "Created “{{title}}”",
+    "created": "“{{title}}” created",
     "finished": "Done",
     "held": "On hold",
     "restFold_one": "Show only {{count}}",
@@ -64,7 +64,7 @@
     "rest_one": "{{count}} more",
     "rest_other": "{{count}} more",
     "running": "In progress",
-    "started": "Work on “{{title}}” started",
+    "started": "“{{title}}” started",
     "todo": "Not started",
     "turn": "Awaiting review",
     "turnNone": "No tasks awaiting review",

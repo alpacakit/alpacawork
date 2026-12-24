@@ -573,7 +573,7 @@ export function WorkingTurnChecks({
   if (!checks || turnNumber === null) return null;
   const ngPreview = !open ? checks.ng.slice(0, 2) : [];
   return (
-    <div data-working-turn-checks className="border-t border-line">
+    <div data-working-turn-checks data-moving-row="checks" className="border-t border-line">
       <TurnCheckDisclosure
         checks={checks}
         {...fold}

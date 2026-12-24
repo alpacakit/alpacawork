@@ -72,6 +72,8 @@
     },
     "exchangeFold": "折りたたむ",
     "exchangeOpen": "開く",
+    "messageWhole": "全文を表示",
+    "messageShort": "全文を閉じる",
     "expand": "会話を開く",
     "failed": "返答を受信できませんでした：{{reason}}",
     "filesCount_other": "添付 {{count}}",

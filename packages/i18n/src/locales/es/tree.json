@@ -54,7 +54,7 @@
   },
   "home": {
     "awaited": "En espera",
-    "created": "Se creó «{{title}}»",
+    "created": "«{{title}}» creada",
     "finished": "Completadas",
     "held": "En pausa",
     "restFold_many": "Mostrar solo {{count}}",
@@ -67,7 +67,7 @@
     "rest_one": "{{count}} más",
     "rest_other": "{{count}} más",
     "running": "En curso",
-    "started": "Empezó el trabajo en «{{title}}»",
+    "started": "«{{title}}» en marcha",
     "todo": "Sin iniciar",
     "turn": "Por revisar",
     "turnNone": "No hay tareas por revisar",
