@@ -13,6 +13,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { queryClient } from "@/data/query-client";
 import { Workspace } from "@/data/Workspace";
 import { Workbench } from "@/features/shell/Workbench";
+import { CrashBoundary } from "@/features/shell/CrashBoundary";
 import { useEntrance } from "@/features/setup/entrance";
 import { registerServiceWorker } from "@/data/push";
 import { takeInitialShared } from "@/features/coordinator/shared";
@@ -45,10 +46,12 @@ startReadPersistence(queryClient, changed => onReadEvent(queryClient, changed));
 observeReadRefusals(queryClient);
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <Workspace><Entrance Setup={Setup} /></Workspace>
-      <Toaster />
-    </QueryClientProvider>
+    <CrashBoundary>
+      <QueryClientProvider client={queryClient}>
+        <Workspace><Entrance Setup={Setup} /></Workspace>
+        <Toaster />
+      </QueryClientProvider>
+    </CrashBoundary>
   </StrictMode>,
 );
 

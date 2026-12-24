@@ -1,4 +1,9 @@
 {
+  "crash": {
+    "copy": "Copy error details",
+    "description": "Reload the page. To have the cause looked into, copy the error details into a request.",
+    "title": "Something went wrong while showing the screen"
+  },
   "dialog": {
     "back": "Back",
     "close": "Close"

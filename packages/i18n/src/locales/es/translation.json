@@ -1,4 +1,9 @@
 {
+  "crash": {
+    "copy": "Copiar detalles del error",
+    "description": "Recarga la página. Para que se investigue la causa, copia los detalles del error en una solicitud.",
+    "title": "Se produjo un error al mostrar la pantalla"
+  },
   "dialog": {
     "back": "Atrás",
     "close": "Cerrar"
