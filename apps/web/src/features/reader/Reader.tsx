@@ -143,8 +143,10 @@ function TaskReader({ mode, chrome, inline, deskHistory, taskTab }: {
   useLayoutEffect(() => {
     if (!sheet || !card || sizedCard.current === card || (!waitingQuestion && pendingQuestions == null)) return;
     sizedCard.current = card;
-    const { reader, event, setReaderWhole } = useViewStore.getState();
-    if (waitingQuestion && !whole && reader.pane === "task" && !reader.summary && !event) setReaderWhole(true);
+    const { reader, view, event, setReaderWhole } = useViewStore.getState();
+    // `summary` stays set under an item opened over it; only the summary itself in view keeps the sheet's own height.
+    const summaryInView = reader.summary && view === null;
+    if (waitingQuestion && !whole && reader.pane === "task" && !summaryInView && !event) setReaderWhole(true);
   }, [card, sheet, waitingQuestion, pendingQuestions, whole]);
   // Navigation may precede the personal checkpoint. A currently visible, qualified reader owns that later observation.
   useObserveRead(task?.id, !!(open && assessment.project && detail && detail.id === task?.id));
