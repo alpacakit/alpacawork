@@ -10,7 +10,6 @@ import { mapWorkspace } from "../src/data/map";
 import { useReaderIndex, useStartOrder, useTask, useTaskIndexFor, useWaiters } from "../src/data/queries";
 import { createWorkspaceStore, publishWorkspace, WorkspaceContext, type WorkspaceData } from "../src/data/workspace-store";
 import { useMessageParts } from "../src/features/coordinator/SentMessage";
-import { MentionMarks } from "../src/features/coordinator/parts";
 import { MarkdownBody } from "../src/features/reader/MarkdownBody";
 import { useWaitedWord } from "../src/features/reader/StartOrder";
 import { StatusTime, WaitedNote } from "../src/features/tree/RowStatus";
@@ -79,7 +78,7 @@ test("updating an unrelated task does not re-render task-scoped hooks or markdow
   const initialT1 = initialData.tasks.find((task) => task.id === "T1")!;
   const initialMarkdownTask = { ...initialT1, files: [] };
 
-  const renders = { hooks: 0, markdown: 0, status: 0, waited: 0, mentions: 0 };
+  const renders = { hooks: 0, markdown: 0, status: 0, waited: 0 };
   let observedTitle = "";
   let observedOrderCount = 0;
   let observedMessageTitle = "";
@@ -106,9 +105,6 @@ test("updating an unrelated task does not re-render task-scoped hooks or markdow
       <WorkspaceContext value={store}>
         <TooltipProvider>
           <ScopedHooks task={initialT1} />
-          <Profiler id="mentions" onRender={() => { renders.mentions += 1; }}>
-            <MentionMarks text="Check T1" />
-          </Profiler>
           <Profiler id="markdown" onRender={() => { renders.markdown += 1; }}>
             <MarkdownBody task={initialMarkdownTask} text={`See T1 and ${location.origin}/?task=T1`} onFollow={NOOP} />
           </Profiler>
@@ -154,8 +150,7 @@ test("updating an unrelated task does not re-render task-scoped hooks or markdow
   act(() => { publishWorkspace(store, toWorkspaceData(prerequisiteUpdate)); });
   expect(renders.hooks).toBeGreaterThan(afterMount.hooks);
 
-  // Patch T1 itself: task-scoped hooks and sent-message mention resolution must observe the new title,
-  // while MentionMarks stays unsubscribed from task titles.
+  // Patch T1 itself: task-scoped hooks and sent-message mention resolution must observe the new title.
   const targetUpdate: ProjectedIndexDTO = {
     ...prerequisiteUpdate,
     rev: prerequisiteUpdate.rev + 1,
@@ -164,7 +159,6 @@ test("updating an unrelated task does not re-render task-scoped hooks or markdow
   act(() => { publishWorkspace(store, toWorkspaceData(targetUpdate)); });
   expect(observedTitle).toBe("Alpha updated");
   expect(observedMessageTitle).toBe("Alpha updated");
-  expect(renders.mentions).toBe(afterMount.mentions);
 
   // Patch T1's child counts: scoped indexes compare ChildCount by reference and must observe the replacement.
   const childCountUpdate: ProjectedIndexDTO = {

@@ -20,8 +20,8 @@
    change has nothing on) ·
    placeholder (a part still reading) · tab-shown (the ground under the tab shown) ·
    strain (when the host was hard
-   pressed) · usage (what a host line or bar has taken, under its line) · progress-track (under the feed's progress line and an upload's ring, in its colour) · mention (a row the coordinator
-   names) · pale (the white over a picture still on its way, in either theme) and pale-ink (the ring drawn on it) ·
+   pressed) · usage (what a host line or bar has taken, under its line) · progress-track (under the feed's progress line and an upload's ring, in its colour) ·
+   pale (the white over a picture still on its way, in either theme) and pale-ink (the ring drawn on it) ·
    diff-add and diff-del (a painted diff's added and removed rows, under its code colours) · diff-add-word and
    diff-del-word (the words a changed paragraph added and removed, in a diff card: a step deeper than the rows') ·
    diff-add-number and diff-del-number (a changed row's number and +/−, between the two, so a run of changes reads down
@@ -211,8 +211,7 @@
   --shade: oklch(36.9% 0.0074 240 / 10%);
 }
 
-/* What is mixed from a theme's colours; mention is written by a style element (coordinator/parts.tsx), so it is a
-   variable rather than a class. */
+/* What is mixed from a theme's colours. */
 :root, .theme-light, .theme-dark {
   --list: color-mix(in oklab, var(--sheet) 56%, var(--bg));
   --focus-ring: var(--accent);
@@ -229,9 +228,6 @@
   --reworked: color-mix(in oklab, var(--turn) 74%, var(--bg));
   --stopped-part: color-mix(in oklab, var(--stopped) 62%, var(--bg));
   --rest: var(--rest-time);
-  /* A named row is tinted, not picked: quieter than the hover a row takes, so the open row and the states lead. The
-     dark ground is near black, where the same tint all but vanishes, so it keeps its own step below. */
-  --mention: color-mix(in oklch, var(--changed) 6%, transparent);
   --auto-badge-strength: 11%;
   --auto-badge-line-strength: 26%;
   --verdict-wash-strength: 8%;
@@ -258,7 +254,6 @@
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='oklch(94%25 0.006 262)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 9 7 7 7-7'/%3E%3C/svg%3E");
   --muted: oklch(78% 0.010 262);
   --soft: oklch(70% 0.010 262);
-  --mention: color-mix(in oklch, var(--changed) 9%, transparent);
   --auto-badge-strength: 14%;
   --auto-badge-line-strength: 30%;
   --verdict-wash-strength: 14%;
