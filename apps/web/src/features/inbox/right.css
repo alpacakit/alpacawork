@@ -25,6 +25,18 @@
   [data-inbox="columns"] [data-widget-caption] {
     height: --spacing(7);
   }
+  [data-overview-card] [data-widget-caption] {
+    container: card-heading / inline-size;
+  }
+  /* In the narrowest column its words come before the mark that it opens. */
+  @container card-heading (max-width: 15.75rem) {
+    [data-inbox="columns"] [data-widget-open] {
+      gap: --spacing(1.5);
+    }
+    [data-widget-open] > [data-widget-caption-icon]:last-child {
+      display: none;
+    }
+  }
   [data-inbox="columns"] [data-widget-body] {
     padding-block: --spacing(1) --spacing(2);
   }
@@ -35,6 +47,26 @@
   [data-inbox="columns"] [data-widget-fold-toggle] {
     /* Its mark ends where the other folding marks in the card do. */
     margin-inline-end: calc((--spacing(3) - var(--control)) / 2);
+  }
+
+  /* What a folded card's heading says besides: its room opens and closes as the card folds. */
+  [data-widget-brief] {
+    display: grid;
+    grid-template-columns: 0fr;
+    min-width: 0;
+    margin-inline-start: calc(-1 * --spacing(4));
+    opacity: 0;
+    transition: margin var(--motion-base) var(--ease-out), grid-template-columns var(--motion-base) var(--ease-out), opacity var(--motion-base) var(--ease-out);
+  }
+  [data-widget-brief][data-folded] {
+    grid-template-columns: 1fr;
+    margin-inline-start: calc(-1 * --spacing(2));
+    opacity: 1;
+  }
+  [data-widget-brief] > * {
+    gap: --spacing(2);
+    padding-inline-start: --spacing(2);
+    overflow: hidden;
   }
 
   /* A heading is what a card is moved by. */
@@ -50,6 +82,7 @@
   }
   [data-overview-card] {
     position: relative;
+    scroll-margin-block: --spacing(2);
   }
   [data-overview-card][data-dragged] {
     z-index: 10;

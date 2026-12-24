@@ -423,10 +423,10 @@ export function MoreLine({ label, count, open, fresh, ground, ...button }: { lab
 }
 
 /** A widget subsection: its name on a `MoreLine`, and what unfolds below it. */
-export function WidgetDisclosure({ label, count, children, ...heading }: { label: string; count?: ReactNode; children: ReactNode } & DataAttributes) {
+export function WidgetDisclosure({ label, count, fresh, children, ...heading }: { label: string; count?: ReactNode; fresh?: boolean; children: ReactNode } & DataAttributes) {
   const [open, setOpen] = useState(false);
   return <div className="mt-2 flex flex-col">
-    <MoreLine {...heading} ground label={label} count={count} open={open} onClick={() => setOpen(value => !value)} />
+    <MoreLine {...heading} ground label={label} count={count} fresh={!open && fresh} open={open} onClick={() => setOpen(value => !value)} />
     <DisclosureBody open={open} release>
       <div className="pt-1">{children}</div>
     </DisclosureBody>

@@ -4,7 +4,7 @@ import { Fragment, memo, useCallback, useContext, useEffect, useId, useMemo, use
 import { useTranslation } from "react-i18next";
 import { deliverablePartPath, totalTokenCounters, type ChecklistSummary, type ChecklistVerdictVersionRef, type HistoryEntry, type HistorySummary, type TaskChecklistView } from "@alpacawork/contract";
 import { isFinished } from "@alpacawork/contract/branch";
-import { DisclosureBody, DisclosureChevron, MoreLine } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureChevron, MoreLine, WidgetDisclosure } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
 import { useKeptWhileWaiting } from "@/components/ui/loadable";
@@ -978,7 +978,6 @@ function ChecklistWidgetCard({
   const [moreOpen, setMoreOpen] = useState(false);
   const [okOpen, setOkOpen] = useState(false);
   const isHistory = useOverviewTab(taskId, (ref) => ref.kind === "history" || ref.kind === "task");
-  const [byTurn, setByTurn] = useState(false);
   const canJumpHistory = !phone && isHistory;
   const moveHistoryTo = useInboxStore((state) => state.moveHistoryTo);
   const { value: activeCheck } = useVisibleTaskTab(taskId, (ref) => ref.kind === "checklist" ? ref.itemId : undefined);
@@ -1076,29 +1075,23 @@ function ChecklistWidgetCard({
   const fresh = [...card.rows, ...card.rest, ...card.folded].some((item) => arrived(card.key, item.key));
   const failed = [...card.rows, ...card.rest].filter((item) => item.kind === "check" && item.item.status === "ng").slice(0, AT_REST);
   return (
-    <WidgetSection {...section} count={card.brief && t("inbox.right.ok", { n: card.brief.value })}
-      brief={card.brief?.ng ? <span data-widget-ng className="tabular-nums">{t("inbox.right.ng", { n: card.brief.ng })}</span> : undefined}
+    <WidgetSection {...section} count={card.brief && t("inbox.right.ok", { n: card.brief.value })} ng={card.brief?.ng}
       fresh={fresh}>
       {checklist && <ShareBar parts={checkShares(checklist.summary)} />}
       {turnList ? (
-        <ByTurn open={byTurn} onToggle={() => setByTurn((prev) => !prev)} turns={turnList} fresh={fresh && !failed.some((item) => arrived(card.key, item.key))}>
+        <>
           {failed.length > 0 && <ul className="m-0 flex list-none flex-col p-0">{failed.map(row)}</ul>}
-        </ByTurn>
+          <ByTurn fresh={fresh && !failed.some((item) => arrived(card.key, item.key))}>{turnList}</ByTurn>
+        </>
       ) : flatList}
     </WidgetSection>
   );
 }
 
-/** What a card says first, and in its place, once asked for, the same by turn. */
-function ByTurn({ open, onToggle, turns, fresh, children }: { open: boolean; onToggle: () => void; turns: ReactNode; fresh?: boolean; children: ReactNode }) {
+/** The same as the rows above it, turn by turn. */
+function ByTurn({ fresh, children }: { fresh?: boolean; children: ReactNode }) {
   const { t } = useTranslation("ui");
-  return (
-    <div className="flex flex-col">
-      <DisclosureBody open={!open}>{children}</DisclosureBody>
-      <DisclosureBody open={open}>{turns}</DisclosureBody>
-      <MoreLine data-widget-by-turn label={open ? t("inbox.widgets.collapse") : t("inbox.widgets.byTurn")} open={open} fresh={!open && fresh} onClick={onToggle} />
-    </div>
-  );
+  return <WidgetDisclosure data-widget-by-turn label={t("inbox.widgets.byTurn")} fresh={fresh}>{children}</WidgetDisclosure>;
 }
 
 function ArtifactsWidgetCard({
@@ -1172,7 +1165,7 @@ function ArtifactsWidgetCard({
       fresh={[...card.rows, ...card.rest].some((item) => arrived(card.key, item.key))}>
       {hasDeliverableEntities ? (
         phone ? turnList : entities.length > AT_REST || byTurn.turns.length > 1 ? (
-          <ByTurn open={moreOpen} onToggle={() => setMoreOpen((prev) => !prev)} turns={turnList}>{newest}</ByTurn>
+          <>{newest}<ByTurn>{turnList}</ByTurn></>
         ) : newest
       ) : artifactFiles && moreCount > 0 ? (
         <>
@@ -1433,6 +1426,8 @@ type SectionProps = {
   card: Pick<Widget, "key" | "icon" | "gist">;
   label: string;
   count?: ReactNode;
+  /** How many of its checks fail, said after the count on a computer. */
+  ng?: number;
   /** Said after the count while the card stands folded on a computer. */
   brief?: ReactNode;
   /** It holds a record the reader has yet to see, which it says while folded. */
@@ -1451,7 +1446,7 @@ function WidgetSection({ phone, ...props }: SectionProps) {
  * On a computer a card's name opens all of it in a tab, and the mark at its heading's end folds it to that one line,
  * for every task (overview-layout.ts).
  */
-function DeskCard({ taskId, card, label, count, brief, fresh, action, children }: SectionProps) {
+function DeskCard({ taskId, card, label, count, ng, brief, fresh, action, children }: SectionProps) {
   const { t } = useTranslation("ui");
   const id = useId();
   const folded = useDeviceValue(overviewLayout).folded.includes(card.key);
@@ -1461,13 +1456,20 @@ function DeskCard({ taskId, card, label, count, brief, fresh, action, children }
     <>
       <Icon name={card.icon} data-widget-caption-icon />
       <span className="min-w-0 truncate text-sm font-semibold text-ink">{label}</span>
-      {count !== undefined && <span data-widget-caption-count className="flex-none tabular-nums">{count}</span>}
-      {folded && brief}
-      {folded && fresh && <NewDot aria-hidden="true" />}
+      {count !== undefined && <span data-widget-caption-count className="min-w-0 shrink-[99] truncate tabular-nums">{count}</span>}
+      {!!ng && <span data-widget-ng className="flex-none tabular-nums">{t("inbox.right.ng", { n: ng })}</span>}
+      {(brief || fresh) && (
+        <span data-widget-brief data-folded={folded || undefined} aria-hidden={!folded}>
+          <span className="flex min-w-0 items-center">
+            {brief}
+            {fresh && <NewDot aria-hidden="true" />}
+          </span>
+        </span>
+      )}
     </>
   );
   return (
-    <section data-inbox-widget={card.key} data-active={active || undefined}
+    <section data-inbox-widget={card.key} data-fold-surface="" data-active={active || undefined}
       aria-label={label} tabIndex={-1} className="flex flex-col">
       <div data-widget-caption className="flex flex-none items-center">
         {opens ? (

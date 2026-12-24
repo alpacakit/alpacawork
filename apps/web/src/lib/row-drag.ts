@@ -13,8 +13,8 @@ export function landing(boxes: readonly { top: number; height: number }[], from:
   const held = boxes[from]!;
   const top = held.top + dy, bottom = top + held.height;
   let to = from;
-  while (to < boxes.length - 1 && bottom > boxes[to + 1]!.top + boxes[to + 1]!.height / 2) to++;
-  while (to > 0 && top < boxes[to - 1]!.top + boxes[to - 1]!.height / 2) to--;
+  while (dy > 0 && to < boxes.length - 1 && bottom > boxes[to + 1]!.top + boxes[to + 1]!.height / 2) to++;
+  while (dy < 0 && to > 0 && top < boxes[to - 1]!.top + boxes[to - 1]!.height / 2) to--;
   return to;
 }
 
@@ -76,9 +76,10 @@ export function useRowDrag(list: RefObject<HTMLElement | null>, drop: (id: strin
     const scroll = () => {
       frame = requestAnimationFrame(scroll);
       if (!scroller) return;
-      const view = scroller.getBoundingClientRect(), before = scroller.scrollTop;
-      if (y < view.top + EDGE && now.dy > -box.top) scroller.scrollTop -= STEP;
-      else if (y > view.bottom - EDGE && now.dy < last.top + last.height - box.height - box.top) scroller.scrollTop += STEP;
+      const view = scroller.getBoundingClientRect(), rows = root.getBoundingClientRect(), before = scroller.scrollTop;
+      // On to the list's own end, so a row taller than what is left of it is seen in its place there.
+      if (y < view.top + EDGE && rows.top < view.top) scroller.scrollTop -= STEP;
+      else if (y > view.bottom - EDGE && rows.bottom > view.bottom) scroller.scrollTop += STEP;
       if (scroller.scrollTop !== before) place();
     };
     const onMove = (event: PointerEvent) => {
@@ -87,6 +88,8 @@ export function useRowDrag(list: RefObject<HTMLElement | null>, drop: (id: strin
       if (!lifted) {
         if (Math.abs(y - startY) < SLOP) return;
         lifted = true;
+        // Rows trading places would have the browser scroll after the one it holds in view.
+        root.style.overflowAnchor = 'none';
         handle.setPointerCapture(pointer);
         frame = requestAnimationFrame(scroll);
       }
@@ -117,6 +120,7 @@ export function useRowDrag(list: RefObject<HTMLElement | null>, drop: (id: strin
       swallowClick();
       landed.current = { index: keep ? now.to : from, top: box.top + now.dy };
       setHeld(null);
+      requestAnimationFrame(() => requestAnimationFrame(() => { root.style.overflowAnchor = ''; }));
       if (keep && now.to !== from) latest.current(id, now.to);
     };
     window.addEventListener('pointermove', onMove);
