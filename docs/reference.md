@@ -112,6 +112,8 @@ The screen and these read commands use the same counts. A person or the coordina
 | `alpacawork analysis findings --task <task>` | Places in that timeline worth a look, each by a rule with its threshold and evidence |
 | `alpacawork analysis at --task <task> --at <ISO>` | The situation at one instant: states, Runs and their steps, the queue, open questions, recent history, and the Task's values then (as `task values --at` reads them; null with `valuesReason` when not known) |
 | `alpacawork analysis changes --period 28d` | When what Runs ran under changed (version, skills, instruction files) |
+| `alpacawork analysis setting-changes --period 7d` | Each change of a policy, check, automation, skill or model rule, with the results before and after it |
+| `alpacawork analysis setting-changes --change <id>` | One of those changes: what was edited and the subjects behind its counts |
 
 Periods are `today`, `7d`, `28d` and `all`. Use `--end YYYY-MM-DD` to move the first three periods.
 Use inclusive `--from YYYY-MM-DD` and `--to YYYY-MM-DD` for a custom range. The server's time zone can be
@@ -212,6 +214,24 @@ changes need the Runs' condition records and compare each agent's Runs in the or
 counts the period's Runs that have them. A placement's agent, model and effort are its task's: they come from the
 launch records, compare the Runs of that placement, and appear as `change` marks of `analysis trace` only. An item added to or gone from a set already recorded
 is a change; the first conditions recorded are not.
+
+`analysis setting-changes` counts every kind of setting by one rule. Edits of one setting within 12 hours of the first
+are one change. The sides before and after it are equally long, at most 7 days, and end where another version of the
+same setting begins. A side shows its share from 10 counted subjects, and `higher` or `lower` is stated only when both
+sides have 10 and the difference passes a test (Fisher's exact, p below 0.05). What is counted depends on the kind:
+
+| Kind | Subject | Good result |
+| --- | --- | --- |
+| Check | A checklist item made from it | Its first verdict is OK |
+| Automation | A live run of it | The run is done |
+| Model rule | A request it could apply to | The result is adopted |
+| Policy, skill | A task you requested in its project, or one that used the skill | Accepted with no correction |
+
+Policy and skill results are marked `approximate`: much besides that one setting decides whether a task is accepted.
+`others` lists the other settings changed in the same time. `--scope self` leaves out nested projects; a Task Run
+always reads its own project alone, so a person gets the same numbers with `--project` and `--scope self`. The change
+ids of the list are what `--change` takes. `--period`, `--from` and `--to` pick changes by when the version in effect
+changed, not the time each side covers.
 
 A turn starts with one user message, direct task instruction or answer. A screen message keeps the same key
 across the tasks it instructs. A child request inherits its caller's turn. A return continuation follows the

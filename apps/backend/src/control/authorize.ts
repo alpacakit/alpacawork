@@ -80,6 +80,13 @@ export function canReadModelRule(db: DatabaseSync, caller: Caller, key: ModelRul
   });
 }
 
+export function canReadTask(db: DatabaseSync, caller: Caller, task: string): boolean {
+  return canRead(() => {
+    authorize(db, caller, { name: 'task.read' }, { task, quote: null });
+    return true;
+  });
+}
+
 export function canReadHistoryScope(db: DatabaseSync, caller: Caller, scope: HistoryScope): boolean {
   if (scope.kind === 'model-rule') {
     const key = modelRuleKeySchema.parse(JSON.parse(scope.targetId));

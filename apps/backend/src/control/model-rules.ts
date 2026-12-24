@@ -50,6 +50,19 @@ const EMPTY_ORDER: ModelRuleOrder = { prefix: [], exclude: [], preferTo: [] };
 export const modelRootKey = (coordinator = false) => modelOrderKey(null, null, null, coordinator);
 const orderOf = (version: ModelRuleVersion | null): ModelRuleOrder => version ? modelRuleOrderSchema.parse(version.content) : EMPTY_ORDER;
 const rowOf = (version: Pick<ModelRuleVersion, 'content'>): ModelRuleRow => modelRuleRowSchema.parse(version.content);
+/** A work row's name after its parent's, as it is chosen by. `definition` reads the latest version of a row. */
+function rowPath(row: ModelRuleVersion, definition: (work: string) => ModelRuleVersion | null): string {
+  const { name, parent } = rowOf(row);
+  const ancestor = parent ? definition(parent) : null;
+  return ancestor ? `${rowOf(ancestor).name}/${name}` : name;
+}
+/** What the change history calls a rule: a row by its own name, an order by its work row, folder and check. */
+export function modelRuleTitle(key: ModelRuleKey, saved: Pick<ModelRuleVersion, 'content'> | null,
+  definition: (work: string) => ModelRuleVersion | null): string {
+  if (key.kind === 'row') return rowOf(saved!).name;
+  return [key.work ? rowPath(definition(key.work)!, definition) : key.coordinator ? 'Coordinator' : 'Default', key.target?.folder,
+    key.target?.kind === 'check' && key.target.check].filter(Boolean).join(' · ');
+}
 const explicitRows = (prefix: AiStackPrefix): AiPrefixRow[] => prefix.filter(row => row !== 'stop');
 /** The order's AIs as this reader takes them: the coordinator shares the Default order, apart from its effort. */
 function prefixOf(version: ModelRuleVersion | null, coordinator: boolean): AiStackPrefix {
@@ -78,6 +91,21 @@ function decodeVersion(row: SqlRow): ModelRuleVersion {
     trial: row.trial === null ? null : modelRuleTrialSchema.parse(JSON.parse(String(row.trial))),
     origin: row.origin as ModelRuleOrigin, changeId: String(row.change_id), createdAt: String(row.created_at),
   };
+}
+
+/** Every saved version of every rule, oldest first. */
+export const readModelVersions = (db: DatabaseSync) =>
+  db.prepare(`SELECT ${versionColumns} FROM model_rule_versions ORDER BY id`).all().map(decodeVersion);
+
+/** The lasting version a rule stands at, given its latest one; `versionOf` reads another version of the same rule. */
+export function normalModelVersion(latest: ModelRuleVersion | null, versionOf: (version: number) => ModelRuleVersion | null) {
+  if (!latest || latest.state === 'normal') return latest && 'cleared' in latest.content ? null : latest;
+  return latest.returnVersion === null ? null : versionOf(latest.returnVersion);
+}
+
+/** The version of a rule in effect at `at`: a temporary or trial one until it expires, else the lasting one. */
+export function activeModelVersion(latest: ModelRuleVersion | null, at: string, versionOf: (version: number) => ModelRuleVersion | null) {
+  return latest?.expiresAt && latest.createdAt <= at && latest.expiresAt > at ? latest : normalModelVersion(latest, versionOf);
 }
 
 function expectedSelectionError(error: unknown): error is Error {
@@ -159,7 +187,7 @@ export class ModelRules {
   }
 
   private effective(latest: ModelRuleVersion | null, at = this.now) {
-    return latest?.expiresAt && latest.createdAt <= at && latest.expiresAt > at ? latest : this.latestNormal(latest);
+    return activeModelVersion(latest, at, version => this.find(latest!.key, version));
   }
 
   private latestIn(project: string | null): ModelRuleVersion[] {
@@ -186,9 +214,7 @@ export class ModelRules {
   }
 
   private path(row: ModelRuleVersion): string {
-    const { name, parent } = rowOf(row);
-    const ancestor = parent ? this.definition(parent) : null;
-    return ancestor ? `${rowOf(ancestor).name}/${name}` : name;
+    return rowPath(row, work => this.definition(work));
   }
 
   private resolveWork(project: string | null, work: string, options: { deleted?: boolean; optional?: boolean } = {}) {
@@ -746,8 +772,7 @@ export class ModelRules {
   }
 
   private latestNormal(latest: ModelRuleVersion | null) {
-    if (!latest || latest.state === 'normal') return latest && 'cleared' in latest.content ? null : latest;
-    return latest.returnVersion === null ? null : this.find(latest.key, latest.returnVersion);
+    return normalModelVersion(latest, version => this.find(latest!.key, version));
   }
 
   private insert(edit: RuleEdit, latest: ModelRuleVersion | null, changeId: string) {
@@ -936,8 +961,7 @@ export class ModelRules {
       if (shared && reasonId !== null) sharedId = reasonId;
       recordModelRuleHistory(this.db, {
         at, actor, project: key.project, targetId: JSON.stringify(key),
-        title: key.kind === 'row' ? rowOf(active!).name : [key.work ? this.path(this.definition(key.work)!) : key.coordinator ? 'Coordinator' : 'Default', key.target?.folder,
-          key.target?.kind === 'check' && key.target.check].filter(Boolean).join(' · '),
+        title: modelRuleTitle(key, active, work => this.definition(work)),
         action: 'to' in edit ? 'restored' : !active || key.kind === 'row' && rowOf(active).deleted ? 'removed' : previous ? 'updated' : 'created',
         beforeVersionId: previous?.id ?? null, afterVersionId, reasonId,
       });

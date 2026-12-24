@@ -1,3 +1,5 @@
+import type { AnalysisSettingChangesInput } from '@alpacawork/contract/setting-changes';
+import { countedProject, readSettingChanges } from './setting-reads.js';
 import { acceptanceOf, coreMetrics, withoutCorrection } from './core-metrics.js';
 import { reworkMetrics } from './rework-metrics.js';
 import { performance } from 'node:perf_hooks';
@@ -394,6 +396,11 @@ class ScopedAnalysis {
 
   head(input: Parameters<typeof makeHead>[4]) {
     return makeHead(this.project, this.timeZone, this.today, this.firstDay, input);
+  }
+
+  /** What the counted projects hold, for a read that counts it by rules of its own. */
+  counted() {
+    return { nodes: this.facts.nodes, units: this.view!.allUnits, launches: this.datedLaunches.map(item => item.run) };
   }
 
   private taskKeys(unit: Unit, by: AnalysisTaskBy): TaskDimensionValue[] {
@@ -1301,10 +1308,11 @@ export class AnalysisReader {
    * Reported model names are also fixed before gathering the answer, even if a tally arrives while counting yields.
    */
   private async scoped<T>(input: { project?: string; timeZone?: string }, caller: Caller, needs: 'facts' | 'scope',
-    apply: (view: ScopedAnalysis, slices: Slices) => T | Promise<T>, slices = new Slices()): Promise<T> {
+    apply: (view: ScopedAnalysis, slices: Slices) => T | Promise<T>, slices = new Slices(),
+    narrow: (readScope: string | null) => string | null = readScope => readScope): Promise<T> {
     this.started = true;
     const { facts, extra: { readScope, project } } = await this.facts.read(db => {
-      const { readScope } = authorize(db, caller, { name: 'task.list' }, { task: null, quote: null });
+      const readScope = narrow(authorize(db, caller, { name: 'task.list' }, { task: null, quote: null }).readScope);
       return { readScope, project: analysisProject(input.project, readScope) };
     });
     const zone = input.timeZone ?? this.timeZone;
@@ -1423,6 +1431,13 @@ export class AnalysisReader {
   }
   /** The user's actions on every task, read from the same facts as the counts, for a reader that splits waits as they do. */
   activity(caller: Caller) { return this.scoped({}, caller, 'facts', view => view.activity()); }
+  settingChanges(input: AnalysisSettingChangesInput, caller: Caller) {
+    let narrowed: string | null = null;
+    return this.scoped(input, caller, 'scope', (view, slices) => this.withDb(db => readSettingChanges(db, this.root, caller, input, {
+      head: view.head(input), project: view.project, scope: narrowed === null ? 'subtree' : 'self', now: view.now,
+      allows: view.allows, date: view.date, ...view.counted(),
+    }, slices)), this.detailSlices(), readScope => narrowed = countedProject(input, readScope));
+  }
   changes(input: AnalysisChangesInput, caller: Caller) {
     return this.scoped(input, caller, 'scope', (view, slices) => readChanges(this.root, view.head(input), view.datedLaunches, input, slices));
   }

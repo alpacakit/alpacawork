@@ -1,0 +1,297 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
+import { test, type TestContext } from 'node:test';
+import { ControlStore } from '@alpacawork/db';
+import type { RunConditions } from '@alpacawork/contract/run';
+import type { SettingChangesView, SettingKind } from '@alpacawork/contract/setting-changes';
+import { AnalysisReader } from '@alpacawork/backend/test-dist/analysis/reads.js';
+import { measureChange, settingRecords } from '@alpacawork/backend/test-dist/analysis/setting-changes.js';
+import { settingSources, type SettingRead } from '@alpacawork/backend/test-dist/analysis/setting-sources.js';
+import { TaskRepository } from '@alpacawork/backend/test-dist/control/task-store.js';
+import { initialControlDocument } from '@alpacawork/raw';
+import { initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
+
+const DAY = 86_400_000;
+/** A day of November 2026, which every source test counts from day 30. */
+const day = (n: number, hour = 0) => new Date(Date.UTC(2026, 10, n, hour)).toISOString();
+const NOW = Date.parse(day(30));
+
+function workspace(t: TestContext) {
+  const root = mkdtempSync(join(tmpdir(), 'alpacawork-setting-sources-'));
+  const project = initializeControlFixture(root);
+  const store = new ControlStore(root, { busyTimeoutMs: 1_000 });
+  t.after(() => { store.close(); rmSync(root, { recursive: true, force: true }); });
+  const db = store.connection;
+  // The rows stand for what many writers made; their parents are not seeded.
+  db.exec('PRAGMA foreign_keys=OFF');
+  return { root, project, store, db };
+}
+
+const insert = (db: DatabaseSync, table: string, row: Record<string, SQLInputValue>) =>
+  Number(db.prepare(`INSERT INTO ${table}(${Object.keys(row).join(',')}) VALUES (${Object.keys(row).map(() => '?').join(',')})`)
+    .run(...Object.values(row)).lastInsertRowid);
+const uuidOf = (db: DatabaseSync, id: string) => String(db.prepare('SELECT id FROM tasks WHERE external_id=?').get(id)!.id);
+
+function reading(db: DatabaseSync, over: Partial<SettingRead> = {}): SettingRead {
+  return { db, nodes: new Map(), units: [], launches: [], allows: () => true, reaches: () => true, conditions: () => null, ...over };
+}
+
+/** One kind's changes and the subjects placed around them, each subject named by `name`. */
+function counts(read: SettingRead, kind: SettingKind, name: (ref: any) => string = ref => ref.task) {
+  const source = settingSources.find(each => each.kind === kind)!, opened = source.open(read);
+  const records = opened.timelines.flatMap(timeline => settingRecords(source, timeline));
+  const subjects = [...opened.subjects(new Set(opened.timelines.map(timeline => timeline.target.id)), 0)];
+  const of = (target: string) => subjects.filter(subject => subject.target === target);
+  return {
+    records, of,
+    change(id: string) {
+      const record = records.find(each => each.points.some(point => point.id === id))!;
+      const measured = measureChange(record, of(record.timeline.target.id), NOW);
+      return { record, comparison: measured.comparison,
+        placed: measured.placed.map(each => `${name(each.subject.ref)} ${each.side} ${each.bin}`).sort() };
+    },
+  };
+}
+
+function checkEvent(db: DatabaseSync, project: string | null, entry: string, kind: string, detail: unknown, at: string) {
+  return insert(db, 'check_catalog_events', { project_task_id: project === null ? null : uuidOf(db, project), entry, kind,
+    definition: JSON.stringify(detail), at, actor: '{"kind":"human"}' });
+}
+const definition = (pass: string, path = 'Quality') => ({ path, text: 'Build passes', when: 'Code', pass, how: 'self', from: [] });
+function checkItem(db: DatabaseSync, task: string, item: number, at: string, verdict: 'ok' | 'ng' | null,
+  source: { check: string; revision: number; global?: { check: string; revision: number } }) {
+  const add = (kind: string, time: string, detail: unknown) => insert(db, 'checklist_events',
+    { task_id: uuidOf(db, task), item, kind, at: time, run_id: null, because: null, detail: JSON.stringify(detail) });
+  add('added', at, { text: 'Build passes', pass: 'Green', how: 'self', path: null,
+    source: { kind: 'catalog', project: 'P1', catalogRevision: source.revision, ...source } });
+  if (verdict) add(verdict, at, { version: 1, generation: 0, note: 'Checked' });
+}
+
+test('a global check change counts the items of the checks that follow it, and a move is no change', t => {
+  const { root, project, db } = workspace(t);
+  const task = seedFixtureTask(root, project, 'Checked work').id;
+  const global = checkEvent(db, null, 'K1', 'added', definition('Green'), day(1));
+  const follow = checkEvent(db, project, 'K2', 'followed', { global: 'K1', how: 'self' }, day(2));
+  const own = checkEvent(db, project, 'K3', 'added', definition('Green'), day(2));
+  const changed = checkEvent(db, null, 'K1', 'changed', definition('Green on every system'), day(20));
+  const moved = checkEvent(db, project, 'K3', 'changed', definition('Green', 'Release'), day(22));
+  checkItem(db, task, 1, day(15), 'ok', { check: 'K2', revision: follow, global: { check: 'K1', revision: global } });
+  checkItem(db, task, 2, day(23), 'ng', { check: 'K2', revision: follow, global: { check: 'K1', revision: changed } });
+  checkItem(db, task, 3, day(23), 'ok', { check: 'K3', revision: moved });
+
+  const checks = counts(reading(db), 'check', ref => ref.item);
+  assert.deepEqual(checks.change(`check:${changed}`).placed, ['C1 before counted', 'C2 after counted']);
+  // The follower shows its own start alone: what it took from the global check is that check's change.
+  assert.deepEqual(checks.records.filter(record => record.timeline.target.id === 'K2').map(record => record.id), [`check:${follow}`]);
+  assert.deepEqual(checks.records.filter(record => record.timeline.target.id === 'K3').map(record => record.id), [`check:${own}`]);
+  assert.deepEqual(checks.of('K3').map(subject => subject.version), [{ state: 'known', id: String(own) }]);
+});
+
+test('a policy change counts the tasks it reaches; a parent project\'s policy is its own change', t => {
+  const { project, db } = workspace(t);
+  const policy = (place: string, revision: number, at: string) => insert(db, 'policy_versions',
+    { project: place, revision, text: `Policy ${place} ${revision}`, created_at: at });
+  policy(project, 1, day(1));
+  policy('P1', 1, day(1));
+  const changed = policy(project, 2, day(20));
+  const parent = policy('P1', 2, day(21));
+  const unit = (id: string, requested: string, passed: boolean) => ({
+    node: { id, project, requested: true, state: 'done' }, launches: [],
+    outcome: { requestedAt: requested, acceptedAt: requested, passed },
+  }) as unknown as SettingRead['units'][number];
+
+  const policies = counts(reading(db, { units: [unit('T1', day(15), false), unit('T2', day(22), true)] }), 'policy');
+  assert.deepEqual(policies.change(`policy:${changed}`).placed, ['T1 before counted', 'T2 after counted']);
+  assert.deepEqual(policies.change(`policy:${parent}`).placed, ['T1 before counted', 'T2 after counted']);
+});
+
+function modelRequest(db: DatabaseSync, project: string, id: string, at: string,
+  key: { work: string; check?: string }, candidates: { version: number | null; model: string; source?: string; named?: boolean }[],
+  runs: string[], code: string | null) {
+  const target = key.check ? { kind: 'check', project, check: key.check, folder: 'quality' } : null;
+  insert(db, 'requests', { id, task_id: 'T1', placement_id: 'placed', placement_revision: 1, task_hash: 'hash', mode: 'new', body: '',
+    purpose: 'instruction', author: '{"kind":"human"}', submitted_at: at, delivery_state: 'recorded_unconfirmed',
+    model_pick: JSON.stringify({ project, key: { coordinator: false, work: key.work, target }, workVersion: null, rootVersion: null,
+      candidates: candidates.map(({ version, model, source = 'work', named = false }, rank) =>
+        ({ agent: 'claude', effective: { model }, source, rank, version, project, named })),
+      excluded: [], selected: null, summary: '', inputs: { request: {}, requestSelected: null, userNamed: false, automation: false, placement: null } }) });
+  const numbers = runs.map(model => {
+    const number = Number(db.prepare('SELECT coalesce(max(id),0)+1 AS id FROM runs').get()!.id);
+    insert(db, 'runs', { id: number, record: JSON.stringify({ id: `R${number}`, role: 'owner', task: 'T1', placementId: 'placed',
+      requestId: id, attempt: runs.indexOf(model), state: 'joined', agent: 'claude', launch: { values: { model } }, started_at: at }) });
+    return number;
+  });
+  if (code) insert(db, 'result_decisions', { id: `decision-${id}`, task_id: 'T1', source_id: id, at, origin: 'standalone',
+    actor_kind: 'user', subject_request_id: id, subject_run_id: numbers.length === 1 ? numbers[0]! : null, code, aspects: '[]' });
+}
+function modelRule(db: DatabaseSync, project: string | null, work: string | null, version: number, at: string,
+  { check, content = { prefix: [], exclude: [{ model: `not-${version}` }], preferTo: [] }, expires }:
+    { check?: string; content?: unknown; expires?: string } = {}) {
+  return insert(db, 'model_rule_versions', { kind: 'order', project, coordinator: 0, work,
+    target: check ? JSON.stringify({ kind: 'check', project, check, folder: 'quality' }) : null, version, content: JSON.stringify(content),
+    state: expires ? 'temporary' : 'normal', expires_at: expires ?? null, return_version: expires ? version - 1 : null,
+    origin: 'user', change_id: `change-${version}`, created_at: at });
+}
+const workRow = (db: DatabaseSync, work: string, parent: string | null) => insert(db, 'model_rule_versions', {
+  kind: 'row', project: null, coordinator: 0, work, target: null, version: 1,
+  content: JSON.stringify({ name: `Work ${work.slice(1)}`, parent, description: '', deleted: false }), state: 'normal', origin: 'user', change_id: work,
+  created_at: day(1) });
+
+test('a model rule counts the requests it could apply to, by the version their Runs used', t => {
+  const { project, db } = workspace(t);
+  workRow(db, 'W5', null);
+  workRow(db, 'W6', 'W5');
+  insert(db, 'placements', { id: 'placed', task_id: 'T1', agent_id: 'agent', profile_key: 'profile', responsible: 1,
+    revision: 1, started_at: day(1) });
+  const oneCheck = modelRule(db, project, 'W5', 1, day(10), { check: 'K1' });
+  const changedCheck = modelRule(db, project, 'W5', 2, day(20), { check: 'K1' });
+  const work = modelRule(db, project, 'W5', 1, day(10));
+  const changedWork = modelRule(db, project, 'W5', 2, day(20));
+  const by = (version: number | null, model: string, over = {}) => [{ version, model, ...over }];
+  modelRequest(db, project, 'one-before', day(15), { work: 'W5', check: 'K1' }, by(oneCheck, 'a'), ['a'], 'adopted');
+  modelRequest(db, project, 'one-after', day(21), { work: 'W5', check: 'K1' }, by(changedCheck, 'a'), ['a'], 'fix');
+  modelRequest(db, project, 'other-check', day(15), { work: 'W5', check: 'K2' }, by(work, 'a'), ['a'], 'adopted');
+  modelRequest(db, project, 'child-work', day(21), { work: 'W6' }, by(changedWork, 'a'), ['a'], 'adopted');
+  modelRequest(db, project, 'named', day(21), { work: 'W5' }, by(null, 'b', { source: 'request', named: true }), ['b'], 'adopted');
+  modelRequest(db, project, 'two-candidates', day(21), { work: 'W5' },
+    [{ version: changedWork, model: 'a' }, { version: null, model: 'b', source: 'request' }], ['a', 'b'], null);
+
+  // Before the first rule: a request no rule decided counts for having none, one that named its AI does not.
+  modelRequest(db, project, 'no-rule', day(8), { work: 'W5' }, by(null, 'a', { source: 'root' }), ['a'], 'adopted');
+  modelRequest(db, project, 'named-with-no-rule', day(8), { work: 'W5' }, by(null, 'b', { named: true }), ['b'], 'adopted');
+
+  const rules = counts(reading(db), 'model-rule', ref => ref.request);
+  assert.deepEqual(rules.change(`model-rule:${work}`).placed.filter(each => each.includes('no-rule')),
+    ['named-with-no-rule before bypassed', 'no-rule before counted']);
+  assert.deepEqual(rules.change(`model-rule:${changedCheck}`).placed, ['one-after after counted', 'one-before before counted']);
+  assert.deepEqual(rules.change(`model-rule:${changedWork}`).placed, ['child-work after counted', 'named after bypassed',
+    'one-after after bypassed', 'one-before before bypassed', 'other-check before counted', 'two-candidates after unresolved']);
+});
+
+test('a model rule stands at its own version until it expires or is removed, then at the rule above', t => {
+  const { project, db } = workspace(t);
+  workRow(db, 'W5', null);
+  const above = modelRule(db, null, 'W5', 1, day(2));
+  const first = modelRule(db, project, 'W5', 1, day(5));
+  const temporary = modelRule(db, project, 'W5', 2, day(10), { expires: day(12) });
+  const removed = modelRule(db, project, 'W5', 3, day(15), { content: { cleared: true, prefix: [] } });
+  const source = settingSources.find(each => each.kind === 'model-rule')!;
+  const timeline = source.open(reading(db)).timelines.find(each => each.target.project === project && each.spans.length)!;
+  assert.deepEqual(timeline.spans.map(span => [span.from, span.version, span.cause.by]), [
+    [Date.parse(day(2)), String(above), 'inherited'], [Date.parse(day(5)), String(first), 'edit'],
+    [Date.parse(day(10)), String(temporary), 'edit'], [Date.parse(day(12)), String(first), 'expiry'],
+    [Date.parse(day(15)), String(above), 'edit'],
+  ]);
+  assert.equal(timeline.edits.at(-1)!.id, `model-rule:${removed}`);
+  // These rows were saved with no change history, and are still named as it would name them.
+  assert.equal(timeline.target.title, 'Work 5');
+});
+
+test('saving an automation changes nothing until it is enabled', t => {
+  const { db } = workspace(t);
+  insert(db, 'automations', { id: 'automation', number: 1, name: 'Nightly', latest_digest: 'c', revision: 5 });
+  const change = (revision: number, kind: string, digest: string, at: string) => insert(db, 'automation_changes',
+    { automation_id: 'automation', revision, kind, actor: 'human', digest, at });
+  change(1, 'created', 'a', day(1));
+  change(2, 'enabled', 'a', day(1));
+  change(3, 'saved', 'b', day(18));
+  change(4, 'enabled', 'b', day(20));
+  change(5, 'saved', 'c', day(24));
+  const run = (number: number, activation: number, state: string, at: string) => insert(db, 'automation_runs', {
+    automation_id: 'automation', number, digest: 'a', activation_revision: activation, mode: 'live', trigger_kind: 'schedule',
+    trigger_ref: 'x', state, at, last_at: at, finished_at: at });
+  run(1, 2, 'done', day(19));
+  run(2, 4, 'failed', day(21));
+
+  const automations = counts(reading(db), 'automation', ref => `run ${ref.run}`);
+  const enabled = automations.change('automation:A1:3');
+  assert.equal(enabled.record.id, 'automation:A1:4');
+  assert.deepEqual(enabled.record.points.map(point => [point.id, point.effective]), [['automation:A1:3', false], ['automation:A1:4', true]]);
+  assert.deepEqual(enabled.placed, ['run 1 before counted', 'run 2 after counted']);
+  assert.equal(automations.change('automation:A1:5').record.row, 'not-live');
+});
+
+test('a skill changes when its readable content does, and only its own folder\'s use is counted', t => {
+  const { db } = workspace(t);
+  const folder = '/home/someone/.agents/skills';
+  const conditions = new Map<string, RunConditions>();
+  const launches: any[] = [];
+  const run = (id: string, at: string, personal: string | null | undefined, project?: string, own = folder) => {
+    launches.push({ id, task: 'T1', agent: 'codex', model: null, effort: null, started: Date.parse(at), live: false });
+    conditions.set(id, { skills: [
+      { scope: 'personal', folder: own, items: personal === undefined ? [] : [{ name: 'ask', digest: personal }] },
+      ...project === undefined ? [] : [{ scope: 'project', folder: '/work/.agents/skills', items: [{ name: 'ask', digest: project }] }],
+    ], instructions: [], version: '1' } as unknown as RunConditions);
+  };
+  run('R1', day(15), 'first');
+  run('R2', day(16), null);
+  run('R3', day(17), 'first');
+  run('R4', day(20), 'second');
+  run('R5', day(22), 'second', 'theirs');
+  run('R6', day(23), undefined, 'theirs', '/home/someone/.claude/skills');
+  // R9 has no conditions record; its transcript still tells that it used the skill.
+  for (const id of [...launches.map(run => run.id), 'R9']) insert(db, 'analysis_run_skills',
+    { run_id: Number(id.slice(1)), parser_version: 3, state: 'complete', names: '["ask"]', observed_at: 0 });
+  const unit = (id: string, at: string, runs: string[]) => ({
+    node: { id, project: 'P1', requested: true, state: 'done' }, launches: runs.map(run => ({ id: run })),
+    outcome: { requestedAt: at, acceptedAt: at, passed: true },
+  }) as unknown as SettingRead['units'][number];
+  const units = [unit('before', day(16), ['R1']), unit('after', day(21), ['R4']), unit('partly-unrecorded', day(21), ['R4', 'R9']),
+    unit('two-contents', day(22), ['R5']), unit('project-only', day(23), ['R6'])];
+
+  const skills = counts(reading(db, { units, launches, conditions: id => conditions.get(id) ?? null }), 'skill');
+  assert.deepEqual(skills.records.map(record => record.id), [`skill:.agents/skills:ask@${Date.parse(day(20))}`]);
+  assert.deepEqual(skills.change(skills.records[0]!.id).placed,
+    ['after after counted', 'before before counted', 'partly-unrecorded after unresolved', 'two-contents after unresolved']);
+});
+
+test('an owner\'s Run reads the same numbers as a person reading its project alone, and nothing outside it', async t => {
+  const { root, project, store, db } = workspace(t);
+  const addProject = (parent: string, title: string) => store.write(() => new TaskRepository(root, db).create('project', id => ({
+    values: {}, settings: { color: '#39659b' },
+    meta: initialControlDocument(id, parent, title, { kind: 'project', userRequested: false, actor: { kind: 'human' } }) })));
+  db.exec('PRAGMA foreign_keys=ON');
+  const below = addProject(project, 'Below'), beside = addProject('P1', 'Beside');
+  const own = seedFixtureTask(root, project, 'Own work').id, lower = seedFixtureTask(root, below, 'Lower work').id;
+  const other = seedFixtureTask(root, beside, 'Other work').id;
+  db.exec('PRAGMA foreign_keys=OFF');
+  const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();
+  const first = checkEvent(db, project, 'K1', 'added', definition('Green'), ago(20));
+  const changed = insert(db, 'check_catalog_events', { project_task_id: uuidOf(db, project), entry: 'K1', kind: 'changed',
+    definition: JSON.stringify(definition('Green twice')), at: ago(10), actor: '{"kind":"human"}', source_task_id: uuidOf(db, other) });
+  checkEvent(db, beside, 'K2', 'added', definition('Green'), ago(20));
+  checkItem(db, own, 1, ago(12), 'ok', { check: 'K1', revision: first });
+  checkItem(db, own, 2, ago(8), 'ng', { check: 'K1', revision: changed });
+  checkItem(db, lower, 1, ago(8), 'ok', { check: 'K1', revision: changed });
+  checkItem(db, other, 1, ago(8), 'ok', { check: 'K1', revision: changed });
+  // A rule of this project whose check is one of the project beside: the Run cannot read that project.
+  insert(db, 'model_rule_versions', { kind: 'order', project, coordinator: 0, work: 'W1',
+    target: JSON.stringify({ kind: 'check', project: beside, check: 'K2', folder: 'quality' }), version: 1,
+    content: '{"prefix":[],"exclude":[],"preferTo":[]}', state: 'normal', origin: 'user', change_id: 'beside', created_at: ago(10) });
+  insert(db, 'automations', { id: 'automation', number: 1, project_task_id: uuidOf(db, beside), name: 'Theirs', latest_digest: 'a', revision: 1 });
+  insert(db, 'automation_changes', { automation_id: 'automation', revision: 1, kind: 'created', actor: 'human', digest: 'a', at: ago(10) });
+
+  const reader = new AnalysisReader(root, Date.now());
+  t.after(() => reader.close());
+  const person = { kind: 'human' } as const;
+  const run = { kind: 'run', taskId: own, runId: 'R1', placementId: 'placed', role: 'owner', responsible: true } as const;
+  const asPerson = await reader.settingChanges({ project, scope: 'self', period: '28d' }, person) as SettingChangesView;
+  const asRun = await reader.settingChanges({ period: '28d' }, run) as SettingChangesView;
+  const numbers = (view: SettingChangesView) => ({ project: view.head.project, scope: view.head.scope,
+    changes: view.changes.map(({ id, during, comparison, others }) => ({ id, during, comparison, others })) });
+  assert.deepEqual(numbers(asRun), numbers(asPerson));
+  // Besides the global rules every workspace starts with, only the project's own check changes are listed.
+  const mine = asRun.changes.filter(change => change.target.project !== null);
+  assert.deepEqual(mine.map(change => change.id), [`check:${changed}`, `check:${first}`]);
+  const change = mine[0]!;
+  assert.equal(change.comparison.state === 'none' || [change.comparison.before.counted, change.comparison.after.counted].join(), '1,1');
+  assert.equal(change.edits[0]!.task, null);
+  assert.equal(asPerson.changes.find(each => each.id === change.id)!.edits[0]!.task, other);
+  const detail = await reader.settingChanges({ change: `check:${changed}` }, run);
+  assert.ok('subjects' in detail && detail.subjects.every(subject => 'task' in subject.ref && subject.ref.task === own));
+  await assert.rejects(async () => reader.settingChanges({ scope: 'subtree' }, run), /own project/);
+  await assert.rejects(async () => reader.settingChanges({ change: 'check:999' }, run), /does not exist/);
+});

@@ -58,6 +58,32 @@ export function catalogState(db: DatabaseSync, scopes: readonly Scope[], check?:
   return foldCatalogEvents(rows, byScope);
 }
 
+/** What one event of a registration's own (a folder's is not one) does to it. */
+export function applyCatalogEvent(entry: Entry, revision: number, { kind, detail }: CatalogEvent) {
+  entry.revision = revision;
+  switch (kind) {
+    case 'added': case 'promoted': {
+      const { auto, sources: _sources, ...definition } = detail as Definition & { auto?: true; sources?: unknown };
+      entry.definition = definition;
+      if (auto) entry.auto = auto;
+      break;
+    }
+    case 'changed': entry.definition = detail; break;
+    case 'followed': entry.link = detail; entry.method = detail; break;
+    case 'overridden': entry.method = detail; break;
+    case 'unfollowed': delete entry.link; delete entry.method; break;
+    case 'deleted': delete entry.definition; delete entry.link; delete entry.method; break;
+    case 'restored': {
+      const snapshot = detail as CheckSnapshot;
+      if (snapshot?.definition) entry.definition = snapshot.definition; else delete entry.definition;
+      if (snapshot?.link) entry.link = snapshot.link; else delete entry.link;
+      if (snapshot?.method) entry.method = snapshot.method; else delete entry.method;
+      if (snapshot?.auto) entry.auto = snapshot.auto; else delete entry.auto;
+      break;
+    }
+  }
+}
+
 type CatalogRow = Record<string, SQLOutputValue>;
 
 function foldCatalogEvents(rows: Iterable<CatalogRow>, byScope: ReadonlyMap<string | null, Scope>) {
@@ -73,28 +99,7 @@ function foldCatalogEvents(rows: Iterable<CatalogRow>, byScope: ReadonlyMap<stri
       continue;
     }
     const entry = entries.get(id) ?? { id, scope, revision };
-    entry.revision = revision;
-    switch (kind) {
-      case 'added': case 'promoted': {
-        const { auto, sources: _sources, ...definition } = detail as Definition & { auto?: true; sources?: unknown };
-        entry.definition = definition;
-        if (auto) entry.auto = auto;
-        break;
-      }
-      case 'changed': entry.definition = detail; break;
-      case 'followed': entry.link = detail; entry.method = detail; break;
-      case 'overridden': entry.method = detail; break;
-      case 'unfollowed': delete entry.link; delete entry.method; break;
-      case 'deleted': delete entry.definition; delete entry.link; delete entry.method; break;
-      case 'restored': {
-        const snapshot = detail as CheckSnapshot;
-        if (snapshot?.definition) entry.definition = snapshot.definition; else delete entry.definition;
-        if (snapshot?.link) entry.link = snapshot.link; else delete entry.link;
-        if (snapshot?.method) entry.method = snapshot.method; else delete entry.method;
-        if (snapshot?.auto) entry.auto = snapshot.auto; else delete entry.auto;
-        break;
-      }
-    }
+    applyCatalogEvent(entry, revision, { kind, detail } as CatalogEvent);
     entries.set(id, entry);
   }
   return { folders, entries };

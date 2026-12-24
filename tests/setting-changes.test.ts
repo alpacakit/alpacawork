@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { fisherP, measureChange, otherChanges, settingRecords, type SettingKindRules, type SettingSpan,
+  type SettingTimeline, type Subject } from '@alpacawork/backend/test-dist/analysis/setting-changes.js';
+
+const HOUR = 3_600_000, DAY = 24 * HOUR;
+const T0 = Date.parse('2026-12-01T00:00:00Z');
+const day = (days: number) => T0 + days * DAY;
+
+const check: SettingKindRules = { kind: 'check', measure: 'first-check-ok', basis: 'exact', countsWithoutVersion: false, hasRuns: true };
+
+type Step = { at: number; version: string | null; content?: string | null; by?: 'edit' | 'expiry' | 'inherited' };
+/** A setting whose first version was in effect from `day(0)`, then changed as `steps` say. */
+function timeline(steps: Step[], { id = 'K1', project = 'P1' as string | null, saved = [] as number[] } = {}): SettingTimeline {
+  const spans: SettingSpan[] = [{ from: day(0), version: 'v0', content: 'v0', cause: { by: 'edit', edit: 'e0' } },
+    ...steps.map((step, index): SettingSpan => ({ from: step.at, version: step.version,
+      content: step.content === undefined ? step.version : step.content,
+      cause: step.by === 'expiry' || step.by === 'inherited' ? { by: step.by } : { by: 'edit', edit: `e${index + 1}` } }))];
+  const edits = [{ id: 'e0', at: day(0) }, ...steps.flatMap((step, index) => !step.by || step.by === 'edit' ? [{ id: `e${index + 1}`, at: step.at }] : []),
+    ...saved.map((at, index) => ({ id: `s${index}`, at }))];
+  return { target: { id, title: id, project }, recordedFrom: null, initial: { version: null, content: null }, spans,
+    edits: edits.map(edit => ({ ...edit, atBasis: 'recorded' as const, lastSeenBefore: null, action: 'updated' as const, actor: null,
+      task: null, history: null, reasonId: null, supported: true })) };
+}
+
+/** `count` subjects spread over [from, from + span), the first `good` of them with a good result an hour after they began. */
+function subjects(version: string, from: number, count: number, good = count, { span = DAY, took = HOUR } = {}): Subject[] {
+  return Array.from({ length: count }, (_, index) => {
+    const began = from + Math.floor(span * index / count);
+    return { target: 'K1', ref: { kind: 'task' as const, task: `T${index + 1}` }, runs: [], began, settled: began + took, ended: true,
+      positive: index < good, version: { state: 'known' as const, id: version }, unconfirmed: null };
+  });
+}
+
+const change = (value: SettingTimeline, id = 'e1') => settingRecords(check, value).find(record => record.points.some(point => point.id === id))!;
+const sides = (measured: ReturnType<typeof measureChange>) => {
+  const comparison = measured.comparison;
+  assert.ok(comparison.state !== 'none');
+  return comparison;
+};
+
+test('edits within 12 hours are one change, and work begun between them counts on neither side', () => {
+  const value = timeline([{ at: day(5), version: 'v1' }, { at: day(5) + 3 * HOUR, version: 'v2' }]);
+  const records = settingRecords(check, value);
+  assert.equal(records.length, 2);
+  assert.deepEqual(change(value, 'e1'), records.find(record => record.id === 'e1'));
+  assert.deepEqual(change(value, 'e2').points.map(point => point.id), ['e1', 'e2']);
+  assert.equal(change(value, 'e2').id, 'e1');
+
+  const measured = measureChange(change(value), subjects('v1', day(5) + HOUR, 3, 3, { span: HOUR }), day(20));
+  assert.equal(measured.during, 3);
+  assert.deepEqual(measured.placed.map(placed => [placed.side, placed.bin]), Array(3).fill(['during', null]));
+});
+
+test('both sides are as long as the shorter of them can be', () => {
+  // The previous version was made two days before the change, so the side after stops at two days too.
+  const value = timeline([{ at: day(2), version: 'v1' }]);
+  const { window, before, after } = sides(measureChange(change(value), [], day(30)));
+  assert.deepEqual(window, { maxMs: 2 * DAY, limitedBy: 'previous-version', closed: true });
+  assert.equal(Date.parse(before.to) - Date.parse(before.from), 2 * DAY);
+  assert.equal(Date.parse(after.to) - Date.parse(after.from), 2 * DAY);
+});
+
+test('a temporary version ends the sides where it expires', () => {
+  const value = timeline([{ at: day(10), version: 'v1' }, { at: day(12), version: 'v0', by: 'expiry' }, { at: day(13), version: 'v3' }]);
+  const temporary = measureChange(change(value, 'e1'), [...subjects('v1', day(10), 4), ...subjects('v0', day(12), 5)], day(30));
+  assert.deepEqual([sides(temporary).window.limitedBy, sides(temporary).window.maxMs], ['expiry', 2 * DAY]);
+  assert.equal(temporary.placed.filter(placed => placed.side === 'after').length, 4);
+  // The next change reaches back only to the expiry, though the edit before it was three days earlier.
+  const next = sides(measureChange(change(value, 'e3'), [], day(30)));
+  assert.deepEqual([next.window.limitedBy, Date.parse(next.before.from)], ['previous-version', day(12)]);
+});
+
+test('every subject falls in exactly one count, and a result after the side is not in the share', () => {
+  const value = timeline([{ at: day(5), version: 'v1' }]);
+  const one = (began: number, over: Partial<Subject>): Subject => ({ ...subjects('v1', began, 1)[0]!, ...over });
+  const all = [
+    one(day(6), {}), one(day(6), { settled: day(13) }), one(day(6), { settled: null, positive: null, ended: false }),
+    one(day(6), { settled: null, positive: null }), one(day(6), { version: { state: 'mixed' } }),
+    one(day(6), { version: { state: 'unreadable' } }), one(day(6), { version: { state: 'known', id: 'v0' } }),
+    one(day(6), { version: { state: 'bypassed' } }),
+  ];
+  const measured = measureChange(change(value), all, day(30));
+  assert.deepEqual(measured.placed.map(placed => placed.bin),
+    ['counted', 'straddled', 'open', 'noResult', 'straddled', 'unresolved', 'unresolved', 'bypassed']);
+  const { after } = sides(measured);
+  assert.equal(after.counted, 1);
+  assert.equal(after.counted + after.open + after.straddled + after.unresolved + after.noResult + after.bypassed, all.length);
+});
+
+test('a difference is stated only where 10 on each side bear it out', () => {
+  const value = timeline([{ at: day(10), version: 'v1' }]);
+  const measure = (before: [number, number], after: [number, number]) => sides(measureChange(change(value),
+    [...subjects('v0', day(8), before[0], before[1]), ...subjects('v1', day(11), after[0], after[1])], day(30)));
+  const lower = measure([25, 16], [46, 15]);
+  assert.equal(lower.state === 'compared' && lower.difference, 'lower');
+  const unclear = measure([16, 16], [34, 34]);
+  assert.equal(unclear.state === 'compared' && unclear.difference, 'unclear');
+  const few = measure([9, 9], [20, 20]);
+  assert.equal(few.state, 'few');
+  assert.equal(few.before.share, null);
+  assert.ok(Math.abs(fisherP(16, 25, 15, 46) - 0.014) < 0.001);
+});
+
+test('too few says why, and how long to wait when waiting helps', () => {
+  const value = timeline([{ at: day(10), version: 'v1' }]);
+  const few = (all: Subject[], now: number) => {
+    const comparison = measureChange(change(value), all, now).comparison;
+    assert.ok(comparison.state === 'few');
+    return comparison;
+  };
+  // Before cannot reach 10 even at its longest.
+  assert.equal(few(subjects('v0', day(8), 9), day(11)).cause, 'before-short');
+  // Seven days have passed and after holds too few.
+  assert.equal(few([...subjects('v0', day(8), 12), ...subjects('v1', day(11), 3)], day(20)).cause, 'after-short');
+  // One day in, with 5 after: 10 more are due in another day. Before reaches 10 within two days.
+  const waiting = few([...subjects('v0', day(8), 20), ...subjects('v1', day(10), 5, 5, { span: 12 * HOUR })], day(11));
+  assert.ok(waiting.cause === 'waiting');
+  assert.ok(waiting.readyInMs > 0 && waiting.readyInMs <= DAY);
+  // A prediction of exactly the longest side still waits.
+  const exactly = few([...subjects('v0', day(9), 20), ...subjects('v1', day(10), 5, 5, { span: HOUR })], day(13.5));
+  assert.ok(exactly.cause === 'waiting');
+  assert.equal(exactly.readyInMs, 3.5 * DAY);
+  // Nothing on either side gives no pace.
+  assert.equal(few(subjects('v0', day(5), 12), day(10) + HOUR).cause, 'slow');
+});
+
+test('an undone change, a first version and a save not yet in effect are not compared', () => {
+  const undone = timeline([{ at: day(5), version: 'v1' }, { at: day(5) + HOUR, version: 'v2', content: 'v0' }]);
+  assert.deepEqual(measureChange(change(undone), [], day(30)).comparison, { state: 'none', cause: 'reverted' });
+  const first = timeline([]);
+  assert.deepEqual(measureChange(change(first, 'e0'), [], day(30)).comparison, { state: 'none', cause: 'new' });
+  const saved = timeline([], { saved: [day(3)] });
+  assert.deepEqual(measureChange(change(saved, 's0'), [], day(30)).comparison, { state: 'none', cause: 'not-live' });
+});
+
+test('other changes are those in the time compared that could reach the same subjects', () => {
+  const of = (id: string, project: string | null, at: number) => settingRecords(check, timeline([{ at, version: 'v1' }], { id, project }));
+  const records = [...of('K1', 'P1', day(10)), ...of('K2', 'P1', day(8)), ...of('K3', null, day(11)), ...of('K4', 'P2', day(11))];
+  const record = records.find(each => each.id === 'e1' && each.timeline.target.id === 'K1')!;
+  const found = otherChanges(record, measureChange(record, [], day(30)).comparison, records, (a, b) => a === null || b === null || a === b);
+  assert.deepEqual(found.map(other => [other.record.timeline.target.id, other.when]), [['K2', 'before'], ['K3', 'after']]);
+});

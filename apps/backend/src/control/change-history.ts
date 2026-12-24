@@ -312,40 +312,54 @@ export function readChangeHistory(db: DatabaseSync, seq: number, canRead: CanRea
   };
   if (kind === 'git') return { entry, changes: [], ...capabilities, git: gitDetail(db, row) };
   const reasons = historyReasonDetails(db, row, canRead);
-  if (kind === 'model-rule') {
-    const modelKey = modelRuleKeySchema.parse(JSON.parse(entry.target.id));
-    return { entry, changes: modelChanges(db, row, modelKey), ...capabilities, modelKey, ...reasons };
-  }
-  if (kind === 'automation-approval') {
-    const before = readApprovalVersion(db, versionIdValue(row.before_approval_version_id));
-    const after = readApprovalVersion(db, versionIdValue(row.after_approval_version_id));
-    const changes: HistoryValue[] = before === after ? [] : [{ label: 'editApproval', before, after }];
-    return { entry, changes, ...capabilities, ...reasons };
-  }
+  const changes = entryChanges(db, row, entry);
+  if (kind === 'model-rule')
+    return { entry, changes, ...capabilities, modelKey: modelRuleKeySchema.parse(JSON.parse(entry.target.id)), ...reasons };
   if (kind === 'policy') {
-    const before = policyTextOf(db, versionIdValue(row.before_policy_version_id));
-    const after = policyTextOf(db, versionIdValue(row.after_policy_version_id));
-    const changes: HistoryValue[] = before === after ? [] : [{ label: 'policy', before, after }];
     const affectedProjects = effectiveProjects(db, entry.project)
       .filter(project => canRead({ kind, targetId: project, project }));
     return { entry, changes, ...capabilities, ...reasons, ...(affectedProjects.length ? { affectedProjects } : {}) };
   }
   if (kind === 'automation') {
+    const current = readBundleAutomation(db, entry.target.id);
+    const live = automationVersionLabels(db, current.uuid)(current.live);
+    return { entry, changes, ...capabilities, liveVersion: live ? String(live.number) : null, ...reasons };
+  }
+  return { entry, changes, ...capabilities, ...reasons };
+}
+
+/** What one entry changed, value by value. The caller has checked that its reader may read it. */
+function entryChanges(db: DatabaseSync, row: Row, entry: HistoryEntry): HistoryValue[] {
+  const kind = entry.target.kind;
+  if (kind === 'model-rule') return modelChanges(db, row, modelRuleKeySchema.parse(JSON.parse(entry.target.id)));
+  if (kind === 'automation-approval') {
+    const before = readApprovalVersion(db, versionIdValue(row.before_approval_version_id));
+    const after = readApprovalVersion(db, versionIdValue(row.after_approval_version_id));
+    return before === after ? [] : [{ label: 'editApproval', before, after }];
+  }
+  if (kind === 'policy') {
+    const before = policyTextOf(db, versionIdValue(row.before_policy_version_id));
+    const after = policyTextOf(db, versionIdValue(row.after_policy_version_id));
+    return before === after ? [] : [{ label: 'policy', before, after }];
+  }
+  if (kind === 'automation') {
     const before = readAutomationStateVersion(db, versionIdValue(row.before_version_id));
     const after = readAutomationStateVersion(db, versionIdValue(row.after_version_id));
     const current = readBundleAutomation(db, entry.target.id);
-    const versions = automationVersionLabels(db, current.uuid);
-    const changes = automationChanges(db, current.uuid, versions, before, after, true);
-    const live = versions(current.live);
-    return { entry, changes, ...capabilities, liveVersion: live ? String(live.number) : null, ...reasons };
+    return automationChanges(db, current.uuid, automationVersionLabels(db, current.uuid), before, after, true);
   }
-  if (entry.target.id.startsWith('/')) return { entry, changes: folderChanges(db, row), ...capabilities, ...reasons };
+  if (entry.target.id.startsWith('/')) return folderChanges(db, row);
   const scope = checkOwner(db, entry.target.id);
   const afterSeq = versionIdValue(row.after_check_seq);
   if (!scope || afterSeq === null) throw new Error(`Check history is missing its registration: ${entry.seq}`);
   const before = row.before_check_seq === null ? null : checkFieldsAt(db, scope, entry.target.id, afterSeq - 1);
-  const after = checkFieldsAt(db, scope, entry.target.id, afterSeq);
-  return { entry, changes: checkFieldsChanges(before, after), ...capabilities, ...reasons };
+  return checkFieldsChanges(before, checkFieldsAt(db, scope, entry.target.id, afterSeq));
+}
+
+/** What the entry `seq` changed, without planning how to restore it. The caller has checked that its reader may read it. */
+export function readHistoryChanges(db: DatabaseSync, seq: number): HistoryValue[] {
+  const row = historyRow(db, seq);
+  return entryChanges(db, row, mapEntry(row));
 }
 
 // ---------------------------------------------------------------------------
