@@ -56,6 +56,7 @@ import { VerdictSquare } from "./VerdictSquare";
 import { VersionJournal, type HistoryFilter } from "./VersionJournal";
 import { DiffLayoutToggle, HeadTakes, SourceViewToggle, type Takes } from "./viewer/Viewer";
 import { STAGE_HISTORY_SPLIT } from "@/components/ui/reading";
+import { DisclosureBody } from "@/components/ui/disclosure";
 
 /** Check-specific verdict context injected when DeliverableStage is embedded inside CheckStage. */
 export type CheckSubjectOverlay = {
@@ -843,8 +844,8 @@ function DeliverableStageContent({
   const itemChanges = mode === "whole" ? data.itemChanges : undefined;
   return (
     <div ref={bodyFrame} data-deliverable-items-layout={showPartStrip ? (wideItems ? "wide" : "compact") : undefined} className="min-w-0">
-      {metadata && current && (
-        <div className="mb-3">
+      {current && (
+        <DisclosureBody open={metadata} release><div className="pb-3">
           <DeliverableGitInfo
             id={id}
             task={typeof data.deliverable.task_id === "string" ? data.deliverable.task_id : ""}
@@ -853,7 +854,7 @@ function DeliverableStageContent({
             base={isComparing ? base ?? undefined : undefined}
           />
           <ProductionMeta run={run} source={current.source} />
-        </div>
+        </div></DisclosureBody>
       )}
       {showPartStrip && !wideItems && (
         <DeliverableItemList layout="compact" options={options} unchangedOptions={unchangedOptions} itemChanges={itemChanges} selected={chosen.part} onPick={onPickPart} />

@@ -8,6 +8,7 @@ import { Icon } from "@/components/ui/icon";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { giveFocusBack, openerChain, rememberOpener } from "@/lib/focus-return";
 import { useCloseOnPhoneBack } from "@/lib/close-on-back";
+import { useLeaveMotion } from "@/lib/leave-motion";
 import { notify } from "@/lib/notify";
 import { useSurfaceDocument } from "@/lib/surface";
 import { ScrollEdgeBox } from "@/lib/scroll-edge";
@@ -59,13 +60,19 @@ function DialogClose({ ...props }: React.ComponentProps<typeof DialogPrimitive.C
 }
 
 /** The dialog's backdrop: a third of black over the screen. */
-function DialogOverlay({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
+function DialogOverlay({ ref, className, children, ...props }: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
+  const leaving = useLeaveMotion("dialog-scrim");
   return (
     <DialogPrimitive.Overlay
+      // The portal hands the backdrop a ref of its own.
+      ref={useComposedRefs(ref, leaving.ref)}
       data-slot="dialog-overlay"
       className={cn("fixed inset-0 z-(--layer-dialog) animate-fade bg-dim-dialog", className)}
       {...props}
-    />
+    >
+      {leaving.departure}
+      {children}
+    </DialogPrimitive.Overlay>
   );
 }
 
@@ -124,7 +131,8 @@ function DialogSurface({
   const attachRef = React.useCallback((content: HTMLDivElement | null) => {
     rememberOpener(content, opener);
   }, [opener]);
-  const isolated = useIsolatedSurface(useComposedRefs(ref, attachRef), onClick);
+  const leaving = useLeaveMotion(surfaceSlot === "drawer-content" ? "drawer" : "dialog");
+  const isolated = useIsolatedSurface(useComposedRefs(ref, attachRef, leaving.ref), onClick);
   // Only which staying toasts are shown is affected by a covering surface, never its position.
   React.useLayoutEffect(() => notify.cover(at), [at]);
   // A press inside the surface may put the focus on its box (starting to select its words): that one stays there.
@@ -186,6 +194,7 @@ function DialogSurface({
           {...props}
           {...isolated}
         >
+          {leaving.departure}
           {children}
         </DialogPrimitive.Content>
       </ModalSurface>
@@ -230,7 +239,7 @@ function DrawerContent({
   return (
     <DialogSurface
       surfaceSlot="drawer-content"
-      overlay={<SurfaceScrim slot="drawer-overlay" className="bg-dim-dialog" />}
+      overlay={<SurfaceScrim slot="drawer-overlay" className="bg-dim-dialog" leaving />}
       scrimModal
       aria-describedby={undefined}
       className={cn(

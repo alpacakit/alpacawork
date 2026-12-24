@@ -11,6 +11,7 @@ import { Icon } from "@/components/ui/icon";
 import { isComposingKey } from "@/components/ui/composing";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { useSurfaceDocument } from "@/lib/surface";
+import { useLeaveMotion } from "@/lib/leave-motion";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { mediaKind, showsInTab } from "@/domain/task-files";
@@ -91,6 +92,7 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
     return () => { observer.disconnect(); at.removeEventListener("focusin", remember); };
   }, [at]);
   useEffect(() => { closeButton.current?.focus(); }, []);
+  const leaving = useLeaveMotion("viewer");
   useEffect(() => { pauseTaskMedia(); }, [active]);
   useEffect(() => () => { pauseTaskMedia(); }, []);
   useEffect(() => {
@@ -143,11 +145,12 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
     }
   };
   // Embla swallows the click that ends a drag, so a click reaching here is a tap on the backdrop.
-  return createPortal(<div data-image-slider-modal className="screen-cover fixed inset-0 z-(--layer-image-viewer) flex items-center justify-center bg-scrim/80 text-white"
+  return createPortal(<div ref={leaving.ref} data-image-slider-modal className="screen-cover fixed inset-0 z-(--layer-image-viewer) flex animate-fade items-center justify-center bg-scrim/80 text-white"
     onClick={event => {
       event.stopPropagation();
       if (!within(event.target, "button,a,video,audio,[data-video-controls],[data-video-poster],[data-image-slider-details],[data-image-slider-large],[data-image-slider-neighbor],[data-image-slider-pager]")) close();
     }}>
+    {leaving.departure}
     <div ref={dialog} role="dialog" aria-modal="true" aria-label={image.alt || image.path} tabIndex={-1}
       onKeyDown={onKeyDown} onClickCapture={event => {
         // Only a person's click: the one handed to Embla after a wheel leaves focus where it was.

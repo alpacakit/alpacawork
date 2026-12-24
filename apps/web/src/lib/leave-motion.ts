@@ -1,0 +1,69 @@
+import { createElement, useCallback, useLayoutEffect, useRef, type RefObject } from "react";
+import { duration, easing, stillCopy } from "./motion";
+import { leaveSheet } from "./sheet-motion";
+
+export type LeavingSurface = "dialog" | "dialog-scrim" | "drawer" | "drawer-scrim" | "popover" | "viewer";
+
+/** The surfaces attached in the commit under way: one taking another's place swaps at once. */
+const arrived = new Set<LeavingSurface>();
+
+/**
+ * A surface goes the way it came: where its picture moves as it fades, for each arrival it can be drawn with
+ * (styles/motion.css). One drawn with none of these came without motion and goes without it.
+ */
+const WAY_BACK: Record<string, string | undefined> = {
+  "motion-fade": "none",
+  "motion-rise": "0 var(--motion-shift)",
+  "motion-drop": "0 calc(-1 * var(--motion-shift))",
+  "motion-drawer": "calc(-1 * var(--motion-shift-far)) 0",
+  "motion-drawer-end": "var(--motion-shift-far) 0",
+};
+
+/** The picture is no surface: nothing that looks for the open one finds it. */
+function unname(copy: HTMLElement) {
+  for (const each of [copy, ...copy.querySelectorAll("[role]")]) each.removeAttribute("role");
+  copy.removeAttribute("aria-modal");
+}
+
+/**
+ * A surface the person closes goes with a short motion. The live one goes at once, so nothing waits for it and no
+ * press is taken, and a still picture of it fades out where it stood (as a sheet sinks, lib/sheet-motion.ts).
+ * The surface takes `ref` and renders `departure` as its first child: that child leaving is the surface leaving,
+ * while a ref is also passed again on an ordinary render, and not every library hands a ref's cleanup on.
+ */
+export function useLeaveMotion(kind: LeavingSurface) {
+  const surface = useRef<HTMLElement | null>(null);
+  const ref = useCallback((node: HTMLElement | null) => { if (node) surface.current = node; }, []);
+  return { ref, departure: createElement(Departure, { kind, surface }) };
+}
+
+function Departure({ kind, surface }: { kind: LeavingSurface; surface: RefObject<HTMLElement | null> }) {
+  useLayoutEffect(() => {
+    arrived.add(kind);
+    queueMicrotask(() => arrived.delete(kind));
+    return () => { if (surface.current) leave(surface.current, kind); };
+  }, [kind, surface]);
+  return null;
+}
+
+function leave(surface: HTMLElement, kind: LeavingSurface) {
+  // A popover is placed by the box round it: the picture is taken with that box.
+  const box = surface.closest<HTMLElement>("[data-radix-popper-content-wrapper]") ?? surface;
+  if (!box.isConnected || box.ownerDocument !== document || typeof box.animate !== "function" || document.hidden) return;
+  // What plays or is framed inside is not in a still picture (stillCopy): such a surface goes at once.
+  if (surface.querySelector("iframe, video, audio")) return;
+  const arrival = getComputedStyle(surface).animationName;
+  if (arrival === "motion-sheet") return leaveSheet(surface, undefined, unname);
+  const way = WAY_BACK[arrival];
+  if (way === undefined) return;
+  const { copy, place, remove } = stillCopy(box);
+  unname(copy);
+  queueMicrotask(() => {
+    // Still on the page (effects run twice in development), or another of its kind stands in its place.
+    if (surface.isConnected || arrived.has(kind)) return;
+    place();
+    const motion = copy.animate([{ opacity: 0, translate: way }],
+      { duration: duration("fast"), easing: easing("in"), fill: "forwards" });
+    void motion.finished.then(remove, remove);
+  });
+}
