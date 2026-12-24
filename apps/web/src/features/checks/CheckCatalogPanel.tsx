@@ -36,13 +36,18 @@ type CatalogState = {
   checks: ReadonlySet<string>;
   focusCheck: string | null;
   toggleFolder: (path: string) => void;
-  toggleCheck: (id: string) => void;
+  toggleCheck: (check: Summary) => void;
   clearFocus: () => void;
 };
 
 /** A folder and its ancestors: opened on the way to a check's folder. */
 const pathTree = (path: string | null | undefined) =>
   path ? path.split("/").map((_part, index, parts) => parts.slice(0, index + 1).join("/")) : [];
+const toggled = (all: ReadonlySet<string>, one: string) => {
+  const next = new Set(all);
+  if (!next.delete(one)) next.add(one);
+  return next;
+};
 /** The read a failure belongs to: a failure is kept only while the same search and scope are asked for again. */
 const readKey = (scope: CheckScopeFilter, text = "") => `${scope}\0${text}`;
 
@@ -58,8 +63,8 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
   const [openFolders, setOpenFolders] = useState(() => new Set(pathTree(view.path)));
   const [openChecks, setOpenChecks] = useState<Set<string>>(() => new Set());
   const [focus, setFocus] = useState<"pending" | { id: string } | null>(view.check ? "pending" : null);
-  // The top folder read beside the others, where the panel has room for both.
-  const [picked, setPicked] = useState<string>();
+  // The top folder last opened, picked or opened a check in: the one read where the panel has room for one beside the folders.
+  const [reading, setReading] = useState(() => pathTree(view.path)[0]);
   const target = useCatalogCheck(projectId, view.check ?? "", focus === "pending");
   const failure = useReadFailure(target);
   const destination = target.data?.replacement ?? target.data?.check;
@@ -67,7 +72,7 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
   if (focus === "pending" && destination) {
     setOpenFolders(current => new Set([...current, ...pathTree(destination.path)]));
     setOpenChecks(current => new Set([...current, destination.id]));
-    setPicked(pathTree(destination.path)[0]);
+    setReading(pathTree(destination.path)[0]);
     setFocus({ id: destination.id });
   }
   const missing = failure.error instanceof ApiError && failure.error.code === "not_found";
@@ -75,16 +80,18 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
   const scope = view.scope ?? "all";
   const typing = useTypingPause(value => { setText(value.trim()); });
   const clearFocus = useCallback(() => setFocus(null), []);
-  const toggleFolder = useCallback((path: string) => setOpenFolders(current => {
-    const next = new Set(current);
-    if (next.has(path)) next.delete(path); else next.add(path);
-    return next;
-  }), []);
-  const toggleCheck = useCallback((id: string) => setOpenChecks(current => {
-    const next = new Set(current);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    return next;
-  }), []);
+  const toggleFolder = (path: string) => {
+    if (!openFolders.has(path)) setReading(pathTree(path)[0]);
+    setOpenFolders(toggled(openFolders, path));
+  };
+  const toggleCheck = ({ id, path }: Summary) => {
+    if (path && !openChecks.has(id)) {
+      setReading(pathTree(path)[0]);
+      // Its folders open with it, so a panel that turns tight still shows it.
+      setOpenFolders(new Set([...openFolders, ...pathTree(path)]));
+    }
+    setOpenChecks(toggled(openChecks, id));
+  };
   const panel = useRef<HTMLElement>(null);
   const railed = useWidthBucket(panel, width => width >= RAIL_ROOM, { ignoreZero: true });
   const state: CatalogState = { folders: openFolders, checks: openChecks, focusCheck, toggleFolder, toggleCheck, clearFocus };
@@ -111,11 +118,11 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
           ["global", t("checkCatalog.scopeGlobal")],
           ["project", t("checkCatalog.scopeProject")],
         ]} onChange={next => { clearFocus(); onScopeChange(next === "all" ? undefined : next); }} />
-      <CheckFolder project={projectId} scope={scope} state={state} path="" text={text} top rail={railed ? {
-        path: picked ?? pathTree(view.path)[0],
-        // The folder picked is open too, so a panel that turns tight still shows it.
-        pick: path => { clearFocus(); setPicked(path); setOpenFolders(current => new Set([...current, path])); },
-      } : undefined} />
+      <div className="@container/checks"><CheckFolder project={projectId} scope={scope} state={state} path="" text={text} top rail={railed ? {
+        path: reading,
+        // The one top folder read is the one open, so a panel that turns tight shows the same.
+        pick: path => { clearFocus(); setReading(path); setOpenFolders(new Set([...openFolders].filter(each => each.includes("/")).concat(path))); },
+      } : undefined} /></div>
     </div>
   </section>;
 }
@@ -258,7 +265,7 @@ function CheckRow({ project, check, state, flat, when, shown }: {
   }, [focusHere, state.clearFocus]);
   return <li data-check={check.id}>
     <button ref={row} type="button" aria-expanded={open} aria-busy={line.busy || undefined}
-      onClick={() => state.toggleCheck(check.id)} className={CHECK_LINE}>
+      onClick={() => state.toggleCheck(check)} className={CHECK_LINE}>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5 @md/checks:flex-row @md/checks:items-baseline @md/checks:gap-3">
         <span className={cn("break-words text-ink @md/checks:flex-1", !line.shown && "line-clamp-2")}>{check.text}</span>
         <span className="flex min-w-0 flex-col gap-0.5 text-xs @md/checks:max-w-2/5">

@@ -16,7 +16,8 @@ import { VerdictSquare } from "../VerdictSquare";
 import { CheckOrigin } from "./Checklist";
 import { CARD_DISCLOSURE_ROW, CARD_PRESS, CardEnd } from "./LiveWork";
 import { TURN_HEADER_END, TurnHeaderLine } from "./TurnHeaderLine";
-import { TURN_SUMMARY_ROW, TurnRowHead } from "./TurnRowHead";
+import { useOlderTurnsFocus } from "./older-focus";
+import { LiveTurnMark, TURN_SUMMARY_ROW, TurnRowHead, useTurnRowTitle } from "./TurnRowHead";
 import {
   buildTurnCheckIndex,
   selectInitialEntries,
@@ -761,7 +762,7 @@ const TURN_LIST_ITEM = "py-0.5 @3xl/turns:col-span-full @3xl/turns:grid @3xl/tur
 function TurnListRow({ row, focused, onClick }: { row: IndexedTurn; focused: boolean; onClick: () => void }) {
   const { t } = useTurnWords();
   const clock = useFeedClock(true);
-  const title = row.title || (row.live ? "" : t("turns.checklist.turnView.noReport"));
+  const title = useTurnRowTitle()(row.title, row.live);
   const origin = originSummary(row.checks, t);
   return (
     <button
@@ -773,12 +774,7 @@ function TurnListRow({ row, focused, onClick }: { row: IndexedTurn; focused: boo
       className="focus-inset flex w-full min-w-0 flex-col gap-y-1 rounded-control px-2 py-2 text-left hover:bg-hover active:bg-press data-[turn-focused]:bg-tint data-[turn-focused]:active:bg-press narrow:min-h-11 @3xl/turns:col-span-full @3xl/turns:grid @3xl/turns:grid-cols-subgrid @3xl/turns:items-center"
     >
       <span className="order-1 flex w-full min-w-0 items-baseline gap-2 text-sm @3xl/turns:col-start-2 @3xl/turns:row-start-1">
-        {row.live && (
-          <span className="inline-flex flex-none items-center gap-1 text-xs font-medium text-working">
-            <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-working" />
-            {t("turns.checklist.turnView.currentTurn")}
-          </span>
-        )}
+        {row.live && <LiveTurnMark className="flex-none" />}
         {title && <span title={title} className={`line-clamp-2 min-w-0 break-words @3xl/turns:line-clamp-1 ${row.title ? "font-medium text-ink" : "text-soft"}`}>{title}</span>}
       </span>
       <span className="order-2 flex w-full min-w-0 items-center gap-x-2 text-xs text-soft tabular-nums @3xl/turns:contents">
@@ -800,7 +796,7 @@ function TurnSummaryRow({ row, onClick, open }: {
   open?: boolean;
 }) {
   const { t } = useTurnWords();
-  const title = row.title || (row.live ? "" : t("turns.checklist.turnView.noReport"));
+  const title = useTurnRowTitle()(row.title, row.live);
   const end = onClick && (
     <span className={TURN_HEADER_END}>
       {open === undefined ? <Icon name="right" className="size-3 text-muted" /> : <DisclosureChevron open={open} />}
@@ -888,6 +884,8 @@ export function TurnCheckIndexList({
   const { t } = useTurnWords();
   const index = useMemo(() => checklist ? buildTurnCheckIndex(checklist, turns) : null, [checklist, turns]);
   const visible = index?.turns ?? [];
+  const list = useRef<HTMLDivElement>(null);
+  const readingOlder = useOlderTurnsFocus(list, mode === "index" ? "[data-turn-index-row]" : "[data-turn-index-row] > button", hasOlderTurns);
   const [openState, setOpenState] = useState<{ taskId: string | undefined; keys: ReadonlySet<string> }>(() => ({
     taskId,
     keys: new Set(),
@@ -937,8 +935,8 @@ export function TurnCheckIndexList({
             data-load-older-turns
             // Not `disabled`, which would drop the keyboard's place while the turns are read.
             aria-disabled={loadingOlder || undefined}
-            onClick={() => { if (!loadingOlder) onLoadOlder(); }}
-            className={`${TURN_INDEX_ACTION} justify-center aria-disabled:opacity-60`}
+            onClick={() => { if (!loadingOlder) { readingOlder(); onLoadOlder(); } }}
+            className={`${TURN_INDEX_ACTION} justify-center aria-disabled:pointer-events-none aria-disabled:opacity-60`}
           >
             {t("turns.checklist.turnView.loadOlder")}
           </button>
@@ -948,7 +946,7 @@ export function TurnCheckIndexList({
     </>
   );
   return (
-    <div data-turn-check-index={mode} data-turn-check-task={taskId} className="@container/turns">
+    <div ref={list} data-turn-check-index={mode} data-turn-check-task={taskId} className="@container/turns">
       {renderRows(foldOlder ? visible.slice(0, initialVisibleTurns) : visible)}
       {foldOlder ? (
         <WidgetDisclosure

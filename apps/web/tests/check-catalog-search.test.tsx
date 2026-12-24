@@ -20,7 +20,7 @@ const found = { projects: [], splitSuggested: false, folders: [],
 /** What `get` finds once it is there. */
 const once = <T,>(get: () => T | null | undefined) => waitFor(() => get() ?? (() => { throw new Error("not there yet"); })());
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 test("the list's search asks once the typing rests, keeps the last list until the matches are read, and changes it all at once", async () => {
   // Each read answers when the test says, so what stands between asking and answering can be seen.
@@ -313,8 +313,22 @@ test("a closed folder does not read the detail of a check opened inside it when 
   expect(detailReads()).toBe(1);
 });
 
-test("with room for both, the folder of the check asked for is read beside the folders, and picking another reads that one", async () => {
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 900, 600));
+/** Two top folders with a check in each, and the panel's width as `widen` says. */
+function twoFolders(width: number) {
+  const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+  const watching = new Set<() => void>();
+  vi.stubGlobal("ResizeObserver", class {
+    told: () => void;
+    constructor(tell: (entries: ResizeObserverEntry[]) => void) { this.told = () => tell([]); }
+    observe() { watching.add(this.told); }
+    unobserve() {}
+    disconnect() { watching.delete(this.told); }
+  });
+  const widen = (to: number) => {
+    box.mockReturnValue(new DOMRect(0, 0, to, 600));
+    act(() => { for (const told of [...watching]) told(); });
+  };
+  widen(width);
   const row = (id: string, path: string) => ({ id, project: "P1", path, text: `The check ${id}`, when: `When ${path} changes` });
   const folder = (path: string) => ({ path, when: `When ${path} changes`, project: "P1", count: 1 });
   const listed = { projects: [], splitSuggested: false };
@@ -325,6 +339,11 @@ test("with room for both, the folder of the check asked for is read beside the f
     return Promise.resolve(under ? { ...listed, folders: [], checks: [row(under === "Code" ? "K1" : "K7", under)] }
       : { ...listed, checks: [], folders: [folder("Code"), folder("Screens")] }) as never;
   });
+  return widen;
+}
+
+test("with room for both, the folder of the check asked for is read beside the folders, and picking another reads that one", async () => {
+  twoFolders(900);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const { container } = render(<QueryClientProvider client={client}><Catalog project="P1" view={{ check: "K7" }} /></QueryClientProvider>);
   const asked = await once(() => container.querySelector('[data-check="K7"] button'));
@@ -333,4 +352,20 @@ test("with room for both, the folder of the check asked for is read beside the f
   fireEvent.click(container.querySelector('[data-check-folder-pick="Code"]')!);
   await waitFor(() => expect(container.querySelector('[data-check="K1"]')).not.toBeNull());
   expect(container.querySelector('[data-check="K7"]')).toBeNull();
+});
+
+test("the folder and the check being read stay when the panel widens and turns tight again", async () => {
+  const widen = twoFolders(400);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { container } = render(<QueryClientProvider client={client}><Catalog project="P1" /></QueryClientProvider>);
+  const check = (id: string) => container.querySelector(`[data-check="${id}"] button`);
+  fireEvent.click(await once(() => container.querySelector('[data-check-folder="Screens"] button')));
+  fireEvent.click(await once(() => check("K7")));
+  widen(900);
+  await waitFor(() => expect(check("K7")?.getAttribute("aria-expanded")).toBe("true"));
+  fireEvent.click(container.querySelector('[data-check-folder-pick="Code"]')!);
+  await once(() => check("K1"));
+  widen(400);
+  await waitFor(() => expect(check("K1")).not.toBeNull());
+  expect(container.querySelector('[data-check-folder="Screens"] button')?.getAttribute("aria-expanded")).toBe("false");
 });
