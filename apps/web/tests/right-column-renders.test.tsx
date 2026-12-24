@@ -172,6 +172,14 @@ test("right column skips full redraws on Run activity ticks and center tab switc
   expect(contextCard()?.hasAttribute("data-active")).toBe(false);
   expect(familyTreeRenders).toBe(1);
 
+  // Folding a card and opening it again draws no other.
+  const fold = container.querySelector<HTMLButtonElement>('[data-inbox-widget="automations"] [data-widget-fold-toggle]')!;
+  for (const expanded of ["false", "true"]) {
+    fireEvent.click(fold);
+    expect(fold.getAttribute("aria-expanded")).toBe(expanded);
+  }
+  expect(familyTreeRenders).toBe(1);
+
   // A second Run starting redraws nothing in the right column either, and commits without a layout-effect nested update.
   const lifecycleChange: ProjectedIndexDTO = {
     ...tick2,
