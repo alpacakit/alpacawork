@@ -43,6 +43,11 @@ type CatalogState = {
 /** A folder and its ancestors: opened on the way to a check's folder. */
 const pathTree = (path: string | null | undefined) =>
   path ? path.split("/").map((_part, index, parts) => parts.slice(0, index + 1).join("/")) : [];
+/** A folder opened with those it is in, each now the last opened of its depth. */
+const opened = (all: ReadonlySet<string>, path: string | null | undefined) => {
+  const tree = pathTree(path);
+  return new Set([...[...all].filter(each => !tree.includes(each)), ...tree]);
+};
 const toggled = (all: ReadonlySet<string>, one: string) => {
   const next = new Set(all);
   if (!next.delete(one)) next.add(one);
@@ -63,16 +68,13 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
   const [openFolders, setOpenFolders] = useState(() => new Set(pathTree(view.path)));
   const [openChecks, setOpenChecks] = useState<Set<string>>(() => new Set());
   const [focus, setFocus] = useState<"pending" | { id: string } | null>(view.check ? "pending" : null);
-  // The top folder last opened, picked or opened a check in: the one read where the panel has room for one beside the folders.
-  const [reading, setReading] = useState(() => pathTree(view.path)[0]);
   const target = useCatalogCheck(projectId, view.check ?? "", focus === "pending");
   const failure = useReadFailure(target);
   const destination = target.data?.replacement ?? target.data?.check;
   // Apply the destination once without remounting the list or moving focus after the user starts browsing.
   if (focus === "pending" && destination) {
-    setOpenFolders(current => new Set([...current, ...pathTree(destination.path)]));
+    setOpenFolders(current => opened(current, destination.path));
     setOpenChecks(current => new Set([...current, destination.id]));
-    setReading(pathTree(destination.path)[0]);
     setFocus({ id: destination.id });
   }
   const missing = failure.error instanceof ApiError && failure.error.code === "not_found";
@@ -80,16 +82,10 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
   const scope = view.scope ?? "all";
   const typing = useTypingPause(value => { setText(value.trim()); });
   const clearFocus = useCallback(() => setFocus(null), []);
-  const toggleFolder = (path: string) => {
-    if (!openFolders.has(path)) setReading(pathTree(path)[0]);
-    setOpenFolders(toggled(openFolders, path));
-  };
+  const toggleFolder = (path: string) => setOpenFolders(openFolders.has(path) ? toggled(openFolders, path) : opened(openFolders, path));
   const toggleCheck = ({ id, path }: Summary) => {
-    if (path && !openChecks.has(id)) {
-      setReading(pathTree(path)[0]);
-      // Its folders open with it, so a panel that turns tight still shows it.
-      setOpenFolders(new Set([...openFolders, ...pathTree(path)]));
-    }
+    // Its folders open with it, so it stays shown whichever width the panel turns to.
+    if (!openChecks.has(id)) setOpenFolders(opened(openFolders, path));
     setOpenChecks(toggled(openChecks, id));
   };
   const panel = useRef<HTMLElement>(null);
@@ -119,9 +115,10 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
           ["project", t("checkCatalog.scopeProject")],
         ]} onChange={next => { clearFocus(); onScopeChange(next === "all" ? undefined : next); }} />
       <div className="@container/checks"><CheckFolder project={projectId} scope={scope} state={state} path="" text={text} top rail={railed ? {
-        path: reading,
-        // The one top folder read is the one open, so a panel that turns tight shows the same.
-        pick: path => { clearFocus(); setReading(path); setOpenFolders(new Set([...openFolders].filter(each => each.includes("/")).concat(path))); },
+        // The top folder read is the last opened of those still open, and picking one leaves it the only one open: the
+        // folders open are all that is kept, so a tight and a wide panel cannot disagree.
+        path: [...openFolders].filter(each => !each.includes("/")).at(-1),
+        pick: path => { clearFocus(); setOpenFolders(new Set([...openFolders].filter(each => each.includes("/")).concat(path))); },
       } : undefined} /></div>
     </div>
   </section>;

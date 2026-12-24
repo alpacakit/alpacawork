@@ -361,6 +361,10 @@ test("the folder and the check being read stay when the panel widens and turns t
   const check = (id: string) => container.querySelector(`[data-check="${id}"] button`);
   fireEvent.click(await once(() => container.querySelector('[data-check-folder="Screens"] button')));
   fireEvent.click(await once(() => check("K7")));
+  // A folder opened and closed again is not the one being read.
+  const code = container.querySelector('[data-check-folder="Code"] button')!;
+  fireEvent.click(code);
+  fireEvent.click(code);
   widen(900);
   await waitFor(() => expect(check("K7")?.getAttribute("aria-expanded")).toBe("true"));
   fireEvent.click(container.querySelector('[data-check-folder-pick="Code"]')!);
