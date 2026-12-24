@@ -1,4 +1,4 @@
-import { queryOptions, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, replaceEqualDeep, type QueryClient } from "@tanstack/react-query";
 import { readCoordinatorTurns, type CoordinatorReset, type CoordinatorTurn } from "./coordinator";
 
 /**
@@ -44,7 +44,9 @@ async function recheckFiles(conversationId: string, held: CoordinatorHistory, si
     const page = await readCoordinatorTurns(conversationId, { before: held.turns[at + 1]?.id ?? held.until }, signal);
     for (const each of page.turns) fresh.set(each.id, each);
   }
-  return fresh.size ? { ...held, turns: held.turns.map(turn => fresh.get(turn.id) ?? turn) } : held;
+  const turns = held.turns.map(turn => replaceEqualDeep(turn, fresh.get(turn.id) ?? turn));
+  // The window held, itself, where serve says the same of every turn.
+  return turns.every((turn, at) => turn === held.turns[at]) ? held : { ...held, turns };
 }
 /**
  * What the window becomes for where the snapshot starts now (`boundary`):
@@ -107,6 +109,9 @@ export const coordinatorHistory = (client: QueryClient, root: string, conversati
     const wider = !!query && widen.delete(query);
     return (wider && held && held.until === boundary ? readOlder(conversationId, held, room, signal) : readWindow(conversationId, boundary, held, signal)).then(history => bound(history, room));
   },
+  // A read builds on the turns held, so each stays the object it is and its row is not drawn again. The client's own
+  // sharing goes by place, where a page read before them would make every one of them new.
+  structuralSharing: false,
   staleTime: 60_000,
   refetchOnWindowFocus: true,
 });
